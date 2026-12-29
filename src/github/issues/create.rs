@@ -30,7 +30,7 @@ use crate::github::reader::{Hands, Reader};
 use crate::ports::PortError;
 
 /// What an issue without a type is called.
-const NO_TYPE: &str = "Issue";
+pub(super) const NO_TYPE: &str = "Issue";
 const LABELS: &str = "labels";
 const ASSIGNEE: &str = "assignee";
 /// What stayed behind besides the fields of the form.
@@ -41,7 +41,7 @@ const MOST_PEOPLE: usize = 500;
 const TELLS: &str = "GitHub sends a message to everybody whose @name is in the text.";
 const FIRST_PEOPLE: &str = "More people can get this issue than the list has. Give it to others on \
                             GitHub.";
-const MOST_LABELS: usize = 20;
+pub(super) const MOST_LABELS: usize = 20;
 
 const FORM: &str = "query IssueForm($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -288,6 +288,18 @@ fn field(id: &str, name: &str, kind: FormKind) -> FormField {
     }
 }
 
+/// Whom an issue of this repo can be given to, and what to say if somebody is missing.
+pub(super) async fn choices(
+    on: &Reader,
+    repo: (&str, &str),
+) -> Result<(Vec<Choice>, Option<String>), Failed> {
+    let variables = json!({"owner": repo.0, "name": repo.1});
+    let answer = on.ask::<Answer<WithPeople>>(FORM, variables).await?;
+    let (answer, missing) = answer.split();
+    let why = super::reason(missing.as_ref(), "repository.assignableUsers");
+    Ok(people(on, repo, answer.repository.assignable_users, why).await)
+}
+
 /// Everybody who can get an issue of the repo, as far as somebody would look for them, and what
 /// to say if somebody is missing. That is no reason to have no form.
 async fn people(
@@ -518,7 +530,7 @@ fn labels(value: Option<&Value>) -> Vec<&str> {
     labels
 }
 
-fn no_label(repo: &str, label: &str) -> Failed {
+pub(super) fn no_label(repo: &str, label: &str) -> Failed {
     let (repo, label) = (clean(repo), clean(label));
     let why = format!("{repo} has no label {label}. Create it on GitHub, or take it out here.");
     Failed::Refused(why)

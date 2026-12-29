@@ -420,7 +420,10 @@ impl<'a> Planning<'a> {
                 continue;
             }
             is_whole = false;
-            let why = refused(missing.as_ref(), &name).unwrap_or_else(unreadable);
+            // An error that comes with a result isn't about the change, which was made.
+            let is_refused = data[&name].is_null();
+            let why = refused(missing.as_ref(), &name).filter(|_| is_refused);
+            let why = why.unwrap_or_else(unreadable);
             match of_change(to_change(why)) {
                 error if is_unknown(&error) => unclear = Some(error),
                 error => {

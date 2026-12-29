@@ -27,6 +27,7 @@ fn edit(title: &str) -> StoryEdit {
         base: Base::new([(TITLE.to_string(), json!("Old"))].into(), String::new()),
         fields: Vec::new(),
         locked: [].into(),
+        notes: Vec::new(),
     };
     let mut input = story.input();
     input.title = title.into();
@@ -115,6 +116,22 @@ fn an_edit_of_the_first_version_is_one_of_the_user() {
     assert_eq!(file["version"], 2);
     file["version"] = json!(1);
     file["edit"].as_object_mut().expect("fields").remove("ai");
+    fs::write(&path, file.to_string()).expect("written");
+    assert_eq!(store.all(), (vec![one], Vec::new()));
+}
+
+/// The notes came later, and a file without them has the same version.
+#[test]
+fn an_edit_without_notes_can_be_read() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let store = store(home.path());
+    let one = edit("New");
+    store.save(&one).expect("saved");
+    let path = store.path(one.id);
+    let mut file: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).expect("read")).expect("JSON");
+    let story = file["edit"]["story"].as_object_mut().expect("fields");
+    assert_eq!(story.remove("notes"), Some(json!([])));
     fs::write(&path, file.to_string()).expect("written");
     assert_eq!(store.all(), (vec![one], Vec::new()));
 }
