@@ -11807,12 +11807,7 @@
             "agent": null,
             "branch": "feat/pay-1",
             "conflict": [],
-            "copilot": {
-              "can_ask": true,
-              "can_skip": false,
-              "is_question": false,
-              "part": "OffByUser"
-            },
+            "copilot": null,
             "has_begun": true,
             "hold": {
               "Needs": {
