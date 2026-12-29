@@ -300,15 +300,20 @@ fn a_look_in_between_changes_nothing_that_is_on_its_way() {
 
 #[test]
 fn a_look_after_the_note_is_saved_does_not_keep_the_form_open() {
-    let (mut ui, effects) = form(None);
-    ui.keys("Why public?");
-    tell(&mut ui, looks(&effects), Some(found()));
-    let (ask, _) = saved(&ui.ctrl('s'));
+    let was = older(vec![known("Older.")]);
+    let (mut ui, effects) = form(Some(was.clone()));
+    ui.keys("Newer.");
+    tell(&mut ui, looks(&effects), Some(with_lines_above(3)));
+    let moved = was.moved_to(&with_lines_above(3).changes);
+    let (ask, _) = asks(&ui.ctrl('s'));
+    let (ask, _) = saved(&answers(&mut ui, ask, Some(moved.clone())));
+
     let later = now() + SignedDuration::from_secs(60);
     let look = ui.looks_for(later).expect("a look").0;
-    let answer = Ok(Some(Box::new(draft(vec![known("Why public?")]))));
+    let answer = Ok(Some(Box::new(moved)));
     ui.app.on_message(ToUi::Draft { ask, answer });
-    tell(&mut ui, look, Some(found()));
+    tell(&mut ui, look, Some(with_lines_above(3)));
+    assert!(ui.shows("Ctrl+s Save"), "{}", ui.text());
     ui.app.on_tick(later);
     assert!(!ui.shows("Ctrl+s Save"), "{}", ui.text());
 }
