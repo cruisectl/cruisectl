@@ -480,10 +480,18 @@ async fn a_stop_ends_what_went_to_the_background() {
         open $_, q(+</dev/null) for STDIN, STDOUT, STDERR;
         sleep 1000'";
     let app = app(&format!("{database}\n{}", serving("HTTP/1.1 200 OK")), LONG);
-    // It and the server.
-    let ask = "app start; app restart; pgrep -xc perl; app stop; pgrep -x perl || echo none";
+    // Its mark can't be above the limit that all have there.
+    let small = "ulimit -i 500; app start; app stop; pgrep -x perl || echo none";
+    let said = stage().with_script(&app, small).await;
+    assert_eq!(said, "The app is ready.\nnone\n");
+    // It and the server, and in the end also what writes the log.
+    let ask = "app start; app restart; pgrep -xc perl; app stop; pgrep -x perl || echo none
+               pgrep -f '[/]app start' || echo none";
     let said = stage().with_script(&app, ask).await;
-    assert_eq!(said, "The app is ready.\nThe app is ready.\n2\nnone\n");
+    assert_eq!(
+        said,
+        "The app is ready.\nThe app is ready.\n2\nnone\nnone\n"
+    );
 }
 
 #[tokio::test]
@@ -493,8 +501,9 @@ async fn a_program_in_the_terminal_ends_by_itself() {
     }
     let stage = stage();
     // The terminal alone would give it less time.
-    let polite = "exec perl -e '$| = 1; $SIG{TERM} = sub { sleep 3; print qq(bye\\n); exit };
-                  print qq(hi\\n); sleep 1 while 1'";
+    let polite = "perl -e '$| = 1; $SIG{TERM} = sub { sleep 3; print qq(bye\\n); exit };
+                  print qq(hi\\n); sleep 1 while 1'
+                  echo over";
     let ask = "app start; app stop; app log";
     let said = stage.with_script(&in_terminal(polite), ask).await;
     assert_eq!(said, "The app is ready.\nhi\nbye\n");
@@ -548,17 +557,17 @@ async fn what_another_sandbox_left_counts_for_nothing() {
         return;
     }
     let stage = stage();
-    let app = in_terminal("sleep 1000");
-    stage.with_script(&app, "app start").await;
+    let app = in_terminal("echo >begun; sleep 1000");
+    stage.with_script(&app, "app start; rm begun").await;
     // Each of these is a group of its own, so one of them has the number of the app there.
     let said = stage
         .with_script(
             &app,
             "set -m; for n in $(seq 300); do sleep 99 & done
-             app stop; jobs -r | wc -l; app start | head -n 1; kill $(jobs -p)",
+             app stop; jobs -r | wc -l; app start; cat begun; kill $(jobs -p)",
         )
         .await;
-    assert_eq!(said, "300\nThe app is ready.\n");
+    assert_eq!(said, "300\nThe app is ready.\n\n");
 }
 
 /// The command is over, but a part of it still has the port.
