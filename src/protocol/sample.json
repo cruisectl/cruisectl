@@ -4020,6 +4020,7 @@
           "request": {
             "Push": {
               "commit": "a1b2c3",
+              "is_again": true,
               "reason": "The test was wrong.",
               "session": "00000000-0000-0000-0000-000000000000",
               "weakened": [
@@ -20946,6 +20947,7 @@
               "commits": 21,
               "files": 2,
               "folder": "/works/pay",
+              "is_again": true,
               "repo": "shop/pay",
               "titles": [
                 "feat: pay by card"

@@ -341,8 +341,13 @@ impl LiveFolders for Fake {
         self.now().takes_over.clone()
     }
 
-    async fn to_push(&self, work: &WorkPlace, say: SayPushStep) -> Result<ToPush, Failure> {
-        self.note(format!("look at push {}", on(work)));
+    async fn to_push(
+        &self,
+        work: &WorkPlace,
+        unclear: &[Sha],
+        say: SayPushStep,
+    ) -> Result<ToPush, Failure> {
+        self.note(format!("look at push {}{}", on(work), after(unclear)));
         say(PushStep::Fetches);
         let is_slow = self.now().is_slow;
         if is_slow {
@@ -351,8 +356,13 @@ impl LiveFolders for Fake {
         self.now().to_push.clone()
     }
 
-    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), NotPushed> {
-        self.note(format!("push {} {}", on(work), commit.0));
+    async fn push_seen(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        unclear: &[Sha],
+    ) -> Result<(), NotPushed> {
+        self.note(format!("push {} {}{}", on(work), commit.0, after(unclear)));
         let pushed = self.now().pushes.clone();
         match pushed {
             Some(pushed) => pushed,
@@ -369,6 +379,14 @@ impl LiveFolders for Fake {
         assert_eq!(place.temp, Path::new("/temp"));
         self.note("leave");
     }
+}
+
+/// The pushes whose answers were lost.
+fn after(unclear: &[Sha]) -> String {
+    unclear
+        .iter()
+        .map(|commit| format!(" after {}", commit.0))
+        .collect()
 }
 
 #[async_trait]

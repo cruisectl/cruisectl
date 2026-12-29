@@ -28,6 +28,7 @@ pub fn to_push() -> ToPush {
         files: 2,
         weakened: weak_changes(),
         folder: "/works/pay".into(),
+        is_again: true,
     }
 }
 
@@ -36,6 +37,7 @@ pub fn push_order() -> PushOrder {
         session: Uuid::nil(),
         commit: sha(),
         weakened: to_push().weak_ids(),
+        is_again: true,
         reason: Some("The test was wrong.".into()),
     }
 }

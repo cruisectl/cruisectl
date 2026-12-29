@@ -466,7 +466,7 @@ After its end, its commits get onto the branch in that folder. Files that it did
 
 Read it to its end, with `PgDn`. If no check is weaker, `y` pushes. Otherwise press `a`, write why that is fine, in at most 300 characters, and push with `Ctrl+s`. Your reason stays on this computer, with the agent in `:agents`. The pull request says nothing about it or about the weakened checks, so tell your team yourself.
 
-If the connection breaks while GitHub gets the commits, nobody knows whether they arrived. The agent in `:agents` says so then and keeps your reason. Press `p` again: if GitHub has them by then, the note and the log say that they were pushed.
+If the connection breaks while GitHub gets the commits, nobody knows whether they arrived. The agent in `:agents` says so then and keeps your reason. Press `p` again: if GitHub has them, the note and the log say that they were pushed. If not, you can send them again. The page then says that this brings them back if somebody has deleted them on GitHub in between. If cruisectl has seen there that they were deleted, it leaves that push to you.
 
 Right before the push, cruisectl looks once more. If something else would go to GitHub by then, you see that first. If it can't tell for sure what it would send, it pushes nothing and says why. It never pushes the main branch and never with force. If GitHub has commits on the branch that yours lacks, merge them into yours first. Afterwards, open the pull request with `:pr` on the story. If you push with your own Git instead, nobody looks for weakened checks or logins.
 

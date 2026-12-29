@@ -27,6 +27,7 @@ fn clean_push() -> ToPush {
         files: 0,
         weakened: Vec::new(),
         folder: "/works/billing".into(),
+        is_again: false,
     }
 }
 
@@ -37,11 +38,20 @@ fn weak_push() -> ToPush {
     }
 }
 
+/// As after a lost answer.
+fn again() -> ToPush {
+    ToPush {
+        is_again: true,
+        ..weak_push()
+    }
+}
+
 fn yes(session: Uuid, seen: &ToPush, reason: Option<&str>) -> PushOrder {
     PushOrder {
         session,
         commit: seen.commit.clone(),
         weakened: seen.weak_ids(),
+        is_again: seen.is_again,
         reason: reason.map(Into::into),
     }
 }
@@ -225,6 +235,7 @@ async fn if_there_is_something_else_to_push_by_now_the_user_is_asked_again() {
         (one_less, weak_push()),
         (clean_push(), weak_push()),
         (weak_push(), clean_push()),
+        (weak_push(), again()),
     ] {
         let stage = Stage::new().await;
         let id = stage.done(now.clone()).await;
@@ -453,17 +464,18 @@ async fn the_reason_is_on_disk_before_the_push_begins() {
     assert_eq!(stage.log_of_pushes(), [WEAK_IN_LOG]);
 }
 
-/// The look right before has found out that GitHub doesn't have what the one before was about.
+/// A push that sent nothing says nothing about the one before. That one can still have arrived.
 #[tokio::test]
-async fn only_the_reason_of_the_last_push_is_left_and_none_after_a_sure_no() {
+async fn the_reason_of_the_last_push_that_may_have_arrived_is_left() {
     let stage = Stage::new().await;
     let id = stage.done(weak_push()).await;
     let cut = NotPushed::Unclear(failure("Git was cut off"));
     let refused = NotPushed::Refused(failure("GitHub doesn't take it"));
     for (end, reason, left) in [
-        (cut.clone(), "The first one", 1),
-        (cut, "The second one", 1),
-        (refused, "The third one", 0),
+        (refused.clone(), "The first one", None),
+        (cut.clone(), "The second one", Some("The second one")),
+        (cut, "The third one", Some("The third one")),
+        (refused, "The fourth one", Some("The third one")),
     ] {
         stage.fake.now().pushes = Some(Err(end));
         failed(stage.push(yes(id, &weak_push(), Some(reason))).await);
@@ -471,12 +483,109 @@ async fn only_the_reason_of_the_last_push_is_left_and_none_after_a_sure_no() {
         let notes = stage.notes(id);
         let of_pushes = notes.iter().filter(|note| note.contains("Your reason: "));
         let of_pushes: Vec<_> = of_pushes.collect();
-        assert_eq!(of_pushes.len(), left, "{notes:?}");
-        assert!(of_pushes.iter().all(|x| x.contains(reason)), "{notes:?}");
+        assert_eq!(of_pushes.len(), left.iter().len(), "{notes:?}");
+        let is_left = |note: &&String| left.is_some_and(|left| note.contains(left));
+        assert!(of_pushes.iter().copied().all(|x| is_left(&x)), "{notes:?}");
     }
     let last = stage.notes(id).pop();
     let expected = "The push failed: GitHub doesn't take it.";
     assert_eq!(last.as_deref(), Some(expected));
+}
+
+/// Only so can it send the commits again that never arrived.
+#[tokio::test]
+async fn the_next_try_knows_which_pushes_have_no_answer() {
+    let stage = Stage::new().await;
+    let id = stage.done(weak_push()).await;
+    let cut = NotPushed::Unclear(failure("Git was cut off"));
+    stage.fake.now().pushes = Some(Err(cut));
+    failed(stage.push(yes(id, &weak_push(), Some(REASON))).await);
+    let new = ToPush {
+        commit: Sha("2".repeat(40)),
+        ..again()
+    };
+    stage.fake.now().to_push = Ok(new.clone());
+    stage.fake.now().pushes = Some(Ok(()));
+
+    let look = stage.look_at_push(id).await;
+    stage.push(yes(id, &new, Some(REASON))).await;
+
+    assert_eq!(look, AgentAnswer::ToPush(Box::new(new.clone())));
+    let after = format!(" after {}", commit().0);
+    let looks = stage.fake.did().into_iter();
+    let looks: Vec<String> = looks.filter(|x| x.starts_with("look at push")).collect();
+    let is_told = |what: &String| what.ends_with(&after);
+    assert!(!is_told(&looks[0]), "{looks:?}");
+    assert!(looks[1..].iter().all(is_told), "{looks:?}");
+    let pushed = stage.pushed();
+    let sent = format!("push {REPO} {BRANCH} {}{after}", new.commit.0);
+    assert_eq!(pushed.last(), Some(&sent));
+    stage.fake.now().to_push = Ok(clean_push());
+    stage.look_at_push(id).await;
+    let mut last = stage.fake.did().into_iter();
+    let last = last.rfind(|what| what.starts_with("look at push"));
+    assert!(!last.expect("a look").contains("after"), "that is settled");
+}
+
+/// The page is still open then, and it says to push again.
+#[tokio::test]
+async fn whoever_pushes_again_hears_that_the_push_before_has_arrived() {
+    let stage = Stage::new().await;
+    let id = stage.done(weak_push()).await;
+    let cut = NotPushed::Unclear(failure("Git was cut off"));
+    stage.fake.now().pushes = Some(Err(cut));
+    let order = yes(id, &weak_push(), Some(REASON));
+    failed(stage.push(order.clone()).await);
+    stage.fake.now().to_push = Err(failure("GitHub has all commits already"));
+    stage.fake.now().has_got = Ok(true);
+
+    let other = PushOrder {
+        commit: Sha("2".repeat(40)),
+        ..order.clone()
+    };
+    let answer = stage.push(order.clone()).await;
+
+    let pushed = AgentAnswer::Pushed {
+        branch: BRANCH.into(),
+        commits: 2,
+    };
+    assert_eq!(answer, pushed);
+    assert_eq!(stage.pushed().len(), 1, "only the first time");
+    let last = stage.notes(id).pop().expect("a note");
+    assert!(last.starts_with("Pushed 2 commits"), "{last}");
+
+    // Of another commit it says nothing.
+    let nothing = "Nothing was pushed. GitHub has all commits already.";
+    assert_eq!(failed(stage.push(order).await), nothing);
+    stage.fake.now().to_push = Ok(weak_push());
+    stage.fake.now().has_got = Ok(false);
+    failed(stage.push(yes(id, &weak_push(), Some(REASON))).await);
+    stage.fake.now().to_push = Err(failure("GitHub has all commits already"));
+    stage.fake.now().has_got = Ok(true);
+    assert_eq!(failed(stage.push(other).await), nothing);
+}
+
+/// The next push would take its place, and the reason for it would be gone.
+#[tokio::test]
+async fn nothing_is_pushed_while_nobody_can_tell_whether_the_last_push_has_arrived() {
+    let stage = Stage::new().await;
+    let id = stage.done(weak_push()).await;
+    let cut = NotPushed::Unclear(failure("Git was cut off"));
+    stage.fake.now().pushes = Some(Err(cut));
+    failed(stage.push(yes(id, &weak_push(), Some(REASON))).await);
+    stage.fake.now().pushes = Some(Ok(()));
+    stage.fake.now().has_got = Err(failure("Git hung"));
+
+    let look = failed(stage.look_at_push(id).await);
+    let push = failed(stage.push(yes(id, &weak_push(), Some("Another"))).await);
+
+    let why = "cruisectl can't find out whether GitHub got the commits of the last push: Git hung.";
+    assert_eq!(look, why);
+    assert_eq!(push, format!("Nothing was pushed. {why}"));
+    assert_eq!(stage.pushed().len(), 1);
+    let last = stage.notes(id).pop().expect("a note");
+    assert!(last.starts_with(UNCLEAR), "{last}");
+    assert!(last.ends_with(&format!("Your reason: {REASON}")), "{last}");
 }
 
 /// GitHub is only asked about the branch of this folder.
@@ -518,13 +627,32 @@ async fn a_look_also_settles_the_push_of_an_older_session_there() {
     let new = stage.done(clean_push()).await;
     stage.fake.now().has_got = Ok(true);
 
-    stage.look_at_push(new).await;
+    let answer = stage.look_at_push(new).await;
 
+    assert!(matches!(answer, AgentAnswer::ToPush(_)), "{answer:?}");
     let last = stage.notes(old).pop().expect("a note");
     assert!(
         last.starts_with("Pushed 2 commits to feat/PAY-155 on "),
         "{last}"
     );
+}
+
+/// What the user wrote for the new one is at neither of them.
+#[tokio::test]
+async fn the_push_of_an_older_session_does_not_count_as_the_one_of_a_newer() {
+    let stage = Stage::new().await;
+    let old = stage.done(weak_push()).await;
+    let cut = failure("Git was cut off");
+    stage.fake.now().pushes = Some(Err(NotPushed::Unclear(cut)));
+    failed(stage.push(yes(old, &weak_push(), Some(REASON))).await);
+    let new = stage.done(weak_push()).await;
+    stage.fake.now().to_push = Err(failure("GitHub has all commits already"));
+    stage.fake.now().has_got = Ok(true);
+
+    let why = failed(stage.push(yes(new, &weak_push(), Some("Another"))).await);
+
+    let nothing = "Nothing was pushed. GitHub has all commits already.";
+    assert_eq!(why, nothing);
 }
 
 /// They are on the branch now, or the look had failed.
@@ -555,6 +683,9 @@ async fn an_old_note_that_commits_are_missing_goes_with_the_look() {
 async fn nothing_is_pushed_if_the_reason_can_not_be_saved() {
     let stage = Stage::new().await;
     let id = stage.done(weak_push()).await;
+    let cut = NotPushed::Unclear(failure("Git was cut off"));
+    stage.fake.now().pushes = Some(Err(cut));
+    failed(stage.push(yes(id, &weak_push(), Some("The first"))).await);
     stage.engine.saved().await;
     let full = "CREATE TRIGGER full BEFORE INSERT ON session
         BEGIN SELECT RAISE(FAIL, 'full'); END";
@@ -568,8 +699,10 @@ async fn nothing_is_pushed_if_the_reason_can_not_be_saved() {
         why.starts_with("Nothing was pushed. cruisectl can't save"),
         "{why}"
     );
-    assert_eq!(stage.pushed(), [""; 0]);
+    assert_eq!(stage.pushed().len(), 1, "only the first");
     let notes = stage.notes(id);
+    let is_first = |note: &String| note.ends_with("Your reason: The first");
+    assert!(notes.iter().any(is_first), "{notes:?}");
     assert!(!notes.iter().any(|note| note.contains(REASON)), "{notes:?}");
 }
 

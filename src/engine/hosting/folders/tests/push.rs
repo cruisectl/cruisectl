@@ -1,6 +1,7 @@
 //! A push of the branch of a session, seen by the user before.
 
 use std::os::unix::fs::PermissionsExt;
+use std::slice;
 
 use super::live::{both_work, git_of};
 use super::*;
@@ -15,7 +16,23 @@ const EARLIER: &str = "00000000-0000-0000-0000-000000000009";
 
 impl Site {
     async fn look_at_push(&self) -> Result<ToPush, Failure> {
-        self.folders.to_push(&place(), Arc::new(|_| {})).await
+        self.look_after(&[]).await
+    }
+
+    /// While nobody knows what became of the pushes of these commits.
+    async fn look_after(&self, unclear: &[Sha]) -> Result<ToPush, Failure> {
+        let say = Arc::new(|_| {});
+        self.folders.to_push(&place(), unclear, say).await
+    }
+
+    /// The connection is lost before GitHub has anything, and then it is back.
+    async fn push_in_vain(&self, commit: &Sha) {
+        lose_the_answer(self, "pre-receive");
+        let pushed = self.folders.push_seen(&place(), commit, &[]).await;
+        assert!(matches!(pushed, Err(NotPushed::Unclear(_))), "{pushed:?}");
+        let remote = self.world.path("remote");
+        fs::rename(self.world.path("away"), &remote).expect("rename");
+        fs::remove_file(remote.join("hooks/pre-receive")).expect("remove");
     }
 
     /// As the user does it by hand.
@@ -56,7 +73,11 @@ async fn a_look_says_what_a_push_would_send_and_the_push_sends_just_that() {
         Arc::new(move |step| steps.lock().expect("no panic").push(step))
     };
 
-    let seen = site.folders.to_push(&place(), say).await.expect("a look");
+    let seen = site
+        .folders
+        .to_push(&place(), &[], say)
+        .await
+        .expect("a look");
 
     let expected = ToPush {
         repo: "shop/pay".into(),
@@ -67,6 +88,7 @@ async fn a_look_says_what_a_push_would_send_and_the_push_sends_just_that() {
         files: 2,
         weakened: vec![],
         folder: site.folder().await.display().to_string(),
+        is_again: false,
     };
     assert_eq!(seen, expected);
     let all = [
@@ -78,7 +100,7 @@ async fn a_look_says_what_a_push_would_send_and_the_push_sends_just_that() {
     assert_eq!(*steps.lock().expect("no panic"), all);
     assert_eq!(site.on_github(BRANCH), None, "a look pushes nothing");
 
-    assert_eq!(site.folders.push_seen(&place(), &head).await, Ok(()));
+    assert_eq!(site.folders.push_seen(&place(), &head, &[]).await, Ok(()));
     assert_eq!(site.on_github(BRANCH), Some(head));
     let nothing = why(site.look_at_push().await);
     let expected = format!(
@@ -176,7 +198,7 @@ async fn only_the_commit_that_was_seen_is_pushed() {
     site.write("new.rs", "newer\n").await;
     site.commit_by_hand("feat: more of it").await;
 
-    let why = why_not(site.folders.push_seen(&place(), &seen).await);
+    let why = why_not(site.folders.push_seen(&place(), &seen, &[]).await);
 
     assert!(
         why.starts_with("The branch has other commits by now"),
@@ -191,7 +213,7 @@ async fn a_branch_with_commits_of_others_is_refused_before_the_question() {
     site.make().await;
     site.write("new.rs", "new\n").await;
     let first = site.commit_by_hand("feat: add it").await;
-    assert_eq!(site.folders.push_seen(&place(), &first).await, Ok(()));
+    assert_eq!(site.folders.push_seen(&place(), &first, &[]).await, Ok(()));
     let theirs = site.world.colleague_pushes(BRANCH);
     site.write("more.rs", "more\n").await;
     site.commit_by_hand("feat: more of it").await;
@@ -216,7 +238,7 @@ async fn no_login_that_any_agent_had_is_pushed() {
 
         let [look, push] = [
             why(site.look_at_push().await),
-            why_not(site.folders.push_seen(&place(), &head).await),
+            why_not(site.folders.push_seen(&place(), &head, &[]).await),
         ];
 
         let expected = format!(
@@ -243,7 +265,7 @@ async fn nothing_is_pushed_if_nobody_knows_the_logins() {
 
     for why in [
         why(site.look_at_push().await),
-        why_not(site.folders.push_seen(&place(), &head).await),
+        why_not(site.folders.push_seen(&place(), &head, &[]).await),
     ] {
         assert!(why.contains("can't read which logins"), "{why}");
     }
@@ -280,8 +302,8 @@ async fn the_main_branch_is_never_pushed() {
         ..place()
     };
     let head = site.on_github("main").expect("a commit");
-    assert!(site.folders.push_seen(&of_main, &head).await.is_err());
-    let look = site.folders.to_push(&of_main, Arc::new(|_| {})).await;
+    assert!(site.folders.push_seen(&of_main, &head, &[]).await.is_err());
+    let look = site.folders.to_push(&of_main, &[], Arc::new(|_| {})).await;
     assert!(look.is_err());
 }
 
@@ -318,7 +340,7 @@ async fn a_push_whose_answer_is_lost_is_neither_done_nor_refused() {
     site.look_at_push().await.expect("a look");
     lose_the_answer(&site, "post-receive");
 
-    let pushed = site.folders.push_seen(&place(), &head).await;
+    let pushed = site.folders.push_seen(&place(), &head, &[]).await;
 
     assert!(matches!(pushed, Err(NotPushed::Unclear(_))), "{pushed:?}");
     assert_eq!(site.folders.has_got(&place(), &head).await, Ok(false));
@@ -330,37 +352,84 @@ async fn a_push_whose_answer_is_lost_is_neither_done_nor_refused() {
     assert_eq!(site.folders.has_got(&place(), &head).await, Ok(true));
 }
 
-/// The remote can have had it and deleted it at once. So only the user can send it again.
+/// That is the usual way to lose an answer, and nobody has deleted anything.
 #[tokio::test]
-async fn after_a_push_that_never_arrived_the_user_pushes_by_hand() {
+async fn what_never_arrived_can_be_pushed_again() {
     let site = Site::new().await;
     site.make().await;
     site.write("new.rs", "new\n").await;
-    let head = site.commit_by_hand("feat: add it").await;
-    lose_the_answer(&site, "pre-receive");
-    let pushed = site.folders.push_seen(&place(), &head).await;
-    assert!(matches!(pushed, Err(NotPushed::Unclear(_))), "{pushed:?}");
-    let remote = site.world.path("remote");
-    fs::rename(site.world.path("away"), &remote).expect("rename");
-    fs::remove_file(remote.join("hooks/pre-receive")).expect("remove");
+    let first = site.commit_by_hand("feat: add it").await;
+    site.push_in_vain(&first).await;
     assert_eq!(site.on_github(BRANCH), None);
+    site.write("more.rs", "more\n").await;
+    let head = site.commit_by_hand("feat: more of it").await;
 
-    let look = why(site.look_at_push().await);
+    let look = site.look_after(slice::from_ref(&first)).await;
 
-    assert!(
-        look.ends_with("Push it yourself if you want that"),
-        "{look}"
-    );
-    assert_eq!(site.folders.has_got(&place(), &head).await, Ok(false));
+    let look = look.expect("it may be pushed");
+    assert!(look.is_again, "the page has to say it");
+    assert_eq!((&look.commit, look.commits), (&head, 2));
+    assert_eq!(site.folders.has_got(&place(), &first).await, Ok(false));
+    let pushed = site.folders.push_seen(&place(), &head, &[first]).await;
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(site.on_github(BRANCH), Some(head));
+}
+
+/// The remote can have had them and deleted them at once.
+#[tokio::test]
+async fn commits_of_no_open_push_are_only_pushed_by_hand() {
+    let site = Site::new().await;
+    site.make().await;
+    let main = site.on_github("main").expect("a commit");
+    site.write("new.rs", "new\n").await;
+    let first = site.commit_by_hand("feat: add it").await;
+    site.write("more.rs", "more\n").await;
+    let head = site.commit_by_hand("feat: more of it").await;
+    site.push_in_vain(&head).await;
+
+    for unclear in [&[][..], &[main], &[first]] {
+        let look = why(site.look_after(unclear).await);
+        let by_hand = "Push it yourself if you want that";
+        assert!(look.ends_with(by_hand), "{look}");
+        let pushed = site.folders.push_seen(&place(), &head, unclear).await;
+        assert_eq!(why_not(pushed), look);
+    }
+
+    assert_eq!(site.on_github(BRANCH), None);
     let target = format!("HEAD:refs/heads/{BRANCH}");
-    let address = remote.to_string_lossy();
-    site.world.git_in(
-        &site.folder().await,
-        &["push", "--quiet", &address, &target],
-    );
-    let look = why(site.look_at_push().await);
+    let remote = site.world.path("remote");
+    let words = ["push", "--quiet", &*remote.to_string_lossy(), &target];
+    site.world.git_in(&site.folder().await, &words);
+    let look = why(site.look_after(slice::from_ref(&head)).await);
     assert!(look.contains("there is nothing to push"), "{look}");
     assert_eq!(site.folders.has_got(&place(), &head).await, Ok(true));
+}
+
+/// Then somebody has surely deleted them, such as after a merge with a squash.
+#[tokio::test]
+async fn commits_that_were_seen_at_github_are_not_brought_back_after_a_lost_answer() {
+    let site = Site::new().await;
+    site.make().await;
+    site.write("new.rs", "new\n").await;
+    let first = site.commit_by_hand("feat: add it").await;
+    let pushed = site.folders.push_seen(&place(), &first, &[]).await;
+    assert_eq!(pushed, Ok(()));
+    site.write("more.rs", "more\n").await;
+    let head = site.commit_by_hand("feat: more of it").await;
+    site.push_in_vain(&head).await;
+    let look = site.look_after(slice::from_ref(&head)).await;
+    assert!(look.expect("only the new one is unclear").is_again);
+    let branch = format!("refs/heads/{BRANCH}");
+    let remote = site.world.path("remote");
+    site.world.git_in(&remote, &["update-ref", "-d", &branch]);
+
+    let look = why(site.look_after(slice::from_ref(&head)).await);
+
+    assert!(look.starts_with("2 commits come from"), "{look}");
+    let unclear = [head.clone()];
+    let pushed = site.folders.push_seen(&place(), &head, &unclear).await;
+    assert_eq!(why_not(pushed), look);
+    assert_eq!(site.on_github(BRANCH), None);
 }
 
 /// The remote was asked too early.
@@ -387,7 +456,7 @@ async fn github_also_has_what_lies_below_its_newest_commit() {
     let second = site.commit_by_hand("feat: more of it").await;
     assert_eq!(site.folders.has_got(&place(), &first).await, Ok(false));
 
-    assert_eq!(site.folders.push_seen(&place(), &second).await, Ok(()));
+    assert_eq!(site.folders.push_seen(&place(), &second, &[]).await, Ok(()));
 
     assert_eq!(site.folders.has_got(&place(), &first).await, Ok(true));
     site.write("last.rs", "last\n").await;
@@ -405,14 +474,17 @@ async fn a_look_refuses_all_that_the_push_would_refuse() {
     let head = site.commit_by_hand("feat: add it").await;
     let look = why(site.look_at_push().await);
     assert!(look.contains("marks of a conflict in new.rs"), "{look}");
-    assert_eq!(why_not(site.folders.push_seen(&place(), &head).await), look);
+    assert_eq!(
+        why_not(site.folders.push_seen(&place(), &head, &[]).await),
+        look
+    );
 
     // Its pull request was merged with a squash, and the agent went on.
     let site = Site::new().await;
     site.make().await;
     site.write("new.rs", "new\n").await;
     let first = site.commit_by_hand("feat: add it").await;
-    assert_eq!(site.folders.push_seen(&place(), &first).await, Ok(()));
+    assert_eq!(site.folders.push_seen(&place(), &first, &[]).await, Ok(()));
     site.main_moves("new.rs", "new\n");
     let branch = format!("refs/heads/{BRANCH}");
     let remote = site.world.path("remote");
@@ -422,7 +494,10 @@ async fn a_look_refuses_all_that_the_push_would_refuse() {
     let look = why(site.look_at_push().await);
     assert!(look.contains("may have deleted"), "{look}");
     assert!(!look.contains("go on"), "{look}");
-    assert_eq!(why_not(site.folders.push_seen(&place(), &head).await), look);
+    assert_eq!(
+        why_not(site.folders.push_seen(&place(), &head, &[]).await),
+        look
+    );
 }
 
 /// A session has none that could be dropped.
@@ -435,8 +510,11 @@ async fn nothing_is_said_about_a_work() {
         repo: "shop/none".into(),
         ..place()
     };
-    let look = site.folders.to_push(&elsewhere, Arc::new(|_| {})).await;
-    let push = site.folders.push_seen(&elsewhere, &head).await;
+    let look = site
+        .folders
+        .to_push(&elsewhere, &[], Arc::new(|_| {}))
+        .await;
+    let push = site.folders.push_seen(&elsewhere, &head, &[]).await;
     for why in [why(look), why_not(push)] {
         assert!(why.ends_with("Bring it back"), "{why}");
     }

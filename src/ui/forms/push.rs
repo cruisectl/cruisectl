@@ -31,6 +31,9 @@ const PUSHING: &str = "Pushing. It is looked at once more before.";
 const STEP: &str = "Push: ";
 const ONLY_HERE: &str = "Your reason stays on this computer, with the agent in :agents.";
 
+const AGAIN: &str = "The answer to an earlier push was lost. If somebody has deleted its commits on \
+     GitHub since then, this push brings them back.";
+
 const SAY_YES: &str = "Press y to push.";
 const ACCEPT_FIRST: &str = "Press a to accept it. Then write why.";
 const NOT_READ: &str = "Read it to the end first.";
@@ -72,6 +75,9 @@ pub fn open(session: Uuid, name: String) -> Box<dyn Form> {
 
 fn texts_about(facts: &ToPush) -> Vec<Text> {
     let mut texts = Vec::new();
+    if facts.is_again {
+        texts.extend([ours(AGAIN.to_string()), Text::Gap]);
+    }
     let all = facts.weakened.len();
     if all > 0 {
         texts.push(ours(match all {
@@ -172,6 +178,7 @@ impl PushForm {
             session: self.session,
             commit: facts.commit.clone(),
             weakened: facts.weak_ids(),
+            is_again: facts.is_again,
             reason: self.needs_reason().then(|| reason.into()),
         }))))
     }

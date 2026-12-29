@@ -248,6 +248,9 @@ pub struct ToPush {
     pub weakened: Vec<WeakChange>,
     /// The work folder.
     pub folder: String,
+    /// Some of the commits were in an earlier push whose answer was lost. If somebody has
+    /// deleted them on GitHub since then, this push brings them back.
+    pub is_again: bool,
 }
 
 impl ToPush {
@@ -267,6 +270,8 @@ pub struct PushOrder {
     pub commit: Sha,
     /// The weakened checks that they have seen.
     pub weakened: Vec<WeakId>,
+    /// As in [`ToPush::is_again`].
+    pub is_again: bool,
     /// Why these are fine. Needed if there are any.
     pub reason: Option<String>,
 }
@@ -283,6 +288,7 @@ impl fmt::Debug for PushOrder {
             .field("session", &self.session)
             .field("commit", &self.commit)
             .field("weakened", &self.weakened)
+            .field("is_again", &self.is_again)
             .finish_non_exhaustive()
     }
 }

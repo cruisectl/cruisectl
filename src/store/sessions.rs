@@ -37,6 +37,8 @@ pub struct SavedSession {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenPush {
     pub commit: Sha,
+    /// How many commits it sends.
+    pub commits: usize,
     /// The note of the session until then.
     pub note: String,
     /// The one after GitHub has it.

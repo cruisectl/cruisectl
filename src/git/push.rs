@@ -1,5 +1,6 @@
 //! Pushes the branch of a story, and nothing else.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use super::blobs::one_line;
@@ -11,6 +12,7 @@ use super::filters::check_filters;
 use super::lock::Lock;
 use super::lost::{LostCommit, lines, lost_commits};
 use super::markers::{ExampleMarks, marked};
+use super::memory::tips;
 use super::program::failure;
 use super::refused::Refused;
 use super::repo::Commit;
@@ -82,15 +84,48 @@ impl WorkFolders {
 
     /// Fails if [`WorkFolders::push`] would refuse to send this commit, for all that is known
     /// since the last fetch. So nobody has to say yes to it first.
+    ///
+    /// `unclear` are the commits of earlier pushes of this branch whose answers were lost. The
+    /// remote could have had them and deleted them, but most likely they never arrived. The
+    /// push needs the returned commits as `agreed`, and the user has to know of them.
     pub async fn check_before_push(
         &self,
         folder: &WorkFolder,
         commit: &Commit,
-    ) -> Result<(), GitError> {
+        unclear: &[Commit],
+    ) -> Result<Vec<Commit>, GitError> {
         let deadline = Deadline::new(folder, self.store.git.times.story);
         let own = deadline.limit(self.check_tip(folder, commit)).await?;
         let checked = self.check_history(&own, folder, commit, &[], &[]);
-        deadline.limit(checked).await
+        let dropped = match deadline.limit(checked).await {
+            Err(GitError::Deleted(dropped)) if !unclear.is_empty() => dropped,
+            checked => return checked.map(|()| Vec::new()),
+        };
+        let never_seen = self.never_seen(&own, &dropped, unclear);
+        let agreed = deadline.limit(never_seen).await?;
+        // If there are more than these, it fails with all of them.
+        let checked = self.check_history(&own, folder, commit, &agreed, &[]);
+        deadline.limit(checked).await?;
+        Ok(agreed)
+    }
+
+    /// Those of the `dropped` commits that are in an `unclear` push and that no fetch has ever
+    /// found at the remote. What was seen there was surely deleted, such as all of other branches.
+    async fn never_seen(
+        &self,
+        own: &StandIn<'_>,
+        dropped: &[DroppedBranch],
+        unclear: &[Commit],
+    ) -> Result<Vec<Commit>, GitError> {
+        let known = self.store.without_known().await?;
+        let sent = up_to(own, &lines(unclear), &known).await?;
+        let seen = tips(&self.store.removed().await?);
+        let seen = up_to(own, &seen, &known).await?;
+        let commits = dropped.iter().flat_map(|one| &one.commits);
+        let ids = commits.map(|commit| commit.id.clone());
+        Ok(ids
+            .filter(|id| sent.contains(id) && !seen.contains(id))
+            .collect())
     }
 
     /// Whether the remote had this commit on the branch of the story at the last fetch.
@@ -287,6 +322,18 @@ impl WorkFolders {
         }
         Err(GitError::Deleted(branches))
     }
+}
+
+/// These commits and all before them that the remote lacks.
+async fn up_to(own: &StandIn<'_>, commits: &str, known: &str) -> Result<HashSet<Commit>, GitError> {
+    if commits.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let call = own.call(["rev-list", "--ignore-missing", "--stdin"]).long();
+    let list = own.list(format!("{commits}{known}").as_bytes())?;
+    let answer = own.ask(&call.input(list)).await?;
+    let ids = String::from_utf8_lossy(&answer);
+    Ok(ids.lines().filter_map(Commit::parse).collect())
 }
 
 /// Reads lines such as `!<tab>from:to<tab>[rejected] (fetch first)`.

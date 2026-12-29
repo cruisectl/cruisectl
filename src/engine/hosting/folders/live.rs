@@ -168,11 +168,22 @@ pub trait LiveFolders: Send + Sync {
 
     /// Takes over the commits of an agent that has ended, and looks what a push of the branch
     /// would send. It pushes nothing, and fails if a push may not be. `say` hears of each step,
-    /// since all of them can take minutes.
-    async fn to_push(&self, work: &WorkPlace, say: SayPushStep) -> Result<ToPush, Failure>;
+    /// since all of them can take minutes. `unclear` are the commits of earlier pushes of this
+    /// branch whose answers were lost: they may be sent again.
+    async fn to_push(
+        &self,
+        work: &WorkPlace,
+        unclear: &[Sha],
+        say: SayPushStep,
+    ) -> Result<ToPush, Failure>;
 
     /// Pushes the branch if this is still its newest commit, and never with force.
-    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), NotPushed>;
+    async fn push_seen(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        unclear: &[Sha],
+    ) -> Result<(), NotPushed>;
 
     /// Whether GitHub had this commit on the branch when cruisectl last heard from it.
     async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure>;
@@ -296,12 +307,22 @@ impl LiveFolders for GitFolders {
         })
     }
 
-    async fn to_push(&self, work: &WorkPlace, say: SayPushStep) -> Result<ToPush, Failure> {
-        self.look_at_push(work, &say).await
+    async fn to_push(
+        &self,
+        work: &WorkPlace,
+        unclear: &[Sha],
+        say: SayPushStep,
+    ) -> Result<ToPush, Failure> {
+        self.look_at_push(work, unclear, &say).await
     }
 
-    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), NotPushed> {
-        self.push_branch(work, commit).await
+    async fn push_seen(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        unclear: &[Sha],
+    ) -> Result<(), NotPushed> {
+        self.push_branch(work, commit, unclear).await
     }
 
     async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure> {
@@ -688,17 +709,28 @@ impl LiveFolders for Beside<GitFolders> {
             .map_err(without_work)
     }
 
-    async fn to_push(&self, work: &WorkPlace, say: SayPushStep) -> Result<ToPush, Failure> {
-        let work = work.clone();
-        self.run(|inner| async move { inner.look_at_push(&work, &say).await })
+    async fn to_push(
+        &self,
+        work: &WorkPlace,
+        unclear: &[Sha],
+        say: SayPushStep,
+    ) -> Result<ToPush, Failure> {
+        let (work, unclear) = (work.clone(), unclear.to_vec());
+        self.run(|inner| async move { inner.look_at_push(&work, &unclear, &say).await })
             .await
             .map_err(without_work)
     }
 
-    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), NotPushed> {
-        let (work, commit) = (work.clone(), commit.clone());
-        let push =
-            |inner: Arc<GitFolders>| async move { Ok(inner.push_branch(&work, &commit).await) };
+    async fn push_seen(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        unclear: &[Sha],
+    ) -> Result<(), NotPushed> {
+        let (work, commit, unclear) = (work.clone(), commit.clone(), unclear.to_vec());
+        let push = |inner: Arc<GitFolders>| async move {
+            Ok(inner.push_branch(&work, &commit, &unclear).await)
+        };
         // Nobody knows how far it came.
         self.run(push).await.map_err(NotPushed::Unclear)?
     }

@@ -64,6 +64,7 @@ fn facts(weakened: Vec<WeakChange>) -> ToPush {
         files: 0,
         weakened,
         folder: "/works/pay".into(),
+        is_again: false,
     }
 }
 
@@ -93,6 +94,7 @@ fn order(facts: &ToPush, reason: Option<&str>) -> AgentRequest {
         session: ID,
         commit: facts.commit.clone(),
         weakened: facts.weak_ids(),
+        is_again: facts.is_again,
         reason: reason.map(Into::into),
     }))
 }
@@ -125,6 +127,19 @@ fn a_key_shows_what_a_push_would_send_and_only_a_yes_sends_it() {
         ui.text()
     );
     assert!(!ui.shows("feat: pay by card"), "{}", ui.text());
+}
+
+#[test]
+fn after_a_lost_answer_the_page_says_first_what_another_push_can_bring_back() {
+    let facts = ToPush {
+        is_again: true,
+        ..facts(Vec::new())
+    };
+    let mut ui = page(&facts);
+    assert_snapshot!("push_again", ui.text());
+
+    let (_, request) = asked(&ui.keys("y"));
+    assert_eq!(request, order(&facts, None));
 }
 
 /// It can take minutes until the engine knows what there is.

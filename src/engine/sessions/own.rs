@@ -124,6 +124,11 @@ impl Own {
         open.map(|(id, push)| (id, push.commit.clone())).collect()
     }
 
+    pub fn open_push(&self, id: Uuid) -> Option<OpenPush> {
+        let session = self.0.iter().find(|x| x.saved.id == id)?;
+        session.saved.open_push.clone()
+    }
+
     /// With those of others. Of two with the same ID, ours has the state, and the
     /// other one may have recorded the output.
     pub fn with_others(&self, others: &[Session]) -> Vec<Session> {
@@ -412,17 +417,29 @@ impl State {
         self.note(id, vec![note]);
     }
 
-    /// It is clear now whether GitHub has it.
-    pub fn end_push(&mut self, id: Uuid, has_arrived: bool) {
-        let open = self.own.find(id);
-        let Some(push) = open.and_then(|session| session.saved.open_push.take()) else {
+    /// The push that has just begun sent nothing. Of the `earlier` one, nobody knows more than
+    /// before.
+    pub fn take_back_push(&mut self, id: Uuid, earlier: Option<OpenPush>) {
+        self.end_push(id, false);
+        let Some(earlier) = earlier else {
             return;
         };
-        let after = has_arrived.then_some(push.note_after);
+        let note = earlier.note.clone();
+        if let Some(session) = self.own.find(id) {
+            session.saved.open_push = Some(earlier);
+        }
+        self.note(id, vec![note]);
+    }
+
+    /// It is clear now whether GitHub has it. Returns what was pushed.
+    pub fn end_push(&mut self, id: Uuid, has_arrived: bool) -> Option<OpenPush> {
+        let push = self.own.find(id)?.saved.open_push.take()?;
+        let after = has_arrived.then(|| push.note_after.clone());
         self.note_anew(id, |note| note == push.note, after.into_iter().collect());
         if has_arrived {
             self.log_push(id, &push.result);
         }
+        Some(push)
     }
 
     /// The engine ends. Whatever still runs, it is not ours any more.

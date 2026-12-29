@@ -15,12 +15,13 @@ use super::{Claim, Live};
 use crate::clean::{clean, cut_after};
 use crate::domain::weakened::WeakChange;
 use crate::domain::work::WorkPlace;
-use crate::domain::{AgentAnswer, PushOrder, ToPush};
+use crate::domain::{AgentAnswer, PushOrder, Sha, ToPush};
 use crate::engine::Engine;
 use crate::engine::action_log::NOTE_LIMIT;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::folders::{NotPushed, PushStep, SayPushStep};
 use crate::engine::trouble::Source;
+use crate::engine::works::Failure;
 use crate::store::OpenPush;
 
 const STILL_WORKS: &str = "The agent still works. Stop it first, then push.";
@@ -34,6 +35,8 @@ const NOT_SAVED: &str = "cruisectl can't save your yes on this computer. Look wh
 /// Then come the commits.
 const NOT_CLEAR: &str = "Nobody knows yet whether GitHub got";
 const FIND_OUT: &str = "GitHub may have the commits all the same. Push again to find out.";
+const NOT_SETTLED: &str =
+    "cruisectl can't find out whether GitHub got the commits of the last push";
 const PUSHES: &str = "sends the commits to GitHub";
 
 /// Files in a note.
@@ -51,7 +54,8 @@ impl Engine {
         // The engine waits for it when it stops.
         let _token = live.tasks.token();
         let (place, _claim) = self.claim_to_push(host, live, session).await?;
-        let seen = self.what_to_push(live, &place, session).await?;
+        let (seen, _) = self.what_to_push(live, &place, session).await;
+        let seen = seen?;
         Ok(AgentAnswer::ToPush(Box::new(seen)))
     }
 
@@ -66,23 +70,40 @@ impl Engine {
         let session = order.session;
         let reason = reason_in(&order).map_err(|why| format!("{NOTHING_PUSHED} {why}"))?;
         let (place, _claim) = self.claim_to_push(host, live, session).await?;
-        let now = self.what_to_push(live, &place, session).await;
-        let now = now.map_err(|why| format!("{NOTHING_PUSHED} {why}"))?;
+        let (now, arrived) = self.what_to_push(live, &place, session).await;
+        let now = match (now, arrived) {
+            (Ok(now), _) => now,
+            // This push isn't needed any more: the one before has brought the same commit.
+            (Err(_), Some(push)) if push.commit == order.commit => {
+                return Ok(AgentAnswer::Pushed {
+                    branch: place.branch,
+                    commits: push.commits,
+                });
+            }
+            (Err(why), _) => return Err(format!("{NOTHING_PUSHED} {why}")),
+        };
         if !is_what_was_seen(&now, &order) {
             return Ok(AgentAnswer::ToPush(Box::new(now)));
         }
 
-        self.save_push(session, open_push(&now, reason.as_deref()))
-            .await?;
+        let (earlier, unclear) = {
+            let own = &self.lock().own;
+            (own.open_push(session), commits_of(own.open_pushes(session)))
+        };
+        let push = open_push(&now, reason.as_deref());
+        self.save_push(session, push, earlier.clone()).await?;
         self.say_push(session, PUSHES);
-        match live.folders.push_seen(&place, &now.commit).await {
-            Ok(()) => self.change(|state| state.end_push(session, true)),
+        let pushed = live.folders.push_seen(&place, &now.commit, &unclear);
+        match pushed.await {
+            Ok(()) => self.change(|state| {
+                state.end_push(session, true);
+            }),
             Err(NotPushed::Refused(failure)) => {
                 let why = format!("{}.", failure.why);
                 // The window can be closed by now.
                 let note = format!("The push failed: {why}");
                 self.change(|state| {
-                    state.end_push(session, false);
+                    state.take_back_push(session, earlier);
                     state.remark(session, vec![note]);
                 });
                 return Err(why);
@@ -104,7 +125,12 @@ impl Engine {
 
     /// Returns once it is on disk what is pushed and why. Otherwise nothing may be: after a
     /// crash, nobody would know of it.
-    async fn save_push(&self, session: Uuid, push: OpenPush) -> Result<(), String> {
+    async fn save_push(
+        &self,
+        session: Uuid,
+        push: OpenPush,
+        earlier: Option<OpenPush>,
+    ) -> Result<(), String> {
         let commit = push.commit.clone();
         self.change(|state| state.begin_push(session, push));
         // The engine takes no more changes while it ends.
@@ -116,7 +142,7 @@ impl Engine {
         // What the disk still lacks then says enough.
         let _ = timeout(NOTE_LIMIT, disk.until_idle()).await;
         if !is_noted || disk.lacks(Source::OwnSessions) {
-            self.change(|state| state.end_push(session, false));
+            self.change(|state| state.take_back_push(session, earlier));
             return Err(format!("{NOTHING_PUSHED} {NOT_SAVED}"));
         }
         Ok(())
@@ -142,37 +168,55 @@ impl Engine {
         Ok((found.place, claim))
     }
 
+    /// Also returns the earlier push of this session, if it turns out that GitHub has it.
     async fn what_to_push(
         &self,
         live: &Live,
         place: &WorkPlace,
         session: Uuid,
-    ) -> Result<ToPush, String> {
+    ) -> (Result<ToPush, String>, Option<OpenPush>) {
         let engine = self.clone();
         let say: SayPushStep = Arc::new(move |step| engine.say_push(session, in_words(step)));
-        let looked = live.folders.to_push(place, say).await;
-        self.settle_pushes(live, place, session).await;
+        let unclear = commits_of(self.lock().own.open_pushes(session));
+        let looked = live.folders.to_push(place, &unclear, say).await;
+        let (arrived, settled) = self.settle_pushes(live, place, session).await;
+        let looked = looked.and_then(|found| settled.map(|()| found));
         self.change_if(|state| {
             // Only a look that has worked has all of them.
             let is_old = looked.is_ok() && state.unnote(session, is_not_taken);
             state.remark(session, Vec::new()) || is_old
         });
-        looked.map_err(|failure| format!("{}.", failure.why))
+        let looked = looked.map_err(|failure| format!("{}.", failure.why));
+        (looked, arrived)
     }
 
     /// The answer to an earlier push may have been lost. The look has asked GitHub, also if
-    /// there is nothing to push any more.
-    async fn settle_pushes(&self, live: &Live, place: &WorkPlace, session: Uuid) {
+    /// there is nothing to push any more. Returns the push of this session if GitHub has it. It
+    /// is an error if nobody can tell: the next push would take the place of such a one, and
+    /// the reason for it would be gone.
+    async fn settle_pushes(
+        &self,
+        live: &Live,
+        place: &WorkPlace,
+        session: Uuid,
+    ) -> (Option<OpenPush>, Result<(), Failure>) {
         let open = self.lock().own.open_pushes(session);
-        for (session, commit) in open {
+        let (mut arrived, mut settled) = (None, Ok(()));
+        for (id, commit) in open {
             match live.folders.has_got(place, &commit).await {
-                Ok(true) => self.change(|state| state.end_push(session, true)),
+                Ok(true) => {
+                    let mut push = None;
+                    self.change(|state| push = state.end_push(id, true));
+                    arrived = arrived.or(push.filter(|_| id == session));
+                }
                 Ok(false) => {}
                 Err(failure) => {
-                    tracing::warn!("a push stays unclear: {}", failure.why);
+                    let why = format!("{NOT_SETTLED}: {}", failure.why);
+                    settled = Err(Failure { why, ..failure });
                 }
             }
         }
+        (arrived, settled)
     }
 
     /// Each step can take minutes, so the session says which one runs.
@@ -195,6 +239,7 @@ fn in_words(step: PushStep) -> &'static str {
 fn is_what_was_seen(now: &ToPush, order: &PushOrder) -> bool {
     let ids = now.weak_ids();
     now.commit == order.commit
+        && now.is_again == order.is_again
         && ids.len() == order.weakened.len()
         && ids.iter().all(|id| order.weakened.contains(id))
 }
@@ -214,6 +259,10 @@ fn reason_in(order: &PushOrder) -> Result<Option<String>, &'static str> {
         return Err(LONG_REASON);
     }
     Ok(Some(reason))
+}
+
+fn commits_of(pushes: Vec<(Uuid, Sha)>) -> Vec<Sha> {
+    pushes.into_iter().map(|(_, commit)| commit).collect()
 }
 
 fn count(commits: usize) -> String {
@@ -237,6 +286,7 @@ fn open_push(sent: &ToPush, reason: Option<&str>) -> OpenPush {
     };
     OpenPush {
         commit: sent.commit.clone(),
+        commits: sent.commits,
         note: format!("{NOT_CLEAR} {commits} for {branch} on {now}. Push again to find out.{why}"),
         note_after: format!("Pushed {commits} to {branch} on {now}.{why}"),
         result: format!("Pushed {commits}.{weakens}"),
