@@ -261,7 +261,11 @@ fn no_usual_word_of_vim_is_unknown() {
         ui.command(&format!(":{word}"));
         let is_slip = ui.shows("Unknown command") && !ui.shows("Did you mean \":q");
         assert!(!is_slip, "{word}: {}", ui.bottom());
-        assert!(!ui.shows("{"), "{word}: {}", ui.bottom());
+        // The help has the key `{`, but a message names no action like that.
+        let text = ui.text();
+        let mut after = text.split('{').skip(1);
+        let is_name = after.any(|rest| rest.starts_with(|c: char| c.is_ascii_lowercase()));
+        assert!(!is_name, "{word}: {}", ui.bottom());
     }
     for typed in [":sp a.md", ":vs a.md", ":split a.md", ":tabnew a.md"] {
         let mut ui = Ui::demo();

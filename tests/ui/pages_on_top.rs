@@ -208,6 +208,52 @@ fn a_number_before_a_key_counts() {
     assert!(cursor(&ui).contains("log line 100"), "{}", ui.text());
 }
 
+#[test]
+fn pages_paragraphs_and_lines_move_as_in_a_story() {
+    let mut ui = long_log();
+    ui.keys("gg");
+    ui.ctrl('f');
+    assert!(!ui.shows("log line 1 "), "{}", ui.text());
+    let turned = cursor(&ui);
+    ui.keys("zz");
+    assert_eq!(cursor(&ui), turned);
+    let row = ui.place_of("❯").1;
+    ui.ctrl('e');
+    assert_eq!((cursor(&ui), ui.place_of("❯").1), (turned.clone(), row - 1));
+    ui.ctrl('y');
+    assert_eq!((cursor(&ui), ui.place_of("❯").1), (turned, row));
+    ui.ctrl('b');
+    assert!(cursor(&ui).contains("log line 1"), "{}", ui.text());
+
+    let mut ui = half_merge::page(MergeStage::InConflict);
+    ui.keys("gg}");
+    let next = cursor(&ui);
+    ui.keys("{");
+    assert_ne!(cursor(&ui), next, "{}", ui.text());
+}
+
+#[test]
+fn a_page_in_view_says_that_it_cannot_scroll() {
+    for (text, mut ui) in all() {
+        ui.size = (160, 120);
+        for keys in ["e", "y", "zz"] {
+            ui.keys("k");
+            if keys == "zz" {
+                ui.keys(keys);
+            } else {
+                ui.ctrl(keys.chars().next().expect("a key"));
+            }
+            assert_shows(&ui, &["Everything is in view.", text]);
+        }
+    }
+    // The page says already that there is nothing yet.
+    let mut ui = detail(snapshot(), FAILED);
+    ui.key(ENTER);
+    assert_shows(&ui, &["Loading"]);
+    ui.ctrl('e');
+    assert!(!ui.shows("Everything is in view."), "{}", ui.text());
+}
+
 /// As in Vim: the page goes and not what is behind it, and never the program.
 #[test]
 fn each_way_out_closes_the_page_alone() {

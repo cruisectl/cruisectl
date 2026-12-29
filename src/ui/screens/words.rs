@@ -394,6 +394,8 @@ pub const CLOSED_ISSUE: &str = "closed on GitHub";
 /// Where `h` and `l` do nothing, but another key goes to the side. The app puts
 /// in the key.
 pub const TO_THE_LEFT: &str = "Use {pane_left} for the pane to the left.";
+/// For the keys that move only the view.
+pub const ALL_IN_VIEW: &str = "Everything is in view.";
 /// Before each of several points.
 pub const POINT: &str = "- ";
 pub const TO_THE_RIGHT: &str = "Use {pane_right} for the pane to the right.";
@@ -425,7 +427,7 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::NextMatch | Cmd::PreviousMatch => "No filter is on.",
         Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight => "There is no pane there.",
         Cmd::Open => "There is nothing to open here.",
-        Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center => "Everything is in view.",
+        Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center => ALL_IN_VIEW,
         Cmd::Link | Cmd::Merge | Cmd::SendToTeam => "Use this on a pull request.",
         _ => return None,
     };
