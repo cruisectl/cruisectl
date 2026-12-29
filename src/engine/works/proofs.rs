@@ -340,6 +340,10 @@ impl Works {
             .ok_or_else(|| NO_PROOF.into())
     }
 
+    pub(in crate::engine) fn place_of(&self, id: WorkId) -> Result<WorkPlace, String> {
+        Ok(self.saved(id)?.work.place())
+    }
+
     pub(super) fn saved(&self, id: WorkId) -> Result<SavedWork, String> {
         let mut states = self.states().into_iter();
         let state = states.find(|state| state.saved.work.id == id);

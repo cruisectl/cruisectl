@@ -1,6 +1,12 @@
 //! The changed files of the pull requests.
 
+use uuid::Uuid;
+
 use super::diffs;
+use super::runs::head;
+use super::{MAIN, REPO};
+use crate::domain::folder_changes::{FolderChanges, FolderOwner};
+use crate::domain::put_aside::FirstOf;
 use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Pr, Row, RowKind, Sha, Since};
 use crate::github::patch;
 
@@ -52,6 +58,32 @@ pub(super) fn of(pr: &Pr) -> Option<Changes> {
         head: pr.head.clone(),
         files,
         is_cut: false,
+    })
+}
+
+/// What the agent on the rate limit has changed so far. It has no pull request yet.
+pub(super) fn of_folder(owner: FolderOwner) -> Option<FolderChanges> {
+    if owner != FolderOwner::Session(Uuid::from_u128(151)) {
+        return None;
+    }
+    let new = FileChange {
+        kind: ChangeKind::Added,
+        ..file("src/http/limit.rs", diffs::RATE_LIMIT)
+    };
+    Some(FolderChanges {
+        repo: REPO.into(),
+        branch: "PAY-151-rate-limit".into(),
+        from: head(MAIN),
+        changes: Changes {
+            // Made up, as the files are.
+            head: Sha("8c2f5b7e01d94a63b8e7c5f2a1d06e93b47c8f15".into()),
+            files: vec![new, file("src/http/mod.rs", diffs::WITH_RATE_LIMIT)],
+            is_cut: false,
+        },
+        left_out: FirstOf {
+            first: Vec::new(),
+            total: 0,
+        },
     })
 }
 

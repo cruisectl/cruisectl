@@ -115,7 +115,13 @@ fn next(draft: &Draft, copy: Option<(Uuid, CopyReason)>, now: Timestamp) -> Save
     let mark = if new_mark { Uuid::new_v4() } else { draft.mark };
     let content = draft.content();
     let at = now;
-    let new_try = first_sent.then_some(Try { mark, at, content });
+    let new_try = first_sent.then_some(Try {
+        mark,
+        at,
+        content,
+        is_refused: false,
+    });
+    let tries = settled(&draft.tries, draft.mark, &draft.stage);
     Saved {
         id,
         mark,
@@ -125,11 +131,21 @@ fn next(draft: &Draft, copy: Option<(Uuid, CopyReason)>, now: Timestamp) -> Save
         } else {
             draft.stage.clone()
         },
-        tries: until(draft.tries.iter().cloned().chain(new_try).collect(), now),
+        tries: until(tries.into_iter().chain(new_try).collect(), now),
         content,
         first_sent,
         copied,
     }
+}
+
+/// The tries, of which the last one was refused if this stage says so.
+pub(super) fn settled(tries: &[Try], mark: Uuid, stage: &DraftStage) -> Vec<Try> {
+    let is_no = matches!(stage, DraftStage::Refused(_));
+    let tries = tries.iter().map(|one| Try {
+        is_refused: one.is_refused || is_no && one.mark == mark,
+        ..one.clone()
+    });
+    tries.collect()
 }
 
 /// The draft on disk has the same content, so one is enough. It is newer, so what
@@ -154,12 +170,13 @@ fn joined(draft: &Draft, there: &Draft, now: Timestamp) -> Saved {
     };
     let is_new = |one: &&Try| there.tries.iter().all(|other| other.mark != one.mark);
     let more = draft.tries.iter().filter(is_new);
+    let tries: Vec<Try> = more.chain(&there.tries).cloned().collect();
     Saved {
         id: there.id,
         mark: there.mark,
         revision: Uuid::new_v4(),
+        tries: until(settled(&tries, there.mark, &stage), now),
         stage,
-        tries: until(more.chain(&there.tries).cloned().collect(), now),
         content: there.content(),
         first_sent: false,
         copied: None,

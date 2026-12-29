@@ -516,6 +516,7 @@ pub(super) fn start_afresh(work: Work) -> Work {
         red: 0,
         merges: 0,
         reviews: 0,
+        trials: 0,
         lost: LOST_TRIES,
         ..work.counts
     };

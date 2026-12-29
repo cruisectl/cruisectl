@@ -115,10 +115,7 @@ impl Engine {
         let wish = UserWish::SendNotes { text, notes };
         host.pass_on(work, seen, wish, &self.hidden_in_comments())
             .await?;
-        let is_saved = match &pr {
-            Some(pr) => self.drop_notes(pr, &own).await,
-            None => true,
-        };
+        let is_saved = self.drop_notes(&own).await;
         let given = match own.len() {
             1 => "The agent has your note now.".into(),
             count => format!("The agent has your {count} notes now."),
