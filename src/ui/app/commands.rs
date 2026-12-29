@@ -211,13 +211,14 @@ impl App {
         }
         // Below what was said about a pull request, a comment is for that one, and on its
         // lines for those.
-        let is_for_pr = cmd == Cmd::Comment && (self.is_in_talk() || self.is_in_code());
-        let is_post = matches!(
-            cmd,
-            Cmd::Comment | Cmd::Answer | Cmd::EditComment | Cmd::LogTime
-        );
-        let is_for_check = cmd == Cmd::EditComment && self.may_set_check().is_some();
-        if is_post && !is_for_pr && !is_for_check {
+        let is_post = match cmd {
+            Cmd::Comment => !self.is_in_talk() && !self.is_in_code(),
+            // On a criterion, it is about its check.
+            Cmd::EditComment => self.may_set_check().is_none(),
+            Cmd::Answer | Cmd::LogTime => true,
+            _ => false,
+        };
+        if is_post {
             return self.write_post(cmd);
         }
         if cmd == Cmd::StartAgent {

@@ -474,6 +474,8 @@ impl Detail {
         };
         let comment = self.comment(s);
         let is_mine = comment.is_some_and(|comment| comment.author.id == s.me.id);
+        let may_edit = is_mine && may(|closed| &closed.comments);
+        let may_change = self.may_set_check(s).unwrap_or(may_edit);
         let has_changes = || self.doc(&subject).rows.iter().any(|row| row.starts_change);
         let in_code = |cmd| self.name_in_code(cmd, s).is_some();
         let work = self.work(s);
@@ -558,13 +560,7 @@ impl Detail {
                 Cmd::Answer,
                 may(|closed| &closed.comments) && comment.is_some(),
             ),
-            (
-                Cmd::EditComment,
-                match self.may_set_check(s) {
-                    Some(may_set) => may_set,
-                    None => may(|closed| &closed.comments) && is_mine,
-                },
-            ),
+            (Cmd::EditComment, may_change),
             (Cmd::LogTime, may(|closed| &closed.time)),
         ]
         .into_iter()
