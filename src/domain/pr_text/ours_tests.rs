@@ -213,6 +213,7 @@ fn the_longest_text_fits() {
         lacks_copilot: false,
         is_clean: true,
         said: Some(&words),
+        is_said_around: false,
         is_withheld: false,
     };
     let accepted = accepted(None).map(|text| text + &"fixes # 1 ".repeat(2_200));

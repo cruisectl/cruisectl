@@ -30,6 +30,8 @@ pub struct SummaryFacts<'a> {
     pub is_clean: bool,
     /// The agent's own words.
     pub said: Option<&'a str>,
+    /// Whether they stand around our part, so that it doesn't have them.
+    pub is_said_around: bool,
     /// Whether nobody may get them, since something private is in them.
     pub is_withheld: bool,
 }
@@ -117,6 +119,10 @@ pub fn summary(facts: &SummaryFacts<'_>, private: &Private<'_>) -> String {
             "{text}\n### What the agent says\n\ncruisectl left its words out, since they tell \
              something that isn't public.\n"
         ),
+        Said::Nothing if facts.is_said_around => format!(
+            "{text}\n### What the agent says\n\nIts words are in the text around this part. \
+             cruisectl can't check them.\n"
+        ),
         Said::Nothing => text,
     }
 }
@@ -185,6 +191,7 @@ mod tests {
             lacks_copilot: false,
             is_clean: false,
             said: None,
+            is_said_around: false,
             is_withheld: false,
         };
         change(&mut facts);
@@ -289,6 +296,7 @@ Cards are checked by `@anna`.
                 lacks_copilot: false,
                 is_clean: true,
                 said: None,
+                is_said_around: false,
                 is_withheld: false,
             };
             let text = summary(&facts, &nothing_private());
@@ -369,6 +377,17 @@ Cards are checked by `@anna`.
         }
     }
 
+    /// Nobody else would say that an agent wrote them.
+    #[test]
+    fn words_around_our_part_are_the_ones_of_the_agent() {
+        let text = with(|facts| facts.is_said_around = true);
+        let end = "\n### What the agent says\n\nIts words are in the text around this part. \
+                   cruisectl can't check them.\n";
+        assert!(text.ends_with(end), "{text}");
+        let text = with(|facts| (facts.is_said_around, facts.is_withheld) = (true, true));
+        assert!(!text.contains("around this part"), "{text}");
+    }
+
     #[test]
     fn an_agent_can_not_pass_for_cruisectl() {
         let text = with(|facts| {
@@ -391,6 +410,7 @@ Cards are checked by `@anna`.
             lacks_copilot: false,
             is_clean: false,
             said: None,
+            is_said_around: false,
             is_withheld: false,
         };
         assert!(

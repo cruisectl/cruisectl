@@ -15,6 +15,9 @@ use crate::store::ToldStory;
 pub(super) const TITLE: &str = "Pay by card";
 const PAGE: &str = "https://shop.atlassian.net/browse/PAY-1";
 
+/// What our part says instead of the summary if that stands above.
+pub(super) const IS_AROUND: &str = "Its words are in the text around this part.";
+
 /// A plan in which the commits have this message.
 pub(super) fn with_message(message: &str) -> Plan {
     Plan {
@@ -128,25 +131,78 @@ async fn the_summary_stands_where_the_template_asks_for_it() {
     let start = format!("## Summary\n\n{words}\n\n## How to test\n");
     assert!(pr.body.starts_with(&start), "{}", pr.body);
     assert_eq!(pr.body.matches(words).count(), 1, "{}", pr.body);
-    assert!(!pr.body.contains("What the agent says"), "{}", pr.body);
+    assert!(pr.body.contains(IS_AROUND), "{}", pr.body);
     let rest = "except for `How to test`.";
     assert!(pr.body.contains(rest), "{}", pr.body);
 }
 
+/// They could be from an answer before the summary, and nobody would know that they are old.
 #[tokio::test(start_paused = true)]
-async fn words_for_the_heading_itself_come_before_the_summary() {
+async fn the_summary_comes_before_other_words_for_its_heading() {
+    for text in ["Cards are taken.", ""] {
+        let plan = Plan {
+            template: Some("## Summary\n".into()),
+            ..with_message("PAY-1 Pay by card")
+        };
+        let mut words = usual();
+        words["sections"] = json!([{ "heading": "Summary", "text": text }]);
+        let pr = opened(plan, says(&words), |_| {}).await;
+
+        let start = "## Summary\n\nThe form sends the number of the card.\n\n<!-- cruisectl:start";
+        assert!(pr.body.starts_with(start), "{}", pr.body);
+        assert!(!pr.body.contains("Cards are taken."), "{}", pr.body);
+        assert_eq!(pr.body.matches("The form sends").count(), 1);
+    }
+}
+
+/// The two are cut and made harmless in the same way before they are compared.
+#[tokio::test(start_paused = true)]
+async fn a_changed_summary_stands_there_only_once() {
+    let long = "One more sentence about cards. ".repeat(180);
+    let filler = "Words. ".repeat(500);
+    for (words, others, once) in [
+        ("The form takes a &lt; b now.", 0, "The form takes"),
+        ("The form is in /home/alex/shop now.", 0, "The form is in"),
+        ("The form knows Hunter22 now.", 0, "The form knows"),
+        (
+            "The form is new.\n\n\u{1f916} Generated with [Claude Code](https://claude.com/claude-code)",
+            0,
+            "The form is new.",
+        ),
+        ("It has:\n\n- [x] a form\n- [ ] a list", 0, "a list"),
+        (&long, 0, "too long to show"),
+        // Then less is left for the summary than it could have.
+        (&long, 2, "too long to show"),
+    ] {
+        let plan = Plan {
+            template: Some("## A\n\n## B\n\n## Summary\n".into()),
+            ..with_message("PAY-1 Pay by card")
+        };
+        let sections = ["A", "B"].into_iter().take(others);
+        let sections: Vec<Value> = sections
+            .map(|heading| json!({ "heading": heading, "text": filler }))
+            .collect();
+        let said = json!({ "title": "Add a form", "summary": words, "sections": sections });
+        let pr = opened(plan, says(&said), |team| {
+            team.hidden.add(vec![Secret::new("Hunter22")]);
+        })
+        .await;
+        assert_eq!(pr.body.matches(once).count(), 1, "{words}: {}", pr.body);
+        assert!(pr.body.contains(IS_AROUND), "{words}: {}", pr.body);
+    }
+}
+
+/// A short summary can be a part of other words there.
+#[tokio::test(start_paused = true)]
+async fn a_summary_counts_only_as_whole_lines() {
     let plan = Plan {
-        template: Some("## Summary\n".into()),
+        template: Some("## Why\n\n## Test plan\n".into()),
         ..with_message("PAY-1 Pay by card")
     };
-    let mut words = usual();
-    words["sections"] = json!([{ "heading": "Summary", "text": "Cards are taken." }]);
-    let pr = opened(plan, says(&words), |_| {}).await;
-
-    let start = "## Summary\n\nCards are taken.\n\n<!-- cruisectl:start";
-    assert!(pr.body.starts_with(start), "{}", pr.body);
-    let below = "check.\n\nThe form sends the number of the card.";
-    assert!(pr.body.contains(below), "{}", pr.body);
+    let said = json!({ "title": "Add a form", "summary": "Test", "sections": [] });
+    let pr = opened(plan, says(&said), |_| {}).await;
+    let end = "which cruisectl can't check.\n\nTest\n";
+    assert!(pr.body.contains(end), "{}", pr.body);
 }
 
 /// As the text names it, since the made-up IDs of commits have no fixed form.
@@ -438,10 +494,31 @@ async fn an_agent_hears_which_headings_there_are() {
     assert_eq!(jobs[0].data.get("template_headings"), None);
     let headings = &jobs[1].data["template_headings"];
     assert_eq!(*headings, json!(["Why", "How to test"]));
+    assert_eq!(jobs[1].data.get("summary_heading"), None);
+    assert!(!jobs[1].instructions.contains("summary_heading"));
     for words in ["`pull_request`", "never name the story"] {
         assert!(jobs[1].instructions.contains(words));
     }
     assert!(!jobs[1].instructions.contains("How to test"));
+}
+
+/// It can't know by itself which one of them that is.
+#[tokio::test(start_paused = true)]
+async fn an_agent_hears_which_heading_gets_the_summary() {
+    let plan = Plan {
+        template: Some("## Changes\n\n## Summary\n\n## Description\n".into()),
+        ..with_message("PAY-1 Pay by card")
+    };
+    let team = Team::new([Turn::plans(), says(&usual())]);
+    let stage = Stage::with_team(plan, settings(), Some(team.clone()));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
+
+    let job = &team.jobs()[1];
+    assert_eq!(job.data["summary_heading"], "Summary");
+    let words = "`summary_heading`: the one of these headings that gets your `summary`";
+    assert!(job.instructions.contains(words), "{}", job.instructions);
 }
 
 /// Git would push with a login of its own, but the work may not go on as somebody else.

@@ -63,6 +63,7 @@ fn said(answer: &ReviewAnswer) -> String {
         lacks_copilot: false,
         is_clean: true,
         said: None,
+        is_said_around: false,
         is_withheld: false,
     };
     summary(&facts, &nothing_private())

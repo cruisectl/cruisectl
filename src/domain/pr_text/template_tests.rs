@@ -113,6 +113,12 @@ fn the_heading_that_asks_for_a_summary_is_found() {
         ),
         ("# Description of this PR\n", Some("Description of this PR")),
         ("## 📝 Overview\n## Summary\n", Some("📝 Overview")),
+        // Nobody could tell the agent which one is meant.
+        ("## Summary\n## Tests\n## summary\n", None),
+        (
+            "## Summary\n## Summary\n## Description\n",
+            Some("Description"),
+        ),
         ("## Changes\n", None),
         ("## Description of the bug\n", None),
         ("## Pull request\n", None),

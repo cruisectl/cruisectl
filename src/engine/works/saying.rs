@@ -26,9 +26,7 @@ pub(super) const TASK: &str = "`pull_request`: what colleagues read about the wh
     - `summary`: in a few short sentences what is different now, and what a reviewer should look \
     at. Say it plainly if something is missing or uncertain. Claim nothing that you haven't seen.\n\
     - `sections`: the words for the headings in `template_headings`, if there are any. Take only \
-    those for which you know something true, each with its `heading` as it is there. A heading \
-    that only asks for a summary or a description of the change gets your `summary` by itself, so \
-    leave it out. Below one about tests, say how the whole change since the branch began was \
+    those for which you know something true, each with its `heading` as it is there. Below one about tests, say how the whole change since the branch began was \
     tested, not only what you have done in this step: keep what is still true of the words from \
     before, and add what is new. A heading that you leave out keeps the words from before. So if \
     something there isn't true any more, write it anew, or take it away with an empty `text`. \
@@ -84,7 +82,7 @@ impl Saying {
 
     /// With the words from before for each heading that this has nothing for. Otherwise an
     /// agent that names only what is new would leave the others empty. Of headings with the same
-    /// name, the first ones get the new words.
+    /// name, the first ones get the new words. The same is true for a missing summary.
     #[must_use]
     pub fn with_older(mut self, old: &Self) -> Self {
         let count = |sections: &[(String, String)], heading: &str| {
@@ -101,6 +99,7 @@ impl Saying {
         let missing: Vec<_> = old.map(|(_, section)| section.clone()).collect();
         self.sections.extend(missing);
         self.sections.truncate(MOST_SECTIONS);
+        self.summary = self.summary.or_else(|| old.summary.clone());
         self
     }
 
@@ -147,36 +146,18 @@ impl Saying {
         sections.collect()
     }
 
-    /// The same, with the summary below the heading that asks for one, unless the agent has
-    /// words of its own for it.
+    /// The same, with the summary below the heading that asks for one. It comes before words of
+    /// the agent for this heading, since these can be older.
     pub fn sections_with(&self, summary_heading: Option<&str>) -> Vec<Section> {
         let mut sections = self.sections();
         if let Some((heading, summary)) = summary_heading.zip(self.summary.as_deref()) {
-            let is_for_it = |section: &Section| is_same_heading(&section.heading, heading);
-            if !sections
-                .iter()
-                .any(|section| is_for_it(section) && !section.text.is_empty())
-            {
-                sections.retain(|section| !is_for_it(section));
-                sections.push(Section {
-                    heading: heading.into(),
-                    text: summary.into(),
-                });
-            }
+            sections.retain(|section| !is_same_heading(&section.heading, heading));
+            sections.push(Section {
+                heading: heading.into(),
+                text: summary.into(),
+            });
         }
         sections
-    }
-
-    /// The summary, unless it already stands in this text around our part. The signs in it can
-    /// be others there, since they were made harmless.
-    pub fn summary_beside(&self, around: &str) -> Option<&str> {
-        let letters = |text: &str| -> String {
-            let letters = text.chars().filter(|c| c.is_alphanumeric());
-            letters.collect()
-        };
-        let summary = self.summary.as_deref()?;
-        let words = letters(summary);
-        (words.is_empty() || !letters(around).contains(&words)).then_some(summary)
     }
 }
 
