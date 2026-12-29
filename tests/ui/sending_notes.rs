@@ -548,14 +548,14 @@ fn a_long_path_leaves_the_line_the_doubt_and_the_note_visible() {
     );
 }
 
-fn refused_once(ui: &mut Ui) -> Vec<Effect> {
+pub fn refused_once(ui: &mut Ui) -> Vec<Effect> {
     let (id, _) = asked_once(&ui.ctrl('s'));
     let refused = ActionOutcome::Failed("No.".into());
     ui.app.on_message(outcome(id, refused));
     ui.ctrl('s')
 }
 
-fn now_asks(ui: &mut Ui, change: impl FnOnce(&mut WorkView)) {
+pub fn now_asks(ui: &mut Ui, change: impl FnOnce(&mut WorkView)) {
     let other = one(|work| {
         work.pr = Some(pr_id(NUMBER));
         work.hold = Some(push_failed("rejected"));

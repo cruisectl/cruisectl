@@ -281,9 +281,13 @@ fn another_repo_and_another_agent_can_be_chosen_with_keys_and_the_mouse() {
     assert!(ui.ctrl('s').is_empty());
 }
 
+/// Stands for the rules and the story until somebody opens them.
+pub const FOLDED: &str = "It also gets the rules and the story";
+
 #[test]
 fn the_whole_story_can_be_read() {
     let mut ui = form();
+    ui.click(FOLDED);
     assert!(ui.shows("Line 1 of the story"));
     assert!(!ui.shows("Line 30 of the story"));
     ui.click("Line 1 of the story");
@@ -298,17 +302,19 @@ fn the_whole_story_can_be_read() {
 #[test]
 fn long_instructions_say_that_there_is_more() {
     let mut long = offer(STORY);
-    let lines = (1..=9).map(|line| format!("Order {line}"));
+    let lines = (1..=20).map(|line| format!("Order {line:02}"));
     long.instructions = lines.collect::<Vec<_>>().join("\n");
     let mut ui = with_form(long);
     // The cursor is at the end, where most users add something.
-    assert!(ui.shows("Order 9") && !ui.shows("Order 1"), "{}", ui.text());
-    assert!(ui.shows("You tell the agent (rows 5 to 9 of 9):"));
-    ui.click("Order 5");
-    for _ in 0..4 {
+    let text = ui.text();
+    assert!(ui.shows("Order 20") && !ui.shows("Order 01"), "{text}");
+    assert!(ui.shows("You tell the agent (rows "), "{text}");
+    assert!(ui.shows(" to 20 of 20):"), "{text}");
+    ui.click("Order 19");
+    for _ in 0..18 {
         ui.key(KeyCode::Up);
     }
-    assert!(ui.shows("Order 1"), "{}", ui.text());
+    assert!(ui.shows("Order 01"), "{}", ui.text());
     assert!(ui.shows("You tell the agent (rows 1 to "), "{}", ui.text());
 }
 

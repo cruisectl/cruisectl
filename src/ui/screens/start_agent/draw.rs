@@ -218,6 +218,7 @@ impl AgentSheet {
         SendRow {
             what: START,
             has_focus: self.focus == Row::Send,
+            is_typed_beside: self.focus == Row::Send && self.is_typed_beside,
         }
     }
 
@@ -612,8 +613,11 @@ impl AgentSheet {
             Row::Repo | Row::Agent | Row::How | Row::Setup | Row::Move
         );
         let start = self.can_start().then(|| {
-            let is_there = self.focus == Row::Send;
-            let key = if is_there { "Enter" } else { "Ctrl+s" };
+            let key = if self.starts_with_enter() {
+                "Enter"
+            } else {
+                "Ctrl+s"
+            };
             Hint::new(key, "Start", Target::Key(SEND))
         });
         let fold = match (self.focus, self.reader().is_open()) {

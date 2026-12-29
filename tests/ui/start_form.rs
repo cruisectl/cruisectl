@@ -98,6 +98,25 @@ fn the_last_row_starts_the_agent() {
     assert_ne!(ui.key(ENTER), [], "{}", ui.text());
 }
 
+/// Whoever types on doesn't look where the keys go.
+#[test]
+fn after_a_letter_on_the_last_row_enter_starts_nothing() {
+    let typed = "Shift+Tab goes back, Ctrl+s or F2 sends it.";
+    for mut ui in [form(), by_itself(both())] {
+        goes_to(&mut ui, SEND_ROW);
+        assert_eq!(ui.keys("and more"), []);
+        assert!(chosen(&ui)[0].contains(typed), "{}", ui.text());
+        assert!(ui.shows("Ctrl+s Start"), "{}", ui.text());
+        for _ in 0..3 {
+            assert_eq!(ui.key(ENTER), [], "{}", ui.text());
+        }
+        ui.key(KeyCode::BackTab);
+        assert!(!ui.shows(typed), "{}", ui.text());
+        goes_to(&mut ui, SEND_ROW);
+        assert_ne!(ui.key(ENTER), [], "{}", ui.text());
+    }
+}
+
 /// The rows between are a text and one that opens, so nobody gets there with `Enter` alone.
 #[test]
 fn enter_alone_never_starts_an_agent() {

@@ -20,6 +20,7 @@ use super::post::Area;
 use crate::clean::in_one_line;
 use crate::domain::work::{CLOSED_SOCKETS, HandOver, OwnWords, SeenTests, TestsEnd};
 use crate::domain::{Action, AgentKind, AgentOffer, AgentRepo, AgentStart, Snapshot, Story};
+use crate::ui::forms::fields::types_beside;
 use crate::ui::text::fit;
 
 const UNKNOWN_LOGIN: &str = "It isn't known yet who is logged in to GitHub, and it would act there \
@@ -101,6 +102,8 @@ pub(in crate::ui) struct AgentSheet {
     problem: Option<Problem>,
     /// Whether the window has no room for all that the user agrees to.
     is_cut: Cell<bool>,
+    /// Whether somebody has typed on the last row, see [`types_beside`].
+    is_typed_beside: bool,
 }
 
 #[derive(Debug)]
@@ -172,6 +175,7 @@ impl AgentSheet {
             focus: Row::Told,
             problem: None,
             is_cut: Cell::new(false),
+            is_typed_beside: false,
             offer,
         };
         if sheet.repos() > 1 {
@@ -520,6 +524,11 @@ impl AgentSheet {
         self.focus = rows[(here + step) % rows.len()];
     }
 
+    /// Not after a letter there, because whoever types on doesn't look where the keys go.
+    fn starts_with_enter(&self) -> bool {
+        self.focus == Row::Send && !self.is_typed_beside
+    }
+
     pub fn on_key(&mut self, event: KeyEvent) -> AgentWish {
         if event.modifiers == KeyModifiers::CONTROL {
             match event.code {
@@ -541,6 +550,7 @@ impl AgentSheet {
                 _ => {}
             }
         }
+        self.is_typed_beside = self.focus == Row::Send && types_beside(event, self.is_typed_beside);
         match (event.code, self.focus) {
             (KeyCode::Esc, _) => return AgentWish::Close,
             (KeyCode::Tab, _) => self.go(true),
@@ -550,8 +560,13 @@ impl AgentSheet {
             }
             (KeyCode::Up, Row::Task) if self.reader().is_at_top() => self.go(false),
             (KeyCode::Down, Row::Task) if !self.reader().is_open() => self.go(true),
-            (KeyCode::Enter, Row::Send) if event.modifiers.is_empty() && !self.is_cut.get() => {
-                return AgentWish::Start;
+            (KeyCode::Enter, Row::Send) if self.starts_with_enter() => {
+                let is_enter = event.modifiers.is_empty() && !self.is_cut.get();
+                return if is_enter {
+                    AgentWish::Start
+                } else {
+                    AgentWish::Nothing
+                };
             }
             (KeyCode::Up, Row::Send) => self.go(false),
             (_, Row::Send) => {}

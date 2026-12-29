@@ -484,6 +484,7 @@ fn no_text_reaches_the_terminal_as_it_is() {
     strange.task = "a\u{1b}[31mred\u{202e}evil\r\nnext\ttab".into();
     strange.repos[0].name = "shop/\u{1b}]0;x\u{7}pay".into();
     let mut ui = with_form(strange);
+    ui.click(FOLDED);
     answer(&mut ui, 0, AgentAnswer::Failed("\u{1b}[2Jgone".into()));
     let text = ui.text();
     assert!(text.contains("next"), "{text}");
@@ -518,15 +519,12 @@ fn in_the_smallest_window_long_names_and_a_reason_leave_room_for_both_texts() {
     ui.size = (80, 24);
     let (ask, _) = starts(&ui.ctrl('s'));
     answer(&mut ui, ask, needs_login());
-    for part in [
-        "-api",
-        "-end",
-        "Don't push.",
-        "Line 1 of the story",
-        "There is no login",
-    ] {
+    for part in ["-api", "-end", "Don't push.", FOLDED, "There is no login"] {
         assert!(ui.shows(part), "{part}\n{}", ui.text());
     }
+    ui.click(FOLDED);
+    assert!(ui.shows("Don't push."), "{}", ui.text());
+    assert!(ui.shows("Line 1 of the story"), "{}", ui.text());
     starts(&ui.ctrl('s'));
 
     let mut ui = long(300, 400);
@@ -534,7 +532,7 @@ fn in_the_smallest_window_long_names_and_a_reason_leave_room_for_both_texts() {
     assert!(ui.shows("Make the window larger"), "{}", ui.text());
     assert_eq!(ui.ctrl('s'), []);
     ui.size = (160, 45);
-    assert!(ui.shows("Line 1 of the story"), "{}", ui.text());
+    assert!(ui.shows(FOLDED), "{}", ui.text());
     starts(&ui.ctrl('s'));
 }
 

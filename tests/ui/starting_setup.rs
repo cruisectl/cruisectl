@@ -267,7 +267,7 @@ fn the_output_and_the_next_step_are_shown() {
     // The task is there again for the next start.
     ui.click("shop/billing-api");
     assert!(!ui.shows("npm says"), "{}", ui.text());
-    assert!(ui.shows("It also gets this"), "{}", ui.text());
+    assert!(ui.shows(FOLDED), "{}", ui.text());
 }
 
 #[test]
@@ -312,7 +312,7 @@ fn a_setup_that_wrote_nothing_leaves_the_task_there() {
     let (mut ui, ask) = sent();
     answer(&mut ui, ask, failed(TestsEnd::Code(1), &[], " \n"));
     assert!(words(&ui).contains("It wrote nothing."), "{}", ui.text());
-    assert!(ui.shows("It also gets this"), "{}", ui.text());
+    assert!(ui.shows(FOLDED), "{}", ui.text());
 }
 
 /// It goes on without the form.

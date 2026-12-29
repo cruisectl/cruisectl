@@ -203,6 +203,37 @@ fn a_merge_that_is_blocked_shows_its_reasons() {
     assert!(ui.shows("The reasons are above."), "{}", ui.text());
 }
 
+/// The fields get only the rows that they need: a queue has none, and commits that keep their
+/// texts have only the choice.
+#[test]
+fn without_a_text_to_write_all_reasons_are_there() {
+    // These take two rows each.
+    let long = " with the new export of invoices, on two versions of the database";
+    let checks = |of: &str, rest: &str| -> Vec<Gap> {
+        let names = (1..=3).map(|at| format!("{of} {at}{rest}"));
+        names.map(Gap::RequiredMissing).collect()
+    };
+    for has_queue in [true, false] {
+        let mut ui = merging(|plan| {
+            plan.has_queue = has_queue;
+            plan.merge = MergeState::Unknown(checks("Test", long));
+            plan.clean = Cleanliness::Unknown(checks("Lint", ""));
+        });
+        if !has_queue {
+            ui.click("Rebase");
+        }
+        assert_eq!(ui.size, (80, 24));
+        for name in ["Test 1", "Test 2", "Test 3", "Lint 1", "Lint 2", "Lint 3"] {
+            assert!(ui.shows(name), "{name}\n{}", ui.text());
+        }
+        assert!(has_send_row(&ui), "{}", ui.text());
+        // Nothing has the keys at first if there is only the last row.
+        if !has_queue {
+            goes_round(&mut ui, 2);
+        }
+    }
+}
+
 /// The owners get a message too, so that is never left out without a sign.
 #[test]
 fn the_reasons_give_way_to_what_happens_to_others() {
