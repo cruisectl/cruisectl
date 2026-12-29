@@ -33,7 +33,7 @@ use crate::domain::work::{
     Wish, Work, WorkId, WorkPlace, after_restart, inspect_anew, next,
 };
 use crate::store::{
-    Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,
+    Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory, TrialSecrets,
 };
 
 /// How long a deed waits for the time of GitHub. Without it, one whose answer
@@ -84,6 +84,8 @@ pub(super) struct Outcome {
     pub has_lost: bool,
     /// Files that may hold secrets, which the event asks about.
     pub new_secrets: Vec<String>,
+    /// The same, if it asks for the program that tries the app.
+    pub trial_secrets: Option<TrialSecrets>,
     /// What an agent has noticed outside of its story.
     pub noticed: StepNoticed,
 }
@@ -103,6 +105,7 @@ impl From<Event> for Outcome {
             notes: Vec::new(),
             has_lost: false,
             new_secrets: Vec::new(),
+            trial_secrets: None,
             noticed: StepNoticed::default(),
         }
     }

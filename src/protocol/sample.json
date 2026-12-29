@@ -2806,7 +2806,8 @@
                   }
                 ],
                 "minutes": 15,
-                "setup": "npm ci"
+                "setup": "npm ci",
+                "tries_app": true
               },
               "repo": "shop/pay",
               "reviewer": {
@@ -2844,7 +2845,8 @@
               "prepare": {
                 "files": [],
                 "minutes": 0,
-                "setup": null
+                "setup": null,
+                "tries_app": false
               },
               "repo": "shop/pay",
               "reviewer": {
@@ -4026,7 +4028,8 @@
                   }
                 ],
                 "minutes": 15,
-                "setup": "npm ci"
+                "setup": "npm ci",
+                "tries_app": true
               },
               "repo": "shop/pay",
               "setup": "Never",
@@ -22221,7 +22224,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22260,7 +22264,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22292,7 +22297,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22426,7 +22432,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22465,7 +22472,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22497,7 +22505,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."

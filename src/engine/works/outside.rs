@@ -10,8 +10,9 @@ use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
 use super::agreed::AboutChecks;
+use super::app_place::{AppPlace, ChangedFiles, FileStamps, TrialRequest};
 use super::readiness::Judge;
-use super::{fix, review};
+use super::{fix, review, try_app};
 use crate::agent::{
     AgentEnd, AgentPlace, LoginValues, OR_DROP_IT, StepJob, StepRunner, TestEnd, TestStop,
 };
@@ -384,6 +385,24 @@ pub trait FolderHands: Folders {
     /// does in the folder meanwhile gets into it. Give it back in the same way.
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure>;
 
+    /// A copy of exactly this commit for an agent that tries the app, with what the tests get
+    /// too: the setup has run in it, and the app has started once. All of that counts for the
+    /// time that a trial may take. Only what is [`AppPlace::Ready`] has to be given back.
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        request: &TrialRequest,
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure>;
+
+    /// The files of the commit and of the user that somebody has written to since the app had
+    /// started. The app can have done that itself. Nobody looks for new ones.
+    async fn changed_in_app(
+        &self,
+        place: &AgentPlace,
+        files: &FileStamps,
+    ) -> Result<ChangedFiles, Failure>;
+
     /// Deletes what a step that is over has left in the folder for itself, and the copy if
     /// it had one. If that isn't possible now, the next start of the engine does it.
     async fn leave_place(&self, place: &AgentPlace);
@@ -461,6 +480,8 @@ pub enum Reading {
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
+    /// What trying the app has shown, to save in the same way.
+    Tried(Note),
     /// It can't go on, in its words.
     GaveUp(String),
     Failed(Failure),
@@ -532,6 +553,7 @@ pub enum Given {
     Checks(agreed::Agreed),
     Review(review::Given),
     Fix(fix::Given),
+    Try(try_app::Given),
 }
 
 /// The words of the loop: what agents and GitHub get to read, and what the

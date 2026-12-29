@@ -6,6 +6,7 @@ mod check_tests;
 mod comment_tests;
 mod lost_tests;
 mod settle_tests;
+mod trial_tests;
 
 use serde_json::{Value, json};
 
@@ -17,6 +18,7 @@ use crate::domain::review::{
     About, Decision, FindingPlace, FindingState, LeftOut, PlaceFound, Reply, Said, Weight,
 };
 use crate::domain::samples::{key_edge, token};
+use crate::domain::trial::TrialFinding;
 use crate::domain::work::{FindingId, LostPlace, LostWhat};
 use crate::domain::{
     FailedJob, FailedStep, FailedTests, FilePlace, Finding, LineKind, Log, LogLine, Person, Remark,
@@ -34,6 +36,7 @@ struct Case {
     pages: Vec<(Open, String)>,
     talk: Option<Talk>,
     review: Option<ReviewAnswer>,
+    trial: Option<TrialAnswer>,
     wanted: Vec<RemarkId>,
     is_all_told: bool,
     criteria: Vec<String>,
@@ -49,6 +52,7 @@ impl Case {
             pages: Vec::new(),
             talk: Some(talk(vec![thread(vec![remark("r", "Rounds down.")])])),
             review: Some(review(vec![finding("f", "Logs the card number.")])),
+            trial: None,
             wanted: Vec::new(),
             is_all_told: true,
             criteria: vec!["Visa works".into(), "Amex is refused".into()],
@@ -111,6 +115,7 @@ impl Case {
             logs: &logs,
             talk: self.talk.as_ref(),
             review: self.review.as_ref(),
+            trial: self.trial.as_ref(),
             wanted: &self.wanted,
             is_all_told: self.is_all_told,
             criteria: &self.criteria,
@@ -426,7 +431,7 @@ fn the_tabs_of_code_stay() {
 }
 
 /// In how many places [`with_everywhere`] puts its text.
-const PLACES: usize = 18;
+const PLACES: usize = 21;
 
 /// Every text that comes from outside.
 fn with_everywhere(text: &str) -> Case {
@@ -450,6 +455,11 @@ fn with_everywhere(text: &str) -> Case {
         job: Some(9),
     };
     let conflict = Open::Conflict(vec![text.into()]);
+    let shown = TrialFinding {
+        steps: vec![said(text)],
+        ..trial_tests::tried(text, text)
+    };
+    let shown_point = Open::Finding(shown.finding.id.clone());
     let lost = lost_tests::change(text, LostWhat::Lines);
     let lost_point = Open::Lost(lost.file.clone());
     let place = LostPlace {
@@ -463,6 +473,7 @@ fn with_everywhere(text: &str) -> Case {
             check,
             remark_point("r"),
             finding_point("f"),
+            shown_point,
             conflict,
             lost_point,
         ],
@@ -471,6 +482,7 @@ fn with_everywhere(text: &str) -> Case {
         pages: Vec::new(),
         talk: Some(talk(vec![thread])),
         review: Some(review(vec![finding])),
+        trial: Some(trial_tests::trial(shown)),
         wanted: Vec::new(),
         criteria: vec![text.into()],
         lost: LostInMerge {
