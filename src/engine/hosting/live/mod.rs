@@ -30,10 +30,12 @@ pub(super) use self::suggest::{NewSetup, SAVED, SaveSetup};
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;
+use crate::ai::Program;
 use crate::blocking::Repeated;
 use crate::clean::clean;
 use crate::domain::{AgentAnswer, AgentOffer, AgentRequest, JiraAccount, StoryKey};
 use crate::engine::Engine;
+use crate::engine::create::DISK_LIMIT;
 use crate::terminal::{Colors, Size};
 
 /// How long the user waits for the form until nobody can say whether a file holds secrets.
@@ -54,12 +56,16 @@ pub(super) struct Live {
     /// Those that start, run or are looked after.
     tasks: TaskTracker,
     pause: Duration,
-    /// For a look into `files`.
+    /// For a look into `files`, and for `programs`.
     patience: Duration,
+    /// For a yes that goes into the settings.
+    saving: Duration,
     /// Where all work folders are.
     root: PathBuf,
     /// Looks into the files that agents get from the user, on whatever disk they are.
     files: Arc<Repeated<Vec<bool>>>,
+    /// Looks which AI programs are installed.
+    programs: Arc<Repeated<Vec<Program>>>,
 }
 
 impl Live {
@@ -73,8 +79,10 @@ impl Live {
             tasks: TaskTracker::new(),
             pause: PAUSE,
             patience: PATIENCE,
+            saving: DISK_LIMIT,
             root: data.join(WORK),
             files: Arc::default(),
+            programs: Arc::default(),
         }
     }
 }

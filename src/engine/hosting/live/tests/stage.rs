@@ -102,7 +102,8 @@ pub struct Now {
     /// The same about the rules of its main branch.
     pub rules: Result<BranchRules, PortError>,
     pub lacks_login: Option<Program>,
-    pub installed: Vec<Program>,
+    /// Nobody can say it if there is nothing.
+    pub installed: Option<Vec<Program>>,
     pub is_slow: bool,
     /// The same for the making of the folder.
     pub opens_slowly: bool,
@@ -157,7 +158,7 @@ impl Fake {
             root: Some(Ok(RepoRoot::default())),
             rules: Err(PortError::Refused("Nobody has asked for them.".into())),
             lacks_login: None,
-            installed: vec![Program::Claude, Program::OpenCode],
+            installed: Some(vec![Program::Claude, Program::OpenCode]),
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
@@ -360,7 +361,12 @@ impl LiveAgents for Arc<Fake> {
     }
 
     fn installed(&self) -> Vec<Program> {
-        self.now().installed.clone()
+        self.note("programs");
+        let installed = self.now().installed.clone();
+        installed.unwrap_or_else(|| {
+            std::thread::sleep(Duration::from_secs(2));
+            Vec::new()
+        })
     }
 }
 

@@ -178,7 +178,10 @@ async fn a_repo_with_agents_is_not_asked_about() {
 /// A yes would change nothing there.
 #[tokio::test]
 async fn a_repo_in_which_nobody_could_start_is_not_asked_about() {
-    let no_branch = entry("billing", "branch = \"{key}..x\"\nagents = []");
+    let no_branch = entry(
+        "billing",
+        "public_story = true\nbranch = \"{key}..x\"\nagents = []",
+    );
     let missing = [
         entry("billing", NONE),
         entry("gone", "jira_projects = [\"PAY\"]\nagents = []"),
@@ -270,7 +273,7 @@ async fn a_repo_that_only_its_folder_names_can_be_allowed() {
 #[tokio::test]
 async fn a_program_that_is_not_installed_says_so() {
     let stage = with(&entry("billing", NONE)).await;
-    stage.fake.now().installed = vec![Program::Codex];
+    stage.fake.now().installed = Some(vec![Program::Codex]);
     let offer = stage.look().await;
     let agents = &asked(&offer).agents;
     let ids: Vec<_> = agents.iter().map(|agent| &*agent.id).collect();
@@ -278,9 +281,43 @@ async fn a_program_that_is_not_installed_says_so() {
     assert_eq!(ids, ["codex", "claude", "copilot", "opencode", "gemini"]);
     assert_eq!(agents[0].why_not, None);
     let why = agents[1].why_not.as_deref().expect("a reason");
-    assert!(why.contains("Claude Code isn't installed"), "{why}");
+    assert!(why.contains("can't find Claude Code"), "{why}");
     let why = agents[2].why_not.as_deref().expect("a reason");
     assert!(why.contains("known for what"), "{why}");
+}
+
+/// The other repos don't have to wait for good, and the reason why this one has no agent is
+/// still there.
+#[tokio::test]
+async fn without_a_look_at_the_programs_there_is_a_form_but_no_question() {
+    let before = [
+        entry("billing", NONE),
+        entry("api", "agents = [\"claude\"]").replace(REPO, "shop/api"),
+    ];
+    let before = before.concat();
+    let stage = Stage::without_agents().await;
+    set(&stage, &before);
+    let mut live = stage.live();
+    live.patience = Duration::from_millis(200);
+    stage.begin_with_live(live);
+    let yes = yes(&stage.look().await, "claude");
+    stage.fake.now().installed = None;
+    let offer = stage.look().await;
+    assert_eq!(offer.to_allow, []);
+    let why = offer.repos[0].why_not();
+    assert!(why.is_some_and(|why| why.contains("allow no agent there")));
+    assert_eq!(offer.repos[1].why_not(), None);
+
+    let why = failed(say(&stage, yes).await);
+    assert!(why.contains("nothing was changed"), "{why}");
+    assert_eq!(settings(&stage), before);
+
+    // Where nobody is asked, nobody looks.
+    set(&stage, &entry("billing", "agents = [\"claude\"]"));
+    let looks = stage.fake.did().len();
+    stage.look().await;
+    let did = stage.fake.did().split_off(looks);
+    assert!(!did.contains(&"programs".into()), "{did:?}");
 }
 
 #[tokio::test]
@@ -383,7 +420,7 @@ async fn the_question_says_which_programs_lose_the_stories() {
         .replace(REPO, "shop/api"),
     ];
     let stage = with(&two.concat()).await;
-    stage.fake.now().installed = vec![Program::Claude, Program::Copilot, Program::OpenCode];
+    stage.fake.now().installed = Some(vec![Program::Claude, Program::Copilot, Program::OpenCode]);
     let offer = stage.look().await;
     let loses = [
         lost("GitHub Copilot CLI", &["PAY", "OPS"]),
@@ -392,7 +429,7 @@ async fn the_question_says_which_programs_lose_the_stories() {
     assert_eq!(choice(asked(&offer), "claude").loses, loses);
 
     // Nobody misses a program that isn't there.
-    stage.fake.now().installed = vec![Program::Claude, Program::OpenCode];
+    stage.fake.now().installed = Some(vec![Program::Claude, Program::OpenCode]);
     let offer = stage.look().await;
     assert_eq!(choice(asked(&offer), "claude").loses, loses[1..]);
 
@@ -425,7 +462,35 @@ async fn a_yes_counts_even_if_the_new_form_can_not_be_made() {
     assert!(why.starts_with(start), "{why}");
 }
 
-/// Otherwise the settings would change some time after the user has heard that they don't.
+/// The settings must not change some time after the user has heard that they don't.
+#[tokio::test]
+async fn a_yes_that_takes_too_long_is_not_written_later() {
+    let before = entry("billing", NONE);
+    let stage = Stage::without_agents().await;
+    set(&stage, &before);
+    let short = Duration::from_millis(300);
+    let mut live = stage.live();
+    live.saving = short;
+    stage.begin_with_live(live);
+    let agreed = yes(&stage.look().await, "claude");
+    let (tell, told) = std::sync::mpsc::channel();
+    stage.fake.now().meanwhile = Some(Box::new(move || {
+        std::thread::sleep(short * 2);
+        tell.send(()).expect("the test waits");
+    }));
+    let why = failed(say(&stage, agreed.clone()).await);
+    assert!(why.contains("nothing was changed"), "{why}");
+    while told.try_recv().is_err() {
+        sleep(Duration::from_millis(10)).await;
+    }
+    sleep(short).await;
+    assert_eq!(settings(&stage), before);
+
+    // It isn't lost for good.
+    let answer = say(&stage, agreed).await;
+    assert!(matches!(answer, AgentAnswer::Offer(_)), "{answer:?}");
+}
+
 #[tokio::test]
 async fn a_disk_that_answers_too_late_changes_nothing_any_more() {
     let short = Duration::from_millis(50);

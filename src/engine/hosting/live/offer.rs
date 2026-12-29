@@ -78,7 +78,7 @@ impl Engine {
             hours: limits.hours,
             dollars: limits.dollars,
         };
-        let to_allow = live.questions(&config, &repos).await?;
+        let to_allow = live.questions(&config, &repos).await;
         let mut offer = self.offer_in(account, key, repos, Some(by_itself)).await?;
         offer.shown.to_allow = to_allow;
         Ok(offer)

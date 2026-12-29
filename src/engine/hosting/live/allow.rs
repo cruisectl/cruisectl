@@ -19,7 +19,7 @@ use crate::domain::{
     AgentAnswer, AgentRepo, AgentToAllow, AgentYes, JiraAccount, LostStories, RepoToAllow,
 };
 use crate::engine::Engine;
-use crate::engine::create::{DISK_LIMIT, on_disk};
+use crate::engine::create::on_disk;
 use crate::engine::github_account::with_names;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::requests::{Folder, folders_of, missing_of, repos_of};
@@ -84,9 +84,9 @@ impl Engine {
             folders: paths_of(&config, &seen.repo),
             agent: AgentEntry { name: agent, model },
         };
-        let installed = live.installed().await?;
+        let installed = live.installed().await.ok_or(TOO_SLOW)?;
         let repo = seen.repo.clone();
-        let saving = within(DISK_LIMIT, move |may_write| {
+        let saving = within(live.saving, move |may_write| {
             save(&new, &|config| {
                 // The settings that were read above have these names already.
                 let config = with_names(config.clone());
@@ -109,20 +109,28 @@ impl Engine {
 
 impl Live {
     /// The questions about those of these repos in which an agent could start after a yes.
-    pub(super) async fn questions(
-        &self,
-        config: &Config,
-        repos: &[AgentRepo],
-    ) -> Result<Vec<RepoToAllow>, String> {
-        let installed = self.installed().await?;
+    /// There are none if nobody can say which programs are installed. The form still says then
+    /// that the settings allow no agent there.
+    pub(super) async fn questions(&self, config: &Config, repos: &[AgentRepo]) -> Vec<RepoToAllow> {
+        // An agent that is allowed can start without this look.
+        let mut open = repos.iter().filter(|repo| repo.agents.is_empty());
+        if open.all(|repo| repo.branch.is_err()) {
+            return Vec::new();
+        }
+        let Some(installed) = self.installed().await else {
+            return Vec::new();
+        };
         let able = repos.iter().filter(|repo| repo.branch.is_ok());
         let asked = able.filter_map(|repo| question(config, &repo.name, &installed));
-        Ok(asked.collect())
+        asked.collect()
     }
 
-    async fn installed(&self) -> Result<Vec<Program>, String> {
-        let agents = Arc::clone(&self.agents);
-        on_disk(move || agents.installed()).await
+    /// `None` if the disk doesn't answer in time.
+    async fn installed(&self) -> Option<Vec<Program>> {
+        let (calls, agents) = (Arc::clone(&self.programs), Arc::clone(&self.agents));
+        let patience = self.patience;
+        let look = move || calls.within(patience, move || agents.installed());
+        on_disk(look).await.ok()?.ok()
     }
 }
 
@@ -186,7 +194,7 @@ fn why_not(
     }
     if !installed.contains(&program) {
         return Some(format!(
-            "{name} isn't installed on this computer. Install it, then look at the story again."
+            "cruisectl can't find {name} on this computer. Install it, then look at the story again."
         ));
     }
     if entry.model.is_none() && program.has_providers() {
