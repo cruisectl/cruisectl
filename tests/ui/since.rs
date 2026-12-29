@@ -431,7 +431,7 @@ fn a_file_stays_if_the_list_of_all_files_is_cut() {
     ui.keys("d");
     read_with(&mut ui, &Ok(added()), cut);
     assert!(ui.shows("src/from_main.rs"), "{}", ui.text());
-    assert!(ui.shows("file 2 of more than 2"), "{}", ui.text());
+    assert!(ui.shows("file 2 of 2, "), "{}", ui.text());
 }
 
 /// Its number is that of the version before the whole pull request.

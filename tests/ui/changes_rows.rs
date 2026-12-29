@@ -138,6 +138,11 @@ fn whatever_a_folded_file_tells_its_size_stays_whole() {
     let row = heading(&ui, "yarn.lock");
     let end = "/yarn.lock   renamed   1 open comment   1 note   1 AI hint   …   +1401 -220";
     assert!(row.ends_with(end), "{row}");
+    for width in 80..=120 {
+        ui.size.0 = width;
+        let row = heading(&ui, "yarn.lock");
+        assert!(row.ends_with(" +1401 -220"), "{width}: {row}");
+    }
 }
 
 /// Whoever is at the last one would think that they have seen everything.

@@ -251,8 +251,8 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         doc.note("Nothing in its files is new.");
         return;
     }
-    let is_all_cut = matches!(shown, Shown::Only { all, .. } if all.is_cut);
     if beside.is_new && changes.is_cut {
+        let is_all_cut = matches!(shown, Shown::Only { all, .. } if all.is_cut);
         doc.prose_note(if is_all_cut {
             NOT_ALL_ANYWHERE
         } else {
@@ -294,7 +294,6 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         doc.prose_note(&format!("{comments} {what}"));
     }
     let many = files.len();
-    let is_all = !changes.is_cut && !is_all_cut;
     for (at, (index, file)) in files.into_iter().enumerate() {
         doc.gap();
         doc.part(part(file));
@@ -304,7 +303,7 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         let said = said.unwrap_or_default();
         let is_folded = is_folded(file, beside.folds);
         let hidden = is_folded.then(|| Inside::of(file, &said, beside));
-        let number = match (at + 1, is_all) {
+        let number = match (at + 1, !changes.is_cut) {
             // An only file needs no number.
             (_, true) if many == 1 => None,
             (number, true) => Some(format!("file {number} of {many}, ")),
