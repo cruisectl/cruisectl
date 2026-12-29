@@ -29,6 +29,10 @@ async fn a_reviewer_reads_exactly_the_commit() {
     assert_eq!(read("new.rs").as_deref(), Some(NEW));
     assert_eq!(read("later.rs"), None);
     assert_ne!(copy.folder, site.folder().await);
+    assert!(copy.is_copy);
+    let own = site.folders.agent_place(&place()).await.expect("a place");
+    assert!(!own.is_copy);
+    site.folders.leave_place(&own).await;
 
     // What is written there reaches nobody, and is gone after the step.
     fs::write(copy.folder.join("new.rs"), "changed\n").expect("write");
