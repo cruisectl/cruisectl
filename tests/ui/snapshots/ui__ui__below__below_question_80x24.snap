@@ -20,9 +20,9 @@ expression: ui.text()
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? Question 1?
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Not now                                                                    n
+   Move the story                                                             y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now

@@ -72,7 +72,6 @@ use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 pub use child::{Running, WriteError, stop_all};
-pub(crate) use filter::socket_filter;
 pub(crate) use helper::watch_exit;
 pub use home::{AgentHome, HomeLock};
 pub use leftovers::clear_leftovers;
@@ -88,6 +87,7 @@ pub use own_sockets::with_own_sockets;
 #[cfg(test)]
 pub(crate) use piped::start_piped_with;
 pub use piped::{Piped, start_piped};
+pub(crate) use places::SHORT_TEMP;
 pub use quiet::{Question, QuestionError, Reply, ask};
 pub(crate) use sandbox::find as find_bwrap;
 pub use sandbox::{Access, sandbox_works};

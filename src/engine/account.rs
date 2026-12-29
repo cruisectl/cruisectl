@@ -366,6 +366,10 @@ impl Jira for Login {
             .await
     }
 
+    async fn projects(&self) -> Result<Vec<String>, PortError> {
+        self.read(async |jira| jira.projects().await).await
+    }
+
     async fn create(&self, story: &NewStory) -> Result<Created, PortError> {
         self.change(async |jira| jira.create(story).await).await
     }
@@ -533,6 +537,10 @@ impl Jira for Account {
         kind: Option<&str>,
     ) -> Result<StoryForm, PortError> {
         self.login_now().form(project, kind).await
+    }
+
+    async fn projects(&self) -> Result<Vec<String>, PortError> {
+        self.login_now().projects().await
     }
 
     async fn create(&self, story: &NewStory) -> Result<Created, PortError> {

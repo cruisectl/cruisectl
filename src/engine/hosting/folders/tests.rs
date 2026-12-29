@@ -30,8 +30,10 @@ use crate::pty::Network;
 use crate::pty::tests::fake::{script, wait_until};
 
 mod at_commit;
+mod changes;
 mod crashes;
 mod failures;
+mod fix;
 mod half_merge;
 mod leftovers;
 mod live;

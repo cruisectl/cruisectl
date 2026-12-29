@@ -12,23 +12,23 @@ expression: ui.text()
  Runs for      52m, at most 2h
  Agent         runs a command, last sign 3m ago
  So far        12 turns   more is known when the step ends
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
- Used before   22m 5s   41 turns   $1.23
 
- Last tests  27m ago
- Command       just test
- Result        ✗ failed with exit code 101
+ Steps  22m 5s, 41 turns, $1.23 before this one
+ ! testing              3m 2s   $0.20   30m ago
+   │ the tests failed
+ ✓ building the story   3m 2s   $0.20   40m ago
+ ✓ planning             3m 2s   $0.20   50m ago
+
+ Last tests  27m ago   just test
+ ✗ failed with exit code 101
  ! It wanted to reach db.example.com
 
  │ test refund ... FAILED
  │ error: no route to host
 
- Steps  the newest first
- ! testing   30m ago   3m 2s   $0.20
-   │ the tests failed
- ✓ building the story   40m ago   3m 2s   $0.20
- ✓ planning   50m ago   3m 2s   $0.20
+ Where it works
+ Branch        feat/PAY-155
+ Work folder   /home/alex/work/feat-PAY-155
 
  Plan  47m ago
  │ 1. Add the amount.

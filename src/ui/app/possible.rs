@@ -58,6 +58,7 @@ pub(super) fn is_general(cmd: Cmd) -> bool {
     let is_wide = matches!(
         cmd,
         Cmd::Back
+            | Cmd::Close
             | Cmd::AskAi
             | Cmd::Shell
             | Cmd::Mute
@@ -73,6 +74,7 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
         Cmd::Show(_)
             | Cmd::Help
             | Cmd::Connect
+            | Cmd::Settings
             | Cmd::Quit
             | Cmd::CommandPrompt
             | Cmd::Filter
@@ -207,6 +209,8 @@ impl App {
         let own = restart.map(|name| (Cmd::Rerun, name)).into_iter();
         let own = own.chain(stop.map(|name| (Cmd::Stop, name)));
         let own = own.chain(in_terminal.iter().copied());
+        let step = self.step_at_cursor().filter(|_| in_terminal.is_empty());
+        let own = own.chain(step.map(|(_, name)| (Cmd::Open, name)));
         let look = self.look_at_work();
         let own = own.chain(look.map(|_| (Cmd::AskAi, "Stop looking for stories")));
         let is_muted = self.snapshot.as_ref().is_some_and(Snapshot::is_muted);
@@ -287,6 +291,8 @@ impl App {
             Cmd::Show(_)
             | Cmd::Help
             | Cmd::Connect
+            | Cmd::Settings
+            | Cmd::Close
             | Cmd::Quit
             | Cmd::CommandPrompt
             | Cmd::Filter
@@ -330,6 +336,7 @@ impl App {
                 self.open_report().is_some_and(ReportScreen::has_later)
             }
             Cmd::PreviousTab if self.is_on(ScreenId::Report) => is_offered(Cmd::NextTab),
+            Cmd::NextTab | Cmd::PreviousTab if self.has_months() => true,
             Cmd::Unsent
             | Cmd::NextNeed
             | Cmd::Mute
@@ -388,6 +395,7 @@ impl App {
         if let Some(why) = why
             .or_else(|| self.not_in_noticed(cmd))
             .or_else(|| self.not_in_put_aside(cmd))
+            .or_else(|| self.not_in_numbers(cmd))
         {
             return why;
         }
@@ -397,7 +405,8 @@ impl App {
         }
         match cmd {
             Cmd::Stop if self.is_for_own_pr(cmd) => "it's your own pull request",
-            Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status
+            Cmd::Status => self.no_other_column(),
+            Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight
                 if !self.is_on(ScreenId::Board) =>
             {
                 ON_BOARD
@@ -440,7 +449,6 @@ impl App {
             {
                 ONLY_ONE
             }
-            Cmd::Comment if self.is_in_code() => "go to a line of code first",
             Cmd::Hints | Cmd::ProposeSplit => self.no_advice().unwrap_or(NOT_THIS),
             Cmd::PrepareAnswers => self.no_answers().unwrap_or(NOT_THIS),
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",
@@ -578,11 +586,23 @@ impl App {
         both.is_some_and(|(page, s)| page.screen.has_match(s))
     }
 
+    fn no_other_column(&self) -> &'static str {
+        if self.is_for_several() {
+            ONLY_ONE
+        } else if self.is_on(ScreenId::Board) || self.story_to_move(Cmd::Status).is_some() {
+            NOT_THIS
+        } else if self.has_stories() {
+            NO_STORY
+        } else {
+            "open a story first"
+        }
+    }
+
     fn has_story_here(&self) -> bool {
         self.story_to_comment().is_some()
     }
 
-    fn is_for_several(&self) -> bool {
+    pub(super) fn is_for_several(&self) -> bool {
         self.detail.is_none() && self.subject().is_several()
     }
 

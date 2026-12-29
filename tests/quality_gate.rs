@@ -25,6 +25,43 @@ fn jobs(workflow: &str) -> (BTreeSet<&str>, BTreeSet<&str>) {
     (names.collect(), needs.collect())
 }
 
+/// Whether the gate lets a job be skipped only in a pull request, and only those that
+/// don't run there. Anywhere else, a skipped job would mean that nobody has tested.
+fn only_pull_requests_skip(workflow: &str) -> bool {
+    let (_, jobs) = workflow.split_once("\njobs:\n").expect("a list of jobs");
+    let (mut job, mut left_out) = ("", BTreeSet::new());
+    for line in jobs.lines() {
+        if let Some(name) = line.strip_prefix("  ").and_then(|x| x.strip_suffix(':')) {
+            job = name;
+        }
+        let condition = line.strip_prefix("    if: ").unwrap_or_default();
+        if condition.contains("github.event_name") {
+            assert!(condition.ends_with("github.event_name != 'pull_request'"));
+            left_out.insert(job);
+        }
+    }
+    let (_, gate) = jobs
+        .split_once(&format!("  {GATE}:\n"))
+        .expect("the combined job");
+    let mut lines = gate.lines().map(str::trim);
+    let allowed = lines.find_map(|line| line.strip_suffix(" as $queue_only"));
+    let allowed = allowed.map(|list| list.trim_matches(['[', ']']).split(", "));
+    let allowed = allowed
+        .into_iter()
+        .flatten()
+        .map(|name| name.trim_matches('"'));
+    let words: Vec<_> = gate.split_whitespace().collect();
+    let script = words.join(" ");
+    allowed.collect::<BTreeSet<_>>() == left_out
+        && script.contains("EVENT: ${{ github.event_name }}")
+        && script.contains("jq -e --arg event \"$EVENT\" '")
+        && script.contains(concat!(
+            "| to_entries | all( .value.result == \"success\" ",
+            "or ($event == \"pull_request\" and .value.result == \"skipped\" ",
+            "and (.key | IN($queue_only[]))) ) ' <<< \"$NEEDS\"",
+        ))
+}
+
 /// Whether the tests are dealt out once, as parts 1, 2, 3 and so on. If a part
 /// is there twice, another one is missing, and its tests never run.
 fn runs_every_part_once(workflow: &str) -> bool {
@@ -73,6 +110,37 @@ fn a_forgotten_job_is_noticed() {
 
     assert!(names.contains("secrets"));
     assert!(!needs.contains("secrets"));
+}
+
+#[test]
+fn a_job_is_skipped_only_in_a_pull_request() {
+    assert!(only_pull_requests_skip(WORKFLOW));
+}
+
+#[test]
+fn another_way_past_the_gate_is_noticed() {
+    let condition = "\n    if: github.event_name != 'pull_request'\n";
+    for (from, to) in [
+        // The gate lets more jobs be skipped, or fewer.
+        ("[\"doc-tests\", ", "[\"format\", \"doc-tests\", "),
+        ("[\"doc-tests\", ", "["),
+        // A job runs in pull requests again, or one more doesn't.
+        (condition, "\n"),
+        (
+            "    name: Format\n",
+            &format!("    name: Format{condition}"),
+        ),
+        // The event or the result no longer counts.
+        ("$event == \"pull_request\"", "true"),
+        ("EVENT: ${{ github.event_name }}", "EVENT: pull_request"),
+        (".value.result == \"skipped\"", "true"),
+        ("(.key | IN($queue_only[]))", "true"),
+    ] {
+        let workflow = WORKFLOW.replacen(from, to, 1);
+
+        assert_ne!(workflow, WORKFLOW, "{from}");
+        assert!(!only_pull_requests_skip(&workflow), "{from}");
+    }
 }
 
 #[test]
