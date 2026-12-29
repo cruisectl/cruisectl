@@ -87,6 +87,10 @@ impl Engine {
             let material = self.demo_material(of).await?;
             return Ok(Box::new(Content::Slides(Box::new(material))));
         }
+        self.look_on_github(at).await
+    }
+
+    async fn look_on_github(&self, at: Subject) -> Result<Box<Content>, String> {
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();
         let asked = at.clone();
