@@ -179,7 +179,7 @@ pub fn checking(work: Work) -> Work {
     go_until(work, |work| work.phase == Phase::Checking)
 }
 
-fn go_until(work: Work, is_there: impl Fn(&Work) -> bool) -> Work {
+pub fn go_until(work: Work, is_there: impl Fn(&Work) -> bool) -> Work {
     let mut work = work;
     for _ in 0..50 {
         if is_there(&work) {
