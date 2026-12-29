@@ -550,7 +550,10 @@ async fn the_user_hears_who_has_tried_if_only_that_is_known() {
     let Some(Unsettled::Disputed(dispute)) = page.to_settle.map(|asked| asked.what) else {
         panic!("a dispute");
     };
-    assert_eq!(dispute.by.as_deref(), Some("claude"));
+    let trial = dispute.points[0].trial.as_ref().expect("a trial");
+    assert_eq!(trial.by.as_deref(), Some("claude"));
+    // Nobody who tried the app passes for the reviewer.
+    assert_eq!(dispute.by, None);
 }
 
 #[tokio::test(start_paused = true)]
