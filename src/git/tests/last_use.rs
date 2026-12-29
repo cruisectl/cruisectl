@@ -65,8 +65,8 @@ async fn our_own_looks_are_no_use() {
         folders.store().fetch().await.expect("fetch");
         let state = folders.state(&story.folder, Some(&story.start)).await;
         state.expect("a look");
-        let news = folders.has_news_of_setup(&story.folder).await;
-        assert_eq!(news, Ok(false));
+        let may_have_lost = folders.may_have_lost(&story.folder).await;
+        assert_eq!(may_have_lost, Ok(false));
         let kept = story.world.remove(&story.folder).await;
         assert!(matches!(kept, Err(Kept::Ignored(_))), "{kept:?}");
     }

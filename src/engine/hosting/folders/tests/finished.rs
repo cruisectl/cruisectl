@@ -202,7 +202,7 @@ async fn a_folder_that_was_put_back_stays_for_another_week() {
 
 /// Files that it has undone, or one that was cut off and that nobody has looked at since.
 #[tokio::test]
-async fn a_folder_with_news_of_a_setup_for_the_user_stays() {
+async fn a_folder_in_which_a_setup_has_undone_something_unheard_stays() {
     let begun = r#"[{"command":"true","given":{}},{"total.rs":null}]"#;
     for (begun, lost) in [("null", r#"["total.rs"]"#), (begun, "[]")] {
         let (site, head) = merged().await;
@@ -255,6 +255,23 @@ async fn what_only_a_setup_has_made_keeps_no_folder_there() {
     let why = site.stays(&head).await;
     assert!(why.contains("files that Git ignores"), "{why}");
     fs::rename(site.world.path("away"), &env).expect("move");
+
+    site.put_away_at(&head, later()).await.expect("it goes");
+
+    assert!(!site.is_there().await);
+}
+
+/// Such as a file with the versions of packages. The user was asked about it, and has kept it.
+#[tokio::test]
+async fn a_folder_goes_after_a_change_of_the_setup_was_merged() {
+    let more = "setup = \"echo more >> total.rs\"";
+    let Some(site) = prepare::site(more).await else {
+        return;
+    };
+    let asked = prepare::ready(&site).await.how;
+    let asked = asked.expect_err("a question");
+    assert!(asked.why.contains(TOTAL), "{asked:?}");
+    let head = merged_in_place(&site).await;
 
     site.put_away_at(&head, later()).await.expect("it goes");
 

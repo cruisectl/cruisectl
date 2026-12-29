@@ -338,6 +338,13 @@ impl WorkFolders {
         Ok(notes.is_open() || !notes.lost.is_empty())
     }
 
+    /// Whether a setup has undone something here that the user may not have heard of. Nobody knows
+    /// that of one that was cut off. It changes nothing.
+    pub async fn may_have_lost(&self, folder: &WorkFolder) -> Result<bool, GitError> {
+        let notes = load(folder).await?;
+        Ok(notes.begun.is_some() || !notes.lost.is_empty())
+    }
+
     /// For a folder that isn't in its place yet: what the user should still hear about the one
     /// that was there before. So no new folder is ever without it, whatever fails or is cut
     /// off in between.

@@ -26,7 +26,7 @@ pub(super) fn known() -> [String; 1] {
     [ENV.into()]
 }
 
-async fn ready(site: &Site) -> Readied {
+pub(super) async fn ready(site: &Site) -> Readied {
     let stop = CancellationToken::new();
     let readied = FolderHands::prepare(&site.folders, &place(), &known(), stop).await;
     readied.expect("a folder")
