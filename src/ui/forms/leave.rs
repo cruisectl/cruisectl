@@ -56,6 +56,8 @@ struct LeaveForm {
     room: Cell<usize>,
     /// Whether their end was on the screen.
     is_read: Cell<bool>,
+    /// The user has to see it before their next key counts.
+    is_new: bool,
     /// Only the reason, and the row that sends it.
     reason: Fields,
     problem: Option<&'static str>,
@@ -76,6 +78,7 @@ pub fn open(work: &WorkView, story: &str) -> Box<dyn Form> {
         last_top: Cell::default(),
         room: Cell::new(1),
         is_read: Cell::default(),
+        is_new: false,
         reason: Fields::default()
             .long_or(REASON, USUAL, "Say why this is fine.")
             .and_send(),
@@ -109,6 +112,7 @@ impl LeaveForm {
         self.texts = texts;
         self.top.set(0);
         self.is_read.set(false);
+        self.is_new = true;
     }
 
     fn send(&mut self) -> FormStep {
@@ -220,6 +224,10 @@ impl Form for LeaveForm {
 
     fn is_answer(&self, key: KeyEvent) -> bool {
         self.reason.sends(key)
+    }
+
+    fn asks_anew(&mut self) -> bool {
+        std::mem::take(&mut self.is_new)
     }
 
     fn on_point(&mut self, text: &str, limit: usize, column: usize) {

@@ -1,8 +1,9 @@
 //! What the reviewer still finds after all rounds, and the user leaves as it is.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::review::FindingState;
 use cruisectl::domain::work::{AskedPoint, Hold, Need, Unsettled, UserWish, WorkPage};
+use jiff::{SignedDuration, Timestamp};
 
 use super::detail_support::{ago, show};
 use super::settling::*;
@@ -36,6 +37,13 @@ fn leaving(all: Vec<AskedPoint>) -> Ui {
     ui.size = (80, 24);
     assert_eq!(asked_for(&ui.keys("O")), []);
     tell_page(&mut ui, Ok(page));
+    ui
+}
+
+/// With all of it on the screen, so that it can go out.
+pub fn form() -> Ui {
+    let mut ui = leaving(vec![left("f1", "It rounds down")]);
+    ui.size = (80, 60);
     ui
 }
 
@@ -97,6 +105,45 @@ fn nobody_leaves_what_they_have_not_read_to_the_end() {
     }
     assert!(ui.shows("The last one"), "{}", ui.text());
     assert_eq!(asked_for(&ui.ctrl('s')).len(), 1);
+}
+
+fn after(milliseconds: i64) -> Timestamp {
+    now() + SignedDuration::from_millis(milliseconds)
+}
+
+/// Words come some seconds after the form has opened, and once more with another question.
+#[test]
+fn words_that_have_just_come_can_not_be_sent_away_unread() {
+    let page_of = |since, id, words| page(since, Unsettled::Left(dispute(vec![left(id, words)])));
+    let first = || {
+        let page = page_of(9, "f1", "It rounds down");
+        let mut ui = open_work(asking(used_up(&["f1"])), page.clone());
+        ui.size = (80, 60);
+        ui.keys("O");
+        (ui, page)
+    };
+    let other = || {
+        let mut ui = form();
+        ui.text();
+        let mut s = asking(used_up(&["f2"]));
+        works_in(&mut s)[0].since = ago(3);
+        show(&mut ui, s);
+        (ui, page_of(3, "f2", "It loses money"))
+    };
+    let ctrl_s = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
+    for key in [ctrl_s, KeyCode::Enter.into()] {
+        for (mut ui, page) in [first(), other()] {
+            ui.key(KeyCode::Tab);
+            ui.buffer_at(after(5_000));
+            assert_eq!(asked_for(&ui.app.on_key(key, after(6_000))), []);
+            tell_page(&mut ui, Ok(page));
+            ui.buffer_at(after(10_000));
+            let early = ui.app.on_key(key, after(10_010));
+            assert_eq!(asked_for(&early), [], "{key:?}\n{}", ui.text());
+            let later = ui.app.on_key(key, after(11_000));
+            assert_eq!(asked_for(&later).len(), 1, "{key:?}\n{}", ui.text());
+        }
+    }
 }
 
 /// A yes to the old findings must not count for new ones.
