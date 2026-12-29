@@ -104,7 +104,6 @@ impl App {
         if self.is_list(focused) {
             return Err(LAST_PANE);
         }
-        self.leave_stories();
         self.leave_pane();
         Err("")
     }

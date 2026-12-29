@@ -367,9 +367,7 @@ impl Panes {
 
     fn is_list_elsewhere(&self, pane: PaneId) -> bool {
         let mut others = self.tabs.panes().filter(|other| *other != pane);
-        others.any(|other| {
-            self.tabs.shows(other) == Some(&LIST) && !self.starting.contains_key(&other)
-        })
+        others.any(|other| self.tabs.shows(other) == Some(&LIST))
     }
 
     /// Closes a pane whose contents are gone. The last one shows the list instead. The

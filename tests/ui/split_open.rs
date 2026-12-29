@@ -465,15 +465,18 @@ fn a_session_without_a_terminal_opens_no_second_story() {
 /// Snapshots come all the time.
 #[test]
 fn the_question_stays_the_same_when_something_changes() {
-    let mut split = Split::columns(LARGE, &["alpha"]);
+    let mut split = Split::new(LARGE);
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    let mut empty = with_shells(6);
+    empty.sessions.clear();
+    split.ui.app.on_message(ToUi::Snapshot(Box::new(empty)));
+    split.tick();
     split.window("v");
-    let mut data = with_shells(6);
-    data.shells[0].state = SessionState::Waiting(Why {
-        wants: Wants::Permission,
-        text: "Delete it?".into(),
-    });
-    split.ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+    // The cursor of the list has a session now.
+    let data = Box::new(with_shells(6));
+    split.ui.app.on_message(ToUi::Snapshot(data));
     split.tick();
     split.pick("shell in bravo");
-    assert_eq!(split.titles(), ["alpha", "bravo"], "{}", split.ui.text());
+    assert_eq!(split.titles(), ["bravo"], "{}", split.ui.text());
 }

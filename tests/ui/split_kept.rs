@@ -340,6 +340,35 @@ fn a_run_that_is_gone_leaves_its_pane_also_if_only_the_ages_are_new() {
     assert!(!ui.shows("Loading..."), "{}", ui.text());
 }
 
+/// The next pane has the focus then, with its story.
+#[test]
+fn a_run_that_is_gone_leaves_the_story_beside_it_usable() {
+    let mut split = start(None);
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    split.keys("gs");
+    split.beside('v', "alpha");
+    let text = kept(&mut split).expect("something to keep");
+    let shell = format!(r#"{{"shell":"{}"}}"#, id("alpha"));
+    let gone = text.replace(&shell, r#"{"item":{"Run":9999}}"#);
+    assert_ne!(gone, text);
+
+    let mut ui = Ui::with(App::new(KeyMap::default()).with_kept_panes(Some(&gone)));
+    ui.size = LARGE;
+    ui.app.on_message(same_version());
+    let mut data = with_shells(6);
+    data.repos.iter_mut().for_each(|repo| repo.synced_at = None);
+    ui.app.on_message(ToUi::Snapshot(Box::new(data.clone())));
+    ui.command(":agents");
+    assert!(ui.shows("Loading..."), "{}", ui.text());
+
+    let read = data.repos.iter_mut();
+    read.for_each(|repo| repo.synced_at = Some(now()));
+    ui.app.on_message(ToUi::Synced(data.ages()));
+    ui.keys("2");
+    assert!(ui.shows("Description"), "{}", ui.text());
+}
+
 /// Such as one that was added to the settings a moment ago.
 #[test]
 fn a_pull_request_of_an_unknown_repo_waits_until_all_were_read() {
