@@ -411,6 +411,7 @@ fn preparing() -> Preparing {
             path: ".env.test".into(),
             may_be_secret: true,
         }],
+        tries_app: true,
     }
 }
 

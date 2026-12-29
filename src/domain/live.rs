@@ -113,6 +113,9 @@ pub struct Preparing {
     pub minutes: u32,
     /// Files that Git ignores, from the user's own folder.
     pub files: Vec<CopiedFile>,
+    /// If the agent works by itself, the second one tries the app in the end. Then it can read
+    /// the files too.
+    pub tries_app: bool,
 }
 
 impl Preparing {
@@ -126,6 +129,7 @@ impl Preparing {
             && (self.setup.is_none() || self.minutes == now.minutes)
             && self.files.len() == now.files.len()
             && self.files.iter().zip(&now.files).all(knows)
+            && (self.tries_app || !now.tries_app)
     }
 
     /// What will happen once the settings have what the user said yes to. `None` if they have

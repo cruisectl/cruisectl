@@ -574,6 +574,7 @@ async fn let_agent(task: &Task) -> Outcome {
         notes,
         has_lost: false,
         new_secrets: Vec::new(),
+        trial_secrets: None,
         noticed: task.noticed(&folder, &end).await,
     }
 }

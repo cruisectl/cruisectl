@@ -21,6 +21,7 @@ fn preparing() -> Preparing {
         setup: Some("npm ci".into()),
         minutes: 15,
         files: vec![file("config/local.toml", false), file(".env.test", true)],
+        tries_app: false,
     }
 }
 
@@ -100,6 +101,7 @@ fn a_text_of_the_settings_can_not_change_the_screen() {
         setup: Some("npm\u{1b}[2J ci".into()),
         minutes: 1,
         files: vec![file("a\u{202e}b.env", true)],
+        ..preparing()
     };
     let ui = with_form(with_setup(strange));
     let text = ui.text();

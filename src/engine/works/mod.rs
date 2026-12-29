@@ -60,7 +60,9 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-pub use self::app_place::{AppPlace, BrokenApp, FileStamp, FileStamps, ReadyApp};
+pub use self::app_place::{
+    AppFault, AppPlace, BrokenApp, ChangedFiles, FileStamp, FileStamps, ReadyApp, TrialRequest,
+};
 pub use self::book::{StoreBook, number_of_save};
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 pub use self::farewell::{Farewell, farewell};
@@ -80,6 +82,7 @@ pub use self::test_run::seen_now;
 pub(super) use self::texts::NO_KIND;
 pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::tidy_up::tidy_up_task;
+pub(crate) use self::try_app::reader_of;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::noticed::StepNoticed;

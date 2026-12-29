@@ -137,6 +137,7 @@ fn beside() -> Beside {
         weakened: None,
         check: None,
         own_task: None,
+        trial_secrets: None,
     }
 }
 
@@ -538,6 +539,24 @@ fn with_trials() -> SavedWork {
     }
 }
 
+/// The user knows what the program that tries the app can read.
+fn with_trial_secrets() -> SavedWork {
+    SavedWork {
+        work: queued(146),
+        beside: Beside {
+            trial_secrets: Some(trial_secrets()),
+            ..Beside::default()
+        },
+    }
+}
+
+fn trial_secrets() -> TrialSecrets {
+    TrialSecrets {
+        reader: "opencode:ollama".into(),
+        files: vec![".env.test".into()],
+    }
+}
+
 /// GitHub never said whether there are conflicts.
 fn without_word_on_conflicts() -> SavedWork {
     SavedWork {
@@ -759,7 +778,7 @@ pub fn saved_works() -> Vec<SavedWork> {
     works
         .chain(newest_works())
         .chain(tidy_ups())
-        .chain([with_trials()])
+        .chain([with_trials(), with_trial_secrets()])
         .collect()
 }
 
@@ -1121,7 +1140,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 15] = [
+const PARTS: [&str; 16] = [
     "me",
     "earlier",
     "account",
@@ -1136,6 +1155,7 @@ const PARTS: [&str; 15] = [
     "words",
     "only_here",
     "known_secrets",
+    "trial_secrets",
     "own_task",
 ];
 
@@ -1162,6 +1182,7 @@ fn lose(beside: &mut Beside, part: &str) {
         "only_here" => beside.only_here = true,
         // Then it asks once more.
         "known_secrets" => beside.known_secrets = none.known_secrets,
+        "trial_secrets" => beside.trial_secrets = none.trial_secrets,
         _ => panic!("there is no {part}"),
     }
 }
@@ -1176,6 +1197,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
     saved.beside.known_secrets = vec![".env.test".into()];
+    saved.beside.trial_secrets = Some(trial_secrets());
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
     saved.beside.own_task = Some(Box::new(own_task()));

@@ -86,6 +86,7 @@ impl Beside {
             me,
             only_here,
             known_secrets: reader.part("known_secrets"),
+            trial_secrets: reader.part("trial_secrets"),
             earlier: reader.part("earlier"),
             prices: reader.part("prices"),
             sent: reader.part("sent"),

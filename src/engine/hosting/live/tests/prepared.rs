@@ -15,6 +15,7 @@ use crate::engine::hosting::folders::{AgreedSetup, Look, NotReady};
 use crate::engine::works::{Prepared, TestRun};
 use crate::git::Harmless;
 use crate::protocol::ActionOutcome;
+use crate::store::TrialSecrets;
 
 const REMARK: &str = "There are other Git repos in its folder.";
 const PREPARE: &str = "setup = \"npm ci\"\nsetup_minutes = 7\ncopy_files = [\".env.test\"]\n";
@@ -165,6 +166,7 @@ async fn the_user_sees_the_setup_and_which_files_may_hold_secrets() {
             // Nobody can say it.
             file("gone.toml", true),
         ],
+        tries_app: false,
     };
     assert_eq!(offer.repos[0].prepare, expected);
 }
@@ -333,6 +335,8 @@ async fn a_story_is_handed_over_only_with_the_setup_and_the_files_that_the_user_
         (", \"key.txt\"", ""),
         ("\"key.txt\"", "\"key.txt\", \"more.txt\""),
         ("setup = \"npm ci\"\n", ""),
+        // Then a second agent reads the files too.
+        ("setup =", "start = \"npm start\"\nsetup ="),
     ] {
         set(&stage, &seen.replace(from, to));
         let refused = hand_over().await;
@@ -349,9 +353,41 @@ async fn a_story_is_handed_over_only_with_the_setup_and_the_files_that_the_user_
 
     assert!(matches!(done, ActionOutcome::Done(_)), "{done:?}");
     let states = stage.engine.host().expect("a host").works.states();
-    let known = states[0].saved.beside.known_secrets.clone();
+    let beside = states[0].saved.beside.clone();
     stage.stop().await;
-    assert_eq!(known, ["key.txt"]);
+    assert_eq!(beside.known_secrets, ["key.txt"]);
+    assert_eq!(beside.trial_secrets, None);
+}
+
+/// It isn't asked about them again when that agent is about to begin.
+#[tokio::test]
+async fn the_user_has_heard_that_the_second_agent_can_read_the_files_too() {
+    let mut stage = Stage::new().await;
+    set(&stage, &format!("{PREPARE}start = \"npm start\"\n"));
+    stage.run().await;
+    fs::write(stage.dir.path().join("billing/.env.test"), "A=1").expect("write");
+    let offer = stage.look().await;
+    let repo = &offer.repos[0];
+    assert!(repo.prepare.tries_app);
+    let order = HandOver {
+        prepare: repo.prepare.clone(),
+        setup: None,
+        ..stage.handing_over(repo.branch.as_ref().expect("a branch"))
+    };
+    let reviewer = order.reviewer.clone();
+
+    let request = WorkRequest::Start(Box::new(order));
+    let done = stage.engine.work(request).await;
+
+    assert!(matches!(done, ActionOutcome::Done(_)), "{done:?}");
+    let states = stage.engine.host().expect("a host").works.states();
+    let heard = states[0].saved.beside.trial_secrets.clone();
+    stage.stop().await;
+    let expected = TrialSecrets {
+        reader: reviewer.id,
+        files: vec![".env.test".into()],
+    };
+    assert_eq!(heard, Some(expected));
 }
 
 /// The window can be closed before the answer is there. The session stays.

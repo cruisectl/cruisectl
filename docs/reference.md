@@ -221,7 +221,7 @@ copy_files = [".env.test"] # files that Git ignores and the tests need; see "Pre
 test = "npm test" # what has to pass before anything is committed
 start = "npm run dev" # starts the app; with it, an agent tries the app, see "Let an agent try the app"
 ready = "http://localhost:$CRUISECTL_PORT/health" # answers once the app is ready; leave it out if the app is no server
-try_minutes = 20 # how long setting up, starting and trying the app may take together, up to 120
+try_minutes = 20 # how long setting up, starting and trying the app may take together, from 5 to 120
 copilot_review = "lite" # or "balanced"; Copilot reviews too, and each review can cost money, so it is off unless you set it
 pr_title = "{type}: {title} ({key})" # without it, titles look like the ones that the repo has
 pr_template = "docs/pr.md" # only if the repo has several templates or keeps it in an unusual place
@@ -396,13 +396,19 @@ When the engine stops, the steps that run are ended, and the work goes on after 
 
 If a repo has a `start` in your settings, an agent also starts the app and tries each acceptance criterion in it, as its users would. That is the last look at a pull request, after the checks, the reviews and your answers, because it takes the longest. Each new commit is tried again. After three trials, cruisectl asks you before the next one.
 
-The program that reviews does it, in a new conversation. It gets the story, its criteria, the command and what earlier trials have found, but nothing that the first agent says about its work. The app and the agent run in the sandbox, in a new copy of the pushed commit that is deleted afterwards, with your `setup`, your `copy_files` and the servers that [tests can reach](#what-agents-and-tests-can-reach). So this agent can read your `copy_files`, and the app can reach the login that the agent has there. The agent is told to change no file of the repo. If one has changed all the same, by the agent or by the app, cruisectl saves its name with the result.
+The program that reviews does it, in a new conversation. It gets the story, its criteria, the command and what earlier trials have found, but nothing that the first agent says about its work. The app and the agent run in the sandbox, in a new copy of the pushed commit that is deleted afterwards, with your `setup`, your `copy_files` and the servers that [tests can reach](#what-agents-and-tests-can-reach). So this agent can read your `copy_files`, and the app can reach the login that the agent has there. The form names both agents that can read a file with secrets. If you handed the story over before the repo had a `start`, or if another program reviews by now, cruisectl asks you first.
+
+The agent is told to change no file. If one of the commit or of your `copy_files` has changed all the same since the app started, by the agent or by the app, the result counts, and cruisectl saves up to 20 names and the number of the others with it. It doesn't notice new files.
+
+cruisectl hides what your `copy_files` say in all that the agent answers and in what the app shows of itself. It finds a value of six or more characters if it doesn't look like a word in small letters, a number, a path or an address, and any other one if its name ends like `PASSWORD`, `SECRET`, `TOKEN` or `KEY`, or is `PIN`. In addresses, it looks for the password and for long parts that mix digits with small and capital letters. It doesn't find a value over several lines, or one that the app shows in another form.
+
+The time of the setup and the start counts for the story, like that of the agent. Nothing starts once the story has no time left.
 
 - `start` has to keep running as long as the app does. A command that ends by itself without a fault, such as one that only shows the help of a command line tool, is fine without `ready`. The agent then runs the tool as its users would.
 - `ready` is an address at `localhost`, and the app is ready once it answers there without a fault. Without it, that is once `start` has run for a few seconds. Use `$CRUISECTL_PORT` in both, so that two stories don't get in each other's way, or write a fixed port. It can't be the one of `local_port`.
-- For pages, the agent needs a browser in the sandbox: Chromium in `/usr`, or the folder of one in `tools`. Without one, it only sends requests, and says so.
+- For pages, the agent needs a browser in the sandbox: Chromium in `/usr`, or the folder of one in `tools`, also if it lies in `/opt`. Without one, it only sends requests, and says so.
 
-What doesn't work goes to the first agent, with the steps that show it. It has to fix that or say why it is wrong, and the next trial looks at it again. If the two don't agree, you decide on the same page as for a review. An app that doesn't start is such a finding too, and no agent is needed for that. If the setup fails, or the time is over before the agent could begin, cruisectl asks you.
+What doesn't work goes to the first agent, with the steps that show it. It has to fix that or say why it is wrong, and the next trial looks at it again. If the two don't agree, you decide on the same page as for a review. An app that doesn't start or never gets ready is such a finding too, and no agent is needed for that. If the setup fails, or the time is over before the agent could begin, cruisectl asks you.
 
 A criterion that nobody could try, for example because it needs a server on the internet, counts as not tried. That doesn't stop the work.
 
