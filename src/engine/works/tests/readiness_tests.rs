@@ -153,6 +153,30 @@ async fn the_answer_of_the_user_reaches_the_one_who_plans() {
     assert!(!plan.instructions.contains(WHY));
 }
 
+/// Only the user has been asked about their words.
+#[tokio::test(start_paused = true)]
+async fn what_looks_like_a_login_in_a_question_does_not_reach_the_one_who_plans() {
+    let with = |text: &str| format!("{text} {}?", samples::token());
+    let (begin, end) = (samples::key_edge("BEGIN"), samples::key_edge("END"));
+    let questions = [with("Who pays"), begin, "MIIa".into(), end];
+    let questions = questions.each_ref().map(String::as_str);
+    let check = Turn::judges("unclear", &with("Nobody says what is"), &questions);
+    let (stage, id) = office([check], 1).await;
+    stage.until_held(id).await;
+    let answer = with("The buyer, or");
+
+    stage.wish(id, Wish::SendBack(answer.clone())).await;
+
+    stage.until_held(id).await;
+    let check = json!({
+        "found": "unclear",
+        "reason": "Nobody says what is (hidden)?",
+        "questions": ["Who pays (hidden)?", "(hidden)", "(hidden)", "(hidden)"],
+        "answer": answer,
+    });
+    assert_eq!(team(&stage).jobs()[0].data["check"], check);
+}
+
 /// Its own answer may depend on it, as long as the user's words are still to be done.
 #[tokio::test(start_paused = true)]
 async fn whoever_builds_hears_the_question_too() {
@@ -432,6 +456,8 @@ async fn an_order_in_the_story_never_becomes_an_instruction() {
     }
     assert!(usual.instructions.contains("You can only read"));
     assert!(usual.instructions.contains("doesn't count"));
+    let sparing = "Search the code for names before you open files";
+    assert!(usual.instructions.contains(sparing));
 }
 
 #[tokio::test(start_paused = true)]

@@ -34,6 +34,7 @@ fn story() -> OpenStory {
             field("priority", "Priority", FormKind::One(options.into())),
         ],
         locked: BTreeMap::new(),
+        notes: Vec::new(),
     }
 }
 

@@ -1,5 +1,7 @@
 //! The checks that were planned before the build, beside the proofs.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 
 use super::agreed_tests::{AMEX, VISA, note_of, save, texts};
@@ -21,12 +23,28 @@ fn list() -> Agreed {
     list.decided(&CriterionId::of(VISA), way).expect("a list")
 }
 
-/// The reviewer names a test for the first of these criteria.
+/// As if the review that is there had been told these checks.
+fn tell(stage: &Stage, id: WorkId, list: &Agreed) {
+    let points = list.points().iter();
+    let checks = points.filter_map(|point| Some((point.id(), point.settled()?)));
+    let checks: BTreeMap<CriterionId, &Way> = checks.collect();
+    let mut store = stage.store.lock().expect("the store");
+    let notes = store.notes(NoteKind::Finding, id).expect("load").items;
+    let review = notes.into_iter().find(|note| note.id == "review");
+    let mut review = review.expect("a review");
+    review.json["checks"] = json!(checks);
+    let saved = store.save_notes(NoteKind::Finding, id, &[review]);
+    saved.expect("save");
+}
+
+/// The reviewer names a test for the first of these criteria, and knows the checks of this note.
 async fn seen(criteria: &[&str], note: Option<Note>) -> ProofPage {
     let (stage, id) = clean(with_test()).await;
     let team = stage.team.as_ref().expect("a team");
     team.change_story(|story| story.criteria = texts(criteria));
     if let Some(note) = note {
+        let list = serde_json::from_value(note.json.clone()).expect("a list");
+        tell(&stage, id, &list);
         save(&stage, id, note);
     }
     page(&stage, id, around(&stage, id, Vec::new())).await
@@ -161,6 +179,7 @@ async fn fits(criteria: &[&str], answers: &[Value], run: CheckState) -> Vec<Opti
     let id = stage.works.add(new_work(1)).await.expect("add");
     stage.until_phase(id, Phase::Clean).await;
     save(&stage, id, note_of(&list()));
+    tell(&stage, id, &list());
     let runs = vec![job("Unit tests", run, 1)];
     let page = page(&stage, id, around(&stage, id, runs)).await;
     let proofs = page.criteria.as_ref().expect("criteria");

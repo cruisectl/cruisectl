@@ -2,6 +2,7 @@
 
 mod again;
 mod ends;
+mod folder_notes;
 mod follow;
 mod given;
 mod guards;

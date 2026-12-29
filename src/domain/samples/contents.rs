@@ -2,14 +2,16 @@
 
 use super::settling::lost_change;
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, place, pr_id,
-    replies_put_away, repo_page, report, settling, sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, numbers_page,
+    own_memory_full, place, pr_id, replies_put_away, repo_page, report, settling, sha, spent,
+    to_review, to_team,
 };
 use crate::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, WhyLeftOut};
 use crate::domain::half_merge::{
     ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
     MergeStage, OpenInMerge, UndoneMerge, WaitingMerge,
 };
+use crate::domain::numbers::Filter;
 use crate::domain::proof::{
     CheckBy, CiJob, CriterionId, Fit, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen,
     SeenCheck, SeenDispute, SeenProof, SeenWay, Target, Why,
@@ -21,9 +23,9 @@ use crate::domain::put_aside::{
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::trial::TrialOutcome;
 use crate::domain::work::{
-    AboutTrial, FindingNow, HowEnded, LostWhat, NoteEnd, PastEnd, PastStep, SeenCriterion,
-    SeenFinding, SeenNote, SeenPlan, SeenTests, SeenTrial, Step, TestsEnd, ToSettle, Tried, WorkId,
-    WorkPage,
+    AboutTrial, FindingNow, HowEnded, LostWhat, NoteEnd, OutOfMemory, PastEnd, PastStep,
+    SeenCriterion, SeenNote, SeenPlan, SeenTests, SeenTrial, SeenTrialFinding, Step, TestsEnd,
+    ToSettle, Tried, WorkId, WorkPage,
 };
 use crate::domain::*;
 use jiff::Timestamp;
@@ -54,6 +56,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Repos
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Noticed
+        | Subject::Numbers(Filter { .. })
         | Subject::Slides(_)
         | Subject::ToTeam(_)
         | Subject::PutAside
@@ -84,6 +87,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::ToReview(_)
         | Content::Report(_)
         | Content::Noticed(_)
+        | Content::Numbers(_)
         | Content::Slides(_)
         | Content::ToTeam(_)
         | Content::Repo(_)
@@ -211,6 +215,11 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Repo(REPO.into()),
         Subject::Repos,
         Subject::Noticed,
+        Subject::Numbers(Filter::default()),
+        Subject::Numbers(Filter {
+            repo: Some(REPO.into()),
+            period: Some(at(1)..at(9)),
+        }),
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
         Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
@@ -278,6 +287,7 @@ pub fn contents() -> Vec<Content> {
         Content::Repos(vec!["shop/pay".into(), "shop/web".into()]),
     ])
     .chain([Content::Noticed(Box::new(noticed_page()))])
+    .chain([Content::Numbers(Box::new(numbers_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
     .chain(merge_folders())
@@ -581,6 +591,7 @@ fn checks() -> Vec<SeenCheck> {
         SeenCheck::Missing,
         SeenCheck::Open,
         SeenCheck::Without,
+        planned(test(None), CheckBy::User, Some(Fit::NotCompared)),
     ]
 }
 
@@ -626,7 +637,8 @@ fn work_pages() -> Vec<WorkPage> {
             | TestsEnd::Passed
             | TestsEnd::Code(_)
             | TestsEnd::Signal
-            | TestsEnd::TimeUp => {}
+            | TestsEnd::TimeUp
+            | TestsEnd::OutOfMemory(OutOfMemory::Own { .. } | OutOfMemory::Shared) => {}
         }
     };
     let ends = [
@@ -656,6 +668,7 @@ fn work_pages() -> Vec<WorkPage> {
         is_setup: true,
         how,
         output: "1 failed".into(),
+        failed_at: Some(0),
         blocked: vec!["example.com".into()],
         is_memory_open: true,
         at: at(2),
@@ -667,6 +680,7 @@ fn work_pages() -> Vec<WorkPage> {
         earlier: 2,
         words: Some("Only Visa".into()),
         to_settle: None,
+        review: Some(settling::seen_review()),
         plan: Some(SeenPlan {
             text: "1. Add a form".into(),
             at: at(1),
@@ -686,6 +700,8 @@ fn work_pages() -> Vec<WorkPage> {
         TestsEnd::Passed,
         TestsEnd::Signal,
         TestsEnd::TimeUp,
+        TestsEnd::OutOfMemory(own_memory_full()),
+        TestsEnd::OutOfMemory(OutOfMemory::Shared),
     ];
     let others = others.map(|how| WorkPage {
         tests: Some(tests(how)),
@@ -717,7 +733,7 @@ fn seen_trial() -> SeenTrial {
         FindingNow::Rejected { is_agreed: true },
         FindingNow::Left,
     ];
-    let finding = |state| SeenFinding {
+    let finding = |state| SeenTrialFinding {
         words: "The total is wrong.".into(),
         state,
         steps: vec!["Open /pay".into()],

@@ -110,13 +110,14 @@ fn add_value(name: &str, value: &str, found: &mut Vec<String>) {
 
 fn add_text(name: &str, text: &str, found: &mut Vec<String>) {
     let is_secret = says_secret(name, text);
+    // Some of these begin with an address, such as `jdbc:sqlserver://db;password=…`.
+    add_parts(text, found);
     if let Some((_, rest)) = text.split_once("://") {
         add_address(rest, found);
         if !is_secret {
             return;
         }
     }
-    add_parts(text, found);
     if is_secret && is_long_secret(text) || is_long(text) && !is_harmless(text) {
         found.push(text.into());
     }
@@ -128,7 +129,9 @@ fn add_parts(text: &str, found: &mut Vec<String>) {
     let parts = text.split(|sign: char| sign == ';' || sign.is_whitespace());
     for (name, value) in parts.filter_map(|part| part.split_once('=')) {
         let value = value.trim_matches(['"', '\'']);
-        if says_secret(name, value) && is_long_secret(value) {
+        // Of an address with "auth" in it, this isn't the name. Its own search finds the secrets.
+        let is_address = name.contains("://");
+        if !is_address && says_secret(name, value) && is_long_secret(value) {
             found.push(value.into());
         }
     }

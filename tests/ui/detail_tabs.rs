@@ -322,7 +322,7 @@ fn changes_have_signs_and_line_numbers() {
 
     for line in [
         "3 files   +17 -2",
-        "@@ -38,3 +38,10 @@ impl Sender {",
+        "…   impl Sender {",
         "  38   38       async fn deliver(&self, hook: Hook) -> Result<()> {",
         "  39      -         self.send(&hook).await",
         "       39 +         for attempt in 0..self.max_retries {",

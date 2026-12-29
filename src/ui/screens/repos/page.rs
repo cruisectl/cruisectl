@@ -194,6 +194,7 @@ fn how_it_went(last: &LastRun, now: Timestamp) -> String {
             TestsEnd::Passed => format!("passed after {took}"),
             TestsEnd::Code(code) => format!("failed with exit code {code} after {took}"),
             TestsEnd::Signal => format!("ended from outside after {took}"),
+            TestsEnd::OutOfMemory(_) => format!("ran out of memory after {took}"),
             TestsEnd::TimeUp => format!("took too long, more than {took}"),
             TestsEnd::NotRun => "didn't start".into(),
         };

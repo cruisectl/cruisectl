@@ -89,7 +89,7 @@ fn cleaned(value: &Value) -> Value {
 }
 
 /// The same value with each of its texts changed, also the names of fields.
-pub(crate) fn with_texts(value: &Value, change: fn(&str) -> String) -> Value {
+pub(crate) fn with_texts(value: &Value, change: impl Fn(&str) -> String + Copy) -> Value {
     match value {
         Value::String(text) => change(text).into(),
         Value::Array(items) => items.iter().map(|item| with_texts(item, change)).collect(),

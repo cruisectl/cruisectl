@@ -84,6 +84,7 @@ pub fn red_page() -> WorkPage {
         earlier: 0,
         words: None,
         to_settle: None,
+        review: None,
         plan: Some(SeenPlan {
             text: "1. Add the amount.\n2. Test it.".into(),
             at: ago(47),
@@ -95,6 +96,7 @@ pub fn red_page() -> WorkPage {
             is_setup: false,
             how: TestsEnd::Code(101),
             output: "test refund ... FAILED\nerror: no route to host".into(),
+            failed_at: None,
             blocked: vec!["It wanted to reach db.example.com".into()],
             is_memory_open: false,
             at: ago(27),
@@ -117,6 +119,7 @@ pub fn notes(change: impl FnOnce(&mut RunNotes)) -> RunNotes {
         left_out: Vec::new(),
         about_login: None,
         is_memory_open: false,
+        out_of_memory: None,
     };
     change(&mut notes);
     notes
@@ -223,4 +226,9 @@ pub fn has_notes(ui: &mut Ui, effects: &[Effect], notes: Option<ReviewDraft>) ->
     ui.app.on_message(ToUi::Draft { ask, answer });
     ui.buffer();
     ui.app.on_tick(now())
+}
+
+/// It looks like a login. Built here, so that no scanner for secrets finds one in this repo.
+pub fn token() -> String {
+    format!("{}{}", "ghp_", "a1B2".repeat(10))
 }

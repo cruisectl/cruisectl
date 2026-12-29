@@ -9,7 +9,7 @@ use super::words::{POINT, count};
 use crate::clean::clean_lines;
 use crate::domain::BAR;
 use crate::domain::trial::TrialOutcome;
-use crate::domain::work::{FindingNow, SeenCriterion, SeenFinding, SeenTrial, WorkId};
+use crate::domain::work::{FindingNow, SeenCriterion, SeenTrial, SeenTrialFinding, WorkId};
 use crate::ui::screens::words::limits_of_trial;
 use crate::ui::signs;
 use crate::ui::text::{clean, width};
@@ -118,7 +118,7 @@ fn draw_row(doc: &mut Doc, (sign, tone): (&str, Tone), words: &str, state: &str)
     }
 }
 
-fn draw_finding(doc: &mut Doc, work: WorkId, finding: &SeenFinding) {
+fn draw_finding(doc: &mut Doc, work: WorkId, finding: &SeenTrialFinding) {
     let (sign, tone, state) = match finding.state {
         FindingNow::Open => (signs::FAILED, Tone::Bad, "open"),
         FindingNow::Wanted => (signs::FAILED, Tone::Bad, "you want it fixed"),

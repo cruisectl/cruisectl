@@ -17,6 +17,7 @@ use super::layout::{Border, PaneId};
 use super::saving::Format;
 use super::screens::detail::Link;
 use crate::domain::noticed::NoticedId;
+use crate::domain::numbers::{Ran, StopKind};
 use crate::domain::put_aside::AsideId;
 use crate::domain::repo_check::RepoNeed;
 use crate::domain::report::ReportOf;
@@ -76,6 +77,10 @@ pub enum Target {
     /// Writes the slides into this file. `None` if nobody was asked about agents yet.
     SaveSlides(PathBuf, Option<AgentsOnSlides>),
     CopySlides(AgentsOnSlides),
+    /// Let an AI write the slides, also those with a text of the user or only the others.
+    WriteSlides {
+        also_own: bool,
+    },
     /// Shows the slides about this.
     OpenSlides(ReportOf),
     /// Opens a shell in this folder.
@@ -176,6 +181,7 @@ pub enum Spot {
     /// A story that has a slide or could have one.
     Slide(RowId),
     Aside(AsideRow),
+    Number(NumberRow),
 }
 
 /// A row in the list of what was put aside.
@@ -184,6 +190,18 @@ pub enum AsideRow {
     /// Something that nobody could read: its path, and which one with this path it is, from 0.
     Unread(String, usize),
     One(AsideId),
+}
+
+/// A row of the numbers about agents that work by themselves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NumberRow {
+    /// One with this name.
+    Figure(&'static str),
+    Reason(StopKind),
+    /// All numbers of this program and model.
+    Agent(Ran),
+    /// All numbers of this repo.
+    Repo(String),
 }
 
 /// A row in the list of what agents noticed.

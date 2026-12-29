@@ -31,4 +31,4 @@ expression: ui.text()
 
 
  Here is the text. The list stays: Esc goes back to it.
- Esc Back to the list   e Edit the text   h Earlier day   Tab All days   Space Menu   ? Keys
+ Esc Back to the list   e Edit the text   h Earlier day   d All days   y Copy the text   Space Menu   ? Keys

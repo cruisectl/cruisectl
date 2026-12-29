@@ -23,7 +23,7 @@ pub struct SeenTrial {
     /// In the order that the story had then.
     pub criteria: Vec<SeenCriterion>,
     /// What didn't work. Those that are gone are only counted.
-    pub findings: Vec<SeenFinding>,
+    pub findings: Vec<SeenTrialFinding>,
     /// Earlier findings that the agent doesn't see any more.
     pub gone: usize,
     /// How many findings the agent had beside those that are kept.
@@ -57,7 +57,7 @@ pub struct SeenCriterion {
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SeenFinding {
+pub struct SeenTrialFinding {
     pub words: String,
     pub state: FindingNow,
     /// What to do to see it, one after the other.

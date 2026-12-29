@@ -273,12 +273,13 @@ impl Works {
         } = known.look(&eyes, &wanted).await;
 
         let planned = Planned::of(&notes, &criteria);
-        let is_lost = review.is_none() && !findings.is_complete;
+        let is_lost = review.is_none() && !findings.is_review_whole;
         let nobody_knows = is_lost.then(|| NO_REVIEW.to_string()).or(unsure);
         let proofs = proofs.into_iter().zip(&criteria);
         let proofs = proofs.map(|(mut proof, text)| {
             let targets = shown_by(&proof, &wanted.proposals, &facts);
-            let check = planned.beside(work, &proof.criterion, &targets);
+            let told = findings.told(&proof.criterion);
+            let check = planned.beside(&saved, &proof.criterion, &targets, told);
             if nobody_knows.is_some() {
                 proof.state = ProofState::Missing(Why::NotRead);
             }
@@ -289,7 +290,7 @@ impl Works {
         Ok(ProofPage {
             criteria: Some(proofs.collect()),
             commit: head,
-            unread: (!findings.is_complete)
+            unread: (!findings.is_review_whole)
                 .then(|| NO_REVIEW.into())
                 .into_iter()
                 .chain(planned.problem())
@@ -343,7 +344,7 @@ impl Works {
         Ok(self.saved(id)?.work.place())
     }
 
-    fn saved(&self, id: WorkId) -> Result<SavedWork, String> {
+    pub(super) fn saved(&self, id: WorkId) -> Result<SavedWork, String> {
         let mut states = self.states().into_iter();
         let state = states.find(|state| state.saved.work.id == id);
         Ok(state.ok_or(GONE)?.saved)

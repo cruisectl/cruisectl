@@ -71,6 +71,7 @@ fn about(config: &Config) -> Part {
         github,
         repos,
         missing_repos,
+        missing_folders,
         ai,
         of_loop,
         mouse,
@@ -124,6 +125,8 @@ fn about(config: &Config) -> Part {
         "Repos of GitHub without their folder",
         Words::of(&[&missing]),
     );
+    let unnamed = missing_folders.len();
+    part.say("Other folders that are missing", Words::of(&[&unnamed]));
     for (number, repo) in (1_usize..).zip(repos.iter().take(MOST)) {
         let repo = about_repo(repo);
         part.lines
@@ -349,6 +352,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
             files,
         },
         app,
+        memory_gb,
         tidy_ups,
     } = repo;
     let mut all = vec![agents(allowed)];
@@ -370,6 +374,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (most_lines.is_some(), "a size that is too big"),
         (local_port.is_some(), "a port"),
         (model.is_some(), "a local model"),
+        (memory_gb.is_some(), "a limit for the memory"),
     ];
     all.extend(
         set.iter()

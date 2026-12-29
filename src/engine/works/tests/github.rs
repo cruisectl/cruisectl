@@ -137,6 +137,14 @@ impl GitHub for World {
         Ok(!truth.plan.people.strangers.contains(&person.id))
     }
 
+    async fn pr_commits(&self, _: &PrId) -> Result<PrCommits, PortError> {
+        self.connected().await?;
+        let mut truth = self.truth();
+        truth.commit_looks += 1;
+        let commits = truth.plan.commits.clone();
+        commits.ok_or_else(|| PortError::Refused("GitHub doesn't show it.".into()))
+    }
+
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
         self.connected().await?;
         let mut truth = self.truth();

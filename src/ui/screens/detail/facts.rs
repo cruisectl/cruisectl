@@ -4,7 +4,7 @@ use super::subject::Subject;
 use super::talk::unsent_of;
 use crate::domain::work::WorkView;
 use crate::domain::{
-    BoardKind, Column, Person, Pr, ReviewDraft, Run, Session, Sprint, Story, UnsentPost,
+    BoardKind, Column, NotesOf, Person, Pr, ReviewDraft, Run, Session, Sprint, Story, UnsentPost,
 };
 
 /// A copy of that data. As long as it stays the same, so do the texts, whatever
@@ -40,7 +40,11 @@ impl Facts {
         });
         let known_runs = subject.prs.iter().map(|pr| subject.knows_runs_of(pr));
         let snapshot = subject.snapshot;
-        let is_here = |draft: &&ReviewDraft| subject.prs.iter().any(|pr| pr.id == draft.pr);
+        // Only the folder itself tells its branch. A draft too many does no harm.
+        let is_here = |draft: &&ReviewDraft| match &draft.of {
+            NotesOf::Pr(id) => subject.prs.iter().any(|pr| pr.id == *id),
+            NotesOf::Folder(_) => !subject.folder_owners().is_empty(),
+        };
         Self {
             story: subject.story.cloned(),
             prs: copies(&subject.prs),

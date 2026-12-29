@@ -1,4 +1,4 @@
-use super::super::summary::{AppTrial, SummaryFacts, TestsRun, summary};
+use super::super::summary::{AgentWords, AppTrial, SummaryFacts, TestsRun, summary};
 use super::*;
 use crate::domain::Sha;
 use crate::domain::pr_text::private::nothing_private;
@@ -63,8 +63,7 @@ fn said(answer: &ReviewAnswer) -> String {
         trial: AppTrial::NoCommand,
         lacks_copilot: false,
         is_clean: true,
-        said: None,
-        is_withheld: false,
+        said: AgentWords::Nothing,
     };
     summary(&facts, &nothing_private())
 }

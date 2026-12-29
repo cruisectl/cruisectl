@@ -26,9 +26,11 @@ pub(super) const TASK: &str = "`pull_request`: what colleagues read about the wh
     - `summary`: in a few short sentences what is different now, and what a reviewer should look \
     at. Say it plainly if something is missing or uncertain. Claim nothing that you haven't seen.\n\
     - `sections`: the words for the headings in `template_headings`, if there are any. Take only \
-    those for which you know something true, each with its `heading` as it is there. A heading \
-    that you leave out keeps the words from before. So if something there isn't true any more, \
-    write it anew, or take it away with an empty `text`. Tick no boxes.\n\n";
+    those for which you know something true, each with its `heading` as it is there. Below one about tests, say how the whole change since the branch began was \
+    tested, not only what you have done in this step: keep what is still true of the words from \
+    before, and add what is new. A heading that you leave out keeps the words from before. So if \
+    something there isn't true any more, write it anew, or take it away with an empty `text`. \
+    Tick no boxes.\n\n";
 
 /// The agent hears of a key in the story, and could name it in a comment or a test.
 const KEYLESS: &str = "\n- Never write the key of the story or of another one into a file, a name in \
@@ -80,9 +82,10 @@ impl Saying {
 
     /// With the words from before for each heading that this has nothing for. Otherwise an
     /// agent that names only what is new would leave the others empty. Of headings with the same
-    /// name, the first ones get the new words.
+    /// name, the first ones get the new words. The same is true for a missing summary.
     #[must_use]
     pub fn with_older(mut self, old: &Self) -> Self {
+        self.summary = self.summary.or_else(|| old.summary.clone());
         let count = |sections: &[(String, String)], heading: &str| {
             let same = |(known, _): &&(String, String)| is_same_heading(known, heading);
             sections.iter().filter(same).count()
@@ -141,6 +144,20 @@ impl Saying {
             text: text.clone(),
         });
         sections.collect()
+    }
+
+    /// The same, with the summary below the heading that asks for one. It comes before words of
+    /// the agent for this heading, since these can be older.
+    pub fn sections_with(&self, summary_heading: Option<&str>) -> Vec<Section> {
+        let mut sections = self.sections();
+        if let Some((heading, summary)) = summary_heading.zip(self.summary.as_deref()) {
+            sections.retain(|section| !is_same_heading(&section.heading, heading));
+            sections.push(Section {
+                heading: heading.into(),
+                text: summary.into(),
+            });
+        }
+        sections
     }
 }
 

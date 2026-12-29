@@ -22,9 +22,9 @@ use crate::domain::repo_check::RepoRequest;
 use crate::domain::work::{Noted, Running, WorkId, WorkRequest};
 use crate::domain::{
     Action, AgentAnswer, AgentRequest, Ages, Cause, Choice, Consent, Content, Deed, DeedId, Errand,
-    FieldAsk, FileWish, FoundFile, ItemRef, JiraAccount, LineRemark, MadeItem, Notice, PostAnswer,
-    PostRequest, PrId, ReviewDraft, Sha, Snapshot, SprintAnswer, SprintRequest, StoryAnswer,
-    StoryDetails, StoryKey, StoryRequest, Subject, TextRef, Unread,
+    FieldAsk, FileWish, FoundFile, ItemRef, JiraAccount, LineRemark, MadeItem, NotesOf, Notice,
+    PostAnswer, PostRequest, PrId, ReviewDraft, Sha, Snapshot, SprintAnswer, SprintRequest,
+    StoryAnswer, StoryDetails, StoryKey, StoryRequest, Subject, TextRef, Unread,
 };
 use crate::terminal::{Changes, Colors, Page, Size};
 
@@ -106,19 +106,23 @@ pub enum ActionOutcome {
     Failed(String),
 }
 
-/// The notes of a review that isn't sent yet, one for each pull request, and the
-/// texts of deeds that were not sent.
+/// The notes of a review that isn't sent yet, one for each pull request, those on a work
+/// folder, and the texts of deeds that were not sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DraftRequest {
-    Read(PrId),
+    /// If an open pull request shows the changes of the work folder by now, this and all others
+    /// are about that. A request about one note goes to wherever that is now.
+    Read(NotesOf),
     /// Adds the note `now`, puts it in the place of `was`, or takes `was` out. One at a
     /// time, because another window or a review on its way can have changed the others.
     Note {
-        pr: PrId,
+        of: NotesOf,
         /// The commit that the user sees.
         head: Sha,
         was: Option<Box<LineRemark>>,
         now: Option<Box<LineRemark>>,
+        /// That commit doesn't have the lines of the note any more, so they are from before.
+        is_lost: bool,
     },
     /// New commits have moved the notes. If they aren't as in `was` any more, nothing
     /// changes, and the answer has them as they are.
@@ -128,15 +132,12 @@ pub enum DraftRequest {
     },
     /// These went into the terminal of an agent, with these places.
     Give {
-        pr: PrId,
+        of: NotesOf,
         session: Uuid,
         notes: Vec<Noted>,
     },
     /// The user doesn't need this one any more, which an agent got.
-    Forget {
-        pr: PrId,
-        note: Uuid,
-    },
+    Forget { of: NotesOf, note: Uuid },
     /// The user leaves the form of this text, but wants to go on with it later.
     KeepText {
         text: TextRef,

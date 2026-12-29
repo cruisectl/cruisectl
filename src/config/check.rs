@@ -20,7 +20,9 @@ use std::path::{Path, PathBuf};
 use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
-use super::{AiProject, Config, ConfigProblem, JiraConfig, MissingRepo, cloud_site, is_email};
+use super::{
+    AiProject, Config, ConfigProblem, JiraConfig, MissingFolder, MissingRepo, cloud_site, is_email,
+};
 
 const JIRA_LOGIN: &str = "cruisectl login jira";
 const GITHUB_LOGIN: &str = "cruisectl login github";
@@ -50,6 +52,7 @@ struct Checker<'a> {
     /// The repos seen so far and the line of each, to find one listed twice.
     seen: Vec<(PathBuf, usize)>,
     missing_repos: Vec<MissingRepo>,
+    missing_folders: Vec<MissingFolder>,
     /// What each repo says about AI, also if its folder is missing.
     ai_projects: Vec<AiProject>,
 }
@@ -62,6 +65,7 @@ pub(super) fn parse(text: &str, home: Option<&Path>) -> Result<Config, Vec<Confi
         warnings: Vec::new(),
         seen: Vec::new(),
         missing_repos: Vec::new(),
+        missing_folders: Vec::new(),
         ai_projects: Vec::new(),
     };
     let document = match DeTable::parse(text) {
@@ -187,6 +191,7 @@ impl Checker<'_> {
             github: self.github(document),
             repos,
             missing_repos: std::mem::take(&mut self.missing_repos),
+            missing_folders: std::mem::take(&mut self.missing_folders),
             // After the repos, which add to it.
             ai: self.ai(document),
             of_loop: self.of_loop(document),

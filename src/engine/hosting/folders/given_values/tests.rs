@@ -91,12 +91,42 @@ fn a_secret_in_an_address_is_found() {
     }
 }
 
+#[test]
+fn a_secret_behind_an_address_is_found() {
+    for (text, value) in [
+        (
+            "jdbc:sqlserver://db:1433;user=sa;password=Horse-battery-7",
+            "Horse-battery-7",
+        ),
+        (
+            "Endpoint=sb://shop.example.com/;SharedAccessKeyName=Root;SharedAccessKey=Xy7Secret9Key=",
+            "Xy7Secret9Key=",
+        ),
+    ] {
+        for line in [
+            format!("BUS=\"{text}\""),
+            format!("BUS={text}"),
+            text.into(),
+        ] {
+            let found = found(&line);
+            assert!(found.contains(&value.into()), "{line}: {found:?}");
+            assert!(
+                !found.iter().any(|one| one == "sa" || one == "Root"),
+                "{found:?}"
+            );
+        }
+    }
+}
+
 /// Without these, no step could say what it is about.
 #[test]
 fn what_everybody_may_read_stays() {
     for line in [
         "URL=http://localhost:3000/pay",
         "PACKAGES=http://localhost:48731/@shop/pay",
+        "LOGIN=https://auth.example.com/login?next=payments",
+        "PAGE=http://localhost:3000/token/new?mode=development",
+        "DB=postgres://auth-db/shop?sslmode=disable",
         "HOST=localhost:3000",
         "MODE=development",
         "PORT=300000",

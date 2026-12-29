@@ -78,6 +78,8 @@ fn a_text_is_still_there_after_a_restart() {
     ui.wait_for(&["Comment on PAY-142", "Who sees it"]);
     ui.press("Half a thought");
     ui.press("\x1b");
+    ui.wait_for(&["NAVIGATION"]);
+    ui.press("\x1b");
     ui.wait_for(&["Kept as a draft"]);
     ui.quit();
 
@@ -87,6 +89,8 @@ fn a_text_is_still_there_after_a_restart() {
     ui.wait_for(&["Comment on PAY-142: Half a thought"]);
     ui.answer("1");
     ui.wait_for(&["Who sees it", "Half a thought"]);
+    ui.press("\x1b");
+    ui.wait_for(&["NAVIGATION"]);
     ui.press("\x1b");
     ui.wait_for(&["Kept as a draft"]);
     ui.quit();
@@ -105,6 +109,8 @@ fn a_text_that_no_disk_took_is_saved_once_there_is_room() {
     ui.press("Half a thought");
     ui.wait_for(&["Half a thought"]);
     ui.press("\x1b");
+    ui.wait_for(&["NAVIGATION"]);
+    ui.press("\x1b");
     let failed = "Not saved. Open it in :unsent to try again: Could not save this";
     ui.wait_for(&[failed]);
 
@@ -113,6 +119,8 @@ fn a_text_that_no_disk_took_is_saved_once_there_is_room() {
         ui.wait_for(&["Comment on PAY-142: Half a thought"]);
         ui.answer("1");
         ui.wait_for(&["Who sees it", "Half a thought"]);
+        ui.press("\x1b");
+        ui.wait_for(&["NAVIGATION"]);
         ui.press("\x1b");
     };
     open_and_close(&mut ui);

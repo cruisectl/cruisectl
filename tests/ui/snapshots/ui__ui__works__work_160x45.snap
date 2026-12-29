@@ -10,9 +10,13 @@ expression: ui.text()
  The tests failed 3 times in a row. Go on to run them again, and for more tries if they still fail,
  tell the agent what to try, or take over.
 
- Last tests  27m ago
- Command       just test
- Result        ✗ failed with exit code 101
+   a  Go on
+   C  Answer it
+   t  Take over by hand
+   x  Drop it
+
+ Last tests  27m ago   just test
+ ✗ failed with exit code 101
  ! It wanted to reach db.example.com
 
  │ test refund ... FAILED
@@ -20,15 +24,16 @@ expression: ui.text()
 
  Story         Refund a part
  Step          building the story
+
+ Steps  22m 5s, 41 turns, $1.23
+ ! testing              3m 2s   $0.20   30m ago
+   │ the tests failed
+ ✓ building the story   3m 2s   $0.20   40m ago
+ ✓ planning             3m 2s   $0.20   50m ago
+
+ Where it works
  Branch        feat/PAY-155
  Work folder   /home/alex/work/feat-PAY-155
- Used          22m 5s   41 turns   $1.23
-
- Steps  the newest first
- ! testing   30m ago   3m 2s   $0.20
-   │ the tests failed
- ✓ building the story   40m ago   3m 2s   $0.20
- ✓ planning   50m ago   3m 2s   $0.20
 
  You told the agent
  │ Only Visa for now.
@@ -41,9 +46,4 @@ expression: ui.text()
 
 
 
-
-
-
-
-
- a Go on   Esc Back   C Answer   x Drop   t Take over   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   Space Menu   ? Keys
+ a Go on   Esc Back   C Answer   x Drop   t Take over   e Edit   c Comment   o Browser   m Move   / Search   Tab Next tab   T Log time   Space Menu   ? Keys

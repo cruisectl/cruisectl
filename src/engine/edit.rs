@@ -31,7 +31,8 @@ use super::create::{Account, Left, NO_DRAFTS, Typed, Wanted, after_step, is_step
 use super::text::SLOW_DISK;
 use super::trouble::Source;
 use crate::domain::{
-    AiRequest, EditPart, KnownText, Notice, StoryAnswer, StoryForm, StoryPage, StoryRequest, TEXT,
+    AiRequest, EditPart, IssueGap, KnownText, Notice, StoryAnswer, StoryForm, StoryPage,
+    StoryRequest, StoryService, TEXT,
 };
 use crate::story_draft::{EditState, EditedText, StoryEdit};
 
@@ -88,6 +89,13 @@ impl Engine {
         account: &Account,
         request: &StoryRequest,
     ) -> Option<StoryAnswer> {
+        let begins = matches!(
+            request,
+            StoryRequest::Edit { .. } | StoryRequest::Ai(AiRequest::Improve { .. })
+        );
+        if begins && self.lock().service() == StoryService::GitHub {
+            return Some(StoryAnswer::Failed(IssueGap::Edit.why().into()));
+        }
         let result = match request {
             StoryRequest::Edit { key } => self.open_edit(account, key).await,
             StoryRequest::Keep { id, typing, input } if typing.edits.is_some() => {
@@ -336,6 +344,9 @@ fn page(edit: &StoryEdit, mut notes: Vec<String>) -> StoryPage {
         id: edit.id,
         version: edit.version,
         form: StoryForm {
+            projects: Vec::new(),
+            is_public: false,
+            notes: story.notes.clone(),
             project: story.project.clone(),
             kinds: vec![story.kind.clone()],
             kind: story.kind.clone(),

@@ -46,7 +46,8 @@ fn the_buttons_close_and_throw_away() {
     ui.click("Ctrl+x");
     assert!(ui.shows("Throw this text away?"));
     ui.keys("n");
-    let (ask, _) = asked(&ui.click("Esc"));
+    ui.click("Esc Stop typing");
+    let (ask, _) = asked(&ui.click("Esc Close"));
     kept(&mut ui, ask);
     assert!(ui.bottom().contains("Kept as a draft"), "{}", ui.bottom());
 }

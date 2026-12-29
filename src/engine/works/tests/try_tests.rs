@@ -7,12 +7,15 @@ use serde_json::{Value, json};
 
 use super::super::evidence::tests::png;
 use super::decision_tests::until_clean_or_held;
+use super::proof_tests::{around, page};
 use super::review_tests::{finds_nothing, jobs, notes, plan, rejects};
 use super::*;
+use crate::agent::live::HIDDEN_WORDS;
 use crate::ai::Program;
 use crate::domain::review::{FindingState, Said};
+use crate::domain::samples::{key_edge, token};
 use crate::domain::trial::{TrialAnswer, TrialOutcome};
-use crate::domain::work::{FindingId, Unsettled};
+use crate::domain::work::{FindingId, OutOfMemory, Unsettled};
 use crate::store::TrialSecrets;
 
 /// The agent has tried the only criterion, and says this.
@@ -197,6 +200,60 @@ async fn an_order_in_the_page_is_data() {
     }
 }
 
+/// A key is one also if each step has only a line of it.
+#[tokio::test(start_paused = true)]
+async fn what_looks_like_a_login_in_a_trial_reaches_no_agent() {
+    let token = token();
+    let mut shown = shows(&format!("It says {token}"), &format!("Hello {token}"));
+    let (begin, end) = (key_edge("BEGIN"), key_edge("END"));
+    shown.answer.as_mut().expect("an answer")["findings"][0]["steps"] =
+        json!(["Open /pay", begin, "c2hvcA==", end, "Press Pay"]);
+    let reason = format!("The bank knows {token}");
+    let turns = [finds_nothing(), shown, rejects(&reason), now("still_there")];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+
+    let writer = &jobs(&stage)[4];
+    let again = &trials(&stage)[1];
+    let steps = json!(["Open /pay", "(hidden)", "(hidden)", "(hidden)", "Press Pay"]);
+    for (job, told, words) in [
+        (writer, &writer.data["comments"][0], "text"),
+        (again, &again.data["earlier"][0], "words"),
+    ] {
+        assert_eq!(told[words], "It says (hidden)");
+        assert_eq!(told["output"], "Hello (hidden)");
+        assert_eq!(told["steps"], steps);
+        assert!(!job.data.to_string().contains("ghp_"), "{}", job.data);
+        assert!(job.instructions.contains(HIDDEN_WORDS));
+    }
+    let earlier = &again.data["earlier"][0];
+    assert_eq!(earlier["reason"], "The bank knows (hidden)");
+}
+
+/// The search in each criterion by itself would only see the first line.
+#[tokio::test(start_paused = true)]
+async fn a_key_that_goes_through_several_criteria_reaches_no_trial() {
+    let both = |mut turn: Turn| {
+        let answer = turn.answer.as_mut().expect("an answer");
+        let all = answer["criteria"].as_array_mut().expect("criteria");
+        let mut second = all[0].clone();
+        second["number"] = 2.into();
+        all.push(second);
+        turn
+    };
+    let turns = [both(finds_nothing()), both(all_works())];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_step(id, Step::AskCopilot).await;
+    let lines = [key_edge("BEGIN"), "c2hvcA==".into()];
+    let team = stage.team.as_ref().expect("a team");
+    team.change_story(|story| story.criteria = lines.into());
+    stage.until_phase(id, Phase::Clean).await;
+
+    let criteria = &trials(&stage)[0].data["criteria"];
+    let hidden = |number: u8| json!({ "number": number, "text": "(hidden)" });
+    assert_eq!(*criteria, json!([hidden(1), hidden(2)]));
+}
+
 /// Another trial has to look at the reason, and then the user decides.
 #[tokio::test(start_paused = true)]
 async fn the_next_trial_looks_at_a_rejection() {
@@ -367,6 +424,40 @@ async fn a_secret_of_the_app_is_in_no_answer() {
     let kept: Vec<String> = kept.iter().map(|note| note.json.to_string()).collect();
     assert!(kept.iter().any(|note| note.contains("password=")));
     assert!(!kept.iter().any(|note| note.contains(APP_WORD)));
+}
+
+/// The system ended the app, and the agent only saw that it was gone.
+#[tokio::test(start_paused = true)]
+async fn a_trial_without_enough_memory_is_a_question_unless_all_is_well() {
+    let full = OutOfMemory::Own {
+        most_mb: 16 * 1024,
+        can_grow: true,
+    };
+    let untried = tries("not_tried", &json!([]), &json!([]));
+    for doubts in [shows("It is gone.", "refused"), untried] {
+        let plan = Plan {
+            agents_out_of_memory: Some(full),
+            ..with_app(AppPlan::Starts)
+        };
+        let turns = [finds_nothing(), doubts, all_works()];
+        let (stage, id) = office(plan, turns).await;
+
+        let hold = stage.until_held(id).await;
+
+        let Hold::Needs(Need::StepFailed { step, why }) = hold else {
+            panic!("{hold:?}");
+        };
+        assert_eq!(step, Step::Try);
+        assert!(why.contains("the memory ran out"), "{why}");
+        assert!(why.contains("\"memory_gb\""), "{why}");
+        assert_eq!(trials(&stage).len(), 1);
+
+        // What works is known all the same.
+        stage.wish(id, Wish::Go).await;
+        stage.until_phase(id, Phase::Clean).await;
+        let (trial, _) = trial(&stage, id);
+        assert_eq!(trial.criteria[0].outcome, TrialOutcome::Works);
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -598,6 +689,25 @@ async fn a_trial_that_was_cut_off_begins_anew() {
     stage.until_phase(id, Phase::Clean).await;
     let (trial, _) = trial(&stage, id);
     assert_eq!(trial.criteria[0].outcome, TrialOutcome::Works);
+}
+
+/// Whatever the agent says while the engine closes, it isn't its fault.
+#[tokio::test(start_paused = true)]
+async fn a_trial_that_ends_with_the_engine_is_no_failed_try() {
+    let why = "it was killed".into();
+    let killed = Turn::ends(StepEnd::Failed { why, again: false });
+    let turns = [finds_nothing(), killed, all_works()];
+    let (mut stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    let is_tried = |_: &WorkState| !trials(&stage).is_empty();
+    stage.until_soon(id, is_tried).await;
+
+    stage.works.close().await;
+
+    let work = stage.saved(id).work;
+    assert_eq!((work.counts.failed, work.hold), (0, None));
+    assert!(work.step.expect("it is open").is_stopped);
+    stage.restart().await;
+    stage.until_phase(id, Phase::Clean).await;
 }
 
 /// Each has its own copy, and so its own app.
@@ -866,4 +976,18 @@ async fn the_agent_hears_that_an_earlier_trial_is_lost() {
     let lost = "some of what earlier trials have found, which can't be read any more";
     let told = format!("{}{}", last.instructions, last.data);
     assert!(told.contains(lost), "{told}");
+}
+
+/// Neither page may say that the review is damaged.
+#[tokio::test(start_paused = true)]
+async fn a_damaged_trial_is_no_damaged_review() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    stage.damage("UPDATE findings SET json = 'x' WHERE id = 'trial'");
+
+    let seen = stage.works.page(id).await.expect("a page");
+    assert!(!seen.review.expect("a review").has_lost_parts);
+    let proofs = page(&stage, id, around(&stage, id, Vec::new())).await;
+    assert_eq!(proofs.unread, Vec::<String>::new());
 }

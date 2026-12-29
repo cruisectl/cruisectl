@@ -12,10 +12,138 @@ fn a_pause_stops_the_step_and_goes_on_later() {
     assert_eq!(paused.work.hold, Some(Hold::Paused));
 
     let stopped = send(&paused.work, &ends(&paused.work, StepEnd::Stopped)).work;
+    // The user knows why, so there is no doubt to tell them about.
+    assert_eq!(stopped.hold, Some(Hold::Paused));
+    assert_eq!(stopped.wait, None);
     let next = wish(&stopped, Wish::Go);
     assert_eq!(looks(&next), Step::Build);
     let next = looked(send(&next.work, &finds(&next.work, Found::NotDone)));
     assert!(next.work.waits_for_agent());
+}
+
+/// The program can also end in its own way before it is stopped.
+#[test]
+fn a_step_that_the_user_has_stopped_leaves_no_doubt() {
+    let failed = StepEnd::Failed {
+        why: "killed".into(),
+        again: true,
+    };
+    let ends_of = [StepEnd::Stopped, StepEnd::Stalled, failed];
+    let holds = [
+        (Hold::Paused, Wish::Pause),
+        (Hold::TakenOver, Wish::TakeOver),
+    ];
+    for step in [Step::Build, Step::Push] {
+        let running = until(queued(), step);
+        for (end, (hold, asked)) in ends_of
+            .iter()
+            .flat_map(|end| holds.iter().map(move |it| (end, it)))
+        {
+            let held = wish(&running, asked.clone()).work;
+            assert!(held.was_stopped());
+
+            let ended = send(&held, &ends(&held, end.clone())).work;
+
+            let case = format!("{step:?} {hold:?} {end:?}");
+            assert_eq!(
+                (ended.hold.as_ref(), &ended.wait),
+                (Some(hold), &None),
+                "{case}"
+            );
+            // The user has the folder now, so nobody needs to know what this agent did there.
+            let is_over =
+                step == Step::Build && *hold == Hold::TakenOver && *end != StepEnd::Stopped;
+            assert_eq!(
+                (ended.step.is_none(), ended.was_stopped()),
+                (is_over, !is_over),
+                "{case}"
+            );
+        }
+    }
+}
+
+/// A step of a round that is over by now.
+#[test]
+fn a_step_that_is_left_behind_during_a_pause_leaves_no_doubt() {
+    let held = wish(&until(queued(), Step::Build), Wish::Pause).work;
+    let step = held.step.clone().map(|record| StepRecord {
+        is_left: true,
+        ..record
+    });
+    let held = Work { step, ..held };
+    let ended = send(&held, &ends(&held, StepEnd::Stopped)).work;
+    assert_eq!((ended.hold, ended.wait), (Some(Hold::Paused), None));
+}
+
+/// The commits may be on GitHub, and that is often why the user has a look.
+#[test]
+fn a_hold_does_not_hide_that_an_end_is_unknown() {
+    let pushing = until(queued(), Step::Push);
+    let end = StepEnd::Failed {
+        why: "no answer".into(),
+        again: true,
+    };
+    let lost = send(&pushing, &ends(&pushing, end)).work;
+    assert_eq!(lost.wait.map(|wait| wait.why), Some(Why::StepUnclear));
+    // Also after a look that told nothing.
+    let looked = send(&lost, &Event::Time).work;
+    let looked = send(&looked, &finds(&looked, Found::Unclear)).work;
+    // Neither does a pause during the first look after a crash.
+    let crashed = after_restart(&pushing).work;
+    // It was cruisectl that stopped it here, at its own end.
+    let closed = send(&pushing, &ends(&pushing, StepEnd::Stopped)).work;
+    // An answer that doesn't belong to its step.
+    let building = until(queued(), Step::Build);
+    let odd = send(&building, &ends(&building, StepEnd::Done(Yield::Nothing))).work;
+    let asks = Hold::Needs(Need::StepUnclear(Step::Build));
+    assert_eq!(odd.hold, Some(asks));
+    for lost in [lost, looked, crashed, closed, odd] {
+        for first in [Wish::Pause, Wish::TakeOver] {
+            let held = wish(&lost, first).work;
+            assert!(held.step.is_some() && !held.was_stopped());
+            let taken = wish(&held, Wish::TakeOver).work;
+            assert!(!taken.was_stopped());
+        }
+    }
+    assert!(!pushing.was_stopped());
+}
+
+/// The first pause stopped the step, but the user let it go on, and the look told nothing.
+#[test]
+fn a_look_that_told_nothing_outweighs_an_earlier_pause() {
+    let pushing = until(queued(), Step::Push);
+    let held = wish(&pushing, Wish::Pause).work;
+    let held = send(&held, &ends(&held, StepEnd::Stopped)).work;
+    assert!(held.was_stopped());
+
+    let looks = wish(&held, Wish::Go).work;
+    let looked = send(&looks, &finds(&looks, Found::Unclear)).work;
+    let held = wish(&looked, Wish::Pause).work;
+    assert!(held.step.is_some() && !held.was_stopped());
+}
+
+/// Nothing begins while GitHub makes a draft ready, but that is no pause of the user.
+#[test]
+fn an_end_that_is_unknown_stays_so_while_the_team_gets_the_pull_request() {
+    let end = StepEnd::Failed {
+        why: "no answer".into(),
+        again: true,
+    };
+    for step in [Step::Push, Step::Open] {
+        let sending = Work {
+            is_sending: true,
+            ..until(queued(), step)
+        };
+        let lost = send(&sending, &ends(&sending, end.clone())).work;
+        assert!(lost.step.is_some() && lost.hold.is_none());
+        let held = wish(&lost, Wish::Pause).work;
+        assert!(!held.was_stopped(), "{step:?}");
+
+        // Who pauses before that end has stopped the step.
+        let held = wish(&sending, Wish::Pause).work;
+        let held = send(&held, &ends(&held, end.clone())).work;
+        assert!(held.was_stopped(), "{step:?}");
+    }
 }
 
 #[test]
