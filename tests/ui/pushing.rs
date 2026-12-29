@@ -77,6 +77,14 @@ fn page(facts: &ToPush) -> Ui {
     ui
 }
 
+/// In a small window, the end of it is further down.
+fn read(ui: &mut Ui) {
+    for _ in 0..12 {
+        ui.key(KeyCode::PageDown);
+        ui.buffer();
+    }
+}
+
 fn order(facts: &ToPush, reason: Option<&str>) -> AgentRequest {
     AgentRequest::Push(Box::new(PushOrder {
         session: ID,
@@ -144,13 +152,18 @@ fn weakened_checks_come_first_and_need_a_reason() {
     assert_snapshot!("push_weakened", ui.text());
     assert_eq!(to_agents(&ui.keys("y")), 0);
 
+    read(&mut ui);
     ui.keys("a");
     for nothing in ["", "  ", "..."] {
         ui.keys(nothing);
         assert_eq!(to_agents(&ui.ctrl('s')), 0, "{nothing:?}");
     }
     assert!(ui.shows("Write why this is fine."), "{}", ui.text());
-    assert!(ui.shows("Your reason stays on this computer"), "{}", ui.text());
+    assert!(
+        ui.shows("Your reason stays on this computer"),
+        "{}",
+        ui.text()
+    );
     ui.keys("y is not a key here");
     assert_snapshot!("push_reason", ui.text());
     let (_, request) = asked(&ui.ctrl('s'));
@@ -160,6 +173,7 @@ fn weakened_checks_come_first_and_need_a_reason() {
 #[test]
 fn a_reason_that_is_too_long_is_not_sent() {
     let mut ui = page(&facts(vec![check("c1", "pays_in_yen")]));
+    read(&mut ui);
     ui.keys("a");
     ui.app.on_paste(&"a".repeat(301));
     assert_eq!(to_agents(&ui.ctrl('s')), 0);
@@ -172,7 +186,9 @@ fn a_reason_that_is_too_long_is_not_sent() {
 #[test]
 fn all_of_it_has_to_be_read_before_a_yes() {
     let many = ToPush {
-        titles: (0..20).map(|number| format!("feat: part {number}")).collect(),
+        titles: (0..20)
+            .map(|number| format!("feat: part {number}"))
+            .collect(),
         commits: 26,
         ..facts(Vec::new())
     };
@@ -191,11 +207,12 @@ fn all_of_it_has_to_be_read_before_a_yes() {
         };
         assert_eq!(to_agents(&push(&mut ui)), 0, "{}", ui.text());
         assert!(ui.shows("Read it to the end first."), "{}", ui.text());
-        for _ in 0..12 {
-            ui.key(KeyCode::PageDown);
-            ui.buffer();
-        }
-        let sent = if key == "a" { ui.ctrl('s') } else { ui.keys("y") };
+        read(&mut ui);
+        let sent = if key == "a" {
+            ui.ctrl('s')
+        } else {
+            ui.keys("y")
+        };
         assert_eq!(to_agents(&sent), 1, "{}", ui.text());
     }
 }
@@ -204,6 +221,7 @@ fn all_of_it_has_to_be_read_before_a_yes() {
 #[test]
 fn if_there_is_something_else_by_then_it_is_shown_and_the_reason_stays() {
     let mut ui = page(&facts(vec![check("c1", "pays_in_yen")]));
+    read(&mut ui);
     ui.keys("a");
     ui.app.on_paste("Nobody pays in yen");
     let (ask, _) = asked(&ui.ctrl('s'));
@@ -212,13 +230,14 @@ fn if_there_is_something_else_by_then_it_is_shown_and_the_reason_stays() {
         ..facts(vec![check("c1", "pays_in_yen"), workflow(40)])
     };
     answer(&mut ui, ask, to_push(&now));
-    assert!(ui.shows("Something else would be pushed now."), "{}", ui.text());
+    assert!(
+        ui.shows("Something else would be pushed now."),
+        "{}",
+        ui.text()
+    );
     assert!(ui.shows("Nobody pays in yen"), "{}", ui.text());
     assert_eq!(to_agents(&ui.ctrl('s')), 0, "nobody has read it yet");
-    for _ in 0..8 {
-        ui.key(KeyCode::PageDown);
-        ui.buffer();
-    }
+    read(&mut ui);
     let (_, request) = asked(&ui.ctrl('s'));
     assert_eq!(request, order(&now, Some("Nobody pays in yen")));
 }
@@ -270,6 +289,7 @@ fn a_look_that_fails_says_why() {
 #[test]
 fn after_a_push_that_fails_the_reason_is_still_there() {
     let mut ui = page(&facts(vec![check("c1", "pays_in_yen")]));
+    read(&mut ui);
     ui.keys("a");
     ui.app.on_paste("Nobody pays in yen");
     let (ask, _) = asked(&ui.ctrl('s'));
@@ -302,6 +322,9 @@ fn all_of_it_works_with_the_mouse() {
     let (ask, request) = asked(&ui.click("Push"));
     assert_eq!(request, AgentRequest::LookAtPush(ID));
     answer(&mut ui, ask, to_push(&facts));
+    while ui.shows("Read on") {
+        ui.click("Read on");
+    }
     ui.click("Accept");
     ui.app.on_paste("Fine");
     let (_, request) = asked(&ui.click("Ctrl+s Push"));

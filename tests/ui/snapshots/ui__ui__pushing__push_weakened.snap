@@ -1,0 +1,28 @@
+---
+source: tests/ui/pushing.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents] Log           DEMO   4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Push the branch feat/PAY-1-pay-by-card
+
+ This push weakens a check. You decide whether that is fine.
+
+ │ The test "pays_in_yen" checks less now.
+
+ At line 3 of this file:
+ │ tests/pays_in_yen.rs
+
+ Before:
+ │ fn pays_in_yen() {
+ │     assert!(paid);
+ │ }
+
+ After:
+ │ fn pays_in_yen() {}
+
+ 2 commits go to acme/pay on GitHub:
+
+ a Accept   PgDn Read on   Esc Close
+
+                                                                synced just now

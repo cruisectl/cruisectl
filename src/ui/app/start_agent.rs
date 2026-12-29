@@ -10,6 +10,7 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::dialogs::Dialog;
+use super::pushing::AskedPush;
 use super::shown::Shown;
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Note};
@@ -77,6 +78,8 @@ pub(super) struct Agents {
     to_move: Vec<Action>,
     /// Ended sessions that go on once their setup has run, with the longest time for that.
     pub set_up: Vec<(StoryKey, Uuid, u32)>,
+    /// The pushes, and the looks before them.
+    pub pushes: Vec<AskedPush>,
 }
 
 #[derive(Debug)]
@@ -440,7 +443,7 @@ impl App {
     }
 
     pub(super) fn on_agent_answer(&mut self, ask: u64, answer: AgentAnswer) {
-        if self.on_open_work(ask, &answer) {
+        if self.on_open_work(ask, &answer) || self.on_push_answer(ask, &answer) {
             return;
         }
         let mut asked = self.agents.asked.iter();

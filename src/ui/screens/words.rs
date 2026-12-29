@@ -421,7 +421,8 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::NextMatch | Cmd::PreviousMatch => "No filter is on.",
         Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight => "There is no pane there.",
         Cmd::Open => "There is nothing to open here.",
-        Cmd::Link | Cmd::Merge | Cmd::SendToTeam => "Use this on a pull request.",
+        Cmd::SendToTeam => "Use this on a pull request or on an agent that has ended.",
+        Cmd::Link | Cmd::Merge => "Use this on a pull request.",
         _ => return None,
     };
     Some(text.into())

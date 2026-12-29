@@ -432,6 +432,7 @@ impl App {
                 Cmd::StartAgent if self.can_give_comment() => Some("Give to agent"),
                 Cmd::Answer if self.is_at_session() => Some("Give notes"),
                 Cmd::Rerun if self.has_list_of_sessions() => Some("Go on"),
+                Cmd::SendToTeam if self.has_list_of_sessions() => Some("Push"),
                 Cmd::Approve if self.doubt().is_some() => Some("Settled"),
                 Cmd::OnlyNew => self.name_of_new(),
                 Cmd::Back => self.name_of_back(),

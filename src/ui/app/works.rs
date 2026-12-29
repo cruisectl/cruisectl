@@ -149,6 +149,7 @@ impl App {
     pub(super) fn name_on_work(&self, cmd: Cmd) -> Option<&'static str> {
         let (work, _) = self.work_at_cursor()?;
         match cmd {
+            Cmd::SendToTeam => Some("Send to the team"),
             Cmd::Approve if work.asks_to_settle() => Some("Decide"),
             Cmd::Approve => Some("Go on"),
             Cmd::Answer if work.hold.is_some() => Some("Answer"),

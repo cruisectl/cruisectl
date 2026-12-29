@@ -133,10 +133,14 @@ impl App {
         match (cmd, session) {
             (Cmd::Stop, Some(_)) => return Some(self.ask_to_stop()),
             (Cmd::Rerun, Some(_)) => return Some(self.go_on_with(session)),
+            (Cmd::SendToTeam, Some(_)) => return Some(self.begin_push(session)),
             (Cmd::Story, Some(session)) => self.show_story(session),
             (Cmd::Stop, None) if self.has_list_of_sessions() => return Some(self.ask_to_stop()),
             (Cmd::Rerun, None) if self.has_list_of_sessions() => {
                 return Some(self.go_on_with(None));
+            }
+            (Cmd::SendToTeam, None) if self.has_list_of_sessions() => {
+                return Some(self.begin_push(None));
             }
             (Cmd::Story, None) if self.has_list_of_sessions() => self.messages.inform(NO_STORY),
             _ if is_open => return Some(self.run_in_pane(cmd)),
