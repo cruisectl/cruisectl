@@ -102,11 +102,12 @@ impl App {
         let story = has_story.then(|| (vec![Cmd::Story], "Story"));
         let news = self.has_news_to_open();
         let news = news.then(|| (vec![Cmd::OpenNews], "News"));
+        let tabs = (vec![Cmd::NextTab, Cmd::PreviousTab], "Tabs");
         let top = (vec![Cmd::Top], "Top");
         // All screens have to fit into 80 columns.
         let need = (vec![Cmd::NextNeed], "Next");
         let all = [need].into_iter().chain(screens);
-        all.chain(story).chain(news).chain([top]).collect()
+        all.chain(story).chain(news).chain([tabs, top]).collect()
     }
 
     /// The keys that are left of a sequence that has begun.

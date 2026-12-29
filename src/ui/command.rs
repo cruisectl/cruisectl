@@ -109,14 +109,19 @@ pub enum Cmd {
     HalfDown,
     HalfUp,
     Open,
+    /// One step out, which can be the end of a filter, a selection or a search.
     Back,
+    /// To where the user was before.
+    WayBack,
+    /// And there again.
+    WayForward,
     /// Lists everything that the user can do, to search in.
     Menu,
     CommandPrompt,
     Filter,
     NextMatch,
     PreviousMatch,
-    /// Detail tab, from 1 to 6.
+    /// The tab of the open story, from 1 to 6, or the screen at the top.
     Tab(u8),
     NextTab,
     PreviousTab,
@@ -234,6 +239,8 @@ impl Cmd {
                 | Cmd::HalfUp
                 | Cmd::Open
                 | Cmd::Back
+                | Cmd::WayBack
+                | Cmd::WayForward
                 | Cmd::Menu
                 | Cmd::CommandPrompt
                 | Cmd::Filter

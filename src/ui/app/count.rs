@@ -1,13 +1,17 @@
 //! A number before a key, as in Neovim: `7j` moves down seven times.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::{SignedDuration, Timestamp};
 
+use super::tab_bar::OPEN_ALREADY;
 use super::{App, Effect};
 use crate::ui::command::Cmd;
 use crate::ui::keymap::Press;
 
 /// Longer lists than that are left with `G`.
 const MOST: usize = 999;
+/// How long after a digit a `gt` can still belong to it.
+const SOON: SignedDuration = SignedDuration::from_secs(1);
 
 impl App {
     /// Takes a digit as part of a number. Where a digit has a meaning of its own,
@@ -34,9 +38,8 @@ impl App {
 
     /// In an open story, digits choose its tabs, so there are no numbers there.
     fn is_number_free(&self, event: KeyEvent) -> bool {
-        let has_tabs = self.detail.is_some() && self.help.is_none();
         let press = self.press(&[], event);
-        !has_tabs && matches!(press, Press::Nothing | Press::Run(Cmd::Tab(_)))
+        !self.has_story_tabs() && matches!(press, Press::Nothing | Press::Run(Cmd::Tab(_)))
     }
 
     /// Runs a command as often as the number before it says. Only moving can be
@@ -44,8 +47,10 @@ impl App {
     /// accident changes nothing more in Jira.
     pub(super) fn run_counted(&mut self, cmd: Cmd) -> Vec<Effect> {
         let count = self.count.take();
-        if matches!(cmd, Cmd::Show(id) if self.is_in_front(id)) {
-            self.messages.inform("This screen is open already.");
+        if let Cmd::Show(id) = cmd
+            && self.is_in_front(id)
+        {
+            self.messages.inform(OPEN_ALREADY);
             return Vec::new();
         }
         let Some(count) = count else {
@@ -60,11 +65,29 @@ impl App {
                 let down = self.repeat(Cmd::MoveDown, count.saturating_sub(1));
                 effects.into_iter().chain(down).collect()
             }
+            // As in Neovim, the number is the tab to go to.
+            Cmd::NextTab => self.run(Cmd::Tab(u8::try_from(count).unwrap_or(u8::MAX))),
             // As in Neovim, this many cells.
             Cmd::Pane(cmd) if self.help.is_none() => self.run_on_panes(cmd, Some(count)),
             cmd if is_move(cmd) => self.repeat(cmd, count),
             cmd => self.run(cmd),
         }
+    }
+
+    /// The digit in `3gt` opens the tab of a story by itself. The rest of it, which comes soon
+    /// after it, must not lead on to the next one, so it is that tab again.
+    pub(super) fn with_chosen_tab(&mut self, cmd: Cmd, is_sequence: bool, now: Timestamp) -> Cmd {
+        let chosen = self.way.chosen_tab.take();
+        if !self.has_story_tabs() {
+            return cmd;
+        }
+        let is_soon = |at| (SignedDuration::ZERO..=SOON).contains(&now.duration_since(at));
+        match (cmd, chosen) {
+            (Cmd::Tab(_), _) => self.way.chosen_tab = Some((cmd, now)),
+            (Cmd::NextTab, Some((tab, at))) if is_sequence && is_soon(at) => return tab,
+            _ => {}
+        }
+        cmd
     }
 
     fn repeat(&mut self, cmd: Cmd, count: usize) -> Vec<Effect> {
@@ -91,5 +114,8 @@ fn is_move(cmd: Cmd) -> bool {
             | Cmd::PreviousMatch
             | Cmd::NextChange
             | Cmd::PreviousChange
+            | Cmd::PreviousTab
+            | Cmd::WayBack
+            | Cmd::WayForward
     )
 }

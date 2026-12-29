@@ -50,6 +50,9 @@ impl App {
         if self.says_gap(cmd) {
             return Vec::new();
         }
+        if self.run_on_way(cmd) || self.run_on_tab_bar(cmd) {
+            return Vec::new();
+        }
         match cmd {
             Cmd::Rerun if self.can_restart() => return self.on_restart_key(),
             Cmd::Rerun if self.engine == Engine::Starting => {}
@@ -340,11 +343,16 @@ impl App {
         }
         let awaits = self.panes.awaits_story();
         if awaits && cmd == Cmd::Back {
-            let focused = self.panes.focused();
-            self.panes.awaited.remove(&focused);
-            self.follow_story();
+            self.await_no_story();
         }
         awaits
+    }
+
+    /// Shows the list where a story from the last time should come.
+    pub(super) fn await_no_story(&mut self) {
+        let focused = self.panes.focused();
+        self.panes.awaited.remove(&focused);
+        self.follow_story();
     }
 
     /// Fills in the key of an action that a notice names as `{action}`, because

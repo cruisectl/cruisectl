@@ -74,6 +74,8 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
             | Cmd::Help
             | Cmd::Connect
             | Cmd::Quit
+            | Cmd::WayBack
+            | Cmd::WayForward
             | Cmd::CommandPrompt
             | Cmd::Filter
             | Cmd::Redraw
@@ -284,6 +286,11 @@ impl App {
                 let problem = session.and_then(|id| self.why_not_go_on(id));
                 return problem.map(|(_, why)| why);
             }
+            Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab if self.detail.is_none() => return None,
+            Cmd::WayBack if self.leads_back() => return None,
+            Cmd::WayBack => return Some("there is nothing to go back to"),
+            Cmd::WayForward if self.leads_forward() => return None,
+            Cmd::WayForward => return Some("only after a step back"),
             Cmd::Show(_)
             | Cmd::Help
             | Cmd::Connect
@@ -329,7 +336,6 @@ impl App {
             Cmd::MoveRight if self.is_on(ScreenId::Report) => {
                 self.open_report().is_some_and(ReportScreen::has_later)
             }
-            Cmd::PreviousTab if self.is_on(ScreenId::Report) => is_offered(Cmd::NextTab),
             Cmd::Unsent
             | Cmd::NextNeed
             | Cmd::Mute
@@ -408,7 +414,7 @@ impl App {
             {
                 IN_BACKLOG
             }
-            Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab if is_open => "there is no such tab",
+            Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab => "there is no such tab",
             Cmd::NextMatch | Cmd::PreviousMatch => "search for something first",
             Cmd::NextChange | Cmd::PreviousChange | Cmd::OnlyNew if !is_open => {
                 "open a pull request first"
@@ -451,9 +457,7 @@ impl App {
             Cmd::Answer | Cmd::EditComment => self.no_comment_for(cmd),
             Cmd::Browser | Cmd::Reload if has_item && !is_open => OPEN_IT,
             Cmd::Reload if is_open => "only for stories",
-            Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab | Cmd::Browser | Cmd::Reload => {
-                "open a story first"
-            }
+            Cmd::Browser | Cmd::Reload => "open a story first",
             Cmd::Approve | Cmd::Link | Cmd::Merge | Cmd::SendToTeam if !self.has_pr_here() => NO_PR,
             Cmd::Stop | Cmd::Rerun if !self.has_pr_here() && !is_in_pane => {
                 "go to an agent or run first"
@@ -488,14 +492,12 @@ impl App {
             Cmd::Report(_) if !is_here => "open the report first",
             _ if !is_here => return None,
             Cmd::Report(_) | Cmd::Copy => "the report isn't here yet",
-            Cmd::MoveLeft | Cmd::MoveRight | Cmd::NextTab | Cmd::PreviousTab
-                if !self.has_report() =>
-            {
+            Cmd::MoveLeft | Cmd::MoveRight | Cmd::OnlyNew if !self.has_report() => {
                 "the report isn't here yet"
             }
             Cmd::MoveLeft => "this is the first day",
             Cmd::MoveRight => "there is nothing later",
-            Cmd::NextTab | Cmd::PreviousTab => "this is the only day",
+            Cmd::OnlyNew => "this is the only day",
             Cmd::Browser => "this row has no page",
             _ => return None,
         })

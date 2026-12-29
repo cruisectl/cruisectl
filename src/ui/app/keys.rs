@@ -63,6 +63,7 @@ impl App {
         if let Some(effects) = self.send_way_out(event, now) {
             return effects;
         }
+        let exact = event;
         let event = as_everywhere(event);
         if self.is_free_ctrl_c(event) {
             self.forget_keys();
@@ -87,10 +88,12 @@ impl App {
             self.forget_keys();
             return Vec::new();
         }
-        self.on_bound_key(event)
+        // Some terminals tell Ctrl+i from Tab, so there it can have a meaning of its own.
+        let has_own = self.press(&self.pending, exact) != Press::Nothing;
+        self.on_bound_key(if has_own { exact } else { event }, now)
     }
 
-    fn on_bound_key(&mut self, event: KeyEvent) -> Vec<Effect> {
+    fn on_bound_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
         let restarts = self.can_restart() && self.is_restart_key(event);
         // The message line promises this key, whatever else it may mean.
         if restarts && self.keys_for(Cmd::Rerun).is_none() {
@@ -105,7 +108,10 @@ impl App {
             self.count = None;
         }
         match press {
-            Press::Run(cmd) => self.run_counted(cmd),
+            Press::Run(cmd) => {
+                let cmd = self.with_chosen_tab(cmd, !pending.is_empty(), now);
+                self.run_counted(cmd)
+            }
             Press::Wait(keys) => {
                 self.pending = keys;
                 Vec::new()

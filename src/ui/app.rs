@@ -69,6 +69,7 @@ mod sprints;
 mod start_agent;
 mod stopping;
 mod subject;
+mod tab_bar;
 mod telling;
 mod terminals;
 mod tip;

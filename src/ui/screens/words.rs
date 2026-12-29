@@ -397,7 +397,6 @@ pub const TO_THE_LEFT: &str = "Use {pane_left} for the pane to the left.";
 /// Before each of several points.
 pub const POINT: &str = "- ";
 pub const TO_THE_RIGHT: &str = "Use {pane_right} for the pane to the right.";
-pub const TO_THE_NEXT_TAB: &str = "Use {next_tab} for the next tab.";
 
 /// The answer to a key that did nothing on the open screen, but has a use
 /// elsewhere, later, or in another state. A key without any reaction looks
@@ -410,12 +409,9 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint | Cmd::Select => {
             "Use this in :backlog."
         }
-        Cmd::Tab(_)
-        | Cmd::NextTab
-        | Cmd::PreviousTab
-        | Cmd::NextChange
-        | Cmd::PreviousChange
-        | Cmd::OnlyNew => "Use this in the details of an item.",
+        Cmd::NextChange | Cmd::PreviousChange | Cmd::OnlyNew => {
+            "Use this in the details of an item."
+        }
         Cmd::Type | Cmd::Copy | Cmd::SelectLines => "Use this in an open terminal.",
         Cmd::Stop => "Use this on an agent, a run or a pull request.",
         Cmd::Story => "Use this in :agents.",
