@@ -580,6 +580,7 @@ fn notes_on_older_lines_are_only_counted() {
     let attempt = "        for attempt in 0..self.max_retries {";
     s.reviews = vec![ReviewDraft {
         given: Vec::new(),
+        folder: None,
         of: pr.id.into(),
         head: pr.head,
         verdict: None,
@@ -607,6 +608,7 @@ fn a_note_on_a_removed_line_is_only_counted() {
     let note = LineRemark::about("src/webhook/retry.rs", &[&gone], "On the old one");
     s.reviews = vec![ReviewDraft {
         given: Vec::new(),
+        folder: None,
         of: pr.id.into(),
         head: pr.head,
         verdict: None,

@@ -49,6 +49,7 @@ fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
         lines,
         lost: Vec::new(),
         given: Vec::new(),
+        folder: None,
         at: now(),
     }
 }

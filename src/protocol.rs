@@ -110,8 +110,8 @@ pub enum ActionOutcome {
 /// folder, and the texts of deeds that were not sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DraftRequest {
-    /// If a pull request shows the changes of the work folder by now, this and all others are
-    /// about that.
+    /// If an open pull request shows the changes of the work folder by now, this and all others
+    /// are about that. A request about one note goes to wherever that is now.
     Read(NotesOf),
     /// Adds the note `now`, puts it in the place of `was`, or takes `was` out. One at a
     /// time, because another window or a review on its way can have changed the others.

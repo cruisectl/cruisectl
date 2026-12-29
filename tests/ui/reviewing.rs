@@ -67,6 +67,7 @@ fn known(id: u128, body: &str) -> LineRemark {
 fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         given: Vec::new(),
+        folder: None,
         of: pr_id(HERS).into(),
         head: head(),
         verdict: None,

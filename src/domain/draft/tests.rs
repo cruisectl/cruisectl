@@ -85,6 +85,7 @@ fn draft(note: LineRemark) -> ReviewDraft {
         lines: vec![note],
         lost: Vec::new(),
         given: Vec::new(),
+        folder: None,
         at: at(1),
     }
 }
@@ -325,10 +326,7 @@ fn a_note_at_one_of_two_same_places_is_lost() {
 }
 
 fn branch() -> NotedBranch {
-    NotedBranch {
-        repo: pr().id.repo,
-        branch: pr().branch,
-    }
+    NotedBranch::new(&pr().id.repo, &pr().branch)
 }
 
 fn numbered(number: u32, state: PrState) -> Pr {
@@ -372,6 +370,29 @@ fn an_open_pull_request_comes_first_and_then_the_newest_one() {
     }
 }
 
+fn branch_of(draft: &ReviewDraft) -> NotedBranch {
+    match &draft.of {
+        NotesOf::Folder(branch) => branch.clone(),
+        NotesOf::Pr(id) => panic!("{id:?}"),
+    }
+}
+
+/// Its text is about the pull request, so it stays there.
+#[test]
+fn notes_go_back_to_a_folder_without_the_text_of_the_review() {
+    let on_pr = ReviewDraft {
+        folder: Some(branch_of(&folder_notes())),
+        ..review_draft()
+    };
+    let back = on_pr.clone().moved_onto(folder_notes().of, None);
+    assert_eq!(back, folder_notes());
+
+    let rest = on_pr.clone().without_notes().expect("a text");
+    assert_eq!((rest.body, rest.verdict), (on_pr.body, on_pr.verdict));
+    assert!(rest.lines.is_empty() && rest.lost.is_empty() && rest.folder.is_none());
+    assert_eq!(folder_notes().without_notes(), None);
+}
+
 #[test]
 fn notes_that_move_keep_all_that_is_there() {
     let on_folder = || {
@@ -383,9 +404,10 @@ fn notes_that_move_keep_all_that_is_there() {
             ..folder_notes()
         }
     };
-    let new = on_folder().moved_onto(pr_id(), None);
+    let new = on_folder().moved_onto(pr_id().into(), None);
     let expected = ReviewDraft {
         of: pr_id().into(),
+        folder: Some(branch_of(&on_folder())),
         ..on_folder()
     };
     assert_eq!(new, expected);
@@ -403,7 +425,7 @@ fn notes_that_move_keep_all_that_is_there() {
         given: given_at(5, 2).collect(),
         ..review_draft()
     };
-    let same = on_folder().moved_onto(pr_id(), Some(there()));
+    let same = on_folder().moved_onto(pr_id().into(), Some(there()));
     assert_eq!(count(&same), (4, 2, 4));
     assert!(same.given.is_sorted_by_key(|given| given.at));
     assert_eq!((same.body, same.verdict), (there().body, there().verdict));
@@ -413,7 +435,7 @@ fn notes_that_move_keep_all_that_is_there() {
         head: Sha("b2".into()),
         ..there()
     };
-    let other = on_folder().moved_onto(pr_id(), Some(newer()));
+    let other = on_folder().moved_onto(pr_id().into(), Some(newer()));
     assert_eq!((count(&other), other.head), ((2, 4, 4), newer().head));
 
     // What an agent got knows its own commit, so nothing speaks against the places.
@@ -423,15 +445,27 @@ fn notes_that_move_keep_all_that_is_there() {
         body: String::new(),
         ..newer()
     };
-    let moved = on_folder().moved_onto(pr_id(), Some(only_given));
+    let moved = on_folder().moved_onto(pr_id().into(), Some(only_given));
     assert_eq!((count(&moved), moved.head), ((2, 1, 4), on_folder().head));
+
+    // A text or a lost note belongs to the commit that is there.
+    let only = |body: &str, lost| ReviewDraft {
+        lines: Vec::new(),
+        lost,
+        body: body.into(),
+        ..newer()
+    };
+    for there in [only("Fine.", Vec::new()), only("", review_draft().lost)] {
+        let moved = on_folder().moved_onto(pr_id().into(), Some(there));
+        assert_eq!((moved.lines.len(), moved.head), (0, newer().head));
+    }
 
     // The oldest go first.
     let many = ReviewDraft {
         given: given_at(5, MOST_GIVEN).collect(),
         ..there()
     };
-    let moved = on_folder().moved_onto(pr_id(), Some(many));
+    let moved = on_folder().moved_onto(pr_id().into(), Some(many));
     assert_eq!(moved.given.len(), MOST_GIVEN);
     assert_eq!(moved.given.last(), on_folder().given.last());
 }

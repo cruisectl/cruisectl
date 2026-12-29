@@ -139,13 +139,7 @@ fn the_key_is_offered_once_there_are_notes_on_files_of_the_repo() {
     assert!(!hints(&page(alone())).contains("Give notes"));
     let mine = draft(vec![known("Why public?")]);
     assert!(hints(&page(noted(mine.clone()))).contains("Give notes"));
-    let NotesOf::Folder(at) = mine.of.clone() else {
-        panic!("no folder");
-    };
-    let elsewhere = NotedBranch {
-        repo: "shop/web".into(),
-        ..at
-    };
+    let elsewhere = NotedBranch::new("shop/web", found().noted_branch().branch());
     let of = NotesOf::Folder(elsewhere);
     let ui = page(noted(ReviewDraft { of, ..mine }));
     assert!(!hints(&ui).contains("Give notes"), "{}", ui.text());

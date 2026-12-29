@@ -32,13 +32,9 @@ pub struct FolderChanges {
 }
 
 impl FolderChanges {
-    /// What notes on them belong to. GitHub doesn't tell large and small letters of a repo
-    /// apart, and the settings can have either.
+    /// What notes on them belong to.
     pub fn noted_branch(&self) -> NotedBranch {
-        NotedBranch {
-            repo: self.repo.to_ascii_lowercase(),
-            branch: self.branch.clone(),
-        }
+        NotedBranch::new(&self.repo, &self.branch)
     }
 }
 

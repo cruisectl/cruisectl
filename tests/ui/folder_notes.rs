@@ -68,6 +68,7 @@ pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
         lines,
         lost: Vec::new(),
         given: Vec::new(),
+        folder: None,
         at: now(),
     }
 }
@@ -170,10 +171,7 @@ fn notes_stand_below_the_lines_of_the_folder() {
     show(&mut ui, with(|s| s.reviews.push(mine.clone())));
     insta::assert_snapshot!(ui.text());
 
-    let other = NotedBranch {
-        branch: "main-2".into(),
-        ..found().noted_branch()
-    };
+    let other = NotedBranch::new(&found().repo, "main-2");
     let other = ReviewDraft {
         of: NotesOf::Folder(other),
         ..mine

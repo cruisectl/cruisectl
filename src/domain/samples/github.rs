@@ -407,20 +407,31 @@ pub fn review_draft() -> ReviewDraft {
         lines: vec![remark(Side::Old, None), remark(Side::New, Some(1))],
         lost: vec![remark(Side::New, None)],
         given: Vec::new(),
+        folder: None,
         at: at(6),
     }
+}
+
+fn noted_branch() -> NotedBranch {
+    NotedBranch::new(&pr_id().repo, "PAY-158-retry")
 }
 
 /// Of a work folder whose changes no pull request shows yet.
 pub fn folder_notes() -> ReviewDraft {
     ReviewDraft {
-        of: NotesOf::Folder(NotedBranch {
-            repo: pr_id().repo,
-            branch: "PAY-158-retry".into(),
-        }),
+        of: NotesOf::Folder(noted_branch()),
         verdict: None,
         body: String::new(),
         ..review_draft()
+    }
+}
+
+/// The same after its pull request has opened.
+pub fn moved_notes() -> ReviewDraft {
+    ReviewDraft {
+        of: pr_id().into(),
+        folder: Some(noted_branch()),
+        ..folder_notes()
     }
 }
 

@@ -177,6 +177,7 @@ fn one_note(s: &Snapshot, number: u32) -> ReviewDraft {
     };
     ReviewDraft {
         given: Vec::new(),
+        folder: None,
         head: pr.head.clone(),
         of: id.into(),
         verdict: None,
