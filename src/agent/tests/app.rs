@@ -119,7 +119,7 @@ async fn an_app_that_answers_is_ready() {
         )
         .await;
     let asked = "GET /health?a='b'%20 HTTP/1.1\nHost: localhost:23456\n";
-    assert!(log.contains(&asked), "{log}");
+    assert!(log.contains(asked), "{log}");
 }
 
 /// Some servers take `localhost` for this address alone.
@@ -318,12 +318,11 @@ async fn a_program_for_the_terminal_gets_one() {
     let mut stage = stage();
     // The one of the user can be anything.
     stage.variables = vec![("SHELL".into(), "/bin/false".into())];
-    stage.runner.env.retain(|(name, _)| name != "TERM");
-    stage.runner.env.push(("TERM".into(), "dumb".into()));
     let ask = "test -t 0 && test -t 1 || exit 9\nstty size; echo $TERM\nread -r _\nexit 8";
     assert_eq!(told(stage.try_start(&in_terminal(ask)).await), "ready");
     let log = stage
-        .with_script(&in_terminal(ask), "app start\napp log")
+        // Some agents say that theirs can do nothing.
+        .with_script(&in_terminal(ask), "export TERM=dumb\napp start\napp log")
         .await;
     assert!(log.contains("24 80\nxterm-256color\n"), "{log}");
     // Many of them only say something and end.
