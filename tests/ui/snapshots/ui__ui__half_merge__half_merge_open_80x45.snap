@@ -11,19 +11,19 @@ expression: ui.text()
 
  Story         Refund a part
  Step          dropped
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
 
- Last tests  27m ago
- Command       just test
- Result        ✗ failed with exit code 101
+ Steps
+ ! testing              3m 2s   $0.20   30m ago
+   │ the tests failed
+ ✓ building the story   3m 2s   $0.20   40m ago
+ ✓ planning             3m 2s   $0.20   50m ago
+
+ Last tests  27m ago   just test
+ ✗ failed with exit code 101
  ! It wanted to reach db.example.com
 
  │ test refund ... FAILED
  │ error: no route to host
-
- Steps  the newest first
- ! testing   30m ago   3m 2s   $0.20
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? Count the merge in feat/PAY-155 in shop/billing-api as sorted out?
 

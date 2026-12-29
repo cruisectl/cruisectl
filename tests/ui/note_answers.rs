@@ -153,7 +153,7 @@ fn the_notes_stand_at_a_question_about_them() {
         ..red_page()
     };
     let rests = open_work(one(|_| {}), page);
-    assert!(row(&rests, "Your notes on lines") > row(&rests, " Branch "));
+    assert!(row(&rests, "Your notes on lines") > row(&rests, "✓ planning"));
     let none = open_work(one(|_| {}), red_page());
     assert!(!none.shows("Your notes on lines"), "{}", none.text());
 }
