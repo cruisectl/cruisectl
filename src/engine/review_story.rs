@@ -1,6 +1,5 @@
 //! Where a story goes once its pull request is with the team.
 
-use std::slice;
 use std::time::Duration;
 
 use tokio::task::spawn_blocking;
@@ -8,7 +7,7 @@ use tokio::task::spawn_blocking;
 use super::Engine;
 use super::details::LOGIN_CHANGED;
 use super::settings_file::too_slow;
-use super::text::{REPORT, service_of};
+use super::text::REPORT;
 use crate::blocking::within;
 use crate::domain::review_column::{ReviewFacts, ReviewMove, review_move};
 use crate::domain::{ReviewTrip, Status, StoryKey, ToReview};
@@ -52,7 +51,7 @@ impl Engine {
         }
         let mut shown = state.board.stories.iter();
         let Some(shown) = shown.find(|story| story.key == key) else {
-            let service = service_of(slice::from_ref(&key));
+            let service = key.service();
             let why = service.says(NOT_SHOWN);
             return Ok(ToReview::Stays { key, why });
         };
