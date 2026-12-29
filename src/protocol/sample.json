@@ -1227,6 +1227,12 @@
       {
         "Look": {
           "ask": 1,
+          "at": "Repos"
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
           "at": "Noticed"
         }
       },

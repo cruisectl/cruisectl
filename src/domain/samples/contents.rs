@@ -193,6 +193,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
         Subject::Repo(REPO.into()),
+        Subject::Repos,
         Subject::Noticed,
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
