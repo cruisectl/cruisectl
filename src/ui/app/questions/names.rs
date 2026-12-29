@@ -180,8 +180,9 @@ fn loses_something(request: &WorkRequest) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::noticed::NoticedPutAway;
     use crate::domain::work::WorkId;
-    use crate::domain::{MergeMethod, NoticedPutAway, PrId, Sha, StoryKey};
+    use crate::domain::{MergeMethod, PrId, Sha, StoryKey};
     use jiff::Timestamp;
     use uuid::Uuid;
 
