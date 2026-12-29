@@ -210,6 +210,15 @@ fn the_text_stands_in_the_place_of_the_list() {
 }
 
 #[test]
+fn a_text_that_is_whole_in_view_cannot_scroll() {
+    let mut ui = with_text();
+    ui.size = (110, 40);
+    ui.text();
+    ui.ctrl('e');
+    assert_eq!(ui.bottom(), " Everything is in view.", "{}", ui.text());
+}
+
+#[test]
 fn sentences_that_were_left_out_are_counted() {
     for (count, says) in [
         (1, "1 sentence was left out"),
