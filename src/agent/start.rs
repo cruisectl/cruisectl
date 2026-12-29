@@ -18,7 +18,7 @@ use super::refusal::Refusal;
 use super::{AgentPlace, Rights, Runner, StepJob, steps};
 use crate::ai;
 use crate::domain::work::WorkId;
-use crate::pty::{AgentHome, Network, Piped};
+use crate::pty::{Access, AgentHome, Network, Piped};
 
 /// What a program takes on its standard input, in bytes.
 const MOST_INPUT: usize = 10_000_000;
@@ -191,17 +191,29 @@ impl Runner {
         }
         add_variables(&mut home, environment)?;
         let args = arguments.into_iter().map(OsString::from).collect();
-        let may_write = job.rights == Rights::Write;
+        let access = match job.rights {
+            Rights::Read => Access::Read,
+            Rights::Try => Access::WriteFiles,
+            Rights::Write => Access::Write,
+        };
         let mut hosts: Vec<_> = hosts.iter().copied().map(String::from).collect();
-        if may_write {
+        if job.rights != Rights::Read {
             hosts.extend_from_slice(&place.network.hosts);
         }
+        // The app that it tries can need it, such as for a database. If it is the one of the
+        // agent's own model, only that model is there. All of the server would be too much,
+        // because it can also run models elsewhere.
+        let of_model = model.as_ref().map(|model| model.port);
+        let local_port = place
+            .network
+            .local_port
+            .filter(|port| Some(*port) != of_model);
         let network = Network {
             hosts,
-            local_port: None,
+            local_port: local_port.filter(|_| job.rights == Rights::Try),
             model,
         };
-        let limits = place.limits(Some(home), may_write, network);
+        let limits = place.limits(Some(home), access, network);
         let launch = self.launch(program, args, place, limits);
         self.start(move || Ok((launch, input.into_bytes()))).await
     }

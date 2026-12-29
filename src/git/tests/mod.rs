@@ -77,4 +77,5 @@ mod tree;
 mod unchecked;
 mod undo;
 mod users;
+mod who_commits;
 pub(crate) mod world;

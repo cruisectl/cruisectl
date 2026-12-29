@@ -2,11 +2,9 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-133  Audit log endpoint                                                                                            In Review   DEMO   6 need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-133  Audit log endpoint                                                                                                                          In Review
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #83 Add audit log endpoint   open
 
 ❯3 files   +2622 -12
@@ -31,6 +29,8 @@ expression: ui.text()
 
  ▾ Cargo.lock
  No preview. The change is too large. Open the pull request in the browser to see it.
+
+
 
 
 

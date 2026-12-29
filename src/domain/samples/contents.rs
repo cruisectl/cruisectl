@@ -2,8 +2,8 @@
 
 use super::settling::lost_change;
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, place, pr_id,
-    replies_put_away, repo_page, report, settling, sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, own_memory_full,
+    place, pr_id, replies_put_away, repo_page, report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::half_merge::{
     ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
@@ -19,8 +19,8 @@ use crate::domain::put_aside::{
 };
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
-    HowEnded, LostWhat, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, Step, TestsEnd,
-    ToSettle, Tried, WorkId, WorkPage,
+    HowEnded, LostWhat, NoteEnd, OutOfMemory, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests,
+    Step, TestsEnd, ToSettle, Tried, WorkId, WorkPage,
 };
 use crate::domain::*;
 use jiff::Timestamp;
@@ -588,7 +588,8 @@ fn work_pages() -> Vec<WorkPage> {
             | TestsEnd::Passed
             | TestsEnd::Code(_)
             | TestsEnd::Signal
-            | TestsEnd::TimeUp => {}
+            | TestsEnd::TimeUp
+            | TestsEnd::OutOfMemory(OutOfMemory::Own { .. } | OutOfMemory::Shared) => {}
         }
     };
     let ends = [
@@ -647,6 +648,8 @@ fn work_pages() -> Vec<WorkPage> {
         TestsEnd::Passed,
         TestsEnd::Signal,
         TestsEnd::TimeUp,
+        TestsEnd::OutOfMemory(own_memory_full()),
+        TestsEnd::OutOfMemory(OutOfMemory::Shared),
     ];
     let others = others.map(|how| WorkPage {
         tests: Some(tests(how)),

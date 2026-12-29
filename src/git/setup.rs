@@ -31,6 +31,7 @@ use super::stand_in::StandIn;
 use super::state::{check_idle, look};
 use super::status::facts_and_path;
 use super::submodules::index;
+use super::trash::Trashed;
 use super::tree::tip_of;
 use super::work_folder::{WorkFolder, WorkFolders};
 use crate::files::replace;
@@ -351,16 +352,14 @@ impl WorkFolders {
     ///
     /// The note in the trash stays. A change there would count as new work, and then nothing
     /// deletes that folder any more.
-    pub(super) async fn take_over_lost(&self, new: &WorkFolder) -> Result<(), GitError> {
-        let trash = self.all_in("trash").await?;
-        let mut earlier = trash.entries.into_iter();
-        // What the older ones had to say, this one has taken over.
-        let Some(last) = earlier.find(|trashed| trashed.branch == new.branch) else {
-            return Ok(());
-        };
+    pub(super) async fn take_over_lost(
+        &self,
+        last: &Trashed,
+        new: &WorkFolder,
+    ) -> Result<(), GitError> {
         let last = WorkFolder {
-            branch: last.branch,
-            path: last.path,
+            branch: last.branch.clone(),
+            path: last.path.clone(),
         };
         let before = load(new).await?;
         let notes = Notes {

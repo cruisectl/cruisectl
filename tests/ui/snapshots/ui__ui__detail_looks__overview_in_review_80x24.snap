@@ -2,11 +2,9 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-139  Rename export columns    In Review   DEMO   5 more need you
+[1 Overview]  2 Story   3 Agent   4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-139  Rename export columns                                       In Review
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
 ❯Needs you
  ! Answer 2 comments on #85   8m
    5  Read the comments
@@ -23,6 +21,8 @@ expression: ui.text()
                ~ The check "unit tests" isn't finished. Wait for it.
  Merge         ! Blocked: an approval is missing, "unit tests" isn't finished
  Checks        ● 1 running, 2 queued, 1 passed
-                                                                     1-16 of 26
+ Reviews       ○ Jonas waiting
+ Comments      2 open, 2 done
+                                                                     1-18 of 26
 
  5 Read the comments   Esc Back   e Edit   c Comment   Space Menu   ? Keys
