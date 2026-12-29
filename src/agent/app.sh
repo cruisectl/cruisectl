@@ -8,15 +8,22 @@ state="${TMPDIR:-/tmp}/cruisectl-app-${first[19]}"
 log="$state/log"
 mkdir -p "$state" || exit 6
 
-# Keeps the end of what the app writes. It goes on when the app is told to end, for the last
-# words.
+# All that the app starts gets this limit of its own, which nothing else has and no program
+# changes. So all of it can be found, also what goes to the background with a session of its own
+# or writes over its environment, as some databases do.
+mark=4321
+most=$(ulimit -H -i)
+if [ "$most" != unlimited ] && [ "$most" -le "$mark" ]; then
+    mark=$((most - 1))
+fi
+
+# Keeps the end of what the app writes. Each `dd` takes only what is there, because some hold
+# back a block until the next one comes.
 keep_log() {
-    trap '' TERM
     local size=0 before
     while :; do
         before=$size
-        # It writes at once what it gets, and counts how often it gets something, not how much.
-        dd bs=16384 count=64 oflag=append conv=notrunc status=none of="$log"
+        dd bs=65536 count=1 oflag=append conv=notrunc status=none of="$log"
         size=$(stat -c %s "$log")
         [ "$size" -gt "$before" ] || break
         if [ "$size" -ge "$half_a_log" ]; then
@@ -31,27 +38,44 @@ keep_log() {
 }
 
 run_app() {
+    # It waits for the program that runs, which could otherwise lose its terminal before its
+    # last words.
+    local command="trap 'exit 143' TERM; $command_of_app"
     if [ -n "$path" ]; then
-        bash -e -o pipefail -c "$command_of_app" </dev/null
+        (ulimit -S -i "$mark" && exec bash -e -o pipefail -c "$command") </dev/null
         return
     fi
     local inner
-    printf -v inner 'stty rows 24 cols 80; exec bash -e -o pipefail -c %q' "$command_of_app"
+    printf -v inner 'stty rows 24 cols 80; ulimit -S -i %s && exec bash -e -o pipefail -c %q' \
+        "$mark" "$command"
     # Nobody types, but the end of its input could end the program.
     SHELL=/bin/bash TERM=xterm-256color script -qefc "$inner" /dev/null <>"$state/keys"
 }
 
-is_running() {
-    [ -s "$state/group" ] && kill -0 -- "-$(<"$state/group")" 2>/dev/null
+processes_of_app() {
+    local file
+    for file in $(grep -ls "^Max pending signals  *$mark " /proc/[0-9]*/limits); do
+        file=${file%/limits}
+        echo "${file#/proc/}"
+    done
+}
+
+# Whether the shell around the app is there. It comes before the app and ends after it.
+is_open() {
+    [ -s "$state/shell" ] && kill -0 "$(<"$state/shell")" 2>/dev/null
 }
 
 start_app() {
-    if is_running && [ ! -s "$state/code" ]; then
-        echo "The app runs already."
-        return 0
+    if is_open && [ ! -s "$state/code" ]; then
+        wait_for_app
+        return
     fi
     # Something that it has started can still have the port.
     stop_app || return
+    if [ -n "$path" ] && is_port_taken; then
+        echo "Something else listens at port $port already, so nobody could tell whether the app does."
+        return 6
+    fi
     local file
     for file in log log.old code is_logged; do
         : >"$state/$file" || return 6
@@ -63,7 +87,7 @@ start_app() {
         fi
         [ -p "$state/keys" ] || mkfifo "$state/keys" || return 6
     fi
-    # With this, the app and all that it starts are one group.
+    # With this, a signal for the group of this script doesn't reach the app.
     set -m
     {
         {
@@ -71,26 +95,27 @@ start_app() {
             echo "$?" >"$state/code"
         } 2>&1 | keep_log
     } </dev/null >/dev/null 2>&1 &
-    echo "$!" >"$state/group"
+    echo "$!" >"$state/shell"
+    # Otherwise bash tells how it ended, with lines of this script.
+    disown
     set +m
     wait_for_app
 }
 
 wait_for_app() {
-    local begin=$SECONDS left
+    local begin=$SECONDS answer
     while :; do
-        if [ -s "$state/code" ] || ! is_running; then
+        if [ -s "$state/code" ] || ! is_open; then
             say_the_end
             return
         fi
-        left=$((begin + patience - SECONDS))
         if [ -n "$path" ]; then
-            if [ "$left" -le 0 ]; then
-                echo "The app is not ready after $patience seconds."
+            is_ready $((begin + patience)) && break
+            if [ "$SECONDS" -ge $((begin + patience)) ]; then
+                echo "The app is not ready after $patience seconds: $answer."
                 last_words
                 return 4
             fi
-            answers "$left" && break
         elif [ $((SECONDS - begin)) -ge 3 ]; then
             break
         fi
@@ -99,35 +124,61 @@ wait_for_app() {
     echo "The app is ready."
 }
 
-# Without `curl`, which can be missing. An app that is just starting can take a call and forget
-# it, so none may last for long.
-answers() {
-    local host code left=$1
-    [ "$left" -le 10 ] || left=10
+# Says in `answer` what came back, unless it is good. An app that is just starting can take a
+# call and forget it, so none may last for long.
+is_ready() {
+    local host said left
+    answer="nothing listens at port $port"
     for host in 127.0.0.1 ::1; do
-        code=$(ask "$host" "$left" 2>/dev/null)
-        [[ $code == [23][0-9][0-9] ]] && return 0
+        left=$(($1 - SECONDS))
+        [ "$left" -le 10 ] || left=10
+        [ "$left" -ge 1 ] || left=1
+        said=$(call "$left" "$host")
+        case "$?:$said" in
+        1:*) ;;
+        *:[23][0-9][0-9]) return 0 ;;
+        *:[0-9]*) answer="it answers with $said" ;;
+        *:?*) answer="what it answers at port $port isn't HTTP" ;;
+        *) answer="something listens at port $port, but doesn't answer" ;;
+        esac
     done
     return 1
 }
 
+is_port_taken() {
+    local host
+    for host in 127.0.0.1 ::1; do
+        timeout 1 bash -c 'exec 3<>"/dev/tcp/$1/$2"' look "$host" "$port" 2>/dev/null
+        [ $? -eq 1 ] || return 0
+    done
+    return 1
+}
+
+# Without `curl`, which can be missing. With 1, nobody took the call. A full queue would hold it
+# for minutes, and bash itself has no limit for that.
+call() {
+    timeout "$1" bash -c "$(declare -f ask); ask \"\$@\"" ask "$2" "$port" "$path" 2>/dev/null
+}
+
 ask() {
     local version code
-    exec 3<>"/dev/tcp/$1/$port" || return
+    exec 3<>"/dev/tcp/$1/$2" || return 1
     printf 'GET %s HTTP/1.1\r\nHost: localhost:%s\r\nAccept: */*\r\nConnection: close\r\n\r\n' \
-        "$path" "$port" >&3
-    read -r -t "$2" -n 100 -u 3 version code _
-    [[ $version == HTTP/1.? ]] && echo "$code"
+        "$3" "$2" >&3
+    read -r -n 100 -u 3 version code _
+    code=${code%$'\r'}
+    if [[ $version == HTTP/1.? && $code == [1-9][0-9][0-9] ]]; then
+        echo "$code"
+    elif [ -n "$version" ]; then
+        echo other
+    fi
+    return 0
 }
 
 say_the_end() {
     local code
     code=$(<"$state/code")
-    # Its last words are perhaps still on their way.
-    for _ in {1..20}; do
-        [ -s "$state/is_logged" ] && break
-        sleep 0.1
-    done
+    wait_for_log
     if [ -z "$path" ] && [ "$code" = 0 ]; then
         echo "The app is ready. It ended without a fault."
         return 0
@@ -137,22 +188,39 @@ say_the_end() {
     return 3
 }
 
+# Its last words are perhaps still on their way.
+wait_for_log() {
+    for _ in {1..20}; do
+        [ ! -s "$state/is_logged" ] && is_open || break
+        sleep 0.1
+    done
+}
+
 last_words() {
-    cat "$log.old" "$log" 2>/dev/null | tail -n "${1:-100}" | tail -c 20000
+    local LC_ALL=C text
+    text=$(cat "$log.old" "$log" 2>/dev/null | tail -n "${1:-100}" | tail -c 20001 | tr -d '\0')
+    # The first line isn't whole then, and could begin inside a color.
+    if [ "${#text}" -ge 20000 ]; then
+        text=${text#*$'\n'}
+    fi
+    [ -z "$text" ] || printf '%s\n' "$text"
 }
 
 stop_app() {
-    is_running || return 0
-    local group
-    group=$(<"$state/group")
-    kill -TERM -- "-$group" 2>/dev/null
-    for _ in {1..50}; do
-        is_running || return 0
-        sleep 0.1
-    done
-    kill -KILL -- "-$group" 2>/dev/null
-    for _ in {1..50}; do
-        is_running || return 0
+    local try all
+    for try in {0..100}; do
+        all=$(processes_of_app)
+        if [ -z "$all" ]; then
+            wait_for_log
+            return 0
+        fi
+        # Once, since many end at once if they are asked again. What they start for their end
+        # isn't asked at all.
+        if [ "$try" -eq 0 ]; then
+            kill -TERM $all 2>/dev/null
+        elif [ "$try" -gt 50 ]; then
+            kill -KILL $all 2>/dev/null
+        fi
         sleep 0.1
     done
     echo "The app could not be ended."

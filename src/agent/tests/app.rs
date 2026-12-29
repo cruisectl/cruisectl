@@ -96,7 +96,7 @@ fn told(end: Result<AppStart, String>) -> String {
     match end {
         Ok(AppStart::Ready { .. }) => "ready".into(),
         Ok(AppStart::Ended { code, log }) => format!("ended {code:?}: {}", log.output),
-        Ok(AppStart::NotReady(log)) => format!("not ready: {}", log.output),
+        Ok(AppStart::NotReady { why, log }) => format!("not ready, {why}: {}", log.output),
         Ok(AppStart::Stopped) => "stopped".into(),
         Err(why) => format!("error: {why}"),
     }
@@ -108,7 +108,8 @@ async fn an_app_that_answers_is_ready() {
         return;
     }
     let stage = stage();
-    for status in ["HTTP/1.1 200 OK", "HTTP/1.0 399 Any"] {
+    // Small servers leave out what comes behind the code.
+    for status in ["HTTP/1.1 200 OK", "HTTP/1.0 399 Any", "HTTP/1.1 200"] {
         let app = app(&serving(status), LONG);
         assert_eq!(told(stage.try_start(&app).await), "ready", "{status}");
     }
@@ -181,9 +182,13 @@ async fn an_app_that_was_killed_has_no_code() {
     if !has_sandbox() {
         return;
     }
-    let end = stage().end_of("echo begun\nkill -KILL 0", LONG).await;
+    let app = app("echo begun\nkill -KILL 0", LONG);
+    let stage = stage();
     // Perhaps its log was ended before its words got there.
-    assert!(end.starts_with("ended None: "), "{end}");
+    let end = told(stage.try_start(&app).await).replace("begun\n", "");
+    assert_eq!(end, "ended None: ");
+    let said = stage.with_script(&app, "app start || true").await;
+    assert_eq!(said.replace("begun\n", ""), "The app ended.\n");
 }
 
 #[tokio::test]
@@ -194,10 +199,15 @@ async fn a_slow_app_runs_into_the_limit() {
     let stage = stage();
     let begun = Instant::now();
     let end = stage.end_of("echo begun\nsleep 1000", SHORT).await;
-    assert_eq!(end, "not ready: begun\n");
-    for status in ["HTTP/1.1 500 No", "HTTP/1.1 400 No", "SSH-2.0 200 OK"] {
+    assert_eq!(end, "not ready, nothing listens at port 23456: begun\n");
+    for (status, why) in [
+        ("HTTP/1.1 500 No", "it answers with 500"),
+        ("HTTP/1.1 404 No", "it answers with 404"),
+        ("SSH-2.0 200 OK", "what it answers at port 23456 isn't HTTP"),
+    ] {
         let end = stage.end_of(&serving(status), SHORT).await;
-        assert!(end.starts_with("not ready: GET /health"), "{end}");
+        let begin = format!("not ready, {why}: GET /health");
+        assert!(end.starts_with(&begin), "{end}");
     }
     assert!(begun.elapsed() < Duration::from_secs(40));
 }
@@ -214,8 +224,70 @@ async fn a_silent_app_runs_into_the_limit() {
         push @all, $c while $c = $s->accept'";
     let begun = Instant::now();
     let end = stage().end_of(script, SHORT).await;
-    assert_eq!(end, "not ready: ");
+    let silent = "something listens at port 23456, but doesn't answer";
+    assert_eq!(end, format!("not ready, {silent}: "));
     assert!(begun.elapsed() < Duration::from_secs(9));
+}
+
+/// Then each call waits for minutes, though nobody ever takes it.
+#[tokio::test]
+async fn an_app_that_takes_no_calls_keeps_its_log() {
+    if !has_sandbox() {
+        return;
+    }
+    let script = "echo begun\nexec perl -MIO::Socket::INET -e '
+        $s = IO::Socket::INET->new(Listen => 1, LocalAddr => q(127.0.0.1),
+            LocalPort => $ENV{CRUISECTL_PORT}) or die;
+        $port = $s->sockport;
+        push @all, IO::Socket::INET->new(PeerAddr => qq(127.0.0.1:$port), Blocking => 0)
+            for 1..5;
+        sleep 1000'";
+    let begun = Instant::now();
+    let end = stage().end_of(script, SHORT).await;
+    let silent = "something listens at port 23456, but doesn't answer";
+    assert_eq!(end, format!("not ready, {silent}: begun\n"));
+    assert!(begun.elapsed() < Duration::from_secs(9));
+}
+
+#[tokio::test]
+async fn a_second_start_waits_like_the_first() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = stage();
+    let twice = "app start | head -n 1 || true; app start | head -n 1 || true";
+    let wrong = app(&serving("HTTP/1.1 500 No"), SHORT);
+    let said = stage.with_script(&wrong, twice).await;
+    let end = "The app is not ready after 2 seconds: it answers with 500.\n";
+    assert_eq!(said, end.repeat(2));
+
+    let slow = format!("sleep 3\n{}", serving("HTTP/1.1 200 OK"));
+    let slow = app(&slow, SHORT + SHORT / 2);
+    let ask = "app start >/dev/null || true; app start";
+    let said = stage.with_script(&slow, ask).await;
+    assert_eq!(said, "The app is ready.\n");
+}
+
+/// Or its answer would count as the one of the app.
+#[tokio::test]
+async fn nobody_else_answers_for_the_app() {
+    if !has_sandbox() {
+        return;
+    }
+    let other = serving("HTTP/1.1 200 OK").replace("while ($c =", "open U, q(>up); while ($c =");
+    let app = app(
+        &format!("echo >begun\n{}", serving("HTTP/1.1 200 OK")),
+        LONG,
+    );
+    let stage = stage();
+    let ask = format!(
+        "({other}) >/dev/null & until [ -e up ]; do sleep 0.05; done
+         app start || echo refused; test -e begun || echo no; kill $!"
+    );
+    let said = stage.with_script(&app, &ask).await;
+    let why = "Something else listens at port 23456 already, so nobody could tell whether the \
+               app does.";
+    assert_eq!(said, format!("{why}\nrefused\nno\n"));
 }
 
 #[tokio::test]
@@ -229,7 +301,7 @@ async fn nothing_of_it_runs_afterwards() {
     for (script, end) in [
         (serving.as_str(), "ready"),
         ("exit 3", "ended Some(3): "),
-        ("sleep 1000", "not ready: "),
+        ("sleep 1000", "not ready, nothing listens at port 23456: "),
     ] {
         let app = app(&format!("{child}{script}"), SHORT);
         assert_eq!(told(stage.try_start(&app).await), end, "{script}");
@@ -307,7 +379,15 @@ async fn a_log_without_end_is_cut() {
     }
     assert!((3_900_000..=10_000_000).contains(&size), "{size}");
     let end = stage.end_of("printf '%0100000d' 7; exit 3", LONG).await;
-    assert!(end.ends_with("007") && end.len() < 21_000, "{}", end.len());
+    assert!(
+        end.ends_with("007\n") && end.len() < 21_000,
+        "{}",
+        end.len()
+    );
+    // It could begin inside a color.
+    let script = "perl -e 'print q(first ), q(y) x 990, qq(\\n) for 1..50'\nexit 3";
+    let end = stage.end_of(script, LONG).await;
+    assert!(end.starts_with("ended Some(3): first y"), "{}", &end[..40]);
 }
 
 #[tokio::test]
@@ -359,7 +439,7 @@ async fn an_agent_can_start_it_anew_and_read_its_log() {
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(
         lines[..3],
-        ["The app runs already.", "open", "start 2"],
+        ["The app is ready.", "open", "start 2"],
         "{said}"
     );
     assert!(
@@ -385,6 +465,80 @@ async fn a_stop_waits_until_it_is_gone() {
     let stubborn = app("trap '' TERM\nwhile :; do sleep 0.1; done", SHORT);
     let ask = "app start >/dev/null || true; app stop; pgrep sleep || echo none";
     assert_eq!(stage.with_script(&stubborn, ask).await, "none\n");
+}
+
+/// Databases do that. The next start would find the one of before.
+#[tokio::test]
+async fn a_stop_ends_what_went_to_the_background() {
+    if !has_sandbox() {
+        return;
+    }
+    let database = "perl -MPOSIX -MIO::Socket::INET -e '
+        $s = IO::Socket::INET->new(Listen => 5, LocalAddr => q(127.0.0.1), LocalPort => 25432)
+            or die qq(another one runs already\\n);
+        exit if fork; POSIX::setsid(); %ENV = ();
+        open $_, q(+</dev/null) for STDIN, STDOUT, STDERR;
+        sleep 1000'";
+    let app = app(&format!("{database}\n{}", serving("HTTP/1.1 200 OK")), LONG);
+    // It and the server.
+    let ask = "app start; app restart; pgrep -xc perl; app stop; pgrep -x perl || echo none";
+    let said = stage().with_script(&app, ask).await;
+    assert_eq!(said, "The app is ready.\nThe app is ready.\n2\nnone\n");
+}
+
+#[tokio::test]
+async fn a_program_in_the_terminal_ends_by_itself() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = stage();
+    // The terminal alone would give it less time.
+    let polite = "exec perl -e '$| = 1; $SIG{TERM} = sub { sleep 3; print qq(bye\\n); exit };
+                  print qq(hi\\n); sleep 1 while 1'";
+    let ask = "app start; app stop; app log";
+    let said = stage.with_script(&in_terminal(polite), ask).await;
+    assert_eq!(said, "The app is ready.\nhi\nbye\n");
+
+    let stubborn = "trap '' TERM HUP; (sleep 777) & while :; do sleep 0.3; done";
+    let ask = "app start; app stop; pgrep sleep || echo none";
+    let said = stage.with_script(&in_terminal(stubborn), ask).await;
+    assert_eq!(said, "The app is ready.\nnone\n");
+}
+
+#[tokio::test]
+async fn an_app_goes_on_when_its_log_can_not_be_written() {
+    if !has_sandbox() {
+        return;
+    }
+    let script = format!(
+        "cd \"$TMPDIR\"/cruisectl-app-*; until rm -f log; mkdir log; do :; done 2>/dev/null; cd - >/dev/null
+         for i in $(seq 200); do echo x; sleep 0.005; done\n{}",
+        serving("HTTP/1.1 200 OK")
+    );
+    assert_eq!(stage().end_of(&script, LONG).await, "ready");
+}
+
+#[tokio::test]
+async fn it_says_why_it_could_not_start_the_app() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = stage();
+    let ask = "mkdir programs
+               for folder in ${PATH//:/ }; do ln -s $folder/* programs 2>/dev/null || true; done
+               rm programs/script; PATH=$PWD/programs app start || true; test -e begun || echo no";
+    let said = stage.with_script(&in_terminal("echo >begun"), ask).await;
+    let why = "The program \"script\" is missing, which gives the app a terminal.";
+    assert_eq!(said, format!("{why}\nno\n"));
+
+    let closed = std::os::unix::fs::PermissionsExt::from_mode(0o500);
+    fs::set_permissions(&stage.fake.temp, closed).expect("rights");
+    let end = stage.end_of("true", LONG).await;
+    let begin = "error: The app could not be started. mkdir: ";
+    assert!(
+        end.starts_with(begin) && end.ends_with("Permission denied"),
+        "{end}"
+    );
 }
 
 /// The number of a process there can be somebody else here.

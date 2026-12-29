@@ -37,7 +37,11 @@ pub enum AppStart {
         log: AppLog,
     },
     /// It ran, but gave no good answer in a quarter of the time.
-    NotReady(AppLog),
+    NotReady {
+        /// What came back instead, as a short sentence without a full stop.
+        why: String,
+        log: AppLog,
+    },
     Stopped,
 }
 
@@ -53,7 +57,8 @@ pub struct AppLog {
 /// The text of a script for bash with the commands `start`, `stop`, `restart` and `log`. It
 /// belongs into the same sandbox as the agent that tries the app: only there it finds the app.
 ///
-/// `start` waits until the app is ready. If it isn't, that fails, and it says the end of the log.
+/// `start` waits until the app is ready, also if it runs already. If it isn't, that fails, and it
+/// says why and the end of the log. `stop` ends all that the app has started.
 /// The log lies in the temporary folder, and only its end is kept.
 pub fn app_script(app: &AppSettings) -> String {
     let patience = (app.limit / 4).as_secs();
@@ -127,7 +132,14 @@ impl Runner {
             (Some(Cut::Limit(Limit::Room)), _) => {
                 Err("The disk is nearly full, so the app was ended.".into())
             }
-            (Some(Cut::Limit(_)), _) | (None, Some(4)) => Ok(AppStart::NotReady(log)),
+            (Some(Cut::Limit(_)), _) => {
+                Err("It took too long to find out whether the app is ready.".into())
+            }
+            (None, Some(4)) => {
+                let why = first.split_once(": ").map_or(first, |(_, why)| why);
+                let why = why.trim_end_matches('.').into();
+                Ok(AppStart::NotReady { why, log })
+            }
             (None, Some(0)) => Ok(AppStart::Ready {
                 seconds: begin.elapsed().as_secs(),
             }),
@@ -135,7 +147,12 @@ impl Runner {
                 code: code_in(first),
                 log,
             }),
-            (None, _) if first.is_empty() => Err("The app could not be started.".into()),
+            (None, _) if first.is_empty() => {
+                let errors = readable(&without_codes(&piped.errors().await));
+                Err(format!("The app could not be started. {}", errors.trim())
+                    .trim()
+                    .into())
+            }
             (None, _) => Err(first.into()),
         }
     }
