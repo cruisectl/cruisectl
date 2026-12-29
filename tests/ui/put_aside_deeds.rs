@@ -60,14 +60,12 @@ fn asked_about(only: OnlyAside) -> Ui {
     ui
 }
 
-/// What stands in the box, without the breaks of its lines.
+/// The text of the question, without the breaks of its lines.
 fn question(ui: &Ui) -> String {
-    let rows = ui.lines().into_iter();
-    let rows = rows.filter_map(|row| {
-        let (_, inside) = row.split_once('│')?;
-        Some(inside.split_once('│')?.0.trim().to_owned())
-    });
-    rows.collect::<Vec<_>>().join(" ")
+    let rows = ui.below().into_iter().skip(1);
+    let rows = rows.take_while(|row| !row.trim_start_matches([' ', '❯']).starts_with("No "));
+    let rows: Vec<_> = rows.map(|row| row.trim().to_owned()).collect();
+    rows.join(" ")
 }
 
 #[track_caller]
@@ -448,7 +446,7 @@ fn both_work_with_the_mouse() {
     let mut ui = showing(three());
     ui.click("Put back");
     assert_asks(&ui, "Put back feat/PAY-142-card-form");
-    ui.click("n No");
+    ui.click("❯ No");
     let (_, what, _) = delete(&ui.click("Delete"));
     assert_eq!(what, id());
 }
@@ -507,20 +505,17 @@ fn a_yes_counts_only_after_all_that_would_be_lost_was_shown() {
 }
 
 #[test]
-fn long_names_in_the_question_break_behind_a_folder() {
-    let name = "services/payment/deep-folder/deep-folder/deep-folder/src/main/File1.java";
+fn a_long_name_is_whole_in_the_question() {
+    let name = format!("services/{}src/main/File1.java", "deep-folder/".repeat(7));
     let ui = asked_about(OnlyAside {
         staged: FirstOf {
-            first: vec![name.into()],
+            first: vec![name.clone()],
             total: 1,
         },
         ..nothing()
     });
-    let rows = [
-        "│ - services/payment/deep-folder/deep-folder/deep-folder/",
-        "│ src/main/File1.java ",
-    ];
-    assert_shows(&ui, &rows);
+    let text = question(&ui).replace(' ', "");
+    assert!(text.contains(&format!("-{name}")), "{}", ui.text());
 }
 
 #[test]
