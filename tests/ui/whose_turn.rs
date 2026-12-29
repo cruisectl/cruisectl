@@ -16,7 +16,9 @@ fn overview(s: Snapshot, number: u32) -> Ui {
 }
 
 fn has_heading(ui: &Ui, heading: &str) -> bool {
-    body(ui).iter().any(|line| line.trim() == heading)
+    body(ui)
+        .iter()
+        .any(|line| line.trim_matches(['❯', ' ']) == heading)
 }
 
 fn blocked(by: MergeBlock) -> MergeState {
@@ -72,7 +74,6 @@ fn stories_in_many_states() -> Vec<(String, Snapshot, u32)> {
     let conflict = with(|s| pr_in(s, 83).merge = blocked(MergeBlock::Conflict));
     let prs = [
         ("no agent", with(|s| s.sessions.clear()), 151),
-        ("no agent, red", with(|s| s.sessions.clear()), 148),
         ("mergeable", approved(MergeState::Ready), 133),
         ("in the queue", approved(blocked(MergeBlock::InQueue)), 133),
         ("changes wanted", wants_changes, 133),
@@ -141,10 +142,22 @@ fn the_page_needs_the_user_exactly_if_my_work_does() {
         if is_there != expected.is_some() {
             wrong.push(format!("{name}: My work {expected:?}, page {is_there}"));
         }
-        let has_sign = body(&ui).iter().any(|line| line.trim().starts_with("! "));
+        let rows = body(&ui);
+        let below_tabs = rows.iter().skip_while(|row| !row.trim().is_empty()).skip(1);
+        let mut first_part = below_tabs.take_while(|row| !row.trim().is_empty());
+        let has_sign = first_part.any(|row| row.trim().starts_with("! "));
         assert!(is_there || !has_sign, "{name}\n{}", ui.text());
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// My work has it below "To do", with everything else that the user is at. On its own page,
+/// the pull request stands still until they have done it.
+#[test]
+fn a_failed_check_of_the_user_needs_them_on_the_page() {
+    let ui = overview(with(|s| s.sessions.clear()), 148);
+    let step = "6  See what failed";
+    assert_order(&ui, &[NEEDS_YOU, "! Fix the checks of #90", step]);
 }
 
 #[test]

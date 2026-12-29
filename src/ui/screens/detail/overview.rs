@@ -97,7 +97,8 @@ fn draw_waits(doc: &mut Doc, subject: &Subject, steps: &[PageStep], context: &Co
         return;
     }
     if !first.is_empty() {
-        // The same words as in My work, so they mean the same.
+        // My work and the number at the top have these words too, so they aren't for what the
+        // user is free to do.
         let needs_you = first.iter().any(|wait| wait.is_yours());
         doc.heading(if needs_you { "Needs you" } else { NEXT }, "");
         draw_wait_rows(doc, &first, 0, context);
