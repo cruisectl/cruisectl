@@ -27,6 +27,7 @@ const DROPS: [Drop; 3] = [
     (tall, "PAY-155", "PAY-142"),
     (tall, "PAY-155", "Sprint 43  2"),
 ];
+const STAYS: &str = " PAY-155 stays where it was.";
 const GONE: &str = " This has changed, so nothing was done.";
 
 fn board() -> Ui {
@@ -125,12 +126,12 @@ fn in_a_small_window_a_card_goes_to_the_name_of_a_column() {
 fn a_card_in_its_own_column_stays() {
     let mut ui = board();
     assert_eq!(drag(&mut ui, "PAY-155", "PAY-158"), []);
-    assert_eq!(ui.bottom(), "");
+    assert_eq!(ui.bottom(), STAYS);
     // Beside the columns there is nothing to drop it on.
     carry_to(&mut ui, "PAY-155", (0, 20));
     assert_shows(&ui, &["Drop it on a column. Esc cancels."]);
     assert_eq!(ui.mouse(UP, (0, 20)), []);
-    assert_eq!(ui.bottom(), "");
+    assert_eq!(ui.bottom(), STAYS);
 }
 
 #[test]
@@ -211,7 +212,7 @@ fn a_story_that_is_in_the_sprint_already_stays() {
     let to = carry(&mut ui, "PAY-155", "Sprint 42  act");
     assert_shows(&ui, &["PAY-155 is in Sprint 42 already."]);
     assert_eq!(ui.mouse(UP, to), []);
-    assert_eq!(ui.bottom(), "");
+    assert_eq!(ui.bottom(), STAYS);
 }
 
 /// It would be two changes, and one undo takes back only one.
@@ -389,14 +390,22 @@ fn escape_sends_nothing() {
     for (open, story, to) in DROPS {
         let mut ui = open();
         ui.click(story);
-        let before = ui.text();
+        let empty = " ".repeat(STAYS.len());
+        let before = ui.lines();
         let place = carry(&mut ui, story, to);
         assert_shows(&ui, &["Esc Cancel"]);
         assert_eq!(ui.key(ESC), []);
-        assert_eq!(ui.text(), before);
+        let without_message = |ui: &Ui| {
+            let text = ui.text().replacen(STAYS, &empty, 1);
+            text.lines()
+                .map(|line| line.trim_end().to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ui.bottom(), STAYS);
+        assert_eq!(without_message(&ui), before);
         assert_eq!(ui.mouse(DRAG, place), []);
         assert_eq!(ui.mouse(UP, place), []);
-        assert_eq!(ui.text(), before);
+        assert_eq!(without_message(&ui), before);
     }
 }
 
@@ -637,7 +646,7 @@ fn at_the_edge_the_list_scrolls_at_a_steady_pace() {
     assert!((8..=11).contains(&steps.len()), "a row each time: {seen:?}");
 
     // The story is still held, although it is out of view.
-    assert!(!ui.shows("PAY-155"), "{}", ui.text());
+    assert!(!ui.shows("≡"), "{}", ui.text());
     let onto = ends(&ui).1;
     let place = ui.place_of(&onto);
     ui.mouse(DRAG, place);

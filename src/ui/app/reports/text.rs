@@ -152,7 +152,7 @@ impl App {
 }
 
 impl Question {
-    fn write_anew() -> Self {
+    pub(in crate::ui::app) fn write_anew() -> Self {
         let paragraphs = vec![
             "You have changed this text, and it is in no file yet.".into(),
             "Let an AI write it anew, without your changes?".into(),

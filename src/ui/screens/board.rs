@@ -26,6 +26,7 @@ use crate::ui::hits::{Pane, Spot};
 use crate::ui::text::{clean, fit};
 use columns::Board;
 use cursor::Cursor;
+use dragging::Shown;
 use draw::{Painter, Scroll};
 use facts::Facts;
 
@@ -43,6 +44,7 @@ struct BoardScreen {
     scroll: Scroll,
     /// The card that the mouse holds.
     held: RefCell<Option<Held>>,
+    shown: RefCell<Shown>,
     notice: Option<String>,
 }
 
@@ -61,10 +63,12 @@ impl Screen for BoardScreen {
             filter: &self.filter,
             scroll: &self.scroll,
             facts: Facts::new(view),
-            rules: RefCell::default(),
+            is_holding: self.held.borrow().is_some(),
+            shown: RefCell::default(),
         };
         painter.draw(frame, area);
-        self.mark_target(frame, view, &board, painter.rules);
+        self.shown.replace(painter.shown.into_inner());
+        self.mark_target(frame, area, view, &board);
         let cursor = match self.scroll.take_dragged() {
             Some(row) => cursor.in_row(&board, row),
             None => cursor,
@@ -166,8 +170,9 @@ impl Screen for BoardScreen {
         if let Pane::Column(id) = pane
             && let Some(index) = board.find(id)
         {
-            self.scroll
-                .turn_wheel(index, lines.signum(), index == cursor.column);
+            // The cursor is in the hand of the user as long as they hold a card.
+            let has_cursor = index == cursor.column && self.held.borrow().is_none();
+            self.scroll.turn_wheel(index, lines.signum(), has_cursor);
         }
     }
 

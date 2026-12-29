@@ -42,6 +42,10 @@ pub struct World {
     breaks_off: bool,
     /// The commit that our reviewer has read last.
     pub reviewed: Option<Sha>,
+    /// Whether the settings say how to start the app.
+    pub has_app: bool,
+    /// The commit whose app was tried last.
+    pub tried: Option<Sha>,
     /// Fixes since the user had a say, but not another try of the same one.
     pub rounds: u8,
     /// Whether a fix would be a new round.
@@ -90,6 +94,8 @@ impl World {
             asked: None,
             breaks_off: false,
             reviewed: work.reviewed.clone(),
+            has_app: false,
+            tried: work.tried.clone(),
             rounds: work.round,
             // A fix that goes on is still the same one.
             is_new_round: !matches!(work.phase, Phase::Doing(_)),
@@ -112,6 +118,7 @@ impl World {
             reruns: self.reruns,
             asked: self.asked,
             breaks_off: self.breaks_off,
+            has_app: self.has_app,
             pr: self.pr,
             ..world
         }
@@ -176,6 +183,10 @@ impl World {
                 assert_eq!(self.inspected, work.head, "nobody has looked at it");
             }
             Step::Open => assert_eq!(self.pr, None, "a second pull request"),
+            Step::Try => {
+                assert!(self.has_app, "nobody knows how to start it");
+                assert_eq!(self.reviewed, self.remote, "nobody has reviewed it");
+            }
             Step::AskCopilot => {
                 let head = record.before.head.as_ref().expect("a commit");
                 assert!(self.requests(head) < 2, "a third request costs too much");
@@ -217,6 +228,7 @@ impl World {
                 }
             }
             (_, Yield::Reviewed) => self.reviewed.clone_from(&record.before.head),
+            (_, Yield::Tried) => self.tried.clone_from(&record.before.head),
             (_, Yield::Opened(_)) => self.pr = Some(pr_id(1)),
             (_, Yield::CopilotAsked) => {
                 let head = record.before.head.clone().expect("a commit");

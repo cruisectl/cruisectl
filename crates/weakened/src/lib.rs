@@ -76,7 +76,8 @@
 //! - `.gitignore`, though some tools skip what is in it, and templates of GitHub.
 //! - A dependency that behaves differently: a new one, or a newer version that
 //!   checks less. One that is gone or older asks.
-//! - Program code that switches off checks when it runs, `setup.py` for example.
+//! - Program code that switches off checks when it runs, `setup.py` for example, or a build
+//!   script of Rust that isn't called `build.rs`.
 
 mod aliases;
 mod along;

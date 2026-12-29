@@ -17,11 +17,11 @@ expression: ui.text()
      PAY-130  Clean up old jobs      Jonas  Released     1 pt
 
  Sprint 43  2 stories, 5 points                                                               Here
-     PAY-163  Export to CSV                 unclear      3 pts
+    PAY-160 goes to Sprint 43               unclear      3 pts
      PAY-164  Remove old login page         ready        2 pts
 
  Backlog  2 stories, 11 points
- ❯   PAY-160  Refund webhook event          ready        3 pts
+ ≡   PAY-160  Refund webhook event          ready        3 pts
      PAY-161  Invoice PDF is slow           too big      8 pts
 
 

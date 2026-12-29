@@ -24,6 +24,7 @@ mod file;
 mod finished;
 mod head;
 mod hints;
+mod json_folder;
 mod keep;
 mod order;
 mod plan;

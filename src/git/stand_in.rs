@@ -38,6 +38,8 @@ pub(super) struct StandIn<'a> {
     /// Where the files are. The Git folder of an agent only has some for a look.
     files: Option<PathBuf>,
     is_of_agent: bool,
+    /// Objects that are only there for a look, beside its own.
+    looked_at: Option<PathBuf>,
     temp: Arc<Temp>,
 }
 
@@ -95,8 +97,21 @@ impl<'a> StandIn<'a> {
             data,
             files,
             is_of_agent,
+            looked_at: None,
             temp,
         })
+    }
+
+    /// The same, and it also finds what [`Fresh`](super::fresh::Fresh) has read for a look.
+    pub fn seeing(&self, objects: Option<PathBuf>) -> Self {
+        Self {
+            store: self.store,
+            data: self.data.clone(),
+            files: self.files.clone(),
+            is_of_agent: self.is_of_agent,
+            looked_at: objects,
+            temp: self.temp.clone(),
+        }
     }
 
     pub fn call<const N: usize>(&self, words: [&str; N]) -> Call {
@@ -116,6 +131,10 @@ impl<'a> StandIn<'a> {
             .keep(&self.temp);
         let call = match &self.files {
             Some(files) => call.with("GIT_WORK_TREE", files),
+            None => call,
+        };
+        let call = match &self.looked_at {
+            Some(objects) => call.with("GIT_OBJECT_DIRECTORY", objects),
             None => call,
         };
         if !self.is_of_agent {
