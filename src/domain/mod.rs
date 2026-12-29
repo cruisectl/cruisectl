@@ -74,6 +74,7 @@ mod subject;
 pub mod tidy_up;
 mod to_review;
 mod to_team;
+pub mod trial;
 mod unsaved;
 mod waiting;
 pub mod work;
@@ -110,12 +111,16 @@ pub use copilot_review::{
     CopilotReview, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, UNREAD_REVIEWS,
 };
 pub use criteria::{CriteriaReading, criteria, has_definition_of_done, pieces, read_criteria};
+#[cfg(test)]
+pub(crate) use deed::tests::known as snapshot_of_deeds;
 pub use deed::{
     Ask, Cancelled, Consent, Deed, DeedId, Doubt, Effort, Ended, Errand, KeptText, Made, MadeItem,
     PartHash, RerunWhat, StartNames, TextAround, TextRef, is_copilot, plain_login, push_first,
     question, question_about, told_to,
 };
-pub use details::{Attachment, Linked, RichComment, StoryDetails, Unread};
+pub use details::{
+    Attachment, AuthorStanding, IssueAuthor, Linked, RichComment, StoryDetails, Unread,
+};
 pub use draft::{LineRemark, Near, ReviewDraft, ReviewKind, SentNote, Side};
 pub use edit::{
     Base, Changed, Conflict, ESTIMATE, EditPart, EditStage, HistoryMark, Landed, OpenStory,

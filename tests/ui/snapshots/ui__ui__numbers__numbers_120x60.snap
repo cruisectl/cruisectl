@@ -1,0 +1,64 @@
+---
+source: tests/ui/numbers.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Numbers]                                   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ All the time  all repos                                                                                  read just now
+
+ Stories
+ ❯ Finished                 8             merged
+   Under way                1
+   Dropped                  1             by you
+   Closed                   1             on GitHub, after the team had it
+   Cost of all              $10.00        of all that is over
+
+ Each finished story  the middle one of 8
+   Needed you               3 of 8
+   You stepped in           1 of 8        paused, taken over or a try dropped
+   Corrected by the team    1 of 8        of those called clean
+   Rounds of fixes          1
+   Work                     35m 0s        of agents and tests, without waiting
+   Cost                     $1.00
+   From start to merge      5h 0m
+
+ Why works stopped
+   Tests failed             2 works       3 times
+   Too many rounds          1 work
+   Login missing            1 work
+
+ Agents and models  the middle one of each: rounds, cost, work
+   claude: opus             6 finished    3 of 6 needed you
+     1 round  $1.00  35m 0s
+   codex, its own model     2 finished    too few to compare
+
+ Repos  the middle one of each: rounds, cost, work
+   shop/pay                 6 finished    3 of 6 needed you
+     1 round  $1.00  35m 0s
+   shop/web                 2 finished    too few to compare
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ h This month   / Filter   Space Menu   ? Keys                                                          synced just now

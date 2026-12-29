@@ -36,6 +36,7 @@ mod news;
 mod next_need;
 mod next_step;
 mod noticed;
+mod numbers;
 mod on_screen;
 mod pane_frame;
 mod pane_input;

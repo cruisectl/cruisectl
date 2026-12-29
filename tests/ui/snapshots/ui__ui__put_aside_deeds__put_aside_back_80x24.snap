@@ -20,9 +20,9 @@ expression: ui.text()
    If an agent has committed something in it, the next agent there takes that
    over.
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Not now                                                                    n
+   Put back                                                                   y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now
