@@ -3,8 +3,11 @@
 use super::world::*;
 use super::*;
 use crate::agent::LoginValues;
+use crate::config::AppSettings;
 use crate::domain::proof::{self, Form, Written};
 use crate::domain::tidy_up::TidyChange;
+use crate::engine::works::{AppPlace, BrokenApp, FileStamps, ReadyApp};
+use crate::secrets::{Hidden, Secret};
 use std::path::PathBuf;
 
 /// Before the branch in the name of a copy.
@@ -114,6 +117,56 @@ fn place_of_copy(truth: &mut Truth, work: &WorkPlace, files: String) -> AgentPla
         network: Network::default(),
         variables: Vec::new(),
         is_copy: true,
+    }
+}
+
+impl World {
+    async fn start_app(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        let Some(app) = self.truth().plan.app else {
+            return Ok(Cut::Done(AppPlace::NoCommand));
+        };
+        self.truth().app_starts += 1;
+        if stop.is_cancelled() {
+            return Ok(Cut::Stopped);
+        }
+        let given = Hidden::default();
+        given.add(vec![Secret::new(APP_WORD)]);
+        let settings = AppSettings {
+            start: "just serve".into(),
+            ready: None,
+            limit: Duration::from_mins(20),
+        };
+        Ok(Cut::Done(match app {
+            AppPlan::Starts => AppPlace::Ready(Box::new(ReadyApp {
+                place: self.review_place(work, commit).await?,
+                app: settings,
+                left: Duration::from_mins(15),
+                given,
+                files: FileStamps::new(),
+            })),
+            AppPlan::Ends => AppPlace::DoesNotStart(BrokenApp {
+                command: settings.start,
+                why: "It ended by itself with the exit code 7".into(),
+                output: "no database".into(),
+                blocked: vec!["It wanted to reach db.example.com".into()],
+            }),
+            AppPlan::LacksSetup => AppPlace::NotSetUp(TestRun {
+                command: "just setup".into(),
+                is_setup: true,
+                ..test_run(false, "example.com")
+            }),
+            AppPlan::HasSecret if known_secrets.is_empty() => AppPlace::AsksFirst {
+                why: "This may hold secrets by now: .env.test".into(),
+                new_secrets: vec![".env.test".into()],
+            },
+            AppPlan::HasSecret => AppPlace::NoCommand,
+        }))
     }
 }
 
@@ -260,6 +313,20 @@ impl Folders for World {
             Ok(place_of_copy(truth, work, its.files))
         };
         self.in_folder(work, copy).await
+    }
+
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        self.start_app(work, commit, known_secrets, stop).await
+    }
+
+    async fn changed_in_app(&self, _: &AgentPlace, _: &FileStamps) -> Result<Vec<String>, Failure> {
+        Ok(self.truth().plan.changed_in_app.clone())
     }
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {

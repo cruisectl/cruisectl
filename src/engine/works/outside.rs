@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
 use super::agreed::AboutChecks;
+use super::app_place::{AppPlace, FileStamps};
 use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
@@ -306,6 +307,26 @@ pub trait Folders: Send + Sync {
     /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
     /// does in the folder meanwhile gets into it. Give it back in the same way.
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure>;
+
+    /// A copy of exactly this commit for an agent that tries the app, with what the tests get
+    /// too: the setup has run in it, and the app has started once. All of that counts for the
+    /// time that a trial may take. `known_secrets` are the files that may hold secrets, as the
+    /// user has heard. Only what is [`AppPlace::Ready`] has to be given back.
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure>;
+
+    /// The files of the commit that somebody has written to since the app had started. The app
+    /// can have done that itself.
+    async fn changed_in_app(
+        &self,
+        place: &AgentPlace,
+        files: &FileStamps,
+    ) -> Result<Vec<String>, Failure>;
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure>;
 

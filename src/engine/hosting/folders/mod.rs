@@ -22,6 +22,7 @@ mod since_main;
 mod temp;
 mod template;
 mod tests_at;
+mod try_place;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -58,8 +59,8 @@ use crate::domain::weakened::{FilePair, Judged, Text, WeakChange};
 use crate::domain::work::{AgreedLoss, GivenBack, LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, PartStart, Readied, RepoTemplate,
-    Start, TestRun, Tested,
+    AppPlace, Changed, Cut, Failure, FileStamps, Folders, Guide, LoopCommit, Newest, PartStart,
+    Readied, RepoTemplate, Start, TestRun, Tested,
 };
 use crate::git::{
     AgentGit, Agreed, AgreedFiles, Commit, Committed, GitError, Head, LostLook, MainMerged,
@@ -366,6 +367,24 @@ impl Folders for GitFolders {
 
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
         self.copy_for_reader(work, Some(commit)).await
+    }
+
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        self.start_app(work, commit, known_secrets, stop).await
+    }
+
+    async fn changed_in_app(
+        &self,
+        place: &AgentPlace,
+        files: &FileStamps,
+    ) -> Result<Vec<String>, Failure> {
+        try_place::changed_since(place, files).await
     }
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {

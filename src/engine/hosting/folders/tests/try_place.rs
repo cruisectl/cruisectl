@@ -1,0 +1,248 @@
+//! The copy in which an agent tries the app, with an app that really starts.
+
+use super::super::try_place::{Begun, changed_since, values_of};
+use super::*;
+use crate::agent::AgentPlace;
+use crate::engine::works::{AppPlace, BrokenApp, ReadyApp};
+
+const ENV: &str = ".env.test";
+/// It looks like a secret, and the app needs it.
+const WORD: &str = "Horse-battery-7";
+
+/// The settings of an app. `start` is a script in the repo, and `more` stands below.
+fn starting(more: &str) -> String {
+    format!("start = \"sh app.sh\"\ncopy_files = [\"{ENV}\"]\n{more}")
+}
+
+/// A work with a commit that has this script.
+async fn site(script: &str, settings: &str) -> Option<(Site, Sha)> {
+    let site = Site::with(settings).await;
+    if !has_sandbox(&site.world.git) {
+        return None;
+    }
+    site.main_moves(".gitignore", "*.log\n.env*\n");
+    site.world
+        .write(&format!("repo/{ENV}"), &format!("APP_WORD={WORD}\n"));
+    let base = site.make().await;
+    site.write("app.sh", script).await;
+    let commit = site.commit(&base).await;
+    Some((site, commit))
+}
+
+async fn start(site: &Site, commit: &Sha, known: &[&str]) -> Result<Cut<AppPlace>, Failure> {
+    let known: Vec<String> = known.iter().map(ToString::to_string).collect();
+    let stop = CancellationToken::new();
+    let folders: &dyn Folders = &site.folders;
+    folders.app_place(&place(), commit, &known, stop).await
+}
+
+async fn ready(site: &Site, commit: &Sha) -> Box<ReadyApp> {
+    match start(site, commit, &[ENV]).await {
+        Ok(Cut::Done(AppPlace::Ready(app))) => app,
+        other => panic!("{}", told(other)),
+    }
+}
+
+async fn broken(site: &Site, commit: &Sha) -> BrokenApp {
+    match start(site, commit, &[ENV]).await {
+        Ok(Cut::Done(AppPlace::DoesNotStart(app))) => app,
+        other => panic!("{}", told(other)),
+    }
+}
+
+fn told(end: Result<Cut<AppPlace>, Failure>) -> String {
+    match end {
+        Ok(Cut::Stopped) => "stopped".into(),
+        Ok(Cut::Done(AppPlace::NoCommand)) => "no command".into(),
+        Ok(Cut::Done(AppPlace::AsksFirst { why, .. })) => format!("asks: {why}"),
+        Ok(Cut::Done(AppPlace::NotSetUp(run))) => format!("not set up: {}", run.end.output),
+        Ok(Cut::Done(AppPlace::DoesNotStart(app))) => format!("{}: {}", app.why, app.output),
+        Ok(Cut::Done(AppPlace::Ready(_))) => "ready".into(),
+        Err(failure) => format!("{failure:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_app_starts_in_a_copy_of_the_commit_with_what_the_tests_get() {
+    let script = "test -f made.log && test -f .env.test && test ! -f later.rs";
+    let settings = starting("setup = \"echo made > made.log\"\ntools = [\"~/bin\"]");
+    let Some((site, commit)) = site(script, &settings).await else {
+        return;
+    };
+    fs::create_dir_all(site.world.path("home/bin")).expect("folder");
+    site.write("later.rs", "in no commit\n").await;
+
+    let app = ready(&site, &commit).await;
+
+    assert_eq!(app.app.start, "sh app.sh");
+    assert!(app.left < app.app.limit);
+    assert!(app.place.is_copy);
+    assert_ne!(app.place.folder, site.folder().await);
+    assert_eq!(app.place.tools, [site.world.path("home/bin")]);
+    let names: Vec<&str> = app
+        .place
+        .variables
+        .iter()
+        .map(|(name, _)| &**name)
+        .collect();
+    assert!(names.contains(&"CRUISECTL_PORT"), "{names:?}");
+    assert_eq!(app.given.redact(&format!("it is {WORD}.")), "it is ***.");
+    site.folders.leave_place(&app.place).await;
+    assert_eq!(site.temps(), 0, "nothing is left");
+}
+
+#[tokio::test]
+async fn without_a_command_nothing_is_copied() {
+    let Some((site, commit)) = site("", "").await else {
+        return;
+    };
+    assert_eq!(told(start(&site, &commit, &[]).await), "no command");
+    assert_eq!(site.temps(), 0);
+}
+
+#[tokio::test]
+async fn an_app_that_does_not_start_shows_why_but_nothing_of_the_users_files() {
+    let script = "echo no database; cat .env.test; exit 7";
+    let Some((site, commit)) = site(script, &starting("")).await else {
+        return;
+    };
+
+    let app = broken(&site, &commit).await;
+
+    assert_eq!(app.why, "It ended by itself with the exit code 7");
+    assert_eq!(app.command, "sh app.sh");
+    assert!(app.output.contains("no database"), "{}", app.output);
+    assert!(app.output.contains("APP_WORD=***"), "{}", app.output);
+    assert_eq!(site.temps(), 0, "nothing is left");
+}
+
+#[tokio::test]
+async fn an_app_whose_setup_fails_does_not_start() {
+    let settings = starting("setup = \"cat .env.test; exit 3\"");
+    let Some((site, commit)) = site("touch started.log", &settings).await else {
+        return;
+    };
+    let Ok(Cut::Done(AppPlace::NotSetUp(run))) = start(&site, &commit, &[ENV]).await else {
+        panic!("the setup should fail");
+    };
+    assert!(run.is_setup);
+    assert_eq!(
+        (run.end.code, &*run.end.output),
+        (Some(3), "APP_WORD=***\n")
+    );
+    assert_eq!(site.temps(), 0);
+}
+
+/// The agent that tries it can be of another service than the one that builds.
+#[tokio::test]
+async fn a_secret_that_the_user_has_not_heard_of_is_asked_about_first() {
+    let settings = starting("setup = \"touch ran.log\"");
+    let Some((site, commit)) = site("true", &settings).await else {
+        return;
+    };
+    let Ok(Cut::Done(AppPlace::AsksFirst { why, new_secrets })) =
+        start(&site, &commit, &["other"]).await
+    else {
+        panic!("it should ask");
+    };
+    assert_eq!(new_secrets, [ENV]);
+    assert!(why.contains(ENV) && !why.contains(WORD), "{why}");
+    assert_eq!(site.temps(), 0);
+}
+
+#[tokio::test]
+async fn a_stop_ends_the_start_of_an_app() {
+    let Some((site, commit)) = site("sleep 600", &starting("")).await else {
+        return;
+    };
+    let stop = CancellationToken::new();
+    let known = [ENV.to_owned()];
+    let place = place();
+    let folders: &dyn Folders = &site.folders;
+    let starting = folders.app_place(&place, &commit, &known, stop.clone());
+    let stopping = async {
+        sleep(Duration::from_millis(500)).await;
+        stop.cancel();
+    };
+    let (ended, ()) = tokio::join!(starting, stopping);
+    assert_eq!(told(ended), "stopped");
+    assert_eq!(site.temps(), 0);
+}
+
+/// Of the setup, the start and the agent together.
+#[tokio::test]
+async fn an_agent_only_begins_if_there_is_time_left() {
+    for (setup, limit) in [("true", 40), ("sleep 600", 2)] {
+        let settings = starting(&format!("setup = \"{setup}\""));
+        let Some((site, commit)) = site("true", &settings).await else {
+            return;
+        };
+        let (folders, folder) = site.folders.open(&place()).await.expect("open");
+        let (_, repo) = site.folders.linked.settings_of(&place()).await.expect("ok");
+        let mut app = repo.app.clone().expect("an app");
+        app.limit = Duration::from_secs(limit);
+        let copy = site.folders.review_place(&place(), &commit).await;
+        let copy: AgentPlace = copy.expect("a copy");
+        let begun = Begun {
+            folders: &folders,
+            folder: &folder,
+            repo: &repo,
+            app: &app,
+            since: Instant::now(),
+        };
+        let stop = CancellationToken::new();
+        let known = [ENV.to_owned()];
+
+        let ended = site.folders.start_in(copy, &begun, &known, stop).await;
+
+        let Err(failure) = ended else {
+            panic!("{}", told(ended));
+        };
+        assert!(failure.why.contains("\"try_minutes\""), "{failure:?}");
+        assert!(!failure.again);
+    }
+}
+
+#[tokio::test]
+async fn it_is_known_which_files_of_the_commit_were_written_to_since_the_start() {
+    // The app itself writes to one, and that is no news.
+    let Some((site, commit)) = site("echo >> total.rs", &starting("")).await else {
+        return;
+    };
+    let app = ready(&site, &commit).await;
+    let changed = || changed_since(&app.place, &app.files);
+    assert_eq!(changed().await, Ok(vec![]));
+
+    let file = app.place.folder.join("app.sh");
+    let same = fs::read(&file).expect("read");
+    fs::write(&file, same).expect("write");
+    fs::write(app.place.folder.join("new.rs"), "new\n").expect("write");
+    assert_eq!(changed().await, Ok(vec!["app.sh".into()]));
+
+    fs::remove_file(app.place.folder.join("total.rs")).expect("remove");
+    let both = vec!["app.sh".into(), "total.rs".into()];
+    assert_eq!(changed().await, Ok(both));
+}
+
+#[test]
+fn only_what_could_be_a_secret_counts_as_one() {
+    for (line, value) in [
+        ("APP_WORD=Horse-battery-7", Some("Horse-battery-7")),
+        ("export APP_WORD='Horse-battery-7'", Some("Horse-battery-7")),
+        ("  \"word\": \"Horse-battery-7\",", Some("Horse-battery-7")),
+        ("DB=postgres://me:Horse-7@localhost/shop", Some("Horse-7")),
+        ("MIIEvQIBADANBgkqhkiG9w0", Some("MIIEvQIBADANBgkqhkiG9w0")),
+        ("URL=http://localhost:3000/pay", None),
+        ("HOST=localhost:3000", None),
+        ("MODE=development", None),
+        ("PORT=300000", None),
+        ("FOLDER=/var/lib/Shop7", None),
+        ("SHORT=ab7", None),
+        ("# WORD=Horse-battery-7", None),
+        ("", None),
+    ] {
+        let found = values_of(line);
+        let found: Vec<&str> = found.iter().map(|one| one.expose()).collect();
+        assert_eq!(found, value.into_iter().collect::<Vec<_>>(), "{line}");
+    }
+}

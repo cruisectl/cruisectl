@@ -239,7 +239,25 @@ pub struct Plan {
     pub checks: Option<Vec<Check>>,
     /// What stands in the file of the work, if it matters.
     pub code: Option<String>,
+    /// How the app starts, if the settings name one.
+    pub app: Option<AppPlan>,
+    /// The files that somebody writes to while the app is tried.
+    pub changed_in_app: Vec<String>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppPlan {
+    Starts,
+    /// It ends by itself.
+    Ends,
+    /// Its setup fails.
+    LacksSetup,
+    /// The user has to hear of a secret first.
+    HasSecret,
+}
+
+/// What a file of the user says that only the app may know.
+pub const APP_WORD: &str = "Horse-battery-7";
 
 #[derive(Clone, Debug, Default)]
 pub struct People {
@@ -267,6 +285,8 @@ pub struct Truth {
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
     /// How often a setup began.
+    /// How often an app was to start.
+    pub app_starts: usize,
     pub setups: usize,
     /// How often the user knew that a setup had undone something.
     pub told_of_lost: usize,

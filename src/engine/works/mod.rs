@@ -8,6 +8,7 @@
 mod agree;
 mod agreed;
 mod answers;
+mod app_place;
 mod book;
 mod bots;
 mod build;
@@ -58,6 +59,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
+pub use self::app_place::{AppPlace, BrokenApp, FileStamp, FileStamps, ReadyApp};
 pub use self::book::{StoreBook, number_of_save};
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 pub use self::farewell::{Farewell, farewell};

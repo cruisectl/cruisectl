@@ -199,25 +199,14 @@ impl GitFolders {
         place: &AgentPlace,
         stop: CancellationToken,
     ) -> Result<Cut<Option<TestRun>>, Failure> {
-        let names = &repo.prepare.files;
-        let given = folders.give_copy(folder, &place.folder, &repo.path, names);
-        let others = given.await.map_err(failed)?.files;
-        let others: Vec<GivenFile> = others.into_iter().filter(|file| file.is_other).collect();
-        if let Some(other) = others.first() {
-            return Err(question(format!(
-                "The tests can't have your file {name}, because the branch has one of its own \
-                 there. Take that out of the branch, or {name} out of \"copy_files\" in your \
-                 settings",
-                name = clean(&other.path.to_string_lossy())
-            )));
-        }
+        give_to_copy((folders, folder), repo, place, "The tests").await?;
         match setup_of(repo) {
             Some(command) => Ok(self.run_setup(command, place, stop).await?.map(Some)),
             None => Ok(Cut::Done(None)),
         }
     }
 
-    async fn run_setup(
+    pub(super) async fn run_setup(
         &self,
         command: SetupCommand<'_>,
         place: &AgentPlace,
@@ -235,6 +224,27 @@ impl GitFolders {
             ..run
         }))
     }
+}
+
+/// The files of the user that the settings name, for `who` runs in this copy.
+pub(super) async fn give_to_copy(
+    (folders, folder): (&WorkFolders, &WorkFolder),
+    repo: &RepoConfig,
+    place: &AgentPlace,
+    who: &str,
+) -> Result<Vec<GivenFile>, Failure> {
+    let names = &repo.prepare.files;
+    let given = folders.give_copy(folder, &place.folder, &repo.path, names);
+    let files = given.await.map_err(failed)?.files;
+    if let Some(other) = files.iter().find(|file| file.is_other) {
+        return Err(question(format!(
+            "{who} can't have your file {name}, because the branch has one of its own \
+             there. Take that out of the branch, or {name} out of \"copy_files\" in your \
+             settings",
+            name = clean(&other.path.to_string_lossy())
+        )));
+    }
+    Ok(files)
 }
 
 /// Where the command runs, and the tests.

@@ -18,8 +18,8 @@ use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{AgreedLoss, GivenBack, LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, PartStart, Readied, RepoTemplate,
-    Start, Tested,
+    AppPlace, Changed, Cut, Failure, FileStamps, Folders, Guide, LoopCommit, Newest, PartStart,
+    Readied, RepoTemplate, Start, Tested,
 };
 
 pub struct Beside<F> {
@@ -155,6 +155,28 @@ impl<F: Folders + 'static> Folders for Beside<F> {
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
         let (work, commit) = (work.clone(), commit.clone());
         self.run(|inner| async move { inner.review_place(&work, &commit).await })
+            .await
+    }
+
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        let (work, commit, known) = (work.clone(), commit.clone(), known_secrets.to_vec());
+        self.run(|inner| async move { inner.app_place(&work, &commit, &known, stop).await })
+            .await
+    }
+
+    async fn changed_in_app(
+        &self,
+        place: &AgentPlace,
+        files: &FileStamps,
+    ) -> Result<Vec<String>, Failure> {
+        let (place, files) = (place.clone(), files.clone());
+        self.run(|inner| async move { inner.changed_in_app(&place, &files).await })
             .await
     }
 

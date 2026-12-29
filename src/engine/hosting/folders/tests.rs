@@ -41,6 +41,7 @@ mod prepare;
 mod put_aside;
 mod reviews;
 mod texts;
+mod try_place;
 
 const BRANCH: &str = "feat/PAY-142-round-totals";
 
