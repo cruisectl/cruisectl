@@ -6,19 +6,22 @@ use async_trait::async_trait;
 
 use super::failure::{failed, question};
 use super::{
-    GitFolders, commit_of, folder_of, inspect, is_folder_quiet, look_at_programs, main_of, quiet,
-    sha, template, tree_of, untouched, without_stop,
+    GitFolders, commit_of, inspect, is_folder_quiet, look_at_programs, lost, main_of, part_start,
+    paths_of, quiet, sha, template, tree_of, untouched, without_stop,
 };
 use crate::agent::LoginValues;
 use crate::clean::clean;
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
+use crate::domain::tidy_up::{TidyChange, judge};
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{Tree, WorkPlace};
+use crate::domain::work::{AgreedLoss, GivenBack, LostInMerge, Tree, WorkPlace};
 use crate::engine::create::on_disk;
-use crate::engine::works::{Changed, Failure, Folders, Guide, Newest, RepoTemplate, Start};
-use crate::git::GitError;
+use crate::engine::works::{
+    Changed, Failure, Folders, Guide, Newest, PartStart, RepoTemplate, Start,
+};
+use crate::git::{GitError, Missing, PartOfChange};
 
 /// Where a repo says how to work in it.
 const GUIDES: [&str; 3] = ["CLAUDE.md", "GEMINI.md", "AGENTS.md"];
@@ -30,6 +33,27 @@ impl Folders for GitFolders {
         match folders.find(&work.branch).await.map_err(failed)? {
             // One with changes isn't the one that was just made.
             Some(folder) => untouched(&folders, &folder).await,
+            None => Ok(None),
+        }
+    }
+
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure> {
+        let folders = self.linked.folders(&work.repo).await?;
+        let Some(folder) = folders.find(&work.branch).await.map_err(failed)? else {
+            return Ok(None);
+        };
+        let part = PartOfChange {
+            whole: &commit_of(whole)?,
+            files: &paths_of(files),
+        };
+        let found = folders.untouched_part(&folder, &part).await;
+        match found.map_err(failed)? {
+            Some(part) => part_start(&folders, part).await.map(Some),
             None => Ok(None),
         }
     }
@@ -65,18 +89,19 @@ impl Folders for GitFolders {
         self.read_logins(work).await
     }
 
-    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<GivenBack, Failure> {
         let (folders, folder) = self.open(work).await?;
         let path = clean(&folder.path().to_string_lossy());
-        if look_at_programs(&folder, quiet::has_visitor).await? {
+        if look_at_programs(folder.path(), quiet::has_visitor).await? {
             return Err(question(format!(
                 "A terminal or another program is still open in the work folder {path}"
             )));
         }
         // The commit would refuse a rewritten branch too, but only after the tests.
-        let checked = folders.check_since(&folder, &commit_of(since)?).await;
-        checked.map_err(failed)?;
-        self.tree_without_login(work, (&folders, &folder)).await
+        let commit = folders.check_since(&folder, &commit_of(since)?).await;
+        let commit = tree_of(&commit.map_err(failed)?);
+        let files = self.tree_without_login(work, (&folders, &folder)).await?;
+        Ok(GivenBack { files, commit })
     }
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
@@ -162,19 +187,32 @@ impl Folders for GitFolders {
         })
     }
 
+    async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure> {
+        let (folders, folder) = self.open(work).await?;
+        let known = self.lost_lock().clone();
+        let look = folders.lost_in_merge(&folder, known).await;
+        let Some(look) = look.map_err(failed)? else {
+            return Ok(LostInMerge::default());
+        };
+        // That tells how busy the computer was, and nothing about the files.
+        let is_whole = look.missing.iter().all(|one| one.what != Missing::TooLong);
+        *self.lost_lock() = is_whole.then(|| look.clone());
+        let (agreed, new) = lost::by_yes(look.missing, agreed);
+        Ok(LostInMerge {
+            main: Some(sha(&look.half.main)),
+            changes: lost::changes(&new),
+            agreed: lost::files(&agreed),
+        })
+    }
+
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
-        // The last fetch can be hours ago, and what the checks use can have changed since.
-        let folders = self.linked.newest(&work.repo).await?;
-        let folder = folder_of(&folders, work).await?;
-        let (_, repo) = self.linked.settings_of(work).await?;
-        let main = main_of(&folders).await?;
-        // A script that only the setup runs decides about the tests too.
-        let commands: Vec<String> = [repo.prepare.setup, repo.test]
-            .into_iter()
-            .flatten()
-            .collect();
-        let commit = commit_of(commit)?;
-        inspect::weakened(&folders, &folder, &main, &commit, &commands.join("\n")).await
+        let (_, judged) = self.look_at(work, commit).await?;
+        Ok(judged.changes())
+    }
+
+    async fn judge_tidy_up(&self, work: &WorkPlace, commit: &Sha) -> Result<TidyChange, Failure> {
+        let (changes, judged) = self.look_at(work, commit).await?;
+        inspect::beside(move || judge(&changes, &judged)).await
     }
 
     async fn remote(&self, work: &WorkPlace) -> Result<Option<Sha>, Failure> {

@@ -6,8 +6,8 @@ use super::support::*;
 use crate::domain::fixtures::work;
 use crate::domain::work::{Hold, Phase, WorkView};
 use crate::domain::{
-    BoardId, EditStage, JiraAccount, Person, Pr, Session, SessionState, Snapshot, Story, Unsaved,
-    UnsavedEdit, UnsavedStage, Why, samples,
+    BoardId, EditStage, IssueParts, JiraAccount, Person, Pr, Session, SessionState, Snapshot,
+    Story, Unsaved, UnsavedEdit, UnsavedStage, Why, samples,
 };
 use crate::terminal::{Colors, Rgb};
 use crate::ui::signs;
@@ -32,7 +32,7 @@ fn a_card_shows_what_matters_now() {
         ("PAY-151", "● PAY-151 3 pts / Add rate limit / claude works"),
         (
             "PAY-133",
-            "○ PAY-133 #83 5 pts / Audit log endpoint / waits too long: 5d / not proven: checks missing / waiting for Lena",
+            "○ PAY-133 #83 5 pts / Audit log endpoint / late: 5d · waiting for Lena / not proven: checks missing",
         ),
         (
             "PAY-129",
@@ -132,7 +132,7 @@ fn a_wide_card_has_the_title_beside_the_key() {
     let card = &lines[usize::from(y)..];
 
     assert!(
-        card[0].starts_with(" ▌ ! PAY-142  Cache the customer"),
+        card[0].starts_with(" ❯ ! PAY-142  Cache the customer"),
         "{card:?}"
     );
     assert!(card[0].ends_with("  #88  5 pts"), "{card:?}");
@@ -249,18 +249,26 @@ fn wide_characters_keep_the_columns_aligned() {
     }
 }
 
+/// As the chosen row of a list.
 #[test]
-fn the_card_under_the_cursor_is_reversed_without_colors() {
+fn the_card_under_the_cursor_is_bold_and_keeps_its_colors() {
     for theme in [Theme::new(true), Theme::new(false)] {
         let mut ui = Ui::showing(demo_sprint(), LARGE);
         ui.app = ui.app.with_theme(theme);
+        ui.keys("l");
         let buffer = ui.buffer();
         let (x, y) = find(&buffer, signs::CURSOR).expect("a card has the cursor");
 
-        let style = |x| buffer[(x, y + 1)].style();
-        assert!(style(x + 2).add_modifier.contains(Modifier::REVERSED));
-        assert_eq!(style(x + 2).fg, Some(Color::Reset), "no color");
-        assert_eq!(style(x + 2), style(x + 30), "one block to the edge");
+        let end = (x..buffer.area.width).find(|x| buffer[(*x, y)].symbol() == "│");
+        let end = end.expect("a card beside it");
+        let cells = (x..end).flat_map(|x| [&buffer[(x, y)], &buffer[(x, y + 1)]]);
+        for cell in cells.filter(|cell| cell.symbol() != " ") {
+            assert!(cell.modifier.contains(Modifier::BOLD), "{cell:?}");
+            assert!(!cell.modifier.intersects(Modifier::REVERSED | Modifier::DIM));
+        }
+        let sign = &buffer[(x + 2, y)];
+        let color = theme.warning().fg.unwrap_or(Color::Reset);
+        assert_eq!((sign.symbol(), sign.fg), (signs::LOOK, color));
     }
 }
 
@@ -438,4 +446,34 @@ fn a_change_that_jira_lacks_needs_you() {
         card,
         "! PAY-155 3 pts / Cache customer lookup / change not saved"
     );
+}
+
+/// The demo card of this story as an issue of GitHub.
+fn issue_card(name: &str, is_closed: bool) -> String {
+    let snapshot = with(demo_sprint(), name, |story| Story {
+        on_github: Some(Box::new(IssueParts {
+            is_closed,
+            ..IssueParts::default()
+        })),
+        ..story
+    });
+    alone(snapshot, name, 160)
+}
+
+#[test]
+fn a_card_says_that_its_issue_is_closed_in_an_open_column() {
+    assert_eq!(
+        issue_card("PAY-155", true),
+        "○ PAY-155 3 pts / Cache customer lookup / closed on GitHub"
+    );
+}
+
+#[test]
+fn a_closed_issue_in_the_last_column_needs_no_word_about_it() {
+    assert_eq!(issue_card("PAY-130", true), demo_card("PAY-130", 160));
+}
+
+#[test]
+fn the_card_of_an_open_issue_looks_as_before() {
+    assert_eq!(issue_card("PAY-155", false), demo_card("PAY-155", 160));
 }

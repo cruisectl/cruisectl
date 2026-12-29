@@ -8,6 +8,7 @@ use super::github::random_facts;
 use super::ledger::Ledger;
 use super::promises::{Tally, assert_promises};
 use super::support::*;
+use super::tidy_up_tests::new_tidy_up;
 use super::world::World;
 use crate::domain::work::*;
 
@@ -39,14 +40,19 @@ impl Life {
             }
         };
         // Few lives get far by themselves, so half of them start later.
-        let work = if random.bool() {
+        let new = if random.u8(..4) == 0 {
+            new_tidy_up()
+        } else {
             queued()
+        };
+        let work = if random.bool() {
+            new
         } else {
             // Some have few rounds left, or none.
             let round = random.u8(..=ROUNDS);
             Work {
                 round,
-                ..checking(queued())
+                ..checking(new)
             }
         };
         Self {
@@ -91,6 +97,10 @@ impl Life {
 
     /// What the user allowed changes what the world accepts.
     fn remember(&mut self, wish: &Wish, after: &Work) {
+        // While the work is sent to the team, no answer counts.
+        if self.work.is_sending && *wish != Wish::TakeOver {
+            return;
+        }
         let is_about_files = matches!(
             &self.work.hold,
             Some(Hold::Needs(Need::NoProgress { sign, .. }))
@@ -126,7 +136,11 @@ impl Life {
             (Wish::Go, Some(Hold::Needs(Need::RoundsUsed(_) | Need::NoProgress { .. }))) => {
                 self.new_rounds(true);
             }
-            (Wish::Decide { .. }, Some(Hold::Needs(Need::Disputed(_)))) if after.hold.is_none() => {
+            // With the last answer, also if another question follows.
+            (
+                Wish::Decide { point, .. },
+                Some(Hold::Needs(Need::Disputed(open) | Need::NotesRefused(open))),
+            ) if open.iter().all(|other| other == point) => {
                 self.new_rounds(true);
             }
             (Wish::Go, Some(Hold::Needs(Need::WorkLimit(_)))) => self.more += 1,
@@ -245,7 +259,12 @@ impl Life {
             nth if nth >= 4 && !self.work.begun.is_empty() || matches!(nth, 4..=6) => {
                 let mut wish = self.random_wish();
                 let has_folder = self.work.hold == Some(Hold::TakenOver);
-                if has_folder && matches!(wish, Wish::HandBack(_) | Wish::Drop) {
+                // Nobody can hand the folder back while the work is sent to the team.
+                let is_over = match wish {
+                    Wish::HandBack(_) => !self.work.is_sending,
+                    _ => wish == Wish::Drop,
+                };
+                if has_folder && is_over {
                     let before = self.world.folder.clone();
                     self.world.work_by_hand(&mut self.random);
                     // Who only looked may not notice what an agent took away.
@@ -253,8 +272,8 @@ impl Life {
                         self.ledger.worked_by_hand(&self.work, &self.world);
                     }
                 }
-                if let Wish::HandBack(tree) = &mut wish {
-                    tree.clone_from(&self.world.folder);
+                if let Wish::HandBack(back) = &mut wish {
+                    *back = self.world.given_back();
                 }
                 Event::User(wish)
             }
@@ -382,15 +401,17 @@ impl Life {
     fn helpful_event(&mut self) -> Event {
         let work = &self.work;
         match (&work.hold, work.phase) {
-            (Some(Hold::TakenOver), _) => Event::User(Wish::HandBack(self.world.folder.clone())),
+            (Some(Hold::TakenOver), _) => Event::User(Wish::HandBack(self.world.given_back())),
             (Some(Hold::Weakened(ids)), _) => {
                 self.world.weak.clear();
                 Event::User(Wish::Accept(ids.clone()))
             }
-            (Some(Hold::Needs(Need::Disputed(open))), _) => Event::User(Wish::Decide {
-                point: open[0].clone(),
-                is_wanted: self.random.bool(),
-            }),
+            (Some(Hold::Needs(Need::Disputed(open) | Need::NotesRefused(open))), _) => {
+                Event::User(Wish::Decide {
+                    point: open[0].clone(),
+                    is_wanted: self.random.bool(),
+                })
+            }
             (Some(_), _) => Event::User(Wish::Go),
             (None, Phase::Clean) => Event::User(Wish::Sent(Told::default())),
             // It waits for a look at the step.

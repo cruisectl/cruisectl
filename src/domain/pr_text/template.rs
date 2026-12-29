@@ -1,17 +1,19 @@
 //! The template of a repository for the text of a pull request.
 //!
 //! An agent only gives words for its headings. They are put below these headings here, and
-//! all else stays as the repository has it. So nothing of the template can get lost, and no
-//! agent can tick a box: that is for a person to do.
+//! all else stays as the repository has it, apart from the hints below a heading that has got
+//! its words. So nothing that counts can get lost, and no agent can tick a box: that is for a
+//! person to do.
 
 use std::fmt;
+use std::ops::Range;
 
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 use super::part::without_marks;
 use super::private::Private;
 use super::quiet::{calls_nobody, quiet};
-use super::said::{Said, said};
+use super::said::{Said, said, said_whole};
 use crate::clean::{clean, clean_lines};
 
 /// In characters. Together with our own part, all has to fit into what GitHub takes.
@@ -181,6 +183,8 @@ pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>)
     }
     let Read {
         headings,
+        starts,
+        hints,
         has_boxes,
     } = Read::new(&text);
     let mut sections: Vec<Option<&Section>> = sections.iter().map(Some).collect();
@@ -191,12 +195,20 @@ pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>)
     let count = headings.len();
     for (name, end) in headings {
         let is_for_it = |section: &&mut Option<&Section>| {
-            section.is_some_and(|section| comparable(&section.heading) == comparable(&name))
+            section.is_some_and(|section| is_same_heading(&section.heading, &name))
         };
         let section = sections.iter_mut().find(is_for_it).and_then(Option::take);
-        let words = section
-            .filter(|_| left >= LEAST)
-            .map(|section| said(&section.text, left.min(MOST_OF_ONE), private));
+        let next = starts.iter().find(|start| **start >= end);
+        let below_it = &text[end..next.map_or(text.len(), |next| *next)];
+        let words = section.filter(|_| left >= LEAST).map(|section| {
+            let most = left.min(MOST_OF_ONE);
+            // The name of a program is the answer there, whatever else the agent says.
+            if asks_for_ai(&name) || asks_for_ai(below_it) {
+                said_whole(&section.text, most, private)
+            } else {
+                said(&section.text, most, private)
+            }
+        });
         let Some(Said::Words(words)) = words else {
             empty.push(name);
             continue;
@@ -206,8 +218,14 @@ pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>)
         let words = words.split_once('\n').map_or("", |(_, words)| words);
         left = left.saturating_sub(words.chars().count());
         filled += &text[done..end];
-        filled += &below(words, &filled, &text[end..]);
-        done = end;
+        let rest = without_hints(below_it, end, &hints);
+        filled += &below(
+            words,
+            &filled,
+            &format!("{rest}{}", &text[end + below_it.len()..]),
+        );
+        filled += &rest;
+        done = end + below_it.len();
     }
     filled += &text[done..];
     let state = if empty.len() == count {
@@ -243,6 +261,76 @@ fn below(words: &str, before: &str, after: &str) -> String {
     format!("{start}\n{words}\n{stop}{end}")
 }
 
+/// What the template has below a heading, without the hints for whoever fills it in. `start` is
+/// where it begins in the template.
+fn without_hints(section: &str, start: usize, hints: &[Range<usize>]) -> String {
+    let end = start + section.len();
+    let here = hints
+        .iter()
+        .filter(|hint| start <= hint.start && hint.end <= end);
+    let mut rest = String::new();
+    let mut done = 0;
+    for hint in here {
+        rest += &section[done..hint.start - start];
+        done = hint.start - start;
+        // Else two paragraphs could become one. In a list or a quote, something else stands
+        // before a comment, so it stays.
+        if rest.trim_matches('\n').is_empty() || rest.ends_with("\n\n") {
+            let after = &section[hint.end - start..];
+            done = section.len() - after.trim_start_matches('\n').len();
+        }
+    }
+    rest + &section[done..]
+}
+
+/// Whether a program can be the answer to these words of the template.
+fn asks_for_ai(text: &str) -> bool {
+    const WORDS: [&str; 9] = [
+        "ai",
+        "ki",
+        "llm",
+        "agent",
+        "assistant",
+        "generated",
+        "claude",
+        "codex",
+        "copilot",
+    ];
+    let text = text.to_lowercase();
+    let mut words = text.split(|c: char| !c.is_alphanumeric());
+    words.any(|word| WORDS.contains(&word) || WORDS.contains(&word.trim_end_matches('s')))
+}
+
+/// Whether it surely is only a comment for people. Tools find their place in a description by
+/// one such as `<!-- release-notes -->` or `<!-- START of changelog -->`, and nobody sees a
+/// hint too many.
+fn is_hint(html: &str) -> bool {
+    let Some(text) = comment(html) else {
+        return false;
+    };
+    let text = text.to_lowercase().replace('’', "'");
+    let words = text.split(|c: char| !c.is_alphanumeric() && c != '\'');
+    let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
+    let has = |some: &[&str]| words.iter().any(|word| some.contains(word));
+    let is_fixed = has(&["not", "don't", "never"])
+        && has(&["remove", "delete", "edit", "change", "modify", "touch"])
+        || has(&["keep", "bot"]);
+    let is_end =
+        |word: Option<&&str>| word.is_some_and(|it| ["start", "begin", "end"].contains(it));
+    let first = text.split_whitespace().next().unwrap_or_default();
+    let first = first.strip_suffix(':').unwrap_or(first);
+    let is_name = words.len() < 3 && !text.contains('?')
+        || first.contains(['-', '_', ':', '/', '[', '=', '@']);
+    let is_made = has(&["generated", "autogenerated"]);
+    !(is_name || is_fixed || is_made || is_end(words.first()) || is_end(words.last()))
+}
+
+/// The words of a single comment.
+fn comment(html: &str) -> Option<&str> {
+    let words = html.trim().strip_prefix("<!--")?.strip_suffix("-->")?;
+    (!words.contains("-->")).then(|| words.trim())
+}
+
 /// The template, but it notifies nobody, closes nothing, and hides no signs and none of our
 /// marks. `None` if it is too long, before or after that.
 fn harmless(template: &str) -> Option<String> {
@@ -274,6 +362,11 @@ fn harmless(template: &str) -> Option<String> {
     Some(calls_nobody(&text, is_shown)).filter(|text| fits(text))
 }
 
+/// Whether an agent can mean the same heading with both.
+pub fn is_same_heading(one: &str, other: &str) -> bool {
+    comparable(one) == comparable(other)
+}
+
 /// The same for all ways in which an agent may write a heading.
 fn comparable(heading: &str) -> String {
     let heading = clean(heading).to_lowercase();
@@ -284,6 +377,10 @@ fn comparable(heading: &str) -> String {
 struct Read {
     /// Each with the place after its line.
     headings: Vec<(String, usize)>,
+    /// Where each heading begins, also one without a name.
+    starts: Vec<usize>,
+    /// Where the hints are that stand on lines of their own.
+    hints: Vec<Range<usize>>,
     has_boxes: bool,
 }
 
@@ -291,6 +388,8 @@ impl Read {
     fn new(text: &str) -> Self {
         let mut read = Self {
             headings: Vec::new(),
+            starts: Vec::new(),
+            hints: Vec::new(),
             has_boxes: false,
         };
         let mut depth = 0_usize;
@@ -300,6 +399,10 @@ impl Read {
                 Event::Start(tag) => {
                     if matches!(tag, Tag::Heading { .. }) {
                         name = (depth == 0).then(String::new);
+                        read.starts.extend((depth == 0).then_some(range.start));
+                    }
+                    if matches!(tag, Tag::HtmlBlock) && is_hint(&text[range.clone()]) {
+                        read.hints.push(range);
                     }
                     depth += 1;
                 }
@@ -325,6 +428,15 @@ impl Read {
                 _ => {}
             }
         }
+        // Two that are the same can be the start and the end of something.
+        let hints = read.hints.clone();
+        let is_twice = |hint: &Range<usize>| {
+            let same = |other: &&Range<usize>| {
+                comment(&text[(*other).clone()]) == comment(&text[hint.clone()])
+            };
+            hints.iter().filter(same).count() > 1
+        };
+        read.hints.retain(|hint| !is_twice(hint));
         read
     }
 

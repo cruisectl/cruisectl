@@ -17,6 +17,7 @@ use super::status::{self, Planning, Preview, Without, with_and_without_preview};
 use super::{reason, refused};
 use crate::clean::clean;
 use crate::domain::{IssueId, IssueParts, Person, Readiness, Story, StoryKey};
+use crate::github::answer::Missing;
 use crate::github::budget::{Api, Pace};
 use crate::github::error::Failed;
 use crate::github::prs::{Account, Answer, PageInfo, denied, person};
@@ -323,8 +324,7 @@ impl All<'_> {
 
     /// Reads the open ones first, so that one that gets closed meanwhile isn't missed.
     async fn read(&self, on: &Reader, repo: &str, pages: &mut u32) -> Result<RepoList, Failed> {
-        let names = repo.split_once('/');
-        let names = names.ok_or_else(|| Failed::Refused(NO_OWNER.into()))?;
+        let names = names(repo)?;
         let mut about = About::default();
         let epoch = Timestamp::UNIX_EPOCH;
         let open = self.list(on, names, &mut about, pages, ("OPEN", epoch, MOST_OPEN));
@@ -340,11 +340,43 @@ impl All<'_> {
         Ok(RepoList::of(repo, now, about, [open, closed]))
     }
 
+    /// Whether the issues of this repo can be read.
+    pub async fn check(&self, repo: &str) -> Result<(), Failed> {
+        let which = ("OPEN", Timestamp::UNIX_EPOCH, None);
+        let (_, missing) = self.page(self.on, names(repo)?, which, 1).await?;
+        refused(missing.as_ref(), "repository.issues").map_or(Ok(()), Err)
+    }
+
+    /// The first ones in this state that changed since then, after the end of another page.
+    async fn page(
+        &self,
+        on: &Reader,
+        (owner, name): (&str, &str),
+        (state, since, after): (&str, Timestamp, Option<&str>),
+        first: usize,
+    ) -> Result<(WithList, Option<Missing>), Failed> {
+        let variables = json!({
+            "owner": owner,
+            "name": name,
+            "states": [state],
+            "since": since,
+            "first": first,
+            "after": after,
+        });
+        let asked = self.preview.ask::<Answer<WithList>>(on, ISSUES, variables);
+        let (answer, missing) = asked.await?.split();
+        let repo = answer.repository;
+        if !repo.has_issues_enabled {
+            return Err(Failed::Refused(SWITCHED_OFF.into()));
+        }
+        Ok((repo, missing))
+    }
+
     /// The issues in this state that changed since then, but at most so many.
     async fn list(
         &self,
         on: &Reader,
-        (owner, name): (&str, &str),
+        names: (&str, &str),
         about: &mut About,
         pages: &mut u32,
         (state, since, most): (&str, Timestamp, usize),
@@ -356,21 +388,9 @@ impl All<'_> {
         let mut count = 0;
         loop {
             *pages += 1;
-            let variables = json!({
-                "owner": owner,
-                "name": name,
-                "states": [state],
-                "since": since,
-                "first": PER_PAGE,
-                "after": after,
-            });
-            let asked = self.preview.ask::<Answer<WithList>>(on, ISSUES, variables);
-            let (answer, missing) = asked.await?.split();
+            let which = (state, since, after.as_deref());
+            let (repo, missing) = self.page(on, names, which, PER_PAGE).await?;
             let missing = missing.as_ref();
-            let repo = answer.repository;
-            if !repo.has_issues_enabled {
-                return Err(Failed::Refused(SWITCHED_OFF.into()));
-            }
             about.name = repo.name_with_owner;
             let why = match &repo.planning_statuses {
                 None => reason(missing, STATUSES),
@@ -418,6 +438,12 @@ impl All<'_> {
             after = next;
         }
     }
+}
+
+/// The owner and the name of a repo.
+fn names(repo: &str) -> Result<(&str, &str), Failed> {
+    let names = repo.split_once('/');
+    names.ok_or_else(|| Failed::Refused(NO_OWNER.into()))
 }
 
 /// What the lists of a repo say about the repo itself.
@@ -669,6 +695,7 @@ impl Issue {
                 labels: labels.map(|label| clean(&label.name)).collect(),
                 milestone: milestone.map(|milestone| clean(&milestone.title)),
                 also_assigned: people.collect(),
+                is_closed: node.state == "CLOSED",
             })),
         }
     }

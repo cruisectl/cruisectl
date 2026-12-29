@@ -74,7 +74,11 @@ pub(super) fn count(id: ScreenId, view: &View) -> Option<usize> {
         | ScreenId::Backlog
         | ScreenId::Pipelines
         | ScreenId::Log
-        | ScreenId::Report => 0,
+        | ScreenId::Report
+        | ScreenId::Slides
+        | ScreenId::Noticed
+        | ScreenId::PutAside
+        | ScreenId::Repos => 0,
     };
     (count > 0).then_some(count)
 }
@@ -105,7 +109,7 @@ fn sprint(s: &Snapshot, now: Timestamp) -> (String, Option<String>) {
 /// How old the data is.
 pub(super) struct Age {
     pub text: String,
-    /// Whether nobody may miss it: nobody asks Jira for newer data now, or no answer came
+    /// Whether nobody may miss it: nobody asks for newer data now, or no answer came
     /// for long.
     pub is_late: bool,
 }
@@ -113,7 +117,8 @@ pub(super) struct Age {
 /// A screen reader reads out every change, so this one comes once a minute.
 pub(super) fn age(view: &View) -> Age {
     let mut pauses = view.snapshot.pauses.iter();
-    let is_paused = pauses.any(|pause| pause.service == "Jira" && is_on(pause, view.now));
+    let is_paused =
+        pauses.any(|pause| pause.service == view.snapshot.service.name() && is_on(pause, view.now));
     // The clock may have been set back.
     let passed = view.snapshot.synced_at.map(|synced| {
         let passed = view.now.duration_since(synced);

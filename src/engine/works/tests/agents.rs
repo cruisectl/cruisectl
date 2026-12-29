@@ -3,6 +3,7 @@
 use super::world::*;
 use super::*;
 use crate::agent::PriceOf;
+use crate::agent::samples::{done, ended};
 use crate::ai::Program;
 use crate::engine::works::outside::{Built, NoJob};
 
@@ -32,7 +33,7 @@ impl StepRunner for World {
             let why = "it knows no such conversation".into();
             return AgentEnd {
                 is_conversation_lost: true,
-                ..Act::ending(StepEnd::Failed { why, again: false }).end
+                ..ended(StepEnd::Failed { why, again: false })
             };
         }
         if self.takes(|plan| &mut plan.has_no_start) {
@@ -45,7 +46,7 @@ impl StepRunner for World {
             () = stop.cancelled() => {
                 // It takes a moment to end.
                 sleep(SHORT).await;
-                return Act::ending(StepEnd::Stopped).end;
+                return ended(StepEnd::Stopped);
             }
         }
         if self.takes(|plan| &mut plan.has_usage_limit) {
@@ -56,7 +57,7 @@ impl StepRunner for World {
                     ..Spent::NO_AGENT
                 },
                 price_of: PriceOf::Step,
-                ..Act::ending(StepEnd::UsageLimit { until }).end
+                ..ended(StepEnd::UsageLimit { until })
             };
         }
         let end = self.truth().work_as_agent(&branch, &job);
@@ -100,7 +101,7 @@ impl Truth {
             },
             conversation_micro_dollars: Some(*price),
             is_total_saved: true,
-            ..Act::done().end
+            ..done()
         }
     }
 }
@@ -251,6 +252,7 @@ impl Script for World {
                 ]
                 .join("\n"),
                 was: PartHash(None),
+                around: None,
             },
             Step::Rerun { run, attempt } => LoopDeed::Rerun {
                 repo: work.repo.clone(),

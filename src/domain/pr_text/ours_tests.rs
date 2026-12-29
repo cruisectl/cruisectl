@@ -5,6 +5,7 @@ use crate::domain::pr_text::{
     Proven, SecondReview, Section, SummaryFacts, Template, TestsRun, accepted, add_part, fill,
     own_part, summary,
 };
+use crate::domain::work::LeftOut;
 
 const PAGE: &str = "https://shop.example/browse/PAY-12";
 
@@ -15,9 +16,10 @@ fn with<'a>(change: impl FnOnce(&mut PartFacts<'a>)) -> String {
         agent: "Claude Code",
         model: Some("opus"),
         user: "alex",
-        template: None,
+        beside: TextBeside::Known,
         summary: "### Checked\n",
         accepted: None,
+        left_out: &[],
     };
     change(&mut facts);
     our_part(&facts)
@@ -76,9 +78,10 @@ fn only_a_harmless_address_becomes_a_link() {
         agent: "",
         model: None,
         user: "@lena",
-        template: None,
+        beside: TextBeside::Known,
         summary: "",
         accepted: None,
+        left_out: &[],
     };
     let part = our_part(&facts);
     assert!(part.contains("\nStory: `PAY-1](x) @anna`\n"), "{part}");
@@ -91,7 +94,7 @@ fn only_a_harmless_address_becomes_a_link() {
 #[test]
 fn what_is_left_of_the_template_is_told() {
     let told = |filling: &Filling| {
-        let text = with(|facts| facts.template = Some(filling));
+        let text = with(|facts| facts.beside = TextBeside::First(filling));
         let (_, rest) = text.split_once("in cruisectl.\n\n").expect("a line");
         rest.split("### Checked")
             .next()
@@ -202,7 +205,7 @@ fn the_longest_text_fits() {
     let accepted = accepted(None).map(|text| text + &"fixes # 1 ".repeat(2_200));
     let summary = summary(&facts, &nothing_private());
     let part = with(|facts| {
-        facts.template = Some(&above.state);
+        facts.beside = TextBeside::First(&above.state);
         facts.summary = &summary;
         facts.accepted = accepted.as_deref();
     });
@@ -212,4 +215,24 @@ fn the_longest_text_fits() {
         "{}",
         whole.chars().count()
     );
+}
+
+/// Without it, the work of a colleague would be gone and nobody would know.
+#[test]
+fn what_a_merge_lacks_is_named_and_calls_nobody() {
+    let files = [LeftOut {
+        name: "src/@anna `x`.rs".into(),
+        lines: Some(3),
+    }];
+    let text = with(|facts| facts.left_out = &files);
+
+    let expected = "
+
+When the main branch was merged here, 3 lines of its changes may have been left out, in \
+``src/@anna `x`.rs``. The person who started the agent has looked at that and kept the merge as \
+it is.
+
+### Checked
+";
+    assert!(text.ends_with(expected), "{text}");
 }

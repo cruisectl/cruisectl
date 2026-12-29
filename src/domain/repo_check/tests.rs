@@ -1,5 +1,6 @@
-use super::RepoPointState::{Fine, Gap, Hint, NotRead, NotRun};
+use super::RepoPointState::{Fine, Gap, Hint, NotRead, NotRun, Old};
 use super::*;
+use crate::domain::work::SeenTests;
 
 const ALL: [RepoNeed; 7] = [
     RepoNeed::Sandbox,
@@ -35,6 +36,7 @@ fn guides(texts: &[&str]) -> RepoGuides {
     RepoGuides {
         texts: texts.iter().map(|text| (*text).into()).collect(),
         left_out: Vec::new(),
+        ..RepoGuides::default()
     }
 }
 
@@ -123,21 +125,21 @@ fn a_repo_that_has_all_lacks_nothing() {
 }
 
 #[test]
-fn only_a_missing_sandbox_stops_unattended_work() {
+fn only_a_missing_sandbox_stops_agents() {
     let mut facts = bare();
-    assert!(stops_unattended_work(&check(&facts)));
+    assert!(stops_agents(&check(&facts)));
     facts.sandbox = Ok(());
-    assert!(!stops_unattended_work(&check(&facts)));
+    assert!(!stops_agents(&check(&facts)));
     let broken = with(|facts| facts.sandbox = Err("No sandbox.".into()));
-    assert!(stops_unattended_work(&check(&broken)));
+    assert!(stops_agents(&check(&broken)));
 }
 
 #[test]
 fn unattended_work_stops_if_nobody_looked_for_a_sandbox() {
-    assert!(stops_unattended_work(&[]));
+    assert!(stops_agents(&[]));
     let mut points = check(&ready());
     points.retain(|point| point.what != RepoNeed::Sandbox);
-    assert!(stops_unattended_work(&points));
+    assert!(stops_agents(&points));
 }
 
 #[test]
@@ -199,7 +201,8 @@ fn unknown_settings_are_no_missing_command() {
 
 #[test]
 fn a_run_that_cannot_be_read_is_not_missing() {
-    let mut facts = with(|facts| facts.main_run = Err("It is of a newer version.".into()));
+    let mut facts =
+        with(|facts| facts.main_run = Err(UnsureRun::Lost("It is of a newer version.".into())));
     let unread = NotRead("It is of a newer version.".into());
     assert_eq!(state(&facts, RepoNeed::MainRun), unread);
     assert_eq!(state(&facts, RepoNeed::Setup), Fine);
@@ -212,7 +215,7 @@ fn a_run_that_cannot_be_read_is_not_missing() {
 fn after_a_run_that_cannot_be_read_a_setup_may_not_be_needed() {
     let facts = with(|facts| {
         facts.commands = NO_SETUP;
-        facts.main_run = Err("It is broken.".into());
+        facts.main_run = Err(UnsureRun::Lost("It is broken.".into()));
     });
     assert_eq!(state(&facts, RepoNeed::Setup), Hint);
     let help = help(&facts, RepoNeed::Setup);
@@ -233,7 +236,7 @@ fn a_missing_guide_says_what_belongs_into_a_short_one() {
     let facts = bare();
     let point = point(&facts, RepoNeed::Guide);
     assert_eq!(point.state, Gap);
-    assert_eq!(point.way, Some(RepoWay::NewFile("AGENTS.md")));
+    assert_eq!(point.way, Some(RepoWay::NewFile("AGENTS.md".into())));
     let help = point.help.expect("help");
     // There can be one that has only headings.
     assert!(help.starts_with("Write a short `AGENTS.md`"), "{help}");
@@ -312,11 +315,51 @@ fn a_guide_that_cannot_be_read_is_not_missing() {
             facts.guides = Ok(RepoGuides {
                 texts: vec![text.into()],
                 left_out: vec![too_large("AGENTS.md")],
+                ..RepoGuides::default()
             });
         });
         let why = "cruisectl could not read AGENTS.md, since it is too large.";
         assert_eq!(state(&facts, RepoNeed::Guide), NotRead(why.into()));
     }
+}
+
+/// The repo has a guide, but most agents don't know of it.
+#[test]
+fn a_guide_for_gemini_alone_is_a_hint() {
+    let with_gemini = |texts: &[&str], gemini: &str| {
+        let guides = RepoGuides {
+            for_gemini: Some(gemini.into()),
+            ..guides(texts)
+        };
+        with(|facts| facts.guides = Ok(guides))
+    };
+    for texts in [&[][..], &["# Guide"]] {
+        let facts = with_gemini(texts, "Run `npm test`.");
+        assert_eq!(state(&facts, RepoNeed::Guide), Hint, "{texts:?}");
+        assert!(help(&facts, RepoNeed::Guide).contains("`GEMINI.md`"));
+    }
+    for empty in ["", "# GEMINI.md", "@AGENTS.md"] {
+        let facts = with_gemini(&[], empty);
+        assert_eq!(state(&facts, RepoNeed::Guide), Gap, "{empty}");
+    }
+    // The others are sent there, or have one of their own.
+    for text in ["Run `npm test`.", "See @GEMINI.md", "@GEMINI.md"] {
+        let facts = with_gemini(&[text], "Run `npm test`.");
+        assert_eq!(state(&facts, RepoNeed::Guide), Fine, "{text}");
+    }
+    let facts = with_gemini(&["See @GEMINI.md"], "# GEMINI.md");
+    assert!(matches!(state(&facts, RepoNeed::Guide), NotRead(_)));
+    // Nobody has looked at that file.
+    for pointing in ["@docs/gone.md", "Read docs/gone.md first."] {
+        let facts = with_gemini(&["See @GEMINI.md"], pointing);
+        let state = state(&facts, RepoNeed::Guide);
+        assert!(
+            matches!(&state, NotRead(why) if why.contains("docs/gone.md")),
+            "{pointing}: {state:?}"
+        );
+    }
+    let facts = with_gemini(&["See @docs/rules.md"], "Run `npm test`.");
+    assert!(matches!(state(&facts, RepoNeed::Guide), NotRead(_)));
 }
 
 /// Claude Code writes the first sentence by itself.
@@ -355,7 +398,10 @@ fn a_repo_without_a_lock_file_may_need_no_setup() {
     });
     let point = point(&facts, RepoNeed::Setup);
     assert_eq!(point.state, Gap);
-    assert_eq!(point.way, Some(RepoWay::Setting("setup = \"npm ci\"")));
+    assert_eq!(
+        point.way,
+        Some(RepoWay::Setting("setup = \"npm ci\"".into()))
+    );
     assert!(point.help.expect("help").contains("package-lock.json"));
     let facts = with(|facts| {
         facts.commands = NO_SETUP;
@@ -382,8 +428,8 @@ fn only_a_repo_for_npm_gets_a_line_to_copy() {
         assert_eq!(has_npm, ways.each_ref().map(Option::is_some), "{files:?}");
         ways
     };
-    let setup = Some(RepoWay::Setting("setup = \"npm ci\""));
-    let test = Some(RepoWay::Setting("test = \"npm test\""));
+    let setup = Some(RepoWay::Setting("setup = \"npm ci\"".into()));
+    let test = Some(RepoWay::Setting("test = \"npm test\"".into()));
     assert_eq!(ways(&["package-lock.json"]), [setup, test]);
     for files in [
         &[][..],
@@ -423,10 +469,52 @@ fn without_a_command_nobody_can_run_the_tests() {
     let facts = with(|facts| facts.commands = NO_TEST);
     let tests = point(&facts, RepoNeed::Tests);
     assert_eq!(tests.state, Gap);
-    assert_eq!(tests.way, Some(RepoWay::Setting("test = \"npm test\"")));
-    // An old run says nothing any more.
+    assert_eq!(
+        tests.way,
+        Some(RepoWay::Setting("test = \"npm test\"".into()))
+    );
+    // It ran with a command that isn't there any more.
     let run = point(&facts, RepoNeed::MainRun);
-    assert_eq!((run.state, run.way), (NotRun, None));
+    assert_eq!((run.state, run.way), (Old, None));
+}
+
+/// What the page of the user says about it, for each end.
+#[test]
+fn only_a_known_end_counts_as_failed() {
+    let part = |is_setup, how| RanPart {
+        seconds: 1,
+        seen: SeenTests {
+            command: None,
+            is_setup,
+            how,
+            output: String::new(),
+            blocked: Vec::new(),
+            is_memory_open: false,
+            at: Timestamp::UNIX_EPOCH,
+        },
+    };
+    let passed = Some(TestsEnd::Passed);
+    let signal = Some(TestsEnd::Signal);
+    let code = Some(TestsEnd::Code(1));
+    for (setup, tests, has_failed) in [
+        (None, passed, false),
+        (passed, signal, false),
+        (signal, None, false),
+        (passed, code, true),
+        (None, Some(TestsEnd::TimeUp), true),
+        (None, Some(TestsEnd::NotRun), true),
+        (code, None, true),
+        // Then the tests didn't start.
+        (passed, None, true),
+    ] {
+        let run = LastRun {
+            commit: Sha("a1b2c3".into()),
+            at: Timestamp::UNIX_EPOCH,
+            setup: setup.map(|how| part(true, how)),
+            tests: tests.map(|how| part(false, how)),
+        };
+        assert_eq!(run.has_failed(), has_failed, "{setup:?} {tests:?}");
+    }
 }
 
 #[test]
@@ -451,11 +539,11 @@ fn without_a_sandbox_the_tests_cannot_run_again() {
         ..run(None, Some(TestsEnd::Passed))
     };
     for (run, expected, words) in [
-        (old, Hint, "since the last run"),
+        (old, Old, "since the last run"),
         (run(None, Some(TestsEnd::Code(1))), Gap, "The tests fail"),
         (
             run(None, Some(TestsEnd::Signal)),
-            Hint,
+            NotRun,
             "ended from outside",
         ),
         (run(None, Some(TestsEnd::Passed)), Fine, ""),
@@ -483,7 +571,7 @@ fn a_run_of_an_older_commit_says_so() {
         facts.main_run = Ok(Some(MainRun { is_old, ..run }));
     });
     let point = point(&facts, RepoNeed::MainRun);
-    assert_eq!(point.state, Hint);
+    assert_eq!(point.state, Old);
     assert_eq!(point.way, Some(RepoWay::RunTests));
     let help = point.help.expect("help");
     assert!(help.contains("since the last run"), "{help}");
@@ -493,7 +581,7 @@ fn a_run_of_an_older_commit_says_so() {
         let run = run(None, Some(TestsEnd::Code(1)));
         facts.main_run = Ok(Some(MainRun { is_old, ..run }));
     });
-    assert_eq!(state(&facts, RepoNeed::MainRun), Hint);
+    assert_eq!(state(&facts, RepoNeed::MainRun), Old);
 }
 
 #[test]
@@ -504,7 +592,7 @@ fn a_run_that_failed_says_what_failed() {
         (
             None,
             Some(TestsEnd::Signal),
-            Hint,
+            NotRun,
             "The tests were ended from outside",
         ),
         (
@@ -525,7 +613,7 @@ fn a_run_that_failed_says_what_failed() {
         (
             Some(TestsEnd::Signal),
             None,
-            Hint,
+            NotRun,
             "The setup was ended from outside",
         ),
         (Some(TestsEnd::TimeUp), None, Gap, "The setup took too long"),
@@ -663,6 +751,7 @@ fn a_text_of_the_repo_cannot_change_the_screen() {
             name: bad.into(),
             why: bad.into(),
         }],
+        ..RepoGuides::default()
     };
     facts.guides = Ok(unread);
     let shown = check(&facts).into_iter().map(|point| {
@@ -686,6 +775,7 @@ fn texts_from_outside_stay_short_and_in_quotes() {
         facts.guides = Ok(RepoGuides {
             texts: Vec::new(),
             left_out: vec![too_large(&"b".repeat(1000)); 2000],
+            ..RepoGuides::default()
         });
     });
     let setup = help(&facts, RepoNeed::Setup);

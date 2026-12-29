@@ -3,9 +3,11 @@
 use crate::ai::Program;
 use crate::ai::local::is_of_cloud;
 use crate::config::{AgentEntry, AiStories, Config};
+use crate::domain::{StoryKey, is_github_repo};
 use crate::engine::create::desk::{Desk, on_disk};
 use crate::engine::github_account::with_names;
 use crate::engine::hosting::folders_of;
+use crate::engine::linking::{NamedByPr, StoryOfPr};
 
 pub(super) struct Rules {
     /// The first choice first, with its model.
@@ -19,11 +21,44 @@ pub(super) struct Rules {
     pub refusal: Option<String>,
 }
 
+/// What a pull request names, by the projects or the repos of issues.
+pub(super) struct NamedProjects {
+    /// Their limits count also if no entry in the settings names them: that of its story,
+    /// whose text can go along. All of them as long as nobody can tell which one that is.
+    pub of_story: Vec<String>,
+    pub mentioned: Vec<String>,
+}
+
+impl NamedProjects {
+    pub fn of(named: &NamedByPr) -> Self {
+        let of = |key: &StoryKey| key.project().map(String::from);
+        let mentioned: Vec<_> = named.keys.iter().filter_map(of).collect();
+        let of_story = match &named.story {
+            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => of(key).into_iter().collect(),
+            StoryOfPr::None | StoryOfPr::Unsure => Vec::new(),
+            StoryOfPr::Unread => mentioned.clone(),
+        };
+        Self {
+            of_story,
+            mentioned,
+        }
+    }
+}
+
 impl Rules {
     fn of(config: &Config, project: &str) -> Self {
         let usual: Vec<_> = Program::usual().map(Program::command).collect();
-        let allowed = config.ai.allowed(project, &usual).into_iter();
-        let programs = allowed.filter_map(|entry| {
+        let mut allowed = config.ai.allowed(project, &usual);
+        let are_all_off = allowed.is_empty();
+        let limits = RepoLimits::of(config, project);
+        allowed.retain(|program| limits.allow(program));
+        let stays_here = if stays_here(config, project) {
+            Some(only_here(project))
+        } else {
+            limits.stays_here(project)
+        };
+        let is_refused = limits.is_guess && allowed.is_empty() && !are_all_off;
+        let programs = allowed.into_iter().filter_map(|entry| {
             let program = Program::named(&entry.name)?;
             Some((program, entry.model))
         });
@@ -31,14 +66,23 @@ impl Rules {
             programs: programs.collect(),
             variables: config.ai.variables.clone(),
             creates: config.ai.stories(project) == AiStories::Create,
-            stays_here: stays_here(config, project).then(|| only_here(project)),
-            refusal: None,
+            stays_here,
+            refusal: is_refused.then(|| not_for_all(project)),
         }
+    }
+
+    /// For stories of this project alone.
+    fn of_stories(config: &Config, project: &str) -> Self {
+        let mut rules = Self::of(config, project);
+        if rules.programs.is_empty() && rules.refusal.is_none() {
+            rules.refusal = other_models(config, project);
+        }
+        rules
     }
 
     /// For code of this repo, together with stories of these projects. A program needs a yes
     /// for each folder of the repo, and has to be allowed for each project too.
-    fn of_code(config: &Config, repo: &str, projects: &[String]) -> Self {
+    fn of_code(config: &Config, repo: &str, named: &NamedProjects) -> Self {
         let mut rules = Self::of(config, "");
         if rules.programs.is_empty() {
             rules.refusal = Some(ALL_OFF.into());
@@ -59,14 +103,24 @@ impl Rules {
             folders.iter().all(|(_, agents)| may_see(agents))
         });
         if rules.programs.is_empty() {
-            rules.refusal = Some(not_for_repo(repo));
+            let is_named = folders.iter().all(|(_, agents)| !agents.is_empty());
+            let why = if is_named {
+                not_in_both(repo)
+            } else {
+                not_for_repo(repo)
+            };
+            rules.refusal = Some(why);
         }
-        for project in projects {
+        // Everybody can mention an issue of a project that isn't theirs. Nothing of it is sent.
+        let is_foreign = |project: &&String| RepoLimits::of(config, project).is_guess;
+        let mentioned = named.mentioned.iter().filter(|x| !is_foreign(x));
+        for project in named.of_story.iter().chain(mentioned) {
             let of_project = Self::of(config, project);
             let theirs = &of_project.programs;
             rules.programs.retain(|program| theirs.contains(program));
             if rules.programs.is_empty() && rules.refusal.is_none() {
-                rules.refusal = Some(not_for_project(repo, project));
+                let usual = || not_for_project(repo, project);
+                rules.refusal = Some(of_project.refusal.unwrap_or_else(usual));
             }
             rules.stays_here = rules.stays_here.or(of_project.stays_here);
         }
@@ -74,6 +128,50 @@ impl Rules {
             rules.stays_here = Some(only_here(repo));
         }
         rules
+    }
+}
+
+/// What `agents` of the repos say about the issues of a repo.
+struct RepoLimits<'a> {
+    /// An issue may only go to a program that each of these allows.
+    lists: Vec<&'a [AgentEntry]>,
+    /// No entry is surely this repo, so each of them counts. Its folder can be missing, or the
+    /// repo has another name on GitHub by now. Nobody would notice that its limit is gone.
+    is_guess: bool,
+}
+
+impl<'a> RepoLimits<'a> {
+    /// None for a project of Jira.
+    fn of(config: &'a Config, repo: &str) -> Self {
+        let folders = folders_of(config, repo);
+        let is_unknown = folders.is_empty() && is_github_repo(repo);
+        let mut lists: Vec<_> = if is_unknown {
+            config.ai.projects.iter().map(|of| &*of.agents).collect()
+        } else {
+            folders.into_iter().map(|(_, agents)| agents).collect()
+        };
+        lists.retain(|agents| !agents.is_empty());
+        Self {
+            lists,
+            is_guess: is_unknown,
+        }
+    }
+
+    fn allow(&self, program: &AgentEntry) -> bool {
+        let mut lists = self.lists.iter();
+        lists.all(|agents| agents.iter().any(|one| one.allows(program)))
+    }
+
+    /// Why only a model on this computer may read the issues, if that is so.
+    fn stays_here(&self, repo: &str) -> Option<String> {
+        let is_local = self.lists.iter().any(|agents| are_all_local(agents));
+        is_local.then(|| {
+            if self.is_guess {
+                perhaps_only_here(repo)
+            } else {
+                only_here(repo)
+            }
+        })
     }
 }
 
@@ -90,8 +188,18 @@ fn unknown(repo: &str) -> String {
 fn not_for_repo(repo: &str) -> String {
     format!(
         "Your settings let no AI program see the code of {repo}, so nothing was sent. Name one \
-         under \"agents\" of each folder of this repo. If you name its model there, or have \
-         \"programs\" under [ai], add it to those too, with the same model."
+         under \"agents\" of each folder of this repo."
+    )
+}
+
+fn not_in_both(repo: &str) -> String {
+    let mut usual: Vec<_> = Program::usual().map(Program::command).collect();
+    let last = usual.pop().unwrap_or_default();
+    let others = usual.join(", ");
+    format!(
+        "No AI program is both under \"agents\" of each folder of {repo} and in \"programs\" \
+         under [ai], so nothing was sent. Name one in both, with the same model. Without \
+         \"programs\", only {others} and {last} count, without a model."
     )
 }
 
@@ -101,6 +209,99 @@ fn not_for_project(repo: &str, project: &str) -> String {
          this pull request names, so nothing was sent. Look at \"agents\" of the repos of \
          {project}."
     )
+}
+
+fn not_for_all(repo: &str) -> String {
+    format!(
+        "Your settings don't say which repo is {repo}, so its issues may only go to a program \
+         that every repo allows, and nothing was sent. {}",
+        how_to_name(repo)
+    )
+}
+
+fn perhaps_only_here(repo: &str) -> String {
+    format!(
+        "Your settings don't say which repo is {repo}, and one repo allows only models on this \
+         computer, so nothing was sent. {}",
+        how_to_name(repo)
+    )
+}
+
+/// A second model beside the first one would stop the agents of that repo, since nobody could say
+/// which one they are to use.
+const SAME_ONE: &str = "Name the same one in each, in place of the others of that program, and in \
+                        \"programs\" under [ai].";
+
+/// If each repo allows the same program and only its models differ, the user would look for the
+/// reason in vain.
+///
+/// `agents` also says who sees the code. So whoever follows this has to change nothing there as
+/// long as all repos allow some model, and never lets a service in where only models on this
+/// computer are allowed.
+fn other_models(config: &Config, project: &str) -> Option<String> {
+    let limits = RepoLimits::of(config, project);
+    let lists = config.ai.agents(project).chain(limits.lists);
+    let lists: Vec<_> = lists.filter(|agents| !agents.is_empty()).collect();
+    let programs = config.ai.programs.as_ref();
+    let names: Vec<&str> = match programs {
+        Some(programs) => programs.iter().map(|one| &*one.name).collect(),
+        None => Program::usual().map(Program::command).collect(),
+    };
+    let has = |agents: &[AgentEntry], name: &str| agents.iter().any(|one| one.name == name);
+    let is_in_all = |name: &&str| lists.iter().all(|agents| has(agents, name));
+    if lists.is_empty() || !names.iter().any(is_in_all) {
+        return None;
+    }
+    let is_for_all = |one: &&AgentEntry| {
+        let allows = |agents: &&[AgentEntry]| agents.iter().any(|other| other.allows(one));
+        names.contains(&&*one.name) && lists.iter().all(allows)
+    };
+    let shared: Vec<_> = lists.iter().copied().flatten().filter(is_for_all).collect();
+    let is_pattern = |one: &AgentEntry| one.model.as_ref().is_some_and(|x| x.ends_with('*'));
+    let of_all = if is_github_repo(project) {
+        format!("folder of {project}")
+    } else {
+        format!("repo of {project}")
+    };
+    let what = if let Some(one) = shared.iter().find(|one| !is_pattern(one)) {
+        let one = in_settings(one);
+        format!("Every {of_all} allows {one}, so add that to \"programs\" under [ai].")
+    } else if let Some(one) = shared.first() {
+        let one = in_settings(one);
+        format!(
+            "Every {of_all} allows {one}, so add the name of one such model to \"programs\" \
+             under [ai]."
+        )
+    } else if lists.iter().any(|agents| are_all_local(agents)) {
+        format!(
+            "No model is in \"agents\" of every {of_all}, and one of them allows only models on \
+             this computer. {SAME_ONE} It has to be one that runs on this computer."
+        )
+    } else {
+        format!(
+            "No model is in \"agents\" of every {of_all}. {SAME_ONE} An agent with it may then \
+             see the code there too."
+        )
+    };
+    let more = match programs {
+        Some(_) => "",
+        None => " Then only the programs in this list are asked, for all projects.",
+    };
+    Some(format!(
+        "Your settings allow no AI program for {project}, because the models differ. {what}{more}"
+    ))
+}
+
+/// As the user writes it there.
+fn in_settings(AgentEntry { name, model }: &AgentEntry) -> String {
+    match model {
+        Some(model) => format!("\"{name}: {model}\""),
+        None => format!("\"{name}\""),
+    }
+}
+
+fn how_to_name(repo: &str) -> String {
+    format!("Add it under [[repos]], or write github = \"{repo}\" in its entry.")
 }
 
 /// Whoever allows only models of Ollama wants to keep everything on this computer, unless
@@ -124,25 +325,31 @@ fn are_all_local(agents: &[AgentEntry]) -> bool {
 }
 
 impl Desk {
-    /// With a mistake in the settings, nobody knows who may read a story.
+    /// `project` is a repo for issues. With a mistake in the settings, nobody knows who may
+    /// read a story.
     pub(super) async fn rules(&self, project: &str) -> Result<Rules, String> {
         let project = project.to_string();
-        self.read_rules(move |config| Rules::of(&config, &project))
-            .await
+        let read = move |config| {
+            // Only then its folders matter, and their names can be on the disk.
+            let is_repo = is_github_repo(&project);
+            let config = if is_repo { with_names(config) } else { config };
+            Rules::of_stories(&config, &project)
+        };
+        self.read_rules(read).await
     }
 
     /// See [`Rules::of_code`].
     pub(super) async fn rules_for_code(
         &self,
         repo: &str,
-        projects: Vec<String>,
+        named: NamedProjects,
     ) -> Result<Rules, String> {
         // The demo has no settings that could allow it, and its AI is made up.
         if self.settings.is_none() {
             return self.rules("").await;
         }
         let repo = repo.to_string();
-        let read = move |config| Rules::of_code(&with_names(config), &repo, &projects);
+        let read = move |config| Rules::of_code(&with_names(config), &repo, &named);
         self.read_rules(read).await
     }
 
@@ -169,3 +376,6 @@ fn first(problems: &[crate::config::ConfigProblem]) -> String {
         first.unwrap_or_default()
     )
 }
+
+#[cfg(test)]
+mod tests;

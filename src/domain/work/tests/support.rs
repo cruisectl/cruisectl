@@ -44,9 +44,15 @@ pub fn last_files(work: &Work) -> Tree {
     last.cloned().unwrap_or(Tree("start".into()))
 }
 
+/// The user gives back the folder with these files, and nothing is left to commit.
+pub fn gives_back(files: Tree) -> Wish {
+    let commit = files.clone();
+    Wish::HandBack(GivenBack { files, commit })
+}
+
 /// The user gives back the folder and has changed nothing.
 pub fn hand_back(work: &Work) -> Next {
-    wish(work, Wish::HandBack(last_files(work)))
+    wish(work, gives_back(last_files(work)))
 }
 
 /// The same work after somebody has looked at its folder, in which nothing has
@@ -99,6 +105,22 @@ pub fn files(tree: Tree) -> Yield {
     }
 }
 
+pub fn with_answers(tree: Tree, all: Vec<Answer>) -> Yield {
+    Yield::Files {
+        tree,
+        answers: all,
+        not_told: Vec::new(),
+        to_know: None,
+    }
+}
+
+/// What a good agent says about a note of the user.
+pub fn changed(point: &Open) -> Option<Answer> {
+    let how = Settled::Changed("Renamed it.".into());
+    let point = point.clone();
+    matches!(point, Open::Noted { .. }).then_some(Answer { point, how })
+}
+
 /// Looks every minute from the first one to the last one, each time with this.
 pub fn looks_on(work: Work, event: impl Fn(&Work) -> Event, from: i64, to: i64) -> Work {
     (from..=to).fold(work, |work, minute| {
@@ -118,10 +140,17 @@ pub fn good(work: &Work) -> Yield {
             base: Sha("base".into()),
             tree: Tree("start".into()),
         },
+        Step::Prepare => Yield::Prepared {
+            tree: last_files(work),
+            to_know: None,
+        },
         Step::Readiness => Yield::Judged(Readiness::Ready.into()),
         Step::Plan => Yield::Plan("First the form".into()),
         Step::Agree | Step::Reply => Yield::Checks(ChecksLeft::Nothing),
-        Step::Build | Step::Fix => files(tree),
+        Step::Build | Step::Fix => {
+            let told = &work.step.as_ref().expect("a step").before.told;
+            with_answers(tree, told.iter().filter_map(changed).collect())
+        }
         Step::Test => Yield::Tested {
             tree: last_files(work),
             passed: true,

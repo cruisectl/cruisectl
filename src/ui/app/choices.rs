@@ -1,4 +1,4 @@
-//! A box that asks for what Jira needs to make a change: one of several ways,
+//! A question about what Jira needs to make a change: one of several ways,
 //! or the values of some fields, one after another.
 
 pub(in crate::ui) mod list;
@@ -11,8 +11,6 @@ use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::questions::INNER;
-use super::unheard;
 use crate::domain::{Action, Choice, FieldAnswer, FieldAsk};
 use crate::ui::hits::Hits;
 use crate::ui::theme::Theme;
@@ -97,7 +95,7 @@ impl Choices {
             if page.shown.takes_answers(now) {
                 return Reaction::Skipped(self.id);
             }
-            page.unheard = Some(unheard::too_soon(event));
+            page.on_early_skip(event, now);
             return Reaction::Open;
         }
         if !page.takes(event, now, is_undo) {
@@ -136,9 +134,15 @@ impl Choices {
         }
     }
 
-    pub fn on_wheel(&mut self, key: KeyCode) {
+    pub fn wait_again(&self, now: Timestamp) {
+        if let Some(page) = self.pages.front() {
+            page.shown.wait_again(now);
+        }
+    }
+
+    pub fn on_wheel(&mut self, key: KeyCode, now: Timestamp) {
         if let Some(page) = self.seen_page() {
-            page.on_wheel(key);
+            page.on_wheel(key, now);
         }
     }
 
@@ -149,9 +153,9 @@ impl Choices {
     }
 
     /// Puts the cursor on the option with this ID, as the keys for moving do.
-    /// `false` if the open page has none.
-    pub fn select(&mut self, id: &str) -> bool {
-        self.seen_page().is_some_and(|page| page.select(id))
+    /// `false` if the open page has none, or if the click came too soon.
+    pub fn select(&mut self, id: &str, now: Timestamp) -> bool {
+        self.seen_page().is_some_and(|page| page.select(id, now))
     }
 
     /// Puts the cursor into the text at a visible column.
@@ -161,11 +165,28 @@ impl Choices {
         }
     }
 
-    /// Draws a box in the middle of `body`. `waiting` more questions follow.
+    /// The rows that it needs in a window of this width, of `most`.
+    pub fn height(&self, width: u16, most: u16) -> u16 {
+        let page = self.pages.front();
+        page.map_or(0, |page| page.height(width, most))
+    }
+
+    pub fn least(&self, width: u16) -> u16 {
+        let page = self.pages.front();
+        page.map_or(0, |page| page.least(width))
+    }
+
+    pub fn step_back(&self) {
+        if let Some(page) = self.pages.front() {
+            page.shown.forget();
+        }
+    }
+
+    /// Draws it into `area`, over the whole width. `waiting` more questions follow.
     pub fn draw(
         &self,
         frame: &mut Frame,
-        body: Rect,
+        area: Rect,
         theme: Theme,
         now: Timestamp,
         waiting: usize,
@@ -185,8 +206,7 @@ impl Choices {
             title = format!("{title} ({waiting} more)");
         }
         let hints = page.entry.hints(self.is_undo());
-        let inside = page.draw(frame, body, theme, &title, &hints);
-        page.place(hits, body, inside, &hints);
+        page.draw(frame, area, theme, &title, &hints, hits);
     }
 }
 

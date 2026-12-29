@@ -9,16 +9,17 @@ use super::stage::*;
 use crate::agent::{TestEnd, TestStop};
 use crate::blocking::Repeated;
 use crate::config::Prepare;
-use crate::domain::work::TestsEnd;
+use crate::domain::work::{HandOver, TestsEnd, WorkRequest};
 use crate::domain::{AgentAnswer, CopiedFile, Preparing};
 use crate::engine::hosting::folders::{AgreedSetup, Look, NotReady};
 use crate::engine::works::{Prepared, TestRun};
 use crate::git::Harmless;
+use crate::protocol::ActionOutcome;
 
 const REMARK: &str = "There are other Git repos in its folder.";
 const PREPARE: &str = "setup = \"npm ci\"\nsetup_minutes = 7\ncopy_files = [\".env.test\"]\n";
 
-fn run(code: i32) -> TestRun {
+pub(super) fn run(code: i32) -> TestRun {
     TestRun {
         command: "npm ci".into(),
         is_setup: true,
@@ -294,6 +295,65 @@ async fn the_folder_gets_only_what_was_on_the_form() {
     assert_eq!(stage.fake.looks(), 0, "nothing ran there");
 }
 
+/// The user can have read the form an hour ago.
+#[tokio::test]
+async fn a_story_is_handed_over_only_with_the_setup_and_the_files_that_the_user_has_seen() {
+    let seen =
+        "setup = \"npm ci\"\nsetup_minutes = 7\ncopy_files = [\"plain.toml\", \"key.txt\"]\n";
+    let mut stage = Stage::new().await;
+    set(&stage, seen);
+    stage.run().await;
+    let folder = stage.dir.path().join("billing");
+    // Put together, or scanners take this file for one with a key.
+    let key = format!("-----BEGIN {}-----\n", "PRIVATE KEY");
+    let write = |name: &str, text: &str| fs::write(folder.join(name), text).expect("write");
+    write("plain.toml", "a = 1");
+    write("key.txt", &key);
+    write("other.toml", "a = 1");
+    let offer = stage.look().await;
+    let repo = &offer.repos[0];
+    let order = HandOver {
+        prepare: repo.prepare.clone(),
+        setup: None,
+        ..stage.handing_over(repo.branch.as_ref().expect("a branch"))
+    };
+    let hand_over = async || {
+        stage
+            .engine
+            .work(WorkRequest::Start(Box::new(order.clone())))
+            .await
+    };
+    let other = "Something on the form is different by now, so no agent has begun. Close it and \
+                 press s to see it again.";
+
+    for (from, to) in [
+        ("npm ci", "npm install"),
+        ("= 7", "= 8"),
+        ("plain", "other"),
+        (", \"key.txt\"", ""),
+        ("\"key.txt\"", "\"key.txt\", \"more.txt\""),
+        ("setup = \"npm ci\"\n", ""),
+    ] {
+        set(&stage, &seen.replace(from, to));
+        let refused = hand_over().await;
+        assert_eq!(refused, ActionOutcome::Failed(other.into()), "{to}");
+    }
+    set(&stage, seen);
+    write("plain.toml", &key);
+    assert_eq!(hand_over().await, ActionOutcome::Failed(other.into()));
+    write("plain.toml", "a = 2");
+    // Whoever took it for a secret misses nothing.
+    write("key.txt", "a = 1");
+
+    let done = hand_over().await;
+
+    assert!(matches!(done, ActionOutcome::Done(_)), "{done:?}");
+    let states = stage.engine.host().expect("a host").works.states();
+    let known = states[0].saved.beside.known_secrets.clone();
+    stage.stop().await;
+    assert_eq!(known, ["key.txt"]);
+}
+
 /// The window can be closed before the answer is there. The session stays.
 #[tokio::test]
 async fn lost_changes_are_said_until_a_session_has_them() {
@@ -351,7 +411,12 @@ async fn a_second_start_hears_that_a_setup_still_runs() {
     );
     assert_eq!(why, expected);
     // Also if the story is to be handed over.
-    let handed = format!("{:?}", stage.hand_over(&start.branch).await);
+    let order = HandOver {
+        prepare: start.prepare.clone(),
+        ..stage.handing_over(&start.branch)
+    };
+    let request = WorkRequest::Start(Box::new(order));
+    let handed = format!("{:?}", stage.engine.work(request).await);
     assert!(handed.contains("The setup still runs"), "{handed}");
     let (_, ()) = tokio::join!(first, stage.stop());
 }

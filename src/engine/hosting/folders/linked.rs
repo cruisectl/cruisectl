@@ -42,6 +42,10 @@ impl Linked {
         }
     }
 
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
     #[cfg(test)]
     pub fn with_git(self, git: Git) -> Self {
         Self {
@@ -55,6 +59,14 @@ impl Linked {
     pub async fn settings_of(&self, work: &WorkPlace) -> Result<(Config, RepoConfig), Failure> {
         let config = self.config().await?;
         let of = repo_in(&config, &work.repo, &work.story)?.clone();
+        Ok((config, of))
+    }
+
+    /// The same without a story: the first folder of the repo counts.
+    pub async fn settings_for(&self, repo: &str) -> Result<(Config, RepoConfig), Failure> {
+        let config = self.config().await?;
+        let of = repos_of(&config, repo).next().cloned();
+        let of = of.ok_or_else(|| not_there(&config, repo))?;
         Ok((config, of))
     }
 
@@ -151,6 +163,13 @@ impl Linked {
         self.opened(git, repo, path).await
     }
 
+    /// Whether we have Git data of the repo, also if that is from another address.
+    pub async fn has_store(&self, repo: &RepoName) -> Result<bool, Failure> {
+        let store = self.data_dir.join(STORES).join(repo.as_str());
+        let has_store = on_disk(move || store.exists()).await;
+        has_store.map_err(|why| Failure { why, again: true })
+    }
+
     async fn opened(
         &self,
         git: Git,
@@ -168,7 +187,11 @@ impl Linked {
             default_branch: "main".into(),
         };
         match Store::open(git, &self.data_dir, &repo).await {
-            Err(GitError::NotLinked(_)) => Ok(None),
+            Err(GitError::NotLinked(_)) => {
+                // What was linked before is no longer there, so the next work links it anew.
+                lock(&self.repos).remove(name);
+                Ok(None)
+            }
             store => Ok(Some(WorkFolders::new(store.map_err(failed)?))),
         }
     }

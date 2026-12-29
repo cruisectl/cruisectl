@@ -9,8 +9,8 @@ use crate::domain::numbers::StopKind;
 use crate::domain::stuck::StuckAgent;
 use crate::domain::work::{Hold, Phase, Spent, WorkView};
 use crate::domain::{
-    Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey,
-    Verdict, Wants, no_connection,
+    IssueGap, Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story,
+    StoryKey, StoryService, Verdict, Wants, no_connection,
 };
 use crate::ui::Cmd;
 use crate::ui::text::clean;
@@ -21,6 +21,8 @@ use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_boa
 pub const CLEAR_FILTER: &str = "Clear the filter";
 pub const CLEAR_SELECTION: &str = "Clear the selection";
 pub const CLEAR_SEARCH: &str = "Clear the search";
+/// About a run of an agent, a setup or tests.
+pub const NO_MEMORY_LIMIT: &str = "Nothing limited its memory.";
 pub const LOADING: &str = "Loading...";
 pub const NO_GITHUB_DATA: &str = "No data from GitHub yet.";
 pub const LOADING_STORY: &str = "Loading the whole story...";
@@ -348,34 +350,37 @@ pub fn pr_state(pr: &Pr) -> &'static str {
     }
 }
 
-/// What to say instead of claiming that there is nothing, as long as Jira has
-/// never answered.
+/// What to say instead of claiming that there is nothing, as long as the service with the
+/// stories has never answered.
 pub fn before_jira(s: &Snapshot) -> Option<&'static str> {
     if s.synced_at.is_some() {
         return None;
     }
     // Something went wrong, so the wait may be long.
-    Some(if s.has_trouble() {
-        "No data from Jira yet."
-    } else {
-        LOADING
+    Some(match s.service {
+        _ if !s.has_trouble() => LOADING,
+        StoryService::Jira => "No data from Jira yet.",
+        StoryService::GitHub => "No data from GitHub yet.",
     })
 }
 
 /// The same for the message line. `what` is such as `The stories aren't`.
 pub fn not_loaded(what: &str, s: &Snapshot) -> Option<String> {
     before_jira(s)?;
-    not_connected(s, "Jira").or_else(|| {
+    no_stories(s).or_else(|| {
         let next = if s.has_trouble() {
-            "There is no data from Jira so far."
+            s.service.says("There is no data from Jira so far.")
         } else {
-            "Try again in a moment."
+            "Try again in a moment.".into()
         };
         Some(format!("{what} loaded yet. {next}"))
     })
 }
 
 pub const NO_SPRINTS: &str = "This board has no sprints.";
+
+/// If the column of an issue doesn't say it.
+pub const CLOSED_ISSUE: &str = "closed on GitHub";
 
 /// Where `h` and `l` do nothing, but another key goes to the side. The app puts
 /// in the key.
@@ -424,12 +429,11 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
 
 /// Whether a problem of the engine is a service that is not set up.
 pub fn is_about_connection(problem: &str) -> bool {
-    let services = ["Jira", GITHUB, AGENTS];
+    let services = ["Jira", GITHUB];
     services.iter().any(|service| misses(problem, service))
 }
 
 pub const GITHUB: &str = "GitHub";
-pub const AGENTS: &str = "any agent";
 
 /// Whether the problem is that this service is not set up.
 pub fn misses(problem: &str, service: &str) -> bool {
@@ -438,6 +442,9 @@ pub fn misses(problem: &str, service: &str) -> bool {
 
 /// Why Jira would refuse a change of these stories, if that's for sure.
 pub fn denied(s: &Snapshot, right: Right, stories: &[StoryKey]) -> Option<String> {
+    if s.service == StoryService::GitHub && right != Right::Move {
+        return Some(IssueGap::Plan.why().into());
+    }
     if stories.iter().any(|key| off_the_board(key).is_some()) {
         return Some("This story isn't on the board any more. You can only edit it.".into());
     }
@@ -462,6 +469,11 @@ pub fn may_not(right: Right, project: &str) -> String {
     )
 }
 
+/// The same for the service that has the stories.
+pub fn no_stories(s: &Snapshot) -> Option<String> {
+    not_connected(s, s.service.name())
+}
+
 /// What an empty screen says if its service, such as `Jira`, is not set up.
 pub fn not_connected(s: &Snapshot, service: &'static str) -> Option<String> {
     let text = no_connection(service);
@@ -472,6 +484,13 @@ pub fn not_connected(s: &Snapshot, service: &'static str) -> Option<String> {
     } else {
         format!("{text} Try: cruisectl --demo")
     })
+}
+
+/// As the beginning of a sentence.
+pub fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(|first| first.to_ascii_uppercase());
+    first.into_iter().chain(letters).collect()
 }
 
 #[cfg(test)]

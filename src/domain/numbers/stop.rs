@@ -28,6 +28,8 @@ pub enum StopKind {
     Unclear,
     WeakenedChecks,
     Disputed,
+    /// An agent did nothing about a note of the user.
+    NotesRefused,
     Limit,
     UsageLimit,
     PriceUnknown,
@@ -59,7 +61,7 @@ impl StopKind {
                 Need::NotReady(_) => Self::StoryNotReady,
                 Need::NotChecked(_) => Self::StoryNotChecked,
                 Need::ChecksOpen(_) => Self::ChecksNotAgreed,
-                Need::StepFailed { .. } => Self::StepFailed,
+                Need::StepFailed { .. } | Need::NoTidyUp(_) => Self::StepFailed,
                 Need::Stalled(_) => Self::Stalled,
                 Need::UsageLimit
                 | Need::PriceUnknown {
@@ -79,7 +81,8 @@ impl StopKind {
                 Need::Unproven(_) => Self::NotProven,
                 Need::WaitedTooLong(why) => Self::of_wait(*why),
                 Need::ConflictUnclear | Need::StepUnclear(_) => Self::Unclear,
-                Need::Disputed(_) => Self::Disputed,
+                Need::Disputed(_) | Need::LinesLost { .. } => Self::Disputed,
+                Need::NotesRefused(_) => Self::NotesRefused,
                 Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => Self::OpenWithTeam,
                 Need::ForeignCommit | Need::PrClosed(_) => Self::ChangedOutside,
                 Need::NotReadable(_) | Need::ChecksUnread => Self::NotReadable,
@@ -98,6 +101,7 @@ impl StopKind {
             | Why::OwnReview
             | Why::Answers
             | Why::Unreachable
+            | Why::Conflicts
             | Why::Jira
             | Why::OwnData
             | Why::OtherHead => Self::WaitedTooLong,

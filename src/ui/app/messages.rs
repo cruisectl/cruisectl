@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 use jiff::{SignedDuration, Timestamp};
 
 use super::news::News;
+use super::tip::FirstTip;
 use crate::domain::StoryKey;
 use crate::ui::hits::Target;
 use crate::ui::text::clean;
@@ -22,6 +23,8 @@ pub(super) struct Messages {
     news: Option<Message>,
     /// What the engine tells by itself. It covers nothing that the user did.
     pub engine: News,
+    /// Shown if there is nothing else to say.
+    pub tip: FirstTip,
     programs: Programs,
     /// Whether the first failure was drawn.
     failure_seen: Cell<bool>,
@@ -200,10 +203,16 @@ impl Messages {
         }
     }
 
+    /// Whether the next `Esc` is for a failure.
+    pub fn has_failed(&self) -> bool {
+        !self.failures.is_empty()
+    }
+
     /// Forgets what was drawn: after a key press, or to make room for something
-    /// more important.
-    pub fn drop_seen(&mut self) {
-        if self.failure_seen.take() {
+    /// more important. Says whether a failure went.
+    pub fn drop_seen(&mut self) -> bool {
+        let has_failed = self.failure_seen.take();
+        if has_failed {
             self.failures.pop_front();
         }
         if self.news_seen.take() {
@@ -212,6 +221,13 @@ impl Messages {
         if self.programs.seen.take() {
             self.programs.shown = None;
         }
+        has_failed
+    }
+
+    /// The user pressed or clicked something, see [`News::on_input`].
+    pub fn on_input(&mut self, goes_on: bool, now: Timestamp) {
+        self.engine.on_input(goes_on, now);
+        self.tip.on_input(now);
     }
 
     /// Failures first, and programs last. Call this only to draw it, because it counts as seen.

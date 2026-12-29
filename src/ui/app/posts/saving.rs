@@ -63,6 +63,7 @@ impl Saves {
             now,
             edited: self.carried.iter().map(|one| one.text).collect(),
             edits: None,
+            noticed: None,
         }
     }
 
@@ -73,14 +74,17 @@ impl Saves {
         }
     }
 
-    /// The engine has saved what this question had. Older versions can't come
-    /// back. `false` if it was another question.
-    pub fn note_kept(&mut self, ask: u64) -> bool {
-        let Some((_, version)) = self.keeping.take_if(|(number, _)| *number == ask) else {
+    /// The engine has saved what this question had, and calls it `version`. Older ones
+    /// can't come back. `false` if it was another question.
+    pub fn note_kept(&mut self, ask: u64, version: Uuid) -> bool {
+        let Some((_, named)) = self.keeping.take_if(|(number, _)| *number == ask) else {
             return false;
         };
-        let at = self.seen.iter().position(|seen| *seen == version);
+        let at = self.seen.iter().position(|seen| *seen == named);
         self.seen.drain(..at.unwrap_or(0));
+        if !self.seen.contains(&version) {
+            self.seen.insert(0, version);
+        }
         self.carried
             .retain(|one| one.sent_in.is_none_or(|number| number > ask));
         true
@@ -203,7 +207,7 @@ impl App {
 
     fn ask_about_left(&mut self, text: &str) {
         let question = Question::post(text, PostYes::UseText).after_no(WAITS);
-        self.dialogs.push_front(question.into());
+        self.ask_about_post(question);
     }
 
     pub(super) fn use_left_text(&mut self) {

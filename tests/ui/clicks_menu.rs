@@ -29,6 +29,7 @@ fn a_right_click_lists_the_actions_of_the_header() {
             offers.retain(|offer| offer == "Enter Open" || !offer.starts_with("Enter "));
             for offer in &offers {
                 let (_, what) = split(offer);
+                bring_up(&mut ui, what);
                 assert!(ui.shows(&format!("{what} (")), "{what}\n{}", ui.text());
             }
 
@@ -36,10 +37,20 @@ fn a_right_click_lists_the_actions_of_the_header() {
                 let (mut clicked, mut pressed) = (start(), start());
                 clicked.mouse(RIGHT, place);
                 let (_, what) = split(offer);
+                bring_up(&mut clicked, what);
                 let effects = clicked.click(&format!("{what} ("));
                 assert_eq!(effects, press(&mut pressed, offer), "{offer}");
                 assert_eq!(clicked.text(), pressed.text(), "{offer}");
             }
+        }
+    }
+}
+
+/// A small window has no room for the last ones.
+fn bring_up(ui: &mut Ui, what: &str) {
+    for key in ["G", "g"] {
+        if !ui.shows(&format!("{what} (")) {
+            ui.keys(key);
         }
     }
 }
@@ -51,7 +62,7 @@ fn is_open(ui: &Ui) -> bool {
 
 /// Where the current row or card is.
 fn selected_place(ui: &Ui) -> (u16, u16) {
-    let card = ui.places_of("▌");
+    let card = ui.places_of("❯");
     let row = || {
         let row = cursor_row(ui);
         let text = row.trim();
@@ -253,7 +264,7 @@ fn selecting() -> Ui {
 fn a_right_click_beside_the_selection_means_only_that_story() {
     let mut ui = selecting();
     ui.right_click("PAY-163");
-    assert!(ui.shows(" PAY-163 ─"), "the title\n{}", ui.text());
+    assert!(ui.shows("━ PAY-163 ━"), "the title\n{}", ui.text());
 
     let effects = ui.click("Toggle sprint (");
 
@@ -267,7 +278,7 @@ fn a_right_click_beside_the_selection_means_only_that_story() {
 fn a_right_click_on_the_selection_means_all_of_it() {
     let mut ui = selecting();
     ui.right_click("PAY-151");
-    assert!(ui.shows(" 2 selected stories ─"), "{}", ui.text());
+    assert!(ui.shows("━ 2 selected stories ━"), "{}", ui.text());
     // These would be for one of them only.
     for entry in ["Rank down (", "Rank up (", "Open (", "Select several"] {
         assert!(!ui.shows(entry), "{entry}\n{}", ui.text());

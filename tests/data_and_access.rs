@@ -10,17 +10,23 @@ const PAGE: &str = include_str!("../docs/data-and-access.md");
 const SETUP: &str = include_str!("../docs/setup.md");
 
 /// Hosts in the code to which nothing of the user is sent.
-const NOT_CONTACTED: [(&str, &str); 9] = [
+const NOT_CONTACTED: [(&str, &str); 14] = [
+    ("anthropic.com", SIGNATURE),
     ("api.business.githubcopilot.com", NO_COPILOT),
     ("api.enterprise.githubcopilot.com", NO_COPILOT),
     ("api.githubcopilot.com", NO_COPILOT),
     ("api.individual.githubcopilot.com", NO_COPILOT),
+    ("claude.ai", SIGNATURE),
+    ("claude.com", SIGNATURE),
     ("cli.github.com", "a link"),
     ("id.atlassian.com", "a link"),
     ("ollama.com", "a link"),
+    ("openai.com", SIGNATURE),
     ("registry.npmjs.org", "an example in a message"),
     ("ssh.github.com", "addresses of repos"),
+    ("users.noreply.github.com", SIGNATURE),
 ];
+const SIGNATURE: &str = "known by it, a line with which an agent program signs is left out";
 const NO_COPILOT: &str = "agents with Copilot don't start yet";
 
 /// Hosts that only `OpenCode` itself contacts, for its list of models. The code names none of them.
@@ -148,17 +154,22 @@ fn with_the_example_for_local_models_no_other_program_gets_anything() {
 }
 
 #[test]
-fn the_page_has_the_words_with_which_the_form_says_that_code_stays_here() {
+fn the_page_has_the_words_with_which_the_form_says_who_gets_the_code() {
     let (_, part) = PAGE
         .split_once("### Only models on your computer")
         .expect("the part about models on this computer");
     let part = part.split_once("\n## ").map_or(part, |(part, _)| part);
     let form = include_str!("../src/ui/screens/start_agent/local.rs");
-    let (_, words) = form
-        .split_once("const NOBODY_ELSE: &str = \"")
-        .expect("the words of the form");
-    let (words, _) = words.split_once("\";").expect("their end");
-    assert!(part.contains(&format!("\"{words}\"")), "{words}");
+    let words = |name: &str| {
+        let (_, words) = form
+            .split_once(&format!("const {name}: &str = \""))
+            .expect("the words of the form");
+        words.split_once("\";").expect("their end").0
+    };
+    let nobody = words("NOBODY_ELSE");
+    assert!(part.contains(&format!("\"{nobody}\"")), "{nobody}");
+    let service = format!("\"{} OpenAI.\"", words("A_SERVICE"));
+    assert!(part.contains(&service), "{service}");
 }
 
 #[test]

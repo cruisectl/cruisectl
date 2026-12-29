@@ -13,6 +13,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::noticed::{NoticedId, NoticedPart};
+use crate::domain::put_aside::AsideKind;
+use crate::domain::replies::{Proposed, PutReplyAway};
 use crate::domain::samples::*;
 use crate::domain::*;
 
@@ -25,6 +28,7 @@ fn check_that_the_sample_has_all_variants() {
     let _ = |request: StoryRequest, answer: StoryAnswer, stage: UnsavedStage, kind: FormKind| {
         match request {
             StoryRequest::Start { .. }
+            | StoryRequest::FromNoticed { .. }
             | StoryRequest::Kind { .. }
             | StoryRequest::Open { .. }
             | StoryRequest::Edit { .. }
@@ -126,7 +130,11 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::StopChecks
         | AiRequest::Improve { .. }
         | AiRequest::Hints { .. }
+        | AiRequest::Replies { .. }
+        | AiRequest::Split { .. }
         | AiRequest::Suggest { .. }
+        | AiRequest::PutAway(_)
+        | AiRequest::PutReplyAway(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }
@@ -139,6 +147,8 @@ fn check_that_the_sample_has_all_drafts() {
         DraftRequest::Read(_)
         | DraftRequest::Note { .. }
         | DraftRequest::Move { .. }
+        | DraftRequest::Give { .. }
+        | DraftRequest::Forget { .. }
         | DraftRequest::KeepText { .. }
         | DraftRequest::DropText(_) => {}
     };
@@ -153,6 +163,7 @@ fn snapshot() -> Snapshot {
         revision: 3,
         demo: true,
         account: Some(account()),
+        service: StoryService::Jira,
         me: alex(),
         board: BoardKind::Columns,
         sprints: vec![sprint()],
@@ -269,6 +280,17 @@ fn typing() -> Typing {
             version: 1,
         }],
         edits: Some(key()),
+        noticed: Some(noticed_part()),
+    }
+}
+
+fn noticed_part() -> NoticedPart {
+    NoticedPart {
+        notes: vec![NoticedId {
+            step: Uuid::from_u128(5),
+            nth: 0,
+        }],
+        stories: vec![key()],
     }
 }
 
@@ -281,7 +303,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 13] {
+fn ai_requests() -> [AiRequest; 17] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -329,6 +351,29 @@ fn ai_requests() -> [AiRequest; 13] {
             head: Sha("c0ffee".into()),
             agreed: Some(target()),
         },
+        AiRequest::Replies {
+            id,
+            pr: pr_id(),
+            agreed: Some(target()),
+        },
+        AiRequest::Split {
+            id,
+            pr: pr_id(),
+            head: sha(),
+            agreed: Some(target()),
+        },
+        AiRequest::PutAway(Box::new(PutAway {
+            pr: pr_id(),
+            head: Sha("c0ffee".into()),
+            place: hints_with_lines().said.places.remove(0),
+            is_away: true,
+        })),
+        AiRequest::PutReplyAway(Box::new(PutReplyAway {
+            pr: pr_id(),
+            thread: ThreadId("PRRT_1".into()),
+            what: Proposed::Reply("One call can fail.".into()),
+            is_away: true,
+        })),
         AiRequest::Reject {
             title: "Pay by card".into(),
         },
@@ -348,6 +393,9 @@ fn story_requests() -> Vec<StoryRequest> {
     let input = input();
     let requests = [
         StoryRequest::Start { sprint: Some(1) },
+        StoryRequest::FromNoticed {
+            noticed: vec![NoticedId { step: id, nth: 1 }],
+        },
         StoryRequest::Kind {
             id,
             typing: typing(),
@@ -483,6 +531,8 @@ fn story_answers() -> [StoryAnswer; 17] {
             is_changed: true,
             may_arrive: true,
         }),
+        is_kept: true,
+        noticed: Some(noticed_part()),
     };
     let texts = || vec!["Still empty: Why.".to_string()];
     [
@@ -497,6 +547,7 @@ fn story_answers() -> [StoryAnswer; 17] {
         StoryAnswer::Page(Box::new(page)),
         StoryAnswer::Kept {
             id,
+            version: Uuid::from_u128(2),
             remarks: texts(),
             moved: Some("Why.".into()),
         },
@@ -682,7 +733,7 @@ fn deeds_to_do() -> Vec<ToEngine> {
     does.chain(whole).collect()
 }
 
-fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
+fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
     let drafts = [
         DraftRequest::Read(pr_id()),
         DraftRequest::Note {
@@ -711,10 +762,25 @@ fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
             deed: Box::new(kept_text().deed),
         },
         DraftRequest::DropText(Uuid::nil().into()),
+        DraftRequest::Give {
+            pr: pr_id(),
+            session: Uuid::nil(),
+            notes: vec![work::Noted {
+                note: review_draft().lost.remove(0),
+                commit: Some(sha()),
+                may_not_fit: true,
+                is_wanted: false,
+            }],
+        },
+        DraftRequest::Forget {
+            pr: pr_id(),
+            note: Uuid::nil(),
+        },
     ];
     let drafts = drafts.map(|request| ToEngine::Draft { ask: 1, request });
     let drafted = [
         Ok(Some(Box::new(review_draft()))),
+        Ok(Some(Box::new(given_draft()))),
         Ok(None),
         Err("The disk is full.".into()),
     ];
@@ -749,6 +815,45 @@ fn found_files() -> [ToUi; 2] {
         copy: Some("This is a copy.".into()),
     };
     [Ok(found), Err("You're offline.".into())].map(|answer| ToUi::File { ask: 1, answer })
+}
+
+fn wishes_for_folders() -> Vec<ToEngine> {
+    let id = || aside_id(AsideKind::WorkFolder);
+    let back = ToEngine::PutBack { ask: 1, id: id() };
+    let deletions = [None, Some(aside_mark())].map(|agreed| ToEngine::DeleteAside {
+        ask: 1,
+        id: id(),
+        agreed,
+    });
+    let ends = merge_ends().map(|how| ToEngine::EndMerge {
+        ask: 1,
+        at: merge_at(),
+        how,
+    });
+    [back].into_iter().chain(deletions).chain(ends).collect()
+}
+
+fn answers_to_put_back() -> Vec<ToUi> {
+    let back = put_back().map(|back| Ok(Box::new(back)));
+    let back = back.into_iter().chain([Err("It isn't there.".into())]);
+    back.map(|answer| ToUi::PutBack { ask: 1, answer })
+        .collect()
+}
+
+fn answers_to_end_merge() -> Vec<ToUi> {
+    let ended = ended_merges().map(|ended| Ok(Box::new(ended)));
+    let ended = ended.into_iter().chain([Err("It isn't there.".into())]);
+    ended
+        .map(|answer| ToUi::EndMerge { ask: 1, answer })
+        .collect()
+}
+
+fn answers_to_delete_aside() -> Vec<ToUi> {
+    let deletions = aside_deletions().map(|deletion| Ok(Box::new(deletion)));
+    let deletions = deletions.into_iter().chain([Err("It isn't there.".into())]);
+    deletions
+        .map(|answer| ToUi::DeleteAside { ask: 1, answer })
+        .collect()
 }
 
 #[test]
@@ -802,6 +907,7 @@ fn a_changed_format_needs_a_new_sample() {
             }).collect::<Vec<_>>()),
             json!(sprint::to_engine()),
             json!(looks),
+            json!(wishes_for_folders()),
             json!(deeds_to_do()),
             json!(ToEngine::Settle {
                 id: doubt().id,
@@ -812,6 +918,7 @@ fn a_changed_format_needs_a_new_sample() {
                 id: 1,
                 request: Box::new(request),
             }).collect::<Vec<_>>()),
+            json!(repo_requests().map(|request| ToEngine::Repo { id: 1, request })),
             json!(drafts),
             json!(for_code()),
             json!(screens),
@@ -831,6 +938,9 @@ fn a_changed_format_needs_a_new_sample() {
             json!(news().collect::<Vec<_>>()),
             json!(answers),
             json!(seen),
+            json!(answers_to_put_back()),
+            json!(answers_to_delete_aside()),
+            json!(answers_to_end_merge()),
             json!(drafted),
             json!(found_files()),
             json!(terminal::to_ui()),

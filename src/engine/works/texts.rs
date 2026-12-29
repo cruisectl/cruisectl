@@ -17,21 +17,23 @@ use super::findings::Findings;
 use super::outside::{Failure, RepoTemplate, Written};
 use super::proofs::{Eyes, Wanted, proofs_for_text};
 use super::saying::Saying;
-use super::sent::Kept;
+use super::sent::{Kept, Outside};
 use super::test_run;
 use super::words::{LOOK, Words, unread};
 use crate::agent::LoginValues;
+use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
     Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
-    SummaryFacts, Template, TemplateAt, TitleStory, accepted, add_part, choose_template, fill,
-    headings, name, our_part, proven, reason, reviewed, stricter, summary,
+    SummaryFacts, Template, TemplateAt, TextBeside, TitleStory, accepted, add_part,
+    choose_template, describe_anew, fill, headings, name, our_part, own_part, proven, reason,
+    reviewed, safe_words, stricter, summary,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{StepRecord, Why};
 use crate::domain::{Effort, PartHash, Sha};
-use crate::ports::{AboutRepo, LoopDeed};
+use crate::ports::{AboutRepo, LoopDeed, PrTexts};
 use crate::secrets::Hidden;
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
 
@@ -110,7 +112,7 @@ struct KeptPrivate {
 impl KeptPrivate {
     /// Without those that cruisectl knows, and those of its agents.
     fn without_logins(&self, text: &str) -> String {
-        self.logins.without(&self.hidden.redact(text))
+        without_known(text, &self.hidden, &self.logins)
     }
 
     fn with<T>(&self, write: impl FnOnce(&Private<'_>) -> T) -> T {
@@ -125,6 +127,11 @@ impl KeptPrivate {
             without_logins: &|text| self.without_logins(text),
         })
     }
+}
+
+/// Also where the rest of a color parts one of them.
+fn without_known(text: &str, hidden: &Hidden, logins: &LoginValues) -> String {
+    hidden_behind_colors(text, |text| logins.without(&hidden.redact(text)))
 }
 
 /// Lets only one write the reasons for others at a time. Clones wait for each other.
@@ -288,17 +295,10 @@ impl Words {
         let template = self
             .template(saved, &facts.means, facts.about.as_ref())
             .await?;
-        let template = match &template {
-            RepoTemplate::None => Template::None,
-            RepoTemplate::Text(text) => Template::Text(text),
-            RepoTemplate::Several => Template::Several,
-            RepoTemplate::Unread => Template::Unread,
-        };
         let body = facts.harmless(|saying| {
-            let sections = saying.map(Saying::sections).unwrap_or_default();
-            let Filled { text, state } = facts.with_private(|x| fill(template, &sections, x));
-            let part = facts.part(record, Some(&state), saying)?;
-            let body = add_part(&facts.without_logins(&text), &part);
+            let Filled { text, state } = facts.filled(&template, saying);
+            let part = facts.part(record, TextBeside::First(&state), saying)?;
+            let body = add_part(&text, &part);
             body.map_err(|why| last(why.to_string().trim_end_matches('.')))
         })?;
         Ok(LoopDeed::Open {
@@ -310,11 +310,13 @@ impl Words {
         })
     }
 
-    /// Our part of the description. Whoever sends it knows which one it replaces.
+    /// Our part of the description, and what belongs around it. Whoever sends it knows which part
+    /// it replaces. `now` is the description as people read it, if somebody has just read it.
     pub(super) async fn described(
         &self,
         saved: &SavedWork,
         record: &StepRecord,
+        now: Option<&str>,
     ) -> Result<Written, Failure> {
         let pr = saved.work.pr.clone();
         let pr = pr.ok_or_else(|| last(NO_PR))?;
@@ -328,13 +330,87 @@ impl Words {
             // It names none, so other ones change nothing about it.
             None => self.criteria_of(saved).await,
         };
-        let part = facts.harmless(|saying| facts.part(record, None, saying))?;
+        let template = self.template(saved, &facts.means, facts.about.as_ref());
+        // Without it, the words around our part stay as they are.
+        let template = template.await.unwrap_or(RepoTemplate::Unread);
+        let now = match now {
+            Some(now) => now.to_owned(),
+            // As late as possible, since people can change it meanwhile.
+            None => {
+                let texts = self.github.pr_texts(&pr).await;
+                texts.map_err(|error| github_failed(&error))?.body
+            }
+        };
+        let text = facts.outside(&template, &Saying::of(&facts.proof));
+        let outside = text.map_or(Outside::Same, |text| {
+            Kept::of(&facts.proof).outside(&now, text)
+        });
+        let beside = if matches!(outside, Outside::Old) {
+            TextBeside::Old
+        } else {
+            TextBeside::Known
+        };
+        let part = facts.harmless(|saying| facts.part(record, beside, saying))?;
+        let part = facts.last_look(part)?;
+        let around = match outside {
+            Outside::New(around) if facts.may_stand_beside(&around.text, &template, &part) => {
+                Some(around)
+            }
+            _ => None,
+        };
         let deed = LoopDeed::Describe {
             pr,
-            part: facts.last_look(part)?,
+            around,
+            part,
             was: PartHash(None),
         };
         Ok(Written { deed, criteria })
+    }
+
+    /// What people read once the text of this step has arrived. A review looks at this one,
+    /// or it would find fault with words that are about to go.
+    pub(super) async fn read_soon(
+        &self,
+        saved: &SavedWork,
+        record: &StepRecord,
+        now: PrTexts,
+    ) -> PrTexts {
+        let Ok(proof) = self.book.notes(NoteKind::Proof, saved.work.id).await else {
+            return now;
+        };
+        let kept = Kept::of(&proof);
+        if !kept.is_ours(&now.body) {
+            return now;
+        }
+        let Ok(Written {
+            deed: LoopDeed::Describe { part, around, .. },
+            ..
+        }) = self.described(saved, record, Some(&now.body)).await
+        else {
+            return now;
+        };
+        let body = describe_anew(&now.body, &part, around.as_ref());
+        let body = body.unwrap_or_else(|_| now.body.clone());
+        PrTexts { body, ..now }
+    }
+
+    /// Whether these words of the agent would change anything outside of our part. `None` if
+    /// nobody can tell.
+    pub(super) async fn changes_outside(&self, saved: &SavedWork, saying: &Saying) -> Option<bool> {
+        let now = self.github.pr_texts(saved.work.pr.as_ref()?).await.ok()?;
+        let about = self.about_soon(saved).await?;
+        let facts = self.facts_for(saved, Some(about)).await.ok()?;
+        let template = self.template(saved, &facts.means, facts.about.as_ref());
+        let template = template.await.ok()?;
+        let Some(text) = facts.outside(&template, saying) else {
+            return Some(false);
+        };
+        let part = own_part(&now.body).ok()?;
+        let outside = Kept::of(&facts.proof).outside(&now.body, text);
+        Some(match outside {
+            Outside::New(around) => facts.may_stand_beside(&around.text, &template, part),
+            Outside::Same | Outside::Old => false,
+        })
     }
 
     /// Another title for the pull request, after a check has refused ours. `None` if we don't
@@ -451,7 +527,7 @@ impl Facts<'_> {
 
     /// Without those that cruisectl knows, and those of its agents.
     fn without_logins(&self, text: &str) -> String {
-        self.logins.without(&self.words.hidden.redact(text))
+        without_known(text, &self.words.hidden, &self.logins)
     }
 
     /// For each text right before it goes out. All words in it were looked at before, but only
@@ -518,15 +594,53 @@ impl Facts<'_> {
         self.without_logins(&name)
     }
 
-    /// Our own part. `template` only comes with the first text, and `saying` is missing if
-    /// nobody may get the words of the agents.
+    /// The template with the words of the agent, if anybody may get them.
+    fn filled(&self, template: &RepoTemplate, saying: Option<&Saying>) -> Filled {
+        let template = match template {
+            RepoTemplate::None => Template::None,
+            RepoTemplate::Text(text) => Template::Text(text),
+            RepoTemplate::Several => Template::Several,
+            RepoTemplate::Unread => Template::Unread,
+        };
+        let sections = saying.map(Saying::sections).unwrap_or_default();
+        let filled = self.with_private(|private| fill(template, &sections, private));
+        Filled {
+            text: self.without_logins(&filled.text),
+            ..filled
+        }
+    }
+
+    /// What belongs around our part with these words of the agent. `None` if it has none for the
+    /// template, or if nobody could read that: then the words that are there stay.
+    fn outside(&self, template: &RepoTemplate, saying: &Saying) -> Option<String> {
+        let filled = self.filled(template, Some(saying));
+        let is_known = match filled.state {
+            Filling::Filled { .. } => true,
+            // The agent has taken all of its words away.
+            Filling::Empty { .. } => saying.has_sections(),
+            Filling::NoTemplate | Filling::Several | Filling::Unread | Filling::TooLong => false,
+        };
+        is_known.then_some(filled.text)
+    }
+
+    /// Whether anybody may read this text of the agent around our part. In the end, the two
+    /// stand together.
+    fn may_stand_beside(&self, text: &str, template: &RepoTemplate, part: &str) -> bool {
+        let [with_words, without] =
+            [text, &self.filled(template, None).text].map(|text| format!("{text}\n\n{part}"));
+        self.with_private(|private| {
+            private.tells_the_same(&with_words, &without) && !private.tells_login(&with_words)
+        })
+    }
+
+    /// Our own part. `saying` is missing if nobody may get the words of the agents.
     fn part(
         &self,
         record: &StepRecord,
-        template: Option<&Filling>,
+        beside: TextBeside<'_>,
         saying: Option<&Saying>,
     ) -> Result<String, Failure> {
-        let (work, beside) = (&self.saved.work, &self.saved.beside);
+        let work = &self.saved.work;
         let head = record.before.head.as_ref();
         let head = head.ok_or_else(|| last("nobody knows which commit it is about"))?;
         let files = work.files.committed.as_ref();
@@ -567,7 +681,7 @@ impl Facts<'_> {
             };
             summary(&facts, private)
         });
-        let seen = beside.weakened.as_ref();
+        let seen = self.saved.beside.weakened.as_ref();
         let seen: Option<Vec<SeenChange>> =
             seen.map(|seen| seen.iter().map(|one| self.agreed(one)).collect());
         let key = &work.story.0;
@@ -577,12 +691,13 @@ impl Facts<'_> {
         let part = our_part(&PartFacts {
             key,
             address: address.as_deref(),
-            agent: beside.agent.as_deref().unwrap_or_default(),
+            agent: self.saved.beside.agent.as_deref().unwrap_or_default(),
             model: self.means.model.as_deref(),
             user: user.unwrap_or_default(),
-            template,
+            beside,
             summary: &summary,
             accepted: accepted(seen.as_deref()).as_deref(),
+            left_out: &work.left_out,
         });
         Ok(self.without_logins(&part))
     }
@@ -592,7 +707,7 @@ impl Facts<'_> {
         let mut seen = seen.clone();
         if let Some(agreed) = &mut seen.agreed {
             agreed.reason = self.with_private(|private| {
-                let reason = private.taken_out(&agreed.reason);
+                let reason = safe_words(&private.taken_out(&agreed.reason));
                 match private.count_in(&reason) {
                     0 => reason,
                     _ => NO_REASON.into(),

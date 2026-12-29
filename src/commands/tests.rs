@@ -1,5 +1,6 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io::Cursor;
+use std::os::unix::fs::OpenOptionsExt;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -9,7 +10,7 @@ use tokio::sync::oneshot;
 
 use super::*;
 use crate::cli::Cli;
-use crate::config::JiraConfig;
+use crate::config::{JiraConfig, TokenFrom};
 use crate::github::tests::{no_gh, web as web_to};
 use crate::github::{Gh, connect_as, fake as github};
 use crate::jira::fake::data::Data;
@@ -38,6 +39,10 @@ pub(super) struct World {
     pub github: Server<github::Fake>,
     /// The token that `gh` has. Without one, it isn't installed.
     pub gh: Option<&'static str>,
+    /// The other programs that are installed.
+    pub programs: Vec<&'static str>,
+    /// Every login that was tried at GitHub.
+    pub tried: RefCell<Vec<TokenFrom>>,
 }
 
 /// A service that runs beside the commands, which bring their own runtime.
@@ -139,6 +144,8 @@ impl World {
             jira: Server::of_jira(),
             github: Server::of_github(),
             gh: None,
+            programs: Vec::new(),
+            tried: RefCell::default(),
         }
     }
 
@@ -156,7 +163,7 @@ impl World {
         let args = std::iter::once("cruisectl").chain(args.iter().copied());
         let cli = Cli::try_parse_checked(args).expect("should parse");
         let flags = profile_of(&cli).expect("a valid name").flags();
-        self.with(flags, input, |context| dispatch(&cli, context))
+        self.with(flags, input, |context| dispatch(&cli, context).map(drop))
     }
 
     /// Does something with everything that a command gets.
@@ -190,7 +197,8 @@ impl World {
             (key == name).then(|| value.to_string())
         };
         let web = || Ok(Web::to_fake(&self.jira.fake));
-        let github = |wanted| -> Connecting {
+        let github = |wanted: Wanted| -> Connecting {
+            self.tried.borrow_mut().push(wanted.from);
             let (fake, gh) = (self.github.fake.clone(), self.gh);
             Box::pin(async move {
                 let gh = gh.map_or_else(no_gh, |token| {
@@ -207,6 +215,8 @@ impl World {
             paths: &self.paths(),
             flags,
             home: Some(self.temp.path()),
+            started_in: None,
+            programs: self.installed(),
             interactive: self.interactive,
             // So that no test opens the UI.
             has_screen: false,
@@ -221,12 +231,26 @@ impl World {
             env: &env,
             web: &web,
             github: &github,
+            follows_first_setup: false,
         });
         Outcome {
             result,
             output: String::from_utf8(output).expect("utf-8"),
             hidden_reads: reads.get(),
         }
+    }
+
+    /// Only looks like these programs, so nobody can start them.
+    fn installed(&self) -> Environment {
+        let bin = self.temp.path().join("bin");
+        std::fs::create_dir_all(&bin).expect("create");
+        for program in self.programs.iter().chain(self.gh.map(|_| &"gh")) {
+            let mut file = std::fs::File::options();
+            let file = file.create(true).append(true).mode(0o755);
+            file.open(bin.join(program)).expect("create");
+        }
+        let path = ("PATH".into(), bin.into_os_string());
+        std::iter::once(path).collect()
     }
 
     pub fn save(&self, token: &str) {
@@ -387,6 +411,68 @@ fn demo_mode_asks_for_nothing() {
         assert_eq!(outcome.hidden_reads, 0);
     }
     assert!(!world.paths().config_file.exists());
+}
+
+#[test]
+fn the_work_opens_in_the_same_profile_and_the_demo_in_none() {
+    let args = ["cruisectl", "--profile", "work", "setup"];
+    let start = || Start::of(Cli::try_parse_checked(args).expect("should parse"));
+
+    for is_first in [true, false] {
+        let next = start().then(Next::Work { is_first }).expect("the UI");
+        assert_eq!(next.follows_first_setup, is_first);
+    }
+    let work = start().then(Next::Work { is_first: true });
+    let work = work.expect("the UI").cli;
+    assert_eq!(work.profile.as_deref(), Some("work"));
+    assert!(!work.demo && work.command.is_none());
+
+    let demo = start().then(Next::Demo).expect("the demo").cli;
+    assert!(demo.demo && demo.profile.is_none() && demo.command.is_none());
+
+    assert!(start().then(Next::End).is_none());
+}
+
+#[test]
+fn the_setup_is_for_the_profile_that_the_demo_was_opened_from() {
+    let setup = |args: &[&str], next: &[Next]| {
+        let cli = Cli::try_parse_checked(args).expect("should parse");
+        let mut start = Start::of(cli);
+        for next in next {
+            start = start.then(*next).expect("goes on");
+        }
+        let command = start.setup("/bin/cruisectl".into());
+        let args = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned());
+        args.collect::<Vec<_>>().join(" ")
+    };
+    let work = ["cruisectl", "--profile", "work"];
+
+    assert_eq!(setup(&["cruisectl"], &[]), "setup");
+    assert_eq!(setup(&["cruisectl", "--demo"], &[]), "setup");
+    assert_eq!(setup(&work, &[]), "setup --profile work");
+    assert_eq!(setup(&work, &[Next::Demo]), "setup --profile work");
+    assert_eq!(setup(&["cruisectl"], &[Next::Demo]), "setup");
+}
+
+/// Such as after an update of cruisectl.
+#[test]
+fn a_setup_that_does_not_open_names_its_command() {
+    let refused = || LinkError::Start(io::ErrorKind::PermissionDenied.into());
+    for (args, command) in [
+        (&["cruisectl", "--demo"][..], "cruisectl setup"),
+        (
+            &["cruisectl", "--profile", "work"],
+            "cruisectl setup --profile work",
+        ),
+    ] {
+        let start = Start::of(Cli::try_parse_checked(args).expect("should parse"));
+        let expected = format!("Could not open the setup: permission denied. Run: {command}");
+        assert_eq!(start.without_setup(&refused()), expected);
+        let expected = format!("cruisectl was updated or removed. Run: {command}");
+        assert_eq!(start.without_setup(&LinkError::Replaced), expected);
+    }
 }
 
 #[test]

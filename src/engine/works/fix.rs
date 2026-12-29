@@ -13,10 +13,11 @@ use super::saying;
 use super::words::{CANNOT, Words, cannot, no_answer, unread};
 use crate::clean::clean;
 use crate::domain::work::{
-    Answer, FixOrder, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord, Work,
-    answers_shape, fix_order, read_answers, words_order,
+    Answer, FixOrder, LostInMerge, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord,
+    Work, answers_shape, fix_order, read_answers, words_order,
 };
 use crate::domain::{StoryDetails, in_quotes};
+use crate::store::SavedWork;
 
 /// If nothing is open but what the user wants, or tests that fail.
 const TASK: &str = "Your change is in a pull request. Go on with it now: do what `orders`, `undo` \
@@ -89,17 +90,24 @@ impl Words {
     /// What to tell the writer. `known` was read for the points that the step was told of.
     pub(super) async fn order(
         &self,
-        work: &Work,
+        saved: &SavedWork,
         record: &StepRecord,
         story: &StoryDetails,
         known: &OnGitHub,
     ) -> Result<Order, NoJob> {
+        let work = &saved.work;
         let told = &record.before.told;
         let findings = self.findings(work).await?;
         let head = work.pushed.as_ref().ok_or_else(|| Failure {
             why: "nobody knows which commit it is about".into(),
             again: false,
         })?;
+        let lost = if told.iter().any(|point| matches!(point, Open::Lost(_))) {
+            let agreed = &work.agreed_losses;
+            self.folders.lost(&work.place(), agreed).await?
+        } else {
+            LostInMerge::default()
+        };
         let (order, words) = {
             let facts = PointFacts {
                 head,
@@ -109,7 +117,12 @@ impl Words {
                 talk: known.talk.as_ref(),
                 review: findings.review(),
                 wanted: findings.wanted(),
+                // Its conversation can have been lost, and nobody tells it older orders again.
+                is_all_told: work.is_as_ordered()
+                    && !saved.beside.are_words_lost
+                    && !findings.has_wishes(),
                 criteria: &story.criteria,
+                lost: &lost,
                 hide: &|text| self.hidden.redact(text),
             };
             let now = known.now(told);
@@ -185,16 +198,17 @@ impl Words {
     /// What the writer says about the comments.
     pub(super) async fn read_fix(
         &self,
-        work: &Work,
+        saved: &SavedWork,
         given: Option<&Given>,
         answer: &Value,
     ) -> Reading {
+        let work = &saved.work;
         let Some(given) = given else {
             return no_answer("nobody knows what the agent was asked");
         };
         if let Some(why) = cannot(answer) {
             return if given.is_about_words() {
-                Reading::NoWords(given.words.clone(), Some(why))
+                Reading::NoWords(given.words.clone(), Some(why), None)
             } else {
                 Reading::GaveUp(why)
             };
@@ -219,7 +233,11 @@ impl Words {
             Ok(read) => read,
             Err(why) => return no_answer(&why.to_string()),
         };
-        built.answers = read.answers;
+        let is_note = |answer: &Answer| matches!(answer.point, Open::Noted { .. });
+        // What the user has noted and what came of it is only for them, so no reviewer hears
+        // of it.
+        let (of_notes, comments) = read.answers.into_iter().partition(is_note);
+        built.answers = comments;
         let to_know = [
             self.changed_all_the_same(given, &built.answers),
             self.not_heard(given),
@@ -230,13 +248,13 @@ impl Words {
         let note = head.and_then(|head| known.claims_note(head, &given.asked, &built.answers));
         built.notes.extend(note);
         let new_words = if given.is_about_words() {
-            match self.new_words(work, answer).await {
-                Ok(new) if is_worth_a_review(&given.words, &built, new.is_some()) => Some(new),
-                Ok(_) => {
+            match self.new_words(saved, answer).await {
+                Ok(new) if is_worth_a_review(&given.words, &built, new.arrive) => Some(new.note),
+                Ok(new) => {
                     let reasons = read.against_user.into_iter().map(|one| one.reason);
                     let reasons = reasons.collect::<Vec<_>>().join(" ");
                     let says = Some(reasons).filter(|reasons| !reasons.is_empty());
-                    return Reading::NoWords(given.words.clone(), says);
+                    return Reading::NoWords(given.words.clone(), says, new.note);
                 }
                 Err(failure) => return Reading::Failed(failure),
             }
@@ -249,6 +267,7 @@ impl Words {
             how: Settled::Rejected(one.reason),
         });
         built.answers.extend(against);
+        built.answers.extend::<Vec<Answer>>(of_notes);
         match new_words {
             Some(new) => Reading::Reworded(built, new),
             None => Reading::Built(built),

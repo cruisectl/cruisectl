@@ -4,9 +4,10 @@ use std::fmt;
 
 use super::agree;
 use super::copilot::unclear_review;
+use super::whole::by_file;
 use super::{
-    Change, Hold, LeftOver, LimitKind, MERGES, Need, Open, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
-    Standstill, Step, Why,
+    Change, Hold, LOST_FILES, LeftOver, LeftWithout, LimitKind, MERGES, Need, Open, RED_TESTS,
+    RERUNS, REVIEWS, ROUNDS, Standstill, Step, Why,
 };
 use crate::domain::Gap;
 use crate::domain::checks::quoted;
@@ -16,6 +17,7 @@ impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             Self::Folder => "making the work folder",
+            Self::Prepare => "setting up the work folder",
             Self::Readiness => "checking whether the story is ready",
             Self::Plan => "planning",
             Self::Agree => "judging how the story will be checked",
@@ -45,13 +47,14 @@ impl fmt::Display for Why {
             Self::Slot => "Waits for a free agent",
             Self::UsageLimit => "Waits for the end of a usage limit",
             Self::ChecksRunning => "The checks are running",
-            Self::ChecksStarting => "Waits for the checks to start",
+            Self::ChecksStarting => "Waits for checks that may still start",
             Self::ChecksDown => "The checks don't start",
             Self::AiReview => "Waits for the review of an AI",
             Self::CopilotReview => "Waits for the review by Copilot",
             Self::OwnReview => "Our own review of this commit is missing",
             Self::Answers => "The agent's reasons aren't with their comments yet",
             Self::Unreachable => "GitHub doesn't answer",
+            Self::Conflicts => "Waits for GitHub to look for conflicts",
             Self::Jira => "Jira hasn't told the type of the story",
             Self::OwnData => "The settings, the work folder or the database can't be read",
             Self::OtherHead => "GitHub shows another commit than the one we pushed",
@@ -67,10 +70,10 @@ impl fmt::Display for Hold {
             Self::TakenOver => f.write_str("You have taken over. Hand it back when you are done."),
             Self::AskPush => f.write_str("Ready to push. Look at the commits, then go on."),
             Self::Weakened(ids) => {
-                let checks = count(ids.len(), "check was", "checks were");
+                let changes = count(ids.len(), "change", "changes");
                 write!(
                     f,
-                    "{checks} weakened. Accept that with a reason, or have it undone."
+                    "{changes} may weaken the checks. Accept that with a reason, or have it undone."
                 )
             }
             Self::Needs(need) => need.fmt(f),
@@ -121,6 +124,14 @@ fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
     }
 }
 
+fn refused_notes(number: usize) -> String {
+    let notes = count(number, "note", "notes");
+    format!(
+        "The agent did nothing about {notes} of yours. Decide each one: have it done all the \
+         same, or leave it. You can also tell the agent more."
+    )
+}
+
 /// Every question has its own arm here, so that none can lack its words.
 fn question(need: &Need) -> String {
     match need {
@@ -164,6 +175,7 @@ fn question(need: &Need) -> String {
                  You can also take over or drop the work."
             )
         }
+        Need::NoTidyUp(why) => no_tidy_up(why),
         Need::RoundsUsed(open) => {
             let open = points(open);
             format!(
@@ -182,13 +194,8 @@ fn question(need: &Need) -> String {
             "The change was reviewed {REVIEWS} times without an end. \
              Go on for more reviews, tell the agent what to try, or take over."
         ),
-        Need::Disputed(open) => {
-            let points = count(open.len(), "point", "points");
-            format!(
-                "Only you can settle {points}. Decide each one: have it \
-                 fixed, or leave it for a reason. You can also drop the work."
-            )
-        }
+        Need::Disputed(open) => disputed(open.len()),
+        Need::NotesRefused(open) => refused_notes(open.len()),
         Need::NotFinished { left, points } => {
             let rest = rest(left, points);
             format!(
@@ -219,8 +226,67 @@ fn question(need: &Need) -> String {
         Need::UsageLimit => USAGE_LIMIT.into(),
         Need::NoChange => NO_CHANGE.into(),
         Need::ConflictUnclear => CONFLICT_UNCLEAR.into(),
+        Need::LinesLost { files, .. } => lines_lost(files),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+fn disputed(points: usize) -> String {
+    let points = count(points, "point", "points");
+    format!(
+        "Only you can settle {points}. Decide each one: have it fixed, or leave it for a reason. \
+         You can also drop the work."
+    )
+}
+
+fn no_tidy_up(why: &str) -> String {
+    let why = quoted(why);
+    format!(
+        "This is more than tidying up: {why}. Go on to keep it all the same, tell the agent what \
+         to change, or drop the work."
+    )
+}
+
+/// Git only compares lines, so nobody says here that something is lost for sure.
+fn lines_lost(left: &[LeftWithout]) -> String {
+    let files = by_file(left);
+    let named: Vec<String> = files.iter().map(|(name, _)| quoted(name)).collect();
+    let more = files.len().saturating_sub(3);
+    let named = match more {
+        0 => joined(&named),
+        // There can be even more, see `LOST_FILES`.
+        _ if left.len() >= LOST_FILES => format!("{} and many more files", named[..3].join(", ")),
+        1 => format!("{} and 1 more file", named[..3].join(", ")),
+        _ => format!("{} and {more} more files", named[..3].join(", ")),
+    };
+    let has_all = |name: &str| {
+        let mut its = left.iter().filter(|one| one.file.name == name);
+        its.all(|one| one.reason.is_some())
+    };
+    let explained = files.iter().filter(|(name, _)| has_all(name)).count();
+    let has_some = left.iter().any(|one| one.reason.is_some());
+    let says = match (&files[..], explained) {
+        // Nobody may have asked it, for example after the user has changed the merge.
+        _ if !has_some => "No reason is known.".into(),
+        ([(_, reasons)], 1) if reasons.len() == 1 => {
+            format!("The agent left it so and says: {}.", quoted(reasons[0]))
+        }
+        ([_], 1) => "The agent left it so for more than one reason.".into(),
+        ([_], _) => "The agent gave a reason for a part of it.".into(),
+        (all, many) if all.len() == many => "The agent left all of them so for a reason.".into(),
+        (_, 0) => "The agent gave a reason for a part of them.".into(),
+        (_, many) => format!("The agent gave a reason for {many} of them."),
+    };
+    let look = if files.len() == 1 {
+        "that file"
+    } else {
+        "these files"
+    };
+    format!(
+        "The merge of the main branch may lack what main has changed in {named}. {says} Look at \
+         {look} here and decide whether the merge is right, or have it put back. You can also \
+         put it back in the work folder yourself."
+    )
 }
 
 fn failed_elsewhere(name: &str, page: Option<&str>, more: &[String]) -> String {
@@ -356,6 +422,7 @@ fn name(point: &Open) -> String {
         Open::Remark(_) => "a comment of an AI".into(),
         Open::Finding(_) => "a finding of our review".into(),
         Open::Conflict(_) => "a conflict".into(),
+        Open::Lost(file) => format!("what the merge lacks in {}", quoted(&file.name)),
         Open::Picked { .. } => "a comment that you picked".into(),
         Open::Noted { .. } => "a note of yours on a line".into(),
     }

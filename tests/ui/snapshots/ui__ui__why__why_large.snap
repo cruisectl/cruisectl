@@ -38,12 +38,12 @@ expression: ui.text()
 
 
 ━ Why PAY-133 is stuck ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▌ ! Conflicts                                                                                                                                          #83
+ ❯ ! Conflicts                                                                                                                                          #83
    ✗ "test" failed, not required                                                                                                                        #83  1h
    ○ The review by Lena is missing                                                                                                                      #83  1d
 
      The branch has conflicts with its target. Resolve them.
 
- j Down   k Up   Enter Open it   Esc Close
+ Up Down Move   Enter Open it   Esc Close
 
                                                                                                                                                 synced just now

@@ -4,6 +4,7 @@
 mod answer_tests;
 mod check_tests;
 mod comment_tests;
+mod lost_tests;
 mod settle_tests;
 
 use serde_json::{Value, json};
@@ -14,7 +15,7 @@ use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, Decision, FindingPlace, FindingState, LeftOut, PlaceFound, Reply, Said, Weight,
 };
-use crate::domain::work::FindingId;
+use crate::domain::work::{FindingId, LostPlace, LostWhat};
 use crate::domain::{
     FailedJob, FailedStep, FailedTests, FilePlace, Finding, LineKind, Log, LogLine, Person, Remark,
     RemarkId, RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
@@ -32,7 +33,9 @@ struct Case {
     talk: Option<Talk>,
     review: Option<ReviewAnswer>,
     wanted: Vec<RemarkId>,
+    is_all_told: bool,
     criteria: Vec<String>,
+    lost: LostInMerge,
 }
 
 impl Case {
@@ -45,7 +48,9 @@ impl Case {
             talk: Some(talk(vec![thread(vec![remark("r", "Rounds down.")])])),
             review: Some(review(vec![finding("f", "Logs the card number.")])),
             wanted: Vec::new(),
+            is_all_told: true,
             criteria: vec!["Visa works".into(), "Amex is refused".into()],
+            lost: LostInMerge::default(),
         }
     }
 
@@ -105,7 +110,9 @@ impl Case {
             talk: self.talk.as_ref(),
             review: self.review.as_ref(),
             wanted: &self.wanted,
+            is_all_told: self.is_all_told,
             criteria: &self.criteria,
+            lost: &self.lost,
             hide: &|text| text.replace(TOKEN, "***"),
         };
         write(&self.told, &known)
@@ -277,6 +284,7 @@ fn remark(id: &str, text: &str) -> Remark {
         sent: None,
         edited: None,
         text: text.into(),
+        named: None,
         is_cut: false,
         answer: None,
         open: true,
@@ -385,7 +393,10 @@ fn nothing_hidden_gets_into_an_order() {
     let hidden = "a\u{202e}b\u{1b}[31m\u{200b}c";
     let data = with_everywhere(hidden).data();
 
-    assert_eq!(count(&data, "ab[31mc"), PLACES, "{data}");
+    // The agent looks for these lines in a file, and has to see why it doesn't find them.
+    let named = count(&data, "a<U+202E>b<U+001B>[31m<U+200B>c");
+    assert_eq!(named, 2, "{data}");
+    assert_eq!(count(&data, "ab[31mc"), PLACES - named, "{data}");
     let all = data.to_string();
     // JSON writes the code of a terminal as text.
     let is_hidden = |sign: &str| all.contains(sign);
@@ -413,7 +424,7 @@ fn the_tabs_of_code_stay() {
 }
 
 /// In how many places [`with_everywhere`] puts its text.
-const PLACES: usize = 13;
+const PLACES: usize = 18;
 
 /// Every text that comes from outside.
 fn with_everywhere(text: &str) -> Case {
@@ -437,8 +448,22 @@ fn with_everywhere(text: &str) -> Case {
         job: Some(9),
     };
     let conflict = Open::Conflict(vec![text.into()]);
+    let lost = lost_tests::change(text, LostWhat::Lines);
+    let lost_point = Open::Lost(lost.file.clone());
+    let place = LostPlace {
+        missing: vec![text.into()],
+        still_there: vec![text.into()],
+        ..lost.places[0].clone()
+    };
     Case {
-        told: vec![check, remark_point("r"), finding_point("f"), conflict],
+        is_all_told: true,
+        told: vec![
+            check,
+            remark_point("r"),
+            finding_point("f"),
+            conflict,
+            lost_point,
+        ],
         failures: vec![(7, failure(vec![job]))],
         are_logs_read: true,
         pages: Vec::new(),
@@ -446,6 +471,15 @@ fn with_everywhere(text: &str) -> Case {
         review: Some(review(vec![finding])),
         wanted: Vec::new(),
         criteria: vec![text.into()],
+        lost: LostInMerge {
+            main: Some(Sha(text.into())),
+            changes: vec![LostChange {
+                places: vec![place],
+                elsewhere: vec![(text.into(), 1)],
+                ..lost
+            }],
+            agreed: Vec::new(),
+        },
     }
 }
 

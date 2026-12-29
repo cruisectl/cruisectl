@@ -8,13 +8,17 @@ use serde::{Deserialize, Serialize};
 use super::PrId;
 use super::report::{Missing, StoryLine, Unread};
 
+mod choice;
 mod deck;
 mod fillers;
 mod markdown;
 mod pick;
+mod room;
 #[cfg(test)]
 mod tests;
+mod text;
 
+pub use choice::SlideChoice;
 pub use deck::{Deck, Slide, deck};
 pub use markdown::AgentsOnSlides;
 pub use pick::{Pick, SlideReason, Suggestion, suggest};
@@ -60,7 +64,8 @@ pub struct DemoStory {
 pub enum StoryState {
     Done,
     Open,
-    /// Nobody could read it. Such a story is never shown as done.
+    /// Nobody can say whether it was finished then, and [`DemoMaterial::unread`] says why. Such
+    /// a story is never shown as done.
     Unknown,
 }
 

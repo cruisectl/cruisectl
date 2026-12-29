@@ -7,9 +7,11 @@ use crate::clean::clean_code;
 use crate::domain::review::{
     About, AiFinding, Decision, Described, FindingPlace, FindingState, PlaceFound, Reply, Weight,
 };
-use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
+use crate::domain::weakened::{
+    ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, Weakened,
+};
 use crate::domain::work::{
-    Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers,
+    Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers, RefusedNote,
 };
 use crate::domain::{BAR, named as named_person};
 use crate::ui::screens::words::count;
@@ -65,18 +67,36 @@ fn named(part: &str, name: Option<&String>) -> String {
     name.map_or(part.into(), |name| format!("{part} ({})", clean(name)))
 }
 
-fn ours(text: impl Into<String>) -> Text {
+pub(super) fn ours(text: impl Into<String>) -> Text {
     Text::Ours(text.into())
 }
 
-fn quoted(text: &str) -> Vec<Text> {
+pub(super) fn quoted(text: &str) -> Vec<Text> {
     let lines = text.lines().skip_while(|line| line.trim().is_empty());
     lines.map(|line| Text::Quoted(clean(line))).collect()
 }
 
-fn code(text: &str) -> Vec<Text> {
+pub(super) fn code(text: &str) -> Vec<Text> {
     let text = clean_code(text);
     text.lines().map(|line| Text::Code(line.into())).collect()
+}
+
+/// A note of the user, and why the agent did nothing about it.
+pub fn of_note(refused: &RefusedNote, writer: Option<&str>) -> Vec<Text> {
+    let RefusedNote { note, reason, .. } = refused;
+    let place = note.note.place();
+    let mut texts = vec![ours(format!("You wrote this at {place}{}:", note.doubt()))];
+    texts.extend(quoted(&note.note.body));
+    texts.push(Text::Gap);
+    let agent = named("The agent", writer.map(str::to_owned).as_ref());
+    match reason {
+        Some(reason) => {
+            texts.push(ours(format!("{agent} says why it did nothing:")));
+            texts.extend(quoted(reason));
+        }
+        None => texts.push(ours(format!("{agent} gave no clear answer about it."))),
+    }
+    texts
 }
 
 /// `folder` is the work folder, if it is known.
@@ -115,14 +135,22 @@ fn of_check(weak: &Weakened) -> Vec<Text> {
 
 fn of_files(controls: &Controls) -> Vec<Text> {
     let all = controls.files.len() + controls.more;
+    let is_mixed = controls.has_named() && !controls.are_only_named();
     let start = match all {
+        1 if controls.has_named() => "This file has changed, and a check may use it.".into(),
         1 => "This file decides what is checked, and it has changed.".into(),
+        all if is_mixed => format!(
+            "These {all} files have changed. They decide what is checked, or a check may use them."
+        ),
+        all if controls.has_named() => {
+            format!("These {all} files have changed, and checks may use them.")
+        }
         all => format!("These {all} files decide what is checked, and they have changed."),
     };
     let mut texts = vec![ours(start)];
     for file in &controls.files {
         texts.push(Text::Gap);
-        texts.extend(of_file(file));
+        texts.extend(of_file(file, is_mixed));
     }
     if controls.more > 0 {
         let more = count(
@@ -135,13 +163,34 @@ fn of_files(controls: &Controls) -> Vec<Text> {
     texts
 }
 
-fn of_file(file: &ControlFile) -> Vec<Text> {
+/// `is_mixed` if a check may only use some of the files, so that each says what it is.
+fn of_file(file: &ControlFile, is_mixed: bool) -> Vec<Text> {
     let mut texts = vec![Text::Code(clean_code(&file.path))];
     if let Some(old) = &file.old_path {
         texts.extend([
             ours("Before, it was this file:"),
             Text::Code(clean_code(old)),
         ]);
+    }
+    if let Some(namer) = &file.named_by {
+        match namer {
+            ControlFileNamer::File(path) => {
+                texts.extend([
+                    ours("This file names it, its folder, or a file with the same name:"),
+                    Text::Code(clean_code(path)),
+                ]);
+            }
+            ControlFileNamer::TestCommand => {
+                texts.push(ours(
+                    "The command for the tests names it, its folder, or a file with the same name.",
+                ));
+            }
+        }
+        texts.push(ours(
+            "It can be a part of a check, or only what is checked.",
+        ));
+    } else if is_mixed {
+        texts.push(ours("This file decides what is checked."));
     }
     texts.extend(file.words.iter().map(|words| ours(clean(words))));
     for line in &file.lines {
@@ -385,6 +434,7 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
         About::NotDescribed => {
             Some("The change is said to do something that the pull request doesn't tell.")
         }
+        About::NotNeeded => Some("The change is said to do something that the story doesn't need."),
     };
     texts.extend(about.map(ours));
     if let Some(place) = &finding.place {

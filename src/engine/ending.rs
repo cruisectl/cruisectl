@@ -5,7 +5,7 @@ use std::mem;
 use uuid::Uuid;
 
 use super::answer::follow;
-use super::board::{Step, Target, find};
+use super::board::{Step, TakenStep, Target, find};
 use super::call::Call;
 use super::change::{Change, Progress};
 use super::failure::Failure;
@@ -14,7 +14,7 @@ use super::sync::Round;
 use super::text::{self, Label};
 use super::undo::{Undo, places_to_leave, rank_place};
 use crate::domain::StoryKey;
-use crate::ports::PortError;
+use crate::ports::{IssueClosed, PortError};
 use crate::protocol::ActionOutcome;
 
 const MAX_UNDO: usize = 20;
@@ -92,14 +92,16 @@ impl State {
             && let Some(step) = change.steps.pop_front()
         {
             change.done.push(step.clone());
+            let is_closed = matches!(change.closed, Some(IssueClosed::Yes | IssueClosed::Perhaps));
             self.goes_on(id);
             if synced && !self.is_unread(&step) {
                 return;
             }
+            let taken = TakenStep { step, is_closed };
             // A sync may have brought newer data while Jira was answering.
-            step.apply_again(&mut self.board.stories);
-            if matches!(step, Step::Move { .. }) {
-                self.settled.push(step);
+            taken.apply_again(&mut self.board.stories);
+            if matches!(taken.step, Step::Move { .. }) {
+                self.settled.push(taken);
             }
             self.save_board();
         }
@@ -110,7 +112,13 @@ impl State {
     pub fn finish(&mut self, id: u64, check: Round) -> ActionOutcome {
         let checked = check == Round::Worked;
         let Some(at) = self.changes.iter().position(|change| change.id == id) else {
-            let why = text::unclear("Your change", None, false, text::NOT_CHECKED);
+            let why = text::unclear(
+                self.service(),
+                "Your change",
+                None,
+                false,
+                text::NOT_CHECKED,
+            );
             return ActionOutcome::Failed(why);
         };
         let mut change = self.changes.remove(at);
@@ -131,6 +139,7 @@ impl State {
         } else {
             self.fail(&change, &failure, checked)
         };
+        let outcome = self.with_closed(&change, outcome);
         // What was like this before has no way back, and an undo never has one.
         let is_same = change.back.is_none() && change.undoes.is_none();
         let result = if matches!(outcome, ActionOutcome::Done(_)) && (is_there || is_same) {
@@ -151,6 +160,33 @@ impl State {
         }
         self.start_waiting();
         outcome
+    }
+
+    /// Adds to the good news that the issue is closed if its column doesn't say so, so that
+    /// nobody takes it for open.
+    fn with_closed(&self, change: &Change, outcome: ActionOutcome) -> ActionOutcome {
+        let ActionOutcome::Done(mut text) = outcome else {
+            return outcome;
+        };
+        let shown = self.snapshot();
+        for step in change.done.iter().chain(&change.steps) {
+            let Step::Move { key, .. } = step else {
+                continue;
+            };
+            // The board has what the answer said, or what a sync has seen since the move. The
+            // snapshot can show the next move already.
+            let story = find(&self.board.stories, key);
+            if !story.is_some_and(|story| shown.hides_closed(story)) {
+                continue;
+            }
+            text = match change.closed {
+                // Only a sync has seen it.
+                None | Some(IssueClosed::Yes) => text::still_closed(&text, key),
+                // The sync can have looked before GitHub opened it, or after somebody closed it.
+                Some(IssueClosed::No | IssueClosed::Perhaps) => text::was_closed(&text, key),
+            };
+        }
+        ActionOutcome::Done(text)
     }
 
     /// Whether nobody could see what became of the next step.
@@ -200,8 +236,8 @@ impl State {
         let made = found.and_then(|back| back.made(stories));
         let in_part = checked && step.is_some_and(|step| step.holds_for_any(stories));
         // After a plain refusal, the user may try the same undo again.
-        let spent =
-            worked || failure.is_changed() || !change.done.is_empty() || (unclear && in_part);
+        let is_over = failure.is_changed() || failure.is_final();
+        let spent = worked || is_over || !change.done.is_empty() || (unclear && in_part);
         let undo = made.map(|back| Undo::of(change, self.log.id_of(change.id), back));
         self.update_undo(change, undo, spent);
         if worked {
@@ -264,6 +300,7 @@ impl State {
         unclear: bool,
         checked: bool,
     ) -> String {
+        let service = text::service_of(&change.keys);
         let error = match failure {
             Failure::NotSent if change.done.is_empty() => {
                 let next = if change.undoes.is_some() {
@@ -271,14 +308,16 @@ impl State {
                 } else {
                     text::NEXT_START.into()
                 };
-                return format!("{} {next}", text::unchanged(text::NOT_SENT));
+                return format!("{} {next}", text::unchanged(&service.says(text::NOT_SENT)));
             }
             Failure::NotSent => return self.with_rest("", change, 0),
             Failure::Overtaken => {
                 let why = self.with_rest(text::OVERTAKEN, change, 0);
                 return format!("{why} {}", text::LOOK_AGAIN);
             }
-            Failure::NotLogged(why) => return text::unchanged(&text::not_logged(why)),
+            Failure::NotLogged(why) => {
+                return text::unchanged(&text::not_logged_for(service, why));
+            }
             Failure::NoAnswer => None,
             Failure::Port(error) => Some(error),
         };
@@ -344,12 +383,13 @@ impl State {
         } else {
             self.name(step)
         };
+        let service = text::service_of(&change.keys);
         let next = match step {
-            _ if !checked => text::NOT_CHECKED,
-            Step::Rank { .. } => text::RANK_CHECKED,
-            _ => text::CHECKED,
+            _ if !checked => text::NOT_CHECKED.into(),
+            Step::Rank { .. } => text::RANK_CHECKED.into(),
+            _ => service.says(text::CHECKED),
         };
-        let why = text::unclear(&target, error, step.is_divisible(), next);
+        let why = text::unclear(service, &target, error, step.is_divisible(), &next);
         self.with_rest(&why, change, 1)
     }
 

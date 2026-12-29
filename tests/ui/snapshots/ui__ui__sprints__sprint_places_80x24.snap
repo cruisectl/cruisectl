@@ -5,24 +5,24 @@ expression: ui.text()
 [My work 6] Board  Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Needs you  6
-   run      Nightly e2e  billing-api            Nightly e2e failed on main   6h
-   PAY-129  Token refresh                       your review                  2h
-   PAY-142  Retry failed webhooks               your check                  35m
-   run      Deploy production  billin… v2.14.0  deploy to production waits  25m
-   PAY-139  Rename export columns               Jonas commented              8m
-   PAY-157┌ Complete Sprint 42 (1 of 2) ─────────────────────────────┐
-          │ Where do the 2 open stories go?                          │
- Agents wo│                                                          │
-   PAY-151│  1  Sprint 43                                            │      12m
-   PAY-148│  2  The backlog                                          │       4m
-          │                                                          │
- Waiting f│ 1-2 Choose   j Down   k Up   Esc Cancel                  │
-   PAY-133└──────────────────────────────────────────────────────────┘      5d!
+   ✗ run      Nightly e2e  billing-api          Nightly e2e failed on main   6h
+   ! PAY-129  Token refresh                     your review                  2h
+   ! PAY-142  Retry failed webhooks             your check                  35m
+   ! run      Deploy production  bill… v2.14.0  deploy to production waits  25m
+   ! PAY-139  Rename export columns             Jonas commented              8m
+   ! PAY-157  Improve errors                    unclear
 
- To do  1
-   PAY-155  Cache customer lookup               ready
+ Agents working  2
+   ● PAY-151  Add rate limit                    claude works                12m
+   ● PAY-148  Fix date parsing                  copilot works                4m
 
+ Waiting for others  1
+━ Complete Sprint 42 (1 of 2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Where do the 2 open stories go?
 
+   1  Sprint 43
+   2  The backlog
 
+ 1-2 Choose   Up Down Move   Esc Cancel
 
                                                                 synced just now

@@ -227,6 +227,7 @@ async fn who_wrote_over_somebody_else_hears_of_it() {
         pr: w.pr().id,
         part: "Written by an agent.".into(),
         was: PartHash(None),
+        around: None,
     };
     w.hands.answer(Ok(Made::DoneOver));
 

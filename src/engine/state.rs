@@ -11,13 +11,12 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::action_log::ActionLog;
-use super::board::{Step, find};
+use super::board::{TakenStep, find};
 use super::change::Change;
 use super::create::Entries;
 use super::deeds::{Deeds, Known, Reviews, Texts};
 use super::disk::Disk;
 use super::edit::Edits;
-use super::hints::Hints;
 use super::hub::Hub;
 use super::last_looks::LastLooks;
 use super::linking::Links;
@@ -28,15 +27,19 @@ use super::parts::{Unread, fill_in, once};
 use super::post::Posts;
 use super::questions::Question;
 use super::recent::Recent;
+use super::rules::ReviewComments;
+use super::said::SaidByAi;
 use super::sessions::Own;
 use super::stop::Stop;
 use super::text::NO_DATA;
 use super::trouble::{Source, Trouble};
 use super::undo::Undo;
 use super::wish::Wish;
+use crate::domain::replies::Replies;
 use crate::domain::work::WorkView;
 use crate::domain::{
-    BoardKind, JiraAccount, Mute, Person, PrId, Session, Snapshot, Story, StoryKey,
+    BoardKind, JiraAccount, Mute, Person, PrId, ProposedSplit, ReviewHints, Session, Snapshot,
+    Story, StoryKey,
 };
 use crate::ports::{AccountNow, Ask, Fetched, JiraData, Part, PortError};
 use crate::store::{Loaded, OldGitHub, Store, StoreError};
@@ -99,7 +102,10 @@ pub struct State {
     pub last_looks: LastLooks,
     /// Whether the user wants no notifications.
     pub mute: Mute,
-    pub hints: Hints,
+    pub hints: SaidByAi<ReviewHints>,
+    pub replies: SaidByAi<Replies>,
+    pub splits: SaidByAi<ProposedSplit>,
+    pub comments: ReviewComments,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
     /// As the agents tell them.
@@ -114,7 +120,7 @@ pub struct State {
     /// What waits for one of them, oldest first.
     pub wishes: Vec<Wish>,
     /// Moves that Jira took since the last sync with it began.
-    pub settled: Vec<Step>,
+    pub settled: Vec<TakenStep>,
     pub orders: Orders,
     pub recent: Recent,
     /// Stories that aren't in Jira yet.
@@ -163,7 +169,10 @@ impl State {
             reviews: Reviews::default(),
             last_looks: LastLooks::default(),
             mute: Mute::default(),
-            hints: Hints::default(),
+            hints: SaidByAi::default(),
+            replies: SaidByAi::default(),
+            splits: SaidByAi::default(),
+            comments: ReviewComments::default(),
             unsaved_answers: Vec::new(),
             sessions: Vec::new(),
             own: Own::default(),
@@ -233,7 +242,12 @@ impl State {
         self.unread = Unread::default();
         self.synced_at = None;
         self.offline = false;
-        for source in [Source::Jira, Source::SavedBoard, Source::SavedAge] {
+        for source in [
+            Source::Jira,
+            Source::SavedBoard,
+            Source::SavedAge,
+            Source::NewStories,
+        ] {
             self.trouble.forget(source);
         }
     }
@@ -244,7 +258,8 @@ impl State {
         self.load_reviews();
         self.load_last_looks();
         self.load_muted();
-        self.load_hints();
+        self.load_said();
+        self.save_comments();
         self.sessions = self.loaded(Source::SavedSessions, self.store.load());
         self.load_log();
         self.load_own_sessions();
@@ -283,6 +298,7 @@ impl State {
             elsewhere: self.new_stories.elsewhere(account),
             revision: self.revision,
             demo: self.demo,
+            service: self.service(),
             account: self.whose.account.clone(),
             me: self.board.me.clone(),
             github_me: self.github.data.me.clone(),
@@ -406,8 +422,8 @@ impl State {
         self.unread = unread;
         self.fetched = Some((data, missing));
         self.lacks_answer = false;
-        for step in &self.settled {
-            step.apply_again(&mut board.stories);
+        for taken in &self.settled {
+            taken.apply_again(&mut board.stories);
         }
         self.keep_orders(&mut board.stories);
         self.synced_at = Some(Timestamp::now());
@@ -426,7 +442,12 @@ impl State {
     }
 
     pub fn take_sessions(&mut self, answer: Result<Vec<Session>, PortError>) {
+        let is_not_set_up = matches!(answer, Err(PortError::NotConnected { .. }));
         let Some(sessions) = self.trouble.accept(Source::Agents, "The agents", answer) else {
+            if is_not_set_up {
+                // Most people never allow an agent, and nobody misses what they didn't ask for.
+                self.trouble.clear(Source::Agents);
+            }
             return;
         };
         if sessions != self.sessions || self.trouble.is_in(Source::SavedSessions) {
@@ -436,6 +457,11 @@ impl State {
             self.store
                 .save(Source::SavedSessions, "the agent sessions", save);
         }
+    }
+
+    /// Whether the board is older than the last look at Jira, because that failed.
+    pub fn has_failed_sync(&self) -> bool {
+        self.last_sync == LastSync::Failed
     }
 
     pub fn synced_at(&self) -> Option<Timestamp> {

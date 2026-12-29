@@ -45,6 +45,9 @@ fn ends_of_steps_are_kept() {
         Yield::PlanWithChecks("First the form".into()),
         Yield::Checks(ChecksLeft::Reply),
         Yield::Checks(ChecksLeft::Decision(Agreed::of(&["Visa works".into()]))),
+        Yield::NothingToTidy("Each file is short".into()),
+        Yield::TooMuchTidied,
+        Yield::NoTidyUp("A test is changed: a.rs".into()),
         Yield::Outdated,
         Yield::Files {
             tree: tree(),
@@ -74,6 +77,13 @@ fn ends_of_steps_are_kept() {
             passed: false,
         },
         Yield::Commit(None),
+        Yield::Lacks {
+            files: vec![LostFile {
+                id: LostId("l1".into()),
+                name: "a.rs".into(),
+            }],
+            main: sha(),
+        },
         Yield::Inspected(vec![WeakId("w1".into())]),
         Yield::Pushed(sha()),
         Yield::Opened(pr_id(1)),
@@ -125,6 +135,10 @@ fn questions_are_kept() {
         Open::Remark(RemarkId("r".into())),
         Open::Finding(FindingId("f".into())),
         Open::Conflict(Vec::new()),
+        Open::Lost(LostFile {
+            id: LostId("l1".into()),
+            name: "a.rs".into(),
+        }),
         wish("Use the old form"),
         Open::Weakened(WeakId("w".into())),
         Open::Undo {

@@ -9,10 +9,10 @@ use jiff::Timestamp;
 
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
 use crate::domain::repo_check::BranchRules;
-use crate::domain::report::Facts;
+use crate::domain::report::{Facts, Unread};
 use crate::domain::{
-    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, Run, Sha, StoryKey,
-    Subject,
+    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, RepoRoot, Run, Sha,
+    StoryKey, Subject,
 };
 
 /// A run by its name, so that it can be asked for without a list.
@@ -112,6 +112,20 @@ pub struct GitHubActivity {
     pub prs: Vec<ActivePr>,
 }
 
+/// The pull requests that were merged in some time.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MergedPrs {
+    pub prs: Vec<MergedPr>,
+    pub unread: Vec<Unread>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MergedPr {
+    pub pr: ActivePr,
+    /// Its page on GitHub.
+    pub url: String,
+}
+
 /// What tells to which story and to which agent a pull request belongs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActivePr {
@@ -177,6 +191,11 @@ pub trait GitHub: Send + Sync {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
+    /// What the root of this repo has on its default branch.
+    async fn repo_root(&self, _repo: &str) -> Result<RepoRoot, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
     /// What this branch asks for before something gets into it. It is an error if GitHub has
     /// no such branch, or no rules at all in the plan of this repo: nobody forgot them then.
     async fn branch_rules(&self, _repo: &str, _branch: &str) -> Result<BranchRules, PortError> {
@@ -198,6 +217,12 @@ pub trait GitHub: Send + Sync {
     /// an error if the login doesn't work, or if there is no connection, no time or no
     /// request left before GitHub told about any repo.
     async fn activity(&self, _: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
+    /// What was merged in this time in the repos of the user, whoever did it. For what can't be
+    /// read, the same holds as in [`GitHub::activity`].
+    async fn merged_prs(&self, _: Range<Timestamp>) -> Result<MergedPrs, PortError> {
         Err(PortError::Refused("This is not available here.".into()))
     }
 

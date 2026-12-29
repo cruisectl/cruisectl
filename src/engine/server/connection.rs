@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
+use jiff::Timestamp;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, watch};
 use tokio::time::timeout;
@@ -15,13 +16,15 @@ use super::Server;
 use super::details::{Asking, write_details};
 use super::fit::write_snapshot;
 use super::looking::Looking;
+use crate::domain::repo_check::RepoRequest;
 use crate::domain::work::WorkRequest;
 use crate::domain::{
-    Action, Consent, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
+    Action, Consent, DeedId, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
     StoryRequest,
 };
 use crate::engine::notify::WindowNews;
 use crate::engine::sessions::Desk;
+use crate::engine::sync::Feed;
 use crate::protocol::{
     DraftRequest, FrameError, PROTOCOL, ToEngine, ToUi, read_frame, write_frame,
 };
@@ -208,13 +211,13 @@ impl Server {
                         .await;
                 }
                 Some(ToEngine::Work { id, request }) => {
-                    let place = place_in(&outcomes)?;
-                    self.ask_of_works(id, *request, place).await;
+                    self.ask_of_works(id, *request, place_in(&outcomes)?).await;
+                }
+                Some(ToEngine::Repo { id, request }) => {
+                    self.ask_of_repo(id, request, place_in(&outcomes)?).await;
                 }
                 Some(ToEngine::Settle { id, at, is_there }) => {
-                    let engine = self.engine.clone();
-                    self.begin(async move { engine.settle(&id, at, is_there).await })
-                        .await;
+                    self.settle(id, at, is_there).await;
                 }
                 Some(ToEngine::Draft { ask, request }) => {
                     self.draft(ask, request, place_in(&outcomes)?).await;
@@ -222,22 +225,20 @@ impl Server {
                 Some(ToEngine::OpenFile { ask, wish }) => {
                     self.open_file(ask, *wish, place_in(&outcomes)?).await;
                 }
+                Some(
+                    wish @ (ToEngine::PutBack { .. }
+                    | ToEngine::DeleteAside { .. }
+                    | ToEngine::EndMerge { .. }),
+                ) => self.change_folder(wish, place_in(&outcomes)?).await,
                 Some(ToEngine::Seen { pr, head }) => self.engine.has_seen(&pr, head),
                 Some(ToEngine::OnScreen(item)) => self.engine.show_client(client, item),
-                Some(ToEngine::Sync) => {
-                    self.engine.try_login_again();
-                    self.asked.for_all();
-                }
+                Some(ToEngine::Sync) => self.sync_now(),
                 Some(ToEngine::Mute(is_muted)) => self.engine.mute(is_muted),
                 Some(ToEngine::LoginChanged(service)) => {
-                    for feed in self.engine.login_changed(service) {
-                        self.logged_in(*feed);
-                    }
+                    self.logged_in_to(self.engine.login_changed(service));
                 }
                 Some(ToEngine::LoggedOut(service)) => {
-                    for feed in self.engine.logged_out(service) {
-                        self.logged_in(*feed);
-                    }
+                    self.logged_in_to(self.engine.logged_out(service));
                 }
                 Some(ToEngine::Shutdown) => self.stop.cancel(),
                 Some(message) => looking.take(message, &outcomes, &self.actions).await?,
@@ -246,6 +247,23 @@ impl Server {
         }
         drop((outcomes, asking));
         pending().await
+    }
+
+    fn sync_now(&self) {
+        self.engine.try_login_again();
+        self.asked.for_all();
+    }
+
+    fn logged_in_to(&self, feeds: &[Feed]) {
+        for feed in feeds {
+            self.logged_in(*feed);
+        }
+    }
+
+    async fn settle(&self, id: DeedId, at: Timestamp, is_there: bool) {
+        let engine = self.engine.clone();
+        self.begin(async move { engine.settle(&id, at, is_there).await })
+            .await;
     }
 
     async fn draft(&self, ask: u64, request: DraftRequest, place: mpsc::OwnedPermit<ToUi>) {
@@ -262,6 +280,32 @@ impl Server {
         self.begin(async move {
             let answer = engine.open_file(wish).await;
             place.send(ToUi::File { ask, answer });
+        })
+        .await;
+    }
+
+    /// Work folders, and what was put aside of them.
+    async fn change_folder(&self, wish: ToEngine, place: mpsc::OwnedPermit<ToUi>) {
+        let engine = self.engine.clone();
+        self.begin(async move {
+            let answer = match wish {
+                ToEngine::PutBack { ask, id } => {
+                    let answer = Box::pin(engine.put_back(&id)).await.map(Box::new);
+                    ToUi::PutBack { ask, answer }
+                }
+                ToEngine::DeleteAside { ask, id, agreed } => {
+                    let deleting = engine.delete_aside(&id, agreed.as_ref());
+                    let answer = Box::pin(deleting).await.map(Box::new);
+                    ToUi::DeleteAside { ask, answer }
+                }
+                ToEngine::EndMerge { ask, at, how } => {
+                    let answer = Box::pin(engine.end_merge(&at, &how)).await.map(Box::new);
+                    ToUi::EndMerge { ask, answer }
+                }
+                // Nobody hands in another one.
+                _ => return,
+            };
+            place.send(answer);
         })
         .await;
     }
@@ -287,6 +331,15 @@ impl Server {
         let engine = self.engine.clone();
         self.begin(async move {
             let outcome = Box::pin(engine.work(request)).await;
+            place.send(ToUi::Outcome { id, outcome });
+        })
+        .await;
+    }
+
+    async fn ask_of_repo(&self, id: u64, request: RepoRequest, place: mpsc::OwnedPermit<ToUi>) {
+        let engine = self.engine.clone();
+        self.begin(async move {
+            let outcome = engine.ask_of_repo(request).await;
             place.send(ToUi::Outcome { id, outcome });
         })
         .await;

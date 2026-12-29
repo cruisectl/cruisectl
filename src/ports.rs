@@ -1,5 +1,6 @@
 //! What cruisectl needs from Jira, GitHub and the coding agents.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
@@ -13,8 +14,8 @@ use crate::domain::report::Facts;
 use crate::domain::{
     BoardId, BoardKind, Changed, Column, Created, Denied, FieldAnswer, HistoryMark, IssueId,
     JiraAccount, Landed, NewStory, OpenStory, Person, PostKind, Session, Spot, Sprint,
-    SprintContents, SprintFacts, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm,
-    StoryKey, list_name,
+    SprintContents, SprintFacts, SprintStory, Status, StatusId, Story, StoryChange, StoryDetails,
+    StoryForm, StoryKey, list_name,
 };
 use crate::pty::Launch;
 
@@ -30,7 +31,7 @@ pub use about_repo::{AboutRepo, NamedTemplate};
 pub use error::{LOOK_AT_STORY, LOOK_FIRST, LoginProblem, PortError};
 pub use github::{
     ActivePr, Found, GitHub, GitHubActivity, GitHubAsk, GitHubData, GitHubFetched, GitHubHands,
-    GitHubItem, GitHubPart, PrTexts, RunId, Sent, other_login,
+    GitHubItem, GitHubPart, MergedPr, MergedPrs, PrTexts, RunId, Sent, other_login,
 };
 pub use hands::{FewHands, LoopDeed, LoopHands};
 use not_connected::NotConnected;
@@ -121,6 +122,32 @@ pub struct StatusMove {
     pub to: Vec<StatusId>,
     pub via: Option<String>,
     pub fields: Vec<FieldAnswer>,
+}
+
+/// What a move made of a story.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoryMoved {
+    pub status: Status,
+    pub closed: IssueClosed,
+}
+
+/// Whether a moved story is an issue that GitHub has closed, whatever its status says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IssueClosed {
+    No,
+    Yes,
+    /// It was right before the move, and the look after it didn't work.
+    Perhaps,
+}
+
+impl StoryMoved {
+    /// For a service where only the status says whether a story is done.
+    pub fn to(status: Status) -> Self {
+        Self {
+            status,
+            closed: IssueClosed::No,
+        }
+    }
 }
 
 /// Where a story is and where it could be, as Jira has it now. A status without a
@@ -265,7 +292,7 @@ pub trait Jira: Send + Sync {
     /// [`PortError::Changed`], even if it is a target status: then someone else
     /// moved the story, and an undo of ours must not take that back. A story
     /// that is expected in one of the target statuses stays there.
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError>;
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError>;
 
     /// Reads where the story could go, without moving it.
     async fn story_ways(&self, _: &StoryKey) -> Result<StoryWays, PortError> {
@@ -303,6 +330,12 @@ pub trait Jira: Send + Sync {
     /// Gives a story its estimate in points.
     async fn estimate(&self, _: &IssueId, _: f32) -> Result<(), PortError> {
         Err(cannot_create())
+    }
+
+    /// Links this story to the one with the key, as one that relates to it. If they are linked
+    /// like that already, nothing changes.
+    async fn relate(&self, _: &IssueId, _to: &StoryKey) -> Result<(), PortError> {
+        Err(cannot_link())
     }
 
     /// Looks for a story of ours with one of these marks, among those created
@@ -379,6 +412,29 @@ pub trait Jira: Send + Sync {
     /// sight with the sprint.
     async fn sprint_contents(&self, _: u64) -> Result<SprintContents, PortError> {
         Err(no_sprints())
+    }
+
+    /// The stories in a sprint, without its sub-tasks. If it was `closed`, each of them also
+    /// says whether it was finished by then. It is an error if one of them can't be read.
+    async fn sprint_stories(
+        &self,
+        _sprint: u64,
+        _closed: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        Err(no_sprints())
+    }
+
+    /// The acceptance criteria of these stories. One that the service doesn't show isn't there.
+    async fn criteria(
+        &self,
+        stories: &[StoryKey],
+    ) -> Result<HashMap<StoryKey, Vec<String>>, PortError> {
+        let mut all = HashMap::new();
+        for key in stories {
+            let story = self.details(key, None).await?;
+            all.insert(key.clone(), story.criteria);
+        }
+        Ok(all)
     }
 
     /// What the user surely may not do in these projects. A right that can't be
@@ -471,6 +527,10 @@ pub struct DemoAgent {
 
 fn cannot_create() -> PortError {
     PortError::NotSent("Stories can't be created here.".into())
+}
+
+fn cannot_link() -> PortError {
+    PortError::NotSent("Stories can't be linked here.".into())
 }
 
 fn cannot_edit() -> PortError {

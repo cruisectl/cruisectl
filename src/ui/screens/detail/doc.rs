@@ -48,6 +48,8 @@ pub type Links = Vec<(Range<usize>, Link)>;
 /// [`Changes`](crate::domain::Changes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum About {
+    /// A place that an AI named, in its list.
+    Hint(usize),
     /// A file in the list at the top.
     Listed(usize),
     /// The name of a file above its lines.
@@ -61,9 +63,11 @@ pub enum About {
 }
 
 impl About {
-    pub fn file(self) -> usize {
-        let (Self::Listed(file) | Self::File(file) | Self::Line { file, .. }) = self;
-        file
+    pub fn file(self) -> Option<usize> {
+        match self {
+            Self::Listed(file) | Self::File(file) | Self::Line { file, .. } => Some(file),
+            Self::Hint(_) => None,
+        }
     }
 }
 
@@ -80,6 +84,8 @@ pub struct Row {
     pub about: Option<About>,
     /// The conversation that it is from, if that stands between the code.
     pub said: Option<ThreadId>,
+    /// The hint that it is from, if that stands between the code, as its place in the list.
+    pub hint: Option<usize>,
     /// Which part of the text it belongs to.
     pub part: String,
     pub links: Links,
@@ -99,6 +105,8 @@ pub struct Doc {
     pub theme: Theme,
     /// Whether the end is the interesting place, as in a terminal.
     pub follows: bool,
+    /// Whether it says that something was left out, which no search finds then.
+    pub is_partial: bool,
     pub width: usize,
     part: String,
     /// The first row of every part. Looking for it takes long in long texts.
@@ -111,6 +119,7 @@ impl Doc {
             rows: Vec::new(),
             theme,
             follows: false,
+            is_partial: false,
             width,
             part: String::new(),
             starts: HashMap::new(),
@@ -233,19 +242,26 @@ impl Doc {
     /// Prose that somebody else wrote, with a bar before each row, so that nothing in it can
     /// pass for a part of the page.
     pub fn quoted(&mut self, indent: usize, text: &str) {
+        self.quoted_behind(Span::raw(" ".repeat(indent)), text);
+    }
+
+    /// The same with this before the bar of the first row.
+    pub fn quoted_behind(&mut self, lead: Span<'static>, text: &str) {
         if text.trim().is_empty() {
             return;
         }
-        let lead = " ".repeat(indent);
+        let indent = lead.width();
+        let mut lead = Some(lead);
         let limit = self.width.min(MAX_PROSE).saturating_sub(indent);
         for line in quoted(text).lines() {
             let rows = wrap_quoted(&clean(line), limit.max(1 + width(BAR)));
             for (index, row) in rows.iter().enumerate() {
                 let text = row.strip_prefix(BAR).unwrap_or_default().to_owned();
-                let lead = self.edge(format!("{lead}{BAR}"));
-                let bytes = lead.content.len();
+                let lead = lead.take().unwrap_or_else(|| Span::raw(" ".repeat(indent)));
+                let bytes = lead.content.len() + BAR.len();
                 let join = if index == 0 { Join::None } else { Join::Space };
-                self.push(Line::from(vec![lead, Span::raw(text)]), bytes, join);
+                let line = vec![lead, self.edge(BAR), Span::raw(text)];
+                self.push(Line::from(line), bytes, join);
             }
         }
     }
@@ -314,6 +330,7 @@ impl Doc {
             starts_change: false,
             about: None,
             said: None,
+            hint: None,
             part: self.part.clone(),
             links: Vec::new(),
         });

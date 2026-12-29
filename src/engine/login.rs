@@ -16,7 +16,7 @@ use super::order::Orders;
 use super::recent::Recent;
 use super::state::State;
 use super::sync::Feed;
-use super::text::{ACCOUNT_CHANGED, ACCOUNT_CHANGED_MEANWHILE};
+use super::text::{ACCOUNT_CHANGED, ACCOUNT_CHANGED_MEANWHILE, service_of};
 use super::wish::Unsent;
 use crate::cli::Service;
 use crate::domain::{JiraAccount, LogEntry, Story, StoryService};
@@ -124,7 +124,7 @@ impl State {
     pub fn change_account(&mut self, now: Option<JiraAccount>, for_good: bool) {
         self.end_changes();
         self.empty_board();
-        self.empty_hints();
+        self.empty_said();
         self.questions.clear();
         self.settled.clear();
         self.orders = Orders::default();
@@ -145,8 +145,8 @@ impl State {
     fn end_changes(&mut self) {
         let waiting = mem::take(&mut self.wishes);
         let why = Unsent {
-            change: |_| ACCOUNT_CHANGED.into(),
-            undo: |_| ACCOUNT_CHANGED.into(),
+            change: |keys| service_of(keys).says(ACCOUNT_CHANGED),
+            undo: |keys| service_of(keys).says(ACCOUNT_CHANGED),
         };
         self.end_unsent(waiting, why);
         for change in mem::take(&mut self.changes) {
@@ -155,8 +155,9 @@ impl State {
             } else {
                 ACCOUNT_CHANGED_MEANWHILE
             };
-            self.log_end(change.id, &change.label, why);
-            let outcome = ActionOutcome::Failed(why.into());
+            let why = service_of(&change.keys).says(why);
+            self.log_end(change.id, &change.label, &why);
+            let outcome = ActionOutcome::Failed(why);
             self.whose.ended.insert(change.id, outcome);
         }
     }

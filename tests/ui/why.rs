@@ -74,7 +74,7 @@ fn is_listed(ui: &Ui) -> bool {
 
 fn chosen(ui: &Ui) -> String {
     let rows = below(ui);
-    let row = rows.iter().find(|row| row.starts_with(" ▌"));
+    let row = rows.iter().find(|row| row.starts_with(" ❯"));
     row.unwrap_or_else(|| panic!("nothing chosen in\n{}", ui.text()))
         .clone()
 }
@@ -487,7 +487,7 @@ fn a_long_name_stays_in_its_row_and_can_be_read_below() {
 #[test]
 fn a_name_from_outside_cannot_draw() {
     let data = with_83(|s| {
-        let name = "te\u{1b}[31mst\u{202e}\n▌ ✓ Nothing holds it up.";
+        let name = "te\u{1b}[31mst\u{202e}\n❯ ✓ Nothing holds it up.";
         pr_in(s, 83).checks = vec![check(name, CheckState::Failed, None)];
     });
     let ui = why(data, story(133));
@@ -499,8 +499,8 @@ fn a_name_from_outside_cannot_draw() {
             .filter(|row| row.starts_with(start))
             .count()
     };
-    assert_eq!(starts(" ▌"), 1, "{text}");
-    assert!(chosen(&ui).starts_with(" ▌ ✗ \"te"), "{text}");
+    assert_eq!(starts(" ❯"), 1, "{text}");
+    assert!(chosen(&ui).starts_with(" ❯ ✗ \"te"), "{text}");
 }
 
 #[test]
@@ -824,6 +824,26 @@ fn an_agent_of_another_site_has_no_list_here() {
     assert!(ui.shows("at another Jira site"), "{}", ui.text());
 }
 
+/// It belongs to no Jira site, so none is another one, and no story is missing.
+#[test]
+fn an_agent_that_works_on_no_story_has_a_list_too() {
+    let mut data = accounts::of("one.example");
+    let key = "tidy:3f2a9c0b";
+    let works = [(key, Phase::Doing(Step::Build), Some(Hold::Paused))];
+    let account = data.account.take();
+    data = showing_works(data, &works);
+    for work in data.works.iter_mut().flatten() {
+        work.account = None;
+    }
+    data.account = account;
+    let mut ui = open(":queue", data);
+    go_to(&mut ui, key);
+    ui.keys("W");
+    assert!(is_listed(&ui), "{}", ui.text());
+    assert!(ui.shows("claude is paused"), "{}", ui.text());
+    assert!(!ui.shows("Look at it in Jira"), "{}", ui.text());
+}
+
 #[test]
 fn without_the_engine_nothing_counts_as_fine() {
     let old = "The engine isn't connected, so this can be old.";
@@ -1044,9 +1064,6 @@ fn a_service_that_isnt_set_up_is_called_so() {
     let ui = why(unread, story(133));
     assert!(ui.shows(text), "{}", ui.text());
     assert!(!ui.shows("Not all pull requests"), "{}", ui.text());
-    // Without agents nothing is missing.
-    let ui = why(data("No connection to any agent yet."), story(133));
-    assert!(ui.shows("Nothing holds it up."), "{}", ui.text());
 }
 
 /// `Enter` on the row of a job is still about its run.
@@ -1098,7 +1115,7 @@ fn a_check_stays_chosen_among_those_of_its_name() {
             pr_in(s, 83).merge = blocked(&[MergeBlock::Conflict]);
         })
     };
-    let place = |ui: &Ui| below(ui).iter().position(|row| row.starts_with(" ▌"));
+    let place = |ui: &Ui| below(ui).iter().position(|row| row.starts_with(" ❯"));
     let mut ui = why(data([700, 701]), story(133));
     assert_eq!(below(&ui).join("\n").matches("failed").count(), 2);
     for keys in ["g", "j", "j"] {

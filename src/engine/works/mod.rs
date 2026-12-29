@@ -37,6 +37,7 @@ mod record;
 mod review;
 mod reword;
 mod saying;
+mod seen_notes;
 mod sent;
 mod settle;
 mod shelf;
@@ -44,6 +45,7 @@ mod test_run;
 #[cfg(test)]
 pub(super) mod tests;
 mod texts;
+mod tidy_up;
 mod wake;
 mod words;
 
@@ -62,17 +64,19 @@ pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
     AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, FolderHands, Folders,
-    Given, Guide, Newest, Outside, Page, Prepared, Readied, Reading, RealClock, RepoTemplate,
-    Reviewer, Script, Settings, Start, TestRun, Tested,
+    Given, Guide, LoopCommit, Newest, Outside, Page, PartStart, Prepared, Readied, Reading,
+    RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
+pub(super) use self::settle::make_safe;
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
 pub use self::test_run::seen_now;
 pub(super) use self::texts::NO_KIND;
 pub use self::texts::{PrMeans, ReasonTurn};
+pub use self::tidy_up::tidy_up_task;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::noticed::StepNoticed;
@@ -224,10 +228,12 @@ impl Works {
                 "{story} is with an agent already. Finish or drop that first."
             ));
         }
-        let saved = SavedWork {
-            work,
-            beside: new.beside,
-        };
+        let mut beside = new.beside;
+        if work.story.own_task().is_some() {
+            // It belongs to no site, and nothing of it may get to Jira.
+            beside.account = None;
+        }
+        let saved = SavedWork { work, beside };
         let page = Page {
             saved: saved.clone(),
             lines: Vec::new(),
@@ -412,12 +418,12 @@ impl Works {
             .as_ref()
             .or(work.base.as_ref())
             .ok_or(NOTHING_CHANGED)?;
-        let tree = self.hub.outside.folders.given_back(&place, since).await;
-        let tree = tree.map_err(|failure| {
+        let back = self.hub.outside.folders.given_back(&place, since).await;
+        let back = back.map_err(|failure| {
             let why = clean(&failure.why);
             format!("{why}. You still have the work. Put that right, then hand it back again.")
         })?;
-        self.wish(id, Wish::HandBack(tree)).await
+        self.wish(id, Wish::HandBack(back)).await
     }
 
     /// Takes a work that is over off the lists, if the user saw all that it leaves behind:

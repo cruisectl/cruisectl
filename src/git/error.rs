@@ -8,6 +8,7 @@ use super::not_given::NotGiven;
 use super::push::DroppedBranch;
 use super::refused::{Refused, listed};
 use super::repo::Commit;
+use super::walk::Mounted;
 use super::work_folder::WorkFolder;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -106,7 +107,10 @@ pub enum GitError {
     BranchMoved,
     #[error("The branch {0} only leads to another one. Nothing was pushed.")]
     Symbolic(String),
-    #[error("Something else than the branch of the story is checked out here.")]
+    #[error(
+        "Something else than the branch of the story is checked out here. Check out that branch \
+         again first."
+    )]
     OtherHead,
     #[error(
         "The last agent here has work that is not on the branch. Once nothing else \
@@ -174,14 +178,30 @@ pub enum GitError {
         path.display()
     )]
     SetupNote { path: PathBuf, why: String },
+    /// Without this note, nobody knows which commit an undo would go back to.
+    #[error(
+        "Could not read the note about the merge of the main branch, {}: {why}. Sort out the merge \
+         in the work folder by hand, delete this note, and try again. What an undo has kept is in \
+         \"git log --glob=refs/agent/kept\".",
+        path.display()
+    )]
+    MergeNote { path: PathBuf, why: String },
     #[error("Could not use {}: {why}.", path.display())]
     File { path: PathBuf, why: String },
+    /// Its files belong somewhere else, so they are neither read nor deleted.
+    #[error("Something else is mounted at {}. Unmount it, then try again.", .0.display())]
+    Mounted(PathBuf),
 }
 
 impl GitError {
     pub(super) fn file(path: impl Into<PathBuf>, error: &std::io::Error) -> Self {
+        let path = path.into();
+        let inner = error.get_ref().and_then(|inner| inner.downcast_ref());
+        if let Some(Mounted(below)) = inner {
+            return Self::Mounted(path.join(below));
+        }
         Self::File {
-            path: path.into(),
+            path,
             why: error.kind().to_string(),
         }
     }
@@ -248,7 +268,11 @@ pub enum Busy {
          was cut off: remove the file .git/index.lock there."
     )]
     GitRunning,
-    #[error("The work folder is in the middle of a {0}.")]
+    #[error(
+        "The work folder is in the middle of a {0}. Finish it there, or throw it away with \
+         \"{way_out}\".",
+        way_out = .0.way_out()
+    )]
     Doing(Operation),
 }
 
@@ -262,6 +286,20 @@ pub enum Operation {
     /// Several commits to pick or revert, of which some are left.
     Series,
     Bisect,
+}
+
+impl Operation {
+    /// The command that ends it without a result.
+    fn way_out(self) -> &'static str {
+        match self {
+            Self::Rebase => "git rebase --abort",
+            Self::Merge => "git merge --abort",
+            Self::CherryPick => "git cherry-pick --abort",
+            Self::Revert => "git revert --abort",
+            Self::Series => "git cherry-pick --abort\" or \"git revert --abort",
+            Self::Bisect => "git bisect reset",
+        }
+    }
 }
 
 impl fmt::Display for Operation {

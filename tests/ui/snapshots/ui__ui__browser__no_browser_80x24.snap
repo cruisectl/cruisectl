@@ -7,22 +7,22 @@ expression: ui.text()
  PAY-142  Retry failed webhooks                                     In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-▌Description
+ Description
  As a payment operator I want failed webhooks retried so that customers don't
  miss events.
 
- ─ No browser could be started ────────────────────────────────────────────────
+ How it should work
+
+ 1. Store the webhook before the first try
+ 2. Retry on `5xx` and on a timeout
+    • never on `4xx`, the customer has to fix those
+    • ~ask the customer first~
+ 3. Raise an alert after the last try
+━ No browser could be started ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  Copy the address and open it yourself. Hold Shift to select it:
 
  https://a-company-with-a-name-of-forty-letters-x.atlassian.net/browse/PAY-142
 
  Esc Close
- ──────────────────────────────────────────────────────────────────────────────
-    Use the channel that Priya set up.
-
- Delays
-
- Try    │ Wait before it      │ What the customer sees
-                                                                     1-16 of 65
 
                                                                 synced just now

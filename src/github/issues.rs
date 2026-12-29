@@ -1,11 +1,12 @@
 //! Issues of GitHub as stories, for boards without Jira.
 //!
-//! So far they can be read and commented on. A Project can give them columns, sprints,
+//! They can be read, commented on and moved to another column. A Project can give them columns, sprints,
 //! estimates and an order. Without one, GitHub has no sprints and no order that somebody
 //! chose, so the newest issue comes first.
 
 mod list;
 mod look;
+mod moves;
 mod one;
 mod project;
 mod status;
@@ -27,10 +28,10 @@ use super::client::Client;
 use super::error::Failed;
 use super::reader::{Hands, Reader};
 use crate::domain::report::Facts;
-use crate::domain::{PostKind, Status, StoryDetails, StoryKey};
+use crate::domain::{IssueGap, PostKind, StoryDetails, StoryKey};
 use crate::ports::{
     Ask, Fetched, Jira, LostPost, NewPost, NotPosted, OpenPost, PortError, Posted, RankMove,
-    Refusal, SprintMove, StatusMove, Unplanned,
+    Refusal, SprintMove, StatusMove, StoryMoved, Unplanned,
 };
 
 const NO_ACTIVITY: &str = "cruisectl can't read yet what you did in your issues. Look at them on \
@@ -78,6 +79,30 @@ impl Issues {
         self
     }
 
+    /// Whether the issues of this repo can be read, for the setup.
+    pub async fn check_repo(&self, repo: &str) -> Result<(), Failed> {
+        let reader = self.reader();
+        let all = list::All {
+            on: &reader,
+            preview: &self.preview,
+            repos: &self.repos,
+        };
+        all.check(repo).await
+    }
+
+    /// The same for the Project, if there is one.
+    pub async fn check_project(&self) -> Result<(), Failed> {
+        let Some(name) = &self.project else {
+            return Ok(());
+        };
+        let project = Project {
+            on: &self.reader(),
+            preview: &self.preview,
+            name,
+        };
+        project.check().await
+    }
+
     fn reader(&self) -> Reader {
         Reader::new(self.client.clone())
     }
@@ -98,7 +123,7 @@ impl Jira for Issues {
             };
             match project.fetch(ask, is_urgent, &mut kept.plan).await {
                 Ok(fetched) => return Ok(kept.given.answer(fetched, ask.whole)),
-                Err(error) if is_closed_to_us(&error) => problem = Some(about(name, &error)),
+                Err(error) if error.is_closed_to_us() => problem = Some(about(name, &error)),
                 Err(error @ Failed::Refused(_)) => {
                     return Err(PortError::Refused(about(name, &error)));
                 }
@@ -138,16 +163,17 @@ impl Jira for Issues {
         Err(PortError::Refused(NO_ACTIVITY.into()))
     }
 
-    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
-        Err(only_read())
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        moves::make(&hands, &self.preview, self.project.as_deref(), change).await
     }
 
     async fn rank(&self, _: &RankMove) -> Result<(), PortError> {
-        Err(only_read())
+        Err(no_plan())
     }
 
     async fn set_sprint(&self, _: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
-        Err(only_read().into())
+        Err(no_plan().into())
     }
 
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {
@@ -184,21 +210,10 @@ impl Failed {
     }
 }
 
-/// Whether this login surely can't read the Project. After every other error it can work
-/// the next time, and until then the board stays as it is.
-fn is_closed_to_us(error: &Failed) -> bool {
-    matches!(
-        error,
-        Failed::NotFound | Failed::MissingRight { .. } | Failed::Sso { .. }
-    )
-}
-
 /// Why this part of an answer can be wrong, if anything that GitHub says can be about it.
 fn why(missing: Option<&Missing>, path: &str) -> Option<Failed> {
-    match missing? {
-        Missing::Items => Some(Failed::Sso { link: None }),
-        Missing::Denied(_) => refused(missing, path),
-    }
+    let is_short = missing?.lacks_items();
+    refused(missing, path).or_else(|| is_short.then_some(Failed::Sso { link: None }))
 }
 
 /// Why something that is there lacks this part. That whole items are left out is no reason.
@@ -208,11 +223,12 @@ fn refused(missing: Option<&Missing>, path: &str) -> Option<Failed> {
         let rest = one.strip_prefix(other);
         rest.is_some_and(|rest| other.is_empty() || rest.is_empty() || rest.starts_with('.'))
     };
-    let Missing::Denied(all) = missing? else {
+    let Missing::Denied { parts, .. } = missing? else {
         return None;
     };
-    let mut all = all.iter();
-    let found = all.find(|it| is_in(path, &it.path) || is_in(&it.path, path));
+    let found = parts
+        .iter()
+        .find(|it| is_in(path, &it.path) || is_in(&it.path, path));
     found.map(|denied| denied.why.clone())
 }
 
@@ -221,9 +237,8 @@ fn reason(missing: Option<&Missing>, path: &str) -> Option<String> {
     why(missing, path).map(|why| why.to_string())
 }
 
-fn only_read() -> PortError {
-    let text = "cruisectl can't change issues of GitHub yet. Change this one on GitHub.";
-    PortError::NotSent(text.into())
+fn no_plan() -> PortError {
+    PortError::NotSent(IssueGap::Plan.why().into())
 }
 
 #[cfg(test)]

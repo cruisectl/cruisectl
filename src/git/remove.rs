@@ -1,5 +1,6 @@
 //! Removes a work folder once nothing is only there, or the user agreed.
 
+use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -9,6 +10,8 @@ use super::call::Call;
 use super::create::START;
 use super::error::{Busy, GitError};
 use super::files::on_disk;
+use super::given_area::Area;
+use super::leads::check_leads;
 use super::lost::{LostCommit, lost_commits};
 use super::nested::repos_in;
 use super::program::failure;
@@ -74,6 +77,13 @@ pub struct Ignored {
     pub newest: Option<Timestamp>,
 }
 
+impl Ignored {
+    fn add(&mut self, entry: &Entry) {
+        self.count += usize::from(!entry.is_folder);
+        self.newest = self.newest.max(entry.changed);
+    }
+}
+
 /// For example what commits were before they were amended.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Forgotten {
@@ -106,6 +116,28 @@ pub struct Agreed {
     pub forgotten: Vec<Commit>,
     /// From [`Kept::TooDeep`].
     pub too_deep: Vec<PathBuf>,
+    /// The user's own folder of the repo. The copies of its files, see [`WorkFolders::give`],
+    /// don't count as ignored ones then if nobody has changed them and the originals are there.
+    pub originals: Option<PathBuf>,
+}
+
+/// What Git ignores and nobody would miss.
+struct Spare {
+    /// Folders that a setup has made. It can make them again.
+    made: Vec<PathBuf>,
+    copies: HashSet<PathBuf>,
+}
+
+impl Spare {
+    async fn of(folder: &WorkFolder, own: &StandIn<'_>, agreed: &Agreed) -> Result<Self, GitError> {
+        Ok(Self {
+            made: WorkFolders::made_by_setup(folder).await?,
+            copies: match &agreed.originals {
+                Some(from) => Area::new(folder).unchanged(own, from).await?,
+                None => HashSet::new(),
+            },
+        })
+    }
 }
 
 /// The story's pull request was merged, says GitHub.
@@ -118,6 +150,8 @@ pub struct Merged {
 impl WorkFolders {
     /// Moves the work folder to the trash if all its work is committed and at
     /// the remote, which is asked right now.
+    ///
+    /// Folders that a setup has made go too, and are made again by the next one.
     ///
     /// With `merged`, the branch counts as pushed if it is still at that commit, although the remote may have
     /// deleted it. The Git folder of the agent counts as well, and goes to the
@@ -194,15 +228,17 @@ impl WorkFolders {
         Ok(StandIn::of_agent(&self.store, git).await?)
     }
 
-    /// Fails if any branch, tag or stash is only here. Returns all that is not
-    /// only here.
+    /// Fails if any branch, tag or stash is only here, or if Git can't tell because it can't
+    /// read one. Returns all that is not only here.
     async fn check_commits(&self, stand_in: &StandIn<'_>, known: &str) -> Result<String, Kept> {
+        let put_away = check_leads(stand_in).await?;
         let known = known.to_string() + &self.start_of(stand_in).await?;
         if has_more(stand_in, &OWN, &known).await? {
             return Err(Kept::Unpushed);
         }
         let known = known + &self.cloned_ones(stand_in).await?;
-        let all = ["--exclude=refs/agent/*", "--all"];
+        let mut all = vec!["--exclude=refs/agent/*", "--all"];
+        all.extend(put_away.iter().map(Commit::as_str));
         if has_more(stand_in, &all, &known).await? {
             return Err(Kept::Unpushed);
         }
@@ -253,13 +289,14 @@ async fn check_files(
     if !status.untracked.is_empty() {
         return Err(Kept::Untracked(status.untracked.len()));
     }
+    let spare = Spare::of(folder, own, agreed).await?;
     let path = folder.path.clone();
     let (repos, unseen, ignored) = on_disk(move || {
         let found = Place::open(&path).and_then(|place| {
             let mut repos = data_in(&path.join(".git"), Path::new(".git"))?;
             let inside = repos_in(&place)?;
             repos.extend(inside.repos);
-            Ok((repos, inside.unseen, count(&place, status.ignored)?))
+            Ok((repos, inside.unseen, count(&place, status.ignored, &spare)?))
         });
         found.map_err(|error| GitError::file(&path, &error))
     })
@@ -335,19 +372,32 @@ fn data_in(data: &Path, shown: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-fn count(place: &Place, paths: Vec<PathBuf>) -> std::io::Result<Ignored> {
+fn count(place: &Place, paths: Vec<PathBuf>, spare: &Spare) -> std::io::Result<Ignored> {
     let mut ignored = Ignored::default();
-    let mut add = |entry: &Entry| {
-        ignored.count += usize::from(!entry.is_folder);
-        ignored.newest = ignored.newest.max(entry.changed);
-    };
-    for path in &paths {
-        let entry = place.entry(path)?;
-        add(&entry);
-        if entry.is_folder {
-            let folder = place.below(path)?;
-            folder.walk(&mut add)?;
+    for path in paths {
+        let entry = place.entry(&path)?;
+        if !entry.is_folder {
+            if !spare.copies.contains(&path) {
+                ignored.add(&entry);
+                ignored.paths.push(path);
+            }
+            continue;
+        }
+        if spare.made.contains(&path) {
+            continue;
+        }
+        let (mut copies, before) = (0, ignored.count);
+        ignored.add(&entry);
+        place.below(&path)?.walk(&mut |entry| {
+            if spare.copies.contains(&path.join(&entry.path)) {
+                copies += 1;
+            } else {
+                ignored.add(entry);
+            }
+        })?;
+        if copies == 0 || ignored.count > before {
+            ignored.paths.push(path);
         }
     }
-    Ok(Ignored { paths, ..ignored })
+    Ok(ignored)
 }

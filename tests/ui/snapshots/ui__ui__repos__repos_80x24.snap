@@ -1,0 +1,28 @@
+---
+source: tests/ui/repos.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Repos]        4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Repos  2
+ ❯ ! shop/billing-api  1 gap               Tests failed  20h
+   ! shop/web-shop     3 gaps, 2 not read  Never tested
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Enter Open   r Run the tests   / Filter   o Browser   Space Menu   ? Keys

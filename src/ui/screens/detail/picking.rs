@@ -3,15 +3,18 @@
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
+use super::answers::{self, Answers};
 use super::doc::{About, Doc};
+use super::hints::Hints;
 use super::pager::Pager;
 use super::review::{self, Folds};
 use super::since::Shown;
 use super::subject::Subject;
 use super::{Detail, Prepared, Tab, changes, words};
+use crate::domain::replies::{Proposal, Proposed, PutReplyAway};
 use crate::domain::{
-    ChangeBody, Changes, FileChange, LineRemark, PrId, Remark, Row, Snapshot, Talk, Thread,
-    ThreadId,
+    ChangeBody, Changes, FileChange, HintLine, LineRemark, Pr, PrId, PutAway, Remark, Row, Side,
+    Snapshot, Talk, Thread, ThreadId,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -22,6 +25,11 @@ use crate::ui::forms::{self, Wanted};
 const NO_CODE: &str = "Go to a line of code first.";
 const ONLY_IN_NEW: &str = "This line can't have a note here. Press {only_new} to see all changes, \
     and write it there.";
+const NO_FILE_ANY_MORE: &str = "This file isn't in the changes any more.";
+const FILE_IS_OLD: &str = "This file isn't among the new changes. Press {only_new} to see all \
+    changes.";
+const LINE_IS_OLD: &str = "This line isn't among the new changes. Press {only_new} to see all \
+    changes.";
 const TOO_FAR: &str = "Select lines of one part of a file. A note can't be about more.";
 
 /// What the user picked in the changes.
@@ -58,10 +66,10 @@ impl Detail {
     pub(super) fn picks(&self, cmd: Cmd, subject: &Subject) -> bool {
         match cmd {
             Cmd::Open if self.tab == Tab::Review => self.thread_at_cursor(subject).is_some(),
-            Cmd::Open => matches!(
-                self.about_cursor(subject),
-                Some(About::Listed(_) | About::File(_) | About::Line { .. })
-            ),
+            Cmd::Open => match self.about_cursor(subject) {
+                Some(About::Hint(index)) => self.place_of_hint(index).is_some(),
+                about => about.is_some(),
+            },
             Cmd::SelectLines | Cmd::Copy => {
                 self.picked.from.is_some()
                     || matches!(self.about_cursor(subject), Some(About::Line { .. }))
@@ -101,7 +109,7 @@ impl Detail {
     fn name_of_file(&self, s: &Snapshot) -> Option<&'static str> {
         let subject = Subject::find(&self.item, s)?;
         if let Some((thread, _)) = self.thread_at_cursor(&subject) {
-            let is_folded = review::is_folded(thread, self.folds());
+            let is_folded = self.has_folded(&subject, thread);
             return Some(if is_folded { "Unfold" } else { "Fold" });
         }
         if self.said_between(&subject).is_some() {
@@ -109,6 +117,10 @@ impl Detail {
         }
         match self.about_cursor(&subject)? {
             About::Listed(_) => Some("Go to the file"),
+            About::Hint(index) => Some(match self.place_of_hint(index)? {
+                (_, Some(_)) => "Go to the line",
+                (_, None) => "Go to the file",
+            }),
             About::File(_) | About::Line { .. } => {
                 let file = self.file_at_cursor(&subject)?;
                 let is_folded = self.is_folded(file);
@@ -125,9 +137,10 @@ impl Detail {
     pub(super) fn pick(&mut self, cmd: Cmd, subject: &Subject) -> Vec<Effect> {
         match cmd {
             Cmd::Open if self.tab == Tab::Review => self.turn_thread(subject),
-            Cmd::Open => match self.said_between(subject) {
-                Some(thread) => self.go_to_thread(thread, subject),
-                None => self.open_file(subject),
+            Cmd::Open => match (self.said_between(subject), self.about_cursor(subject)) {
+                (Some(thread), _) => self.go_to_thread(thread, subject),
+                (None, Some(About::Hint(index))) => self.go_to_hint(index, subject),
+                _ => self.open_file(subject),
             },
             Cmd::SelectLines if !self.picked.end_selection() => {
                 let doc = self.doc(subject);
@@ -138,9 +151,8 @@ impl Detail {
             }
             Cmd::Copy => {
                 let lines = self.picked_lines(subject);
-                let code: Vec<&str> = lines.iter().map(|(code, _)| *code).collect();
-                let cut = lines.iter().filter(|(_, is_cut)| *is_cut).count();
-                let notice = copied(&code, cut);
+                let code: Vec<&str> = lines.iter().map(|row| row.code().0).collect();
+                let notice = copied(&lines);
                 let effect = Effect::Copy(code.join("\n"));
                 self.picked.end_selection();
                 self.notice = Some(notice);
@@ -171,10 +183,65 @@ impl Detail {
         }
     }
 
+    fn place_of_hint(&self, index: usize) -> Option<(&str, Option<HintLine>)> {
+        Hints::of(&self.looks, self.pr.as_ref()?)?.place(index)
+    }
+
+    /// Goes to the line that a hint is about, or else to its file, and says so if that isn't
+    /// here.
+    fn go_to_hint(&mut self, index: usize, subject: &Subject) {
+        let (Some((path, line)), Some(shown)) = (self.place_of_hint(index), self.shown_changes())
+        else {
+            return;
+        };
+        let is_new = matches!(shown, Shown::Only { .. });
+        // Removed lines have the numbers of another version there.
+        let known = line.filter(|line| !is_new || line.side == Side::New);
+        let mut files = shown
+            .changes()
+            .into_iter()
+            .flat_map(|x| &x.files)
+            .enumerate();
+        let Some((at, file)) = files.find(|(_, file)| file.path == path && shown.has(path)) else {
+            let why = if is_new {
+                FILE_IS_OLD
+            } else {
+                NO_FILE_ANY_MORE
+            };
+            self.notice = Some(why.into());
+            return;
+        };
+        let found = known.and_then(|line| line.find_in(file));
+        if is_new && line.is_some() && found.is_none() {
+            self.notice = Some(LINE_IS_OLD.into());
+            return;
+        }
+        let (path, part) = (file.path.clone(), changes::part(file));
+        let is_hidden = found.is_some() && self.is_folded(file);
+        self.picked.end_selection();
+        if is_hidden && let Some(pr) = self.pr.clone() {
+            let folds = self.picked.files.entry(pr).or_default();
+            folds.insert(path, false);
+            self.prepared = Prepared::default();
+        }
+        let doc = self.doc(subject);
+        let row = found.and_then(|(hunk, line)| {
+            let about = About::Line {
+                file: at,
+                hunk,
+                line,
+            };
+            doc.rows.iter().position(|row| row.about == Some(about))
+        });
+        if let Some(row) = row.or_else(|| doc.start(&part)) {
+            self.pagers[Tab::Changes.index()].jump(&doc, row);
+        }
+    }
+
     /// Folds the conversation with the cursor, or shows all of it.
     fn turn_thread(&mut self, subject: &Subject) {
         let found = self.thread_at_cursor(subject).map(|(thread, _)| {
-            let is_folded = review::is_folded(thread, self.folds());
+            let is_folded = self.has_folded(subject, thread);
             (thread.id.clone(), review::part_of(thread), is_folded)
         });
         let Some(((id, part, is_folded), pr)) = found.zip(self.pr.clone()) else {
@@ -189,8 +256,22 @@ impl Detail {
         }
     }
 
-    fn folds(&self) -> Option<&Folds> {
-        self.picked.folds(self.pr.as_ref()?)
+    fn has_folded(&self, subject: &Subject, thread: &Thread) -> bool {
+        let Some((_, pr)) = self.shown_pr(subject) else {
+            return false;
+        };
+        let reader = self.reader(subject, pr);
+        let posted = self.looks.posted(&pr.id, reader.me);
+        posted.is_some_and(|posted| reader.has_folded(posted, thread))
+    }
+
+    /// Who reads the comments, and what they have folded.
+    pub(super) fn reader<'a>(&'a self, subject: &Subject<'a>, pr: &'a Pr) -> review::Reader<'a> {
+        review::Reader {
+            me: subject.snapshot.github_me.as_ref(),
+            folds: self.picked.folds(&pr.id),
+            answers: Answers::of(&self.looks, pr),
+        }
     }
 
     fn talk(&self) -> Option<&Talk> {
@@ -211,12 +292,22 @@ impl Detail {
     pub(super) fn said_at_cursor(&self, s: &Snapshot) -> Option<Said> {
         let subject = Subject::find(&self.item, s)?;
         let (thread, remark) = self.thread_at_cursor(&subject)?;
+        let answer = self.answer_at_cursor(&subject);
+        let mut waiting = thread.remarks.iter().filter(|_| answer.is_some());
         let mut remarks = thread.remarks.iter();
         let remark = remark
+            .or_else(|| waiting.find(|remark| remark.waits_for_author()))
             .or_else(|| remarks.find(|remark| remark.open))
             .or(thread.remarks.first())?;
         let me = s.github_me.as_ref();
         let posted = self.looks.posted(self.pr.as_ref()?, me)?;
+        let draft = answer.and_then(|(answers, proposal)| match &proposal.what {
+            Proposed::Reply(words) if !proposal.is_away => {
+                let is_older = answers.is_older(proposal, thread);
+                Some(posted.draft_for(remark, thread, words, is_older))
+            }
+            _ => None,
+        });
         Some(Said {
             thread: thread.id.clone(),
             kind: thread.kind,
@@ -227,7 +318,31 @@ impl Detail {
             remark: remark.clone(),
             is_mine: me.is_some_and(|me| me.id == remark.author.id),
             has_pending_review: posted.talk.has_pending_review,
-            to_post: posted.answer_to(remark, thread),
+            to_post: draft.or_else(|| posted.answer_to(remark, thread)),
+        })
+    }
+
+    /// The answer of an AI that the cursor is on.
+    fn answer_at_cursor(&self, subject: &Subject) -> Option<(Answers<'_>, &Proposal)> {
+        let talk = self.talk()?;
+        let (_, pr) = self.shown_pr(subject)?;
+        let answers = Answers::of(&self.looks, pr)?;
+        let doc = self.doc(subject);
+        let row = doc.rows.get(self.pagers[self.tab.index()].index(&doc))?;
+        let mut threads = talk.threads.iter();
+        let thread = threads.find(|thread| answers::part(&thread.id) == row.part)?;
+        Some((answers, answers.to(thread)?))
+    }
+
+    /// What the key to reject does with the answer of an AI under the cursor: it goes away, or
+    /// comes back.
+    pub(in crate::ui) fn answer_to_turn(&self, s: &Snapshot) -> Option<PutReplyAway> {
+        let (_, proposal) = self.answer_at_cursor(&Subject::find(&self.item, s)?)?;
+        Some(PutReplyAway {
+            pr: self.pr.clone()?,
+            thread: proposal.thread().clone(),
+            what: proposal.what.clone(),
+            is_away: !proposal.is_away,
         })
     }
 
@@ -241,6 +356,9 @@ impl Detail {
     /// What this key does to the remark under the cursor, for a hint. `None` if that is
     /// nothing.
     pub(in crate::ui) fn name_in_talk(&self, cmd: Cmd, s: &Snapshot) -> Option<&'static str> {
+        if let (Cmd::Stop, Some(wish)) = (cmd, self.answer_to_turn(s)) {
+            return Some(name_of_turn(wish.is_away));
+        }
         let wanted = forms::wanted(cmd, &self.form_place(s), s)?;
         let Wanted::Text(_, wish, said) = wanted else {
             return None;
@@ -300,12 +418,10 @@ impl Detail {
         Some(from.min(to)..=from.max(to))
     }
 
-    /// The selected lines, or else the one with the cursor, and whether each was
-    /// cut.
-    fn picked_lines(&self, subject: &Subject) -> Vec<(&str, bool)> {
+    /// The selected lines, or else the one with the cursor.
+    fn picked_lines(&self, subject: &Subject) -> Vec<&Row> {
         let picked = self.picked_places(subject).into_iter();
-        let lines = picked.filter_map(|about| self.line(about));
-        lines.map(Row::code).collect()
+        picked.filter_map(|about| self.line(about)).collect()
     }
 
     /// What the selected rows stand for. A note below a line stands for that one too.
@@ -323,9 +439,52 @@ impl Detail {
     pub(super) fn seen_at_cursor(&self, s: &Snapshot) -> Option<Seen> {
         let subject = Subject::find(&self.item, s)?;
         let changes = self.changes().filter(|_| self.tab == Tab::Changes)?;
+        let hint = self
+            .hints_here()
+            .zip(self.hint_at_cursor(&subject))
+            .and_then(|(hints, index)| hints.seen(index, changes));
+        let (lines, hint) = match hint {
+            Some((lines, hint)) => (lines, Some(hint)),
+            None => (self.note_at_cursor(changes, &subject), None),
+        };
+        let first = lines.as_ref().ok();
+        let first = first.and_then(|lines| lines.first_row(changes));
+        let named = first.and_then(|row| row.named.clone());
         Some(Seen {
             head: changes.head.clone(),
-            lines: self.note_at_cursor(changes, &subject),
+            lines,
+            named,
+            hint,
+        })
+    }
+
+    fn hints_here(&self) -> Option<Hints<'_>> {
+        Hints::of(&self.looks, self.pr.as_ref()?)
+    }
+
+    /// In the list above the files or between the code. Selected lines count more.
+    fn hint_at_cursor(&self, subject: &Subject) -> Option<usize> {
+        if self.tab != Tab::Changes || self.picked.has_selection() {
+            return None;
+        }
+        let doc = self.doc(subject);
+        let row = doc.rows.get(self.pagers[self.tab.index()].index(&doc))?;
+        match row.about {
+            Some(About::Hint(index)) => Some(index),
+            _ => row.hint,
+        }
+    }
+
+    /// What the key to reject does with the hint under the cursor: it goes away, or comes
+    /// back.
+    pub(in crate::ui) fn hint_to_turn(&self, s: &Snapshot) -> Option<PutAway> {
+        let index = self.hint_at_cursor(&Subject::find(&self.item, s)?)?;
+        let (head, place) = self.hints_here()?.risky(index)?;
+        Some(PutAway {
+            pr: self.pr.clone()?,
+            head: head.clone(),
+            place: place.clone(),
+            is_away: !place.is_away,
         })
     }
 
@@ -357,6 +516,9 @@ impl Detail {
 
     /// What this key does to the code in front of the user, for a hint.
     pub fn name_in_code(&self, cmd: Cmd, s: &Snapshot) -> Option<&'static str> {
+        if let (Cmd::Stop, Some(wish)) = (cmd, self.hint_to_turn(s)) {
+            return Some(name_of_turn(wish.is_away));
+        }
         let wanted = forms::wanted(cmd, &self.form_place(s), s)?;
         let Wanted::Review(id, wish, Some(seen)) = wanted else {
             return None;
@@ -364,6 +526,7 @@ impl Detail {
         let pr = s.prs.iter().find(|pr| pr.id == id && pr.is_open())?;
         let is_mine = s.github_me.as_ref().is_some_and(|me| me.id == pr.author.id);
         match wish {
+            Wish::Note if seen.hint.is_some_and(|hint| hint.is_for_text) => Some("Into the review"),
             Wish::Note => seen.lines.is_ok().then_some("Note"),
             Wish::Approve => Some(if is_mine { "Review" } else { "Approve" }),
             Wish::RequestChanges => (!is_mine).then_some("Request changes"),
@@ -395,7 +558,7 @@ impl Detail {
     }
 
     fn file_at_cursor(&self, subject: &Subject) -> Option<&FileChange> {
-        let index = self.about_cursor(subject)?.file();
+        let index = self.about_cursor(subject)?.file()?;
         self.shown_changes()?.changes()?.files.get(index)
     }
 
@@ -444,6 +607,11 @@ impl Detail {
     }
 }
 
+/// For what an AI said.
+fn name_of_turn(is_away: bool) -> &'static str {
+    if is_away { "Put away" } else { "Bring back" }
+}
+
 /// The same rows of the whole pull request, since a note is about these. The numbers of
 /// removed lines mean another version there.
 fn rows_in<'a>(
@@ -470,17 +638,23 @@ fn rows_in<'a>(
     is_one.then_some((file, rows))
 }
 
-/// What to say about copied lines, of which some were `cut`.
-fn copied(lines: &[&str], cut: usize) -> String {
+/// What to say about copied lines.
+fn copied(lines: &[&Row]) -> String {
     let what = match lines {
-        [line] => words::count(line.chars().count(), "character", "characters"),
+        [line] => words::count(line.code().0.chars().count(), "character", "characters"),
         lines => format!("{} lines", lines.len()),
     };
+    let cut = lines.iter().filter(|line| line.code().1).count();
     let missing = match cut {
         0 => String::new(),
         1 if lines.len() == 1 => " The line was too long and is cut.".into(),
         1 => " One was too long and is cut.".into(),
         cut => format!(" {cut} were too long and are cut."),
     };
-    format!("Copied {what}.{missing}")
+    let hidden = if lines.iter().any(|line| line.is_missing_some()) {
+        " Hidden characters were left out."
+    } else {
+        ""
+    };
+    format!("Copied {what}.{missing}{hidden}")
 }

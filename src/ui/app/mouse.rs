@@ -55,8 +55,12 @@ impl App {
         // Some terminals report every move.
         if event.kind != MouseEventKind::Moved {
             self.note_seen(now);
-            self.forget_way_out();
+            self.panes.forget_way_out();
             self.made = None;
+        }
+        let does_something = matches!(event.kind, MouseEventKind::Down(_)) || is_scroll(event.kind);
+        if let Some(dialog) = self.dialog().filter(|_| does_something) {
+            dialog.on_mouse(now);
         }
         if let Some(effects) = self.on_story_mouse(event, now) {
             return effects;
@@ -218,7 +222,7 @@ impl App {
         self.forget_keys();
         self.messages.drop_seen();
         let goes_on = self.is_on_way_to_news();
-        self.messages.engine.on_input(goes_on, now);
+        self.messages.on_input(goes_on, now);
         Some(hit)
     }
 
@@ -274,7 +278,7 @@ impl App {
                 Vec::new()
             }
             (Target::Choice(id), Some(Dialog::Sprint(sprint))) => {
-                if sprint.select(id) && is_double {
+                if sprint.select(id, now) && is_double {
                     return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
@@ -301,7 +305,7 @@ impl App {
                 Vec::new()
             }
             (Target::Choice(id), Some(Dialog::Choices(choices))) => {
-                if choices.select(id) && is_double {
+                if choices.select(id, now) && is_double {
                     return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
@@ -403,6 +407,12 @@ impl App {
                 Vec::new()
             }
             Target::SaveReport(format) => self.save_report(format),
+            Target::SaveSlides(path, agents) => self.write_slides(path, agents),
+            Target::CopySlides(agents) => self.copy_slides(agents),
+            Target::OpenSlides(of) => {
+                self.read_slides(Some(of));
+                Vec::new()
+            }
             Target::Folder(folder) => self.start_shell(folder),
             Target::Row(row, link) => self.on_row(&row, link.filter(|_| is_double), is_double),
             _ => Vec::new(),
@@ -480,8 +490,8 @@ impl App {
         match self.dialogs.front_mut() {
             Some(Dialog::Question(question)) => question.on_wheel(key == KeyCode::Down),
             Some(Dialog::Typed(typed)) => typed.on_wheel(key),
-            Some(Dialog::Choices(choices)) => choices.on_wheel(key),
-            Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key),
+            Some(Dialog::Choices(choices)) => choices.on_wheel(key, now),
+            Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key, now),
             _ => return self.on_dialog_key(key.into(), now),
         }
         Vec::new()

@@ -65,6 +65,7 @@ mod finishing;
 mod hold;
 mod judge;
 mod learn;
+mod lost;
 mod next;
 mod noted;
 mod order_text;
@@ -85,6 +86,7 @@ mod step;
 #[cfg(test)]
 mod tests;
 mod text;
+mod tidying;
 mod title;
 mod turn;
 mod user;
@@ -101,21 +103,28 @@ pub use super::weakened::WeakId;
 pub use agree::ChecksLeft;
 pub(super) use copilot::is_about_copilot;
 pub use copilot::{COPILOT_NOT_IN_SETTINGS, Copilot, CopilotPart, CopilotView, Refusal};
-pub use event::{Event, Facts, FirstError, Found, Next, Order, Told, Wish};
+pub use event::{Event, Facts, FirstError, Found, GivenBack, Next, Order, Told, Wish};
 pub use files::{Files, Folder};
 pub use hold::{
     Answer, Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Rejection, Settled, Standstill,
     Waited, Waiting, Why,
 };
 pub use judge::{Verdict, judge};
+pub use lost::{
+    AgreedLoss, LOST_FILES, LeftOut, LeftWithout, LostChange, LostFile, LostId, LostInMerge,
+    LostPlace, LostSeal, LostWhat, cut_to_room, loss_of,
+};
 pub use next::next;
-pub use noted::{LONGEST_NOTED, MOST_NOTED, NotNoted, Noted};
+pub use noted::{LONGEST_NOTED, MOST_NOTED, MOST_SEEN_NOTES, NotNoted, Noted, RefusedNote};
 pub use order_text::{
     FixAnswers, FixOrder, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold, PointFacts,
     answers_shape, fix_order, needs_code, read_answers, settle_findings, words_order,
 };
 pub use own_words::OwnWords;
-pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, Tried, WorkPage};
+pub use page::{
+    CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd,
+    Tried, WorkPage,
+};
 pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub(super) use points::each_once;
 pub use points::{failed_checks, page_of};
@@ -128,8 +137,8 @@ pub use rules::{
     TRIES,
 };
 pub use settle::{
-    Answerer, AskedChange, AskedPoint, Dispute, Echo, PersonsAnswer, PersonsAnswers, ToSettle,
-    Unsettled,
+    Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, LossNow, PersonsAnswer,
+    PersonsAnswers, ToSettle, Unsettled,
 };
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{
@@ -137,6 +146,7 @@ pub use step::{
     Yield,
 };
 
+pub use tidying::{TakeLess, Tidying};
 pub use title::refusing_title;
 pub use view::{HandOver, RunNotes, UserWish, WorkRequest, WorkView};
 pub use whole::in_few_words;

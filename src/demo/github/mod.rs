@@ -9,13 +9,14 @@ mod failures;
 mod plans;
 mod prs;
 mod pulls;
+mod readiness;
 mod runs;
 mod talk;
 mod workflows;
 
 use jiff::Timestamp;
 
-pub(super) use activity::activity;
+pub(super) use activity::{activity, merged};
 
 use super::data::{ago, key};
 use crate::domain::{
@@ -37,6 +38,8 @@ const ACTIONS: u64 = 15368;
 pub(super) struct Site {
     pub data: GitHubData,
     talks: talk::Talks,
+    /// When it was made up.
+    now: Timestamp,
 }
 
 pub(super) fn site(now: Timestamp) -> Site {
@@ -50,6 +53,7 @@ pub(super) fn site(now: Timestamp) -> Site {
             runs,
         },
         talks,
+        now,
     }
 }
 
@@ -82,6 +86,7 @@ fn repo(id: &str, default_branch: &str, now: Timestamp) -> Repo {
         right: RepoRight::Write,
         synced_at: Some(now),
         knows_prs: true,
+        has_older_runs: false,
         quick_environments: Vec::new(),
     }
 }
@@ -154,7 +159,19 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
         | Subject::Proof(..)
         | Subject::ToReview { .. }
         | Subject::Hints(_)
-        | Subject::Report(_) => None,
+        | Subject::Replies(_)
+        | Subject::Split(_)
+        | Subject::Noticed
+        | Subject::Report(_)
+        | Subject::Slides(_)
+        | Subject::PutAside
+        | Subject::OnlyAside(_)
+        | Subject::HalfMerge(_) => None,
+        Subject::Repo(repo) => {
+            let page = readiness::page_of(repo, site.now);
+            page.map(|page| Content::Repo(Box::new(page)))
+        }
+        Subject::Repos => Some(Content::Repos([REPO, SHOP].map(String::from).into())),
     };
     content.ok_or_else(|| PortError::Refused("The demo doesn't have this.".into()))
 }

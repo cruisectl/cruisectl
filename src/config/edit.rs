@@ -1,4 +1,4 @@
-//! Saves an account, a repo or an agent for it in the settings, and leaves all the rest as it is.
+//! Saves an account, the source of the stories, a repo, its setup or an agent for it in the settings, and leaves all the rest as it is.
 
 use std::fs::{self, File, TryLockError};
 use std::io;
@@ -10,8 +10,8 @@ use std::time::Duration;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
-use super::setup::{quoted, render_jira, render_repo, render_repo_in_list, shorten};
-use super::{AgentEntry, Config, JiraConfig, expand_home};
+use super::setup::{quoted, render_issues, render_jira, render_repo, render_repo_in_list, shorten};
+use super::{AgentEntry, Config, IssuesConfig, JiraConfig, TokenFrom, expand_home};
 use crate::files;
 use crate::paths::create_private_dir;
 
@@ -50,6 +50,16 @@ pub enum Allowed {
     Changed,
 }
 
+/// What became of a yes to a setup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupSaved {
+    /// The settings have it.
+    Yes,
+    /// They have no such repo any more, or another setup than the user has seen there. Nothing
+    /// was changed.
+    Changed,
+}
+
 fn add_lines(lines: &str) -> String {
     let lines = lines.trim_end();
     format!("Make sure that it has these lines:\n{lines}")
@@ -71,6 +81,38 @@ pub fn complete(file: &Path, home: Option<&Path>, jira: &JiraConfig) -> Result<(
         file: file.to_path_buf(),
         why,
         instead: add_lines(&render_jira(jira)),
+    })
+}
+
+/// Says whose issues are the stories. Fails if the settings name others, or an account of
+/// Jira, for example because somebody edited them a moment ago.
+pub fn add_issues(
+    file: &Path,
+    home: Option<&Path>,
+    issues: &IssuesConfig,
+) -> Result<(), EditError> {
+    let table = render_issues(issues);
+    let mut instead = add_lines(&table);
+    let mut try_it = || {
+        let old = Old::read(file, home)?;
+        if old.config.issues.as_ref() == Some(issues) {
+            return Ok(());
+        }
+        if old.config.jira.is_some() {
+            instead = "Remove [jira] first, or use another profile.".into();
+            return Err("it has an account of Jira".to_string());
+        }
+        let wanted = Config {
+            issues: Some(issues.clone()),
+            ..old.config.clone()
+        };
+        old.change(vec![appended(&old.text, &table)], &wanted, home)
+    };
+    let result = try_it();
+    result.map_err(|why| EditError {
+        file: file.to_path_buf(),
+        why,
+        instead,
     })
 }
 
@@ -105,6 +147,40 @@ pub fn add_repo(
         file: file.to_path_buf(),
         why,
         instead: add_lines(&table),
+    })
+}
+
+/// Says which login cruisectl uses for GitHub.
+pub fn set_login(file: &Path, home: Option<&Path>, login: TokenFrom) -> Result<(), EditError> {
+    change_login(file, home, login, |old| old != login)
+}
+
+/// Keeps cruisectl from the login of gh until the user says yes to it. Settings that name a
+/// login stay as they are.
+pub fn close_login(file: &Path, home: Option<&Path>) -> Result<(), EditError> {
+    change_login(file, home, TokenFrom::Own, |old| old == TokenFrom::Any)
+}
+
+fn change_login(
+    file: &Path,
+    home: Option<&Path>,
+    login: TokenFrom,
+    is_wanted: impl Fn(TokenFrom) -> bool,
+) -> Result<(), EditError> {
+    let setting = format!("login = {}", quoted(login.name()));
+    let try_it = || {
+        let old = Old::read(file, home)?;
+        if !is_wanted(old.config.github.token) {
+            return Ok(());
+        }
+        let mut wanted = old.config.clone();
+        wanted.github.token = login;
+        old.change(with_login(&old.text, &setting), &wanted, home)
+    };
+    try_it().map_err(|why| EditError {
+        file: file.to_path_buf(),
+        why,
+        instead: format!("Set {setting} below [github]."),
     })
 }
 
@@ -156,6 +232,50 @@ pub fn allow_agent(
                 folders.join(" and in ")
             ),
         }
+    })
+}
+
+/// Saves the command that installs what the repo in this folder needs. A folder is a path as
+/// for [`allow_agent`], but it has to be there. `seen` is the setup that the user saw in the
+/// settings before the yes.
+pub fn save_setup(
+    file: &Path,
+    home: Option<&Path>,
+    folder: &Path,
+    seen: Option<&str>,
+    setup: &str,
+) -> Result<SetupSaved, EditError> {
+    let setting = format!("setup = {}", quoted(setup));
+    let try_it = || {
+        if files::is_missing(file) {
+            return Ok(SetupSaved::Changed);
+        }
+        let old = Old::read(file, home)?;
+        let mut repos = old.config.repos.iter().filter(|repo| repo.path == folder);
+        let now = repos.next().map(|repo| repo.prepare.setup.as_deref());
+        if now == Some(Some(setup)) {
+            return Ok(SetupSaved::Yes);
+        }
+        let paths = paths_of_repos(&old.text, home);
+        let at = paths.iter().position(|path| path == folder);
+        let Some(at) = at.filter(|_| now == Some(seen)) else {
+            return Ok(SetupSaved::Changed);
+        };
+        let mut wanted = old.config.clone();
+        let mut repos = wanted.repos.iter_mut();
+        if let Some(repo) = repos.find(|repo| repo.path == folder) {
+            repo.prepare.setup = Some(setup.into());
+        }
+        old.change(with_setup(&old.text, at, &setting), &wanted, home)?;
+        Ok(SetupSaved::Yes)
+    };
+    try_it().map_err(|why| EditError {
+        file: file.to_path_buf(),
+        why,
+        instead: format!(
+            "Give the repo in {} this line:\n{setting}",
+            shorten(folder, home)
+        ),
     })
 }
 
@@ -399,6 +519,33 @@ fn paths_of_repos(text: &str, home: Option<&Path>) -> Vec<PathBuf> {
     paths.unwrap_or_default()
 }
 
+/// The text with this setup for the repo at this place, in the place of the one before.
+fn with_setup(text: &str, at: usize, setting: &str) -> Vec<String> {
+    let find = || {
+        let document = DeTable::parse(text).ok()?;
+        let repos = document.get_ref().get("repos")?.get_ref().as_array()?;
+        let repo = repos.get(at)?.get_ref().as_table()?;
+        let name = repo.get_key_value("setup").map(|(name, _)| name.span());
+        let before = name.zip(repo.get("setup").map(Spanned::span));
+        Some((repo.get("path")?.span(), before))
+    };
+    match find() {
+        Some((_, Some((name, value)))) => {
+            vec![[&text[..name.start], setting, &text[value.end..]].concat()]
+        }
+        Some((path, None)) => beside_path(text, &path, setting),
+        None => Vec::new(),
+    }
+}
+
+/// The text with one more setting for the repo with this path.
+fn beside_path(text: &str, path: &Range<usize>, setting: &str) -> Vec<String> {
+    vec![
+        with_line(text, path, setting),
+        inserted(text, path.end, &format!(", {setting}")),
+    ]
+}
+
 /// The text with one more agent for the repo at this place, as `[[repos]]` or in one piece.
 fn with_agent(text: &str, at: usize, entry: &str) -> Vec<String> {
     let find = || {
@@ -418,11 +565,40 @@ fn with_agent(text: &str, at: usize, entry: &str) -> Vec<String> {
             vec![inserted(text, last.end, &format!(", {entry}"))]
         }
         Some((_, Some((list, None)))) => vec![inserted(text, list.end - 1, entry)],
-        Some((path, None)) => vec![
-            with_line(text, &path, &setting),
-            inserted(text, path.end, &format!(", {setting}")),
-        ],
+        Some((path, None)) => beside_path(text, &path, &setting),
         None => Vec::new(),
+    }
+}
+
+/// The text with this login for GitHub, in place of the one that is there.
+fn with_login(text: &str, setting: &str) -> Vec<String> {
+    let find = || {
+        let document = DeTable::parse(text).ok()?;
+        let github = document.get_ref().get("github")?;
+        let table = github.get_ref().as_table()?;
+        let login = table.get("login").map(Spanned::span);
+        let other = table
+            .values()
+            .map(Spanned::span)
+            .max_by_key(|span| span.end);
+        Some((github.span(), login, other))
+    };
+    match find() {
+        None => vec![appended(text, &format!("[github]\n{setting}\n"))],
+        Some((_, Some(login), _)) => {
+            let value = setting.trim_start_matches("login = ");
+            vec![[&text[..login.start], value, &text[login.end..]].concat()]
+        }
+        Some((_, None, Some(other))) => vec![
+            with_line(text, &other, setting),
+            with_line(text, &other, &format!("github.{setting}")),
+            inserted(text, other.end, &format!(", {setting}")),
+        ],
+        // An empty table. Its place is its header or its braces.
+        Some((table, None, None)) => vec![
+            with_line(text, &table, setting),
+            inserted(text, table.end.saturating_sub(1), setting),
+        ],
     }
 }
 

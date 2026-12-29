@@ -85,6 +85,14 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("tab_6", "6", Cmd::Tab(6)),
     ("next_tab", "tab", Cmd::NextTab),
     ("previous_tab", "shift+tab", Cmd::PreviousTab),
+    ("next_need", "g n", Cmd::NextNeed),
+    ("go_to_work", "g w", Cmd::Show(ScreenId::Work)),
+    ("go_to_board", "g b", Cmd::Show(ScreenId::Board)),
+    ("go_to_backlog", "g l", Cmd::Show(ScreenId::Backlog)),
+    ("go_to_pipelines", "g p", Cmd::Show(ScreenId::Pipelines)),
+    ("go_to_agents", "g a", Cmd::Show(ScreenId::Agents)),
+    ("go_to_queue", "g q", Cmd::Show(ScreenId::Queue)),
+    ("go_to_log", "g o", Cmd::Show(ScreenId::Log)),
     ("select", "v", Cmd::Select),
     ("select_lines", "V", Cmd::SelectLines),
     ("card_left", "H", Cmd::CardLeft),
@@ -340,8 +348,9 @@ fn a_key_that_starts_another_sequence_is_refused() {
         problems(&[("comment", &["g"])]),
         [
             r#""g" (comment) is also the start of "gg" (top)."#,
-            r#""g" (comment) is also the start of "gm" (open_news)."#,
-            r#""g" (comment) is also the start of "gs" (story)."#,
+            r#""g" (comment) is also the start of "gn" (next_need)."#,
+            r#""g" (comment) is also the start of "gw" (go_to_work)."#,
+            r#""g" (comment) is also the start of 8 other keys."#,
         ]
     );
     assert_eq!(
@@ -415,11 +424,15 @@ fn all_problems_are_reported_together() {
     assert_eq!(found.len(), 3, "{found:?}");
 }
 
+/// They are free for the filter and for moving on every screen.
 #[test]
-fn screens_have_no_keys_of_their_own() {
+fn screens_have_no_single_key() {
     let map = KeyMap::default();
-    let shows = |cmd| matches!(cmd, Cmd::Show(ScreenId::Board));
-    assert!(!map.bindings().iter().any(|b| shows(b.action.cmd)));
+    let first = parse_sequence("g").expect("a key");
+    let bindings = map.bindings().iter();
+    let screens = bindings.filter(|b| matches!(b.action.cmd, Cmd::Show(_)));
+    let mut keys = screens.flat_map(|b| &b.keys);
+    assert!(keys.all(|keys| keys.len() == 2 && keys.starts_with(&first)));
 }
 
 #[test]

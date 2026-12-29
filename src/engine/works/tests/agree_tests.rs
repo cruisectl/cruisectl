@@ -7,6 +7,7 @@ use super::agreed_tests::{
     AMEX, VISA, YEN, by_user, list, look, meanwhile, note, note_of, office, save, texts,
     until_built,
 };
+use super::folders::COPY;
 use super::*;
 use crate::ai::Program;
 use crate::domain::agreed::{Agreed, State, Way};
@@ -109,6 +110,9 @@ async fn another_agent_reads_the_checks_before_the_story_is_built() {
     ]);
     assert_eq!(judge.data["checks"], checks);
     assert_eq!(judge.data["story"]["criteria"], json!([VISA, AMEX]));
+    // Else it can object to every test of something new.
+    let nothing_yet = "Nothing of the story is built yet";
+    assert!(judge.instructions.contains(nothing_yet));
     let plan = judge.data["plan"].as_str().expect("the plan");
     assert!(plan.contains("Add a form"), "{plan}");
     assert_eq!(
@@ -276,6 +280,23 @@ async fn a_reader_without_a_good_answer_is_asked_once_more_and_then_the_user() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn what_the_reader_said_counts_if_it_leaves_one_out_twice() {
+    let turn = || judges(&[None]);
+    let (stage, team, id) = office_with([turn(), turn()], [plans()]).await;
+    let hold = stage.until_held(id).await;
+
+    assert!(matches!(hold, Hold::Needs(Need::ChecksOpen(_))), "{hold:?}");
+    assert_eq!(team.judge_jobs().len(), 2);
+    assert_eq!(
+        list(&stage, id),
+        [
+            (VISA.into(), State::Settled(way("The form"))),
+            (AMEX.into(), State::NotRead(way("The list"))),
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_writer_without_a_good_answer_is_asked_once_more_and_then_the_user() {
     let bad = || replies(&json!([{ "number": 2, "check": null, "reason": null }]));
     let judge = judges(&[None, Some("Too short.")]);
@@ -301,6 +322,25 @@ async fn the_program_that_reviews_reads_the_checks() {
     for job in team.jobs() {
         assert_ne!(job.choice.program, Program::OpenCode);
     }
+}
+
+/// The user has only agreed that the agent that builds can read the copies of ignored files.
+#[tokio::test(start_paused = true)]
+async fn the_second_agent_reads_a_copy_and_not_the_work_folder() {
+    let (stage, team, id) = office_with([], [plans(), Turn::builds("+form")]).await;
+    let places = Arc::new(Mutex::new(Vec::new()));
+    let (seen, judged) = (places.clone(), team.clone());
+    stage.world.truth().at_place = Some(Box::new(move |name| {
+        // The first two are for the look at the story and for the plan.
+        let now = (name.starts_with(COPY), judged.jobs().len());
+        seen.lock().expect("places").push(now);
+    }));
+
+    until_built(&stage, id).await;
+
+    assert_eq!(team.judge_jobs().len(), 1);
+    let places = places.lock().expect("places").clone();
+    assert_eq!(places, [(false, 0), (false, 0), (true, 1), (false, 1)]);
 }
 
 /// The story is changed while the plan is being made.

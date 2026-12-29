@@ -54,6 +54,7 @@ impl Writing {
             now,
             edited: self.carried.iter().map(|one| one.text).collect(),
             edits: self.edits.clone(),
+            noticed: self.noticed.clone(),
         }
     }
 
@@ -64,10 +65,13 @@ impl Writing {
         }
     }
 
-    /// The engine has saved this. Older versions can't come back.
-    pub(super) fn note_kept(&mut self, kept: Keeping) {
+    /// The engine has saved this and calls it `version`. Older ones can't come back.
+    pub(super) fn note_kept(&mut self, kept: Keeping, version: Uuid) {
         let at = self.seen.iter().position(|seen| *seen == kept.version);
         self.seen.drain(..at.unwrap_or(0));
+        if !self.seen.contains(&version) {
+            self.seen.insert(0, version);
+        }
         self.carried
             .retain(|one| one.sent_in.is_none_or(|ask| ask > kept.ask));
     }
@@ -165,13 +169,16 @@ impl App {
     pub(super) fn edit(&mut self, field: Option<String>) -> Vec<Effect> {
         let saved = self.keep_now();
         let typed = self.typed();
-        let edits = self.writing().and_then(|writing| writing.edits.clone());
+        let about = self.writing();
+        let about = about.map(|writing| (writing.edits.clone(), writing.noticed.clone()));
+        let (edits, noticed) = about.unwrap_or_default();
         let edit = typed.map(|(account, draft, input)| {
             Effect::Edit(Box::new(EditedText {
                 draft,
                 account,
                 edits,
                 field,
+                noticed,
                 input,
             }))
         });
@@ -235,7 +242,7 @@ impl App {
     fn ask_about_offer(&mut self, text: &str) {
         let mut question = Question::story(text, Yes::UseText);
         question.after_no = Some(WAITS);
-        self.dialogs.push_front(question.into());
+        self.ask_about_form(question);
     }
 
     pub(super) fn use_offer(&mut self) {

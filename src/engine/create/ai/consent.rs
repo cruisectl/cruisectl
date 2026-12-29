@@ -9,7 +9,7 @@ use super::rules::Rules;
 use super::secrets::ShownSecrets;
 use super::{Account, AiDesk};
 use crate::ai::{AiError, Choice, Login, Place, Program, Service, Status};
-use crate::domain::AiTarget;
+use crate::domain::{AiTarget, StoryService};
 use crate::engine::create::desk::on_disk;
 use crate::files;
 
@@ -35,8 +35,12 @@ pub(super) enum Purpose {
     /// Whether a story can be started.
     Check,
     Improve,
-    /// What a reviewer should look at. Only this one gets code.
+    /// What a reviewer should look at. This one and the next ones get code.
     Hints,
+    /// Answers to the comments of colleagues.
+    Replies,
+    /// How to split a change that is too big.
+    Split,
 }
 
 impl Purpose {
@@ -47,43 +51,78 @@ impl Purpose {
 
     /// The start of the question, for a program and a project, or a repo for its code. A model
     /// on this computer (`is_here`) costs nothing.
-    fn question(self, name: &str, project: &str, is_here: bool) -> String {
+    fn question(
+        self,
+        service: StoryService,
+        (name, project): (&str, &str),
+        is_here: bool,
+    ) -> String {
+        let from = service.says("from Jira");
+        let cost = |each: &str| {
+            if is_here {
+                String::new()
+            } else {
+                format!(" Each {each} counts towards your usage.")
+            }
+        };
         match self {
-            Self::Write => format!(
-                "May {name} write stories for {project}? It gets your note, your template, and \
-                 titles and texts of stories from Jira."
-            ),
+            Self::Write => {
+                let cost = cost("time");
+                format!(
+                    "May {name} write stories for {project}? It gets your note, your template, \
+                     and titles and texts of stories from Jira.{cost}"
+                )
+            }
             Self::Check => {
-                let cost = if is_here {
-                    ""
-                } else {
-                    " Each check counts towards your usage."
-                };
+                let cost = cost("check");
                 format!(
                     "May {name} check whether stories of {project} are ready? It gets each story \
-                     that you check from Jira: its text, its comments, and the names of its \
+                     that you check {from}: its text, its comments, and the names of its \
                      files, subtasks and linked stories.{cost}"
                 )
             }
-            Self::Improve => format!(
-                "May {name} rewrite stories of {project}? It gets each story that you want to \
-                 improve: its title and its description from Jira. It also gets your note and \
-                 your template. You see each change before Jira gets it."
-            ),
+            Self::Improve => {
+                let cost = cost("time");
+                format!(
+                    "May {name} rewrite stories of {project}? It gets each story that you want \
+                     to improve: its title and its description from Jira. It also gets your note \
+                     and your template. You see each change before Jira gets it.{cost}"
+                )
+            }
             Self::Hints => {
-                let cost = if is_here {
-                    ""
-                } else {
-                    " Each look counts towards your usage."
-                };
+                let cost = cost("look");
                 format!(
                     "May {name} look at pull requests of {project} for you? It gets each one \
                      that you ask about: its title, its text, its changed lines with those \
                      around them, and the names of its files from GitHub, and the title, the \
-                     description and the criteria of its story from Jira, without the comments. \
+                     description and the criteria of its story {from}, without the comments. \
                      cruisectl leaves out tokens and files that look like a key or a login, but \
                      it doesn't recognize every password. A yes counts for all repos that let \
                      {name} see their code.{cost}"
+                )
+            }
+            Self::Replies => {
+                let cost = cost("time");
+                format!(
+                    "May {name} prepare answers to the comments in your pull requests of \
+                     {project}? It gets each pull request that you ask about from GitHub: its \
+                     title, its text, its comments, the lines that they are about with those \
+                     around them, and the names of their files. cruisectl leaves out tokens and \
+                     lines of files that look like a key or a login, but it doesn't recognize \
+                     every password, and names can stay in the texts. Only you see the answers. A \
+                     yes counts for all repos that let {name} see their code.{cost}"
+                )
+            }
+            Self::Split => {
+                let cost = cost("time");
+                format!(
+                    "May {name} propose how to split pull requests of {project}? It gets each \
+                     one that you ask about: its title, its text, its changed lines with those \
+                     around them, and the names of its files from GitHub, and the title, the \
+                     description and the criteria of its story {from}, without the comments. \
+                     cruisectl leaves out tokens and files that look like a key or a login, but \
+                     it doesn't recognize every password. Only you see the proposal. A yes \
+                     counts for all repos that let {name} see their code.{cost}"
                 )
             }
         }
@@ -91,7 +130,7 @@ impl Purpose {
 
     /// Why no program of the settings may do it, if the rules don't know it better.
     fn refusal(self, project: &str) -> String {
-        if self == Self::Hints {
+        if matches!(self, Self::Hints | Self::Replies | Self::Split) {
             return format!(
                 "Your settings don't let the program that you said yes to see the code of \
                  {project} any more, so nothing was sent. Ask again."
@@ -141,6 +180,7 @@ impl AiDesk {
         agreed: Option<&AiTarget>,
         secrets: &ShownSecrets,
     ) -> Result<Chosen, String> {
+        let service = StoryService::of(account.as_ref());
         let allowed: Vec<Program> = rules.programs.iter().map(|(program, _)| *program).collect();
         let mut problems: Vec<String> = Vec::new();
         for (at, (program, model)) in rules.programs.iter().enumerate() {
@@ -185,7 +225,7 @@ impl AiDesk {
             let ask = if is_known {
                 secrets.question(program.name())
             } else {
-                purpose.question(program.name(), project, is_here)
+                purpose.question(service, (program.name(), project), is_here)
             };
             let mut question = question(&choice, &status, &ask);
             if !is_known && !secrets.is_empty() {
@@ -326,4 +366,32 @@ fn question(choice: &Choice, status: &Status, ask: &str) -> String {
     lines.extend(status.place.as_ref().map(Place::note));
     lines.extend(status.notes.iter().cloned());
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Purpose;
+    use crate::domain::StoryService;
+
+    #[test]
+    fn each_question_says_that_a_service_counts_it() {
+        for purpose in [
+            Purpose::Write,
+            Purpose::Check,
+            Purpose::Improve,
+            Purpose::Hints,
+            Purpose::Replies,
+        ] {
+            let question =
+                |is_here| purpose.question(StoryService::Jira, ("OpenCode", "PAY"), is_here);
+            assert!(
+                question(false).contains("counts towards your usage."),
+                "{purpose:?}"
+            );
+            assert!(
+                !question(true).contains("usage"),
+                "{purpose:?} costs nothing here"
+            );
+        }
+    }
 }

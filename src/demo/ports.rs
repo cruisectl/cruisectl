@@ -18,13 +18,13 @@ use crate::domain::report::{Day, Facts};
 use crate::domain::{
     Changed, Choice, Content, Created, Deed, Denied, FieldAsk, HistoryMark, IssueId, Landed, Made,
     NewStory, OpenStory, PostKind, Pr, PrId, Session, Sha, Spot, SprintContents, SprintFacts,
-    Status, Story, StoryChange, StoryDetails, StoryForm, StoryKey, Subject, ranked,
+    SprintStory, Status, Story, StoryChange, StoryDetails, StoryForm, StoryKey, Subject, ranked,
 };
 use crate::ports::{
     Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched,
-    GitHubHands, Jira, JiraData, LostPost, Moving, NewPost, NewSprint, NotPosted, OpenPost, Place,
-    PortError, Ports, Posted, PrTexts, RankMove, Refusal, Sent, SprintMove, SprintStart,
-    StatusMove, StoryWays, Unplanned, other_login,
+    GitHubHands, Jira, JiraData, LostPost, MergedPrs, Moving, NewPost, NewSprint, NotPosted,
+    OpenPost, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal, Sent, SprintMove,
+    SprintStart, StatusMove, StoryMoved, StoryWays, Unplanned, other_login,
 };
 use crate::pty::Launch;
 
@@ -199,8 +199,8 @@ impl Jira for Demo {
         Ok(self.posts().has(lost).then_some(Posted::AsSaid))
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
-        move_story(&mut self.lock(), change)
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        move_story(&mut self.lock(), change).map(StoryMoved::to)
     }
 
     async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
@@ -314,6 +314,15 @@ impl Jira for Demo {
         self.sprints().contents(&board, id)
     }
 
+    async fn sprint_stories(
+        &self,
+        sprint: u64,
+        _: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        let board = self.lock();
+        self.sprints().stories(&board, sprint)
+    }
+
     async fn denied(&self, _: &[String]) -> Result<Vec<Denied>, PortError> {
         Ok(Vec::new())
     }
@@ -371,9 +380,18 @@ impl GitHub for Demo {
         })
     }
 
-    async fn pr_texts(&self, _: &PrId) -> Result<PrTexts, PortError> {
-        // Only the works read them, and the demo has none.
-        Err(PortError::Refused("The demo doesn't have this.".into()))
+    async fn merged_prs(&self, time: Range<Timestamp>) -> Result<MergedPrs, PortError> {
+        Ok(github::merged(self.now, &time))
+    }
+
+    async fn pr_texts(&self, id: &PrId) -> Result<PrTexts, PortError> {
+        let state = self.github();
+        let pr = github::find(&state.data, id);
+        let pr = pr.ok_or_else(|| PortError::Refused("The demo doesn't have this.".into()))?;
+        Ok(PrTexts {
+            title: pr.title.clone(),
+            body: String::new(),
+        })
     }
 
     async fn file_at(&self, pr: &PrId, commit: &Sha, path: &str) -> Result<Vec<u8>, PortError> {

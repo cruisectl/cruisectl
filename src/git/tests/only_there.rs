@@ -10,6 +10,17 @@ use crate::git::{Agreed, Commit, GitError, Kept, LostCommit, OnlyThere, OpenFile
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
+impl OnlyThere {
+    /// Whether nothing at all would be gone with it.
+    pub fn is_empty(&self) -> bool {
+        let nothing = Self {
+            files: Some(OpenFiles::default()),
+            ..Self::default()
+        };
+        *self == nothing
+    }
+}
+
 async fn look(world: &World, trashed: &Trashed) -> OnlyThere {
     let found = world.folders.only_there(trashed).await;
     found.expect("should look")
@@ -335,7 +346,7 @@ async fn an_old_folder_of_an_agent_stays_if_it_can_not_be_read() {
             matches!(found, Err(GitError::Damaged { .. })),
             "{file}: {found:?}"
         );
-        let deleted = world.folders.delete_old_agent(&old, &[]).await;
+        let deleted = world.folders.give_up(&old, None).await;
         assert!(deleted.is_err(), "{file}");
         let count = world.folders.clean_up(old.since + DAY * 15).await;
         assert_eq!(count, Ok(0));
@@ -377,8 +388,11 @@ async fn changes_that_git_has_put_away_for_an_agent_are_kept() {
     fs::write(agent.git.join("MERGE_AUTOSTASH"), &stash).expect("write");
     fs::remove_dir_all(folder.path()).expect("delete");
     let base = world.commit_of("remote", "main");
+    world.folders.put_agent_aside(BRANCH).await.expect("aside");
+    let old = world.folders.old_agents().await.expect("list").entries;
 
-    let rescued = world.folders.rescue(BRANCH, &base).await.expect("rescue");
+    let rescued = world.folders.rescue(&old[0], &base).await.expect("rescue");
+    let rescued = rescued.expect("commits");
 
     let name = format!("refs/agent/kept/{stash}");
     let kept = world.commit_of(rescued.created.folder.path(), &name);

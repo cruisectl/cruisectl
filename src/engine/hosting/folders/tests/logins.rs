@@ -45,7 +45,10 @@ async fn no_file_with_the_login_is_committed() {
 
         // As soon as the agent has ended, and before the commit.
         let after = refused(site.folders.tree_of_agent(&place()).await);
-        let committed = site.folders.commit(&place(), &base, &tree, "Round").await;
+        let committed = site
+            .folders
+            .commit(&place(), &base, &tree, "Round", &[])
+            .await;
 
         let why = "Your login for agents is in a file. Take it out, or drop this work. The file \
              is src/new.rs";
@@ -94,7 +97,10 @@ async fn no_earlier_commit_with_the_login_is_pushed() {
         assert_eq!(site.on_github(BRANCH), None, "{program}");
         site.write("more.rs", "harmless").await;
         let tree = site.folders.tree(&place()).await.expect("tree");
-        let next = site.folders.commit(&place(), &head, &tree, "Round").await;
+        let next = site
+            .folders
+            .commit(&place(), &head, &tree, "Round", &[])
+            .await;
         assert_eq!(refused(next), why);
     }
 }
@@ -107,14 +113,20 @@ async fn neither_a_name_nor_a_message_takes_the_login_along() {
     site.write("new.rs", "harmless").await;
     let tree = site.folders.tree(&place()).await.expect("tree");
     let message = format!("Round\n\n{VALUE}");
-    let committed = site.folders.commit(&place(), &base, &tree, &message).await;
+    let committed = site
+        .folders
+        .commit(&place(), &base, &tree, &message, &[])
+        .await;
     let why = refused(committed);
     assert!(why.contains("the message of the commit"), "{why}");
 
     // The path isn't shown either.
     site.write(&format!("deep/{VALUE}/new.rs"), VALUE).await;
     let tree = site.folders.tree(&place()).await.expect("tree");
-    let committed = site.folders.commit(&place(), &base, &tree, "Round").await;
+    let committed = site
+        .folders
+        .commit(&place(), &base, &tree, "Round", &[])
+        .await;
     let why = refused(committed);
     assert!(why.contains("the name of a file"), "{why}");
 }
@@ -133,7 +145,10 @@ async fn without_the_notes_about_the_logins_nobody_can_tell() {
         let own = home_of(&site, program).join("works").join(WORK);
         fs::write(own.join("had-logins"), "broken").expect("write");
 
-        let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
+        let committed = site
+            .folders
+            .commit(&place(), &head, &tree, "Round", &[])
+            .await;
         let pushed = site.folders.push(&place(), &head).await;
 
         for why in [refused(committed), refused(pushed)] {
@@ -163,7 +178,7 @@ async fn what_was_refused_once_stays_so_after_a_new_start() {
         let anew = folders(&site.world, &site.settings);
 
         assert_eq!(refused(anew.tree_of_agent(&place()).await), before);
-        let committed = anew.commit(&place(), &base, &tree, "Round").await;
+        let committed = anew.commit(&place(), &base, &tree, "Round", &[]).await;
         assert_eq!(refused(committed), before, "{program}");
         // As if somebody had committed it all the same.
         site.world.git_in(site.folder().await, &["add", "."]);
@@ -189,7 +204,10 @@ async fn a_folder_with_the_login_is_not_given_back() {
 
     site.write("src/new.rs", "harmless").await;
     let given = site.folders.given_back(&place(), &base).await;
-    assert_eq!(given, site.folders.tree(&place()).await);
+    assert_eq!(
+        given.map(|back| back.files),
+        site.folders.tree(&place()).await
+    );
 }
 
 /// Cleaning the name for the screen would make the login whole.

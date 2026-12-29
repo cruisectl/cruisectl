@@ -1,13 +1,16 @@
 mod github;
+mod guided;
 mod issues;
 mod login;
 mod logout;
 mod on_screen;
 mod script;
 mod skip;
+mod source;
 mod steps;
 mod token;
 
+use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 
@@ -16,13 +19,14 @@ use serde_json::{Value, json};
 use super::super::tests::{Outcome, World};
 use super::*;
 use crate::jira::fake::{Reply, SITE};
+use crate::paths::Paths;
 use crate::secrets::tests::MemoryStore;
 
 const JIRA: &str = "[jira]\nsite = \"example.atlassian.net\"\nemail = \"alex@example.com\"\n";
 const BOARDS: &str = "/rest/agile/1.0/board";
 const VARIABLE: &str = "CRUISECTL_JIRA_TOKEN";
 /// Everything up to the search for repos, which is skipped.
-const ANSWERS: &str = "example.atlassian.net\nalex@example.com\npay\n\n";
+const ANSWERS: &str = "1\nexample.atlassian.net\nalex@example.com\npay\n\n";
 const REJECTED: &str = "Jira didn't accept this login. The token may be wrong or expired. \
     Create a new one at https://id.atlassian.com/manage-profile/security/api-tokens, \
     then run: cruisectl login jira";
@@ -49,6 +53,15 @@ fn offer_boards(world: &World, names: &[&str]) {
     let boards: Vec<Value> = names.iter().enumerate().map(board).collect();
     let reply = Reply::json(200, &json!({"values": boards, "isLast": true}));
     world.jira.fake.on("GET", SITE, BOARDS, reply);
+}
+
+/// Without what follows.
+fn set_up(context: &mut Context) -> Result<(), String> {
+    super::set_up(context).map(drop)
+}
+
+fn offer(context: &mut Context, config: &Config) -> Result<(), String> {
+    super::offer(context, config).map(drop)
 }
 
 fn failure(outcome: Outcome) -> String {
@@ -79,7 +92,7 @@ fn setup_connects_the_account_and_saves_everything() {
 fn a_first_start_offers_the_setup() {
     let world = known();
 
-    let outcome = offered(&world, &format!("\n{ANSWERS}"));
+    let outcome = offered(&world, &ANSWERS.replacen('1', "2", 1));
 
     assert_eq!(outcome.result, Ok(()));
     assert!(world.settings().contains("board = 7"));
@@ -99,7 +112,8 @@ fn one_board_is_taken_without_asking() {
 
     let expected = "Using the board \"Payments\".";
     assert!(outcome.output.contains(expected), "{}", outcome.output);
-    assert!(!outcome.output.contains("Number of"), "{}", outcome.output);
+    let question = "Number of your board";
+    assert!(!outcome.output.contains(question), "{}", outcome.output);
 }
 
 #[test]
@@ -147,7 +161,7 @@ fn a_project_without_a_visible_board_is_asked_again() {
 fn a_wrong_token_is_not_saved() {
     let world = World::new();
     world.jira.answer_login(rejected());
-    let answers = "example.atlassian.net\nalex@example.com\n\n\n\n\n";
+    let answers = "1\nexample.atlassian.net\nalex@example.com\n\n\n\n\n";
 
     let outcome = world.run(&["setup"], answers);
 
@@ -165,7 +179,7 @@ fn a_typing_mistake_can_be_corrected() {
     world.jira.accept_login();
     world.typed = vec!["wrong", " ", "right"];
     // Enter keeps the site, and the email was wrong too.
-    let answers = "example.atlassian.net\nalxe@example.com\n\nalex@example.com\n\n\npay\n\n";
+    let answers = "1\nexample.atlassian.net\nalxe@example.com\n\nalex@example.com\n\n\npay\n\n";
 
     let outcome = world.run(&["setup"], answers);
 
@@ -292,8 +306,9 @@ fn an_account_is_added_to_settings_without_one() {
 #[test]
 fn ending_the_input_saves_nothing() {
     for (answers, reads) in [
-        ("example.atlassian.net\n", 0),
-        ("a.atlassian.net\na@b.c\n", 1),
+        ("", 0),
+        ("1\nexample.atlassian.net\n", 0),
+        ("1\na.atlassian.net\na@b.c\n", 1),
     ] {
         let world = known();
 
@@ -319,30 +334,22 @@ fn offered(world: &World, input: &str) -> Outcome {
 }
 
 #[test]
-fn a_start_offers_to_connect_what_is_missing() {
-    let cases = [
-        ("", "Jira isn't connected yet. Connect it now? [Y/n] "),
-        (
-            JIRA,
-            "Your settings have no Jira board yet. Choose it now? [Y/n] ",
-        ),
-    ];
-    for (settings, question) in cases {
-        for no in ["n\n", "No\n", ""] {
-            let world = with_settings(settings);
+fn a_start_offers_to_choose_a_board() {
+    let question = "Your settings have no Jira board yet. Choose it now? [Y/n]";
+    for no in ["n\n", "No\n", ""] {
+        let world = with_settings(JIRA);
 
-            let outcome = offered(&world, no);
+        let outcome = offered(&world, no);
 
-            assert_eq!(outcome.result, Ok(()), "the UI opens all the same");
-            assert_eq!(outcome.output.trim_end(), question.trim_end());
-            assert_eq!(world.settings(), settings);
-            let again = offered(&world, no);
-            assert_eq!(
-                (again.result, &*again.output),
-                (Ok(()), ""),
-                "once is enough"
-            );
-        }
+        assert_eq!(outcome.result, Ok(()), "the UI opens all the same");
+        assert_eq!(outcome.output.trim_end(), question);
+        assert_eq!(world.settings(), JIRA);
+        let again = offered(&world, no);
+        assert_eq!(
+            (again.result, &*again.output),
+            (Ok(()), ""),
+            "once is enough"
+        );
     }
 
     let world = with_settings(JIRA);
@@ -350,6 +357,37 @@ fn a_start_offers_to_connect_what_is_missing() {
     let outcome = offered(&world, "\npay\n\n");
     assert_eq!(outcome.result, Ok(()));
     assert!(world.settings().ends_with("board = 7\n"));
+}
+
+/// With lines of text, for a terminal that shows nothing else.
+#[test]
+fn a_start_without_an_account_asks_what_to_do_first() {
+    let question = "Jira isn't connected yet.\n\
+        1. See a demo with made-up stories\n\
+        2. Connect Jira\n\
+        3. Show issues of GitHub\n\
+        4. Neither, and don't ask again\n\
+        Number of your first step: ";
+    let world = with_settings("");
+
+    let outcome = offered(&world, "4\n");
+
+    assert_eq!((outcome.result, &*outcome.output), (Ok(()), question));
+    assert_eq!(world.settings(), "");
+    let again = offered(&world, "4\n");
+    assert_eq!(
+        (again.result, &*again.output),
+        (Ok(()), ""),
+        "once is enough"
+    );
+
+    // Nobody has answered, so the next start asks again.
+    let world = with_settings("");
+    for _ in 0..2 {
+        let outcome = offered(&world, "");
+        assert!(outcome.output.starts_with(question), "{}", outcome.output);
+        assert_eq!(failure(outcome), "Setup was cancelled.");
+    }
 }
 
 /// The engine says what to do then, and asking the keyring here would ask twice.
@@ -366,7 +404,7 @@ fn a_start_with_a_complete_account_asks_nothing() {
 #[test]
 fn a_no_is_kept_beside_the_data_and_setup_asks_all_the_same() {
     let world = known();
-    offered(&world, "n\n").result.expect("should succeed");
+    offered(&world, "4\n").result.expect("should succeed");
     assert!(!world.paths().config_file.exists());
     let marker = world.paths().data_dir.join("jira-not-now");
     let mode = marker.metadata().expect("exists").permissions().mode();
@@ -385,7 +423,7 @@ fn a_no_that_cannot_be_kept_is_said() {
     std::fs::create_dir_all(data.parent().expect("a folder")).expect("create");
     std::fs::write(&data, "in the way").expect("write");
 
-    let outcome = offered(&world, "n\n");
+    let outcome = offered(&world, "4\n");
 
     assert_eq!(outcome.result, Ok(()));
     let note = "Could not remember that, so the next start asks again: ";

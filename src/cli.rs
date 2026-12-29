@@ -62,6 +62,12 @@ pub enum Command {
         #[arg(required = true)]
         ports: Vec<u16>,
     },
+    /// Start a program in a sandbox that reaches only its own Unix sockets, for the engine
+    #[command(hide = true)]
+    OwnSockets {
+        #[arg(required = true, last = true)]
+        command: Vec<OsString>,
+    },
     /// Stop the background process
     Stop {
         /// Stop even if agents or shells are running
@@ -79,6 +85,8 @@ pub enum Command {
     },
     /// Log out of a service
     Logout { service: Service },
+    /// List models of Ollama for agents that suit this computer. Needs llmfit
+    Models,
     /// Show a report about a problem. Nothing is sent without you
     BugReport,
 }
@@ -118,9 +126,20 @@ mod tests {
         assert_eq!(cli.profile.as_deref(), Some("work"));
     }
 
+    /// If they didn't fit, no sandbox would have sockets, and nobody would notice.
+    #[test]
+    fn the_sandbox_can_start_this_program_as_its_helper() {
+        let mut words = crate::pty::OWN_SOCKETS.to_vec();
+        words.extend(["/bin/bash", "-c", "--", "-x"]);
+        let cli = parse(&words).expect("should parse");
+
+        let command = ["/bin/bash", "-c", "--", "-x"].map(Into::into).into();
+        assert_eq!(cli.command, Some(Command::OwnSockets { command }));
+    }
+
     #[test]
     fn every_command_is_parsed() {
-        let cases: [(&[&str], Command); 10] = [
+        let cases: [(&[&str], Command); 11] = [
             (&["engine"], Command::Engine),
             (
                 &["open-network", "61217", "5432"],
@@ -132,6 +151,7 @@ mod tests {
             (&["stop", "--force"], Command::Stop { force: true }),
             (&["setup"], Command::Setup),
             (&["bug-report"], Command::BugReport),
+            (&["models"], Command::Models),
             (
                 &["login", "jira"],
                 Command::Login {

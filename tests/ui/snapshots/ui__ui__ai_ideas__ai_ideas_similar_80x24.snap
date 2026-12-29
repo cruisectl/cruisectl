@@ -5,24 +5,24 @@ expression: ui.text()
  My work 6  Board [Backlog] Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Sprint 42  active, 10 stories, 31 points
-   PAY-155  Cache customer lookup  Alex   ready        3 pts
-   PAY-157  Improve errors         Alex   unclear      5 pts
-   PAY-158  Update API docs               ready        2 pts
-   PAY-142  Retry failed webhooks  Alex   In Progress  5 pts
-   PAY-151┌ The AI suggests ─────────────────────────────────────────┐
-   PAY-148│  [x] Pay by invoice                                      │
-   PAY-139│ ▌[ ] Refund in parts                                     │
-   PAY-133│  [ ] Show the fee                                        │
-   PAY-129│                                                          │
-   PAY-130│ │ Similar: PAY-133 Refund a part                         │
-          │ Companies can buy without a card.                        │
- Sprint 43│ All ways to pay are for people with a card or a wallet.  │
-   PAY-163│                                                          │
-   PAY-164│ Enter Create   v Pick   x Never   Esc Close              │
-          └──────────────────────────────────────────────────────────┘
- Backlog  2 stories, 11 points
-   PAY-160  Refund webhook event          ready        3 pts
-   PAY-161  Invoice PDF is slow           too big      8 pts
+     PAY-155  Cache customer lookup  Alex   ready        3 pts
+     PAY-157  Improve errors         Alex   unclear      5 pts
+     PAY-158  Update API docs               ready        2 pts
+     PAY-142  Retry failed webhooks  Alex   In Progress  5 pts
+     PAY-151  Add rate limit         Alex   In Progress  3 pts
+     PAY-148  Fix date parsing       Alex   In Progress  2 pts
+     PAY-139  Rename export columns  Alex   In Review    2 pts
+━ The AI suggests ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   [x] Pay by invoice
+ ❯ [ ] Refund in parts
+   [ ] Show the fee
 
+ │ Similar: PAY-133 Refund a part
+ Companies can buy without a card.
+ All ways to pay are for people with a card or a wallet.
+
+
+
+ Up Down Move   Enter Create   v Pick   x Never   Esc Close
 
                                                                 synced just now

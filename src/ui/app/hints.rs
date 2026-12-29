@@ -16,6 +16,8 @@ use crate::ui::theme::Theme;
 use crate::ui::{Cmd, ScreenId};
 
 const GAP: &str = "   ";
+/// Where the user finds the hints nowhere else, it comes before leaving one out.
+const SMALL_GAP: &str = "  ";
 /// Screens whose filter takes a person.
 const KNOWS_PEOPLE: [ScreenId; 2] = [ScreenId::Board, ScreenId::Pipelines];
 /// Nobody reads more of them in a small window, and the menu has them all.
@@ -43,11 +45,24 @@ impl Hint {
         }
     }
 
+    /// For the arrows in a list. A click there couldn't say which way.
+    pub fn moves() -> Self {
+        Self {
+            keys: "Up Down".into(),
+            what: "Move",
+            target: None,
+        }
+    }
+
     /// The key with its text and a gap behind.
     pub fn draw(&self, theme: Theme) -> [Span<'static>; 2] {
+        self.draw_before(GAP, theme)
+    }
+
+    fn draw_before(&self, gap: &str, theme: Theme) -> [Span<'static>; 2] {
         [
             Span::styled(self.keys.clone(), theme.key()),
-            Span::raw(format!(" {}{GAP}", self.what)),
+            Span::raw(format!(" {}{gap}", self.what)),
         ]
     }
 
@@ -60,21 +75,25 @@ impl Hint {
     }
 
     /// With the gap.
-    fn columns(&self) -> usize {
-        self.width() + GAP.len()
+    fn columns(&self, gap: &str) -> usize {
+        self.width() + gap.len()
     }
 }
 
 /// Makes hints clickable that are drawn from the start of the row.
 pub(in crate::ui) fn place<'a>(hits: &Hits, row: Rect, hints: impl IntoIterator<Item = &'a Hint>) {
+    place_apart(GAP, hits, row, hints);
+}
+
+fn place_apart<'a>(gap: &str, hits: &Hits, row: Rect, hints: impl IntoIterator<Item = &'a Hint>) {
     let parts = hints
         .into_iter()
-        .flat_map(|hint| [(hint.width(), hint.target.clone()), (GAP.len(), None)]);
+        .flat_map(|hint| [(hint.width(), hint.target.clone()), (gap.len(), None)]);
     hits.add_row(row, parts);
 }
 
-fn columns(hints: &[Hint]) -> usize {
-    hints.iter().map(Hint::columns).sum()
+fn columns(hints: &[Hint], gap: &str) -> usize {
+    hints.iter().map(|hint| hint.columns(gap)).sum()
 }
 
 /// What the last row offers.
@@ -109,7 +128,7 @@ impl Hints {
 
     /// Those that always stay, with a gap behind each.
     pub fn least_columns(&self) -> usize {
-        self.always().map(Hint::columns).sum()
+        self.always().map(|hint| hint.columns(GAP)).sum()
     }
 }
 
@@ -139,13 +158,18 @@ impl App {
         if area.width < WIDE && !are_only_here {
             others.truncate(MOST.saturating_sub(count));
         }
-        let more = are_only_here && columns(&others) > room;
-        let sign = if more { width(MORE) + GAP.len() } else { 0 };
-        while !others.is_empty() && columns(&others) + sign > room {
+        let is_tight = are_only_here && columns(&others, GAP) > room;
+        let gap = if is_tight { SMALL_GAP } else { GAP };
+        // Without the part of the last gap that is gone.
+        let room = room.saturating_sub(GAP.len() - gap.len());
+        let more = is_tight && columns(&others, gap) > room;
+        // It takes one column of the gap before it.
+        let sign = if more { width(MORE) + gap.len() - 1 } else { 0 };
+        while !others.is_empty() && columns(&others, gap) + sign > room {
             others.pop();
         }
         if let Some(extra) = extra {
-            let fits = |others: &[Hint]| columns(others) + sign + extra.columns() <= room;
+            let fits = |others: &[Hint]| columns(others, gap) + sign + extra.columns(gap) <= room;
             let is_new = |hint: &Hint| hint.cmd() == Some(Cmd::NewStory);
             if !fits(&others) && others.last().is_some_and(is_new) {
                 others.pop();
@@ -156,16 +180,22 @@ impl App {
         }
         let has_next = next.is_some();
         let all: Vec<Hint> = next.into_iter().chain(others).chain(fixed).collect();
-        place(&self.hits, area, &all);
-        let mut spans: Vec<Span> = all.iter().flat_map(|hint| hint.draw(self.theme)).collect();
+        place_apart(gap, &self.hits, area, &all);
+        let parts = all
+            .iter()
+            .flat_map(|hint| hint.draw_before(gap, self.theme));
+        let mut spans: Vec<Span> = parts.collect();
         if let Some(what) = spans.get_mut(1).filter(|_| has_next) {
             what.style = self.theme.title();
         }
         if more {
+            if let Some(last) = spans.last_mut() {
+                last.content = format!("{} ", last.content.trim_end()).into();
+            }
             spans.push(Span::raw(MORE));
         }
         frame.render_widget(Line::from(spans), area);
-        (columns(&all) + sign).saturating_sub(GAP.len())
+        (columns(&all, gap) + sign).saturating_sub(gap.len())
     }
 
     /// What the last row offers.
@@ -215,7 +245,7 @@ impl App {
     }
 
     /// What starts it without the menu.
-    fn keys_or_command(&self, cmd: Cmd) -> Option<String> {
+    pub(super) fn keys_or_command(&self, cmd: Cmd) -> Option<String> {
         self.keys_for(cmd).or_else(|| {
             let command = COMMANDS.iter().find(|command| command.cmd == cmd)?;
             Some(format!(":{}", command.names.first()?))
@@ -300,7 +330,7 @@ impl App {
             });
             return cmds.collect();
         }
-        if self.awaits_story() {
+        if self.panes.awaits_story() {
             return vec![Cmd::Back];
         }
         let both = self.snapshot.as_ref().zip(self.pages.get(self.open));
@@ -314,6 +344,8 @@ impl App {
                 let mut cmds = in_order(page.screen.available(snapshot), can_open);
                 if self.story_to_comment().is_some() {
                     cmds.extend([Cmd::Comment, Cmd::LogTime]);
+                } else if self.can_enter_hours() {
+                    cmds.push(Cmd::LogTime);
                 }
                 cmds
             }
@@ -330,11 +362,15 @@ impl App {
         } else if self.story_to_comment().is_some() {
             available.push(Cmd::StartAgent);
         }
+        if self.leads_to_item() && !self.messages.has_failed() {
+            available.insert(0, Cmd::Back);
+        }
         if self.is_stuck_here() {
             // The list of a right click shows only the first ones in a small window.
             let at = usize::from(available.first() == Some(&Cmd::Back));
             available.insert(at, Cmd::Why);
         }
+        available.retain(|cmd| self.gap(*cmd).is_none());
         available
     }
 
@@ -377,11 +413,24 @@ impl App {
         if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
             return Some(name);
         }
+        let repos = self.open_repos();
+        if let Some(name) = repos.and_then(|repos| repos.name_of(cmd)) {
+            return Some(name);
+        }
+        let slides = self.open_slides();
+        if let Some(name) = slides.and_then(|slides| slides.name_of(cmd)) {
+            return Some(name);
+        }
+        let in_list = self.name_in_noticed(cmd);
+        if let Some(name) = in_list.or_else(|| self.name_in_put_aside(cmd)) {
+            return Some(name);
+        }
         let name = self.name_on_work(cmd);
         let name = name.or_else(|| self.name_in_talk(cmd));
         name.or_else(|| self.name_in_code(cmd))
             .or_else(|| match cmd {
                 Cmd::StartAgent if self.can_give_comment() => Some("Give to agent"),
+                Cmd::Answer if self.is_at_session() => Some("Give notes"),
                 Cmd::Rerun if self.has_list_of_sessions() => Some("Go on"),
                 Cmd::Approve if self.doubt().is_some() => Some("Settled"),
                 Cmd::OnlyNew => self.name_of_new(),
@@ -434,7 +483,7 @@ impl App {
 fn in_order(own: Vec<Cmd>, can_open: bool) -> Vec<Cmd> {
     let (mut cmds, others): (Vec<_>, Vec<_>) = own.into_iter().partition(|cmd| *cmd == Cmd::Back);
     cmds.extend(others);
-    if can_open {
+    if can_open && !cmds.contains(&Cmd::Open) {
         let filter = cmds.iter().position(|cmd| *cmd == Cmd::Filter);
         cmds.insert(filter.map_or(cmds.len(), |index| index + 1), Cmd::Open);
     }

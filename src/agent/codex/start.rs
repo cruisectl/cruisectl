@@ -60,6 +60,10 @@ impl Agent for CodexAgent {
         Price::Untold
     }
 
+    fn receiver(&self, _: Option<&str>) -> Option<&'static str> {
+        Some("OpenAI")
+    }
+
     fn check_model(&self, _: Option<&str>) -> Result<(), LiveError> {
         Ok(())
     }

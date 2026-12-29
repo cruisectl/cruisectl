@@ -6,6 +6,7 @@
 use uuid::Uuid;
 
 use super::App;
+use super::messages::Messages;
 use super::panes::Panes;
 use crate::ui::pane::Pane;
 
@@ -50,14 +51,41 @@ impl Panes {
 }
 
 impl App {
+    pub(super) fn switch_together(&mut self) -> &'static str {
+        self.panes.check_together(&mut self.messages);
+        let together = &mut self.panes.together;
+        if together.is_on {
+            together.is_on = false;
+            self.panes.follow_typing();
+            return OFF;
+        }
+        if !together.is_ready() {
+            let key = self.keys_for(crate::ui::Cmd::Pane(crate::ui::PaneCmd::Choose));
+            let how = key.map_or(String::new(), |key| format!(", with {key}"));
+            let text = format!("Choose at least two panes first{how}.");
+            self.messages.inform(&text);
+            return "";
+        }
+        together.is_on = true;
+        let count = together.chosen.len();
+        self.panes.check_together(&mut self.messages);
+        if self.panes.together.is_on {
+            let text = format!("Keys will go to {count} sessions once you type in one of them.");
+            self.messages.inform(&text);
+        }
+        ""
+    }
+}
+
+impl Panes {
     /// Chooses the session with the focus, or takes that back. Returns what to
     /// say about it.
     pub(super) fn choose_pane(&mut self) -> &'static str {
-        let session = self.panes.open().filter(|x| !x.has_ended());
+        let session = self.open().filter(|x| !x.has_ended());
         let Some(session) = session.and_then(Pane::session) else {
             return ONLY_SESSIONS;
         };
-        let together = &mut self.panes.together;
+        let together = &mut self.together;
         if together.has(session) {
             together.chosen.retain(|chosen| *chosen != session);
         } else {
@@ -72,50 +100,25 @@ impl App {
         ""
     }
 
-    pub(super) fn switch_together(&mut self) -> &'static str {
-        self.check_together();
-        let together = &mut self.panes.together;
-        if together.is_on {
-            together.is_on = false;
-            self.follow_typing();
-            return OFF;
-        }
-        if !together.is_ready() {
-            let key = self.keys_for(crate::ui::Cmd::Pane(crate::ui::PaneCmd::Choose));
-            let how = key.map_or(String::new(), |key| format!(", with {key}"));
-            let text = format!("Choose at least two panes first{how}.");
-            self.messages.inform(&text);
-            return "";
-        }
-        together.is_on = true;
-        let count = together.chosen.len();
-        self.check_together();
-        if self.panes.together.is_on {
-            let text = format!("Keys will go to {count} sessions once you type in one of them.");
-            self.messages.inform(&text);
-        }
-        ""
-    }
-
     /// Ends it if one of the chosen ones has ended or can't be seen.
-    pub(super) fn check_together(&mut self) {
-        self.check_together_after(None);
+    pub(super) fn check_together(&mut self, messages: &mut Messages) {
+        self.check_together_after(None, messages);
     }
 
     /// `closed` is the session of a pane that the user has just closed.
-    pub(super) fn check_together_after(&mut self, closed: Option<Uuid>) {
-        if self.panes.together.chosen.is_empty() {
+    pub(super) fn check_together_after(&mut self, closed: Option<Uuid>, messages: &mut Messages) {
+        if self.together.chosen.is_empty() {
             return;
         }
-        let tab = self.panes.tabs.current().root().panes().into_iter();
-        let there: Vec<_> = tab.filter_map(|pane| self.panes.session_in(pane)).collect();
-        let in_view = self.panes.in_view();
-        let chosen = self.panes.together.chosen.clone();
+        let tab = self.tabs.current().root().panes().into_iter();
+        let there: Vec<_> = tab.filter_map(|pane| self.session_in(pane)).collect();
+        let in_view = self.in_view();
+        let chosen = self.together.chosen.clone();
         let is_seen = |id: &Uuid| in_view.iter().any(|(other, _)| other == id);
         let mut missing = None;
         let mut kept = Vec::new();
         for id in chosen {
-            let runs = self.panes.of(id).is_some_and(|x| !x.has_ended());
+            let runs = self.of(id).is_some_and(|x| !x.has_ended());
             if !(runs && is_seen(&id)) {
                 missing.get_or_insert(id);
             }
@@ -123,20 +126,19 @@ impl App {
                 kept.push(id);
             }
         }
-        self.panes.together.chosen = kept;
-        let Some(id) = missing.filter(|_| self.panes.together.is_on) else {
+        self.together.chosen = kept;
+        let Some(id) = missing.filter(|_| self.together.is_on) else {
             return;
         };
-        self.panes.together.is_on = false;
+        self.together.is_on = false;
         self.follow_typing();
         let why = self.why_apart(id, there.contains(&id), closed == Some(id));
-        self.messages
-            .inform(&format!("Typing together is off, as {why}"));
+        messages.inform(&format!("Typing together is off, as {why}"));
     }
 
     /// Why nobody can type into this one together with others.
     fn why_apart(&mut self, id: Uuid, has_pane: bool, is_closed: bool) -> String {
-        let has_ended = self.panes.of(id).is_some_and(|x| x.has_ended());
+        let has_ended = self.of(id).is_some_and(|x| x.has_ended());
         let runs = self.runs(id);
         let name = self.current_name(id);
         let name = name.unwrap_or_else(|| "one of them".into());
@@ -163,23 +165,23 @@ impl App {
     }
 
     /// The user has closed a pane with this session.
-    pub(super) fn say_closed(&mut self, id: Uuid) {
-        let was_on = self.panes.together.is_on;
-        self.check_together_after(Some(id));
-        let is_told = was_on && !self.panes.together.is_on;
-        let is_elsewhere = !self.panes.panes_of(id).is_empty();
+    pub(super) fn say_closed(&mut self, id: Uuid, messages: &mut Messages) {
+        let was_on = self.together.is_on;
+        self.check_together_after(Some(id), messages);
+        let is_told = was_on && !self.together.is_on;
+        let is_elsewhere = !self.panes_of(id).is_empty();
         if is_told || is_elsewhere || self.runs(id) != Some(true) {
             return;
         }
         let name = self.name_of(id);
         let text = format!("The pane is closed, but {name} runs on.");
-        self.messages.inform(&text);
+        messages.inform(&text);
     }
 
     /// Forgets the choice as well.
-    pub(super) fn end_together(&mut self) {
-        if std::mem::take(&mut self.panes.together).is_on {
-            self.messages.inform(OFF);
+    pub(super) fn end_together(&mut self, messages: &mut Messages) {
+        if std::mem::take(&mut self.together).is_on {
+            messages.inform(OFF);
         }
         self.follow_typing();
     }
@@ -187,13 +189,13 @@ impl App {
     /// Those that get the same keys type or navigate like the one with the focus,
     /// and nobody else types.
     pub(super) fn follow_typing(&mut self) {
-        let recipients = self.panes.recipients();
-        let Some(focused) = self.panes.open() else {
-            return self.panes.terminals().for_each(Pane::leave_typing);
+        let recipients = self.recipients();
+        let Some(focused) = self.open() else {
+            return self.terminals().for_each(Pane::leave_typing);
         };
         // A shell that is starting has no ID, and nobody else gets its keys.
         let (own, is_typing) = (focused.session(), focused.is_typing());
-        for terminal in self.panes.terminals() {
+        for terminal in self.terminals() {
             let session = terminal.session();
             if session == own {
                 continue;

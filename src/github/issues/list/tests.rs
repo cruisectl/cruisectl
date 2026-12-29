@@ -80,6 +80,7 @@ async fn an_issue_becomes_a_story() {
         updated: one["updatedAt"].as_str().and_then(|at| at.parse().ok()),
         mark: None,
         on_github: Some(Box::new(crate::domain::IssueParts {
+            is_closed: false,
             labels: vec!["tax".into(), "good first issue".into()],
             milestone: Some("Spring 2027".into()),
             also_assigned: vec![Person {
@@ -901,4 +902,105 @@ async fn a_repo_can_not_hide_something_in_a_key() {
     let world = World::pay(Vec::new()).await;
     world.edit(|repo| repo.broken = Some(one_list("shop/p\u{202e}ay")));
     assert_eq!(keys(&world.all().await), ["shop/pay#1"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_of_a_repo_asks_for_one_issue() {
+    for issues in [Vec::new(), (1..=60).map(issue).collect()] {
+        let world = World::pay(issues).await;
+        assert_eq!(world.issues.check_repo("shop/pay").await, Ok(()));
+        let asked = questions(&world.fake);
+        let [question] = &asked[..] else {
+            panic!("one question, not {}", asked.len());
+        };
+        assert_eq!(question.json()["variables"]["first"], 1);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_says_why_the_issues_of_a_repo_can_not_be_read() {
+    let nothing = json!({"repository": null});
+    let not_there = Reply::graph(&nothing, &[("NOT_FOUND", "repository")]);
+    let world = World::pay(vec![issue(1)]).await;
+    world.edit(|repo| repo.broken = Some(not_there));
+    assert_eq!(
+        world.issues.check_repo("shop/pay").await,
+        Err(Failed::NotFound)
+    );
+
+    world.edit(|repo| {
+        repo.broken = None;
+        repo.has_issues = false;
+    });
+    assert_eq!(
+        world.issues.check_repo("shop/pay").await,
+        Err(Failed::Refused(SWITCHED_OFF.into()))
+    );
+
+    assert_eq!(
+        world.issues.check_repo("pay").await,
+        Err(Failed::Refused(NO_OWNER.into()))
+    );
+}
+
+/// A token can have the right to see the repo, but not its issues.
+#[tokio::test(start_paused = true)]
+async fn an_issue_that_github_refuses_fails_the_check() {
+    let repo = Repo {
+        errors: vec![("FORBIDDEN", "repository.issues.nodes.0")],
+        left_out: vec![1],
+        ..Repo::of(vec![issue(1)])
+    };
+    let world = World::new(vec![("shop/pay", repo)]).await;
+    let error = world.issues.check_repo("shop/pay").await;
+    assert!(
+        matches!(error, Err(Failed::MissingRight { .. })),
+        "{error:?}"
+    );
+}
+
+/// Alone or both at once: that whole issues are left out says nothing about those that are
+/// there, and neither does an error about another one.
+#[tokio::test(start_paused = true)]
+async fn issues_left_out_beside_an_error_leave_the_others_as_they_are() {
+    let answer = |has_header: bool, error: Option<&'static str>, first: u8| {
+        let asked = json!({
+            "states": ["OPEN"], "since": "1970-01-01T00:00:00Z", "after": null, "first": first,
+        });
+        let mut repo = Repo::of(vec![issue(1), issue(2)]);
+        repo.errors = error.map(|path| ("FORBIDDEN", path)).into_iter().collect();
+        let reply = repo.list("shop/pay", &asked);
+        if has_header {
+            reply.header("X-GitHub-SSO", "partial-results; organizations=21955855")
+        } else {
+            reply
+        }
+    };
+    let [status, planning] = [
+        "repository.issues.nodes.1.status",
+        "repository.planningStatuses",
+    ];
+    for (has_header, has_error) in [(true, false), (false, true), (true, true)] {
+        let case = format!("header: {has_header}, error: {has_error}");
+        let world = World::pay(vec![issue(1), issue(2)]).await;
+        let list = answer(has_header, has_error.then_some(status), 50);
+        world.edit(|repo| repo.broken = Some(list));
+        let fetched = world.all().await;
+        assert_eq!(fetched.cut, [ALL], "{case}");
+        let name = &fetched.data.expect("data").stories[0].status.name;
+        assert_eq!(name, "No status", "{case}");
+
+        // An error about the columns says nothing about how many issues there are.
+        let world = World::pay(vec![issue(1), issue(2)]).await;
+        let list = answer(has_header, has_error.then_some(planning), 50);
+        world.edit(|repo| repo.broken = Some(list));
+        let cut = world.all().await.cut;
+        assert_eq!(cut.contains(&ALL), has_header, "{case}");
+
+        let world = World::pay(vec![issue(1), issue(2)]).await;
+        let list = answer(has_header, has_error.then_some(planning), 1);
+        world.edit(|repo| repo.broken = Some(list));
+        let checked = world.issues.check_repo("shop/pay").await;
+        assert!(checked.is_ok(), "{case}: {checked:?}");
+    }
 }

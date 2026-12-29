@@ -12,6 +12,7 @@ mod offer;
 mod prepare;
 mod resume;
 mod start;
+mod suggest;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -22,12 +23,14 @@ use tokio_util::task::TaskTracker;
 
 use self::notes::add_notes;
 use self::offer::Offer;
+pub(super) use self::prepare::preparing;
+pub(super) use self::suggest::{NewSetup, SAVED, SaveSetup};
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;
 use crate::blocking::Repeated;
 use crate::clean::clean;
-use crate::domain::{AgentAnswer, AgentRequest, JiraAccount, StoryKey};
+use crate::domain::{AgentAnswer, AgentOffer, AgentRequest, JiraAccount, StoryKey};
 use crate::engine::Engine;
 use crate::terminal::{Colors, Size};
 
@@ -85,31 +88,47 @@ enum Place {
 /// The repo in lowercase, and what somebody has there.
 type Part = (String, Place);
 
-/// With the time at which a setup ends that runs there now, however slow it is.
+#[derive(Clone, Copy)]
+enum HeldBy {
+    Agent,
+    /// Its setup runs there now. It ends at this time, however slow it is.
+    SetupUntil(Instant),
+    /// Something that the user has asked for, such as an undo.
+    User,
+}
+
 #[derive(Clone, Default)]
-struct Taken(Arc<Mutex<HashMap<Part, Option<Instant>>>>);
+struct Taken(Arc<Mutex<HashMap<Part, HeldBy>>>);
 
 /// Nobody else gets this work folder or this story in the same repo while somebody has this.
 pub(super) struct Claim {
     taken: Taken,
-    parts: [Part; 2],
+    parts: Vec<Part>,
 }
 
-fn parts(repo: &str, branch: &str, story: &StoryKey) -> [Part; 2] {
-    let repo = repo.to_ascii_lowercase();
-    let parts = [Place::Branch(branch.into()), Place::Story(story.clone())];
-    parts.map(|part| (repo.clone(), part))
+fn parts(repo: &str, branch: &str, story: &StoryKey) -> Vec<Part> {
+    let mut parts = branch_alone(repo, branch);
+    parts.push((repo.to_ascii_lowercase(), Place::Story(story.clone())));
+    parts
+}
+
+/// For something that has no story.
+fn branch_alone(repo: &str, branch: &str) -> Vec<Part> {
+    vec![(repo.to_ascii_lowercase(), Place::Branch(branch.into()))]
 }
 
 impl Taken {
     /// `None` if somebody has one of them already.
     fn claim(&self, repo: &str, branch: &str, story: &StoryKey) -> Option<Claim> {
-        let parts = parts(repo, branch, story);
+        self.claim_all(parts(repo, branch, story), HeldBy::Agent)
+    }
+
+    fn claim_all(&self, parts: Vec<Part>, by: HeldBy) -> Option<Claim> {
         let mut taken = self.lock();
         if parts.iter().any(|part| taken.contains_key(part)) {
             return None;
         }
-        taken.extend(parts.clone().map(|part| (part, None)));
+        taken.extend(parts.iter().cloned().map(|part| (part, by)));
         Some(Claim {
             taken: self.clone(),
             parts,
@@ -118,12 +137,27 @@ impl Taken {
 
     /// For the user, if there is no [`Claim`].
     fn why_not(&self, repo: &str, branch: &str, story: &StoryKey) -> String {
-        let taken = self.lock();
-        let ends = parts(repo, branch, story)
-            .iter()
-            .find_map(|part| *taken.get(part)?);
         let of = format!("{story} or on the branch {}", clean(branch));
+        self.who_has(&parts(repo, branch, story), &of)
+    }
+
+    fn who_has(&self, parts: &[Part], of: &str) -> String {
+        let taken = self.lock();
+        let held: Vec<HeldBy> = parts
+            .iter()
+            .filter_map(|part| taken.get(part).copied())
+            .collect();
+        let ends = held.iter().find_map(|by| match by {
+            HeldBy::SetupUntil(end) => Some(*end),
+            HeldBy::Agent | HeldBy::User => None,
+        });
         let Some(end) = ends else {
+            if held.iter().any(|by| matches!(by, HeldBy::User)) {
+                return format!(
+                    "Something else that you have asked for is still under way on {of}. Try again \
+                     in a moment."
+                );
+            }
             return format!(
                 "Another agent still works on {of}, or its work is being put away. Look at \
                  :agents, or try again in a moment."
@@ -138,7 +172,7 @@ impl Taken {
         )
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<Part, Option<Instant>>> {
+    fn lock(&self) -> MutexGuard<'_, HashMap<Part, HeldBy>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -148,8 +182,9 @@ impl Claim {
     /// over.
     fn sets_up(&self, limit: Option<Duration>) {
         let end = limit.and_then(|limit| Instant::now().checked_add(limit));
+        let by = end.map_or(HeldBy::Agent, HeldBy::SetupUntil);
         let mut taken = self.taken.lock();
-        taken.extend(self.parts.clone().map(|part| (part, end)));
+        taken.extend(self.parts.iter().cloned().map(|part| (part, by)));
     }
 }
 
@@ -178,7 +213,7 @@ impl Engine {
                     let offer = self.offer(host, live, account.as_ref(), &story).await;
                     match offer {
                         Ok(Offer { mut shown, .. }) => {
-                            add_notes(&live.agents, &mut shown).await;
+                            self.add_notes(host, live, &mut shown).await;
                             Ok(AgentAnswer::Offer(Box::new(shown)))
                         }
                         Err(why) => Err(why),
@@ -216,6 +251,17 @@ impl Engine {
         answer.unwrap_or_else(AgentAnswer::Failed)
     }
 
+    /// What others know about it: Ollama and GitHub. Neither waits for the other.
+    async fn add_notes(&self, host: &Host, live: &Live, offer: &mut AgentOffer) {
+        let story = offer.story.clone();
+        let names: Vec<_> = offer.repos.iter().map(|repo| repo.name.clone()).collect();
+        let ideas = self.setup_ideas(host, &story, &names);
+        let (ideas, ()) = tokio::join!(ideas, add_notes(&live.agents, offer));
+        for (at, idea) in ideas {
+            offer.repos[at].idea = Some(idea);
+        }
+    }
+
     /// Where all work folders are, if there can be any.
     pub(in crate::engine) fn work_root(&self) -> Option<PathBuf> {
         let host = self.host()?;
@@ -241,6 +287,20 @@ impl Host {
             .ok_or_else(|| live.taken.why_not(repo, branch, story))
     }
 
+    /// The same for something that the user has asked for on a branch whose story nobody knows
+    /// for sure.
+    pub(super) fn claim_branch(&self, repo: &str, branch: &str) -> Result<Option<Claim>, String> {
+        let Some(live) = &self.live else {
+            return Ok(None);
+        };
+        let parts = branch_alone(repo, branch);
+        let of = format!("the branch {}", clean(branch));
+        let claim = live.taken.claim_all(parts.clone(), HeldBy::User);
+        claim
+            .map(Some)
+            .ok_or_else(|| live.taken.who_has(&parts, &of))
+    }
+
     /// Waits until the agents that have just ended are looked after.
     pub(super) async fn close_live(&self) {
         if let Some(live) = &self.live {
@@ -251,4 +311,4 @@ impl Host {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

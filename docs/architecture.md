@@ -59,7 +59,7 @@ From the top to the bottom:
 | Engine | `src/engine` | Everything below |
 | Demo | `src/demo` | Everything below |
 | Agents | `src/agent`, `src/ready`, `src/replies` | Questions to an AI, `src/git`, `src/story_draft`, Web, Settings and tokens, Programs and their sandbox, Rules and types, Helpers |
-| Questions to an AI | `src/ai` | `src/git`, `src/story_draft`, Web, Settings and tokens, Programs and their sandbox, Rules and types, Helpers |
+| Questions to an AI | `src/ai` | `src/git`, `src/story_draft`, Web, Settings and tokens, Programs and their sandbox, Long texts of Jira, Rules and types, Helpers |
 | Services and tools | `src/jira`, `src/github`, `src/git`, `src/store`, `src/story_draft` | Web, Ports, Settings and tokens, Long texts of Jira, Rules and types, Helpers |
 | Web | `src/http` | Ports, Settings and tokens, Helpers |
 | Ports | `src/ports` | Programs and their sandbox, Rules and types, Helpers |
@@ -69,7 +69,7 @@ From the top to the bottom:
 | Messages | `src/protocol.rs` | Screens of programs, Rules and types, Helpers |
 | Rules and types | `src/domain` | `src/clean.rs`, `src/columns.rs` |
 | Screens of programs | `src/terminal` | `src/clean.rs` |
-| Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/paths.rs` | Each other |
+| Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/pandoc.rs`, `src/paths.rs` | Each other |
 
 `src/domain` also uses `crates/weakened`, and tests may use more than this. A test compares the table with the rest of the code, so a new folder needs a place in it.
 
@@ -88,7 +88,7 @@ The code uses short, plain words, and many types have the same name in different
 
 | Word | Meaning | Where |
 |---|---|---|
-| Story | An issue of Jira. The code to read issues of GitHub as stories is in `src/github/issues`, but nothing uses it yet | `src/domain/story.rs` |
+| Story | An issue of Jira or, if the settings say so, of GitHub. Both come through the port `Jira`: from `src/jira` or from `src/github/issues` | `src/domain/story.rs` |
 | Action | A change of the board, such as a move. It can be undone | `src/domain/action.rs` |
 | Deed | Something done on GitHub in the user's name. It can't be undone | `src/domain/deed.rs` |
 | Errand | A deed, and perhaps one that follows it, with one question for both | `src/domain/deed/errand.rs` |
@@ -102,7 +102,8 @@ The code uses short, plain words, and many types have the same name in different
 | Run | A run of a pipeline on GitHub | `src/domain/run.rs` |
 | Finding | Why a job of a run failed. `AiFinding` is something else: what an AI noticed in a review | `src/domain/finding.rs`, `src/domain/review` |
 | Remark | A comment on a pull request. Those in one place are a thread, and all of them the talk | `src/domain/subject/talk.rs` |
-| Clean | In `src/clean.rs`, a text that can't harm the terminal. In `src/domain/clean.rs`, a pull request without failed checks, open comments of an AI or conflicts | |
+| Clean | Of a text: it can't harm the terminal. Of a pull request, see the next word | `src/clean.rs` |
+| Cleanliness | Whether a pull request is clean, so without failed checks, open comments of an AI or conflicts | `src/domain/cleanliness.rs` |
 | Session | An agent in a terminal. The user's own shell is a `Shell`, in the same file | `src/domain/session.rs` |
 | Work | A story that an agent builds by itself, with how far it is | `src/domain/work/state.rs` |
 | Step | For a work, one thing that is done, such as writing code or opening the pull request. In the way of an action above, one change of the board, which is one call to Jira | `src/domain/work/step.rs`, `src/engine/board.rs` |

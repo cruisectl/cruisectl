@@ -94,7 +94,7 @@ pub(super) fn can_hide_approvals(gap: &Gap) -> bool {
 
 fn can_hide(gap: &Gap, parts: &[&str]) -> bool {
     match gap {
-        Gap::NotReadYet => true,
+        Gap::NotReadYet | Gap::JustChanged => true,
         Gap::SourceFailed(what) | Gap::MoreThanWeRead(what) => parts.contains(&what.as_str()),
         _ => false,
     }

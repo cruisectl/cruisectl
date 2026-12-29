@@ -3,16 +3,19 @@
 //! The report is read once, and a page of it is one day or all days. What is on the screen
 //! is what goes into a file or into the clipboard.
 
+pub mod hours;
 mod rows;
 
 use std::cell::{Cell, RefCell};
 
+use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span as Words};
 use ratatui::widgets::Paragraph;
+use uuid::Uuid;
 
 use super::list::{Entry, ListState};
 use super::log::day_name;
@@ -20,7 +23,7 @@ use super::looks::Looks;
 use super::table::{Column, Group, Table};
 use super::words::{age, notice};
 use super::{Screen, View};
-use crate::domain::report::{Detail, Page, Report, ReportOf, Span, csv, markdown};
+use crate::domain::report::{Detail, Page, Report, ReportOf, Span, StoryLine, csv, markdown};
 use crate::domain::{Action, ItemRef, Snapshot, Subject, work_time};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -28,6 +31,7 @@ use crate::ui::hits::{Pane, RowId, Spot};
 use crate::ui::saving::Format;
 use crate::ui::signs::LOOK;
 use crate::ui::text::{fit, width, wrap};
+use hours::{EnteredHours, HoursByHand};
 use rows::Row;
 
 const COMING: &str = "Putting the report together. This can take half a minute.";
@@ -47,6 +51,7 @@ pub(super) fn screen() -> Box<dyn Screen> {
         of: None,
         chosen: Chosen::Newest,
         detail: Detail::All,
+        hours: HoursByHand::default(),
         seen: RefCell::new(None),
         today: Cell::new(Date::MIN),
     })
@@ -60,6 +65,7 @@ pub struct ReportScreen {
     chosen: Chosen,
     /// Stays as the user left it, or the next page could go to a client with too much.
     detail: Detail,
+    pub hours: HoursByHand,
     /// From the last frame, since commands come without it.
     seen: RefCell<Option<Seen>>,
     today: Cell<Date>,
@@ -76,12 +82,15 @@ enum Chosen {
 
 /// To make pages takes a while, so that happens once for each report.
 struct Seen {
+    /// As it was read, without what the user has entered.
     report: Report,
+    /// When it was asked for.
+    asked: Timestamp,
+    /// The version of the entered hours in the pages.
+    hours: u64,
     /// All days first, and then each one, the newest first.
     pages: Vec<Page>,
     zone: TimeZone,
-    /// The day on which it was read.
-    made: Date,
 }
 
 impl Seen {
@@ -160,6 +169,7 @@ impl ReportScreen {
             Cmd::NextTab => "All days",
             Cmd::Copy => "Copy the page",
             Cmd::Reload => "Read it again",
+            Cmd::LogTime => "Enter hours",
             _ => return None,
         })
     }
@@ -178,6 +188,45 @@ impl ReportScreen {
     /// The page of what the cursor is on. It comes from outside.
     pub fn link(&self) -> Option<String> {
         self.at_cursor()?.link
+    }
+
+    /// What the form for hours is about: the story under the cursor, the day, and the hours
+    /// in this row if the user has entered them.
+    pub fn form_for_hours(&self) -> Option<(StoryLine, Option<Date>, Option<&EnteredHours>)> {
+        let row = self.at_cursor()?;
+        let nth = row.nth_hours;
+        let key = row.story?;
+        let entered = row.hours.and_then(|hours| self.hours.find(&hours, nth));
+        let (story, of_page) = self.with_page(|_, page| {
+            let mut stories = page.stories.iter().filter_map(|part| part.story.clone());
+            let day = match page.span {
+                Span::Day(day) => Some(day),
+                Span::Whole { .. } => None,
+            };
+            Some((stories.find(|story| story.key == key)?, day))
+        })??;
+        Some((story, of_page.or(row.day), entered))
+    }
+
+    /// Whether the page has a story whose hours could be entered. `None` as long as there is
+    /// no report.
+    pub fn has_story(&self) -> Option<bool> {
+        let has_one = |_: &Seen, page: &Page| page.stories.iter().any(|part| part.story.is_some());
+        self.with_page(has_one)
+    }
+
+    pub fn has_day(&self, day: Date) -> bool {
+        let has_it = |seen: &Seen, _: &Page| {
+            let mut pages = seen.pages.iter();
+            pages.any(|page| page.span == Span::Day(day))
+        };
+        self.with_page(has_it).unwrap_or(false)
+    }
+
+    /// The versions of those that the user has entered.
+    pub fn hours_on_page(&self) -> Vec<Uuid> {
+        let hours = self.with_page(|_, page| self.hours.on(page.span));
+        hours.unwrap_or_default()
     }
 
     /// Without an ending. `None` as long as there is no report.
@@ -282,19 +331,24 @@ impl ReportScreen {
     }
 
     /// Keeps the pages for as long as the report stays the same.
-    fn take(&self, report: Option<(&Report, Date)>, zone: &TimeZone) {
+    fn take(&self, report: Option<(&Report, Timestamp)>, zone: &TimeZone) {
         let mut seen = self.seen.borrow_mut();
-        let Some((report, made)) = report else {
+        let Some((report, asked)) = report else {
             *seen = None;
             return;
         };
-        let is_old = |seen: &Seen| seen.made != made || seen.report != *report;
+        let version = self.hours.version;
+        let is_old =
+            |seen: &Seen| seen.asked != asked || seen.hours != version || seen.report != *report;
         if seen.as_ref().is_none_or(is_old) {
+            let made = zone.to_datetime(asked).date();
+            let whole = self.hours.add_to(report, asked, zone);
             *seen = Some(Seen {
                 report: report.clone(),
-                pages: report.pages(zone, made),
+                asked,
+                hours: version,
+                pages: whole.pages(zone, made),
                 zone: zone.clone(),
-                made,
             });
         }
     }
@@ -369,7 +423,6 @@ impl Screen for ReportScreen {
         };
         let at = Subject::Report(of.clone());
         let read = view.looks.read_at(&at);
-        let read = read.map(|read| view.time_zone.to_datetime(read).date());
         self.take(view.looks.report(&at).zip(read), view.time_zone);
         let columns = usize::from(area.width);
         let head = self.with_page(|seen, page| self.head((seen, page), &at, view, columns));
@@ -402,6 +455,10 @@ impl Screen for ReportScreen {
             wraps: true,
         };
         table.draw(frame, area, view, |row| row.cells(view.theme));
+    }
+
+    fn name_of_back(&self) -> Option<&'static str> {
+        self.list.name_of_back()
     }
 
     fn on_cmd(&mut self, cmd: Cmd, _: &Snapshot) -> Vec<Effect> {
@@ -513,7 +570,7 @@ impl Screen for ReportScreen {
 }
 
 /// When it was read, or that it comes anew.
-fn when(looks: &Looks, at: &Subject, view: &View) -> String {
+pub(super) fn when(looks: &Looks, at: &Subject, view: &View) -> String {
     if looks.awaited() == Some(at) {
         return "reading it again...".into();
     }

@@ -2,7 +2,8 @@
 //!
 //! It only reads, begins without a conversation, and gets a copy of the pushed commit. It
 //! hears what the writer has said about earlier findings, but not what the writer was
-//! told or how it explains its work: a reviewer that hears that too easily agrees.
+//! told or how it explains its work: a reviewer that hears that too easily agrees. Only the
+//! planned checks can have something in them that the user has told the writer.
 
 use std::fmt::Write;
 use std::time::{Duration, Instant};
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 use similar::TextDiff;
 use tokio::task::spawn_blocking;
 
+use super::agreed::Planned;
 use super::answers::{Texts, older_fixes};
 use super::bots::NotKnown;
 use super::deeds::no_job;
@@ -71,6 +73,14 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     nobody thought of, criteria that aren't met, and code or tests that only pretend, for example \
     a special case for a test. Read the code around the changes too. Leave out taste and what a \
     linter would say.\n\
+    Ask two questions about what this change brings:\n\
+    \u{20} - If older data arrives late, such as the answer to an earlier request, can it replace \
+    something newer?\n\
+    \u{20} - Does a default or a fallback hide that something is unknown, so that it looks empty, \
+    switched off or fine?\n\
+    A yes is only a finding if you can say when it happens and what somebody then sees or loses. A \
+    default that is meant for this case is none. What was there before this change belongs into \
+    `noticed`.\n\
     A search or a list of files can leave out files without a word: those that a `.gitignore`, \
     `.ignore` or `.rgignore` names, those whose name begins with a dot, and those with a zero \
     byte in them. So don't take a search without a result as a proof that something isn't there. \
@@ -88,11 +98,17 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     - `description`: compare the title and the description of the pull request with the change. \
     `fits`, `differs`, or `unsure`.\n\
     - `findings`: only new ones. `about` is `code`, `not_done` if the title or the description \
-    tells of something that the change doesn't do, or `not_described` if the change does something \
-    important that neither of them tells. `criterion` is the number of the one that isn't met \
+    tells of something that the change doesn't do, `not_described` if the change does something \
+    important that neither of them tells, or `not_needed` if it does something that neither the \
+    story nor one of its criteria needs, such as another feature, a new file with only notes, a \
+    plan or a draft of the pull request, or tidying up in code that the story doesn't touch. \
+    People should be able to review it in one go, so go through all of the change for that, and name each such part once, with what it does. Tests and docs of what the \
+    story needs, and what `guide` asks for, are needed too. If such a part is also wrong or \
+    unsafe, that is a finding of its own about `code`, and if it is important and neither the \
+    title nor the description tells of it, one about `not_described`. `criterion` is the number of the one that isn't met \
     because of it, or `null`. `path` and `line` say where it is in the new files. `words` says what \
     is wrong, when it happens and what follows from it. `weight` is `high` if it makes the story \
-    wrong, unsafe or untrue, and `low` for all else. The same mistake at another place is a new \
+    wrong, unsafe or untrue, and `low` for all else, also for all that is only `not_needed`. The same mistake at another place is a new \
     finding, and so is another mistake at the same place.\n\
     - `earlier`: one entry for each one in `earlier`, by its `number`. `now` is `still_there`, \
     `gone`, or `unsure`. Look at the code itself, and don't take anybody's word for it. If the \
@@ -160,6 +176,7 @@ impl Words {
             .pr_texts(pr)
             .await
             .map_err(|error| no_job(&error))?;
+        let texts = self.read_soon(saved, record, texts).await;
         let story = self.sources.story(saved).await?;
         let guide = self.folders.guide(&place).await?;
         let changed = self.folders.changed(&place, &commit).await?;
@@ -175,7 +192,9 @@ impl Words {
             .with_fixes(&fixes, &of_comments)
             .without(&echoes.iter().collect());
         let proof = self.book.notes(NoteKind::Proof, work.id).await;
-        let tests = test_run::said_about(&proof.map_err(|error| unread(&error))?, &changed.tree);
+        let proof = proof.map_err(|error| unread(&error))?;
+        let tests = test_run::said_about(&proof, &changed.tree);
+        let planned = Planned::of(&proof, &story.criteria);
 
         let given = Given {
             by: means.choice.program.command(),
@@ -193,6 +212,7 @@ impl Words {
             "criteria",
             numbered(&given.criteria, |text| json!({ "text": text })),
         );
+        planned.tell_reviewer(&mut briefing, &given.criteria);
         briefing.add_guide(guide);
         let texts = shown_texts(&texts, &self.hidden, &mut briefing);
         briefing.add("pull_request", texts);

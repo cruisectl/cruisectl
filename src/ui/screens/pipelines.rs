@@ -31,11 +31,11 @@ use crate::ui::text::{clean, fit};
 const WIDE: u16 = 100;
 const LIST_AT_MOST: u16 = 64;
 const COLUMNS: [Column; 6] = [
-    Column::Title,
+    Column::Sign,
+    Column::Name,
     Column::Left,
     Column::Left,
-    Column::Left,
-    Column::Left,
+    Column::Reason,
     Column::Right,
 ];
 
@@ -91,6 +91,10 @@ impl Entry for Row<'_> {
         let pr = self.pr.map(|pr| [&pr.title, &pr.author.name]);
         let all = texts.into_iter().chain(pr.into_iter().flatten());
         all.chain(&self.event).map(String::as_str).collect()
+    }
+
+    fn is_over(&self) -> bool {
+        self.run.state == RunState::Passed
     }
 
     fn matches(&self, wanted: &str) -> bool {
@@ -180,6 +184,11 @@ impl Screen for Pipelines {
         // It leads from the details to the list first.
         let has_list = self.is_wide.get() || !self.shows_details;
         self.list.name_of_back().filter(|_| has_list)
+    }
+
+    fn ends_something(&self) -> bool {
+        let is_in_details = !self.is_wide.get() && self.shows_details;
+        self.name_of_back().is_some() || (is_in_details && self.list.current().is_some())
     }
 
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {

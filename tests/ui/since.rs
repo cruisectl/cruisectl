@@ -25,7 +25,7 @@ fn old() -> SeenCommit {
 }
 
 /// The user has seen an older commit of #88.
-fn known() -> Snapshot {
+pub fn known() -> Snapshot {
     with(|s| {
         s.last_looks = vec![LastLook {
             pr: pr_id(88),
@@ -41,11 +41,12 @@ fn row(kind: RowKind, old: Option<u32>, new: Option<u32>, text: &str) -> Row {
         old,
         new,
         text: text.into(),
+        named: None,
     }
 }
 
 /// One line of the first file is new, and a merge brought another file.
-fn added() -> Since {
+pub fn added() -> Since {
     let lines = vec![
         row(RowKind::Removed, Some(44), None, "        self.log(&hook);"),
         row(
@@ -66,11 +67,13 @@ fn added() -> Since {
     let file = |path: &str| FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
         removed: 1,
         body: ChangeBody::Rows(vec![Hunk {
+            named: None,
             header: "@@ -44,2 +45,2 @@".into(),
             lines: lines.clone(),
         }]),
@@ -82,7 +85,7 @@ fn added() -> Since {
     })
 }
 
-fn head() -> Sha {
+pub fn head() -> Sha {
     pr_in(&mut snapshot(), 88).head.clone()
 }
 
@@ -92,18 +95,17 @@ fn read(ui: &mut Ui, since: &Result<Since, String>) -> Vec<Subject> {
 }
 
 /// The same with other changes or comments than in the demo.
-fn read_with(
+pub fn read_with(
     ui: &mut Ui,
     since: &Result<Since, String>,
     change: impl Fn(&mut Content),
 ) -> Vec<Subject> {
-    let github = cruisectl::demo::ports(now()).github;
     let mut asked = Vec::new();
     while let Some((ask, at)) = ui.looks_for(now()) {
         let answer = match &at {
             Subject::Since { .. } => since.clone().map(|x| Box::new(Content::Since(x))),
             at => {
-                let answer = wait(github.look(at)).map(|mut content| {
+                let answer = look_in_demo(at).map(|mut content| {
                     change(&mut content);
                     Box::new(content)
                 });
@@ -150,7 +152,7 @@ fn the_engine_hears_once_which_commit_was_seen() {
     ui.app.on_disconnect();
     ui.app.on_message(same_version());
     let (ask, at) = ui.looks_for(now()).expect("a question");
-    let answer = wait(cruisectl::demo::ports(now()).github.look(&at)).map(Box::new);
+    let answer = look_in_demo(&at).map(Box::new);
     let answer = answer.map_err(|error| error.to_string());
     ui.app.on_message(ToUi::Look { ask, at, answer });
     ui.blind_key(KeyCode::Char('j'));
@@ -169,10 +171,12 @@ fn the_engine_hears_once_which_commit_was_seen() {
 /// The last key can be the first one, and it ends the program.
 #[test]
 fn what_was_read_counts_as_seen_at_the_end_too() {
-    let mut ui = changes(known());
-    let effects = ui.command(":quit");
-    assert!(effects.contains(&Effect::Quit));
-    assert_eq!(seen(effects), [(pr_id(88), head())]);
+    for (command, end) in [(":quit", Effect::Quit), (":connect", Effect::SetUp)] {
+        let mut ui = changes(known());
+        let effects = ui.command(command);
+        assert_eq!(effects.last(), Some(&end));
+        assert_eq!(seen(effects), [(pr_id(88), head())], "{command}");
+    }
 
     // A signal ends it as well.
     let mut ui = changes(known());
@@ -186,7 +190,6 @@ fn what_was_read_counts_as_seen_at_the_end_too() {
 /// Returns what the engine hears.
 fn push(ui: &mut Ui, seconds: i64, head: &str, since: &Result<Since, String>) -> Vec<(PrId, Sha)> {
     let at = now() + SignedDuration::from_secs(seconds);
-    let github = cruisectl::demo::ports(now()).github;
     let mut told = Vec::new();
     loop {
         ui.buffer();
@@ -202,7 +205,7 @@ fn push(ui: &mut Ui, seconds: i64, head: &str, since: &Result<Since, String>) ->
         let answer = match &about {
             Subject::Since { .. } => since.clone().map(|x| Box::new(Content::Since(x))),
             about => {
-                let mut content = wait(github.look(about)).expect("the demo has it");
+                let mut content = look_in_demo(about).expect("the demo has it");
                 if let Content::Changes(changes) = &mut content {
                     changes.head = Sha(head.into());
                 }
@@ -576,6 +579,7 @@ fn notes_on_older_lines_are_only_counted() {
     };
     let attempt = "        for attempt in 0..self.max_retries {";
     s.reviews = vec![ReviewDraft {
+        given: Vec::new(),
         pr: pr.id,
         head: pr.head,
         verdict: None,
@@ -602,6 +606,7 @@ fn a_note_on_a_removed_line_is_only_counted() {
     let gone = row(RowKind::Removed, Some(39), None, GONE_LINE);
     let note = LineRemark::about("src/webhook/retry.rs", &[&gone], "On the old one");
     s.reviews = vec![ReviewDraft {
+        given: Vec::new(),
         pr: pr.id,
         head: pr.head,
         verdict: None,
@@ -642,7 +647,11 @@ fn a_note_over_two_parts_of_the_whole_pull_request_is_refused() {
         let end = lines.iter().position(|row| row.new == Some(46));
         let lines = lines.split_off(end.expect("the line"));
         let header = "@@ -40 +46,2 @@".into();
-        hunks.push(Hunk { header, lines });
+        hunks.push(Hunk {
+            named: None,
+            header,
+            lines,
+        });
     };
     let mut ui = detail(known(), story(142));
     ui.size = (100, 90);
@@ -708,7 +717,7 @@ fn what_is_new_goes_on_from_the_same_commit() {
     let at: Timestamp = now() + SignedDuration::from_secs(20);
     let (ask, about) = ui.looks_for(at).expect("a question");
     assert_eq!(about, Subject::Changes(pr_id(88)));
-    let answer = wait(cruisectl::demo::ports(now()).github.look(&about));
+    let answer = look_in_demo(&about);
     let Ok(Content::Changes(mut changes)) = answer else {
         panic!("no changes");
     };

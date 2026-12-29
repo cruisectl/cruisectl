@@ -4,13 +4,16 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Answer, ChecksLeft, Open, Refusal, WeakId};
+use super::{Answer, ChecksLeft, LeftOut, LostFile, Open, Refusal, WeakId};
 use crate::domain::{PrId, ReadyAnswer, Sha};
 
 /// Does one thing. Its end is saved before the next one starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Step {
     Folder,
+    /// Copies the files that the settings name into the folder and runs their setup there,
+    /// before any agent starts.
+    Prepare,
     /// Finds out whether the story is ready to be built, before anybody plans it.
     Readiness,
     Plan,
@@ -77,7 +80,7 @@ impl Step {
     pub fn changes_files(self) -> bool {
         matches!(
             self,
-            Self::Folder | Self::Build | Self::Test | Self::Fix | Self::MergeMain
+            Self::Folder | Self::Prepare | Self::Build | Self::Test | Self::Fix | Self::MergeMain
         )
     }
 
@@ -153,6 +156,13 @@ pub enum Yield {
         /// The files of that commit.
         tree: Tree,
     },
+    Prepared {
+        /// The files after the setup, which only leaves some that Git ignores.
+        tree: Tree,
+        /// As in [`Yield::Files`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_know: Option<String>,
+    },
     /// The files that the folder has now.
     Read(Tree),
     /// Whether the story is ready, and what to ask if it isn't.
@@ -165,6 +175,12 @@ pub enum Yield {
     PlanWithChecks(String),
     /// What is left to do about these checks.
     Checks(ChecksLeft),
+    /// Nothing in the repo is worth tidying up, and why the agent thinks so.
+    NothingToTidy(String),
+    /// The commit is larger than tidying up may be.
+    TooMuchTidied,
+    /// The commit does what tidying up never may, and what that is.
+    NoTidyUp(String),
     /// Nobody began to plan, because the story isn't the one any more that was checked.
     Outdated,
     /// The files after an agent has come to its end, and what it says about the
@@ -210,6 +226,18 @@ pub enum Yield {
     /// The newest commit, or `None` if the branch and its files are still as
     /// they were at the last commit that we know.
     Commit(Option<Sha>),
+    /// A merge of the main branch is committed, and lacks this of it.
+    CommitWithout {
+        commit: Sha,
+        left_out: Vec<LeftOut>,
+    },
+    /// There is no commit yet, since the merge of the main branch lacks something of it in
+    /// these files.
+    Lacks {
+        files: Vec<LostFile>,
+        /// The commit of the main branch.
+        main: Sha,
+    },
     /// The weakened checks that nobody has accepted.
     Inspected(Vec<WeakId>),
     Pushed(Sha),

@@ -85,6 +85,7 @@ impl Beside {
             are_words_lost: were_lost || are_words_lost,
             me,
             only_here,
+            known_secrets: reader.part("known_secrets"),
             earlier: reader.part("earlier"),
             prices: reader.part("prices"),
             sent: reader.part("sent"),
@@ -92,6 +93,7 @@ impl Beside {
             told: reader.part("told"),
             weakened: reader.part("weakened"),
             check: reader.part("check"),
+            own_task: reader.part("own_task"),
         };
         lost.logins += usize::from(is_login_lost);
         lost.words += usize::from(are_words_lost);

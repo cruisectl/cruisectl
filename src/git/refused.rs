@@ -48,6 +48,16 @@ pub enum Refused {
         listed(files_of(.0).into_iter())
     )]
     Dropped(Vec<MissingChange>),
+    /// Nothing was made. Without a path, the part has no file at all.
+    #[error("{} Look at the pull request again, then split it anew.", not_in_change(.0))]
+    NotInChange(Vec<PathBuf>),
+    /// Nothing was made. A file of the part is where these are now, for example because a
+    /// folder becomes a file.
+    #[error(
+        "This part would also delete {}, which it doesn't name. Put them into the same part.",
+        listed(.0.iter().map(PathBuf::as_path))
+    )]
+    AlsoGone(Vec<PathBuf>),
     /// Files that Git doesn't know, or was told not to look at.
     #[error("These files are in the way: {}. Move them elsewhere first.", listed(.0.iter().map(PathBuf::as_path)))]
     InTheWay(Vec<PathBuf>),
@@ -64,7 +74,7 @@ pub enum Refused {
     MergeWaits,
     /// Hand it in to forget the merge all the same.
     #[error("The merge of the main branch isn't sorted out yet.{}", open_in(.0))]
-    StillOpen(StillOpen),
+    StillOpen(Box<StillOpen>),
     #[error("No merge of the main branch is under way here.")]
     NoMerge,
     /// The files are partly those of the main branch.
@@ -93,6 +103,14 @@ pub enum Refused {
     FileTooBig(PathBuf),
     #[error("The changed files have more than 1 GB together. Let Git ignore some of them.")]
     TooMuch,
+}
+
+fn not_in_change(files: &[PathBuf]) -> String {
+    if files.is_empty() {
+        return "This part has no files.".into();
+    }
+    let files = listed(files.iter().map(PathBuf::as_path));
+    format!("The finished change has no such files: {files}.")
 }
 
 /// A file that the user should look at before it gets into the branch for good.
@@ -171,28 +189,24 @@ fn without_filter(doubts: &[Doubt]) -> String {
 }
 
 fn open_in(open: &StillOpen) -> String {
-    let mut marked: Vec<&Path> = open.marks.iter().map(|file| file.path.as_path()).collect();
+    let mut marked: Vec<&Path> = open.files.marks.iter().map(|file| &*file.path).collect();
     marked.dedup();
-    let files = files_of(&open.lacking);
-    let (marks, lacking) = (
-        listed(marked.iter().copied()),
-        listed(files.iter().copied()),
-    );
+    let lacking = files_of(&open.files.lacking);
     let sentences = [
+        (" There are marks of a conflict in ", marked, "."),
         (
-            format!(" There are marks of a conflict in {marks}."),
-            &marked,
+            " The work folder may lack what main has changed in ",
+            lacking,
+            ". If an undo was cut off, undo it again.",
         ),
-        (
-            format!(
-                " The branch or the work folder may lack what main has changed in {lacking}. If an \
-                 undo was cut off, undo it again."
-            ),
-            &files,
-        ),
+        (" Not committed yet: ", open.uncommitted(), "."),
     ];
-    let sentences = sentences.into_iter().filter(|(_, files)| !files.is_empty());
-    sentences.map(|(sentence, _)| sentence).collect()
+    let sentences = sentences
+        .into_iter()
+        .filter(|(_, files, _)| !files.is_empty());
+    let sentences =
+        sentences.map(|(start, files, end)| format!("{start}{}{end}", listed(files.into_iter())));
+    sentences.collect()
 }
 
 #[cfg(test)]

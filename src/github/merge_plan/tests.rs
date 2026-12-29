@@ -175,7 +175,7 @@ async fn a_pull_request_that_just_changed_is_not_called_clean() {
     let clean = plan(&world).await.clean;
 
     let text = format!("{clean:?}");
-    assert!(text.contains(&format!("{:?}", Gap::NotReadYet)), "{text}");
+    assert!(text.contains(&format!("{:?}", Gap::JustChanged)), "{text}");
 }
 
 #[tokio::test(start_paused = true)]

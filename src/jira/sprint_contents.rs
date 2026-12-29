@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::board::Board;
 use super::client::Question;
 use super::outline::Outline;
-use super::reading::{BATCH, MOST_NAMED, read_batch};
+use super::reading::{BATCH, MOST_NAMED, names, read_batch};
 use super::stories::story;
 use super::wire::{issue_id, list, text, unexpected};
 use super::writer::Writer;
@@ -24,24 +24,23 @@ const PAGE: usize = 1000;
 /// More than any sprint has.
 const MOST_PAGES: usize = 20;
 
+/// What is in a sprint right now.
+pub(super) struct InSprint {
+    pub outline: Outline,
+    /// What the board shows of it.
+    pub on_board: Vec<IssueId>,
+    /// In the order of the board, with the others behind.
+    pub ids: Vec<IssueId>,
+}
+
 impl Writer<'_> {
     pub async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         let sprint = self.sprint(id).await?;
-        // The columns say what is done, so they have to be the ones of now.
-        let board = Board::read(self.client, self.board, None).await?;
-        let outline = Outline::of_board(&board, Vec::new());
-        let on_board = self.members(&outline, Some(id), &[]).await?.stories();
-        let on_board: Vec<IssueId> = on_board.into_iter().map(|story| story.id).collect();
-
-        let found = self.in_sprint(id).await?;
-        // The board can lag too, and it knows only some of our own changes.
-        let known: HashSet<&IssueId> = found.iter().collect();
-        let doubted = on_board.iter().filter(|id| !known.contains(id));
-        let gone = self.gone(id, doubted.cloned().collect()).await?;
-        // In the order of the board, with the others behind.
-        let mut ids = on_board.clone();
-        ids.retain(|id| !gone.contains(id));
-        add(&mut ids, found);
+        let InSprint {
+            outline,
+            on_board,
+            ids,
+        } = self.what_is_in(id).await?;
         let mut items = self.items(&outline, &ids, &on_board).await?;
         // A sub-task leaves with its story, but the search can be late with it.
         let is_alone = |item: &SprintItem| {
@@ -69,6 +68,30 @@ impl Writer<'_> {
                 .filter(|item| item.sub_task_of.is_some()),
         );
         Ok(SprintContents { sprint, items })
+    }
+
+    /// Whatever is in the sprint, as the board and the search have it together.
+    pub(super) async fn what_is_in(&self, id: u64) -> Result<InSprint, PortError> {
+        // The columns say what is done, so they have to be the ones of now.
+        let board = Board::read(self.client, self.board, None).await?;
+        let outline = Outline::of_board(&board, Vec::new());
+        let on_board = self.members(&outline, Some(id), &[]).await?.stories();
+        let on_board: Vec<IssueId> = on_board.into_iter().map(|story| story.id).collect();
+
+        let found = self.in_sprint(id).await?;
+        // The board can lag too, and it knows only some of our own changes.
+        let known: HashSet<&IssueId> = found.iter().collect();
+        let doubted = on_board.iter().filter(|id| !known.contains(id));
+        let gone = self.gone(id, doubted.cloned().collect()).await?;
+        // In the order of the board, with the others behind.
+        let mut ids = on_board.clone();
+        ids.retain(|id| !gone.contains(id));
+        add(&mut ids, found);
+        Ok(InSprint {
+            outline,
+            on_board,
+            ids,
+        })
     }
 
     /// The IDs of what is in the sprint, whichever board shows it.
@@ -141,7 +164,7 @@ impl Writer<'_> {
     ) -> Result<Vec<SprintItem>, PortError> {
         let mut items = Vec::new();
         for some in ids.chunks(BATCH) {
-            let batch = read_batch(self.client, some, FIELDS).await?;
+            let batch = read_batch(self.client, names(some), FIELDS).await?;
             for id in some {
                 let issue = batch
                     .items
@@ -184,7 +207,7 @@ fn joined(ids: &[IssueId]) -> String {
     ids.join(",")
 }
 
-fn unreadable() -> PortError {
+pub(super) fn unreadable() -> PortError {
     let text = "Jira doesn't show every story of this sprint right now. Try again in a moment.";
     PortError::NotYet(text.into())
 }

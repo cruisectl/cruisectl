@@ -1,5 +1,5 @@
 //! The AI of the demo. It starts no program and sends nothing: its answer is
-//! made up from the note.
+//! made up from the note, or from what it is about.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,6 +46,10 @@ impl Programs for MadeUp {
             () = sleep(TIME) => {}
         }
         let answer = match job.data["note"].as_str() {
+            // Only a pull request has files.
+            _ if job.data["files"].is_array() => hints(&job.data),
+            // And only its comments come in threads.
+            _ if job.data["threads"].is_array() => replies(&job.data["threads"]),
             // Only a story that is there already has a text.
             note if job.data["text"].is_string() => improved(&job.data, note),
             Some(note) => story(note),
@@ -100,6 +104,61 @@ fn improved(story: &serde_json::Value, note: Option<&str>) -> serde_json::Value 
         "questions": [],
         "questions_title": "Open questions",
     })
+}
+
+/// At the first new line of two files, so that there is something to go to.
+fn hints(pr: &serde_json::Value) -> serde_json::Value {
+    let list = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
+    let files = list(&pr["files"]);
+    let new_line = |file: &serde_json::Value| {
+        let lines = list(&file["lines"]);
+        lines.iter().find_map(|line| {
+            let (name, code) = line.as_str()?.split_once(' ')?;
+            code.starts_with('+').then(|| name.to_owned())
+        })
+    };
+    let places = files.iter().filter_map(|file| {
+        let line = new_line(file)?;
+        let words = "Does the user hear of it if this fails? The AI of the demo made this up.";
+        Some(json!({"path": file["path"], "line": line, "words": words}))
+    });
+    let places: Vec<_> = places.take(2).collect();
+    let criteria = list(&pr["story"]["criteria"]);
+    let criteria = criteria.iter().enumerate().map(|(at, criterion)| {
+        let path = files.first().filter(|_| at == 0).map(|file| &file["path"]);
+        let (is_there, words) = match path {
+            Some(_) => ("yes", "The first file could do it."),
+            None => ("unsure", "The lines don't show it."),
+        };
+        json!({
+            "number": criterion["number"], "is_there": is_there,
+            "path": path.and_then(|path| path.as_str()).unwrap_or_default(), "words": words,
+        })
+    });
+    json!({
+        "summary": "It does what its title says. The AI of the demo made this up.",
+        "criteria": criteria.collect::<Vec<_>>(),
+        "places": places,
+    })
+}
+
+/// One of each kind, as far as there are comments.
+fn replies(threads: &serde_json::Value) -> serde_json::Value {
+    let kinds = [
+        (
+            "reply",
+            "Good point. I'll look into it before I merge this.",
+        ),
+        ("change", "Do what the comment asks for."),
+        ("decide", "Only you know whether this is planned."),
+    ];
+    let threads = threads.as_array().cloned().unwrap_or_default();
+    let answers = threads.iter().zip(kinds.iter().cycle());
+    let answers = answers.map(|(thread, (kind, words))| {
+        let words = format!("{words} The AI of the demo made this up.");
+        json!({"thread": thread["number"], "kind": kind, "words": words})
+    });
+    json!({"answers": answers.collect::<Vec<_>>()})
 }
 
 /// Not each story is ready, so that there is something to see.

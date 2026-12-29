@@ -80,6 +80,7 @@ const _: fn(CheckState, Need, Flaw) = |check, need, flaw| {
 
 const _: fn(Gap) = |gap| match gap {
     Gap::NotReadYet
+    | Gap::JustChanged
     | Gap::ChecksNotReadable
     | Gap::SourceFailed(_)
     | Gap::MoreThanWeRead(_)

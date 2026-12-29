@@ -10,7 +10,7 @@ expression: ui.text()
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
  │                                                                            │
- │ ▌You tell the agent:                                                       │
+ │ ❯You tell the agent:                                                       │
  │  Work on the story. Read only the tests.                                   │
  │  Don't push.                                                               │
  │  It also gets this (rows 1 to 1 of 30):                                    │

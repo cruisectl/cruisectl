@@ -1,6 +1,9 @@
 //! What somebody sees who opens a work.
 
+use super::folders::readied;
 use super::*;
+use crate::engine::works::drive::Outcome;
+use crate::engine::works::entries::with_secrets;
 use crate::engine::works::page::how_ended;
 
 const TESTS_BLOCKED: &str = "It wanted to reach example.com";
@@ -67,9 +70,10 @@ async fn a_work_shows_its_steps_its_plan_and_its_story() {
     let seen = steps(&page);
     let done = |step| (step, "done".to_owned());
     assert_eq!(
-        seen[..8],
+        seen[..9],
         [
             Step::Folder,
+            Step::Prepare,
             Step::Readiness,
             Step::Plan,
             Step::Build,
@@ -80,10 +84,10 @@ async fn a_work_shows_its_steps_its_plan_and_its_story() {
         ]
         .map(done)
     );
-    assert_eq!(seen[8], done(Step::Open));
+    assert_eq!(seen[9], done(Step::Open));
     // It can't be done yet, and the question to the user says so.
-    assert_eq!(seen[9].0, Step::AskCopilot);
-    assert_eq!(seen.len(), 10);
+    assert_eq!(seen[10].0, Step::AskCopilot);
+    assert_eq!(seen.len(), 11);
     let plan = page.plan.expect("a plan");
     assert!(plan.text.starts_with("Steps\n1. Add a form\n2. Send it"));
     assert!(!plan.is_old);
@@ -181,6 +185,233 @@ async fn red_tests_show_what_was_blocked_and_how_they_ended() {
         .filter(|(step, _)| *step == Step::Test);
     let red: Vec<_> = red.map(|(_, how)| how).collect();
     assert_eq!(red, ["the tests failed"; 3]);
+}
+
+fn setup(code: i32) -> TestRun {
+    TestRun {
+        command: "npm ci".into(),
+        is_setup: true,
+        end: TestEnd {
+            how: TestStop::Ended,
+            code: Some(code),
+            output: "no such package".into(),
+            tests: Vec::new(),
+            is_whole: true,
+            is_memory_open: false,
+            blocked: vec!["It wanted to reach packages.example.com".into()],
+        },
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_setup_is_a_question_with_its_output_and_no_agent_starts() {
+    let lost = "All changes in total.rs are gone.";
+    let failed = Readied {
+        lost: Some(lost.into()),
+        notes: vec!["Not copied: .env.".into()],
+        ..readied(Cut::Done(Prepared::Failed {
+            run: setup(1),
+            left: Some("The setup changed a.rs".into()),
+        }))
+    };
+    let plan = Plan {
+        setup: Some(Ok(failed)),
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+
+    let hold = stage.until_held(ids[0]).await;
+
+    let step = Step::Prepare;
+    let why = format!(
+        "your setup failed with exit code 1. The setup changed a.rs. {lost} Not copied: .env"
+    );
+    assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
+    assert_eq!(stage.world.truth().setups, 1);
+    assert_eq!(stage.world.truth().told_of_lost, 1);
+    let page = page(&stage, ids[0]).await;
+    let seen: Vec<Step> = page.steps.iter().map(|step| step.step).collect();
+    assert_eq!(seen, [Step::Folder, Step::Prepare]);
+    let run = page.setup.expect("the setup");
+    assert_eq!(run.command.as_deref(), Some("npm ci"));
+    assert_eq!(run.how, TestsEnd::Code(1));
+    assert_eq!(run.output, "no such package");
+    assert_eq!(run.blocked, setup(1).end.blocked);
+    assert_eq!(page.tests, None);
+
+    // Its next run counts, whatever this one was.
+    stage.world.truth().plan.setup = Some(Ok(readied(Cut::Done(Prepared::Now(setup(0))))));
+    stage.wish(ids[0], Wish::Go).await;
+    stage.until_phase(ids[0], Phase::Clean).await;
+    assert_eq!(stage.world.truth().setups, 2);
+    assert_eq!(stage.world.truth().told_of_lost, 1);
+    let page = self::page(&stage, ids[0]).await;
+    assert_eq!(page.setup.expect("the setup").how, TestsEnd::Passed);
+    assert_eq!(
+        page.tests.expect("tests").command.as_deref(),
+        Some("just test")
+    );
+}
+
+/// Nobody is asked, but it stays with the work.
+#[tokio::test(start_paused = true)]
+async fn what_the_user_should_know_after_a_setup_is_in_the_list_of_steps() {
+    let prepared = Readied {
+        lost: Some("All changes in total.rs are gone.".into()),
+        notes: vec!["Not copied: .env.".into()],
+        ..readied(Cut::Done(Prepared::Already))
+    };
+    let plan = Plan {
+        setup: Some(Ok(prepared)),
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+
+    stage.until_phase(ids[0], Phase::Clean).await;
+
+    let page = page(&stage, ids[0]).await;
+    let step = page.steps.iter().find(|step| step.step == Step::Prepare);
+    let end = step.and_then(|step| step.end.as_ref()).expect("its end");
+    let HowEnded::Found(said) = &end.how else {
+        panic!("it says nothing");
+    };
+    assert_eq!(said, "All changes in total.rs are gone. Not copied: .env.");
+    assert_eq!(stage.world.truth().told_of_lost, 1);
+}
+
+/// Until then, nobody may have read it.
+#[tokio::test(start_paused = true)]
+async fn lost_changes_are_said_until_the_user_is_asked() {
+    for (again, told) in [(true, 0), (false, 1)] {
+        let failure = Failure {
+            why: "The disk is full".into(),
+            again,
+        };
+        let plan = Plan {
+            setup: Some(Ok(Readied {
+                how: Err(failure),
+                lost: Some("All changes in total.rs are gone.".into()),
+                notes: Vec::new(),
+                new_secrets: Vec::new(),
+            })),
+            ..Plan::default()
+        };
+        let (stage, ids) = Stage::with(plan, settings(), 1).await;
+        let hold = stage.until_held(ids[0]).await;
+        let Hold::Needs(Need::StepFailed { why, .. }) = hold else {
+            panic!("{hold:?}");
+        };
+        assert_eq!(why, "The disk is full. All changes in total.rs are gone");
+        assert_eq!(stage.world.truth().told_of_lost, told);
+    }
+}
+
+/// The question can stand there for long, and nobody is asked the same twice.
+#[tokio::test(start_paused = true)]
+async fn whoever_goes_on_after_the_question_about_a_secret_has_said_yes() {
+    let why = "This may hold secrets by now, so nothing was copied: plain.log";
+    let asks = Readied {
+        how: Err(Failure {
+            why: why.into(),
+            again: false,
+        }),
+        new_secrets: vec!["plain.log".into()],
+        ..readied(Cut::Done(Prepared::Nothing))
+    };
+    let plan = Plan {
+        setup: Some(Ok(asks)),
+        ..Plan::default()
+    };
+    let mut stage = Stage::with_team(plan, settings(), None);
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.known_secrets = vec![".env.test".into()];
+    let id = stage.works.add(new).await.expect("add");
+
+    let hold = stage.until_held(id).await;
+
+    let (step, why) = (Step::Prepare, why.into());
+    assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
+    assert_eq!(stage.world.truth().known_secrets, [".env.test"]);
+    stage.kill();
+    stage.restart().await;
+    stage.world.truth().plan.setup = Some(Ok(readied(Cut::Done(Prepared::Already))));
+    stage.wish(id, Wish::Go).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(stage.world.truth().setups, 2);
+    let known = [".env.test", "plain.log"];
+    assert_eq!(stage.world.truth().known_secrets, known);
+}
+
+/// Such as after a takeover that came first.
+#[test]
+fn a_secret_that_nobody_was_asked_about_stays_unknown() {
+    let outcome = |new_secrets: &[&str]| Outcome {
+        new_secrets: new_secrets.iter().map(ToString::to_string).collect(),
+        ..Event::User(Wish::Pause).into()
+    };
+    let known = |hold: Hold| {
+        let work = Work {
+            hold: Some(hold),
+            ..Work::new(
+                WorkId(Uuid::nil()),
+                fixtures::key("PAY-1"),
+                "r".into(),
+                "b".into(),
+                fixtures::at(1),
+            )
+        };
+        let beside = Beside::default();
+        let beside = with_secrets(beside, Some(&outcome(&["a.log", "b.log"])), &work);
+        let beside = with_secrets(beside, Some(&outcome(&["b.log"])), &work);
+        beside.known_secrets
+    };
+    let asks = Need::StepFailed {
+        step: Step::Prepare,
+        why: "why".into(),
+    };
+    assert_eq!(known(Hold::TakenOver), Vec::<String>::new());
+    assert_eq!(known(Hold::Paused), Vec::<String>::new());
+    assert_eq!(known(Hold::Needs(asks)), ["a.log", "b.log"]);
+}
+
+/// It says itself whether another try may help.
+#[tokio::test(start_paused = true)]
+async fn a_full_disk_before_the_setup_is_tried_again() {
+    let why = "The disk is nearly full, so the setup was stopped";
+    for (again, setups) in [(true, 3), (false, 1)] {
+        let failure = Failure {
+            why: why.into(),
+            again,
+        };
+        let plan = Plan {
+            setup: Some(Err(failure)),
+            ..Plan::default()
+        };
+        let (stage, ids) = Stage::with(plan, settings(), 1).await;
+        stage.until_held(ids[0]).await;
+        assert_eq!(stage.world.truth().setups, setups);
+        assert_eq!(page(&stage, ids[0]).await.setup, None);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_setup_that_took_too_long_names_its_setting() {
+    let mut run = setup(1);
+    run.end.how = TestStop::TimeUp;
+    run.end.code = None;
+    let plan = Plan {
+        setup: Some(Ok(readied(Cut::Done(Prepared::Failed { run, left: None })))),
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+
+    let hold = stage.until_held(ids[0]).await;
+
+    let why = "your setup took too long. If it needs more time, raise \"setup_minutes\" in your \
+         settings";
+    let (step, why) = (Step::Prepare, why.into());
+    assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
 }
 
 #[tokio::test(start_paused = true)]
@@ -387,6 +618,18 @@ fn a_check_of_the_story_says_how_it_ended() {
         (
             Yield::NotJudged("no \u{1b}answer".into()),
             HowEnded::Failed("no answer".into()),
+        ),
+        (
+            Yield::NothingToTidy("Each file\u{1b} is short".into()),
+            found("nothing is worth a change: Each file is short"),
+        ),
+        (
+            Yield::TooMuchTidied,
+            found("the change is too large for tidying up"),
+        ),
+        (
+            Yield::NoTidyUp("a test\u{1b} is changed: a.rs".into()),
+            found("a test is changed: a.rs"),
         ),
         (
             Yield::Outdated,

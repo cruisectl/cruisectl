@@ -1,5 +1,6 @@
 //! What needs you, what agents do, and what is next.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
@@ -10,20 +11,26 @@ use ratatui::text::Span;
 
 use super::list::{Entry, ListState};
 use super::table::{Column, Group, Table};
-use super::words::{age, before_jira, marked_title, not_connected, notice, repo_name, story_key};
+use super::words::{age, before_jira, marked_title, no_stories, notice, repo_name, story_key};
 use super::{Screen, View};
 use crate::domain::{
     Action, ItemRef, Pr, PrId, Run, RunState, Snapshot, Story, StoryKey, WorkItem, WorkList,
-    work_list,
+    WorkReason, work_list,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
-use crate::ui::signs::LOOK;
+use crate::ui::signs::{ASKS, AT_WORK, FAILED, LOOK, UNSURE, WAITS};
 use crate::ui::text::{clean, fit, width};
-use crate::ui::theme::Theme;
+use crate::ui::theme::Tone;
 
-const COLUMNS: [Column; 4] = [Column::Left, Column::Title, Column::Left, Column::Right];
+const COLUMNS: [Column; 5] = [
+    Column::Sign,
+    Column::Name,
+    Column::Title,
+    Column::Reason,
+    Column::Right,
+];
 /// Longer keys of pull requests lose a part of their repo.
 const PR_KEY_AT_MOST: usize = 16;
 /// With less room than this, a repo says nothing.
@@ -34,12 +41,15 @@ pub(super) fn screen() -> Box<dyn Screen> {
     Box::new(Work {
         list: ListState::new(),
         notice: None,
+        too_long_ago: Cell::new(Timestamp::MIN),
     })
 }
 
 struct Work {
     list: ListState<ItemRef>,
     notice: Option<String>,
+    /// From the last frame, since commands come without a clock.
+    too_long_ago: Cell<Timestamp>,
 }
 
 #[derive(Clone, Copy)]
@@ -62,10 +72,11 @@ struct Row {
     repo: String,
     /// Whose story or pull request it is.
     person: String,
+    /// With a word if it has waited too long.
     reason: String,
+    about: WorkReason,
     since: Timestamp,
-    /// Whether it is about a review or an answer that somebody was asked for.
-    is_asked: bool,
+    is_late: bool,
 }
 
 impl Entry for Row {
@@ -135,7 +146,8 @@ impl RunTitle {
 
 impl Screen for Work {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
-        let groups = groups(view.snapshot, view.work);
+        self.too_long_ago.set(view.too_long_ago());
+        let groups = groups(view.snapshot, view.work, self.too_long_ago.get());
         let empty = empty_text(view.snapshot);
         let table = Table {
             list: &self.list,
@@ -196,7 +208,8 @@ impl Screen for Work {
 
     fn says_not_connected(&self, snapshot: &Snapshot) -> bool {
         self.update(snapshot);
-        self.list.says_not_connected(snapshot, "Jira")
+        self.list
+            .says_not_connected(snapshot, snapshot.service.name())
     }
 
     fn take_notice(&mut self) -> Option<String> {
@@ -206,7 +219,7 @@ impl Screen for Work {
 
 impl Work {
     fn update(&self, snapshot: &Snapshot) {
-        let groups = groups(snapshot, &work_list(snapshot));
+        let groups = groups(snapshot, &work_list(snapshot), self.too_long_ago.get());
         self.list.update(groups.iter().flat_map(|g| &g.entries));
     }
 }
@@ -219,11 +232,13 @@ struct Items<'a> {
     runs: HashMap<u64, &'a Run>,
     /// The reviews and answers that somebody was asked for, and since when.
     asked: HashSet<(ItemRef, Timestamp)>,
+    /// Whoever waits since before this has waited too long.
+    too_long_ago: Timestamp,
 }
 
 impl<'a> Items<'a> {
     /// Should an ID come twice, the first one wins.
-    fn new(snapshot: &'a Snapshot) -> Self {
+    fn new(snapshot: &'a Snapshot, too_long_ago: Timestamp) -> Self {
         let stories = snapshot.stories.iter().rev().map(|x| (&x.key, x));
         let prs = snapshot.prs.iter().rev().map(|x| (&x.id, x));
         let runs = snapshot.runs.iter().rev().map(|x| (x.id, x));
@@ -233,7 +248,12 @@ impl<'a> Items<'a> {
             prs: prs.collect(),
             runs: runs.collect(),
             asked: snapshot.prs.iter().flat_map(asked).collect(),
+            too_long_ago,
         }
+    }
+
+    fn is_late(&self, work: &WorkItem) -> bool {
+        work.since < self.too_long_ago && self.asked.contains(&(work.item.clone(), work.since))
     }
 }
 
@@ -248,8 +268,8 @@ fn asked(pr: &Pr) -> impl Iterator<Item = (ItemRef, Timestamp)> {
     waits.flat_map(move |since| items.clone().into_iter().map(move |item| (item, since)))
 }
 
-fn groups(s: &Snapshot, work: &WorkList) -> Vec<Group<Row>> {
-    let found = Items::new(s);
+fn groups(s: &Snapshot, work: &WorkList, too_long_ago: Timestamp) -> Vec<Group<Row>> {
+    let found = Items::new(s, too_long_ago);
     let unknown = before_jira(s);
     let group = |name: &str, items: &[WorkItem], kind, empty| Group {
         name: name.into(),
@@ -281,6 +301,13 @@ fn groups(s: &Snapshot, work: &WorkList) -> Vec<Group<Row>> {
 }
 
 fn row(found: &Items, work: &WorkItem, kind: Kind) -> Row {
+    let is_late = found.is_late(work);
+    let late = match work.kind {
+        _ if !is_late => "",
+        // Whoever is named there wasn't.
+        WorkReason::Answer => ", answer late",
+        _ => ", late",
+    };
     let mut row = Row {
         kind,
         key: String::new(),
@@ -288,9 +315,10 @@ fn row(found: &Items, work: &WorkItem, kind: Kind) -> Row {
         run: None,
         repo: String::new(),
         person: String::new(),
-        reason: clean(&work.reason),
+        reason: clean(&work.reason) + late,
+        about: work.kind,
         since: work.since,
-        is_asked: found.asked.contains(&(work.item.clone(), work.since)),
+        is_late,
         item: work.item.clone(),
     };
     match &row.item {
@@ -338,37 +366,48 @@ fn pr_key(id: &PrId) -> String {
     fit(&clean(repo), room) + &number
 }
 
+/// The sign for what the reason says. On a card, the board shows more reasons, so its sign
+/// can be about another one.
+fn sign(row: &Row) -> (&'static str, Tone) {
+    match (row.about, row.kind) {
+        (WorkReason::Question, _) => (ASKS, Tone::Ask),
+        (WorkReason::Failure, _) => (FAILED, Tone::Bad),
+        (WorkReason::Silence, _) => (UNSURE, Tone::Quiet),
+        (WorkReason::Answer | WorkReason::Other, Kind::NeedsYou) => (LOOK, Tone::Ask),
+        (WorkReason::Answer | WorkReason::Other, Kind::Agents) => (AT_WORK, Tone::Busy),
+        (WorkReason::Answer | WorkReason::Other, Kind::Waiting | Kind::ToDo) => {
+            (WAITS, Tone::Quiet)
+        }
+    }
+}
+
 fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
-    let is_late = row.is_asked && row.since < view.too_long_ago();
-    let (mark, waited_style) = if is_late {
-        (LOOK, view.theme.warning())
-    } else {
-        ("", view.theme.dim())
+    let theme = view.theme;
+    let reason_style = match row.kind {
+        Kind::NeedsYou => theme.warning(),
+        Kind::Agents => Style::new(),
+        // Somebody else is late. That is worth a look, but it isn't the user's turn.
+        Kind::Waiting | Kind::ToDo if row.is_late => Style::new(),
+        Kind::Waiting | Kind::ToDo => theme.dim(),
     };
     let waited = if row.since == Timestamp::MAX {
         String::new()
     } else {
-        age(view.now, row.since) + mark
+        age(view.now, row.since)
     };
+    let (sign, tone) = sign(row);
     vec![
+        Span::styled(sign, theme.sign(tone)),
         Span::raw(row.key.clone()),
         Span::raw(row.title.clone()),
-        Span::styled(row.reason.clone(), style(row.kind, view.theme)),
-        Span::styled(waited, waited_style),
+        Span::styled(row.reason.clone(), reason_style),
+        Span::styled(waited, theme.dim()),
     ]
-}
-
-fn style(kind: Kind, theme: Theme) -> Style {
-    match kind {
-        Kind::NeedsYou => theme.warning(),
-        Kind::Agents => Style::new(),
-        Kind::Waiting | Kind::ToDo => theme.dim(),
-    }
 }
 
 /// Four empty groups are good news and stay visible, unless a sprint is missing.
 fn empty_text(s: &Snapshot) -> Option<String> {
     let has_sprint = !s.board.has_sprints() || s.sprints.iter().any(|sprint| sprint.active);
     let no_sprint = || (!has_sprint).then_some(NO_SPRINT);
-    not_connected(s, "Jira").or_else(|| before_jira(s).or_else(no_sprint).map(String::from))
+    no_stories(s).or_else(|| before_jira(s).or_else(no_sprint).map(String::from))
 }

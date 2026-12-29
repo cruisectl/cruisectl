@@ -22,6 +22,12 @@ use crate::secrets::Secret;
 /// What has a body here is for a way to talk with more room than a line. Lines of text
 /// leave it out.
 pub trait Talk {
+    /// Whether it has the whole screen, and so room for questions that lines of text don't
+    /// ask.
+    fn has_screen(&self) -> bool {
+        false
+    }
+
     /// Which steps follow, below this title.
     fn plan(&mut self, _title: &'static str, _steps: &[SetupStep]) {}
 
@@ -96,6 +102,9 @@ pub enum SetupStep {
     Board,
     Repos,
     GitHub,
+    Issues,
+    Agents,
+    Work,
 }
 
 impl SetupStep {
@@ -105,6 +114,9 @@ impl SetupStep {
             Self::Board => "Board",
             Self::Repos => "Repos",
             Self::GitHub => "GitHub",
+            Self::Issues => "Issues",
+            Self::Agents => "Agents",
+            Self::Work => "Your work",
         }
     }
 }
@@ -123,6 +135,11 @@ impl StepEnd {
     pub fn skipped() -> Self {
         Self::LeftOut("skipped".into())
     }
+
+    /// It comes after a step that the user has left out.
+    pub fn needs(what: &str) -> Self {
+        Self::LeftOut(format!("needs {what}"))
+    }
 }
 
 /// What helps with a question where there is room for it.
@@ -134,6 +151,8 @@ pub struct AboutQuestion {
     pub meaning: String,
     /// What the user typed before, to correct it. Never what could be a token.
     pub typed: String,
+    /// The place of the answer that has the arrow at first, in a list for one answer.
+    pub first: usize,
     /// Whether no answer is one too.
     pub can_be_empty: bool,
     /// What it means to leave the question, if that isn't the whole step.

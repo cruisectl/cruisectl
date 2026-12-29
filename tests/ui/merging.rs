@@ -8,6 +8,7 @@ use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 
 use super::detail_support::*;
+use super::issues::on_github;
 use super::support::*;
 
 const BRANCH: &str = "PAY-133-audit-log-endpoint";
@@ -20,7 +21,11 @@ fn head() -> Sha {
 
 /// The form on the page of a pull request, before GitHub has answered.
 fn opened() -> Ui {
-    let mut ui = detail(snapshot(), pr(83));
+    opened_with(snapshot())
+}
+
+fn opened_with(data: Snapshot) -> Ui {
+    let mut ui = detail(data, pr(83));
     assert_eq!(ui.command(":merge"), []);
     ui
 }
@@ -45,7 +50,7 @@ fn form(change: impl Fn(&mut MergePlan)) -> Ui {
 fn later(ui: &mut Ui, change: impl Fn(&mut MergePlan)) {
     let at = now() + jiff::SignedDuration::from_secs(21);
     let (ask, at) = ui.looks_for(at).expect("a question");
-    let mut content = wait(cruisectl::demo::ports(now()).github.look(&at)).expect("an answer");
+    let mut content = look_in_demo(&at).expect("an answer");
     if let Content::MergePlan(plan) = &mut content {
         plan.merge = MergeState::Ready;
         change(plan);
@@ -181,6 +186,93 @@ fn every_way_keeps_its_own_texts() {
     assert_eq!(sent(&ui.ctrl('s')).1, expected);
 }
 
+const ADDRESS: &str = "The text has an email address. It stays in the history of \"main\".";
+
+/// GitHub proposes the addresses of the commits, and the text can be longer than its field.
+#[test]
+fn an_address_in_the_text_is_told_while_it_is_there() {
+    let body = "* One\n\nCo-authored-by: Alex <alex@example.com>";
+    let mut ui = form(|plan| {
+        for way in &mut plan.ways {
+            if way.method == MergeMethod::Squash {
+                way.body = body.into();
+            }
+        }
+    });
+    shows(&ui, &[ADDRESS]);
+    let deed = merge(Some(MergeMethod::Squash), TITLE, body);
+    assert_eq!(sent(&ui.ctrl('s')).1, deed, "it only tells");
+
+    let mut ui = form(|_| {});
+    assert!(!ui.shows("email address"), "{}", ui.text());
+    ui.key(KeyCode::Tab);
+    ui.keys(" by alex@example.com");
+    shows(&ui, &[ADDRESS]);
+    ui.click("Rebase");
+    assert!(!ui.shows("email address"), "{}", ui.text());
+    ui.click("One commit");
+    ui.key(KeyCode::Tab);
+    ui.ctrl('u');
+    assert!(!ui.shows("email address"), "{}", ui.text());
+}
+
+/// Then nobody can see the text, nor change it.
+#[test]
+fn an_address_is_not_told_if_the_text_is_not_shown() {
+    let ui = form(|plan| {
+        plan.ways
+            .iter_mut()
+            .for_each(|way| way.body = "By alex@example.com".into());
+        plan.merge = MergeState::Blocked {
+            by: vec![MergeBlock::Conflict],
+            gaps: Vec::new(),
+        };
+    });
+    assert!(!ui.shows("By alex"), "{}", ui.text());
+    assert!(!ui.shows("email address"), "{}", ui.text());
+}
+
+#[test]
+fn only_the_address_of_somebody_is_told() {
+    for (text, is_told) in [
+        ("Co-authored-by: Alex <alex@example.com>", true),
+        ("Ask alex.b+pay@mail.example.com.", true),
+        ("mailto:ALEX@EXAMPLE.COM", true),
+        ("Ask \"alex@example.com\"'s team", true),
+        ("This is alex@example.com\u{2019}s idea", true),
+        ("alex@example.com\u{2014}thanks", true),
+        ("|alex@example.com|Bob|", true),
+        ("mailto:alex@example.com?subject=x", true),
+        ("Ask alex@example.com: they know it", true),
+        ("Ask alex@163.com...", true),
+        (
+            "<1+alex@users.noreply.github.com> and alex@example.com",
+            true,
+        ),
+        (
+            "Co-authored-by: Alex <1+alex@users.noreply.github.com>",
+            false,
+        ),
+        ("Co-authored-by: Bot <noreply@example.com>", false),
+        ("Signed-off-by: Bot <No-Reply@example.com>", false),
+        ("Thanks to @alex and @shop/pay", false),
+        ("Update tool@1.2.3 and actions/checkout@v4", false),
+        (
+            "Update lodash@4.17.x, node@20.x and react@18.3.0-next.canary",
+            false,
+        ),
+        ("Update tool@v2.0.0-rc.one and @types/node@20.x", false),
+        ("Add logo@2x.png", false),
+        ("cc:@shop.team", false),
+        ("Clone git@example.com:shop/pay", false),
+        ("See https://alex@example.com/pay", false),
+        ("Costs 3 @ 5.", false),
+    ] {
+        let ui = form(|plan| plan.ways.iter_mut().for_each(|way| way.body = text.into()));
+        assert_eq!(ui.shows(ADDRESS), is_told, "{text}\n{}", ui.text());
+    }
+}
+
 #[test]
 fn a_method_that_is_not_allowed_is_not_offered() {
     let only = |plan: &mut MergePlan| plan.ways.retain(|way| way.method == MergeMethod::Merge);
@@ -274,6 +366,23 @@ fn what_nobody_knows_is_not_called_fine() {
     assert_eq!(sent(&ui.ctrl('s')).1, expected);
 }
 
+/// A check can still appear then, and the form is open before that is over.
+#[test]
+fn the_form_says_that_it_is_early_until_it_is_not() {
+    let mut ui = form(|plan| plan.clean = Cleanliness::Unknown(vec![Gap::JustChanged]));
+    shows(
+        &ui,
+        &["It has just changed, so a check may still start. Wait about a minute."],
+    );
+
+    later(&mut ui, |plan| {
+        plan.clean = Cleanliness::Clean(plan.head.clone());
+    });
+
+    shows(&ui, &["It is clean."]);
+    assert!(!ui.shows("It has just changed"), "{}", ui.text());
+}
+
 #[test]
 fn a_queue_decides_about_the_method_and_the_texts() {
     let mut ui = form(|plan| plan.has_queue = true);
@@ -351,7 +460,12 @@ fn merged(s: &mut Snapshot) {
 
 /// After GitHub said that it is done.
 fn after_merge() -> Ui {
-    let mut ui = form(|_| {});
+    after_merge_of(snapshot())
+}
+
+fn after_merge_of(data: Snapshot) -> Ui {
+    let mut ui = opened_with(data);
+    gives(&mut ui, |_| {});
     let (id, _) = sent(&ui.ctrl('s'));
     let done = ActionOutcome::Done("Merged shop/billing-api#83.".into());
     ui.app.on_message(outcome(id, done));
@@ -413,6 +527,19 @@ fn a_no_moves_no_story() {
     assert_eq!(ui.key(ESC), []);
     assert_eq!(tick(&mut ui), []);
     assert!(!ui.shows("to \"Done\"?"), "{}", ui.text());
+}
+
+#[test]
+fn an_issue_is_not_offered_to_be_moved() {
+    let mut ui = after_merge_of(on_github(snapshot()));
+    let news = on_github(with(merged));
+    ui.app.on_message(ToUi::Snapshot(Box::new(news)));
+    let (id, deed) = sent(&tick(&mut ui));
+    assert_eq!(deed, delete_branch());
+    ui.app
+        .on_message(outcome(id, ActionOutcome::Failed("No.".into())));
+    assert_eq!(tick(&mut ui), []);
+    assert!(!ui.shows("is merged."), "{}", ui.text());
 }
 
 #[test]

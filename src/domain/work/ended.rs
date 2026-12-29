@@ -5,15 +5,17 @@ use uuid::Uuid;
 use super::files::{Seen, see_result, with_all_open};
 use super::judge::is_rejected;
 use super::learn::{count, learn};
+use super::lost::without_lost;
 use super::readiness::{question, without_check};
 use super::rules::{RED_TESTS, TRIES, WaitKind};
 use super::turn::{Turn, tried};
 use super::waiting::forget;
 use super::{
     Answer, Counts, Found, Hold, Merged, Need, Next, Open, Phase, Settled, Spent, Standstill, Step,
-    StepEnd, StepRecord, Why, Work, Yield,
+    StepEnd, StepRecord, TakeLess, Tidying, Why, Work, Yield,
 };
 
+const TOO_MUCH: &str = "the change is too large";
 /// Short enough to be read as a whole in the question.
 const WRONG_WORDS: &str = "the title or the description is wrong. Correct it on GitHub, or leave \
     the finding for a reason";
@@ -117,6 +119,7 @@ impl Turn<'_> {
         let work = count(work, id, spent, is_done);
         let work = match found {
             Found::Unclear | Found::Failed { .. } => with_program(work, id, false),
+            Found::ForeignCommit => without_doubt(work).with_foreign_commit(),
             _ => without_doubt(work),
         };
         let step = record.step;
@@ -191,7 +194,14 @@ impl Turn<'_> {
             _ => None,
         };
         let work = known.unwrap_or(work);
+        let files = match end {
+            StepEnd::Done(Yield::MergedMain(Merged::Done { tree, .. })) => {
+                work.files.clone().with_late(tree)
+            }
+            _ => work.files.clone(),
+        };
         self.proceed(Work {
+            files,
             step: None,
             wait: None,
             open: conflict.into_iter().chain(work.open.clone()).collect(),
@@ -238,14 +248,23 @@ impl Turn<'_> {
         let Some(known) = learn(work.clone(), record, result) else {
             return self.ask(work, Need::StepUnclear(step));
         };
+        let told = &record.before.told;
         let not_told = match result {
             Yield::Files { not_told, .. } => &not_told[..],
             _ => &[],
         };
-        let told = &record.before.told;
         let is_later = |open: &&Open| !told.contains(open) || not_told.contains(open);
         let later: Vec<Open> = work.open.iter().filter(is_later).cloned().collect();
         let (known, seen) = see_result(known, result);
+        let known = match result {
+            Yield::Files { answers, .. } => {
+                let is_told = |open: &&Open| !not_told.contains(open);
+                let heard: Vec<Open> = told.iter().filter(is_told).cloned().collect();
+                known.with_refused_notes(&heard, answers)
+            }
+            _ => known,
+        };
+        let has_refused = known.refused_notes.len() > work.refused_notes.len();
         let counts = Counts {
             // Between two tries of a step, a look at the folder is no success.
             failed: if step == Step::ReadFolder {
@@ -273,26 +292,42 @@ impl Turn<'_> {
             }
             (_, Yield::Reworded { answers, .. }) => self.reworded(work, answers),
             (_, Yield::Checks(left)) => self.after_checks(work, left),
-            (Step::Build | Step::Fix, _) => self.built(work, seen, &later),
+            (Step::Build | Step::Fix, _) => self.built(work, seen, &later, has_refused),
             _ if seen == Seen::Old => self.stands_still(work, Standstill::OldTree, &later),
             _ if seen == Seen::MaybeOld => {
                 self.stands_still(work, Standstill::MaybeOldTree, &later)
             }
             (Step::ReadFolder, _) => self.after_look(work),
             (_, Yield::Tested { passed, .. }) => self.tested(work, *passed),
-            (_, Yield::Commit(new)) => self.committed(work, new.is_some()),
+            (_, Yield::Commit(new)) => self.committed(without_lost(work), new.is_some()),
+            (_, Yield::CommitWithout { .. }) => self.committed(without_lost(work), true),
+            (_, Yield::Lacks { files, main }) => self.lacks(work, files, main),
+            (_, Yield::TooMuchTidied) if work.takes_less() => {
+                let tidying = Tidying {
+                    less: TakeLess::Due,
+                    ..work.tidying
+                };
+                self.go_to(Work { tidying, ..work }, Step::Build)
+            }
+            (_, Yield::TooMuchTidied) => self.ask(work, Need::NoTidyUp(TOO_MUCH.into())),
+            (_, Yield::NoTidyUp(why)) => self.ask(work, Need::NoTidyUp(why.clone())),
             (_, Yield::Inspected(ids)) if !ids.is_empty() => {
                 let work = self.enter(work, Phase::Doing(Step::Push));
                 self.hold(work, Hold::Weakened(ids.clone()))
             }
-            (_, Yield::MergedMain(merged)) => self.merged(work, merged),
+            (_, Yield::MergedMain(merged)) => self.merged(without_lost(work), merged),
             (Step::Push, _) if work.pr.is_none() => self.go_to(work, Step::Open),
-            (Step::Folder, _) | (_, Yield::Outdated) => self.go_to(work, Step::Readiness),
+            (Step::Folder, _) => self.go_to(work, Step::Prepare),
+            (Step::Prepare, _) | (_, Yield::Outdated) => self.go_to(work, Step::Readiness),
             (_, Yield::Judged(answer)) => match question(answer) {
                 Some(need) => self.ask(work, need),
                 None => self.go_to(work, Step::Plan),
             },
             (_, Yield::NotJudged(why)) => self.ask(work, Need::NotChecked(why.clone())),
+            // The user has said something meanwhile that the agent didn't know.
+            (_, Yield::NothingToTidy(_)) if !later.is_empty() => self.go_to(work, Step::Plan),
+            (_, Yield::NothingToTidy(_)) if work.asks_nobody() => self.finish(work, Phase::Dropped),
+            (_, Yield::NothingToTidy(why)) => self.ask(work, Need::GaveUp(why.clone())),
             (_, Yield::PlanWithChecks(_)) => self.go_to(work, Step::Agree),
             (Step::Plan, _) => self.go_to(work, Step::Build),
             (Step::Inspect, _) => self.go_to(work, Step::Push),
@@ -349,13 +384,15 @@ impl Turn<'_> {
     }
 
     /// The end of an agent that may change files. `later` are the points that
-    /// it wasn't told about.
-    fn built(self, work: Work, seen: Seen, later: &[Open]) -> Next {
+    /// it wasn't told about. `has_refused` if it has just refused a note.
+    fn built(self, work: Work, seen: Seen, later: &[Open], has_refused: bool) -> Next {
         let told = work.open.iter().filter(|open| !later.contains(open));
         let is_done = |open: &Open| (open.order()).is_some_and(|order| work.begun.contains(&order));
         let (done, left): (Vec<Open>, Vec<Open>) = told.cloned().partition(is_done);
         let sign = Self::standstill(&work, seen, &left);
-        let is_answered = sign == Some(Standstill::NothingChanged) && has_reasons(&work, &left);
+        let has_refused = has_refused && left.is_empty();
+        let is_answered =
+            sign == Some(Standstill::NothingChanged) && (has_refused || has_reasons(&work, &left));
         // An order that isn't done never goes without a word.
         let is_kept = |open: &Open| open.order().is_some() || sign.is_some() && !is_answered;
         let kept = left.into_iter().filter(is_kept);
@@ -489,11 +526,10 @@ fn over(work: Work, kind: WaitKind) -> Work {
     Work { waited, ..work }
 }
 
-/// Whether the agent was given comments of an AI and rejected every one.
+/// Whether the agent was given points that it can reject, and rejected every one.
 fn has_reasons(work: &Work, told: &[Open]) -> bool {
-    let is_comment = |open: &&Open| matches!(open, Open::Remark(_) | Open::Finding(_));
-    let mut comments = told.iter().filter(is_comment).peekable();
-    comments.peek().is_some() && comments.all(|point| is_rejected(work, point))
+    let mut points = told.iter().filter(|open| open.can_be_rejected()).peekable();
+    points.peek().is_some() && points.all(|point| is_rejected(work, point))
 }
 
 fn open_step(work: &Work, id: Uuid) -> Option<StepRecord> {

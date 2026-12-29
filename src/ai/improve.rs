@@ -9,9 +9,10 @@ use serde_json::{Value, json};
 use similar::{Algorithm, DiffTag, TextDiff};
 
 use super::kept::Kept;
-use super::story::{TEMPLATE, one_line, read_beside, shape};
+use super::story::{TEMPLATE, read_beside, shape};
+use super::tidy::one_line;
 use super::{BadStory, Job};
-use crate::clean::{clean, clean_draft};
+use crate::clean::clean_draft;
 use crate::story_draft::Template;
 
 /// All that we say to the AI. Nothing from the user or from Jira may ever get in
@@ -22,11 +23,13 @@ as it is, in Markdown. `data.note` is what one of the team wants to be different
 
 Do what the note asks for. Leave all else word for word as it is: the team compares both versions \
 line by line, and each line that changed without a reason costs them time.
-If `data.note` is null, bring the text into the form of `data.template`, which this team uses for \
-the work type `data.kind`: its headings, in its words and language, with what the text says about \
-each. What stands in `<!-- -->` there explains a part to you: follow it and leave it out. Make \
-unclear sentences short and plain. Acceptance criteria are a list of `- [ ]` lines: each says one \
-thing that somebody can check. If the story is good already, give it back as it is.
+If `data.note` is null, bring the text into the form of `data.template`, which this team uses \
+for the work type `data.kind`: its headings, in its words and language, with what the text says \
+about each. Where it begins sentences, such as with `As a`, go on in the same sentence, and \
+leave out a beginning that the text says nothing about. What stands in `<!-- -->` there explains \
+a part to you: follow it and leave it out. Make unclear sentences short and plain. Acceptance \
+criteria are a list of `- [ ]` lines: each says one thing that somebody can check. If the story \
+is good already, give it back as it is.
 
 Never drop a fact, a decision, a number, an address or a criterion that the note doesn't tell you \
 to drop, and never invent one. A box that is ticked (`- [x]`) stays ticked. Write in the language \
@@ -95,7 +98,7 @@ pub fn improve_job(ask: &ImproveAsk) -> Job {
 pub fn read_improved(answer: &Value, title: &str, text: &str) -> Result<Improved, BadStory> {
     // The AI has seen them like this.
     let seen = seen(text);
-    let story = read_beside(answer, &Kept::of(&clean(title)), &Kept::of(&seen))?;
+    let story = read_beside(answer, &Kept::of(&one_line(title)), &Kept::of(&seen))?;
     let new_text = story.with_open_points();
     Ok(Improved {
         title: if story.title == one_line(title) {

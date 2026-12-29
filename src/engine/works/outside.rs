@@ -18,12 +18,13 @@ use crate::domain::noticed::{Claims, StepNoticed};
 use crate::domain::numbers::WorkRecord;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
+use crate::domain::tidy_up::TidyChange;
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
-    Answer, Facts, LoopLimits, LoopRules, Merged, Open, Step, StepRecord, Tree, WeakId, WorkId,
-    WorkPlace,
+    AgreedLoss, Answer, Facts, GivenBack, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge,
+    Merged, Open, Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
 };
-use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey};
+use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey, Talk};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
 use crate::store::{
     Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, StoreError, ToldStory,
@@ -64,6 +65,18 @@ pub struct Failure {
     pub again: bool,
 }
 
+/// What became of the files that a step wanted to commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoopCommit {
+    /// `None` if there is nothing new.
+    Made(Option<Sha>),
+    /// The merge is committed without this, because the user has agreed to that.
+    MadeWithout { commit: Sha, left_out: Vec<LeftOut> },
+    /// Nothing was committed: the merge that waits lacks something of the main branch in these
+    /// files. See [`Folders::lost`].
+    Lacks { files: Vec<LostFile>, main: Sha },
+}
+
 /// How a step ended that a stop can cut short.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Cut<T> {
@@ -87,6 +100,21 @@ pub struct Start {
     pub base: Sha,
     /// The files of that commit.
     pub tree: Tree,
+}
+
+/// The folder for a part of a finished change as it was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartStart {
+    pub start: Start,
+    /// Files that the main branch has changed too, in a way that somebody has to sort out.
+    pub conflicts: Vec<String>,
+    /// Files of the part that every commit of ours would leave out without a word, such as
+    /// ignored ones.
+    pub missing: Vec<String>,
+    /// Files that would make a commit of ours fail as they are now, apart from the marks in
+    /// `conflicts`: they belong to a filter such as Git LFS, or the user has to look at them
+    /// first.
+    pub held_up: Vec<String>,
 }
 
 /// The newest commit of a folder.
@@ -150,6 +178,9 @@ pub struct Readied {
     pub lost: Option<String>,
     /// About the copied files, in the same way.
     pub notes: Vec<String>,
+    /// Files that may hold secrets, which the user has to hear first. `how` asks them, and
+    /// nothing was copied.
+    pub new_secrets: Vec<String>,
 }
 
 /// Without what the command wrote.
@@ -220,6 +251,15 @@ pub trait Folders: Send + Sync {
     /// The folder with this branch, if it is there and whole.
     async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure>;
 
+    /// The folder as it was made for these files of `whole`. `None` if there is none, if it is
+    /// for another part, or if somebody has changed something in it.
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure>;
+
     /// Where that folder is, if it is there. It asks no remote.
     async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure>;
 
@@ -237,11 +277,11 @@ pub trait Folders: Send + Sync {
     /// nobody knows it, so nothing of an agent may be sent.
     async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure>;
 
-    /// The files that are there once the user gives the folder back. Fails, with what to do
+    /// The folder once the user gives it back. Fails, with what to do
     /// about it, as long as no step can go on from there: a program of the user is still open
     /// in it, Git is in the middle of something, `since` isn't part of the branch any more, or
     /// a login of the agents is in there.
-    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure>;
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<GivenBack, Failure>;
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure>;
 
@@ -282,9 +322,17 @@ pub trait Folders: Send + Sync {
 
     async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
 
+    /// What the merge that waits lacks of the main branch, without what is in `agreed`. Nothing
+    /// if none waits.
+    async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure>;
+
     /// The checks that this commit has weakened, also those that the user has accepted. Fails
     /// if the branch has another one by now.
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure>;
+
+    /// Whether all that the branch has changed up to this commit is only a small tidy-up. Fails
+    /// like [`Folders::inspect`].
+    async fn judge_tidy_up(&self, work: &WorkPlace, commit: &Sha) -> Result<TidyChange, Failure>;
 
     /// The commit that the branch has on GitHub, if it is there.
     async fn remote(&self, work: &WorkPlace) -> Result<Option<Sha>, Failure>;
@@ -296,9 +344,24 @@ pub trait Folders: Send + Sync {
 pub trait FolderHands: Folders {
     async fn make(&self, work: &WorkPlace) -> Result<Start, Failure>;
 
+    /// Makes the folder for one of several pull requests that a finished change becomes. It
+    /// begins at the newest main branch and has these files of `whole`, which nobody has
+    /// committed yet. Fails if a file isn't in the change, or if there is none.
+    async fn make_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<PartStart, Failure>;
+
     /// What an agent gets to see, with an empty folder for this step. Give it back with
     /// [`FolderHands::leave_place`].
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
+
+    /// A copy of what the folder has now, for the second agent while no commit has all of it. The
+    /// copies of files that Git ignores aren't in there: the user has only agreed that the agent
+    /// that builds can read them. Give it back in the same way.
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
 
     /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
     /// does in the folder meanwhile gets into it. Give it back in the same way.
@@ -314,8 +377,17 @@ pub trait FolderHands: Folders {
 
     /// Before an agent starts in the folder: copies the files that the settings name, and
     /// runs their setup unless it has worked there already. What it changes may only be
-    /// what Git ignores, the rest is a question.
-    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure>;
+    /// what Git ignores, the rest is a question. So is a file that may hold secrets and isn't
+    /// one of `known_secrets`.
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure>;
+
+    /// The user knows now which changes are gone, see [`Readied::lost`].
+    async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure>;
 
     /// Runs our tests on a copy of the files that a commit would have, so that nothing
     /// else can make them pass. They change nothing in the folder, and what they do with
@@ -325,15 +397,16 @@ pub trait FolderHands: Folders {
     -> Result<Cut<Tested>, Failure>;
 
     /// Commits all files if they are still these, or ends the merge that waits with
-    /// them. Commits that an agent has made after `since` stay. `None` if there is
-    /// nothing new. Fails if a login of the agents would get into it.
+    /// them. Commits that an agent has made after `since` stay. A merge may lack what is in
+    /// `agreed`. Fails if a login of the agents would get into it.
     async fn commit(
         &self,
         work: &WorkPlace,
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure>;
+        agreed: &[AgreedLoss],
+    ) -> Result<LoopCommit, Failure>;
 
     /// Pushes this commit, and never over one that somebody else has pushed. Fails if a login
     /// of the agents would get to GitHub with it, also in an earlier commit.
@@ -359,12 +432,15 @@ pub enum Reading {
     },
     /// What it says about the checks of the plan.
     Checks(AboutChecks),
+    /// Nothing is worth tidying up, and why.
+    NothingToTidy(String),
     Built(Built),
     /// The writer was only asked about the words of the pull request. With the new ones, if it
     /// has any.
     Reworded(Built, Option<Note>),
-    /// It has found no other words for these, and may say why.
-    NoWords(Vec<Open>, Option<String>),
+    /// It has found no other words for these that would arrive, and may say why. With the new ones
+    /// to keep, if it has any.
+    NoWords(Vec<Open>, Option<String>, Option<Note>),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
@@ -467,7 +543,7 @@ pub trait Script: Judge {
     ) -> Reading;
 
     /// What to keep of the words of an agent that has changed files.
-    fn notes(&self, _: &StepRecord, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
+    async fn notes(&self, _: WorkId, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
         Vec::new()
     }
 
@@ -526,6 +602,12 @@ pub trait Answers: Send + Sync {
     /// Makes those of these changes whose answer nobody has changed meanwhile. Ends once all
     /// is on the disk.
     async fn change(&self, pr: &PrId, changes: Vec<AnswerChange>) -> Result<(), Failure>;
+
+    /// The number of the login on GitHub that counts now. `None` if the engine is stopping.
+    fn login(&self) -> Option<u64>;
+
+    /// A work has read this with the login of that number.
+    fn heard(&self, login: u64, pr: &PrId, talk: &Talk);
 }
 
 /// `None` is no answer.

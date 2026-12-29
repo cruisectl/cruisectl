@@ -13,6 +13,7 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::kept_panes::Kept;
+use super::names::Names;
 use super::pane_notes::Notes;
 use super::pasted::Pasted;
 use super::split_mouse::Drag;
@@ -49,11 +50,12 @@ pub(super) struct Panes {
     /// Shells that have no ID yet, or that could not start. Until there is one,
     /// the arrangement has the list in their place.
     starting: BTreeMap<PaneId, Pane>,
-    /// The stories in the panes without the focus. The one with the focus is
-    /// the open story of the app.
+    /// The stories in the panes, apart from the open one. While another screen
+    /// is shown, the story of the pane with the focus is here too.
     pub stories: BTreeMap<PaneId, Shelved>,
     /// Panes with a story from the last time that hasn't been opened yet.
     pub awaited: BTreeSet<PaneId>,
+    pub names: Names,
     /// Of sessions about which there is something to know.
     pub notes: HashMap<Uuid, Notes>,
     /// The room for all panes in the last frame, with their titles.
@@ -90,6 +92,7 @@ impl Default for Panes {
             starting: BTreeMap::new(),
             stories: BTreeMap::new(),
             awaited: BTreeSet::new(),
+            names: Names::default(),
             notes: HashMap::new(),
             area: Cell::default(),
             drag: None,

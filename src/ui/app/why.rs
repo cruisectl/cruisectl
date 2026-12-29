@@ -23,17 +23,16 @@ use crate::ui::forms::start::list::scrolled;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::detail::{home, pr_of_run};
 use crate::ui::screens::story_of_session;
-use crate::ui::screens::words::{
-    AGENTS, GITHUB, age, misses, repo_name, run_mark, stuck_agent_mark,
-};
+use crate::ui::screens::words::{GITHUB, age, misses, repo_name, run_mark, stuck_agent_mark};
 use crate::ui::signs::{AT_WORK, CURSOR, LOOK, UNSURE, WAITS};
 use crate::ui::text::{clean, fit, pad, width, wrap};
 use crate::ui::theme::{Theme, Tone};
 use crate::ui::unsaved::is_unsaved;
 
 const NOTHING: &str = "Nothing holds it up.";
-const UNCLEAR: &str = "No reason in Jira or GitHub, but the check found the story unclear.";
-const TOO_BIG: &str = "No reason in Jira or GitHub, but the check found the story too big.";
+const UNCLEAR: &str = "but the check found the story unclear.";
+const TOO_BIG: &str = "but the check found the story too big.";
+const GONE_ISSUE: &str = "The issue isn't on this board. Look at it on GitHub.";
 const NOT_ALL_READ: &str = "No reason found, but not everything could be read.";
 /// The cursor and the sign, each with a gap behind.
 const BEFORE: usize = 4;
@@ -73,6 +72,10 @@ impl WhyItem {
             Self::Story(key) => clean(&key.0),
             Self::Pr(id) => numbered(&clean(&id.repo), id.number, most),
         }
+    }
+
+    fn is_issue(&self) -> bool {
+        matches!(self, Self::Story(key) if key.issue().is_some())
     }
 
     fn item(&self) -> ItemRef {
@@ -262,6 +265,7 @@ impl WhyBox {
                 let left = columns.saturating_sub(width(&gap));
                 self.number(row, left.max(most_beside(columns))) + &gap
             }
+            Row::Unread(StuckUnread::Story) if self.item.is_issue() => GONE_ISSUE.into(),
             Row::Unread(unread) => unread.to_string(),
         }
     }
@@ -345,12 +349,21 @@ impl WhyBox {
         u16::try_from(height).unwrap_or(u16::MAX)
     }
 
-    fn note(&self) -> Option<&'static str> {
+    fn note(&self) -> Option<String> {
+        let doubt = |but: &str| {
+            let is_issue = self.item.is_issue();
+            let places = if is_issue {
+                "on GitHub"
+            } else {
+                "in Jira or GitHub"
+            };
+            Some(format!("No reason {places}, {but}"))
+        };
         match (&self.why.reasons[..], &self.why.unread[..], self.why.doubt) {
-            ([], [], None) => Some(NOTHING),
-            ([], [], Some(StuckDoubt::Unclear)) => Some(UNCLEAR),
-            ([], [], Some(StuckDoubt::TooBig)) => Some(TOO_BIG),
-            ([], _, _) => Some(NOT_ALL_READ),
+            ([], [], None) => Some(NOTHING.into()),
+            ([], [], Some(StuckDoubt::Unclear)) => doubt(UNCLEAR),
+            ([], [], Some(StuckDoubt::TooBig)) => doubt(TOO_BIG),
+            ([], _, _) => Some(NOT_ALL_READ.into()),
             _ => None,
         }
     }
@@ -489,8 +502,7 @@ impl WhyBox {
         let has_more = self.rows().len() > 1;
         let has_cause = self.cursor < self.why.reasons.len();
         let hints = [
-            (has_more, key("j", "Down", KeyCode::Char('j'))),
-            (has_more, key("k", "Up", KeyCode::Char('k'))),
+            (has_more, Hint::moves()),
             (has_cause, key("Enter", "Open it", KeyCode::Enter)),
             (true, key("Esc", "Close", KeyCode::Esc)),
         ];
@@ -506,7 +518,7 @@ fn story_of_work(item: ItemRef, s: &Snapshot) -> Result<ItemRef, NoWhy> {
     };
     let mut works = s.works.iter().flatten();
     let work = works.find(|work| work.id == id).ok_or(NoWhy::NoItem)?;
-    if s.is_same_site(work.account.as_ref()) {
+    if s.has_here(work) {
         Ok(ItemRef::Story(work.story.clone()))
     } else {
         Err(NoWhy::OtherSite)
@@ -551,10 +563,8 @@ impl App {
 
     /// Says of the problems only what can hide a reason, and what the messages leave out.
     fn name_troubles(&self, s: &Snapshot, unread: &mut Vec<StuckUnread>) {
-        // A mistake in the settings keeps nothing from being read, and neither do agents
-        // that aren't there.
-        let is_harmless =
-            |problem: &&String| self.warnings.contains(problem) || misses(problem, AGENTS);
+        // A mistake in the settings keeps nothing from being read.
+        let is_harmless = |problem: &&String| self.warnings.contains(problem);
         let problems = s.problems.iter().filter(|problem| !is_harmless(problem));
         let (no_github, others): (Vec<_>, Vec<_>) =
             problems.partition(|problem| misses(problem, GITHUB));

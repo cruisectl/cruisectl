@@ -11,6 +11,7 @@ mod budget;
 mod changes;
 mod client;
 mod cloud;
+mod comment;
 mod deeds;
 mod deployments;
 mod error;
@@ -66,7 +67,9 @@ pub use first_error::{Annotation, Level, first_error};
 pub use issues::Issues;
 pub use log_text::log_lines;
 pub(crate) use log_text::tidy_code;
-pub use login::{Abilities, Connected, Connecting, Source, Token, TokenKind, Wanted, connect};
+pub use login::{
+    Abilities, Connected, Connecting, Source, THEN_LOG_IN, Token, TokenKind, Wanted, connect,
+};
 pub use logs::LogPart;
 pub use mentions::{Mention, Place, mentions};
 pub use patch::{BadPatch, patch};

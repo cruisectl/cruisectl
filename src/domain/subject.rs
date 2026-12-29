@@ -5,10 +5,15 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::half_merge::{MergeAt, MergeFolder};
+use super::noticed::NoticedPage;
 use super::proof::{CriterionId, ProofFile, ProofPage};
+use super::put_aside::{AsideId, AsideList, OnlyAside};
+use super::repo_check::RepoPage;
 use super::report::{Report, ReportOf};
+use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
-use super::{Input, KnownHints, PrId, Sha, StoryKey, ToReview, ToTeam};
+use super::{Input, KnownHints, KnownReplies, KnownSplit, PrId, Sha, StoryKey, ToReview, ToTeam};
 
 mod changes;
 mod deployments;
@@ -16,6 +21,7 @@ mod failure;
 mod plan;
 mod since;
 mod skipped;
+mod suggestion;
 mod talk;
 
 pub use changes::{ChangeBody, ChangeKind, Changes, FileChange};
@@ -26,6 +32,7 @@ pub use failure::{
 pub use plan::{MergeMethod, MergePlan, MergeWay, NewPr};
 pub use since::Since;
 pub use skipped::Skipped;
+pub use suggestion::{is_fence, suggestions};
 pub use talk::{Remark, SeenRemark, Talk, Thread, ThreadId, ThreadKind, ThreadRights};
 
 /// What somebody looks at.
@@ -76,6 +83,10 @@ pub enum Subject {
     Proof(WorkId, CriterionId),
     /// What an AI said last about a pull request. The engine has this too.
     Hints(PrId),
+    /// What an AI prepared for its comments. The engine has this too.
+    Replies(PrId),
+    /// How an AI would split it. The engine has this too.
+    Split(PrId),
     /// Where the story goes once a pull request of this repo is with the team. The engine
     /// asks Jira.
     ToReview {
@@ -84,13 +95,29 @@ pub enum Subject {
     },
     /// What the user and their agents did. The engine puts it together.
     Report(ReportOf),
+    /// What agents noticed outside of their stories, and the user hasn't put away. The engine
+    /// has this.
+    Noticed,
+    /// What slides about these days can show. The engine asks Jira and GitHub.
+    Slides(ReportOf),
     /// What the user has to know before this draft goes to the team. GitHub knows whom it
     /// asks for a review by itself, and the engine what an agent has left.
     ToTeam(PrId),
+    /// What cruisectl has put aside. The engine finds it on the disk.
+    PutAside,
+    /// What would be gone with one of these. It takes Git a while.
+    OnlyAside(AsideId),
+    /// The merge of the main branch that waits in a work folder, and what was kept there. The
+    /// engine looks into the folder.
+    HalfMerge(MergeAt),
+    /// What this repo of the settings lacks before agents work in it. The engine collects it.
+    Repo(String),
+    /// The names of all repos of the settings. The engine reads them.
+    Repos,
 }
 
 /// The answer to the [`Subject`] of the same name.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Content {
     Changes(Changes),
     Since(Since),
@@ -107,9 +134,22 @@ pub enum Content {
     Proof(ProofFile),
     /// `None` if nobody has asked one.
     Hints(Option<Box<KnownHints>>),
+    /// The same.
+    Replies(Option<Box<KnownReplies>>),
+    /// The same.
+    Split(Option<Box<KnownSplit>>),
     ToReview(ToReview),
     Report(Box<Report>),
+    Noticed(Box<NoticedPage>),
+    Slides(Box<DemoMaterial>),
     ToTeam(Box<ToTeam>),
+    PutAside(AsideList),
+    OnlyAside(Box<OnlyAside>),
+    /// `None` if there is no such work folder.
+    HalfMerge(Option<Box<MergeFolder>>),
+    Repo(Box<RepoPage>),
+    /// As the settings have them, each one once, and in their order.
+    Repos(Vec<String>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

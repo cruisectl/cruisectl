@@ -77,18 +77,17 @@ fn no_story_stays_marked_as_changing_without_an_engine() {
 }
 
 #[test]
-fn only_y_confirms_an_action() {
+fn no_other_key_confirms_an_action() {
     let mut ui = two_on_their_way();
     ui.app.on_message(asks(1));
     assert!(ui.shows("Question 1?"));
-    assert!(ui.shows("y Yes"), "{}", ui.text());
-    assert!(ui.shows("n No"));
+    assert!(ui.shows("Yes"), "{}", ui.text());
+    assert!(ui.shows("❯ No"));
 
-    for key in ["Y", "j", ":", "?", " "] {
+    for key in ["Y", "x", ":", "?", " "] {
         assert_eq!(ui.keys(key), []);
         assert!(ui.shows("Question 1?"), "{key}");
     }
-    assert_eq!(ui.key(ENTER), []);
     assert_eq!(ui.ctrl('y'), []);
 
     assert_eq!(ui.keys("y"), [act(1, move_story("PAY-129"), true)]);

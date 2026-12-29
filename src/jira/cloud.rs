@@ -1,6 +1,6 @@
 //! Keeps the board of one account up to date, with few requests, and changes it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,17 +18,18 @@ use super::memory::Memory;
 use super::outline::Outline;
 use super::round::Round;
 use super::writer::Writer;
-use super::{create, details, post, statuses};
+use super::{create, details, post, sprint_stories, statuses};
 use crate::clock::{Clock, Moment, since_start};
 use crate::domain::report::Facts;
 use crate::domain::{
     Changed, Created, Denied, HistoryMark, IssueId, Landed, NewStory, OpenStory, Person, PostKind,
-    Sprint, SprintContents, SprintFacts, Status, StoryChange, StoryDetails, StoryForm, StoryKey,
+    Sprint, SprintContents, SprintFacts, SprintStory, StoryChange, StoryDetails, StoryForm,
+    StoryKey,
 };
 use crate::ports::{
     Ask, Fetched, Jira, JiraData, LostPost, NewPost, NewSprint, NotPosted, OpenPost, Part,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays,
-    Unplanned,
+    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryMoved,
+    StoryWays, Unplanned,
 };
 
 /// While someone looks, the engine asks more often than this, otherwise less.
@@ -138,8 +139,9 @@ impl Jira for JiraCloud {
         .await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
-        self.writer(Limit::start()).move_story(change).await
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        let status = self.writer(Limit::start()).move_story(change).await?;
+        Ok(StoryMoved::to(status))
     }
 
     async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
@@ -168,6 +170,10 @@ impl Jira for JiraCloud {
 
     async fn estimate(&self, id: &IssueId, points: f32) -> Result<(), PortError> {
         self.writer(Limit::start()).estimate(id, points).await
+    }
+
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.writer(Limit::start()).relate(id, to).await
     }
 
     async fn find_created(
@@ -223,6 +229,22 @@ impl Jira for JiraCloud {
 
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         self.writer(Limit::start()).sprint_contents(id).await
+    }
+
+    async fn sprint_stories(
+        &self,
+        sprint: u64,
+        closed: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        let writer = self.writer(Limit::start());
+        writer.sprint_stories(sprint, closed).await
+    }
+
+    async fn criteria(
+        &self,
+        stories: &[StoryKey],
+    ) -> Result<HashMap<StoryKey, Vec<String>>, PortError> {
+        sprint_stories::criteria(&self.client, stories).await
     }
 
     async fn denied(&self, projects: &[String]) -> Result<Vec<Denied>, PortError> {

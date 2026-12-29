@@ -62,6 +62,7 @@ fn remark(id: &str, text: &str) -> Remark {
         sent: None,
         edited: None,
         text: text.into(),
+        named: None,
         is_cut: false,
         answer: None,
         open: true,
@@ -94,6 +95,27 @@ fn a_comment_stands_below_its_line() {
     ui.click(ASKS);
     ui.keys("y");
     assert_eq!(ui.bottom(), " Copied 44 characters.");
+}
+
+#[test]
+fn hidden_signs_in_a_comment_have_a_name_here_too() {
+    let named = || Remark {
+        named: Some("Why<U+202E> not?".into()),
+        ..remark("R1", ASKS)
+    };
+    let settled = Remark {
+        answer: Some(Answered::Resolved),
+        open: false,
+        ..named()
+    };
+    for (remark, is_resolved) in [(named(), false), (settled, true)] {
+        let ui = with_threads(vec![Thread {
+            is_resolved,
+            remarks: vec![remark],
+            ..asked()
+        }]);
+        assert!(ui.shows("Why<U+202E> not?"), "{}", ui.text());
+    }
 }
 
 #[test]
@@ -218,7 +240,7 @@ fn comments_that_did_not_come_are_not_taken_for_none() {
     ui.size = (80, 90);
     ui.keys("4");
     let (ask, at) = ui.looks_for(now()).expect("a question");
-    let answer = wait(cruisectl::demo::ports(now()).github.look(&at)).map(Box::new);
+    let answer = look_in_demo(&at).map(Box::new);
     let answer = answer.map_err(|error| error.to_string());
     ui.app.on_message(ToUi::Look { ask, at, answer });
     assert!(ui.shows(INSIDE), "{}", ui.text());
@@ -252,7 +274,7 @@ fn comments_that_come_later_move_neither_cursor_nor_selection() {
 
     let at = now() + SignedDuration::from_secs(20);
     while let Some((ask, about)) = ui.looks_for(at) {
-        let answer = wait(cruisectl::demo::ports(now()).github.look(&about));
+        let answer = look_in_demo(&about);
         let mut content = answer.expect("the demo has it");
         threads(|threads| *threads = vec![asked()])(&mut content);
         let answer = Ok(Box::new(content));

@@ -17,31 +17,38 @@ mod form_tests;
 mod github;
 mod hand_back_tests;
 mod judged_tests;
+mod kept_tests;
 mod left_tests;
 mod login_tests;
 mod look_tests;
+mod lost_tests;
 mod noted_tests;
 mod noticed_tests;
 mod old_tests;
 mod page_tests;
 mod people_tests;
 mod pick_tests;
+mod planned_review_tests;
+mod planned_tests;
 mod private_tests;
 mod proof_ci_tests;
 mod proof_tests;
 mod readiness_tests;
 mod reason_tests;
 mod record_tests;
+mod renew_tests;
 mod review_tests;
 mod reviewed_tests;
 mod reword_tests;
 mod saving_tests;
+mod seen_notes_tests;
 mod settle_tests;
 pub(in crate::engine) mod stage;
 mod start_tests;
 mod story_tests;
 pub(in crate::engine) mod team;
 mod text_tests;
+mod tidy_up_tests;
 mod title_tests;
 mod together_tests;
 mod tried_tests;
@@ -66,13 +73,15 @@ use self::world::*;
 use super::outside::Written;
 use super::*;
 use crate::agent::{
-    Act, AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, TestEnd, TestStop,
+    AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, TestEnd, TestStop,
 };
 use crate::ai;
 use crate::domain::fixtures;
 use crate::domain::noticed::{Noticed, NoticedGap};
 use crate::domain::numbers::{Corrected, End, Ending, Model, Stop, StopKind, WorkRecord};
-use crate::domain::pr_text::{Places, accepted, add_part, own_part, part_hash, replace_part};
+use crate::domain::pr_text::{
+    Places, accepted, add_part, describe_anew, is_around_old, own_part, part_hash,
+};
 use crate::domain::proof::{HeadTests, Proposal, WantedFiles};
 use crate::domain::weakened::{Agreed, FilePair, SeenChange, Text, WeakChange, WeakKind, Weakened};
 use crate::domain::work::*;

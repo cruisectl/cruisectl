@@ -1,6 +1,7 @@
 //! What a work can ask the user to settle, with every variant.
 
-use super::sha;
+use super::works::lost_file;
+use super::{refused_notes, sha};
 use crate::domain::RemarkId;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
@@ -8,18 +9,22 @@ use crate::domain::review::{
     Said, Weight,
 };
 use crate::domain::weakened::{
-    ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
+    ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakKind, Weakened,
 };
 use crate::domain::work::{
-    Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Open, PersonsAnswer,
-    PersonsAnswers, Unsettled, WeakId,
+    Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, FindingId, LossNow, LostChange,
+    LostPlace, LostSeal, LostWhat, Open, PersonsAnswer, PersonsAnswers, Unsettled, WeakId,
 };
 
 /// With each kind of change, and each thing that a reviewer can say about a point.
 pub fn to_settle() -> Vec<Unsettled> {
     let _: fn(Unsettled, WeakChange) = |what, change| {
         match what {
-            Unsettled::Weakened(_) | Unsettled::Disputed(_) | Unsettled::WrongWords(_) => {}
+            Unsettled::Weakened(_)
+            | Unsettled::Disputed(_)
+            | Unsettled::WrongWords(_)
+            | Unsettled::Lost(_)
+            | Unsettled::Notes(_) => {}
         }
         match change {
             WeakChange::Check(_) | WeakChange::Controls(_) => {}
@@ -40,21 +45,28 @@ pub fn to_settle() -> Vec<Unsettled> {
         now: "fn pays()".into(),
         words: "The test \"it_pays\" is gone.".into(),
     });
+    let file = |named_by| ControlFile {
+        path: ".github/workflows/ci.yml".into(),
+        old_path: Some(".github/workflows/test.yml".into()),
+        named_by,
+        words: vec!["This file is new.".into()],
+        lines: vec![ChangedLine {
+            is_new: true,
+            number: 7,
+            below: Some(vec![part(0)]),
+            parts: vec![part(2)],
+        }],
+        hidden_old: 1,
+        hidden_new: 2,
+    };
+    let namers = [
+        None,
+        Some(ControlFileNamer::File(".github/style.py".into())),
+        Some(ControlFileNamer::TestCommand),
+    ];
     let controls = WeakChange::Controls(Controls {
         id: id("w2"),
-        files: vec![ControlFile {
-            path: ".github/workflows/ci.yml".into(),
-            old_path: Some(".github/workflows/test.yml".into()),
-            words: vec!["This file is new.".into()],
-            lines: vec![ChangedLine {
-                is_new: true,
-                number: 7,
-                below: Some(vec![part(0)]),
-                parts: vec![part(2)],
-            }],
-            hidden_old: 1,
-            hidden_new: 2,
-        }],
+        files: namers.map(file).into(),
         more: 1,
     });
     let known = [check, controls].map(|change| AskedChange {
@@ -80,13 +92,55 @@ pub fn to_settle() -> Vec<Unsettled> {
         left_out: LeftOut {
             high: 1,
             low: 2,
+            needless: 1,
             checked: 3,
         },
     };
     let words = Unsettled::WrongWords(dispute(None));
     let disputes = descriptions.map(|description| Unsettled::Disputed(dispute(description)));
     let all = [weakened].into_iter().chain(disputes);
-    all.chain([words]).collect()
+    let asked = [Unsettled::Notes(refused_notes()), Unsettled::Lost(losses())];
+    all.chain([words]).chain(asked).collect()
+}
+
+pub fn lost_change(what: LostWhat) -> LostChange {
+    LostChange {
+        file: lost_file(),
+        seal: LostSeal("s1".into()),
+        what,
+        places: vec![LostPlace {
+            line: 4,
+            was_in_conflict: true,
+            missing: vec!["  tax(2);".into()],
+            still_there: vec!["  tax(1);".into()],
+        }],
+        more: 2,
+        elsewhere: vec![("src/tax.rs".into(), 9)],
+        is_gone: what == LostWhat::Content,
+    }
+}
+
+fn losses() -> Vec<AskedLoss> {
+    let all = [
+        LostWhat::Lines,
+        LostWhat::Deletion,
+        LostWhat::LineEnds,
+        LostWhat::Kind,
+        LostWhat::Content,
+        LostWhat::TooLong,
+        LostWhat::Besides,
+    ];
+    let lacks = all.map(|what| LossNow::Lacks(lost_change(what)));
+    let unread = LossNow::Unread("the disk takes too long".into());
+    let all = lacks
+        .into_iter()
+        .chain([LossNow::Nothing, LossNow::Agreed, unread]);
+    all.map(|now| AskedLoss {
+        file: lost_file(),
+        now,
+        reason: Some("It is meant so.".into()),
+    })
+    .collect()
 }
 
 fn asked_points() -> Vec<AskedPoint> {
@@ -104,7 +158,12 @@ fn asked_points() -> Vec<AskedPoint> {
         rejected(Reply::Agrees),
         FindingState::Gone { fixed: Some(sha()) },
     ];
-    let abouts = [About::Code, About::NotDone, About::NotDescribed];
+    let abouts = [
+        About::Code,
+        About::NotDone,
+        About::NotDescribed,
+        About::NotNeeded,
+    ];
     let places = [
         PlaceFound::Yes,
         PlaceFound::NoFile,
@@ -122,7 +181,7 @@ fn asked_points() -> Vec<AskedPoint> {
             point: Open::Finding(id.clone()),
             finding: Some(AiFinding {
                 id,
-                about: abouts[number % 3],
+                about: abouts[number % 4],
                 criterion: Some(CriterionId::of("Yen are fine")),
                 place: Some(FindingPlace {
                     path: "src/pay.rs".into(),

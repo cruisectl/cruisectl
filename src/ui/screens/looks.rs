@@ -7,12 +7,16 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::noticed::NoticedPage;
 use crate::domain::proof::{ProofFile, ProofPage};
+use crate::domain::put_aside::{AsideId, AsideList, OnlyAside};
+use crate::domain::repo_check::RepoPage;
 use crate::domain::report::Report;
+use crate::domain::slides::DemoMaterial;
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, Deployments, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, Person, PrId,
-    Run, Since, Subject, Talk,
+    Changes, Content, Deployments, FailedJob, Failure, FilePlace, KnownHints, KnownReplies, Log,
+    NoJobs, NoLog, Person, PrId, Run, Since, Subject, Talk,
 };
 use crate::ui::forms::posting::{Names, Posted};
 use crate::ui::signs::LOOK;
@@ -21,6 +25,10 @@ use crate::ui::theme::Theme;
 
 /// How often to ask while it is open.
 const REFRESH: SignedDuration = SignedDuration::from_secs(20);
+/// Each look at a repo starts its sandbox, and may ask GitHub.
+const REFRESH_REPO: SignedDuration = SignedDuration::from_secs(60);
+/// The same while its tests run, whose end somebody waits for.
+const REFRESH_RUN: SignedDuration = SignedDuration::from_secs(5);
 /// So many answers are kept for the way back.
 const KEPT: usize = 20;
 /// Of whole logs, which can be large.
@@ -48,7 +56,7 @@ impl Look {
     /// A clock that was set back must not put a question off.
     fn is_due(&self, now: Timestamp) -> bool {
         // It takes very many requests, so the user says when.
-        if is_report(&self.at) {
+        if is_read_on_wish(&self.at) {
             return self.asked == Timestamp::UNIX_EPOCH;
         }
         let content = self.content.as_ref().map(|(content, _)| &**content);
@@ -59,14 +67,27 @@ impl Look {
             Some(Content::Proof(_) | Content::Since(_)) => true,
             _ => false,
         };
+        let every = match (&self.at, content) {
+            (Subject::Repo(_), Some(Content::Repo(page))) if page.is_tested_now() => REFRESH_RUN,
+            (Subject::Repo(_), Some(_)) => REFRESH_REPO,
+            _ => REFRESH,
+        };
         let waited = now.duration_since(self.asked);
-        let is_time = !(SignedDuration::ZERO..REFRESH).contains(&waited);
+        let is_time = !(SignedDuration::ZERO..every).contains(&waited);
         is_time && !is_final
     }
 }
 
 fn is_report(at: &Subject) -> bool {
     matches!(at, Subject::Report(_))
+}
+
+fn is_for_slides(at: &Subject) -> bool {
+    matches!(at, Subject::Slides(_))
+}
+
+fn is_read_on_wish(at: &Subject) -> bool {
+    is_report(at) || is_for_slides(at)
 }
 
 #[derive(Debug, Default)]
@@ -124,13 +145,18 @@ impl Looks {
     }
 
     /// Only the newest stay, and what the page shows: it would be asked for again at once.
-    /// So would the last report on the way back to it, and that takes long.
+    /// So would the last report and the last slides on the way back to them, and that takes
+    /// long.
     fn drop_old(&mut self, wanted: &[Subject]) {
         let mut extra = self.known.len().saturating_sub(KEPT);
-        let mut reports = self.known.iter().filter(|look| is_report(&look.at));
-        let report = reports.next_back().map(|look| look.at.clone());
+        let last = |is_it: fn(&Subject) -> bool| {
+            let mut looks = self.known.iter().filter(|look| is_it(&look.at));
+            looks.next_back().map(|look| look.at.clone())
+        };
+        let last = [last(is_report), last(is_for_slides)];
         self.known.retain(|look| {
-            let stays = wanted.contains(&look.at) || report.as_ref() == Some(&look.at);
+            let is_last = last.iter().flatten().any(|at| *at == look.at);
+            let stays = wanted.contains(&look.at) || is_last;
             let goes = extra > 0 && !stays;
             extra -= usize::from(goes);
             !goes
@@ -215,7 +241,7 @@ impl Looks {
             self.known
                 .retain(|look| look.at != at || look.content.is_some());
             // It isn't due by itself.
-            if is_report(&at) {
+            if is_read_on_wish(&at) {
                 self.read_again(&at);
             }
         }
@@ -247,6 +273,22 @@ impl Looks {
     pub fn talk(&self, pr: &PrId) -> Option<&Talk> {
         match self.content(&Subject::Talk(pr.clone()))? {
             Content::Talk(talk) => Some(talk),
+            _ => None,
+        }
+    }
+
+    /// `None` also if nobody has asked an AI.
+    pub fn hints(&self, pr: &PrId) -> Option<&KnownHints> {
+        match self.content(&Subject::Hints(pr.clone()))? {
+            Content::Hints(known) => known.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// `None` also if nobody has asked an AI.
+    pub fn replies(&self, pr: &PrId) -> Option<&KnownReplies> {
+        match self.content(&Subject::Replies(pr.clone()))? {
+            Content::Replies(known) => known.as_deref(),
             _ => None,
         }
     }
@@ -315,10 +357,59 @@ impl Looks {
         }
     }
 
+    pub fn noticed(&self) -> Option<&NoticedPage> {
+        match self.content(&Subject::Noticed)? {
+            Content::Noticed(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn put_aside(&self) -> Option<&AsideList> {
+        match self.content(&Subject::PutAside)? {
+            Content::PutAside(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    pub fn only_aside(&self, id: &AsideId) -> Option<&OnlyAside> {
+        match self.content(&Subject::OnlyAside(id.clone()))? {
+            Content::OnlyAside(only) => Some(only),
+            _ => None,
+        }
+    }
+
+    /// The names of those in the settings.
+    pub fn repos(&self) -> Option<&[String]> {
+        match self.content(&Subject::Repos)? {
+            Content::Repos(names) => Some(names),
+            _ => None,
+        }
+    }
+
+    /// What slides can be about.
+    pub fn material(&self, at: &Subject) -> Option<&DemoMaterial> {
+        match self.content(at)? {
+            Content::Slides(material) => Some(material),
+            _ => None,
+        }
+    }
+
+    pub fn repo(&self, name: &str) -> Option<&RepoPage> {
+        match self.content(&Subject::Repo(name.into()))? {
+            Content::Repo(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    /// Why the last question brought nothing.
+    pub fn problem(&self, at: &Subject) -> Option<&str> {
+        self.find(at)?.problem.as_deref()
+    }
+
     /// What was done with another login is nobody's business now.
     pub fn forget_reports(&mut self) {
-        self.open.take_if(|(_, at)| is_report(at));
-        self.known.retain(|look| !is_report(&look.at));
+        self.open.take_if(|(_, at)| is_read_on_wish(at));
+        self.known.retain(|look| !is_read_on_wish(&look.at));
     }
 
     /// When the content was asked for that is here.

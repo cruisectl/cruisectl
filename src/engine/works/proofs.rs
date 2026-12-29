@@ -4,6 +4,7 @@
 //! our own tests and from GitHub, and nothing of it is saved: a look later compares anew.
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -12,6 +13,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::{Instant, sleep_until, timeout, timeout_at};
 use tokio_util::task::AbortOnDropHandle;
 
+use super::agreed::Planned;
 use super::findings::Findings;
 use super::outside::{Failure, Folders};
 use super::test_run::{Named, named};
@@ -20,8 +22,8 @@ use crate::agent::tests_in;
 use crate::clean::{clean, clean_code};
 use crate::domain::proof::{
     Answer, CiJob, CriterionId, HeadChecks, HeadTests, Opens, Proof, ProofFacts, ProofFile,
-    ProofPage, ProofState, Proposal, RunBy, SeenDispute, SeenProof, Target, TestEnd, TestResult,
-    TestRun, WantedFiles, Why, Written, added_lines, proofs, test_results,
+    ProofPage, ProofState, Proposal, RunBy, SeenCheck, SeenDispute, SeenProof, Target, TestEnd,
+    TestResult, TestRun, WantedFiles, Why, Written, added_lines, proofs, test_results, verify,
 };
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnswer};
 use crate::domain::weakened::Text;
@@ -42,7 +44,9 @@ const MOST_LINES: usize = 20_000;
 const NO_REVIEW: &str = "Some of what the review has said can't be read any more.";
 const NO_PROOF: &str = "Nobody knows any more where this proof is.";
 const NO_CHECKS: &str = "cruisectl hasn't read all checks of this commit.";
-const NOT_NAMED: &str = "The tests passed here, but their output doesn't name this one.";
+const NOT_NAMED: &str = "The tests passed here, but their output doesn't say that this one did.";
+const ONLY_DOTS: &str = "Python's unittest names each test only with -v, so add that to `test` in \
+    the settings, or -v 2 for Django.";
 const NOT_ALL_NAMED: &str = "The tests passed here, but not all of their names are known.";
 const NOT_PASSED: &str = "The last run of the tests here didn't pass.";
 const NO_COMMAND: &str = "The settings name no tests for this repo.";
@@ -156,6 +160,8 @@ struct Problems {
     unread_failures: Vec<String>,
     /// What somebody has to know who sees that a test has passed all the same.
     beside: Vec<String>,
+    /// Whether our tests of Python passed, but had no names.
+    has_dots: bool,
 }
 
 impl Problems {
@@ -266,16 +272,19 @@ impl Works {
             proofs,
         } = known.look(&eyes, &wanted).await;
 
+        let planned = Planned::of(&notes, &criteria);
         let is_lost = review.is_none() && !findings.is_complete;
         let nobody_knows = is_lost.then(|| NO_REVIEW.to_string()).or(unsure);
         let proofs = proofs.into_iter().zip(&criteria);
         let proofs = proofs.map(|(mut proof, text)| {
+            let targets = shown_by(&proof, &wanted.proposals, &facts);
+            let check = planned.beside(work, &proof.criterion, &targets);
             if nobody_knows.is_some() {
                 proof.state = ProofState::Missing(Why::NotRead);
             }
             let known = || doubt(&proof, &facts, &problems);
             let doubt = nobody_knows.clone().or_else(known);
-            seen(proof, text, doubt, review, &facts, &work.repo)
+            seen(proof, text, doubt, check, review, &facts, &work.repo)
         });
         Ok(ProofPage {
             criteria: Some(proofs.collect()),
@@ -283,6 +292,7 @@ impl Works {
             unread: (!findings.is_complete)
                 .then(|| NO_REVIEW.into())
                 .into_iter()
+                .chain(planned.problem())
                 .collect(),
         })
     }
@@ -369,11 +379,12 @@ fn lacks_run(proof: &Proof, facts: &ProofFacts) -> bool {
         proof.state,
         ProofState::Missing(Why::NotSeen | Why::NotRead | Why::SeveralTests | Why::Skipped)
     );
-    let found = facts.tests.iter().flat_map(|tests| &tests.found);
-    let mut found = found.filter(|test| !test.is_skipped);
-    is_open
-        && matches!(&proof.target, Some(Target::Test { path, name })
-            if found.any(|test| test.path == *path && test.name == *name))
+    let (Some(tests), Some(Target::Test { path, name })) = (&facts.tests, &proof.target) else {
+        return false;
+    };
+    let name = tests.own_name(path, name);
+    let mut found = tests.found.iter().filter(|test| !test.is_skipped);
+    is_open && found.any(|test| test.path == *path && test.name == name)
 }
 
 /// All that can be told about these proofs now, for a text that nobody reads again soon. So it
@@ -539,12 +550,13 @@ impl Known {
         let Some(commit) = &self.commit else {
             return false;
         };
-        let (has_passed, tests, is_whole) = match named(notes, &commit.tree) {
+        let (has_passed, tests, is_whole, has_dots) = match named(notes, &commit.tree) {
             Named::Ran {
                 has_passed,
                 tests,
                 is_whole,
-            } => (has_passed, tests, is_whole),
+                has_dots,
+            } => (has_passed, tests, is_whole, has_dots),
             other => {
                 let why = match other {
                     Named::NoCommand => NO_COMMAND,
@@ -559,6 +571,7 @@ impl Known {
         if has_passed {
             let why = if is_whole { NOT_NAMED } else { NOT_ALL_NAMED };
             problems.add_run(why);
+            problems.has_dots = has_dots;
         } else {
             problems.add(NOT_PASSED);
             // The others say nothing, since the run may have ended early.
@@ -813,29 +826,59 @@ fn doubt(proof: &Proof, facts: &ProofFacts, problems: &Problems) -> Option<Strin
             if let Some(why) = &problems.commit {
                 return Some(why.clone());
             }
+            let tests = facts.tests.as_ref();
+            let name = tests.map_or(name.as_str(), |tests| tests.own_name(path, name));
             let unread = facts.tests.iter().flat_map(|tests| &tests.unread);
-            let mut unread = unread.filter(|it| it.name == *name);
+            let mut unread = unread.filter(|it| it.name == name);
             if let Some(it) = unread.clone().find(|it| it.path == *path) {
                 return Some(format!("In {}: {}.", clean(path), clean(it.why)));
             }
             if proof.state == ProofState::Missing(Why::SeveralTests) {
                 let found = facts.tests.iter().flat_map(|tests| &tests.found);
-                let mut found = found.filter(|it| it.name == *name && it.path != *path);
+                let mut found = found.filter(|it| it.name == name && it.path != *path);
                 let other = found.next().map(|it| &it.path);
                 let other = other.or_else(|| unread.next().map(|it| &it.path))?;
                 return Some(format!("{} may have it too.", clean(other)));
             }
             // Our own run may have seen it, so nothing else is the reason then.
-            some_of(&problems.unread_failures)
-                .or_else(|| Some(problems.runs.join(" ")).filter(|text| !text.is_empty()))
+            some_of(&problems.unread_failures).or_else(|| {
+                let has_dots = problems.has_dots && is_python(path);
+                let runs = problems.runs.iter().map(String::as_str);
+                let runs: Vec<_> = runs.chain(has_dots.then_some(ONLY_DOTS)).collect();
+                Some(runs.join(" ")).filter(|text| !text.is_empty())
+            })
         }
     }
+}
+
+fn is_python(path: &str) -> bool {
+    Path::new(path).extension().is_some_and(|it| it == "py")
+}
+
+/// What to compare with the planned check: the target of this proof, and those that show the
+/// criterion too, since the story can have it twice. If the reviewer doesn't say that it is met,
+/// the target is the place of the fault and no proof.
+fn shown_by<'a>(
+    proof: &'a Proof,
+    proposals: &'a [Proposal],
+    facts: &ProofFacts,
+) -> Vec<&'a Target> {
+    let others = match &proof.state {
+        ProofState::Old | ProofState::Missing(Why::NotMet | Why::Unsure) => return Vec::new(),
+        ProofState::Missing(_) => &[],
+        ProofState::Holds { .. } => proposals,
+    };
+    let others = others.iter().filter(|it| it.criterion == proof.criterion);
+    let others = others.filter(|it| verify(it, facts).holds());
+    let others = others.filter_map(|it| it.target.as_ref());
+    proof.target.iter().chain(others).collect()
 }
 
 fn seen(
     proof: Proof,
     text: &str,
     doubt: Option<String>,
+    check: Option<SeenCheck>,
     review: Option<&ReviewAnswer>,
     facts: &ProofFacts,
     repo: &str,
@@ -866,6 +909,7 @@ fn seen(
         words: words.map(|words| clean(words.as_str())),
         doubt,
         disputes,
+        check,
     }
 }
 
@@ -980,13 +1024,12 @@ fn settlement(finding: &AiFinding) -> SeenDispute {
 fn file(proposal: &Proposal, text: &str) -> Option<ProofFile> {
     let (path, line) = match proposal.target.as_ref()? {
         Target::Change { path, line } => (path, Some(*line)),
-        Target::Test { path, .. } => {
+        Target::Test { path, name } => {
             let paths = [path.clone()];
             let proposals = std::slice::from_ref(proposal);
             let mut wanted = WantedFiles::new(&proposal.commit, proposals, &paths);
             wanted.read(path, &Text::Whole(text.into()));
-            let tests = wanted.done().found;
-            (path, tests.first().map(|test| test.line))
+            (path, wanted.done().line_of(path, name))
         }
         Target::Check { .. } => return None,
     };

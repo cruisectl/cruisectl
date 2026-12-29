@@ -69,11 +69,11 @@ fn in_a_list_it_is_the_chosen_row_in_both_directions() {
         walk(
             &mut ui,
             &[
-                (Down, "PAY-157"),
-                (Down, "PAY-158"),
-                (Down, "PAY-142"),
-                (Up, "PAY-158"),
-                (Up, "PAY-157"),
+                (Down, "❯   PAY-157"),
+                (Down, "❯   PAY-158"),
+                (Down, "❯   PAY-142"),
+                (Up, "❯   PAY-158"),
+                (Up, "❯   PAY-157"),
             ],
         );
     }
@@ -83,7 +83,7 @@ fn in_a_list_it_is_the_chosen_row_in_both_directions() {
 fn in_a_list_that_scrolls_it_stays_on_the_chosen_row() {
     let mut ui = Ui::demo();
     ui.keys("G");
-    walk(&mut ui, &[(Up, "PAY-133")]);
+    walk(&mut ui, &[(Up, "❯ ○ PAY-133")]);
     ui.keys("gg");
     ui.command(":pipelines");
     let first = read(&ui);
@@ -139,12 +139,12 @@ fn on_the_board_it_is_the_chosen_card() {
     walk(
         &mut ui,
         &[
-            (Down, "▌ ! PAY-157"),
-            (Up, "▌ ○ PAY-155"),
-            (Right, "▌ ! PAY-142"),
-            (Down, "▌ ● PAY-151"),
-            (Up, "▌ ! PAY-142"),
-            (Left, "▌ ○ PAY-155"),
+            (Down, "❯ ! PAY-157"),
+            (Up, "❯ ○ PAY-155"),
+            (Right, "❯ ! PAY-142"),
+            (Down, "❯ ● PAY-151"),
+            (Up, "❯ ! PAY-142"),
+            (Left, "❯ ○ PAY-155"),
         ],
     );
 }
@@ -158,7 +158,7 @@ fn in_a_text_it_is_the_row_with_the_cursor() {
     ui.read();
     for key in [Down, Down, Up] {
         ui.key(key);
-        assert!(read(&ui).starts_with('▌'), "{key:?}\n{}", ui.text());
+        assert!(read(&ui).starts_with('❯'), "{key:?}\n{}", ui.text());
     }
 }
 
@@ -177,7 +177,7 @@ fn a_question_and_a_menu_take_it_from_the_list_behind() {
     assert_eq!(ui.app.chosen_place(), None, "nothing in the menu yet");
     walk(
         &mut ui,
-        &[(Down, "▌1"), (Down, "▌2"), (Down, "▌3"), (Up, "▌2")],
+        &[(Down, "❯ 1"), (Down, "❯ 2"), (Down, "❯ 3"), (Up, "❯ 2")],
     );
 }
 
@@ -186,21 +186,21 @@ fn in_a_form_it_is_the_field_without_a_cursor_of_its_own() {
     let mut ui = new_story_support::form();
     // The title has a cursor that can be seen.
     assert!(is_in_text(&ui), "{}", ui.text());
-    walk(&mut ui, &[(TAB, "▌Description")]);
+    walk(&mut ui, &[(TAB, "❯Description")]);
     ui.key(Up);
-    walk(&mut ui, &[(Up, "▌Type")]);
+    walk(&mut ui, &[(Up, "❯Type")]);
 
     let mut ui = starting::form();
-    walk(&mut ui, &[(TAB, "▌Story")]);
+    walk(&mut ui, &[(TAB, "❯Story")]);
     // The instructions have a cursor that can be seen.
     ui.key(TAB);
-    walk(&mut ui, &[(TAB, "▌It also gets this"), (TAB, "▌Repo")]);
+    walk(&mut ui, &[(TAB, "❯It also gets this"), (TAB, "❯Repo")]);
 
     // A value of several rows has its name in the first one.
     let mut offer = starting::offer(starting::STORY);
     offer.repos[0].name = format!("shop/{}", "billing-".repeat(20));
     let mut ui = starting::with_form(offer);
-    walk(&mut ui, &[(Up, "▌Repo")]);
+    walk(&mut ui, &[(Up, "❯Repo")]);
 
     let mut ui = detail(snapshot(), pr(88));
     ui.keys("p");
@@ -211,7 +211,7 @@ fn in_a_form_it_is_the_field_without_a_cursor_of_its_own() {
 fn the_reason_of_a_failure_and_suggestions_have_one_too() {
     let mut ui = why(FAILED);
     let first = read(&ui);
-    assert!(first.starts_with('▌'), "{first:?}");
+    assert!(first.starts_with('❯'), "{first:?}");
     ui.key(Down);
     assert_ne!(read(&ui), first);
     ui.key(Up);
@@ -219,9 +219,9 @@ fn the_reason_of_a_failure_and_suggestions_have_one_too() {
 
     let mut ui = suggested();
     let steps = [
-        (Down, "▌[ ] Refund in parts"),
-        (Down, "▌[ ] Show the fee"),
-        (Up, "▌[ ] Refund in parts"),
+        (Down, "❯ [ ] Refund in parts"),
+        (Down, "❯ [ ] Show the fee"),
+        (Up, "❯ [ ] Refund in parts"),
     ];
     walk(&mut ui, &steps);
 }
@@ -272,11 +272,11 @@ fn in_a_list_below_a_text_it_is_the_chosen_row_after_an_arrow() {
         (
             runs::begin,
             "Search > ",
-            ["▌ Deploy", "▌ Deploy", "▌ Nightly"],
+            ["❯ Deploy", "❯ Deploy", "❯ Nightly"],
         ),
-        (link, "Search > ", ["▌ PAY-142", "▌ No story", "▌ PAY-142"]),
-        (approval, "Comment > ", ["▌ asia", "▌ africa", "▌ asia"]),
-        (mention, "@", ["▌Lena", "▌Jonas", "▌Lena"]),
+        (link, "Search > ", ["❯ PAY-142", "❯ No story", "❯ PAY-142"]),
+        (approval, "Comment > ", ["❯ asia", "❯ africa", "❯ asia"]),
+        (mention, "@", ["❯Lena", "❯Jonas", "❯Lena"]),
     ];
     for (open, name, [first, second, third]) in lists {
         let back: [fn(&mut Ui, &str); 4] = [
@@ -306,13 +306,13 @@ fn in_a_list_below_a_text_it_is_the_chosen_row_after_an_arrow() {
         assert!(is_in_text(&ui), "{}", ui.text());
     }
     let mut ui = approval();
-    walk(&mut ui, &[(Down, "▌ asia")]);
+    walk(&mut ui, &[(Down, "❯ asia")]);
     deploying::later(&mut ui, |found| {
         found.waiting = vec![environment(5, "europe")];
     });
     assert!(is_in_text(&ui), "{}", ui.text());
     let mut ui = mention();
-    walk(&mut ui, &[(Down, "▌Lena")]);
+    walk(&mut ui, &[(Down, "❯Lena")]);
     ui.key(ESC);
     assert!(is_in_text(&ui), "{}", ui.text());
 }
@@ -326,17 +326,17 @@ fn in_a_form_without_a_text_it_is_what_the_arrows_move() {
         runs::input("dry", InputKind::Yes),
     ];
     let mut ui = runs::asked(&inputs);
-    walk(&mut ui, &[(Up, "▌ size")]);
+    walk(&mut ui, &[(Up, "❯ size")]);
     ui.key(Down);
     assert!(is_in_text(&ui), "{}", ui.text());
-    walk(&mut ui, &[(Down, "▌ dry")]);
+    walk(&mut ui, &[(Down, "❯ dry")]);
 
     let mut others = [(5, "europe"), (6, "asia")].map(|(id, name)| environment(id, name));
     for other in &mut others {
         other.may_approve = Some(false);
     }
     let mut ui = deploying::form("x", &others);
-    walk(&mut ui, &[(Down, "▌ asia"), (Up, "▌ europe")]);
+    walk(&mut ui, &[(Down, "❯ asia"), (Up, "❯ europe")]);
 
     let mut ui = settling::weakened_page(vec![settling::workflow(40)]);
     let first = read(&ui);

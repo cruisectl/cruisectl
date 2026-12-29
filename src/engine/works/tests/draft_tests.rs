@@ -228,6 +228,7 @@ async fn part_of(change: impl FnOnce(&mut SavedWork)) -> String {
     record.step = Step::Describe;
     record.before.head = Some(Sha("c1".into()));
     saved.work.pr = Some(pr_id(1));
+    stage.world.truth().was_opened();
     saved.beside.told = Some(ToldStory {
         title: TITLE.into(),
         print: Fingerprint::of_details(&samples::details()),
@@ -276,6 +277,17 @@ async fn the_reason_for_a_weakened_check_tells_nothing_private() {
     let part = part_with("Pay by ca<b></b>rd needs it.").await;
     let left_out = "Accepted because: `(left out, since it tells something that isn't public)`";
     assert!(part.contains(left_out), "{part}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_private_key_in_a_reason_stays_private() {
+    let (dashes, lines) = ("-----", "a1B2".repeat(16));
+    for name in ["PRIVATE KEY", "**PRIVATE KEY**"] {
+        let key = format!("{dashes}BEGIN {name}{dashes} {lines} {dashes}END {name}{dashes}");
+        let part = part_with(&format!("As in {key}")).await;
+        assert!(!part.contains(&lines), "{part}");
+        assert!(part.contains("Accepted because: `"), "{part}");
+    }
 }
 
 /// Colleagues could think that nobody has looked at it, or that all is fine.

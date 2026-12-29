@@ -15,9 +15,9 @@ use super::words::{
 use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob};
 use crate::domain::agreed::{
-    Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape, unanswered,
+    Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape,
 };
-use crate::domain::work::{Before, Conversation, Open, Step, StepRecord};
+use crate::domain::work::{Before, Conversation, Open, Step, StepRecord, Work};
 use crate::store::SavedWork;
 
 const JUDGE_FACTS: &str = "Another agent is going to build a story of a software team. It has made \
@@ -36,16 +36,20 @@ const JUDGE_FACTS: &str = "Another agent is going to build a story of a software
     the test will be in.\n";
 
 const JUDGE_TASK: &str = "Say for each check whether it shows that its criterion is met. Look at \
-    the code and the tests that are there. Your answer has:\n\
+    the code and the tests that are there. Nothing of the story is built yet, so judge each check as \
+    it will be once the story is built, and don't object that a function, a file or a test isn't \
+    there yet. Your answer has:\n\
     - `checks`: exactly one entry for each one in `checks`, with its `number`. `objection` is \
     `null` if the check is good enough. Otherwise it says in one or two sentences why it isn't: for \
-    example, it could pass although the criterion isn't met, it only shows a part of it, there is \
-    no such run, or a person is asked to look at something that a test can show. Only `null` means \
+    example, it could pass although the criterion isn't met, it only shows a part of it, it \
+    leaves out a place that its criterion is about and that no other check covers, there is no \
+    such run, or a person is asked to look at something that a test can show. Only `null` means \
     yes. Any text is an objection, also `\"ok\"`.\n\
     You are asked only once, and the other agent has to answer each objection. So leave out taste, \
     and don't object because you would do it in another way. The user can have told it to leave out \
     or change a part of the story, and you don't get these words. So don't object that something of \
-    the story is missing in the plan.";
+    the story is missing in the plan. If a criterion is itself about tests, the tests of the other \
+    criteria can be its check, as long as they cover what it asks for.";
 
 const OBJECTIONS: &str = "- `objections`: what another agent has against some of your checks. Each \
     has the `number` and the text of the `criterion`, your `check`, and its `objection`. It has read \
@@ -77,7 +81,7 @@ impl Words {
         limits_of(&means, saved)?;
         let kept = self.kept_list(saved).await?;
         let story = self.sources.story(saved).await?;
-        let list = waiting(kept, &story.criteria, Left::Reading)?;
+        let list = waiting(&saved.work, kept, &story.criteria, Left::Reading)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
 
         let mut briefing = Briefing::new(JUDGE_FACTS);
@@ -131,7 +135,7 @@ impl Words {
         limits_of(&means, saved)?;
         let kept = self.kept_list(saved).await?;
         let story = self.sources.story(saved).await?;
-        let list = waiting(kept, &story.criteria, Left::Reply)?;
+        let list = waiting(&saved.work, kept, &story.criteria, Left::Reply)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
 
         let Before { told: open, .. } = &record.before;
@@ -189,9 +193,9 @@ impl Words {
 }
 
 /// The list for the story as it is now, if an agent has to say something about it.
-fn waiting(list: Agreed, criteria: &[String], left: Left) -> Result<Agreed, NoJob> {
+fn waiting(work: &Work, list: Agreed, criteria: &[String], left: Left) -> Result<Agreed, NoJob> {
     let list = list.for_story(criteria);
-    if is_small(&list) || list.left() != left {
+    if is_small(work, &list) || list.left() != left {
         return Err(NoJob::Checks(AboutChecks::nothing(&list)));
     }
     Ok(list)
@@ -225,8 +229,8 @@ pub(super) fn read(record: &StepRecord, given: Option<&Given>, answer: Option<&V
     };
     let answers = match answers {
         Ok(answers) => answers,
-        Err(why) if record.attempt < TRIES => return no_answer(&why.to_string()),
-        Err(_) => unanswered(asked, left),
+        Err(answer) if record.attempt < TRIES => return no_answer(&answer.to_string()),
+        Err(answer) => answer.said.with_rest(asked, left),
     };
     Reading::Checks(AboutChecks::of(asked, answers))
 }

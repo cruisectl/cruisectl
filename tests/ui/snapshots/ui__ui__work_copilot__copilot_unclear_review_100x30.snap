@@ -7,28 +7,28 @@ expression: ui.text()
  PAY-155  Cache customer lookup                                                               To Do
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-▌claude   ? asks you   9m   shop/billing-api
+ claude   ? asks you   9m   shop/billing-api
 
  Copilot's review doesn't show that it has read the change. It says: "## Approval recommended".
  Read it on GitHub. You can go on without Copilot, or have it asked once more.
-                    ┌ Please confirm ──────────────────────────────────────────┐
- Story         Refun│ Copilot's review doesn't show that it has read the       │
- Step          waiti│ change. It says: "## Approval recommended". Read it on   │
- Branch        feat/│ GitHub. You can go on without Copilot, or have it asked  │
- Work folder   /home│ once more.                                               │
- Copilot       asked│                                                          │
-                    │ Ask Copilot for a review again?                          │
- Last tests  27m ago│ If it is still at it or has reviewed the newest commit,  │
- Command       just │ nothing is sent. Otherwise, also if its review is        │
- Result        ✗ fai│ unclear, it is asked again, and that can cost money.     │
- ! It wanted to reac│                                                          │
-                    │ y Yes   n No                                             │
- │ test refund ... F└──────────────────────────────────────────────────────────┘
- │ error: no route to host
 
- Steps  the newest first
- ! testing   30m ago   3m 2s   $0.20
-   │ the tests failed
-                                                                                         1-22 of 28
+ Story         Refund a part
+ Step          waiting for GitHub
+ Branch        feat/PAY-155
+ Work folder   /home/alex/work/feat-PAY-155
+ Copilot       asked to review each pushed commit, which can cost money
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Copilot's review doesn't show that it has read the change. It says: "## Approval
+   recommended". Read it on GitHub. You can go on without Copilot, or have it asked once
+   more.
+
+   Ask Copilot for a review again?
+   If it is still at it or has reviewed the newest commit, nothing is sent. Otherwise,
+   also if its review is unclear, it is asked again, and that can cost money.
+
+ ❯ No                                                                                   n
+   Yes                                                                                  y
+
+ Up Down Move   Enter Choose   Esc No
 
                                                                                     synced just now

@@ -23,19 +23,13 @@ fn line_of(ui: &Ui, text: &str) -> usize {
 
 /// The rows as one text, so that a line break doesn't matter.
 fn words(ui: &Ui) -> String {
-    let text = ui.text().replace(['│', '▌'], " ");
+    let text = ui.text().replace(['│', '❯'], " ");
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The same for what is in a frame, without the page behind it.
-fn framed_words(ui: &Ui) -> String {
-    let lines = ui.lines();
-    let inside = lines.iter().filter_map(|line| {
-        let (start, _) = line.rsplit_once('│')?;
-        Some(start.rsplit_once('│')?.1)
-    });
-    let words = inside.flat_map(str::split_whitespace);
-    words.collect::<Vec<_>>().join(" ")
+fn asked_words(ui: &Ui) -> String {
+    question(ui).replace("│ ", "")
 }
 
 #[test]
@@ -119,7 +113,7 @@ fn a_question_about_changes_in_the_folder_says_in_every_window_that_they_are_pus
             ui.size = size;
             assert!(words(&ui).contains(told), "{size:?}\n{}", ui.text());
             ui.keys("a");
-            assert!(framed_words(&ui).contains(told), "{size:?}\n{}", ui.text());
+            assert!(asked_words(&ui).contains(told), "{size:?}\n{}", ui.text());
             ui.keys("n");
             ui.keys("C");
             assert!(ui.shows("Answer claude"), "{}", ui.text());
@@ -143,11 +137,11 @@ fn a_question_about_another_service_shows_the_whole_address() {
         ui.size = size;
         assert!(without_breaks(&words(&ui)).contains(&page), "{}", ui.text());
         ui.keys("a");
-        let framed = framed_words(&ui);
+        let asked = asked_words(&ui);
         for part in ["and 1 other check failed", "Go on once all", "\"vercel\""] {
-            assert!(framed.contains(part), "{part}\n{}", ui.text());
+            assert!(asked.contains(part), "{part}\n{}", ui.text());
         }
-        assert!(without_breaks(&framed).contains(&page), "{}", ui.text());
+        assert!(without_breaks(&asked).contains(&page), "{}", ui.text());
         ui.keys("n");
     }
 }
@@ -402,6 +396,10 @@ fn a_price_that_is_not_complete_says_so() {
     assert!(!whole.contains("at least"), "{whole}");
     assert!(used(Some(1_234_567), false).contains("at least $1.23"));
     assert!(used(None, false).contains("price unknown"));
+    // They are all that says how much it was then.
+    assert!(used(None, false).contains("90,000 tokens counted"));
+    assert!(used(Some(1_234_567), false).contains("90,000 tokens counted"));
+    assert!(!whole.contains("tokens"), "{whole}");
     // Less than a cent isn't nothing.
     assert!(used(Some(900), true).contains("less than $0.01"));
 }
@@ -646,7 +644,9 @@ fn all_that_is_open_is_named() {
     ui.keys("a");
     assert!(ui.shows("Please confirm"), "{}", ui.text());
     for text in ["the check \"lint\"", "the check \"deploy\""] {
-        assert!(ui.shows(&format!("│ - {text}")), "{text}\n{}", ui.text());
+        let rows = ui.below();
+        let is_named = |line: &String| line.starts_with(&format!("   - {text}"));
+        assert!(rows.iter().any(is_named), "{text}\n{}", ui.text());
     }
 }
 

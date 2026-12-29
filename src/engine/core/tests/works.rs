@@ -4,6 +4,8 @@
 mod handing_over;
 mod judged;
 mod notes;
+mod noticed;
+mod put_aside;
 mod real_board;
 mod reasons;
 mod sending;
@@ -23,8 +25,8 @@ use crate::ai::Program;
 use crate::config::Config;
 use jiff::Timestamp;
 
-use crate::domain::Reviewer;
 use crate::domain::work::{HandOver, Hold, Phase, UserWish, WorkId, WorkRequest, WorkView};
+use crate::domain::{Preparing, Reviewer};
 use crate::engine::hosting::{AgentLogins, Host};
 use crate::engine::server::Server;
 use crate::engine::works::StoreBook;
@@ -230,12 +232,14 @@ impl Office {
             words: None,
             asks_copilot: false,
             only_here: false,
+            prepare: Preparing::default(),
+            setup: None,
         }
     }
 
     /// Hands the story over, and returns its work.
     async fn begin(&self) -> WorkId {
-        let request = WorkRequest::Start(self.handing_over());
+        let request = WorkRequest::Start(Box::new(self.handing_over()));
         let outcome = self.t.engine.work(request).await;
         assert_eq!(outcome, done(&format!("{STORY} is handed to claude.")));
         self.works()[0].id

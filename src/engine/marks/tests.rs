@@ -11,7 +11,7 @@ use crate::demo;
 use crate::domain::fixtures::{at, story};
 use crate::domain::samples;
 use crate::domain::{
-    AiRequest, Block, Readiness, ReadyRecord, Status, StoryAnswer, StoryMark, StoryRequest,
+    AiRequest, Block, Readiness, ReadyRecord, StoryAnswer, StoryMark, StoryRequest,
 };
 use crate::engine::Desk;
 use crate::engine::state::NO_BOARD;
@@ -19,8 +19,9 @@ use crate::engine::works::{Book as _, StoreBook};
 use crate::paths::{Folders, Paths, Profile};
 use crate::ports::{
     AccountNow, Ask, Fetched, Jira, JiraData, PortError, Ports, RankMove, Refusal, SprintMove,
-    StatusMove, Unplanned,
+    StatusMove, StoryMoved, Unplanned,
 };
+use crate::secrets::Hidden;
 use crate::store::Store;
 use crate::story_draft::DraftStore;
 
@@ -63,7 +64,7 @@ impl Jira for OneStory {
         Ok(self.now())
     }
 
-    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, _: &StatusMove) -> Result<StoryMoved, PortError> {
         refuse()
     }
 
@@ -476,7 +477,24 @@ async fn without_the_time_of_the_last_change_a_word_does_not_count() {
     let StoryAnswer::Failed(why) = answer else {
         panic!("a failure, not {answer:?}");
     };
-    assert!(why.contains("didn't say when PAY-1 last changed"), "{why}");
+    assert!(
+        why.starts_with("Jira didn't say when PAY-1 last changed"),
+        "{why}"
+    );
+
+    let account = Some(samples::account_on_github());
+    board.engine.lock().whose.account.clone_from(&account);
+    let answer = board
+        .engine
+        .new_story(account, say(true, Some(at(10))))
+        .await;
+    let StoryAnswer::Failed(why) = answer else {
+        panic!("a failure, not {answer:?}");
+    };
+    assert!(
+        why.starts_with("GitHub didn't say when PAY-1 last changed"),
+        "{why}"
+    );
     assert_eq!(board.mark(), None);
 }
 
@@ -599,7 +617,7 @@ async fn two_answers_at_once_are_told_with_their_order() {
     let store = Arc::new(Mutex::new(open(&folder)));
     let heard: Arc<Mutex<Vec<(SavedReady, u64)>>> = Arc::default();
     let hears = heard.clone();
-    let book = StoreBook::new(store.clone())
+    let book = StoreBook::new(store.clone(), Hidden::default())
         .telling(move |saved, number| hears.lock().expect("no panic").push((saved, number)));
     for round in 0..50 {
         let mut mine = answer(&story);

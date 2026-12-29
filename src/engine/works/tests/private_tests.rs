@@ -6,6 +6,7 @@ use super::draft_tests::{TITLE, opened, says, with_message};
 use super::review_tests::finds_nothing;
 use super::story_tests::failed_check;
 use super::*;
+use crate::clean::without_colors;
 use crate::domain::fixtures::pr_id;
 use crate::domain::samples::noted;
 use crate::secrets::Secret;
@@ -224,6 +225,9 @@ async fn no_way_to_write_it_brings_the_login_of_an_agent_to_github() {
             (VALUE.replace("made", "**made**"), NAMELESS),
             (VALUE.replace("made", "&#109;ade"), NAMELESS),
             (VALUE.replace("made", "ma\u{200b}de"), "Add ***"),
+            // What is left of a code for a color.
+            (VALUE.replace("made", "ma\u{1b}[31mde\u{1b}[0m"), "Add ***"),
+            (VALUE.replace("made", "ma[1;32mde"), "Add ***"),
             (
                 VALUE.replace("-up", "-/home/alex/works/feat/pay-1/up"),
                 "Add ***",
@@ -246,7 +250,9 @@ async fn no_way_to_write_it_brings_the_login_of_an_agent_to_github() {
                 ..with_message(title)
             };
             let pr = opened(plan, says(&said), |_| {}).await;
-            if pr.title != title || letters(&pr.body).contains(&letters(VALUE)) {
+            let texts = [&pr.body, &without_colors(&pr.body)];
+            let is_told = texts.map(|text| letters(text).contains(&letters(VALUE)));
+            if pr.title != title || is_told.contains(&true) {
                 told.push(format!("{words:?}: {}\n{}", pr.title, pr.body));
             }
         }
@@ -261,6 +267,7 @@ async fn no_text_goes_out_while_nobody_knows_the_logins_of_agents() {
     let (mut saved, mut record) = failed_check();
     record.before.head = Some(Sha("c1".into()));
     saved.work.pr = Some(pr_id(1));
+    stage.world.truth().was_opened();
     for hides_logins in [false, true] {
         stage.world.truth().plan.hides_logins = hides_logins;
         let words = stage.words();
@@ -479,7 +486,8 @@ async fn own_words_stay_out_of_a_public_title_and_commit() {
 async fn public_after_a_note(title: &str, summary: &str) -> FakePr {
     let first = json!({ "title": NAMELESS, "summary": "It has a form.", "sections": [] });
     let said = json!({ "title": title, "summary": summary, "sections": [] });
-    let answer = json!({ "answers": [], "pull_request": said, "cannot": null });
+    let answers = json!([{ "number": 1, "how": "fixed", "reason": OWN_WORDS }]);
+    let answer = json!({ "answers": answers, "pull_request": said, "cannot": null });
     let fix = Turn {
         adds: "+visa",
         ..Turn::answers(answer)

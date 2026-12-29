@@ -39,8 +39,10 @@ mod races;
 mod random;
 mod refused_undo;
 mod report;
+mod rules;
 mod shape;
 mod silence;
+mod slides;
 mod slow_disk;
 mod sprint_guards;
 mod sprints;
@@ -253,7 +255,8 @@ impl Setup {
             via: None,
             fields: Vec::new(),
         };
-        self.fake.world.jira.move_story(&change).await
+        let moved = self.fake.world.jira.move_story(&change).await?;
+        Ok(moved.status)
     }
 }
 

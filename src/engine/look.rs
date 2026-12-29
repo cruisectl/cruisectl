@@ -9,7 +9,8 @@ use crate::ports::{LOOK_LIMIT, PortError};
 pub(super) const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 impl Engine {
-    /// Works are here, and what a proof needs is in their folder and in the logs of GitHub.
+    /// Works and what agents noticed are here, and what a proof needs is in their folder and in
+    /// the logs of GitHub.
     /// Jira knows where a story goes, and a report needs all of them. For the rest it asks
     /// GitHub, but not as long as for a sync: somebody waits for it. Nothing of it is kept
     /// but a plan for a merge, whose question needs it, and that nobody may ask now: an open
@@ -29,8 +30,40 @@ impl Engine {
                 return Ok(Box::new(Content::Proof(file)));
             }
             Subject::Hints(pr) => {
-                let known = self.lock().hints_about(pr).map(|saved| saved.told.clone());
+                let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Hints(known.map(Box::new))));
+            }
+            Subject::Replies(pr) => {
+                let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
+                return Ok(Box::new(Content::Replies(known.map(Box::new))));
+            }
+            Subject::Split(pr) => {
+                let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
+                return Ok(Box::new(Content::Split(known.map(Box::new))));
+            }
+            Subject::Noticed => {
+                let page = self.noticed_page().await?;
+                return Ok(Box::new(Content::Noticed(Box::new(page))));
+            }
+            // The demo makes up both.
+            Subject::Repo(repo) if !self.has_made_up_repos() => {
+                let page = self.repo_page(repo).await?;
+                return Ok(Box::new(Content::Repo(Box::new(page))));
+            }
+            Subject::Repos if !self.has_made_up_repos() => {
+                return Ok(Box::new(Content::Repos(self.names_of_repos().await?)));
+            }
+            Subject::PutAside => {
+                let list = self.put_aside().await?;
+                return Ok(Box::new(Content::PutAside(list)));
+            }
+            Subject::OnlyAside(id) => {
+                let only = self.only_aside(id).await?;
+                return Ok(Box::new(Content::OnlyAside(Box::new(only))));
+            }
+            Subject::HalfMerge(at) => {
+                let folder = self.merge_folder(at).await?;
+                return Ok(Box::new(Content::HalfMerge(folder.map(Box::new))));
             }
             _ => {}
         }
@@ -45,6 +78,10 @@ impl Engine {
         if let Subject::Report(of) = at {
             let report = self.report_of(of).await?;
             return Ok(Box::new(Content::Report(Box::new(report))));
+        }
+        if let Subject::Slides(of) = at {
+            let material = self.demo_material(of).await?;
+            return Ok(Box::new(Content::Slides(Box::new(material))));
         }
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();
@@ -64,6 +101,7 @@ impl Engine {
         };
         Ok(Box::new(match (&at, content) {
             (Subject::Talk(pr), Content::Talk(talk)) => {
+                self.keep_comments(login, pr, &talk);
                 Content::Talk(self.with_reasons(pr, talk).await)
             }
             (_, content) => content,

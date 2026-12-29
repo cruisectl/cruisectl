@@ -12,7 +12,7 @@ use crate::domain::{
     Snapshot, Story, StoryKey, UnsavedStage, Verdict, WorkItem, WorkList, is_done,
 };
 use crate::ui::screens::View;
-use crate::ui::screens::words::{age, session_mark, work_mark};
+use crate::ui::screens::words::{CLOSED_ISSUE, age, session_mark, work_mark};
 use crate::ui::signs;
 use crate::ui::text::clean;
 use crate::ui::theme::{Theme, Tone};
@@ -167,7 +167,7 @@ impl<'a> Facts<'a> {
             .filter(|since| *since < self.too_long_ago)
             // The reason says it already.
             .filter(|since| reasons.iter().all(|work| work.since != *since));
-        let late = late.map(|since| format!("waits too long: {}", age(self.now, since)));
+        let late = late.map(|since| format!("late: {}", age(self.now, since)));
         let failed = self.checks_failed(key) && !is_said(CHECKS_FAILED);
         let failed = failed.then(|| CHECKS_FAILED.into());
         let status = self.status(story).map(String::from);
@@ -187,6 +187,8 @@ impl<'a> Facts<'a> {
                 true,
             )
         });
+        let closed = self.snapshot.hides_closed(story);
+        let closed = closed.then(|| fact(CLOSED_ISSUE.into(), Style::new(), true));
         let half_undone = self.snapshot.putting_back.contains(key);
         let half_undone = half_undone.then(|| fact(PUTTING_BACK.into(), Style::new(), true));
         let edit = edit_mark(story, self.snapshot);
@@ -218,6 +220,7 @@ impl<'a> Facts<'a> {
         });
         let mut about: Vec<Fact> = status
             .into_iter()
+            .chain(closed)
             .chain(edit)
             .chain(half_undone)
             .chain(reasons)

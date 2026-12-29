@@ -80,8 +80,12 @@ enum SavedPage {
     Agents,
     Queue,
     Log,
-    // No pane shows it, so no saved text has it.
+    // No pane shows these, so no saved text has them.
     Report,
+    Slides,
+    Noticed,
+    PutAside,
+    Repos,
 }
 
 impl Tabs {

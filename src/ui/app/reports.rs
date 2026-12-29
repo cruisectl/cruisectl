@@ -10,11 +10,11 @@ use super::menu::Menu;
 use super::questions::Question;
 use super::{App, Effect, Engine, NewFile, Note, SavedFile};
 use crate::domain::report::{Detail, Period, ReportOf, Zone};
-use crate::domain::{Person, Subject};
+use crate::domain::{Person, StoryService, Subject};
 use crate::ui::browser;
-use crate::ui::command::{ReportCmd, ReportCommand};
+use crate::ui::command::{DaysCommand, ReportCmd};
 use crate::ui::hits::Target;
-use crate::ui::saving::Format;
+use crate::ui::saving::{FileAbout, Format, SavedGaps};
 use crate::ui::screens::report::{NOT_HERE, ReportScreen};
 use crate::ui::text::{clean, width};
 use crate::ui::{Cmd, ScreenId};
@@ -31,6 +31,8 @@ const FOLDER: usize = 40;
 pub(super) struct Reports {
     /// Where the program was started, for the files that the user names.
     folder: PathBuf,
+    /// The file with the look that a presentation gets.
+    pub(super) demo_template: Option<PathBuf>,
     /// The ID of who was last logged in on GitHub, while a report can be here.
     owner: Option<String>,
     /// How many files are being written.
@@ -41,6 +43,7 @@ impl Default for Reports {
     fn default() -> Self {
         Self {
             folder: PathBuf::from("/"),
+            demo_template: None,
             owner: None,
             saving: 0,
         }
@@ -55,7 +58,14 @@ impl App {
         self
     }
 
-    fn report_screen(&mut self) -> Option<&mut ReportScreen> {
+    /// The file with the look that a presentation gets.
+    #[must_use]
+    pub fn with_demo_template(mut self, template: Option<PathBuf>) -> Self {
+        self.reports.demo_template = template;
+        self
+    }
+
+    pub(super) fn report_screen(&mut self) -> Option<&mut ReportScreen> {
         let mut pages = self.pages.iter_mut();
         pages.find_map(|page| page.screen.report_mut())
     }
@@ -95,32 +105,41 @@ impl App {
         }
     }
 
-    pub(super) fn run_typed_report(
-        &mut self,
-        command: Result<ReportCommand, &'static str>,
-    ) -> Vec<Effect> {
+    pub(super) fn run_typed_report(&mut self, command: Result<DaysCommand, String>) -> Vec<Effect> {
         self.help = None;
         match command {
-            Ok(ReportCommand::Days(first, last)) => {
-                match Period::of_days(first, last, &self.time_zone) {
-                    Ok(period) => self.read_report(Some(ReportOf::Days(period)), first != last),
-                    Err(why) => self.messages.fail(&why.to_string()),
+            Ok(DaysCommand::Days(first, last)) => {
+                if let Some(of) = self.days(first, last) {
+                    self.read_report(Some(of), first != last);
                 }
                 Vec::new()
             }
-            Ok(ReportCommand::Save(name)) => self.save_as(&name),
+            Ok(DaysCommand::Save(name)) => self.save_as(&name),
             Err(why) => {
-                self.messages.fail(why);
+                self.messages.fail(&why);
                 Vec::new()
             }
         }
     }
 
+    /// Says why if a report can't be about these days.
+    pub(super) fn days(&mut self, first: Date, last: Date) -> Option<ReportOf> {
+        match Period::of_days(first, last, &self.time_zone) {
+            Ok(period) => Some(ReportOf::Days(period)),
+            Err(why) => {
+                self.messages.fail(&why.to_string());
+                None
+            }
+        }
+    }
+
     /// The active sprint, or the last days. `None` as long as nobody knows the sprints.
-    fn usual_report(&self) -> Option<ReportOf> {
+    /// GitHub can't be asked for one sprint of a Project.
+    pub(super) fn usual_report(&self) -> Option<ReportOf> {
         let snapshot = self.snapshot.as_ref()?;
+        let is_askable = snapshot.service == StoryService::Jira;
         let sprint = snapshot.sprints.iter().find(|sprint| sprint.active);
-        if let Some(sprint) = sprint {
+        if let Some(sprint) = sprint.filter(|_| is_askable) {
             let zone = Zone::of(&self.time_zone);
             return Some(ReportOf::Sprint(sprint.id, zone));
         }
@@ -160,6 +179,7 @@ impl App {
         {
             screen.open(of, false);
         }
+        self.settle_slides();
     }
 
     /// Somebody else can be logged in on GitHub now, also after a time without anybody. An
@@ -171,6 +191,7 @@ impl App {
         let before = self.reports.owner.replace(me.id.clone());
         if before.is_some_and(|before| before != me.id) {
             self.forget_reports();
+            self.read_slides_anew();
         }
     }
 
@@ -183,8 +204,14 @@ impl App {
         }
     }
 
+    /// For the pages that tell what was done.
+    pub(super) fn run_on_told(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+        let effects = self.run_on_report(cmd);
+        effects.or_else(|| self.run_on_slides(cmd))
+    }
+
     /// `None` if the command isn't for the report, or if the report can do it by itself.
-    pub(super) fn run_on_report(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+    fn run_on_report(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let screen = self.open_report()?;
         match cmd {
             Cmd::Browser => {
@@ -214,7 +241,7 @@ impl App {
     }
 
     /// Addresses come from outside, so only pages of Jira and GitHub are opened.
-    fn open_deed(&mut self, link: Option<String>) -> Vec<Effect> {
+    pub(super) fn open_deed(&mut self, link: Option<String>) -> Vec<Effect> {
         let Some(link) = link else {
             self.messages.inform("This row has no page.");
             return Vec::new();
@@ -252,9 +279,25 @@ impl App {
             entry(Format::Markdown, "(text)"),
             entry(Format::Csv, "(table)"),
         ];
-        let title = format!("Save in {}", end_of(&self.reports.folder));
+        self.list_choices(&self.save_in(), entries);
+    }
+
+    /// The title of a list with names of files.
+    pub(super) fn save_in(&self) -> String {
+        format!("Save in {}", end_of(&self.reports.folder))
+    }
+
+    pub(super) fn list_choices(&mut self, title: &str, entries: Vec<(String, Target)>) {
         let menu = Menu::new(title, entries, self.subject());
         self.dialogs.extend(menu.map(Dialog::Menu));
+    }
+
+    /// Where a file goes that the user calls so.
+    pub(super) fn path_of(&self, name: &str) -> PathBuf {
+        match name.strip_prefix("~/") {
+            Some(rest) => self.panes.home.join(rest),
+            None => self.reports.folder.join(name),
+        }
     }
 
     /// Under the name that the list has shown.
@@ -268,10 +311,7 @@ impl App {
     }
 
     fn save_as(&mut self, name: &str) -> Vec<Effect> {
-        let path = match name.strip_prefix("~/") {
-            Some(rest) => self.panes.home.join(rest),
-            None => self.reports.folder.join(name),
-        };
+        let path = self.path_of(name);
         let Some(format) = Format::of(&path).filter(|_| !name.ends_with('/')) else {
             self.messages.fail(OTHER_ENDING);
             return Vec::new();
@@ -281,6 +321,7 @@ impl App {
             return Vec::new();
         };
         let for_client = screen.is_for_client();
+        let hours = screen.hours_on_page();
         let Some(text) = screen.text(format) else {
             self.messages.inform(NOT_HERE);
             return Vec::new();
@@ -288,39 +329,50 @@ impl App {
         self.write(NewFile {
             path,
             text,
-            for_client,
+            about: FileAbout::Report { for_client, hours },
             replaces: false,
         })
     }
 
     pub(super) fn write(&mut self, file: NewFile) -> Vec<Effect> {
         self.reports.saving += 1;
+        self.tell_making(&file);
         vec![Effect::Save(Box::new(file))]
     }
 
     /// What became of [`Effect::Save`].
     pub fn on_saved(&mut self, file: NewFile, saved: Result<SavedFile, String>) {
         self.reports.saving = self.reports.saving.saturating_sub(1);
+        self.end_making(&file);
         match saved {
-            Ok(SavedFile::Done) => {
-                let path = file.path.to_string_lossy();
-                self.messages.inform(&if file.for_client {
-                    format!("Saved for a client: {path}")
-                } else {
-                    format!("Saved {path}")
-                });
-            }
+            Ok(SavedFile::Done) => self.tell_saved(&file, &SavedGaps::default()),
+            Ok(SavedFile::WithGaps(gaps)) => self.tell_saved(&file, &gaps),
+            Ok(SavedFile::NeedsPandoc(why)) => self.offer_markdown(&file, &why),
             Ok(SavedFile::IsThere(behind)) => {
                 let question = Question::replace_file(file, behind);
-                self.dialogs.push_back(question.into());
+                self.ask_later(question);
             }
             Err(why) => self.messages.fail(&why),
         }
     }
+
+    fn tell_saved(&mut self, file: &NewFile, gaps: &SavedGaps) {
+        let path = file.path.to_string_lossy();
+        match &file.about {
+            FileAbout::Report { for_client, hours } => {
+                if let Some(screen) = self.report_screen() {
+                    screen.hours.note_saved(hours);
+                }
+                let client = if *for_client { " for a client:" } else { "" };
+                self.messages.inform(&format!("Saved{client} {path}"));
+            }
+            FileAbout::Slides(slides) => self.on_slides_saved(&path, slides, gaps),
+        }
+    }
 }
 
-/// The name of a folder, whose end says the most.
-fn end_of(folder: &Path) -> String {
+/// The name of a folder or a file, whose end says the most.
+pub(super) fn end_of(folder: &Path) -> String {
     let name = clean(&folder.to_string_lossy());
     if width(&name) <= FOLDER {
         return name;
@@ -333,6 +385,17 @@ fn end_of(folder: &Path) -> String {
             break;
         }
         end = longer;
+    }
+    if end.is_empty() {
+        // Even the last part is too long.
+        let mut start = name.len();
+        for (at, _) in name.char_indices().rev() {
+            if width(&name[at..]) >= FOLDER {
+                break;
+            }
+            start = at;
+        }
+        end = name[start..].into();
     }
     format!("...{end}")
 }

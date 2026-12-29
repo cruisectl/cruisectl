@@ -4,6 +4,7 @@
 use super::*;
 use crate::ai::Program;
 use crate::domain::Remark;
+use crate::domain::tidy_up::TidyChange;
 use crate::ports::NamedTemplate;
 
 /// How long each call takes.
@@ -88,12 +89,19 @@ pub struct Plan {
     pub has_moved_main: bool,
     /// GitHub makes the next deed, but its answer gets lost.
     pub loses_answer: bool,
+    /// The next text with new words around our part never arrives, and nobody hears that.
+    pub loses_words: bool,
+    /// Somebody replaces this in a description right before our next change of it.
+    pub late_edit: Option<(&'static str, &'static str)>,
     /// The model that the settings name for agents.
     pub model: Option<String>,
     /// Agents go on until somebody stops them.
     pub is_endless: bool,
     /// The main branch merges without a conflict.
     pub merges_cleanly: bool,
+    /// The solution of a conflict has to have this.
+    pub main_wants: Option<String>,
+    pub is_lost_unread: bool,
     /// The conversation is gone when an agent wants to go on with it.
     pub loses_conversation: bool,
     /// The program of the next agent doesn't start, as with a wrong name of a model.
@@ -154,6 +162,8 @@ pub struct Plan {
     pub bad_read: Option<PortError>,
     /// The ID of a check that the agent weakened. See [`weak_change`].
     pub weakened: Option<String>,
+    /// What becomes of the next looks at a tidy-up, the last one first. The others are small.
+    pub tidied: Vec<TidyChange>,
     /// The files below `.github` that every pull request changes.
     pub changed_checks: Vec<String>,
     /// Somebody has given all pull requests another target.
@@ -170,6 +180,8 @@ pub struct Plan {
     pub blocked: Option<String>,
     /// The settings name no tests.
     pub has_no_tests: bool,
+    /// What the setup of the folder comes to, if the settings name one.
+    pub setup: Option<Result<Readied, Failure>>,
     /// The guide on the main branch.
     pub guide: Guide,
     /// The template of the main branch for pull requests.
@@ -254,10 +266,22 @@ pub struct Truth {
     pub remote: BTreeMap<String, Commit>,
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
+    /// How often a setup began.
+    pub setups: usize,
+    /// How often the user knew that a setup had undone something.
+    pub told_of_lost: usize,
+    /// What the last setup was told.
+    pub known_secrets: Vec<String>,
     /// What this computer knows of the comments.
     pub answers: HashMap<RemarkId, OwnAnswer>,
+    /// How often somebody has looked at the size of a tidy-up.
+    pub judged_tidy_ups: usize,
     /// Each change of them that the works have made, in its order.
     pub answered: Vec<(RemarkId, Option<OwnAnswer>)>,
+    /// The comments that the works have read, in their order.
+    pub heard: Vec<(u64, PrId, Talk)>,
+    /// How often somebody has logged in to GitHub. It happens during each look at a talk.
+    pub logins: u64,
     /// The title that each run of the check for titles has seen.
     pub seen_titles: BTreeMap<u64, String>,
     /// What was read of GitHub because it is too long for the facts.

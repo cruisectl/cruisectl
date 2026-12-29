@@ -171,7 +171,12 @@ fn the_most_urgent_sound_that_is_wanted_is_for_all() {
 /// The table takes the place of a line that stood above them.
 #[test]
 fn a_setting_below_a_table_it_does_not_belong_to_is_explained() {
-    for name in ["mouse", "leave_terminal", "continue_after_limit"] {
+    for name in [
+        "mouse",
+        "leave_terminal",
+        "continue_after_limit",
+        "demo_template",
+    ] {
         let expected =
             format!("\"{name}\" belongs to no table. Move it above the first line like [this].");
         let found = problem(&format!(

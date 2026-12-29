@@ -1,6 +1,5 @@
 //! What several stories in view read from GitHub. The engine answers only the last question.
 
-use cruisectl::demo;
 use cruisectl::domain::*;
 use cruisectl::protocol::ToUi;
 
@@ -51,6 +50,10 @@ fn talk(number: u32) -> Subject {
     Subject::Talk(pr_id(number))
 }
 
+fn hints(number: u32) -> Subject {
+    Subject::Hints(pr_id(number))
+}
+
 #[track_caller]
 fn asks_for(ui: &mut Ui, seconds: i64, wanted: &Subject) -> Question {
     let question = ui.looks_for(at(seconds)).expect("a question");
@@ -59,12 +62,19 @@ fn asks_for(ui: &mut Ui, seconds: i64, wanted: &Subject) -> Question {
 }
 
 /// All that this tab reads, in the order of the questions.
-fn all() -> [Subject; 4] {
-    [changes(88), talk(88), changes(90), talk(90)]
+fn all() -> [Subject; 6] {
+    [
+        changes(88),
+        talk(88),
+        hints(88),
+        changes(90),
+        talk(90),
+        hints(90),
+    ]
 }
 
 fn reply(ui: &mut Ui, (ask, at): Question) {
-    let answer = wait(demo::ports(now()).github.look(&at));
+    let answer = look_in_demo(&at);
     let answer = answer.map(Box::new).map_err(|error| error.to_string());
     ui.app.on_message(ToUi::Look { ask, at, answer });
 }
@@ -125,11 +135,26 @@ fn a_pull_request_in_another_tab_is_asked_for_again_once_it_shows() {
     asks_for(&mut ui, 3, &changes(88));
 }
 
+#[test]
+fn reload_is_offered_only_for_a_failure_in_view() {
+    for is_side_by_side in [true, false] {
+        let mut ui = two(is_side_by_side);
+        let (ask, at) = asks_for(&mut ui, 1, &changes(88));
+        let answer = Err("GitHub can't be reached.".into());
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+        assert!(ui.shows("R Reload"), "{}", ui.text());
+
+        window(&mut ui, if is_side_by_side { "l" } else { "n" });
+
+        assert_eq!(ui.shows("R Reload"), is_side_by_side, "{}", ui.text());
+    }
+}
+
 /// The form asks before anything behind it.
 #[test]
 fn a_form_leaves_no_neighbor_without_an_answer() {
     let mut ui = two(true);
-    for wanted in [changes(88), talk(88)] {
+    for wanted in [changes(88), talk(88), hints(88)] {
         let question = asks_for(&mut ui, 1, &wanted);
         reply(&mut ui, question);
     }

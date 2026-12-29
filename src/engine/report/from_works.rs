@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use super::board::Board;
 use super::past::Past;
 use crate::domain::report::{AgentTime, Done, Item, Missing, Source, Unread, Who};
-use crate::domain::work::{Merged, StepEnd, StepRecord, WorkId, Yield};
+use crate::domain::work::{Merged, Phase, StepEnd, StepRecord, WorkId, Yield};
 use crate::domain::{PrId, Sha, StoryKey};
 use crate::ports::ActivePr;
 use crate::store::{StepLine, StepPart, StepResult};
@@ -30,13 +30,20 @@ pub struct Trace {
     pub pr: Option<PrId>,
     /// Those that the agent made for sure. Others on its branch can be the user's.
     pub commits: HashSet<Sha>,
+    /// How far the work got. `None` once it is forgotten: nobody has written that down.
+    pub phase: Option<Phase>,
 }
 
 impl Trace {
     pub fn has(&self, pr: &ActivePr) -> bool {
+        self.has_opened(&pr.id, &pr.branch)
+    }
+
+    /// Whether this pull request is from this work.
+    pub fn has_opened(&self, pr: &PrId, branch: &str) -> bool {
         let is_same = |one: &str, other: &str| one.eq_ignore_ascii_case(other);
-        let is_pr = |own: &PrId| own.number == pr.id.number && is_same(&own.repo, &pr.id.repo);
-        let is_branch = self.branch == pr.branch && is_same(&self.repo, &pr.id.repo);
+        let is_pr = |own: &PrId| own.number == pr.number && is_same(&own.repo, &pr.repo);
+        let is_branch = self.branch == branch && is_same(&self.repo, &pr.repo);
         self.pr.as_ref().is_some_and(is_pr) || is_branch
     }
 }
@@ -52,7 +59,9 @@ pub struct Works {
 
 pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
     let mut works = Works::default();
-    let is_here = |site: Option<&String>| match (site, &board.site) {
+    let is_here = |story: &StoryKey, site: Option<&String>| match (site, &board.site) {
+        // A work without a story belongs to no site.
+        _ if story.own_task().is_some() => true,
         (Some(there), Some(here)) => there.eq_ignore_ascii_case(here),
         (there, here) => there == here.as_ref(),
     };
@@ -65,22 +74,24 @@ pub fn read(past: &Past, board: &Board, time: &Range<Timestamp>) -> Works {
                 .agent
                 .clone()
                 .unwrap_or_else(|| SOME_AGENT.into()),
-            story: is_here(account.map(|x| &x.site)).then(|| work.story.clone()),
+            story: is_here(&work.story, account.map(|x| &x.site)).then(|| work.story.clone()),
             repo: work.repo.clone(),
             branch: work.branch.clone(),
             pr: work.pr.clone(),
             commits: HashSet::new(),
+            phase: Some(work.phase),
         };
         works.add(trace, steps(past, work.id), time);
     }
     for (farewell, site) in &past.farewells {
         let trace = Trace {
             agent: farewell.agent.clone(),
-            story: is_here(site.as_ref()).then(|| farewell.story.clone()),
+            story: is_here(&farewell.story, site.as_ref()).then(|| farewell.story.clone()),
             repo: farewell.repo.clone(),
             branch: farewell.branch.clone(),
             pr: farewell.pr.clone(),
             commits: HashSet::new(),
+            phase: None,
         };
         works.add(trace, steps(past, farewell.work), time);
     }
@@ -125,6 +136,7 @@ impl Works {
             match result {
                 StepResult::Said(StepEnd::Done(given)) | StepResult::Seen(given) => match given {
                     Yield::Commit(Some(commit))
+                    | Yield::CommitWithout { commit, .. }
                     | Yield::MergedMain(Merged::Done { commit, .. }) => {
                         trace.commits.insert(commit.clone());
                     }

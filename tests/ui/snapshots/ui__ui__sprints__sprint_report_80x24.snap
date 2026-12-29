@@ -5,24 +5,24 @@ expression: ui.text()
 [My work 6] Board  Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Needs you  6
-   run      Nightly e2e  billing-api            Nightly e2e failed on main   6h
-   PAY-129┌ Please confirm ──────────────────────────────────────────┐       2h
-   PAY-142│ Sprint 42 has 3 stories that are done, and 3 not done.   │      35m
-   run    │                                                          │aits  25m
-   PAY-139│ Still open:                                              │       8m
-   PAY-157│ PAY-129 Pay by invoice                                   │
-          │ PAY-142 Refunds                                          │
- Agents wo│                                                          │
-   PAY-151│ Still open, but not on this board. They go to the        │      12m
-   PAY-148│ backlogs of their own boards:                            │       4m
-          │ WEB-12 Show the new card logos in the shop               │
- Waiting f│                                                          │
-   PAY-133│ Go on with completing Sprint 42? Nothing changes before  │      5d!
-          │ you type its name.                                       │
- To do  1 │                                                          │
-   PAY-155│ y Yes   n No                                             │
-          └──────────────────────────────────────────────────────────┘
+   ✗ run      Nightly e2e  billing-api          Nightly e2e failed on main   6h
+   ! PAY-129  Token refresh                     your review                  2h
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Sprint 42 has 3 stories that are done, and 3 not done.
 
+   Still open:
+   PAY-129 Pay by invoice
+   PAY-142 Refunds
 
+   Still open, but not on this board. They go to the backlogs of their own
+   boards:
+   WEB-12 Show the new card logos in the shop
+
+   Go on with completing Sprint 42? Nothing changes before you type its name.
+
+ ❯ No                                                                         n
+   Yes                                                                        y
+
+ Up Down Move   Enter Choose   Esc No
 
                                                                 synced just now

@@ -9,10 +9,12 @@ mod improve;
 mod known;
 mod log;
 mod older;
+mod replies;
 mod same_note;
+mod split;
 mod stops;
 mod suggest;
-mod support;
+pub mod support;
 mod take_back;
 
 use self::support::*;
@@ -207,6 +209,38 @@ async fn a_text_that_doesnt_fit_the_template_stops_at_the_draft() {
         assert_eq!(a.w.count("create"), 0);
         assert_eq!(a.w.stages(), [UnsavedStage::AiStopped(why.into())]);
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_note_leaves_open_stands_only_below_the_story() {
+    let text = "## User story\n\nAs a The user is still open.\nI want to Pay by invoice.\n\n\
+                ## Acceptance criteria\n\n- [ ] It works\n\n## Notes\n\nNothing else is known.";
+    let say = |a: &Author, words: &str| {
+        let mut said = story(AI_TITLE, text);
+        if let Answer::Checked(said) = &mut said {
+            said["gaps"] = serde_json::json!([{"words": words, "question": "Who needs it?"}]);
+        }
+        a.ai.say(Ok(said));
+    };
+    let a = author_with(DRAFT_FIRST).await;
+    a.agree();
+    say(&a, "As a The user is still open.");
+    ended(a.ask(write(NOTE)).await);
+    let story = &a.w.texts()[0];
+    let sentence = "## User story\n\nI want to pay by invoice.\n\n## Acceptance criteria\n";
+    assert!(story.starts_with(sentence), "{story}");
+    let questions = format!("## Open questions\n\n- Who needs it?\n- {QUESTION}\n");
+    assert!(story.ends_with(&questions), "{story}");
+
+    // With other words than in the text, it isn't clear what may go.
+    let a = author().await;
+    say(&a, "As a user that is open");
+    assert!(!ended(a.ask(write(NOTE)).await).is_ok);
+    assert_eq!(a.w.count("create"), 0);
+    let why = "A sentence of the story stops where something is still open. Finish it or take it \
+               out.";
+    assert_eq!(a.w.stages(), [UnsavedStage::AiStopped(why.into())]);
+    assert!(a.w.texts()[0].contains("As a The user is still open."));
 }
 
 #[tokio::test(start_paused = true)]

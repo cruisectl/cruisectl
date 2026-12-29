@@ -6,7 +6,7 @@ use super::finishing::needs_a_word;
 use super::readiness::without_check;
 use super::{
     Before, Conversation, Counts, Hold, LoopRules, Need, Next, Order, Phase, REVIEWS, ROUNDS,
-    RoundMark, Step, StepRecord, TRIES, Tree, Why, Work,
+    RoundMark, Step, StepRecord, TRIES, Tidying, Tree, Why, Work,
 };
 
 /// One call of [`super::next`]: the rules and the time.
@@ -199,10 +199,18 @@ impl Turn<'_> {
     }
 
     /// Holds the work. A question is stronger than a pause, but while the user
-    /// has the folder, nothing is asked: all of it is looked at again later.
+    /// has the folder, nothing is asked: all of it is looked at again later. A tidy-up that
+    /// nobody has seen yet is dropped instead of a question.
     pub fn hold(self, work: Work, hold: Hold) -> Next {
         if work.hold == Some(Hold::TakenOver) {
             return Next::rest(work);
+        }
+        if work.is_dropped_for(&hold) {
+            let tidying = Tidying {
+                dropped_for: Some(hold),
+                ..work.tidying
+            };
+            return self.finish(Work { tidying, ..work }, Phase::Dropped);
         }
         Next::rest(Work {
             hold: Some(hold),
@@ -235,6 +243,9 @@ impl Turn<'_> {
             next
         } else if work.pushed.is_some() && work.reviewed != work.pushed {
             self.go_to(work, Step::AskCopilot)
+        } else if !work.refused_notes.is_empty() {
+            // Before GitHub has its say, since the user may want another round.
+            self.ask_about_notes(work)
         } else {
             Next::rest(self.wait(work, Why::ChecksStarting))
         }
@@ -270,7 +281,9 @@ impl Turn<'_> {
     pub fn repair(self, work: Work) -> Next {
         let step = match work.phase {
             _ if work.pushed.is_some() => Step::Fix,
-            Phase::Doing(step @ (Step::Folder | Step::Readiness | Step::Plan)) => step,
+            Phase::Doing(step @ (Step::Folder | Step::Prepare | Step::Readiness | Step::Plan)) => {
+                step
+            }
             // Whoever reads or defends the checks can't change the plan.
             Phase::Doing(Step::Agree | Step::Reply) => Step::Plan,
             _ => Step::Build,

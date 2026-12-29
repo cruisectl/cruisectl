@@ -6,11 +6,15 @@
 
 mod beside;
 mod failure;
+mod half_merge;
 mod inspect;
 mod linked;
 mod live;
 mod logins;
+mod lost;
+mod main_tests;
 mod prepare;
+mod put_aside;
 mod quiet;
 mod reading;
 mod review;
@@ -20,8 +24,8 @@ mod tests_at;
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use jiff::Timestamp;
@@ -29,29 +33,44 @@ use tokio_util::sync::CancellationToken;
 
 pub(super) use self::beside::Beside;
 use self::failure::{failed, question};
+pub(in crate::engine) use self::half_merge::HalfMerges;
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
 pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
+pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
 use self::prepare::{ended, place, variables};
+pub(in crate::engine) use self::put_aside::AsideFolders;
 use self::temp::Temps;
 use super::ReadSettings;
 use crate::agent::{AgentPlace, Runner};
 use crate::clean::clean;
-use crate::config::{HOLDS_LOGINS, RepoConfig, holds_logins};
+use crate::config::{Config, HOLDS_LOGINS, RepoConfig, holds_logins};
 use crate::domain::Sha;
-use crate::domain::work::{Merged, Tree, WorkPlace};
+use crate::domain::weakened::{FilePair, Judged};
+use crate::domain::work::{AgreedLoss, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
-use crate::engine::works::{Cut, Failure, FolderHands, Folders, Readied, Start, Tested};
-use crate::git::{
-    Agreed, AgreedFiles, Commit, GitError, Head, Kept, MainMerged, Refused, Taken, WorkFolder,
-    WorkFolders,
+use crate::engine::works::{
+    Cut, Failure, FolderHands, Folders, LoopCommit, PartStart, Readied, Start, TestRun, Tested,
 };
+use crate::git::{
+    AgentGit, Agreed, AgreedFiles, Commit, Committed, GitError, Head, Kept, LostLook, MainMerged,
+    MissingChange, PartFolder, PartOfChange, Refused, Taken, WorkFolder, WorkFolders,
+};
+
+/// What ran in a copy, and how long. If the setup failed, the tests didn't run.
+#[derive(Default)]
+struct Ran {
+    setup: Option<(TestRun, Duration)>,
+    tests: Option<(TestRun, Duration)>,
+}
 
 pub(super) struct GitFolders {
     linked: Linked,
     runner: Arc<Runner>,
     temps: Temps,
     home: Option<PathBuf>,
+    /// What a merge lacked at the last look. An open page asks for it again and again.
+    lost: Mutex<Option<LostLook>>,
 }
 
 impl GitFolders {
@@ -62,6 +81,7 @@ impl GitFolders {
             runner,
             temps: Temps::new(data_dir),
             home: std::env::home_dir(),
+            lost: Mutex::default(),
         }
     }
 
@@ -72,6 +92,10 @@ impl GitFolders {
             linked: self.linked.with_git(git),
             ..self
         }
+    }
+
+    async fn tools_for(&self, repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+        tools_of(repo, self.home.clone()).await
     }
 
     async fn clean_up_at(&self, now: Timestamp) {
@@ -95,33 +119,66 @@ impl GitFolders {
         let tree = tree_of(&copied.tree);
         // Only now: the copy can take minutes, and the user may change something meanwhile.
         let (config, repo) = self.linked.settings_of(work).await?;
+        let copy = (&folders, &folder, &copied.git, temp.as_path());
+        let ran = self.run_in_copy(copy, (&config, &repo), stop).await?;
+        Ok(ran.map(|ran| Tested {
+            tree,
+            run: ran.tests.or(ran.setup).map(|(run, _)| run),
+        }))
+    }
+
+    /// Prepares a copy and runs the tests there, if the settings name a command for them. After a
+    /// setup that failed, they don't run.
+    async fn run_in_copy(
+        &self,
+        (folders, folder, git, temp): (&WorkFolders, &WorkFolder, &AgentGit, &Path),
+        (config, repo): (&Config, &RepoConfig),
+        stop: CancellationToken,
+    ) -> Result<Cut<Ran>, Failure> {
         let Some(command) = &repo.test else {
-            return Ok(Cut::Done(Tested { tree, run: None }));
+            return Ok(Cut::Done(Ran::default()));
         };
-        let tools = tools_of(&repo).await?;
-        let variables = variables(&folders, &folder, &repo).await?;
-        let place = place(&repo, tools, variables, &copied.git, temp);
-        let begun = (&folders, &folder);
-        match self
-            .prepare_copy(begun, &repo, &place, stop.clone())
-            .await?
-        {
-            Cut::Done(None) => {}
-            Cut::Done(Some(run)) if run.has_passed() => {}
-            Cut::Done(run) => return Ok(Cut::Done(Tested { tree, run })),
+        let tools = self.tools_for(repo).await?;
+        let variables = variables(folders, folder, repo).await?;
+        let place = place(repo, tools, variables, git, temp);
+        let begun = (folders, folder);
+        let since = Instant::now();
+        let setup = match self.prepare_copy(begun, repo, &place, stop.clone()).await? {
+            Cut::Done(run) => run.map(|run| (run, since.elapsed())),
             Cut::Stopped => return Ok(Cut::Stopped),
+        };
+        if setup.as_ref().is_some_and(|(run, _)| !run.has_passed()) {
+            return Ok(Cut::Done(Ran { setup, tests: None }));
         }
         let limit = Duration::from_secs(u64::from(config.of_loop.minutes) * 60);
+        let since = Instant::now();
         let run = self.runner.run_test(&place, command, limit, stop).await;
         let end = run.map_err(|why| Failure {
             why: without_stop(&why),
             again: true,
         })?;
         let run = ended(command, end, "the tests were")?;
-        Ok(run.map(|run| Tested {
-            tree,
-            run: Some(run),
+        Ok(run.map(|run| Ran {
+            setup,
+            tests: Some((run, since.elapsed())),
         }))
+    }
+
+    fn lost_lock(&self) -> MutexGuard<'_, Option<LostLook>> {
+        self.lost.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// See [`make_room`].
+    async fn make_room(
+        &self,
+        folders: &WorkFolders,
+        folder: &WorkFolder,
+        work: &WorkPlace,
+    ) -> Result<(), Failure> {
+        // Without it, the copies of its files are a question like all others.
+        let settings = self.linked.settings_of(work).await.ok();
+        let originals = settings.map(|(_, repo)| repo.path);
+        make_room(folders, folder, originals).await
     }
 
     /// The folder of a work that has one.
@@ -129,6 +186,26 @@ impl GitFolders {
         let folders = self.linked.folders(&work.repo).await?;
         let folder = folder_of(&folders, work).await?;
         Ok((folders, folder))
+    }
+
+    /// All that the branch has changed up to this commit, and what that does to the checks.
+    async fn look_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+    ) -> Result<(Vec<FilePair>, Judged), Failure> {
+        // The last fetch can be hours ago, and what the checks use can have changed since.
+        let folders = self.linked.newest(&work.repo).await?;
+        let folder = folder_of(&folders, work).await?;
+        let (_, repo) = self.linked.settings_of(work).await?;
+        let main = main_of(&folders).await?;
+        // A script that only the setup runs decides about the tests too.
+        let commands: Vec<String> = [repo.prepare.setup, repo.test]
+            .into_iter()
+            .flatten()
+            .collect();
+        let commit = commit_of(commit)?;
+        inspect::judged(&folders, &folder, &main, &commit, &commands.join("\n")).await
     }
 }
 
@@ -143,7 +220,7 @@ impl FolderHands for GitFolders {
                 Ok(start(&newest))
             }
             Err(GitError::Taken(Taken::WorkFolder(folder))) => {
-                make_room(&folders, &folder).await?;
+                self.make_room(&folders, &folder, work).await?;
                 let created = folders.create(&work.branch, &main).await.map_err(failed)?;
                 let newest = folders.newest(&created.folder).await.map_err(failed)?;
                 Ok(start(&newest))
@@ -152,12 +229,34 @@ impl FolderHands for GitFolders {
         }
     }
 
+    async fn make_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<PartStart, Failure> {
+        let folders = self.linked.newest(&work.repo).await?;
+        let main = main_of(&folders).await?;
+        let part = PartOfChange {
+            whole: &commit_of(whole)?,
+            files: &paths_of(files),
+        };
+        let made = match folders.create_part(&work.branch, &main, &part).await {
+            Err(GitError::Taken(Taken::WorkFolder(folder))) => {
+                self.make_room(&folders, &folder, work).await?;
+                folders.create_part(&work.branch, &main, &part).await
+            }
+            made => made,
+        };
+        part_start(&folders, made.map_err(failed)?).await
+    }
+
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
         let (folders, folder) = self.open(work).await?;
         let git = folders.prepare_unattended(&folder).await.map_err(failed)?;
         // Only now: Git can take minutes, and the user may take something out meanwhile.
         let (_, repo) = self.linked.settings_of(work).await?;
-        let tools = tools_of(&repo).await?;
+        let tools = self.tools_for(&repo).await?;
         let variables = variables(&folders, &folder, &repo).await?;
         let temp = self.temps.create().await?;
         Ok(AgentPlace {
@@ -168,8 +267,12 @@ impl FolderHands for GitFolders {
         })
     }
 
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
+        self.copy_for_reader(work, None).await
+    }
+
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
-        self.copy_for_review(work, commit).await
+        self.copy_for_reader(work, Some(commit)).await
     }
 
     async fn leave_place(&self, place: &AgentPlace) {
@@ -184,8 +287,18 @@ impl FolderHands for GitFolders {
         self.clean_up_at(Timestamp::now()).await;
     }
 
-    async fn prepare(&self, work: &WorkPlace, stop: CancellationToken) -> Result<Readied, Failure> {
-        self.prepare_folder(work, stop).await
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure> {
+        self.prepare_folder(work, known_secrets, stop).await
+    }
+
+    async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
+        let (folders, folder) = self.open(work).await?;
+        folders.told_of_lost(&folder).await.map_err(failed)
     }
 
     async fn test(
@@ -199,7 +312,7 @@ impl FolderHands for GitFolders {
             return Ok(Cut::Done(Tested { tree, run: None }));
         }
         // A missing one is said before the copy, which can take minutes.
-        tools_of(&repo).await?;
+        self.tools_for(&repo).await?;
         let temps = self.temps.several().await?;
         let tested = self.test_copy(work, &temps, stop).await;
         self.temps.delete_all(&temps).await;
@@ -212,7 +325,8 @@ impl FolderHands for GitFolders {
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure> {
+        agreed: &[AgreedLoss],
+    ) -> Result<LoopCommit, Failure> {
         self.check_message(work, message).await?;
         let (folders, folder) = self.open(work).await?;
         // Only the files that were searched may get into the commit.
@@ -221,20 +335,42 @@ impl FolderHands for GitFolders {
         }
         let since = commit_of(since)?;
         let tested = crate::git::Tree::parse(&files.0);
-        let agreed = AgreedFiles {
+        let mut allowed = AgreedFiles {
             tested: Some(tested.ok_or_else(|| question("Nobody knows which files were tested"))?),
             ..AgreedFiles::default()
         };
         let half = folders.half_merge(&folder).await.map_err(failed)?;
-        let committed = match half {
-            Some(half) => {
-                let main = &half.main;
-                folders.finish_merge(&folder, &since, main, &agreed).await
-            }
-            None => folders.commit_all(&folder, &since, message, &agreed).await,
+        let made = |committed: Committed| LoopCommit::Made(committed.commit.as_ref().map(sha));
+        let Some(half) = half else {
+            let commit = folders.commit_all(&folder, &since, message, &allowed);
+            return commit.await.map(made).map_err(failed);
         };
-        let committed = committed.map_err(failed)?;
-        Ok(committed.commit.as_ref().map(sha))
+        let lacks = |missing: &[MissingChange]| LoopCommit::Lacks {
+            files: lost::files(missing),
+            main: sha(&half.main),
+        };
+        let mut left_out = Vec::new();
+        let mut committed = (folders.finish_merge(&folder, &since, &half.main, &allowed)).await;
+        if let Err(GitError::Refused(Refused::Dropped(missing))) = committed {
+            let (known, new) = lost::by_yes(missing, agreed);
+            if !new.is_empty() {
+                return Ok(lacks(&new));
+            }
+            // It looks once more, so nothing that changes meanwhile gets in.
+            left_out = lost::left_out(&known);
+            allowed.missing = known;
+            committed = (folders.finish_merge(&folder, &since, &half.main, &allowed)).await;
+        }
+        match committed {
+            Ok(committed) => Ok(match committed.commit.as_ref().map(sha) {
+                Some(commit) if !left_out.is_empty() => {
+                    LoopCommit::MadeWithout { commit, left_out }
+                }
+                commit => LoopCommit::Made(commit),
+            }),
+            Err(GitError::Refused(Refused::Dropped(missing))) => Ok(lacks(&missing)),
+            Err(error) => Err(failed(error)),
+        }
     }
 
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
@@ -258,10 +394,7 @@ impl FolderHands for GitFolders {
                 tree: tree_of(&done.tree),
             },
             MainMerged::Conflict { files, tree, .. } => Merged::Conflict {
-                files: files
-                    .iter()
-                    .map(|file| clean(&file.to_string_lossy()))
-                    .collect(),
+                files: names_in(&files),
                 tree: tree_of(&tree),
             },
         })
@@ -288,9 +421,11 @@ impl FolderHands for GitFolders {
 
 /// The folders with programs that the user has named. Without one of them the tests could
 /// only fail, and an agent would try to repair that in the code.
-pub(super) async fn tools_of(repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+pub(super) async fn tools_of(
+    repo: &RepoConfig,
+    home: Option<PathBuf>,
+) -> Result<Vec<PathBuf>, Failure> {
     let tools = repo.tools.clone();
-    let home = std::env::home_dir();
     let find = move || {
         let found = tools
             .iter()
@@ -347,19 +482,23 @@ fn is_link_above_home(folder: &Path, real: &Path, home: Option<&Path>) -> bool {
 }
 
 async fn folder_of(folders: &WorkFolders, work: &WorkPlace) -> Result<WorkFolder, Failure> {
-    let folder = folders.find(&work.branch).await.map_err(failed)?;
+    folder_on(folders, &work.branch).await
+}
+
+async fn folder_on(folders: &WorkFolders, branch: &str) -> Result<WorkFolder, Failure> {
+    let folder = folders.find(branch).await.map_err(failed)?;
     folder.ok_or_else(|| question("The work folder is gone. It was moved or deleted"))
 }
 
 async fn is_folder_quiet(folder: &WorkFolder) -> Result<bool, Failure> {
-    look_at_programs(folder, quiet::is_quiet).await
+    look_at_programs(folder.path(), quiet::is_quiet).await
 }
 
 async fn look_at_programs(
-    folder: &WorkFolder,
+    folder: &Path,
     look: fn(&Path) -> io::Result<bool>,
 ) -> Result<bool, Failure> {
-    let path = folder.path().to_path_buf();
+    let path = folder.to_path_buf();
     let looked = on_disk(move || look(&path)).await;
     let looked = looked.map_err(|why| Failure {
         why: without_stop(&why),
@@ -373,8 +512,13 @@ async fn look_at_programs(
 
 /// Moves the folder of a work that was dropped to the trash, where it stays for two weeks.
 /// It can be of an old main branch. Only one that nobody has changed: the rest is a
-/// question, also files that Git ignores, since they can be all that the user has of them.
-async fn make_room(folders: &WorkFolders, folder: &WorkFolder) -> Result<(), Failure> {
+/// question, also files that Git ignores, since they can be all that the user has of them. What
+/// a setup has installed and unchanged copies of the user's files are not.
+async fn make_room(
+    folders: &WorkFolders,
+    folder: &WorkFolder,
+    originals: Option<PathBuf>,
+) -> Result<(), Failure> {
     let path = folder.path().display();
     let move_it = |what| {
         format!(
@@ -387,7 +531,7 @@ async fn make_room(folders: &WorkFolders, folder: &WorkFolder) -> Result<(), Fai
             again: true,
         });
     }
-    if look_at_programs(folder, quiet::has_visitor).await? {
+    if look_at_programs(folder.path(), quiet::has_visitor).await? {
         return Err(question(format!(
             "A terminal or another program is still open in the work folder {path}. Close it, \
              then go on"
@@ -398,9 +542,17 @@ async fn make_room(folders: &WorkFolders, folder: &WorkFolder) -> Result<(), Fai
     if untouched(folders, folder).await?.is_none() {
         return Err(question(move_it("changes")));
     }
-    match folders.remove(folder, &Agreed::default(), None).await {
+    let agreed = Agreed {
+        originals,
+        ..Agreed::default()
+    };
+    match folders.remove(folder, &agreed, None).await {
         Ok(_) => Ok(()),
         Err(Kept::Busy(busy)) => Err(failed(busy.into())),
+        Err(Kept::Unknown(error @ GitError::Damaged { .. })) => Err(question(format!(
+            "{}. Repair it or move the work folder {path} elsewhere, then go on",
+            failed(error).why
+        ))),
         Err(Kept::Unknown(error)) => Err(failed(error)),
         Err(Kept::Ignored(_)) => Err(question(move_it("files that Git ignores"))),
         Err(_) => Err(question(move_it("changes"))),
@@ -441,6 +593,26 @@ fn start(newest: &crate::git::Newest) -> Start {
         base: sha(&newest.commit),
         tree: tree_of(&newest.tree),
     }
+}
+
+async fn part_start(folders: &WorkFolders, part: PartFolder) -> Result<PartStart, Failure> {
+    let newest = folders.newest(&part.created.folder).await;
+    Ok(PartStart {
+        start: start(&newest.map_err(failed)?),
+        conflicts: names_in(&part.conflicts),
+        missing: names_in(&part.missing),
+        held_up: names_in(&part.held_up),
+    })
+}
+
+fn paths_of(files: &[String]) -> Vec<PathBuf> {
+    files.iter().map(PathBuf::from).collect()
+}
+
+/// They come from the repo, so they are made safe for the terminal.
+fn names_in(files: &[PathBuf]) -> Vec<String> {
+    let names = files.iter().map(|file| clean(&file.to_string_lossy()));
+    names.collect()
 }
 
 fn sha(commit: &Commit) -> Sha {

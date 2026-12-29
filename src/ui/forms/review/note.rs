@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::{CHANGED, NEW_COMMITS, NOT_READ, Notes};
+use super::{CHANGED, FromHint, NEW_COMMITS, NOT_READ, Notes, SeenHint};
 use crate::domain::{Content, Deed, LineRemark, Pr, PrId, ReviewDraft, ReviewKind, Sha, in_quotes};
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
@@ -21,13 +21,21 @@ const STAYS_HERE: &str = "It stays on this computer until you send your review."
 const OLDER: &str = "You wrote this about an older commit. Check that it still fits.";
 const DELETE: KeyEvent = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
 
-/// `lines` has no text yet.
-pub fn open(pr: &Pr, head: &Sha, lines: LineRemark) -> Opened {
+/// `lines` has no text yet. With the first of them as in [`Seen::named`](super::Seen::named).
+pub fn open(
+    pr: &Pr,
+    head: &Sha,
+    (lines, named): (LineRemark, Option<String>),
+    hint: Option<&SeenHint>,
+) -> Opened {
+    let text = hint.map_or("", |hint| &hint.words);
     Opened::Form(Box::new(NoteForm {
         pr: pr.id.clone(),
         head: head.clone(),
         lines,
-        fields: Fields::default().long(TEXT, ""),
+        named,
+        fields: Fields::default().long(TEXT, text),
+        hint: hint.map(FromHint::new),
         was: None,
         notes: Notes::Asked,
         is_old: false,
@@ -49,7 +57,10 @@ struct NoteForm {
     pr: PrId,
     head: Sha,
     lines: LineRemark,
+    /// The first line with names for what is hidden in it. Never a part of the note.
+    named: Option<String>,
     fields: Fields,
+    hint: Option<FromHint>,
     /// What these lines have already.
     was: Option<LineRemark>,
     notes: Notes,
@@ -92,8 +103,22 @@ impl NoteForm {
             .flat_map(|draft| &draft.lines);
         let old = lines.find(|note| note.is_at(&self.lines));
         self.was = old.cloned();
-        if let Some(was) = self.was.as_ref().filter(|_| self.text().is_empty()) {
-            self.fields.set(TEXT, &was.body);
+        let Some(own) = self.was.as_ref().map(|was| was.body.clone()) else {
+            return;
+        };
+        if self.hint.is_some() {
+            self.put_before(&own);
+        } else if self.text().is_empty() {
+            self.fields.set(TEXT, &own);
+        }
+    }
+
+    /// The note replaces this one, so its words have to be in it.
+    fn put_before(&mut self, own: &str) {
+        let text = self.text().to_string();
+        let both = self.hint.as_mut().and_then(|hint| hint.behind(own, &text));
+        if let Some(both) = both {
+            self.fields.set(TEXT, &both);
         }
     }
 
@@ -153,15 +178,17 @@ impl Form for NoteForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let columns = usize::from(area.width);
         let mut lines = self.lines.code.lines();
-        let code = one_row(lines.next().unwrap_or_default(), columns);
+        let first = lines.next().unwrap_or_default();
+        let code = one_row(self.named.as_deref().unwrap_or(first), columns);
         let more = match lines.count() {
             0 => None,
             1 => Some("And 1 more line.".to_string()),
             count => Some(format!("And {count} more lines.")),
         };
         let older = self.is_of_older.then(|| OLDER.into());
-        let about = [Some(code), more, older, Some(STAYS_HERE.into())];
-        let about: Vec<_> = about.into_iter().flatten().collect();
+        let hint = self.hint.iter().flat_map(FromHint::about);
+        let about = [Some(code), more, older].into_iter().flatten();
+        let about: Vec<_> = about.chain(hint).chain([STAYS_HERE.into()]).collect();
         let page = Page {
             title: &format!("Note on {}", title(&self.lines)),
             about: &about,
@@ -246,7 +273,11 @@ impl Form for NoteForm {
             body: String::new(),
             lines: vec![self.note()],
         };
-        (is_new && !self.text().is_empty()).then_some(deed)
+        let is_given = self
+            .hint
+            .as_ref()
+            .is_some_and(|hint| hint.is_all_of(self.text()));
+        (is_new && !is_given && !self.text().is_empty()).then_some(deed)
     }
 
     fn on_kept(&mut self, deed: &Deed) -> bool {
@@ -269,7 +300,12 @@ impl Form for NoteForm {
         let is_older = *head != self.head && of(note) == of(&self.lines);
         let is_ours = *pr == self.pr && body.is_empty() && (is_new || is_older);
         if is_ours {
-            self.fields.set(TEXT, &note.body);
+            if let Some(hint) = &mut self.hint {
+                hint.has_kept = true;
+                self.put_before(&note.body);
+            } else {
+                self.fields.set(TEXT, &note.body);
+            }
             self.is_of_older = is_older;
         }
         is_ours

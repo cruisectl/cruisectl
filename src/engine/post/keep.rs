@@ -39,6 +39,7 @@ impl Engine {
         match self.take_post(account, typed).await {
             Ok(kept) => PostAnswer::Kept {
                 id: kept.draft.id,
+                version: kept.draft.version,
                 moved: kept.moved,
             },
             Err((id, why)) => PostAnswer::NotSent { id, why },
@@ -82,15 +83,17 @@ impl State {
     /// `None` if Jira has the same already, or the user threw the same away.
     fn take_post(&mut self, account: &Account, typed: &TypedPost) -> Option<Taken> {
         if let Some(entry) = self.posts.find_mut(typed.id, account) {
+            let is_same = entry.draft.input == typed.input;
+            let is_known = entry.is_known_to(&typed.typing.seen);
+            if is_same {
+                entry.is_also_called(typed.typing.now);
+            }
             let draft = &mut entry.draft;
-            let is_same = draft.input == typed.input;
-            let is_known = typed.typing.seen.contains(&draft.version);
             if !is_same && !is_known {
                 let copy = with_text(draft, typed);
                 return Some(self.add_post(copy, MOVED));
             }
-            // This is the only version that the window goes on with.
-            draft.version = typed.typing.now;
+            // Without a new word, the version stays, and other windows go on with it.
             if !is_same {
                 *draft = PostDraft {
                     id: draft.id,

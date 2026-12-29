@@ -76,6 +76,7 @@ fn typed() -> TypedPost {
                 version: 9,
             }],
             edits: None,
+            noticed: None,
         },
         input: input(),
     }
@@ -162,6 +163,7 @@ pub fn to_ui() -> Vec<ToUi> {
         PostAnswer::Page(Box::new(page)),
         PostAnswer::Kept {
             id: ID,
+            version: Uuid::from_u128(2),
             moved: Some("Moved.".into()),
         },
         PostAnswer::Ask {

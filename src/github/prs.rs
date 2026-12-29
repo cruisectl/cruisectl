@@ -483,14 +483,14 @@ pub(super) struct Around<'a> {
 
 /// What GitHub didn't give at this path of an answer or below it.
 pub(super) fn denied<'a>(missing: Option<&'a Missing>, path: &str) -> Vec<&'a Denied> {
-    let Some(Missing::Denied(denied)) = missing else {
+    let Some(Missing::Denied { parts, .. }) = missing else {
         return Vec::new();
     };
     let is_below = |denied: &&Denied| {
         let rest = denied.path.strip_prefix(path);
         rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
     };
-    denied.iter().filter(is_below).collect()
+    parts.iter().filter(is_below).collect()
 }
 
 /// Whether GitHub says that there is nothing at exactly this path. Something that is
@@ -515,7 +515,7 @@ fn lacks(missing: Option<&Missing>, path: &str) -> (bool, bool) {
         rest.is_some_and(|rest| denied.path.is_empty() || rest.starts_with('.'))
     };
     let above = match missing {
-        Some(Missing::Denied(all)) => all.iter().any(is_above),
+        Some(Missing::Denied { parts, .. }) => parts.iter().any(is_above),
         _ => false,
     };
     (checks > 0, above || checks + issues < below.len())
@@ -554,7 +554,8 @@ pub(super) fn with_evidence(listed: Listed, around: &Around) -> (Pr, Evidence) {
     let is_owner_missing = requests.iter().any(|request| request.as_code_owner);
     let is_push_approved = given.iter().any(|given| given.approves(&head));
     let reviewers = reviewers(requests, given, around, &mut gaps);
-    if lacks_more || around.has_failed {
+    // If nothing has changed since the last whole look, that one still holds.
+    if lacks_more || around.has_failed && !is_proven {
         gaps.push(Gap::SourceFailed(UNREAD_PR.into()));
     }
     let facts = MergeFacts {
@@ -590,6 +591,7 @@ pub(super) fn with_evidence(listed: Listed, around: &Around) -> (Pr, Evidence) {
         // Only the engine remembers what was there before.
         resolved: Vec::new(),
         repeats: full.map(|full| full.repeats.clone()).unwrap_or_default(),
+        had_conflict: false,
         head,
         url: node.url,
         base: node.base_ref_name,
@@ -692,7 +694,11 @@ fn evidence(
         ..evidence.clone()
     };
     if is_doubtful && matches!(cleanliness(&without_these), Cleanliness::Clean(_)) {
-        evidence.gaps.push(Gap::NotReadYet);
+        evidence.gaps.push(if is_proven {
+            Gap::JustChanged
+        } else {
+            Gap::NotReadYet
+        });
     }
     evidence
 }

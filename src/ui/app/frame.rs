@@ -10,19 +10,20 @@ use ratatui::widgets::{Clear, Paragraph, Wrap};
 
 use super::dialogs::Dialog;
 use super::header::{self, MUTED};
+use super::hints::Hint;
 use super::pane_frame::HELD;
 use super::{App, Engine, Note};
 use crate::cli::report_command;
-use crate::domain::{BoardKind, ItemRef, work_list};
+use crate::domain::{BoardKind, ItemRef, StoryService, work_list};
 use crate::ui::forms::SEND;
 use crate::ui::hits::Target;
 use crate::ui::key::display;
 use crate::ui::pane::Pane;
 use crate::ui::screens::detail::Tab;
-use crate::ui::screens::{AGENTS, GITHUB, is_about_connection, misses};
+use crate::ui::screens::{GITHUB, is_about_connection, misses};
 use crate::ui::screens::{Page, View};
 use crate::ui::text::{clean, fit, width, wrap};
-use crate::ui::{Cmd, ScreenId, below};
+use crate::ui::{Cmd, ScreenId};
 
 const MIN_WIDTH: u16 = 80;
 const MIN_HEIGHT: u16 = 24;
@@ -31,6 +32,7 @@ const QUIT: &str = ":q";
 /// Between a message and what it offers.
 const GAP: &str = "   ";
 const TOO_SMALL: &str = "Please make the window at least 80x24.";
+const WAITS_BEHIND: &str = "Something needs your answer. It comes once you close this.";
 
 /// What the message line says.
 struct Message {
@@ -40,7 +42,8 @@ struct Message {
     style: Style,
     /// What a click on it does.
     offer: Option<Target>,
-    offers_agent: bool,
+    /// What the user can do about it, behind the text.
+    beside: Option<Hint>,
     /// Whether it takes more rows if one is too short for it.
     may_grow: bool,
     /// What it says instead if there is only one row, and that is too short.
@@ -75,7 +78,7 @@ impl Message {
             more: 0,
             style,
             offer: None,
-            offers_agent: false,
+            beside: None,
             may_grow: true,
             short: None,
             name: None,
@@ -171,7 +174,7 @@ impl App {
         // The names of the screens bring their own padding.
         let [body, bottom, hints] = [body, bottom, hints].map(|area| area.inner(Margin::new(1, 0)));
         let work = self.snapshot.as_ref().map(work_list);
-        let numbers = self.names.numbers();
+        let numbers = self.panes.names.numbers();
         let view = self.snapshot.as_ref().zip(work.as_ref());
         let view = view.map(|(snapshot, work)| View {
             snapshot,
@@ -185,7 +188,7 @@ impl App {
         });
         self.draw_header(frame, tabs, view.as_ref());
         // What a drop would do is only known once the rest is drawn.
-        let is_dragging = self.is_dragging_story() || self.is_dragging();
+        let is_dragging = self.is_dragging_story() || self.panes.is_dragging();
         let columns = usize::from(bottom.width);
         let message = self.first_message(is_dragging);
         let words = self.bottom(message, columns, usize::from(window.height / 2));
@@ -226,21 +229,15 @@ impl App {
         self.draw_bottom(frame, bottom, words);
         if let Some(dialog) = self.dialog().filter(|_| self.prompt.is_none()) {
             let behind = self.dialogs.iter().skip(1);
+            behind.clone().for_each(Dialog::step_back);
             let waiting = behind.filter(|dialog| dialog.is_question()).count();
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);
-            let body = match dialog {
-                Dialog::All(_) | Dialog::Why(_) => {
-                    let area = below::area(window, body, bottom);
-                    let area = match dialog {
-                        Dialog::Why(why) => below::lowest(area, why.height(area.width)),
-                        _ => area,
-                    };
-                    self.make_room(frame, body, area);
-                    area
-                }
-                _ => body,
-            };
+            self.hide_cursor(frame);
+            let body = dialog.area(window, body, bottom).map_or(body, |area| {
+                self.make_room(frame, body, area);
+                area
+            });
             self.hits.forget_chosen();
             match (dialog, view.as_ref()) {
                 (Dialog::Form(form), Some(view)) => form.draw(frame, body, view),
@@ -254,19 +251,22 @@ impl App {
         self.remember_frame();
     }
 
-    /// Moves what the cursor is on above the `area` that will cover it, and takes the sign
-    /// of the cursor away, because there is another one now. The screen itself doesn't
-    /// scroll, so it is as it was afterwards.
-    fn make_room(&self, frame: &mut Frame, body: Rect, area: Rect) {
-        let Some(chosen) = self.hits.chosen() else {
-            return;
-        };
-        let buffer = frame.buffer_mut();
-        if let Some(cell) = buffer.cell_mut(chosen.as_position())
+    /// Takes the sign of the cursor away, because the keys go to something else.
+    pub(super) fn hide_cursor(&self, frame: &mut Frame) {
+        let place = self.hits.chosen().map(Rect::as_position);
+        if let Some(cell) = place.and_then(|place| frame.buffer_mut().cell_mut(place))
             && cell.symbol() == signs::CURSOR
         {
             cell.set_symbol(" ");
         }
+    }
+
+    /// Moves what the cursor is on above the `area` that will cover it. The screen itself
+    /// doesn't scroll, so it is as it was afterwards.
+    fn make_room(&self, frame: &mut Frame, body: Rect, area: Rect) {
+        let Some(chosen) = self.hits.chosen() else {
+            return;
+        };
         // The panes beside it would move too.
         if self.has_panes_in_view() && self.panes.count() > 1 {
             return;
@@ -277,6 +277,7 @@ impl App {
         if by == 0 {
             return;
         }
+        let buffer = frame.buffer_mut();
         for y in body.y..area.y {
             for x in across(body).columns().map(|column| column.x) {
                 buffer[(x, y)] = buffer[(x, y + by)].clone();
@@ -421,7 +422,11 @@ impl App {
         let is_shown = |(index, page): &(usize, &Page)| match page.id {
             _ if *index == self.open => true,
             ScreenId::Queue => has_works,
-            ScreenId::Report => false,
+            ScreenId::Report
+            | ScreenId::Slides
+            | ScreenId::Noticed
+            | ScreenId::PutAside
+            | ScreenId::Repos => false,
             _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);
@@ -510,18 +515,17 @@ impl App {
             more => format!(" ({more} more)"),
         };
         let wanted = width(&text) + width(&more);
-        let agent = if message.offers_agent {
-            self.draw_agent_offer()
-        } else {
-            Vec::new()
+        let (hint, of_hint) = match message.beside {
+            Some(hint) => (self.draw_beside(&hint), hint.target),
+            None => (Vec::new(), None),
         };
-        let beside = with_gap(&agent);
+        let beside = with_gap(&hint);
         let undo = |columns| match &message.offer {
             Some(Target::Undo(undo)) => self.draw_undo(undo, &says, columns),
             _ => Vec::new(),
         };
-        // Beside an agent the text says the same, so that counts more.
-        let least = (room / 2).saturating_sub(taken(&agent));
+        // Beside a hint the text says the same, so that counts more.
+        let least = (room / 2).saturating_sub(taken(&hint));
         let mut undone = undo(room.saturating_sub(wanted + GAP.len() + beside).max(least));
         let mut left = room.saturating_sub(beside + with_gap(&undone));
         if most > 1 && wanted > left {
@@ -534,8 +538,7 @@ impl App {
         } else {
             (None, message.offer)
         };
-        let agent = (agent, Some(Target::Cmd(Cmd::StartAgent)));
-        let mut offers = vec![agent, (undone, of_undo)];
+        let mut offers = vec![(hint, of_hint), (undone, of_undo)];
         offers.retain(|(spans, _)| !spans.is_empty());
         Bottom {
             rows: in_rows(&text, &more, columns, left, most),
@@ -551,9 +554,18 @@ impl App {
     fn first_message(&self, is_dragging: bool) -> Option<Message> {
         if is_dragging || self.prompt.is_some() {
             self.messages.engine.is_covered();
+            self.messages.tip.is_covered();
             return None;
         }
-        self.message()
+        let message = self.message();
+        if message.is_some() {
+            self.messages.tip.is_covered();
+            return message;
+        }
+        self.first_tip().map(|tip| Message {
+            beside: Some(tip.hint),
+            ..Message::new(tip.text.into(), Style::new())
+        })
     }
 
     /// The most important message. It counts as seen.
@@ -582,9 +594,10 @@ impl App {
                     .offer
                     .filter(|offer| self.still_offers(offer))
                     .cloned(),
-                offers_agent: shown
+                beside: shown
                     .agent_for
-                    .is_some_and(|story| self.can_start_agent(story)),
+                    .filter(|story| self.can_start_agent(story))
+                    .and_then(|_| self.agent_hint()),
                 may_grow: shown.is_ours,
                 name: shown.name.map(Into::into),
                 ..Message::new(text, style)
@@ -654,6 +667,9 @@ impl App {
             let offer = self.offer_restart();
             return Some(Message { offer, ..message });
         }
+        if self.has_question_behind() {
+            return Some(Message::new(WAITS_BEHIND.into(), self.theme.warning()));
+        }
         let problems = self.problems();
         let first = Message::new(clean(problems.first()?), self.theme.warning());
         Some(Message {
@@ -664,19 +680,30 @@ impl App {
         })
     }
 
+    /// Whether a question waits until something else is closed. A question in front says so
+    /// itself. How to send a form matters more, because nothing else tells that.
+    fn has_question_behind(&self) -> bool {
+        let front = self.dialog().filter(|dialog| !dialog.is_question());
+        let has_advice = self.how_to_send.is_some() && front.is_some_and(Dialog::is_form);
+        front.is_some() && !has_advice && self.dialogs.iter().any(Dialog::is_question)
+    }
+
     fn has_panes_in_view(&self) -> bool {
         self.panes.is_shown && self.help.is_none()
     }
 
     /// Looks as the offer to undo beside it.
-    fn draw_agent_offer(&self) -> Vec<Span<'static>> {
-        let Some(key) = self.keys_for(Cmd::StartAgent) else {
-            return Vec::new();
-        };
+    fn draw_beside(&self, hint: &Hint) -> Vec<Span<'static>> {
         vec![
-            Span::styled(key + " ", self.theme.key()),
-            Span::raw("Start an agent"),
+            Span::styled(format!("{} ", hint.keys), self.theme.key()),
+            Span::raw(hint.what),
         ]
+    }
+
+    fn agent_hint(&self) -> Option<Hint> {
+        let key = self.keys_for(Cmd::StartAgent)?;
+        let target = Target::Cmd(Cmd::StartAgent);
+        Some(Hint::new(key, "Start an agent", target))
     }
 
     /// The engine may know of a newer change by now, or that this one is gone.
@@ -703,26 +730,21 @@ impl App {
         let is_covered = self.help.is_some() || self.detail.is_some();
         let page = self.pages.get(self.open).filter(|_| !is_covered);
         let is_said = page.is_some_and(|page| page.screen.says_not_connected(snapshot));
-        let is_jira = page.is_some_and(|page| {
-            matches!(
-                page.id,
-                ScreenId::Work | ScreenId::Board | ScreenId::Backlog
-            )
-        });
         let is_github = self.shows_github();
         // Where a service has no place, nobody misses it.
         let is_needless = |problem: &str| {
-            (is_said && is_about_connection(problem))
-                || (!is_github && misses(problem, GITHUB))
-                || (is_jira && misses(problem, AGENTS))
+            (is_said && is_about_connection(problem)) || (!is_github && misses(problem, GITHUB))
         };
         let problems = snapshot.problems.iter();
         let problems = problems.filter(|problem| !is_needless(problem));
         self.pauses().into_iter().chain(problems.cloned()).collect()
     }
 
-    /// Whether pull requests, reviews or runs belong to what is open.
+    /// Whether pull requests, reviews or runs belong to what is open, or stories of GitHub.
     fn shows_github(&self) -> bool {
+        if self.service() == StoryService::GitHub {
+            return true;
+        }
         let Some(detail) = &self.detail else {
             let page = self.pages.get(self.open);
             return page.is_some_and(|page| page.id == ScreenId::Pipelines);

@@ -25,7 +25,13 @@ pub struct WorkPage {
     /// If it asks for more than a yes to go on.
     pub to_settle: Option<ToSettle>,
     pub plan: Option<SeenPlan>,
+    /// The last setup of its work folder.
+    pub setup: Option<SeenTests>,
     pub tests: Option<SeenTests>,
+    /// The newest notes on lines that the user has sent, the oldest of them first.
+    pub notes: Vec<SeenNote>,
+    /// How many notes came before these.
+    pub earlier_notes: usize,
     /// Its work folder, if it is there.
     pub folder: Option<String>,
     /// Nobody could look for that folder.
@@ -53,6 +59,53 @@ pub struct PastStep {
     pub tried: Option<Tried>,
     /// `None` as long as nobody knows of an end.
     pub end: Option<PastEnd>,
+}
+
+/// What became of a note of the user.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenNote {
+    /// Such as `src/pay.rs:3`.
+    pub place: String,
+    pub text: String,
+    pub end: NoteEnd,
+}
+
+/// The texts are what the agent says, and `None` if it says nothing.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoteEnd {
+    /// The agent hasn't come to its end with it yet.
+    Open,
+    /// The agent did nothing about it, and the user has to decide.
+    Refused(Option<String>),
+    /// The same, and the user has left it.
+    Left(Option<String>),
+    /// Only a claim of the agent.
+    Changed {
+        words: Option<String>,
+        /// The short name of the commit. `None` if there is none yet.
+        commit: Option<String>,
+    },
+    /// Nobody did anything about it, and nobody will.
+    Dropped,
+}
+
+/// Without the words of the user and of the agent.
+impl fmt::Debug for SeenNote {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SeenNote").finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for NoteEnd {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Open => "Open",
+            Self::Refused(_) => "Refused",
+            Self::Left(_) => "Left",
+            Self::Changed { .. } => "Changed",
+            Self::Dropped => "Dropped",
+        })
+    }
 }
 
 /// What an agent had to settle in a step, and what it says about that.
@@ -103,6 +156,12 @@ pub struct SeenPlan {
     /// The story has changed since.
     pub is_old: bool,
 }
+
+/// Stands in [`SeenTests::blocked`] if a program may have missed one, as a short sentence
+/// without a full stop. Nobody knows for sure: without IPv6, a server at `::1` fails with the
+/// same words.
+pub const CLOSED_SOCKETS: &str = "If it was about a Unix socket: the sandbox has none here, see \
+    \"Unix sockets\" in the docs of cruisectl";
 
 /// The last run of our own tests, or of a setup.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

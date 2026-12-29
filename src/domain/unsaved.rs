@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::noticed::{NoticedId, NoticedPart};
 use super::{AiIdeas, AiRequest, AiResult, AiTarget, EditPart, StoryForm, StoryKey, quoted};
 use crate::clean::cut_after;
 
@@ -143,6 +144,9 @@ pub struct Typing {
     /// The story of Jira that is edited, `None` for a new one. What is typed must
     /// never become the other.
     pub edits: Option<StoryKey>,
+    /// What agents noticed that a new story is made of. An engine that doesn't know its draft
+    /// any more would forget it.
+    pub noticed: Option<NoticedPart>,
 }
 
 /// A text that nobody saved: it was still in the user's editor when its window was
@@ -196,6 +200,11 @@ pub struct StoryPage {
     pub found: Option<FoundText>,
     /// `None` for a new story.
     pub edit: Option<EditPart>,
+    /// Whether it is a draft that the user has written something in. Nobody may throw that
+    /// away without a question. Always `false` for an edit, which says that itself.
+    pub is_kept: bool,
+    /// For [`Typing::noticed`].
+    pub noticed: Option<NoticedPart>,
 }
 
 /// What the UI wants from the engine for a new story, or for a story that is
@@ -205,6 +214,9 @@ pub enum StoryRequest {
     /// A new draft with the template of this work type, or of the usual one.
     /// It isn't kept before the first [`StoryRequest::Keep`].
     Start { sprint: Option<u64> },
+    /// The same with what agents noticed outside of their stories, all of it in one story.
+    /// If there is a draft of one of them already, that one opens.
+    FromNoticed { noticed: Vec<NoticedId> },
     /// The same draft with another work type.
     Kind {
         id: Uuid,
@@ -269,6 +281,10 @@ pub enum StoryAnswer {
     /// its text.
     Kept {
         id: Uuid,
+        /// The version with the text that the window sent. It isn't always the one that
+        /// the window named: without a new word, that of before stays, or that of another
+        /// window with the same text.
+        version: Uuid,
         remarks: Vec<String>,
         /// Why the text is a draft of its own now, if it is.
         moved: Option<String>,

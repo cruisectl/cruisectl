@@ -3,7 +3,7 @@ use std::process::Command;
 
 use super::world::World;
 use crate::config::DEFAULT_BRANCH;
-use crate::domain::{StoryKey, issues_in_branch};
+use crate::domain::{OwnTaskKind, StoryKey, issues_in_branch};
 use crate::git::{GitError, NameError, Taken, branch_name, check_branch};
 use crate::github::mentions;
 
@@ -205,6 +205,44 @@ fn the_branch_of_an_issue_names_no_story_of_jira() {
     }
 }
 
+/// Other programs link branches with stories too, and may not look at what stands around a
+/// key: some take `TIDY-3` out of `tidy-3f2a9c0b`, or `C0B-2` out of `3f2a9c0b-2-sums`.
+#[test]
+fn the_branch_of_an_own_task_names_no_story_for_any_program() {
+    let ids = [0, 0x3f2a_9c01 << 96, 0x1234_5678 << 96, u128::MAX];
+    let titles = [
+        ("", ""),
+        ("One sum", "one-sum"),
+        ("2 sums", "sums"),
+        ("Use UTF-8 in 3 files", "use-utf-in-files"),
+        ("Fix issue 7", "fix-issue"),
+        ("2026", ""),
+    ];
+    for id in ids.map(uuid::Uuid::from_u128) {
+        for kind in [OwnTaskKind::Rule, OwnTaskKind::TidyUp] {
+            let key = kind.key(id);
+            let named = key.0.replace(':', ".");
+            for (title, words) in titles {
+                let gap = if words.is_empty() { "" } else { "-" };
+                for (pattern, expected) in [
+                    (DEFAULT_BRANCH, format!("chore/{named}{gap}{words}")),
+                    ("{key:lower}-{title}", format!("{named}{gap}{words}")),
+                    ("x/{title}-{key}", format!("x/{words}{gap}{named}")),
+                ] {
+                    let name = branch_name(REPO, pattern, &key, title, OwnTaskKind::WORK_TYPE);
+                    let branch = name.expect("a name");
+                    assert_eq!(branch, expected);
+                    let mut behind = branch.split('-').skip(1);
+                    let is_number = |text: &str| text.starts_with(|c: char| c.is_ascii_digit());
+                    assert!(!behind.any(is_number), "{branch}");
+                    assert_eq!(mentions(&branch, "", ""), [], "{branch}");
+                    assert_eq!(issues_in_branch(&branch, REPO), [], "{branch}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn the_longest_name_of_a_repo_still_leaves_room_for_a_branch() {
     let key = format!("{}/{}#4294967295", "o".repeat(39), "r".repeat(100));
@@ -272,7 +310,7 @@ async fn a_long_branch_gets_a_short_folder() {
     world.push(&folder).await.expect("push");
     let trashed = world.remove(&folder).await.expect("remove");
     assert_eq!(trashed.branch, one);
-    let trash = world.folders.trash().await.expect("trash").entries;
+    let trash = world.folders.all_in("trash").await.expect("trash").entries;
     assert_eq!(world.folders.restore(&trash[0]).await, Ok(folder));
     assert!(check_branch(&"x".repeat(241)).is_err());
 }

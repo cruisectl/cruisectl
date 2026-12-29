@@ -3,8 +3,10 @@
 use super::{jira, key, now, numbered, ranked};
 use crate::demo::ports;
 use crate::domain::samples::status;
-use crate::domain::{FieldAnswer, IssueId, Spot, Status};
-use crate::ports::{Moving, Place, PortError, Ports, RankMove, Refusal, SprintMove, StatusMove};
+use crate::domain::{FieldAnswer, IssueId, Spot};
+use crate::ports::{
+    Moving, Place, PortError, Ports, RankMove, Refusal, SprintMove, StatusMove, StoryMoved,
+};
 
 async fn status_of(ports: &Ports, name: &str) -> String {
     let stories = jira(ports).await.stories;
@@ -31,7 +33,12 @@ fn to_status(name: &str, from: &str, to: &str) -> StatusMove {
     }
 }
 
-async fn move_story(ports: &Ports, name: &str, from: &str, to: &str) -> Result<Status, PortError> {
+async fn move_story(
+    ports: &Ports,
+    name: &str,
+    from: &str,
+    to: &str,
+) -> Result<StoryMoved, PortError> {
     ports.jira.move_story(&to_status(name, from, to)).await
 }
 
@@ -86,7 +93,7 @@ async fn moving_changes_the_next_fetch() {
 
     let moved = move_story(&ports, "PAY-155", "To Do", "In Progress").await;
 
-    assert_eq!(moved, Ok(status("In Progress")));
+    assert_eq!(moved, Ok(StoryMoved::to(status("In Progress"))));
     assert_eq!(status_of(&ports, "PAY-155").await, "In Progress");
 }
 
@@ -116,8 +123,8 @@ async fn the_first_status_of_a_column_is_taken_unless_the_story_has_another() {
     let moved = ports.jira.move_story(&to_done("PAY-155", "To Do")).await;
     let stayed = ports.jira.move_story(&to_done("PAY-130", "Released")).await;
 
-    assert_eq!(moved, Ok(status("Done")));
-    assert_eq!(stayed, Ok(status("Released")));
+    assert_eq!(moved, Ok(StoryMoved::to(status("Done"))));
+    assert_eq!(stayed, Ok(StoryMoved::to(status("Released"))));
     assert_eq!(status_of(&ports, "PAY-130").await, "Released");
 }
 
@@ -158,7 +165,7 @@ async fn pay_148_needs_a_resolution_to_be_done() {
 
     let value = &fields[0].options[0].via;
     let moved = ports.jira.move_story(&answered(value)).await;
-    assert_eq!(moved, Ok(status("Done")));
+    assert_eq!(moved, Ok(StoryMoved::to(status("Done"))));
 }
 
 #[tokio::test]
@@ -192,7 +199,7 @@ async fn pay_139_has_two_ways_to_be_done() {
         value: "Only names changed.".into(),
     };
     let moved = ports.jira.move_story(&through(short, vec![reason])).await;
-    assert_eq!(moved, Ok(status("Done")));
+    assert_eq!(moved, Ok(StoryMoved::to(status("Done"))));
 }
 
 #[tokio::test]

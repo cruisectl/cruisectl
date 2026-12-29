@@ -88,6 +88,7 @@ mod chain;
 mod change;
 mod checks;
 mod choices;
+mod classes;
 mod code;
 mod code_lines;
 mod collector;
@@ -164,9 +165,10 @@ mod tests;
 use std::collections::HashMap;
 
 pub use change::{
-    ChangedLine, ControlFile, Controls, FilePair, Judged, LinePart, Note, NoteKind, Text, WeakId,
-    WeakKind, Weakened, excerpt,
+    ChangedLine, ControlFile, ControlFileNamer, Controls, FilePair, Judged, LinePart, Note,
+    NoteKind, Text, WeakId, WeakKind, Weakened, excerpt,
 };
+pub use classes::classes_around;
 pub use controls::{controls_checks, is_manifest};
 pub use generated::is_generated;
 pub use old_tests::changes_old_tests;

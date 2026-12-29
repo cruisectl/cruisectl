@@ -24,7 +24,10 @@ pub(super) const RULES: &str = "Rules:\n\
     - The folder can have changes of somebody else that are committed nowhere. Unless the user \
     asks for it here, never take back or delete a change if you can't tell that an agent made \
     it. Leave it as it is.\n\
-    - Change only what the story needs.";
+    - Change only what the story needs.\n\
+    - You work in a sandbox, which may have no Unix sockets. If a test fails there with \
+    \"Address family not supported by protocol\", change nothing for it: that says nothing \
+    about the code.";
 const PARTS: &str = "Your answer has three parts.";
 
 const UNDO: &str = "The user wants the weakened checks in `undo` to be undone. Put each check in \
@@ -136,9 +139,14 @@ pub(super) fn has_begun(steps: &[StepLine], now: Uuid) -> bool {
 }
 
 pub(super) fn task(undo: &Undo) -> String {
+    task_of(TASK, undo)
+}
+
+/// With something else to do than to build the story.
+pub(super) fn task_of(what: &str, undo: &Undo) -> String {
     let undo = undo.words();
     format!(
-        "{TASK} {RULES}\n\n{PARTS}\n\n{}{}\n\n{CANNOT}{undo}",
+        "{what} {RULES}\n\n{PARTS}\n\n{}{}\n\n{CANNOT}{undo}",
         saying::TASK,
         noticed::task()
     )

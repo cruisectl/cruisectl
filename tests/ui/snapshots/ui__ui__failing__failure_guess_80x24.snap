@@ -6,7 +6,7 @@ expression: ui.text()
 ────────────────────────────────────────────────────────────────────────────────
  ✗ Nightly e2e   failed   shop/billing-api   main
 
-▌✗ checkout flow   Run the browser
+❯✗ checkout flow   Run the browser
    Probably why it failed   checkout.spec.ts:88
      Timed out waiting for #pay-button
        after 30s, checkout.spec.ts:88

@@ -15,12 +15,16 @@ mod log;
 pub mod looks;
 pub(super) mod new_story;
 pub(super) mod new_there;
+mod noticed;
 mod pipelines;
 pub(super) mod post;
 pub(super) mod prompt;
 pub mod proof;
+pub(super) mod put_aside;
 pub(in crate::ui) mod queue;
 pub(super) mod report;
+pub(super) mod repos;
+pub(super) mod slides;
 pub(super) mod start_agent;
 mod table;
 pub(in crate::ui) mod words;
@@ -28,7 +32,7 @@ mod work;
 
 pub(super) use agents::story_of_session;
 pub(super) use words::{
-    AGENTS, GITHUB, NO_SPRINTS, is_about_connection, may_not, misses, needs_user, not_connected,
+    GITHUB, NO_SPRINTS, is_about_connection, may_not, misses, needs_user, not_connected,
     not_loaded, notice, session_mark,
 };
 
@@ -44,6 +48,8 @@ use super::app::Effect;
 use super::hits::{Hits, Pane, Spot};
 use super::theme::Theme;
 use super::{Cmd, ScreenId};
+use crate::domain::noticed::{NoticedId, NoticedPutAway};
+use crate::domain::put_aside::AsideEntry;
 use crate::domain::work::WorkId;
 use crate::domain::{Action, Doubt, ItemRef, Snapshot, StoryKey, Subject, WorkList, too_long_ago};
 use looks::Looks;
@@ -81,6 +87,12 @@ pub struct Way {
     pub action: Action,
 }
 
+/// Something that the user can put away, and what the question about it says.
+pub struct PutAway {
+    pub question: Vec<String>,
+    pub what: NoticedPutAway,
+}
+
 /// The part between the first two rows and the message line.
 ///
 /// Screens hold only their own state, such as the cursor. They get the newest
@@ -100,7 +112,7 @@ pub trait Screen {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View);
 
     /// Runs a command. The app keeps `CommandPrompt`, `Filter`, `Help`, `Show`,
-    /// `Sync`, `Undo`, `Quit`, `Shutdown` and `NotReady` for itself, and `Open`
+    /// `Sync`, `Undo`, `Quit` and `Shutdown` for itself, and `Open`
     /// if [`current`](Self::current) names an item. For a key without a use,
     /// leave [`notice`](words::notice) as the answer.
     fn on_cmd(&mut self, cmd: Cmd, snapshot: &Snapshot) -> Vec<Effect>;
@@ -121,6 +133,11 @@ pub trait Screen {
     /// What `Back` does now, if it doesn't lead back.
     fn name_of_back(&self) -> Option<&'static str> {
         None
+    }
+
+    /// Whether `Back` still has something to do on this screen.
+    fn ends_something(&self) -> bool {
+        self.name_of_back().is_some()
     }
 
     /// Called with every character typed after `/`, and with an empty text to
@@ -185,6 +202,40 @@ pub trait Screen {
         None
     }
 
+    /// The check of the repos has these too.
+    fn repos(&self) -> Option<&repos::ReposScreen> {
+        None
+    }
+
+    /// So have the slides for a demo.
+    fn slides(&self) -> Option<&slides::SlidesScreen> {
+        None
+    }
+
+    fn slides_mut(&mut self) -> Option<&mut slides::SlidesScreen> {
+        None
+    }
+
+    /// What the cursor is on that [`Cmd::Stop`] can delete for good.
+    fn put_away(&self) -> Option<PutAway> {
+        None
+    }
+
+    /// The saved work under the cursor, which `Enter` opens.
+    fn put_aside(&self) -> Option<AsideEntry> {
+        None
+    }
+
+    /// What agents noticed that the cursor is on, for a new story.
+    fn noticed(&self) -> Vec<NoticedId> {
+        Vec::new()
+    }
+
+    /// What a key does here, if that isn't what it does elsewhere.
+    fn name_of(&self, _cmd: Cmd) -> Option<&'static str> {
+        None
+    }
+
     /// For stories that the mouse can drag here.
     fn drags(&self) -> Option<&dyn dragging::Drags> {
         None
@@ -226,5 +277,9 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Queue, "Queue", queue::screen()),
         Page::new(ScreenId::Log, "Log", log::screen()),
         Page::new(ScreenId::Report, "Report", report::screen()),
+        Page::new(ScreenId::Slides, "Slides", slides::screen()),
+        Page::new(ScreenId::Noticed, "Noticed", noticed::screen()),
+        Page::new(ScreenId::PutAside, "Saved work", put_aside::screen()),
+        Page::new(ScreenId::Repos, "Repos", repos::screen()),
     ]
 }

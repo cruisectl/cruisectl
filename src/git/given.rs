@@ -61,6 +61,8 @@ pub struct GivenFile {
 pub enum Harmless {
     /// They were told so about these names.
     Named(Vec<String>),
+    /// All but these ones, of which they know that they may hold some.
+    AllBut(Vec<String>),
     /// Those whose copies in the work folder look like that.
     #[default]
     AsCopied,
@@ -367,8 +369,11 @@ async fn is_news(
     if !area.has_room(own, list, &copy.path, id).await? {
         return Ok(false);
     }
-    if let Harmless::Named(names) = harmless {
-        return Ok(paths_of(names).0.contains(&copy.path));
+    let is_in = |names: &[String]| paths_of(names).0.contains(&copy.path);
+    match harmless {
+        Harmless::Named(names) => return Ok(is_in(names)),
+        Harmless::AllBut(names) => return Ok(!is_in(names)),
+        Harmless::AsCopied => {}
     }
     // The name alone says it, or it was there before.
     if is_private(&copy.path, b"") || list.is_placed(&copy.path, id) {

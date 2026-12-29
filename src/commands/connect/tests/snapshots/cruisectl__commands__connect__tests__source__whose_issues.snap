@@ -1,0 +1,28 @@
+---
+source: src/commands/connect/tests/source.rs
+expression: shown.frame(REPOS)
+---
+ cruisectl  First start                                             step 3 of 5
+────────────────────────────────────────────────────────────────────────────────
+ Set up
+   ✓ Repos       3 repos added
+   ! GitHub      connected as alex, but 1 repo can't be read
+   ? Issues      you choose now
+   ○ Agents      later
+   ○ Your work   later
+
+ GitHub is connected as alex, with the login of gh.
+ shop/api can't be read: Not found, or your login may not see it.
+ The issues of shop/web can't be read: Issues are switched off. Switch them on
+ in the settings of the repo on GitHub.
+
+ Which repos have your stories as issues?
+ Type them like shop/pay, or as an address. A comma separates several.
+ ❯ [ ] shop/api   can't be read
+   [x] shop/pay
+   [ ] shop/web   can't be read
+       Another repo
+       Go on with 1 repo                                                  Enter
+       Skip this step                                                       Esc
+ What you have set up so far is saved.
+ Space Tick   Enter Go on   Esc Skip   Ctrl+c Stop, and go on later

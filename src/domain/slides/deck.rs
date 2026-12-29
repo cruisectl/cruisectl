@@ -5,9 +5,6 @@ use serde::{Deserialize, Serialize};
 use super::{DemoMaterial, DemoStory, PrLine, StoryState};
 use crate::domain::report::{StoryLine, Unread, one_line};
 
-/// How many criteria fit on a slide. The notes have all of them.
-const MOST_DETAILS: usize = 5;
-
 /// Slides that can be saved.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deck {
@@ -44,25 +41,37 @@ pub struct Slide {
 impl Slide {
     /// What is known without anybody writing: the title and the criteria.
     pub fn of(candidate: &DemoStory) -> Self {
-        let title = candidate.story.title.as_deref().map(one_line);
-        let title = title.filter(|title| !title.is_empty());
-        let title = title.unwrap_or_else(|| one_line(&candidate.story.key.0));
+        let bare = Self::bare(&candidate.story);
         let criteria = candidate.criteria.iter().map(|text| one_line(text));
         let criteria: Vec<String> = criteria.filter(|text| !text.is_empty()).collect();
         let show = if criteria.is_empty() {
-            title.clone()
+            bare.better.clone()
         } else {
             criteria.join("\n")
         };
         Self {
-            story: candidate.story.clone(),
-            better: title,
-            for_whom: String::new(),
-            details: criteria.into_iter().take(MOST_DETAILS).collect(),
-            picture: None,
+            details: criteria,
             show,
             prs: candidate.prs.clone(),
             by_agent: candidate.by_agent,
+            ..bare
+        }
+    }
+
+    /// Of a story of which nobody knows more.
+    pub(super) fn bare(story: &StoryLine) -> Self {
+        let title = story.title.as_deref().map(one_line);
+        let title = title.filter(|title| !title.is_empty());
+        let title = title.unwrap_or_else(|| one_line(&story.key.0));
+        Self {
+            story: story.clone(),
+            better: title.clone(),
+            for_whom: String::new(),
+            details: Vec::new(),
+            picture: None,
+            show: title,
+            prs: Vec::new(),
+            by_agent: false,
         }
     }
 }

@@ -122,6 +122,7 @@ fn a_pr_is_ready_only_if_nothing_speaks_against_it() {
         (with_check(CheckState::Stale), false),
         (with_check(CheckState::Other), false),
         (doubtful(Gap::NotReadYet), false),
+        (doubtful(Gap::JustChanged), false),
         (doubtful(Gap::ChecksNotReadable), false),
         (doubtful(Gap::SourceFailed("the rules".into())), false),
         (doubtful(Gap::MoreThanWeRead("checks".into())), false),
@@ -141,7 +142,13 @@ fn a_pr_is_ready_only_if_nothing_speaks_against_it() {
         assert_eq!(is_mergeable(&pr), is_ready, "{pr:?}");
         let list = with_prs(vec![pr.clone()]);
         let reasons = summary(&list.needs_you);
-        let is_listed = reasons.contains(&(pay_1(), "ready to merge", at(UPDATED)));
+        let reason = match &pr.clean {
+            Cleanliness::Unknown(gaps) if gaps.contains(&Gap::NoCheckRan) => {
+                "ready to merge, no check ran"
+            }
+            _ => "ready to merge",
+        };
+        let is_listed = reasons.contains(&(pay_1(), reason, at(UPDATED)));
         assert_eq!(is_listed, is_ready, "{pr:?}");
         // The story is still listed somewhere.
         let groups = [list.needs_you, list.waiting, list.todo];
@@ -434,7 +441,14 @@ fn conflicts_need_the_author_of_the_pr() {
         },
         ..linked(1, Vec::new())
     };
-    for pr in [by_merge, by_clean] {
+    let pending = vec![Gap::MergeStatePending];
+    let by_memory = Pr {
+        had_conflict: true,
+        merge: MergeState::Unknown(pending.clone()),
+        clean: Cleanliness::Unknown(pending),
+        ..linked(1, Vec::new())
+    };
+    for pr in [by_merge, by_clean, by_memory] {
         let list = with_prs(vec![pr.clone()]);
         let reasons = [(pay_1(), "conflicts", at(UPDATED))];
         assert_eq!(summary(&list.needs_you), reasons);

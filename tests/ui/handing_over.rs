@@ -25,7 +25,7 @@ const LIVE: &str = "in a terminal, with you";
 const BY_ITSELF: &str = "by itself, and asks you when it needs you";
 
 /// Stories can be handed over.
-fn both() -> AgentOffer {
+pub fn both() -> AgentOffer {
     AgentOffer {
         by_itself: Some(ByItself {
             hours: 4,
@@ -36,7 +36,7 @@ fn both() -> AgentOffer {
 }
 
 /// The user has chosen that the agent works by itself.
-fn by_itself(offer: AgentOffer) -> Ui {
+pub fn by_itself(offer: AgentOffer) -> Ui {
     let mut ui = with_form(offer);
     ui.click(LIVE);
     assert!(ui.shows(BY_ITSELF), "{}", ui.text());
@@ -46,7 +46,7 @@ fn by_itself(offer: AgentOffer) -> Ui {
 #[track_caller]
 fn hands_over(ui: &mut Ui) -> (u64, HandOver) {
     match asked_once(&ui.ctrl('s')) {
-        (id, WorkRequest::Start(order)) => (id, order),
+        (id, WorkRequest::Start(order)) => (id, *order),
         other => panic!("{other:?}"),
     }
 }
@@ -79,6 +79,38 @@ fn how_a_story_is_handed_over() {
 }
 
 #[test]
+fn the_user_sees_the_setup_and_each_copied_file_before_they_hand_a_story_over() {
+    let mut offer = both();
+    offer.repos[0].prepare = Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 15,
+        files: vec![CopiedFile {
+            path: ".env.test".into(),
+            may_be_secret: true,
+        }],
+    };
+    let mut ui = by_itself(offer.clone());
+    assert_snapshot!(ui.text());
+    hands_over(&mut ui);
+
+    // Nobody agrees to what they can't read.
+    offer.repos[0].prepare.files = (1..=60)
+        .map(|at| CopiedFile {
+            path: format!("config/number-{at}.toml"),
+            may_be_secret: false,
+        })
+        .collect();
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    assert!(ui.shows(BY_ITSELF), "{}", ui.text());
+    assert!(ui.shows("config/number-60.toml"), "{}", ui.text());
+    ui.size = (80, 24);
+    assert!(ui.shows("Make the window larger"), "{}", ui.text());
+    assert_eq!(ui.ctrl('s'), []);
+}
+
+#[test]
 fn nobody_sees_a_choice_that_cant_be_made() {
     let ui = form();
     assert!(!ui.shows(LIVE), "{}", ui.text());
@@ -98,6 +130,12 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
     let s = snapshot();
     let mut offer = both();
     offer.repos[1].agents[0].by_itself = Ok(alone(Some("sonnet")));
+    let prepare = Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 7,
+        files: Vec::new(),
+    };
+    offer.repos[1].prepare = prepare.clone();
     let mut ui = with_form(offer.clone());
     // To the other repo, and then to the choice of how it works.
     ui.key(KeyCode::Right);
@@ -120,6 +158,8 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         words: None,
         asks_copilot: true,
         only_here: false,
+        prepare: prepare.clone(),
+        setup: None,
     };
     assert!(wanted.me.is_some());
     assert_eq!(order, wanted);
@@ -446,7 +486,7 @@ fn the_form_follows_the_login_on_github() {
     let (id, order) = {
         let effects = ui.app.on_key(ctrl_s, later);
         match asked_once(&effects) {
-            (id, WorkRequest::Start(order)) => (id, order),
+            (id, WorkRequest::Start(order)) => (id, *order),
             other => panic!("{other:?}"),
         }
     };
@@ -753,16 +793,39 @@ fn a_warning_leaves_room_for_the_start_in_a_small_window() {
     }
 }
 
+/// Then there is a warning about each of them, and nothing else is wrong.
+#[test]
+fn two_small_models_leave_room_for_the_start_in_a_small_window() {
+    let gemma = "ollama/gemma3:4b";
+    let small = |name: &str| format!("{name} is small, so it often needs your help.");
+    let of_model = |model, name| LocalNote {
+        advice: None,
+        ..note(model, Some(&small(name)))
+    };
+    for (has_tests, asks_copilot) in [(true, false), (true, true), (false, false), (false, true)] {
+        let notes = vec![of_model(QWEN, "qwen3:8b"), of_model(gemma, "gemma3:4b")];
+        let mut offer = with_models(QWEN, ("opencode", gemma), notes);
+        offer.repos[0].has_tests = has_tests;
+        offer.repos[0].asks_copilot = asks_copilot;
+        let mut ui = by_itself(offer);
+        assert_eq!(ui.size, (80, 24));
+        says(&ui, &small("qwen3:8b"));
+        says(&ui, &small("gemma3:4b"));
+        assert_eq!(hands_over(&mut ui).1.asks_copilot, asks_copilot);
+    }
+}
+
 /// In a terminal too, whatever the engine answers.
 #[test]
 fn a_warning_leaves_room_for_every_answer_in_a_small_window() {
     let unknown = "Ollama can't say how much qwen3:8b keeps in mind.";
     let most = "qwen3:8b can keep at most 32,768 tokens in mind, and agents need about 64,000. \
                 Better choose another model.";
+    let small = "qwen3:8b is small, so it often needs your help.";
     let failed = "The work folder of feat/PAY-155-cache-customer-lookup can't be made: there is \
                   something else at its place. Move it away and try again.";
     for has_loop in [true, false] {
-        for (warning, advice) in [(unknown, true), (WEAK, true), (most, false)] {
+        for (warning, advice) in [(unknown, true), (WEAK, true), (most, false), (small, false)] {
             let mut of_model = note(QWEN, Some(warning));
             of_model.advice = of_model.advice.filter(|_| advice);
             let mut offer = with_models(QWEN, ("opencode", QWEN), vec![of_model]);
@@ -970,12 +1033,21 @@ fn a_warning_about_a_model_hides_nothing() {
     says(&ui, "It runs at aaaa.");
 }
 
+fn service(program: &str) -> &'static str {
+    match program {
+        "Codex" => "OpenAI",
+        "OpenCode" => "OpenRouter",
+        _ => "Anthropic",
+    }
+}
+
 /// One with this program and model, and after it a reviewer with that one.
 fn with_notes(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOffer {
     let id = |name: &str| name.to_lowercase();
     let note = |(name, price): (&str, Price)| AgentNote {
         agent: id(name),
         model: None,
+        receiver: Some(service(name).into()),
         price,
         goes_on: false,
         needs: None,
@@ -1077,6 +1149,65 @@ fn what_an_agent_needs_first_is_said_before_the_start() {
     assert!(!words(&ui).contains("Start it,"), "{}", ui.text());
 }
 
+/// It only informs. Without a login, the agent doesn't start.
+#[test]
+fn a_small_window_leaves_out_why_another_agent_is_first_before_what_the_agent_needs() {
+    let first = "Your settings name GitHub Copilot CLI for shop/billing-api, but it can't start \
+                 there.";
+    let more = "An agent could use its login on GitHub, so it can't work in a \
+                terminal of cruisectl yet.";
+    let needs = "Claude Code needs a login for agents first.";
+    let mut offer = offer(STORY);
+    offer.repos.truncate(1);
+    offer.notes = vec![AgentNote {
+        agent: "claude".into(),
+        model: None,
+        receiver: Some("Anthropic".into()),
+        price: Price::Told,
+        goes_on: true,
+        needs: Some(format!("{needs} It is another one than yours.")),
+    }];
+    let too_small = "Make the window larger to see all that you agree to.";
+    // The files that it gets take the room, since no form is there in a smaller window.
+    let shown = |offer: &AgentOffer| -> (Vec<[bool; 4]>, Vec<bool>) {
+        let filled = (0..=20).map(|files| {
+            let mut offer = offer.clone();
+            let files = (0..files).map(|at| CopiedFile {
+                path: format!("config/settings-for-the-tests-{at}.env"),
+                may_be_secret: false,
+            });
+            offer.repos[0].prepare = Preparing {
+                setup: None,
+                minutes: 15,
+                files: files.collect(),
+            };
+            let ui = with_form(offer);
+            assert_eq!(ui.size, (80, 24));
+            let words = words(&ui);
+            let texts = [first, more, needs, "It is another one than yours."];
+            (
+                texts.map(|text| words.contains(text)),
+                words.contains(too_small),
+            )
+        });
+        filled.unzip()
+    };
+
+    let without = shown(&offer);
+    offer.repos[0].passed_over = Some(format!("{first}\u{202e} {more}"));
+    let mut with = shown(&offer);
+
+    with.0.dedup();
+    let steps = [
+        [true, true, true, true],
+        [true, false, true, false],
+        [false, false, true, false],
+        [false, false, false, false],
+    ];
+    assert_eq!(with.0, steps);
+    assert_eq!(with.1, without.1, "the form has room for as much as before");
+}
+
 fn with_missing_keys(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOffer {
     let mut offer = with_notes(writer, reviewer);
     for note in &mut offer.notes {
@@ -1139,6 +1270,12 @@ fn the_same_program_can_need_something_else_for_the_review() {
 }
 
 const TOO_SMALL: &str = "Make the window larger";
+const SETUP: [&str; 4] = [
+    "up to 15 minutes:",
+    "npm ci",
+    "files of yours: config/local.toml, .env.test",
+    "can read .env.test, which may hold secrets.",
+];
 
 /// They only inform, so nobody has to see all of them to start.
 #[test]
@@ -1155,7 +1292,7 @@ fn what_an_agent_needs_gives_way_to_the_start() {
     };
     let programs = [CODEX, CLAUDE, OPEN_CODE];
     let pairs = programs.map(|one| programs.map(|other| (one, other)));
-    let (mut shorter, mut gave_way) = (0, 0);
+    let (mut shorter, mut gave_way, mut agreed) = (0, 0, 0);
     for (writer, reviewer) in pairs.into_iter().flatten() {
         for (asks_copilot, has_tests, prepare) in [
             (false, true, None),
@@ -1186,10 +1323,20 @@ fn what_an_agent_needs_gives_way_to_the_start() {
                     gave_way += usize::from(!names_it);
                     if seen.contains(TOO_SMALL) {
                         let mut plain = with_notes(writer, reviewer);
-                        plain.notes.clear();
+                        // What doesn't count for the limit is agreed to as well, and beside a
+                        // setup it can need the last row.
+                        if !is_alone || prepare.is_none() {
+                            plain.notes.clear();
+                        }
                         let mut without = form(plain, is_alone);
                         without.size = size;
                         assert!(words(&without).contains(TOO_SMALL), "{}", with.text());
+                    } else if prepare.is_some() && size.0 >= 80 {
+                        // They agree to these, so all of them are there.
+                        for text in SETUP {
+                            assert!(seen.contains(text), "{text}: {}", with.text());
+                        }
+                        agreed += 1;
                     }
                 }
             }
@@ -1197,6 +1344,112 @@ fn what_an_agent_needs_gives_way_to_the_start() {
     }
     assert!(shorter > 0, "some windows only have room for what it needs");
     assert!(gave_way > 0, "some have no room for them");
+    assert!(agreed > 0, "some have room for the setup");
+}
+
+/// Without this, only a missing sentence would say that a service gets the code.
+#[test]
+fn the_services_that_get_the_code_are_named_before_the_start() {
+    for (writer, reviewer, live, alone) in [
+        (CODEX, CODEX, "OpenAI", "OpenAI"),
+        (CODEX, CLAUDE, "OpenAI", "OpenAI and to Anthropic"),
+        (
+            CLAUDE,
+            OPEN_CODE,
+            "Anthropic",
+            "Anthropic and to OpenRouter",
+        ),
+    ] {
+        let mut offer = with_notes(writer, reviewer);
+        let mut ui = with_form(offer.clone());
+        assert_eq!(ui.size, (80, 24));
+        says(&ui, &format!("Your code goes to {live}."));
+        ui.click(LIVE);
+        says(&ui, &format!("Your code goes to {alone}."));
+        assert!(!hands_over(&mut ui).1.only_here);
+
+        offer.repos[0].asks_copilot = true;
+        let mut ui = with_form(offer);
+        says(&ui, &format!("Your code goes to {live}."));
+        ui.click(LIVE);
+        says(&ui, &format!("Your code goes to {alone} and to Copilot."));
+    }
+}
+
+/// The reviewer can be the one that a service runs, or the only one that none does.
+#[test]
+fn a_service_is_named_beside_a_model_on_this_computer() {
+    let of = |agent: &str, model: &str, receiver: &str| AgentNote {
+        agent: agent.into(),
+        model: Some(model.into()),
+        receiver: Some(receiver.into()),
+        price: Price::Told,
+        goes_on: true,
+        needs: None,
+    };
+    let mut offer = with_models(QWEN, ("claude", "opus"), vec![note(QWEN, None)]);
+    offer.notes = vec![of("claude", "opus", "Anthropic")];
+    let ui = by_itself(offer);
+    says(
+        &ui,
+        "on this computer, but your code also goes to Anthropic.",
+    );
+
+    let gpt = "openai/gpt-6-sol";
+    let away = LocalNote {
+        is_here: false,
+        ..note(QWEN, None)
+    };
+    for (local, whole) in [
+        (note(QWEN, None), "Your code goes to OpenAI."),
+        (
+            away,
+            "Your code goes to OpenAI and to OpenCode, model ollama/qwen3:8b.",
+        ),
+    ] {
+        let mut offer = with_models(gpt, ("opencode", QWEN), vec![local]);
+        offer.notes = vec![of("opencode", gpt, "OpenAI")];
+        let mut ui = by_itself(offer);
+        says(&ui, whole);
+        assert!(!hands_over(&mut ui).1.only_here);
+    }
+}
+
+/// Ollama can be slow, and the agent can start all the same.
+#[test]
+fn who_reviews_is_named_also_if_ollama_has_not_answered() {
+    let away = LocalNote {
+        is_here: false,
+        ..note(QWEN, None)
+    };
+    let mut offer = with_models(QWEN, ("claude", "opus"), vec![away]);
+    says_nothing_of_services(&by_itself(offer.clone()));
+    offer.notes = vec![AgentNote {
+        agent: "claude".into(),
+        model: Some("opus".into()),
+        receiver: Some("Anthropic".into()),
+        price: Price::Told,
+        goes_on: true,
+        needs: None,
+    }];
+    let mut ui = by_itself(offer.clone());
+    says(&ui, "For the review, your code goes to Anthropic.");
+    assert!(!hands_over(&mut ui).1.only_here);
+
+    offer.repos[0].asks_copilot = true;
+    let mut ui = by_itself(offer);
+    says(
+        &ui,
+        "For the review, your code goes to Anthropic and to Copilot.",
+    );
+    // In a terminal, nobody reviews.
+    ui.click(BY_ITSELF);
+    says_nothing_of_services(&ui);
+}
+
+fn says_nothing_of_services(ui: &Ui) {
+    let words = words(ui);
+    assert!(!words.contains("code goes to"), "{}", ui.text());
 }
 
 #[test]
@@ -1213,6 +1466,8 @@ fn an_agent_without_gaps_shows_none() {
     let mut offer = with_notes(("Claude Code", Price::Told), ("OpenCode", Price::Told));
     for note in &mut offer.notes {
         note.goes_on = true;
+        // Who gets the code is no gap.
+        note.receiver = None;
     }
     offer.repos = plain.repos.clone();
     offer.notes[0].agent = "claude".into();
