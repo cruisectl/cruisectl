@@ -338,6 +338,31 @@ impl WorkFolders {
         Ok(notes.is_open() || !notes.lost.is_empty())
     }
 
+    /// For a folder that isn't in its place yet: what the user should still hear about the one
+    /// that was there before. So no new folder is ever without it, whatever fails or is cut
+    /// off in between.
+    ///
+    /// The note in the trash stays. A change there would count as new work, and then nothing
+    /// deletes that folder any more.
+    pub(super) async fn take_over_lost(&self, new: &WorkFolder) -> Result<(), GitError> {
+        let trash = self.all_in("trash").await?;
+        let mut earlier = trash.entries.into_iter();
+        // What the older ones had to say, this one has taken over.
+        let Some(last) = earlier.find(|trashed| trashed.branch == new.branch) else {
+            return Ok(());
+        };
+        let last = WorkFolder {
+            branch: last.branch,
+            path: last.path,
+        };
+        let before = load(new).await?;
+        let notes = Notes {
+            lost: load(&last).await?.lost,
+            ..before.clone()
+        };
+        save(new, &notes, &before).await
+    }
+
     /// Folders that came with a setup, such as those with installed packages.
     pub(super) async fn made_by_setup(folder: &WorkFolder) -> Result<Vec<PathBuf>, GitError> {
         let made = load(folder).await?.made;
