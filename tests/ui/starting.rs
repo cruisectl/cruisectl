@@ -80,6 +80,7 @@ pub fn offer(story: &str) -> AgentOffer {
         by_itself: None,
         local: Vec::new(),
         notes: Vec::new(),
+        to_allow: Vec::new(),
     }
 }
 

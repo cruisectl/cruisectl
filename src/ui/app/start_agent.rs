@@ -160,7 +160,9 @@ impl App {
             AgentRequest::Resume(session) | AgentRequest::ResumeAfterSetup { session, .. } => {
                 (None, Some(*session))
             }
-            AgentRequest::Look(_) | AgentRequest::OpenWork(_) => (None, None),
+            AgentRequest::Look(_) | AgentRequest::OpenWork(_) | AgentRequest::Allow(_) => {
+                (None, None)
+            }
         };
         let effect = self.send_to_agents(request);
         self.agents.asked.push(Asked {
