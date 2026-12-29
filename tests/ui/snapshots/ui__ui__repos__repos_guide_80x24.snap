@@ -1,0 +1,28 @@
+---
+source: tests/ui/repos.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Repos]        4 days left
+────────────────────────────────────────────────────────────────────────────────
+ shop/web-shop
+   ✓ Sandbox                   Fine
+ ❯ ! Guide for agents          Gap
+   ! Setup command             Gap
+   ! Test command              Gap
+   ○ Tests on the main branch  Never tested
+   ~ Required checks           Not read
+   ~ Protected main branch     Not read
+
+ Guide for agents
+ Why       Agents read AGENTS.md or CLAUDE.md first. Without one, each of
+           them has to guess how to build and test, and what your team expects.
+ Next      Write a short AGENTS.md: how to build, test and format, and what
+           nobody may touch.
+
+
+
+
+
+
+
+ Esc Back   w Make a story   / Filter   o Browser   Space Menu   ? Keys

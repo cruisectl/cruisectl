@@ -30,6 +30,7 @@ fn check_that_the_sample_has_all_variants() {
         match request {
             StoryRequest::Start { .. }
             | StoryRequest::FromNoticed { .. }
+            | StoryRequest::ForGuide { .. }
             | StoryRequest::Kind { .. }
             | StoryRequest::Open { .. }
             | StoryRequest::Edit { .. }
@@ -417,6 +418,9 @@ fn story_requests() -> Vec<StoryRequest> {
         StoryRequest::Start { sprint: Some(1) },
         StoryRequest::FromNoticed {
             noticed: vec![NoticedId { step: id, nth: 1 }],
+        },
+        StoryRequest::ForGuide {
+            repo: "shop/web".into(),
         },
         StoryRequest::Kind {
             id,
