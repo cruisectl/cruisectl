@@ -41,9 +41,9 @@ expression: ui.text()
 
    Go on with completing Sprint 42? Nothing changes before you type its name.
 
- ❯ No                                                                                   n
-   Yes                                                                                  y
+ ❯ Not now                                                                              n
+   Go on                                                                                y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                                                                                                 synced just now

@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use super::{Corrected, End, Ending, Ran, StopKind, WorkRecord};
 use crate::domain::StoryKey;
@@ -12,7 +13,7 @@ use crate::domain::work::WorkId;
 /// With fewer finished works, a comparison says nothing.
 const ENOUGH: usize = 5;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Figures {
     /// Those whose pull request was merged. All figures below up to `lasted` are only
     /// about them. If the story was handed over again after it was dropped or closed, they are
@@ -127,7 +128,7 @@ impl Figures {
 }
 
 /// How many of some works something is true for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Share {
     pub yes: usize,
     pub no: usize,
@@ -154,7 +155,7 @@ impl Share {
 }
 
 /// The middle one of some values, so that a single wild one doesn't hide the others.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Middle {
     /// Of an even number, the two in the middle. `None` if no value is known.
     pub between: Option<(u64, u64)>,
@@ -191,7 +192,7 @@ impl Middle {
 }
 
 /// A sum.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Total {
     /// `None` if nothing of it is known.
     pub known: Option<u64>,
@@ -217,7 +218,7 @@ impl Total {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reason {
     pub kind: StopKind,
     /// How often. One work can stop twice for the same reason.

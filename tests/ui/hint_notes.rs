@@ -294,7 +294,7 @@ fn a_hint_about_an_older_commit_finds_its_line_or_says_so() {
         ui.click(at);
         assert!(!ui.hints().contains("c Note"), "{}", ui.text());
         assert_eq!(ui.keys("c"), []);
-        assert_eq!(ui.bottom().trim(), GONE);
+        shows(&ui, &["Comment on #88", GONE]);
     }
 }
 
@@ -571,8 +571,9 @@ fn a_hint_behind_the_help_stays() {
     ui.keys("?");
     assert!(!ui.shows(WORDS), "{}", ui.text());
     assert_eq!(ui.keys("x"), []);
-    ui.right_click("Show what was done");
-    assert!(!ui.shows("Put the hint away"), "{}", ui.text());
+    let before = ui.text();
+    ui.right_click("Half a page down");
+    assert_eq!(ui.text(), before);
 }
 
 #[test]

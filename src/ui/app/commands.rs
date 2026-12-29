@@ -113,10 +113,13 @@ impl App {
                 self.messages.inform(NOT_HERE);
             }
             Cmd::Help => {
-                let board = self.board();
                 self.help = match self.help {
                     Some(_) => None,
-                    None => Some(Help::new(&self.keymap, board, self.service())),
+                    None => {
+                        let here = self.possible_here();
+                        let board = self.board();
+                        Some(Help::new(&self.keymap, board, self.service(), here))
+                    }
                 }
             }
             Cmd::Back if self.help.is_some() => self.help = None,
@@ -350,15 +353,26 @@ impl App {
     /// Fills in the key of an action that a notice names as `{action}`, because
     /// screens do not know the keys of the user.
     pub(super) fn with_keys(&self, notice: String) -> String {
+        self.filled(notice)
+            .unwrap_or("This key has no use here.".into())
+    }
+
+    /// The same for a reason in a form. If the user has no key for the action, only what
+    /// stands before it is left.
+    pub(super) fn reason_with_keys(&self, why: &str) -> String {
+        let reason = || why.split(" Press ").next().unwrap_or(why).into();
+        self.filled(why.into()).unwrap_or_else(reason)
+    }
+
+    /// `None` if the user has no key for the action.
+    fn filled(&self, text: String) -> Option<String> {
         let mut bindings = self.keymap.bindings().iter();
         let name = |action: &str| format!("{{{action}}}");
-        let Some(binding) = bindings.find(|b| notice.contains(&name(b.action.name))) else {
-            return notice;
+        let Some(binding) = bindings.find(|b| text.contains(&name(b.action.name))) else {
+            return Some(text);
         };
-        let keys = binding.keys.first().map(|keys| display(keys));
-        keys.map_or("This key has no use here.".into(), |keys| {
-            notice.replace(&name(binding.action.name), &keys)
-        })
+        let keys = binding.keys.first().map(|keys| display(keys))?;
+        Some(text.replace(&name(binding.action.name), &keys))
     }
 
     /// What a notice tells the user to use: the action that it names as

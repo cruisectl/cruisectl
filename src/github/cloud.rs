@@ -119,6 +119,9 @@ impl GitHubCloud {
             Subject::Hints(_) | Subject::Replies(_) | Subject::Split(_) => Err(Failed::NotSent(
                 "GitHub doesn't know what an AI said.".into(),
             )),
+            Subject::Numbers(_) => Err(Failed::NotSent(
+                "GitHub doesn't know how agents get on.".into(),
+            )),
             Subject::Noticed => Err(Failed::NotSent(
                 "GitHub doesn't know what agents noticed.".into(),
             )),
@@ -127,6 +130,9 @@ impl GitHubCloud {
             )),
             Subject::HalfMerge(_) => Err(Failed::NotSent(
                 "GitHub doesn't know the merges in a work folder.".into(),
+            )),
+            Subject::FolderChanges(_) => Err(Failed::NotSent(
+                "GitHub doesn't know the work folders.".into(),
             )),
             Subject::Report(_) | Subject::Slides(_) => Err(Failed::NotSent(
                 "GitHub doesn't know the whole report.".into(),
