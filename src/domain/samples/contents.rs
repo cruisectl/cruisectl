@@ -589,6 +589,7 @@ fn checks() -> Vec<SeenCheck> {
         SeenCheck::Missing,
         SeenCheck::Open,
         SeenCheck::Without,
+        planned(test(None), CheckBy::User, Some(Fit::NotCompared)),
     ]
 }
 
@@ -665,6 +666,7 @@ fn work_pages() -> Vec<WorkPage> {
         is_setup: true,
         how,
         output: "1 failed".into(),
+        failed_at: Some(0),
         blocked: vec!["example.com".into()],
         is_memory_open: true,
         at: at(2),

@@ -257,6 +257,16 @@ impl Sources for Now {
         })
     }
 
+    async fn has_app(&self, saved: &SavedWork) -> Result<bool, Failure> {
+        let read = self.settings.read(true).await;
+        let (config, _) = read.map_err(|why| Failure {
+            again: true,
+            ..question(&why)
+        })?;
+        let repo = repo_in(&config, &saved.work.repo, &saved.work.story)?;
+        Ok(repo.app.is_some())
+    }
+
     async fn ai_reviewers(&self) -> Result<Vec<String>, Failure> {
         let read = self.settings.read(true).await;
         let (config, _) = read.map_err(|why| Failure {

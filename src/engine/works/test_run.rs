@@ -10,6 +10,7 @@ use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::pr_text::TestsRun;
 use crate::domain::proof::Written;
 use crate::domain::work::{OutOfMemory, SeenTests, TestsEnd, Tree};
+use crate::github::failing_row;
 use crate::store::{Loaded, Note};
 
 /// There is only one for each work: the last one counts.
@@ -21,6 +22,8 @@ const VERSION: u32 = 1;
 const MOST_OUTPUT: usize = 64 * 1024;
 /// In bytes, for a reviewer.
 const MOST_NAMES: usize = 64 * 1024;
+/// More memory would not help then, and only the user can see that.
+const MAYBE_OF_CODE: &str = ". If the code itself takes too much, tell the agent";
 
 /// Older notes don't say it, since there was no setup.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,15 +112,27 @@ pub(super) fn why_not_known(run: &TestRun) -> Option<String> {
     }
 }
 
+/// Why a trial says nothing about the app. For the question to the user.
+pub fn why_app_not_known(full: OutOfMemory) -> String {
+    let advice = full.advice("They");
+    let of_code = match full {
+        OutOfMemory::Own { .. } => MAYBE_OF_CODE,
+        OutOfMemory::Shared => "",
+    };
+    format!(
+        "the memory ran out while the app and its agent ran, so nobody knows whether the app \
+         works. {advice}{of_code}"
+    )
+}
+
 fn out_of_memory(run: &TestRun, full: OutOfMemory) -> String {
     if run.is_setup {
         let advice = full.advice("It");
         return format!("the memory ran out during your setup. {advice}");
     }
     let advice = full.advice("They");
-    // More would not help then, and only the user can see that.
     let of_code = match full {
-        OutOfMemory::Own { .. } => ". If the code itself takes too much, tell the agent",
+        OutOfMemory::Own { .. } => MAYBE_OF_CODE,
         OutOfMemory::Shared => "",
     };
     format!(
@@ -301,11 +316,14 @@ fn show(kept: &Kept) -> SeenTests {
         (.., Some(code)) => TestsEnd::Code(code),
         (.., None) => TestsEnd::Signal,
     };
+    let output = clean_lines(end_of(&kept.output, MOST_OUTPUT));
+    let has_failed = matches!(how, TestsEnd::Code(_));
     SeenTests {
         command: kept.command.as_deref().map(clean_code),
         is_setup: kept.what == What::Setup,
         how,
-        output: clean_lines(end_of(&kept.output, MOST_OUTPUT)),
+        failed_at: has_failed.then(|| failing_row(&output)).flatten(),
+        output,
         blocked: kept.blocked.iter().map(|text| clean(text)).collect(),
         is_memory_open: kept.is_memory_open,
         at: kept.at,
@@ -409,6 +427,22 @@ mod tests {
             assert_eq!(said_about(&notes, &now), None);
             assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
         }
+    }
+
+    #[test]
+    fn a_failed_run_says_where_its_error_stands() {
+        let steps = "    Compiling serde v1.0.0\n".repeat(50);
+        let error = "error[E0308]: mismatched types\n  --> src/pay.rs:4:5";
+        let run = |how, code| {
+            let mut notes = kept(Some((how, code)));
+            let kept = notes.items[0].json.as_object_mut().expect("an object");
+            kept.insert("output".into(), json!(format!("{steps}\n{error}\n")));
+            seen(&notes).expect("readable").expect("a run").failed_at
+        };
+        assert_eq!(run(TestStop::Ended, 101), Some(51));
+        assert_eq!(run(TestStop::Ended, 0), None);
+        // What it wrote last was about something else.
+        assert_eq!(run(TestStop::TimeUp, 0), None);
     }
 
     /// Neither an agent nor a reviewer may take it for a failure of the code.

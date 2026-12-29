@@ -25,9 +25,10 @@ use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::create::{issues_stay_here, why_no_issue};
 use crate::engine::text::missing;
-use crate::engine::works::{MOVED_ON, NewWork};
+use crate::engine::works::{MOVED_ON, NewWork, reader_of};
 use crate::protocol::ActionOutcome;
-use crate::store::Beside;
+use crate::secrets::Hidden;
+use crate::store::{Beside, TrialSecrets};
 
 const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothing was changed.";
 const OTHER_ACCOUNT: &str =
@@ -77,7 +78,9 @@ impl Engine {
                             self.send_notes(&host, work, seen, text, notes).await
                         }
                         what => {
-                            let told = host.pass_on(work, seen, what).await;
+                            let told = host
+                                .pass_on(work, seen, what, &self.hidden_in_comments())
+                                .await;
                             told.map(|()| said.into())
                         }
                     },
@@ -111,7 +114,8 @@ impl Engine {
             return Err(OTHER_NOTES.into());
         }
         let wish = UserWish::SendNotes { text, notes };
-        host.pass_on(work, seen, wish).await?;
+        host.pass_on(work, seen, wish, &self.hidden_in_comments())
+            .await?;
         let is_saved = self.drop_notes(&own).await;
         let given = match own.len() {
             1 => "The agent has your note now.".into(),
@@ -155,8 +159,16 @@ impl Engine {
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }
+        let tries_app = order.prepare.tries_app;
         let files = order.prepare.files.into_iter();
         let known_secrets = files.filter(|file| file.may_be_secret);
+        let known_secrets: Vec<String> = known_secrets.map(|file| file.path).collect();
+        // The form has named both of them.
+        let second = reader_of(program_of(&reviewer.id)?, reviewer.model.as_deref());
+        let trial_secrets = tries_app.then(|| TrialSecrets {
+            reader: second,
+            files: known_secrets.clone(),
+        });
         let skips_checks = !plans_checks(&config, &name);
         let new = NewWork {
             story: story.key,
@@ -171,7 +183,8 @@ impl Engine {
                 words,
                 only_here: order.only_here || stays_here(&config, &order.story),
                 skips_checks,
-                known_secrets: known_secrets.map(|file| file.path).collect(),
+                known_secrets,
+                trial_secrets,
                 ..Beside::default()
             },
         };
@@ -280,12 +293,24 @@ impl Host {
         files.iter().any(|left| left.file == *file)
     }
 
-    async fn pass_on(&self, work: WorkId, seen: Timestamp, wish: UserWish) -> Result<(), String> {
+    /// `hidden` has the logins that no agent may get.
+    async fn pass_on(
+        &self,
+        work: WorkId,
+        seen: Timestamp,
+        wish: UserWish,
+        hidden: &Hidden,
+    ) -> Result<(), String> {
         let wish = match wish {
             UserWish::Pause => Wish::Pause,
             UserWish::Go => Wish::Go,
             UserWish::CheckAgain => Wish::CheckAgain,
             UserWish::GoAs(me) => Wish::GoAs { me, seen },
+            UserWish::SetCheck { criterion, way } => {
+                let way = way.anew(|text| hidden.redact(text));
+                let way = way.map_err(|why| why.to_string())?;
+                return self.works.set_check(work, criterion, way).await;
+            }
             UserWish::TakeOver => Wish::TakeOver,
             UserWish::HandBack => return self.works.hand_back(work).await,
             UserWish::Accept { checks, reason } => {

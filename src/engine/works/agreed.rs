@@ -16,6 +16,8 @@ use std::fmt;
 
 use serde_json::{Value, json};
 
+use super::Works;
+use super::drive::{Said as Told, trouble};
 use super::outside::{Book, Failure, NoJob, Reading};
 use super::plan::{self, Checks};
 use super::words::{Briefing, Words, no_answer, unread};
@@ -39,6 +41,11 @@ const FEWEST: usize = 2;
 pub(super) const TRIES: u8 = 2;
 
 const UNREAD: &str = "cruisectl can't read which checks were planned before the build.";
+
+const NOT_CHANGED: &str = "This version can't read how the criteria will be checked, so nothing \
+    was changed. Update cruisectl first.";
+const NO_CRITERION: &str = "The story doesn't have this criterion any more, so nothing was \
+    changed. Look at the story again.";
 
 const CRITERIA: &str = "- `criteria`: the criteria of the story that need a check, each with its \
     `number`. If one has a `check_before`, the user has read that check, maybe with the `objection` \
@@ -184,6 +191,16 @@ impl Planned {
         matches!(self, Self::Unread).then(|| UNREAD.into())
     }
 
+    /// What [`Self::tell_reviewer`] tells about each criterion.
+    pub(super) fn settled(&self) -> BTreeMap<CriterionId, Way> {
+        let Self::List(list) = self else {
+            return BTreeMap::new();
+        };
+        let points = list.points().iter();
+        let settled = points.filter_map(|point| Some((point.id(), point.settled()?.clone())));
+        settled.collect()
+    }
+
     /// Tells the agent that reviews what was settled for these criteria, which it knows by
     /// their numbers.
     pub(super) fn tell_reviewer(&self, briefing: &mut Briefing, criteria: &[String]) {
@@ -219,21 +236,22 @@ impl Planned {
         }
     }
 
-    /// The check of this criterion of a work. The targets are those of [`Point::beside`].
+    /// The check of this criterion. The targets and `told` are those of [`Point::beside`].
     pub(super) fn beside(
         &self,
-        work: &Work,
+        saved: &SavedWork,
         criterion: &CriterionId,
         targets: &[&Target],
+        told: Option<&Way>,
     ) -> Option<SeenCheck> {
         let Self::List(list) = self else {
             return None;
         };
         let mut points = list.points().iter();
         let point = points.find(|point| point.id() == *criterion)?;
-        let check = point.beside(targets);
+        let check = point.beside(targets, told);
         let is_left = matches!(check, SeenCheck::Missing | SeenCheck::Open);
-        (!is_left || !is_small(work, list)).then_some(check)
+        (!is_left || !is_left_out(saved, list)).then_some(check)
     }
 }
 
@@ -252,7 +270,7 @@ fn is_left_out(saved: &SavedWork, list: &Agreed) -> bool {
 /// list to save with it. `None` if the event isn't such an end of the open step.
 pub(super) async fn settled(
     book: &dyn Book,
-    work: &Work,
+    saved: &SavedWork,
     event: &Event,
     about: Option<&AboutChecks>,
 ) -> Result<Option<(Event, Option<Note>)>, StoreError> {
@@ -264,6 +282,7 @@ pub(super) async fn settled(
     else {
         return Ok(None);
     };
+    let work = &saved.work;
     if work.step.as_ref().is_none_or(|record| record.id != *step) {
         return Ok(None);
     }
@@ -281,7 +300,7 @@ pub(super) async fn settled(
                 Some(about) => about.put_into(list),
                 None => list,
             };
-            if is_small(work, &list) {
+            if is_left_out(saved, &list) {
                 (ChecksLeft::Nothing, (!is_new).then_some(list))
             } else {
                 (ChecksLeft::of(&list), Some(list))
@@ -326,6 +345,64 @@ pub(super) async fn answered(
     };
     let kept = Kept::of(&book.notes(NoteKind::Proof, before.id).await?);
     Ok(kept.known().map(|list| note(&list.with(&answers))))
+}
+
+/// The list with the check that the user wants, whatever is in it by now. `None` if the event
+/// says nothing about one.
+pub(super) async fn with_check(
+    book: &dyn Book,
+    work: &Work,
+    event: Option<&Event>,
+) -> Result<Option<Note>, StoreError> {
+    let Some(Event::User(Wish::SetCheck {
+        criterion,
+        way,
+        criteria,
+    })) = event
+    else {
+        return Ok(None);
+    };
+    // Nobody will read it any more.
+    if work.phase.is_over() {
+        return Ok(None);
+    }
+    let kept = Kept::of(&book.notes(NoteKind::Proof, work.id).await?);
+    let list = kept.list().map(|list| list.for_story(criteria));
+    let list = list.and_then(|list| list.decided(criterion, way.clone()));
+    Ok(list.as_ref().map(note))
+}
+
+impl Works {
+    /// Has a criterion checked in this way. That counts more than what any agent says about it.
+    /// An error is for the user.
+    pub async fn set_check(
+        &self,
+        id: WorkId,
+        criterion: CriterionId,
+        way: Way,
+    ) -> Result<(), String> {
+        self.check_loaded()?;
+        let saved = self.saved(id)?;
+        let outside = &self.hub.outside;
+        let criteria = outside.script.criteria(&saved).await?;
+        if !criteria
+            .iter()
+            .any(|text| CriterionId::of(text) == criterion)
+        {
+            return Err(NO_CRITERION.into());
+        }
+        let notes = outside.book.notes(NoteKind::Proof, id).await;
+        let notes = notes.map_err(|error| trouble(&error))?;
+        if matches!(Kept::of(&notes), Kept::Unread) {
+            return Err(NOT_CHANGED.into());
+        }
+        let wish = Wish::SetCheck {
+            criterion,
+            way,
+            criteria,
+        };
+        self.send(id, wish, Told::Nothing).await
+    }
 }
 
 /// What counts instead if the user goes on without the step that settles the checks, and nobody

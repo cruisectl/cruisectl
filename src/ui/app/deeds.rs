@@ -55,6 +55,7 @@ impl App {
         }
         match forms::open(&wanted, snapshot) {
             Ok(Opened::Form(form)) => return Some(self.show_form(form, me)),
+            Ok(Opened::Page(page)) => self.show_on_top(page),
             Ok(Opened::Deed(errand)) => return Some(self.send_new(me, *errand)),
             Err(why) => {
                 if why == text::BEGUN {
@@ -106,7 +107,7 @@ impl App {
                 Some(ItemRef::Run(id)) => Some(*id),
                 _ => None,
             },
-            is_folder: false,
+            folder: None,
             seen: None,
             tab: None,
             said: None,
@@ -153,14 +154,19 @@ impl App {
         wanted.is_some_and(|wanted| forms::open(&wanted, snapshot).is_ok())
     }
 
-    /// Whether a comment here is a note on lines of a pull request, or a part of its review.
+    /// Whether a comment here is a note on lines of code or a part of a review, and not for the
+    /// story.
     pub(super) fn is_in_code(&self) -> bool {
         let snapshot = self.snapshot.as_ref();
         let wanted = snapshot.and_then(|s| forms::wanted(Cmd::Comment, &self.form_place(), s));
         !self.shows_no_item()
             && matches!(
                 wanted,
-                Some(forms::Wanted::Review(..) | forms::Wanted::Nothing(_))
+                Some(
+                    forms::Wanted::Review(..)
+                        | forms::Wanted::FolderNote(..)
+                        | forms::Wanted::Nothing(_)
+                )
             )
     }
 
@@ -198,7 +204,7 @@ impl App {
 
     /// Whether a command has nothing that it could be for.
     pub(super) fn shows_no_item(&self) -> bool {
-        self.help.is_some() || self.panes.open().is_some() || self.snapshot.is_none()
+        self.is_covered() || self.panes.open().is_some() || self.snapshot.is_none()
     }
 
     /// Whether a form is open or behind a question.
@@ -267,6 +273,14 @@ impl App {
                     form.wanted = vec![at];
                 }
             }
+            FormStep::LookNow(at) => {
+                if let Some(form) = self.form() {
+                    if form.looks.awaited() != Some(&at) {
+                        form.looks.read_again(&at);
+                    }
+                    form.wanted = vec![at];
+                }
+            }
             FormStep::Edit(text) => return vec![Effect::EditText(text)],
             FormStep::Draft(request) => return self.ask_draft_for_form(request),
             FormStep::Done => {
@@ -279,7 +293,6 @@ impl App {
             FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.send_from_form(*errand),
             FormStep::Move(trip) => return self.move_from_form(&trip),
-            FormStep::EndMerge(wish) => return self.want_end_of_merge(*wish),
         }
         Vec::new()
     }
