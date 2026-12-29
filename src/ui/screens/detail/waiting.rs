@@ -8,8 +8,8 @@ use super::words::{count, open_threads};
 use super::work::agent;
 use crate::domain::work::{Hold, Phase, WorkView};
 use crate::domain::{
-    Flaw, How, MergeBlock, MergeState, Person, Pr, Readiness, RunState, Session, SessionState,
-    Verdict, Wants, is_mergeable,
+    Flaw, How, MergeBlock, Person, Pr, Readiness, RunState, Session, SessionState, Verdict, Wants,
+    is_mergeable,
 };
 use crate::ui::text::clean;
 
