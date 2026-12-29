@@ -140,16 +140,8 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             reruns: count_rerun(&work.reruns, run, attempt),
             ..work
         },
-        (Step::AskCopilot, Yield::Nothing) => Work {
-            copilot: work.copilot.was_there(record),
-            ..work
-        },
-        (Step::AskCopilot, Yield::CopilotAsked) => Work {
-            copilot: work.copilot.was_asked(record),
-            ..work
-        },
-        (Step::AskCopilot, Yield::CopilotRefused { why, refusal }) => Work {
-            copilot: work.copilot.was_refused(record, why, *refusal),
+        (Step::AskCopilot, _) => Work {
+            copilot: work.copilot.learn(record, result)?,
             ..work
         },
         // Whoever has written a story wants what is in it.

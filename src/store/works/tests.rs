@@ -872,6 +872,24 @@ fn without() -> (Step, Yield) {
     (Step::Commit, without)
 }
 
+fn tidied() -> [(Step, Yield); 3] {
+    [
+        (
+            Step::Plan,
+            Yield::NothingToTidy("Each file is short".into()),
+        ),
+        (Step::Inspect, Yield::TooMuchTidied),
+        (
+            Step::Inspect,
+            Yield::NoTidyUp("a test is changed: a.rs".into()),
+        ),
+    ]
+}
+
+fn tried() -> [(Step, Yield); 2] {
+    [Yield::Tried, Yield::NothingToTry].map(|result| (Step::Try, result))
+}
+
 /// The beginning and the end of each kind of step.
 pub fn step_lines() -> Vec<StepLine> {
     let tree = || Tree("t1".into());
@@ -947,19 +965,7 @@ pub fn step_lines() -> Vec<StepLine> {
     let later = ended_checks().into_iter().chain(copilot_ends());
     let later = later.chain([told_fix()]).chain(ends_about_checks());
     let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
-    let later = later.chain([
-        (
-            Step::Plan,
-            Yield::NothingToTidy("Each file is short".into()),
-        ),
-        (Step::Inspect, Yield::TooMuchTidied),
-        (
-            Step::Inspect,
-            Yield::NoTidyUp("a test is changed: a.rs".into()),
-        ),
-        (Step::Try, Yield::Tried),
-        (Step::Try, Yield::NothingToTry),
-    ]);
+    let later = later.chain(tidied()).chain(tried());
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
