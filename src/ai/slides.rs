@@ -228,9 +228,8 @@ const SIGNS: [char; 6] = ['#', '-', '*', '+', '•', ' '];
 /// Without the signs of a heading or a list, which an AI writes out of habit. In the user's
 /// editor, a heading would begin another part of the slide.
 fn plain_line(text: &str) -> String {
-    // Signs inside a secret can hide it, and its own signs can look like Markdown.
-    let text = without_looks(&without_secrets(text));
-    let text = tidy_line(&without_secrets(&text));
+    // Signs inside a secret could hide it, so they go first.
+    let text = tidy_line(&without_secrets(&without_looks(text)));
     text.trim_start_matches(SIGNS).into()
 }
 

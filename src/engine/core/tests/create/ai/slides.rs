@@ -441,6 +441,7 @@ async fn a_promise_is_kept_before_the_question() {
     runs_at(&a, elsewhere());
     a.hands_over("PAY-130", promised);
     moves(&a, "PAY-130", "OPS-1");
+    *a.w.t.fake.issue.lock().expect("lock") = Some((key("OPS-1"), key("PAY-142")));
 
     let why = failed(a.ask(both()).await);
 
@@ -578,13 +579,13 @@ async fn an_answer_of_no_use_says_so() {
     assert!(why.starts_with("The AI's answer had no slides"), "{why}");
 }
 
-/// While it waits for its turn, somebody else can log in.
+/// While the program says who gets the texts, somebody else can log in.
 #[tokio::test(start_paused = true)]
 async fn no_story_is_sent_after_another_login() {
     let a = writer_with("").await;
     a.ai.check_for(5);
     let task = a.begin(both());
-    wait_ms(7000).await;
+    wait_ms(2000).await;
     assert!(a.sent().is_empty());
     a.w.t.engine.lock().whose.account = Some(account_on_github());
 

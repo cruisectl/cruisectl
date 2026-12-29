@@ -395,3 +395,37 @@ fn without_slides_the_command_says_what_to_do() {
     assert_eq!(ui.command(COMMAND), []);
     assert_shows(&ui, &["Pick a story first"]);
 }
+
+/// The slides are read again while the AI writes, and once more after it.
+#[test]
+fn criteria_beside_a_text_of_an_ai_are_the_newest() {
+    let with = |criterion: &str| {
+        let mut material = material();
+        let mut stories = material.stories.iter_mut();
+        let story = stories.find(|story| story.story.key.0 == "OLD-1");
+        story.expect("the story").criteria = vec![criterion.into()];
+        material
+    };
+    let mut ui = showing(with("First"));
+    let ask = wanted(&ui.command(COMMAND)).ask;
+    ui.command(":demo");
+    answer(&mut ui, Ok(with("Second")));
+    let sentence = "Customers can now see every refund in their account without calling support or \
+                    writing a mail.";
+    reply(&mut ui, ask, by_ai(&[("OLD-1", sentence)], &[]));
+
+    let file = saved(&mut ui).text;
+    assert!(file.contains("- Second"), "{file}");
+    // A long sentence is whole, below the title that the slide had.
+    let whole = format!("# Refund by mail\n\n{sentence}\n\nFor Support");
+    assert!(file.contains(&whole), "{file}");
+
+    ui.command(":demo");
+    answer(&mut ui, Ok(with("Third")));
+    let file = saved(&mut ui).text;
+    assert!(
+        file.contains("- Third") && !file.contains("Second"),
+        "{file}"
+    );
+    assert!(file.contains(sentence), "{file}");
+}
