@@ -501,7 +501,7 @@ fn answers(work: &WorkView) -> Vec<(Cmd, &'static str)> {
         GO_ON
     };
     let again = if work.can_check_again() {
-        "Check the story again"
+        "Check again"
     } else {
         "Ask Copilot"
     };
