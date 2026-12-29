@@ -356,7 +356,14 @@ async fn an_issue_in_a_title_counts_too() {
         title: title.into(),
     };
     let limits = settings(&[("shop/ops", LOCAL), ("shop/pay", BOTH)]);
-    for title in ["Retry, see shop/ops#4", "Retry `Shop/Ops#4`"] {
+    let many: String = (1..=100).map(|n| format!("shop/web#{n} ")).collect();
+    for title in [
+        "Retry, see shop/ops#4",
+        "Retry `Shop/Ops#4`",
+        "Retry https://github.com/shop/ops/issues/4",
+        "Retry https://acme.ghe.com/shop/ops/issues/4",
+        &format!("Retry {many} shop/ops#4"),
+    ] {
         let a = reporter_with(&limits).await;
         runs_at(&a, elsewhere());
 
@@ -407,6 +414,20 @@ async fn a_promise_from_handing_over_holds_here_too() {
         assert!(why.contains("When you handed over PAY-129"), "{why}");
         assert!(a.sent().is_empty());
     }
+}
+
+/// GitHub doesn't tell repos apart by capital letters.
+#[tokio::test(start_paused = true)]
+async fn a_promise_holds_however_a_title_writes_the_repo() {
+    let a = reporter_with(&settings(&[])).await;
+    runs_at(&a, elsewhere());
+    a.hands_over("shop/ops#4", promised);
+    let page = page_of(None, vec![merged("shop/pay", 8, "Retry, see Shop/Ops#4")]);
+
+    let why = failed(a.ask(asking(page)).await);
+
+    assert!(why.contains("When you handed over shop/ops#4"), "{why}");
+    assert!(a.sent().is_empty());
 }
 
 fn promised(saved: &mut SavedWork) {
