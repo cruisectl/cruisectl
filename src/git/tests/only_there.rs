@@ -10,6 +10,17 @@ use crate::git::{Agreed, Commit, GitError, Kept, LostCommit, OnlyThere, OpenFile
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
+impl OnlyThere {
+    /// Whether nothing at all would be gone with it.
+    pub fn is_empty(&self) -> bool {
+        let nothing = Self {
+            files: Some(OpenFiles::default()),
+            ..Self::default()
+        };
+        *self == nothing
+    }
+}
+
 async fn look(world: &World, trashed: &Trashed) -> OnlyThere {
     let found = world.folders.only_there(trashed).await;
     found.expect("should look")

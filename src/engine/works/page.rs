@@ -344,13 +344,19 @@ fn what_it_found(what: &Yield) -> HowEnded {
             Readiness::Unknown => HowEnded::Unknown,
         },
         Yield::NotJudged(why) => HowEnded::Failed(start_of(&clean(why), MOST_WORDS)),
+        Yield::NothingToTidy(why) => {
+            let why = start_of(clean(why).trim(), MOST_WORDS);
+            HowEnded::Found(format!("nothing is worth a change: {why}"))
+        }
+        Yield::TooMuchTidied => HowEnded::Found("the change is too large for tidying up".into()),
+        Yield::NoTidyUp(why) => HowEnded::Found(start_of(clean(why).trim(), MOST_WORDS)),
         Yield::Outdated => HowEnded::Found("the story has changed since its check".into()),
         Yield::Checks(ChecksLeft::Plan) => HowEnded::Found("the story needs another plan".into()),
         _ => HowEnded::Done,
     }
 }
 
-fn start_of(text: &str, most: usize) -> String {
+pub(super) fn start_of(text: &str, most: usize) -> String {
     match text.char_indices().nth(most) {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text.into(),

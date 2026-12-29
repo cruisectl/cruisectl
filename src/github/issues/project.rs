@@ -4,6 +4,7 @@
 //! engine asks every few seconds, and what is due is decided here.
 
 mod fields;
+pub(super) mod order;
 
 use std::collections::HashSet;
 
@@ -678,8 +679,7 @@ impl Plan {
         let since = at - SHOWN_AFTER_CLOSE;
         // A sprint shows all that was done in it, however long it takes.
         cards.retain(|card| {
-            let closed = card.issue.node.closed_at;
-            closed.is_none_or(|at| at >= since) || card.sprint(today).is_some()
+            is_recent(card.issue.node.closed_at, since) || card.sprint(today).is_some()
         });
 
         let of_issues = cards
@@ -759,11 +759,11 @@ impl Plan {
         }
     }
 
-    /// Those that aren't over, the earliest first. None at all if no issue is in one: a
-    /// field that nobody uses would leave the board empty.
+    /// Those that aren't over, the earliest first. None at all if no issue is or was in one:
+    /// a field that nobody uses would leave the board empty.
     fn sprints(&self) -> Vec<Sprint> {
-        // Also a closed one counts, or the sprint would vanish with its last issue.
-        let is_used = |card: &Card| card.sprint(self.today).is_some();
+        // A new sprint begins without issues, and somebody has to put the first one there.
+        let is_used = |card: &Card| card.iteration.is_some();
         if !self.cards.iter().any(is_used) {
             return Vec::new();
         }
@@ -815,6 +815,11 @@ impl Plan {
         }
         (BoardKind::BacklogColumn, columns)
     }
+}
+
+/// Whether the board still shows an issue that was closed then, if at all.
+fn is_recent(closed_at: Option<Timestamp>, since: Timestamp) -> bool {
+    closed_at.is_none_or(|at| at >= since)
 }
 
 impl Card {

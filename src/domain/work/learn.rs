@@ -86,7 +86,7 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         (Step::Build | Step::Fix, Yield::Files { answers, .. })
         | (Step::Fix, Yield::Reworded { answers, .. }) => Work {
             rejected: rejected(&work, record, answers),
-            ..work
+            ..work.without_less()
         },
         (Step::Commit, Yield::Commit(commit)) => Work {
             head: commit.clone().or(work.head),
@@ -148,6 +148,14 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             copilot: work.copilot.was_refused(record, why, *refusal),
             ..work
         },
+        // Whoever has written a story wants what is in it.
+        (Step::Plan, Yield::NothingToTidy(_)) if work.is_tidy_up() => work,
+        // Once it is pushed, people can see it, and they decide about it.
+        (Step::Inspect, Yield::TooMuchTidied | Yield::NoTidyUp(_))
+            if work.is_tidy_up() && work.pushed.is_none() =>
+        {
+            work
+        }
         (Step::Agree | Step::Reply | Step::Build, Yield::Checks(left))
             if left.can_follow(record.step) =>
         {

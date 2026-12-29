@@ -61,7 +61,7 @@ impl StopKind {
                 Need::NotReady(_) => Self::StoryNotReady,
                 Need::NotChecked(_) => Self::StoryNotChecked,
                 Need::ChecksOpen(_) => Self::ChecksNotAgreed,
-                Need::StepFailed { .. } => Self::StepFailed,
+                Need::StepFailed { .. } | Need::NoTidyUp(_) => Self::StepFailed,
                 Need::Stalled(_) => Self::Stalled,
                 Need::UsageLimit
                 | Need::PriceUnknown {

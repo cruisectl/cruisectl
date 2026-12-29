@@ -17,6 +17,7 @@ use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
 use super::test_run;
+use super::tidy_up;
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob};
 use crate::clean::clean;
 use crate::domain::numbers::Model;
@@ -157,6 +158,21 @@ impl Task {
         if self.record.step == Step::Inspect {
             let commit = self.record.before.head.as_ref();
             let commit = commit.ok_or_else(|| unknown("commit"));
+            let is_judged = self.saved.work.pushed.is_none() && !self.saved.work.tidying.is_wanted;
+            if let Ok(commit) = &commit
+                && is_judged
+                && self.saved.work.is_tidy_up()
+            {
+                let folders = &self.hub.outside.folders;
+                match folders.judge_tidy_up(&place, commit).await {
+                    Ok(change) => {
+                        if let Some(result) = tidy_up::judged(&change) {
+                            return Ending::Is(StepEnd::Done(result));
+                        }
+                    }
+                    Err(failure) => return Ending::Is(failed(failure)),
+                }
+            }
             let seen = match commit {
                 Ok(commit) => self.inspect(&place, commit).await,
                 Err(failure) => Err(failure),
@@ -712,6 +728,7 @@ impl Task {
                 about_checks: checks,
                 ..StepEnd::Done(Yield::Plan(text)).into()
             },
+            Reading::NothingToTidy(why) => StepEnd::Done(Yield::NothingToTidy(why)).into(),
             Reading::Checks(about) => Heard {
                 about_checks: Some(about),
                 // What is left to do shows once this is in the list.
