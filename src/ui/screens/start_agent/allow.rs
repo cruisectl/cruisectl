@@ -93,6 +93,7 @@ impl AgentSheet {
             row: Row::Agent,
             name: "Agent",
             rows: rows(&text),
+            why: Vec::new(),
             is_choice: true,
         }
     }
@@ -109,7 +110,7 @@ impl AgentSheet {
         let columns = usize::from(inside.width);
         let values = self.values(columns);
         let problem = self.why_not_allowed(columns);
-        let of_values: usize = values.iter().map(|value| value.rows.len()).sum();
+        let of_values: usize = values.iter().map(Value::height).sum();
         // With an empty row above each text, and the row of the keys.
         let height = |texts: &[&Vec<Line>]| {
             let texts = texts.iter().filter(|text| !text.is_empty());

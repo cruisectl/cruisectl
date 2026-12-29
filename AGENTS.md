@@ -64,7 +64,7 @@ One program, two processes. The engine in the background owns all state and talk
 - Never change an existing migration, add a new one. Old entries of the action log must stay readable.
 - Keys are in `src/ui/actions.rs`, and a test compares `docs/reference.md` and `docs/guide.md` with them.
 - `src/ai/suited/agent-models.json` is live: every version that is out loads it from `main`. Don't move it or change its fields, and check a new model with Ollama's registry and with llmfit.
-- The README stays short. Details for users go into `docs/`.
+- The README stays short. Details for users go into `docs/`, without notes that go out of date, such as "this is new" or "only tried on". The rules are in [CONTRIBUTING.md](CONTRIBUTING.md#documentation).
 - The ruleset on `main` knows the CI jobs by name. Don't rename them, and add a new one to the `needs` of Quality gate.
 - After changes to committing, merging or undoing in `src/git`, run `just crashes`. The usual tests only crash at some of the steps.
 - Without bubblewrap, the tests for agents are skipped, not failed. `just sandbox` tells you whether it works.

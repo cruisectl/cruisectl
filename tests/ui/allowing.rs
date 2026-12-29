@@ -275,6 +275,18 @@ fn it_works_with_the_mouse() {
     assert_eq!(yes.agent, "codex");
 }
 
+#[test]
+fn the_question_also_says_why_this_repo_comes_first() {
+    let mut offer = closed();
+    let why = "The title names shop/billing-api. Your settings have shop/web-shop first for PAY.";
+    offer.repos[0].why_first = Some(why.into());
+    let mut ui = at_claude(offer);
+    says(&ui, why);
+    says(&ui, "May Claude Code see the code of shop/billing-api?");
+    ui.click(PAY);
+    says_not(&ui, "The title names");
+}
+
 /// All of it has to be there, since the user agrees to it.
 #[test]
 fn a_question_that_does_not_fit_takes_no_yes() {

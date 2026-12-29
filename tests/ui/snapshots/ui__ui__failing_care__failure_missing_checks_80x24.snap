@@ -2,11 +2,9 @@
 source: tests/ui/failing_care.rs
 expression: checks.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-148  Fix date parsing            In Progress   DEMO   6 need you
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review  [6 Checks]
 ────────────────────────────────────────────────────────────────────────────────
- PAY-148  Fix date parsing                                          In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #90 Fix date parsing   draft
 
 ❯✗ CI   failed   pull request   4m
@@ -23,6 +21,8 @@ expression: checks.text()
 
      Probably why build failed   src/date.rs:41
      parse_date_utc FAILED
-                                                                     1-14 of 23
+       expected 2026-03-29T01:00
+       got      2026-03-29T02:00
+                                                                     1-16 of 23
 
  Esc Back   Enter Reason   e Edit   c Comment   Space Menu   ? Keys
