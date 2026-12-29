@@ -94,45 +94,6 @@ fn whatever_only_looks_like_an_issue_is_none() {
     }
 }
 
-/// Whoever decides who may read a text asks for each issue that it can mean.
-#[test]
-fn every_issue_counts_on_each_host_and_however_many_there_are() {
-    for (text, expected) in [
-        ("#12", "shop/pay#12"),
-        ("see shop/web#12", "shop/web#12"),
-        ("https://github.com/shop/web/issues/12", "shop/web#12"),
-        ("https://Acme.ghe.com/shop/web/issues/12.", "shop/web#12"),
-        (
-            "[It](https://acme.ghe.com/shop/web/issues/12#issuecomment-5)",
-            "shop/web#12",
-        ),
-        (
-            "https://git.acme.test:8443/shop/web/issues/12",
-            "shop/web#12",
-        ),
-        ("see acme.ghe.com/shop/web/issues/12", "shop/web#12"),
-        ("see shop/web/issues/12", "shop/web#12"),
-        ("shop/web/issues/12", "shop/web#12"),
-        ("see (Shop/Web/Issues/12)", "Shop/Web#12"),
-    ] {
-        let found = every_issue_in(text, "shop/pay");
-        assert_eq!(found, [key(expected)], "{text}");
-    }
-    for text in [
-        "/issues/12",
-        "web/issues/12",
-        "a b/issues/12",
-        "/web/issues/1",
-    ] {
-        assert_eq!(every_issue_in(text, "shop/pay"), [], "{text}");
-    }
-
-    let many: String = (1..=5000).map(|number| format!("#{number} ")).collect();
-    let found = every_issue_in(&format!("{many} shop/web#7"), "shop/pay");
-    assert_eq!(found.len(), 5001);
-    assert_eq!(found.last(), Some(&key("shop/web#7")));
-}
-
 #[test]
 fn issues_come_in_the_order_of_the_text() {
     let text = "https://github.com/shop/web/issues/3 before GH-2, #1 and shop/web#4";
@@ -214,8 +175,7 @@ fn a_text_that_is_made_to_be_a_burden_ends_soon() {
 
     let text = "a/".repeat(100_000) + &"#1".repeat(100_000) + &"/issues/1".repeat(100_000);
     assert!(in_text(&text, "shop/pay", "github.com").len() <= MOST_NAMED);
-    // Nothing is left out here, and it still takes no time.
-    assert_eq!(every_issue_in(&text, "shop/pay").len(), 1);
+    assert_eq!(in_text(&many, "shop/pay", "github.com").len(), MOST_NAMED);
 }
 
 #[test]

@@ -22,6 +22,11 @@ const JOINER: char = '\u{200d}';
 /// Makes a key of the digit before it.
 const KEYCAP: char = '\u{20e3}';
 
+/// They look like the one on a keyboard, and programs like to write them.
+pub const HYPHENS: [char; 6] = [
+    '\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2212}', '\u{fe63}',
+];
+
 /// What to do with a part of a text.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Fate {
