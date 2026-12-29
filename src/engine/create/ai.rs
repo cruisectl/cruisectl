@@ -122,8 +122,9 @@ impl Engine {
                 pr,
                 head,
                 agreed,
+                gives_up,
             } => {
-                let wanted = ForSplit { pr, head };
+                let wanted = ForSplit { pr, head, gives_up };
                 Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
             }
             AiRequest::Replies { id, pr, agreed } => {

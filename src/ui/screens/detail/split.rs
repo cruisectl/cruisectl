@@ -25,6 +25,7 @@ const OLDER: &str = "This is about an older commit. :split asks again.";
 const CHANGED: &str = "You have changed these parts. :split change changes them again.";
 const ONE_WHOLE: &str = "It would leave this as one pull request.";
 const NO_LINES: &str = "nobody counted its lines";
+const EMPTIED: &str = "It has no file. You have taken all out.";
 const NO_FILE: &str = "No known file, so nobody knows how big this part is.";
 
 /// Nothing if nobody has asked, or as long as the changes aren't here.
@@ -72,7 +73,12 @@ fn draw_part(
     doc.quoted_behind(number, &one_line(&part.title));
     let deeper = || Span::raw(" ".repeat(DEEPER));
     if part.files.is_empty() {
-        doc.wrapped(deeper(), NO_FILE, doc.theme.warning());
+        let why = if split.is_emptied(index) {
+            EMPTIED
+        } else {
+            NO_FILE
+        };
+        doc.wrapped(deeper(), why, doc.theme.warning());
     } else {
         doc.wrapped(deeper(), &known.size_of(part), doc.theme.dim());
     }

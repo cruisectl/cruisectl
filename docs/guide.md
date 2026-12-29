@@ -225,7 +225,9 @@ The answer stands above the files. It names the parts in the order in which they
 - `x` drops a part, or takes a file out of it. Files that are in none of the parts then are listed at the end, so you can still move them into one.
 - `o` brings back what the AI proposed.
 
-`Enter` keeps your parts, for you only. There are always at least two. If you ask with `:split` again, cruisectl asks first, because a new proposal replaces your changes.
+Each part should need only those above it. cruisectl doesn't check that.
+
+`Enter` keeps your parts, for you only. There are always at least two, and at least two of them have files. If you ask with `:split` again, cruisectl asks first, because a new proposal replaces your changes. Without your yes, your parts stay as they are.
 
 cruisectl changes nothing on GitHub and can't split the pull request for you yet. The AI sees only the changed lines and those around them, and nobody has checked that each part works without the later ones. If new commits came since, it says so, and `:split` asks again.
 

@@ -59,6 +59,7 @@ fn that_need_a_yes() -> [AiRequest; 8] {
             pr,
             head,
             agreed: agreed.clone(),
+            gives_up: Some(Vec::new()),
         },
         AiRequest::Report {
             id,

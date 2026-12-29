@@ -10,7 +10,7 @@ use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
 use crate::ai::{BadSplit, SplitFacts, ToSplit, read_split, split_job};
 use crate::domain::{
-    KnownSplit, Most, NotKept, PrId, ProposedSplit, Sha, SplitChange, StoryAnswer,
+    KnownSplit, Most, NotKept, PrId, ProposedPart, ProposedSplit, Sha, SplitChange, StoryAnswer,
 };
 use crate::engine::review_story::in_time;
 use crate::ports::PortError;
@@ -22,12 +22,16 @@ const NOTHING_TO_SPLIT: &str = "Only files that a program wrote have changed in 
 const PARTS_KEPT: &str = "Your parts are kept. Only you see them.";
 const OTHER_PARTS: &str = "These parts have changed meanwhile, so nothing was kept. Close this and look \
                            at them again.";
+const PARTS_STAY: &str = "You have changed the parts of this split, so they stay as they are. If you \
+                          don't need them any more, use :split again.";
 const NO_PARTS: &str = "This pull request can't be split like that. Nothing was kept.";
 
 pub(super) struct ForSplit {
     pub pr: PrId,
     /// The commit that the user sees.
     pub head: Sha,
+    /// The parts of the user that a new proposal may replace.
+    pub gives_up: Option<Vec<ProposedPart>>,
 }
 
 impl Wish for ForSplit {
@@ -46,6 +50,14 @@ impl Wish for ForSplit {
 
     fn done(&self, program: &str) -> String {
         format!("{program} has looked at how to split {}.", self.pr)
+    }
+
+    fn may_replace(&self, known: &ProposedSplit) -> Result<(), String> {
+        let is_changed = known.by_ai.is_some();
+        if is_changed && self.gives_up.as_ref() != Some(&known.parts) {
+            return Err(PARTS_STAY.into());
+        }
+        Ok(())
     }
 
     async fn question(

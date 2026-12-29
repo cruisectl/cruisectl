@@ -7,7 +7,7 @@ use super::{
     App, Asked, Dialog, Engine, Form, NOT_HERE, Rest, UNKNOWN, What, Writing, Yes, edit,
     where_it_is,
 };
-use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage};
+use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage, Subject};
 use crate::ui::app::dialogs::NOT_FOR_THIS_ACCOUNT;
 use crate::ui::app::questions::{Question, ToShow};
 use crate::ui::text::{clean, fit};
@@ -30,15 +30,15 @@ impl App {
             return;
         }
         self.read_after_edit(&asked);
-        if let What::Said(at) = &asked.what {
-            // Also after a failure: another window can have changed it.
-            self.read_in_all(at);
-        }
+        self.read_what_was_said(&asked, ai.as_ref());
         self.settle_split(ask, &answer);
         match (answer, asked.what.clone()) {
             (StoryAnswer::Page(page), _) if is_awaited => self.show_page(*page),
             (StoryAnswer::Partly { page, replaced }, _) => {
                 self.on_partly(*page, replaced, is_awaited, &asked);
+            }
+            (StoryAnswer::Done(text), What::Said(Subject::Split(_))) => {
+                self.messages.inform(&text);
             }
             // The user has closed the form meanwhile, or the box with the ideas has
             // said it already.
@@ -117,6 +117,17 @@ impl App {
                 self.messages.forget_news();
                 self.messages.fail(&why);
             }
+        }
+    }
+
+    /// Also after a failure: another window can have changed it.
+    fn read_what_was_said(&mut self, asked: &Asked, ai: Option<&Request>) {
+        let at = match &asked.what {
+            What::Said(at) => Some(at.clone()),
+            _ => ai.and_then(Request::about_pr),
+        };
+        if let Some(at) = at {
+            self.read_in_all(&at);
         }
     }
 

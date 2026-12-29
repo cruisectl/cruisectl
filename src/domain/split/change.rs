@@ -62,13 +62,26 @@ impl ProposedSplit {
                 && are_places(&part.files, self.files.len())
                 && are_places(&part.criteria, self.criteria.len())
         };
-        if parts.len() < FEWEST_PARTS || !parts.iter().all(is_possible) {
+        let is_enough = has_enough_files(&parts) || parts == self.proposed();
+        if parts.len() < FEWEST_PARTS || !is_enough || !parts.iter().all(is_possible) {
             return Err(NotKept::Impossible);
         }
         let by_ai = self.proposed().to_vec();
         self.by_ai = (parts != by_ai).then_some(by_ai);
         self.parts = parts;
         Ok(())
+    }
+
+    /// Whether the user has taken all files out of this part. Otherwise the AI has named none
+    /// that anybody knows.
+    pub fn is_emptied(&self, part: usize) -> bool {
+        let Some(part) = self.parts.get(part).filter(|part| part.files.is_empty()) else {
+            return false;
+        };
+        // The words stay with a part, whatever the user does with it.
+        let has_named_none =
+            |by_ai: &ProposedPart| by_ai.files.is_empty() && part.words.contains(&by_ai.words);
+        !self.proposed().iter().any(has_named_none)
     }
 
     /// `false` if this is no title. Blanks around it don't count.
@@ -127,6 +140,12 @@ impl ProposedSplit {
         }
         true
     }
+}
+
+/// A part without a file can't become a pull request.
+pub fn has_enough_files(parts: &[ProposedPart]) -> bool {
+    let with_files = parts.iter().filter(|part| !part.files.is_empty());
+    with_files.count() >= FEWEST_PARTS
 }
 
 fn is_title(title: &str) -> bool {

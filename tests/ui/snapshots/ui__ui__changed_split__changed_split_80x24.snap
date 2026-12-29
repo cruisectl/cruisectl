@@ -5,7 +5,8 @@ expression: ui.text()
 [My work 6] Board                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  How to split shop/billing-api#88
- Only you see this, and it changes nothing on GitHub.
+ Only you see this, and it changes nothing on GitHub. Each part should need
+ only those above it.
 
  ❯ 1. Send failed webhooks again (9 to 16 changed lines in 2 files)
       src/webhook/retry.rs (9 lines)
@@ -22,7 +23,6 @@ expression: ui.text()
 
 
 
-
- Enter Keep   r Rename   m Join next   x Drop   K Up   J Down   Esc Cancel
+ Enter Keep   r Rename   m Join   x Drop   K Up   J Down   Esc Cancel
 
                                                                 synced just now

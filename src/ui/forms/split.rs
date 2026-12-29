@@ -6,21 +6,26 @@ use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::start::list::{draw_input, row_line, scrolled};
+use super::start::list::{columns_of_row, draw_input, row_line, scrolled};
 use super::start::page::{Page, hint};
 use super::{Form, FormStep};
-use crate::domain::{KnownSplit, ProposedPart, ProposedSplit, SplitChange, Toward};
+use crate::domain::{
+    KnownSplit, ProposedPart, ProposedSplit, SplitChange, Toward, has_enough_files,
+};
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
+use crate::ui::screens::detail::shorten::{Long, fit_with};
 use crate::ui::screens::detail::split::KnownFiles;
 use crate::ui::screens::prompt::input::Input;
 use crate::ui::text::clean;
 
-const ABOUT: &str = "Only you see this, and it changes nothing on GitHub.";
+const ABOUT: &str = "Only you see this, and it changes nothing on GitHub. Each part should need only \
+                     those above it.";
 const LEFT: &str = "In none of the parts";
 const TITLE: &str = "Title > ";
 const TOO_FEW: &str = "With fewer than two parts, nothing is split.";
+const NO_FILES: &str = "At least two parts need a file.";
 const NO_NEXT: &str = "There is no part after this one.";
 const NO_TITLE: &str = "Write a title of at most 200 characters.";
 const END: &str = "It can't go any further.";
@@ -55,7 +60,9 @@ struct SplitForm {
 }
 
 pub fn open(known: &KnownSplit) -> Box<dyn Form> {
-    let split = known.said.clone();
+    let mut split = known.said.clone();
+    // So they are here as soon as the user changes something.
+    split.by_ai = Some(split.proposed().to_vec());
     Box::new(SplitForm {
         change: SplitChange {
             pr: known.pr.clone(),
@@ -118,9 +125,13 @@ impl SplitForm {
         }
     }
 
-    fn keep(&self) -> FormStep {
+    fn keep(&mut self) -> FormStep {
         if !self.is_changed() {
             return FormStep::Close;
+        }
+        if !has_enough_files(&self.split.parts) && self.split.parts != self.split.proposed() {
+            self.problem = Some(NO_FILES);
+            return FormStep::Stay;
         }
         FormStep::KeepSplit(Box::new(SplitChange {
             parts: self.split.parts.clone(),
@@ -230,20 +241,23 @@ impl SplitForm {
         }
     }
 
-    fn text(&self, line: Line, known: &KnownFiles<'_>) -> String {
+    /// Only the title or the path gives way. What is said about it stays.
+    fn text(&self, line: Line, known: &KnownFiles<'_>, columns: usize) -> String {
         let row = match line {
             Line::Left => return LEFT.into(),
             Line::Row(row) => row,
         };
-        match row {
+        let (before, long, about) = match row {
             Row::Part(index) => {
                 let part = &self.split.parts[index];
                 let about = match self.split.twin_of(index) {
+                    _ if self.split.is_emptied(index) => "no file".into(),
                     _ if part.files.is_empty() => "no known file".into(),
                     Some(twin) => format!("the same files as part {}", twin + 1),
                     None => known.size_of(part),
                 };
-                format!("{}. {} ({about})", index + 1, clean(&part.title))
+                let title = Long::text(clean(&part.title).into());
+                (format!("{}. ", index + 1), title, about)
             }
             Row::File(_, file) => {
                 let shared = if known.uses[file] > 1 {
@@ -252,13 +266,18 @@ impl SplitForm {
                     ""
                 };
                 let file = &self.split.files[file];
-                format!(
-                    "   {} ({}{shared})",
-                    clean(&file.path),
-                    known.lines_of(file)
-                )
+                let path = Long::path(clean(&file.path).into());
+                let about = format!("{}{shared}", known.lines_of(file));
+                ("   ".into(), path, about)
             }
-        }
+        };
+        let (row, _) = fit_with(
+            vec![before.into()],
+            long,
+            vec![format!(" ({about})").into()],
+            columns,
+        );
+        row.to_string()
     }
 
     fn draw_lines(&self, frame: &mut Frame, area: Rect, view: &View) {
@@ -269,7 +288,7 @@ impl SplitForm {
         let known = KnownFiles::of(&self.split);
         for (line, row) in lines.iter().skip(top).zip(area.rows()) {
             let has_cursor = is_here(line);
-            let text = self.text(*line, &known);
+            let text = self.text(*line, &known, columns_of_row(row.width));
             let line_here = row_line(&text, has_cursor, row.width, view.theme);
             frame.render_widget(line_here, row);
             if let Line::Row(row_here) = line {
@@ -293,7 +312,7 @@ impl SplitForm {
         match self.at {
             Row::Part(_) => hints.extend([
                 letter('r', "Rename"),
-                letter('m', "Join next"),
+                letter('m', "Join"),
                 letter('x', "Drop"),
             ]),
             Row::File(Some(_), _) => hints.push(letter('x', "Take out")),

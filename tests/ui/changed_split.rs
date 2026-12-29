@@ -1,11 +1,13 @@
 //! The user changes how an AI would split a pull request, with the keys and with the mouse.
 
 use cruisectl::domain::*;
+use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
+use jiff::{SignedDuration, Timestamp};
 
 use super::detail_support::*;
 use super::new_story_support::{answer, asked};
-use super::proposed_split::{changes, part, proposal, with_split};
+use super::proposed_split::{changes, knows, part, proposal, with_split};
 use super::support::*;
 
 const FIRST: &str = "1. Send failed webhooks again";
@@ -218,8 +220,23 @@ fn it_goes_no_further_than_the_ends() {
     ui.keys("K");
     assert!(ui.shows(end), "{}", ui.text());
     ui.click(SECOND);
+    assert!(!ui.shows(end), "{}", ui.text());
     ui.keys("J");
     assert!(ui.shows(end), "{}", ui.text());
+}
+
+/// Nobody has to close the page and lose all of it.
+#[test]
+fn the_parts_of_the_ai_come_back_before_anything_was_kept() {
+    let mut ui = form();
+    assert!(!ui.shows("o Reset"), "{}", ui.text());
+    ui.keys("J");
+    ui.keys("jx");
+    ui.keys("o");
+
+    assert!(ui.shows(FIRST) && !ui.shows("o Reset"), "{}", ui.text());
+    assert_eq!(ui.key(ENTER), [], "nothing has changed");
+    assert!(!ui.shows("How to split shop"), "{}", ui.text());
 }
 
 /// Also after the user has kept others before.
@@ -244,7 +261,7 @@ fn every_key_can_be_clicked() {
     let mut ui = form_with_three();
     ui.click("J Down");
     ui.click("K Up");
-    ui.click("m Join next");
+    ui.click("m Join");
     ui.click("r Rename");
     ui.click("Esc Leave it");
     ui.click("src/webhook/retry.rs");
@@ -329,14 +346,94 @@ fn a_new_proposal_replaces_changed_parts_only_after_a_yes() {
     );
     assert_eq!(ui.keys("n"), []);
     ui.command(":split");
+    // Another window can change them in the meantime, and the user has not said yes to that.
+    let others = with_parts(vec![part("Others", &[0], &[]), part("More", &[1], &[])]);
+    reads_later(&mut ui, &others);
     let (_, request) = asked(&ui.keys("y"));
 
-    let StoryRequest::Ai(AiRequest::Split { id, .. }) = request else {
+    let StoryRequest::Ai(AiRequest::Split { id, gives_up, .. }) = request else {
         panic!("a question for a split, not {request:?}");
     };
+    assert_eq!(gives_up, Some(proposal().said.parts));
     // To stop it needs no yes.
     let (_, request) = asked(&ui.command(":split"));
     assert_eq!(request, StoryRequest::Ai(AiRequest::Stop { id }));
+}
+
+/// So the user sees at once which parts are there now, and is asked about those.
+#[test]
+fn a_refused_proposal_shows_what_another_window_has_kept() {
+    let mut ui = with_split(|_| {});
+    let (ask, _) = asked(&ui.command(":split"));
+    let others = with_parts(vec![part("Others", &[0], &[]), part("More", &[1], &[])]);
+
+    answer(&mut ui, ask, StoryAnswer::Failed("They stay.".into()));
+
+    reads_now(&mut ui, &others);
+    assert!(ui.shows("They stay."), "{}", ui.text());
+    assert_eq!(ui.command(":split"), []);
+    assert!(
+        ui.shows("You have changed the parts of this split."),
+        "{}",
+        ui.text()
+    );
+}
+
+/// A file can be gone since the AI has named it. That isn't the user's doing.
+#[test]
+fn the_parts_of_the_ai_come_back_also_with_a_file_in_only_one() {
+    let mut ui = with_split(|known| {
+        let by_ai = vec![part("All", &[0, 1], &[0]), part("Nothing", &[], &[])];
+        known.said.by_ai = Some(by_ai);
+    });
+    ui.command(":split change");
+    ui.keys("o");
+
+    let (_, change) = kept(&mut ui);
+
+    assert_eq!(files(&change), [&[0, 1][..], &[]]);
+}
+
+fn with_parts(parts: Vec<ProposedPart>) -> KnownSplit {
+    let mut known = proposal();
+    known.said.by_ai = Some(Vec::new());
+    known.said.parts = parts;
+    known
+}
+
+fn reads_later(ui: &mut Ui, known: &KnownSplit) {
+    reads_until(ui, known, now() + SignedDuration::from_secs(60));
+}
+
+fn reads_now(ui: &mut Ui, known: &KnownSplit) {
+    reads_until(ui, known, now());
+}
+
+fn reads_until(ui: &mut Ui, known: &KnownSplit, at: Timestamp) {
+    while let Some((ask, at)) = ui.looks_for(at) {
+        let mut content = look_in_demo(&at).expect("the demo has it");
+        knows(known)(&mut content);
+        let answer = Ok(Box::new(content));
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+    }
+}
+
+/// The changes are here, but the engine has said this about the split, or nothing yet.
+fn without_split(answer: Option<&str>) -> Ui {
+    let mut ui = detail(snapshot(), story(142));
+    ui.size = (120, 90);
+    ui.keys("4");
+    while let Some((ask, at)) = ui.looks_for(now()) {
+        let answer = match (&at, answer) {
+            (Subject::Split(_), None) => break,
+            (Subject::Split(_), Some(why)) => Err(why.into()),
+            _ => look_in_demo(&at)
+                .map(Box::new)
+                .map_err(|error| error.to_string()),
+        };
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+    }
+    ui
 }
 
 #[test]
@@ -357,6 +454,14 @@ fn it_says_why_there_are_no_parts() {
         (
             detail(snapshot(), story(142)),
             "Open the Changes tab of a pull request first.",
+        ),
+        (
+            without_split(None),
+            "How to split this isn't here yet. Try again in a moment.",
+        ),
+        (
+            without_split(Some("The engine is busy.")),
+            "cruisectl couldn't read how to split this. It tries again by itself.",
         ),
     ];
     for (mut ui, why) in cases {
@@ -455,4 +560,118 @@ fn a_half_typed_title_is_not_lost_without_a_warning() {
 
     assert_eq!(ui.command(":q"), []);
     assert!(ui.command(":q").contains(&Effect::Quit));
+}
+
+const TOO_FEW_FILES: &str = "At least two parts need a file.";
+
+#[test]
+fn parts_without_files_are_not_kept() {
+    let mut ui = form();
+    // The first part loses both of its files.
+    ui.keys("jx");
+    ui.click(FIRST);
+    ui.keys("jx");
+
+    assert!(
+        ui.shows("1. Send failed webhooks again (no file)"),
+        "{}",
+        ui.text()
+    );
+    assert_eq!(ui.key(ENTER), []);
+    assert!(ui.shows(TOO_FEW_FILES), "{}", ui.text());
+
+    ui.click(SECOND);
+    ui.keys("jK");
+    let (_, change) = kept(&mut ui);
+    assert_eq!(files(&change), [&[1][..], &[2]]);
+}
+
+/// The AI didn't name anything wrong there.
+#[test]
+fn a_part_that_the_user_has_emptied_is_not_called_unknown() {
+    let mut ui = with_split(|known| {
+        known.said.parts.push(part("Tell the shop", &[], &[]));
+        known.said.by_ai = Some(known.said.parts.clone());
+        known.said.parts[0].files.clear();
+    });
+    let text = ui.text();
+    assert!(
+        text.contains("It has no file. You have taken all out."),
+        "{text}"
+    );
+    let unknown = "No known file, so nobody knows how big this part is.";
+    assert_eq!(text.matches(unknown).count(), 1, "{text}");
+
+    ui.command(":split change");
+    assert!(
+        ui.shows("1. Send failed webhooks again (no file)"),
+        "{}",
+        ui.text()
+    );
+    assert!(
+        ui.shows("3. Tell the shop (no known file)"),
+        "{}",
+        ui.text()
+    );
+}
+
+/// Also the way out, with every key that the page can have.
+#[test]
+fn all_keys_have_room_in_a_small_window() {
+    let mut ui = form_with_three();
+    ui.size = (80, 24);
+    ui.text();
+    ui.keys("J");
+    insta::assert_snapshot!("changed_split_with_all_keys_80x24", ui.text());
+    ui.click("Esc Cancel");
+    assert!(
+        ui.shows("Throw your changes of the parts away?"),
+        "{}",
+        ui.text()
+    );
+}
+
+/// Otherwise two files of one folder look the same.
+#[test]
+fn a_long_path_and_a_long_title_keep_what_matters() {
+    let mut ui = with_split(|known| {
+        let deep = "services/billing/src/main/java/com/example/shop/billing/webhooks/delivery";
+        known.said.files[0].path = format!("{deep}/RetryPolicy.java");
+        known.said.files[1].path = format!("{deep}/RetryQueue.java");
+        known.said.parts[0].title = "Send the webhooks that failed once more, with a waiting \
+                                     time that grows after each try"
+            .into();
+    });
+    ui.command(":split change");
+    ui.size = (80, 24);
+    insta::assert_snapshot!("changed_split_with_long_names_80x24", ui.text());
+}
+
+/// It is on its way, so there is nothing that could be thrown away.
+#[test]
+fn the_page_can_be_closed_before_the_engine_has_answered() {
+    let mut ui = form();
+    ui.keys("J");
+    let (ask, _) = kept(&mut ui);
+
+    assert_eq!(ui.key(ESC), []);
+    assert!(!ui.shows("How to split shop"), "{}", ui.text());
+    assert!(!ui.shows("Throw your changes"), "{}", ui.text());
+
+    answer(&mut ui, ask, StoryAnswer::Done(KEPT.into()));
+    assert!(ui.shows(KEPT), "{}", ui.text());
+}
+
+/// Nobody will answer any more, so the next Enter has to send it again.
+#[test]
+fn the_parts_can_be_kept_again_after_the_engine_was_gone() {
+    let mut ui = form();
+    ui.keys("J");
+    let (_, first) = kept(&mut ui);
+    ui.app.on_disconnect();
+    ui.app.on_message(same_version());
+    ui.app.on_message(ToUi::Snapshot(Box::new(snapshot())));
+
+    let (_, again) = kept(&mut ui);
+    assert_eq!(again, first);
 }

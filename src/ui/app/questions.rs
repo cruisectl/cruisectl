@@ -23,7 +23,7 @@ use super::sprints;
 use super::stopping::Unsaved;
 use super::{Leaving, unheard};
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
-use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
+use crate::domain::{Action, Doubt, Errand, Person, PostRequest, ProposedPart};
 use crate::ui::below;
 use crate::ui::forms::tell_session::Giving;
 use crate::ui::hits::{Hits, Pane, Target};
@@ -98,8 +98,8 @@ pub(super) enum Answer {
     Aside(Box<AsideWish>),
     /// End a merge that waits in a work folder.
     EndMerge(Box<MergeWish>),
-    /// Ask an AI anew how to split the pull request in front.
-    SplitAnew,
+    /// Ask an AI anew how to split the pull request in front. These parts of the user go then.
+    SplitAnew(Vec<ProposedPart>),
     /// This is on GitHub. A no says that it isn't.
     Seen(Box<Doubt>),
     /// Nothing more. The text is only to be read, but no other key may take it away.

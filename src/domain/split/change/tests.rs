@@ -203,6 +203,8 @@ fn parts_that_can_not_be_are_refused() {
         vec![good(), part("Strange file", &[5], &[])],
         vec![good(), part("Twice", &[2, 1, 2], &[])],
         vec![good(), part("Strange criterion", &[1], &[2])],
+        vec![good(), part("Without a file", &[], &[1])],
+        vec![part("Nothing", &[], &[]), part("At all", &[], &[])],
     ];
     for parts in impossible {
         let mut split = split();
@@ -215,4 +217,33 @@ fn parts_that_can_not_be_are_refused() {
             "{parts:?}"
         );
     }
+}
+
+/// The AI can name files that aren't there. The user can still go back to its parts.
+#[test]
+fn the_parts_of_the_ai_can_come_back_also_without_a_file() {
+    let mut split = split();
+    split.parts = vec![part("Form", &[0], &[]), part("Card", &[], &[])];
+    let by_ai = split.parts.clone();
+    let mut changed = by_ai.clone();
+    changed[1].files.push(1);
+
+    assert_eq!(split.keep(&by_ai, changed.clone()), Ok(()));
+    assert_eq!(split.keep(&changed, by_ai.clone()), Ok(()));
+
+    assert_eq!((split.parts, split.by_ai), (by_ai, None));
+}
+
+#[test]
+fn it_is_known_who_left_a_part_without_a_file() {
+    let mut split = split();
+    split.parts.push(part("Docs", &[], &[]));
+    assert!(!split.is_emptied(3), "the AI");
+    let by_ai = split.parts.clone();
+    split.move_file(3, Some(2), None);
+    split.rename(3, "Words");
+    split.by_ai = Some(by_ai);
+
+    let emptied: Vec<bool> = (0..5).map(|part| split.is_emptied(part)).collect();
+    assert_eq!(emptied, [false, false, true, false, false]);
 }

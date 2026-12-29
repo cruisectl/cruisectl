@@ -4,7 +4,7 @@
 use uuid::Uuid;
 
 use super::{App, Effect};
-use crate::domain::{AiRequest, Pr, PrId, PutAway, Sha, Subject};
+use crate::domain::{AiRequest, Pr, PrId, ProposedPart, PutAway, Sha, Subject};
 use crate::ui::command::Cmd;
 use crate::ui::hits::Target;
 use crate::ui::screens::detail::Detail;
@@ -28,7 +28,7 @@ impl Advice {
         }
     }
 
-    fn request(self, pr: PrId, head: Sha) -> AiRequest {
+    fn request(self, pr: PrId, head: Sha, gives_up: Option<Vec<ProposedPart>>) -> AiRequest {
         let (id, agreed) = (Uuid::new_v4(), None);
         match self {
             Self::Hints => AiRequest::Hints {
@@ -42,6 +42,7 @@ impl Advice {
                 pr,
                 head,
                 agreed,
+                gives_up,
             },
         }
     }
@@ -88,6 +89,15 @@ impl NoAdvice {
 impl App {
     /// The same command again stops it.
     pub(super) fn run_advice(&mut self, advice: Advice) -> Vec<Effect> {
+        self.run_advice_without(advice, None)
+    }
+
+    /// The same if the user gives up these parts of a split for it.
+    pub(super) fn run_advice_without(
+        &mut self,
+        advice: Advice,
+        parts: Option<Vec<ProposedPart>>,
+    ) -> Vec<Effect> {
         // Also once the pull request is closed: it goes on, and costs usage.
         if let Some(id) = self.advice_under_way(advice) {
             return self.stop_ai(id);
@@ -100,7 +110,7 @@ impl App {
             }
         };
         let account = self.account();
-        self.send_to_ai(account, advice.request(pr, head))
+        self.send_to_ai(account, advice.request(pr, head, parts))
     }
 
     /// Puts the hint under the cursor away, or brings it back. `None` if there is none.

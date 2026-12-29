@@ -731,6 +731,27 @@
                     "https://ai.example.com (from baseURL)"
                   ]
                 },
+                "gives_up": [
+                  {
+                    "criteria": [],
+                    "files": [
+                      1
+                    ],
+                    "title": "Send the card",
+                    "words": "Can go first, as nothing uses it yet."
+                  },
+                  {
+                    "criteria": [
+                      0
+                    ],
+                    "files": [
+                      0,
+                      1
+                    ],
+                    "title": "Add the form",
+                    "words": "Can go first, as nothing uses it yet."
+                  }
+                ],
                 "head": "a1b2c3",
                 "id": "00000000-0000-0000-0000-000000000001",
                 "pr": {

@@ -97,11 +97,13 @@ fn it_asks_about_the_commit_on_the_screen_and_can_be_stopped() {
         pr,
         head: at,
         agreed,
+        gives_up,
     }) = request
     else {
         panic!("a question for a split, not {request:?}");
     };
     assert_eq!((pr, at, agreed), (pr_id(88), head(), None));
+    assert_eq!(gives_up, None);
     let last = ui.text().lines().last().map(str::to_owned);
     assert!(
         last.is_some_and(|last| last.contains(WAITS)),

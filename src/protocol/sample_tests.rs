@@ -365,6 +365,7 @@ fn ai_requests() -> [AiRequest; 19] {
             pr: pr_id(),
             head: sha(),
             agreed: Some(target()),
+            gives_up: Some(changed_split().said.parts),
         },
         AiRequest::Report {
             id,

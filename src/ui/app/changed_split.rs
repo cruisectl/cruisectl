@@ -16,6 +16,8 @@ const ANEW: &str = "You have changed the parts of this split. If the AI proposes
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum NoParts {
     Page(NoAdvice),
+    NotHere,
+    NotRead,
     NotAsked,
     OneWhole,
     Older,
@@ -25,6 +27,8 @@ impl NoParts {
     fn message(self) -> &'static str {
         match self {
             Self::Page(why) => why.message(),
+            Self::NotHere => "How to split this isn't here yet. Try again in a moment.",
+            Self::NotRead => "cruisectl couldn't read how to split this. It tries again by itself.",
             Self::NotAsked => "Nobody has said yet how to split this. :split asks an AI.",
             Self::OneWhole => "The AI would leave this as one pull request, so there are no parts.",
             Self::Older => "These parts are about an older commit. :split asks again.",
@@ -34,6 +38,8 @@ impl NoParts {
     fn short(self) -> &'static str {
         match self {
             Self::Page(why) => why.short(),
+            Self::NotHere => "how to split it isn't here yet",
+            Self::NotRead => "how to split it couldn't be read",
             Self::NotAsked => "ask an AI with :split first",
             Self::OneWhole => "the AI would leave it as one",
             Self::Older => "it's about an older commit",
@@ -44,11 +50,13 @@ impl NoParts {
 impl App {
     /// The changes of the user are nowhere else, so they go only after a yes.
     pub(super) fn propose_split(&mut self) -> Vec<Effect> {
-        let is_changed = self
-            .known_split()
-            .is_ok_and(|known| known.said.by_ai.is_some());
-        if is_changed && self.advice_under_way(Advice::Split).is_none() {
-            let question = Question::new(vec![ANEW.into()], Answer::SplitAnew);
+        let known = self.known_split().ok();
+        let changed = known.filter(|known| known.said.by_ai.is_some());
+        let parts = changed.map(|known| known.said.parts.clone());
+        if let Some(parts) = parts
+            && self.advice_under_way(Advice::Split).is_none()
+        {
+            let question = Question::new(vec![ANEW.into()], Answer::SplitAnew(parts));
             self.dialogs.push_front(question.into());
             return Vec::new();
         }
@@ -94,8 +102,17 @@ impl App {
     fn known_split(&self) -> Result<&KnownSplit, NoParts> {
         let (pr, _) = self.pr_for_advice().map_err(NoParts::Page)?;
         let detail = self.detail.as_ref();
-        let known = detail.and_then(|detail| detail.looks().split(&pr));
-        known.ok_or(NoParts::NotAsked)
+        let looks = detail.ok_or(NoParts::NotHere)?.looks();
+        looks.split(&pr).ok_or_else(|| {
+            let at = Subject::Split(pr);
+            if looks.read_at(&at).is_some() {
+                NoParts::NotAsked
+            } else if looks.has_failed(&[at]) {
+                NoParts::NotRead
+            } else {
+                NoParts::NotHere
+            }
+        })
     }
 
     pub(super) fn keep_split(&mut self, change: SplitChange) -> Vec<Effect> {
@@ -115,9 +132,8 @@ impl App {
             return;
         };
         form.split_ask = None;
-        if let StoryAnswer::Done(text) = answer {
+        if matches!(answer, StoryAnswer::Done(_)) {
             self.close_form();
-            self.messages.inform(text);
         }
     }
 }

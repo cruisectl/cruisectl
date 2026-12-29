@@ -120,7 +120,7 @@ impl App {
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords
-            | Answer::SplitAnew
+            | Answer::SplitAnew(_)
             | Answer::Tell(_)
             | Answer::Aside(_)
             | Answer::EndMerge(_)

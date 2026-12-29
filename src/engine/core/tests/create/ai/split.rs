@@ -60,6 +60,7 @@ impl Author {
             pr: pr(),
             head: self.commit(),
             agreed: None,
+            gives_up: None,
         }
     }
 
@@ -177,6 +178,7 @@ async fn a_yes_to_a_program_that_is_not_allowed_any_more_splits_nothing() {
         pr: pr(),
         head: a.commit(),
         agreed: Some(target(Program::Copilot)),
+        gives_up: None,
     };
     let words = "Your settings don't let the program that you said yes to see the code of \
                  shop/billing-api any more, so nothing was sent. Ask again.";
@@ -210,6 +212,7 @@ async fn nothing_is_sent_before_the_yes() {
         pr: pr(),
         head: a.commit(),
         agreed: Some(agreed),
+        gives_up: None,
     };
     assert_eq!(a.ask(request).await, done(LOOKED));
 }
@@ -269,6 +272,7 @@ async fn new_commits_stop_the_question() {
         pr: pr(),
         head: Sha("beef".into()),
         agreed: None,
+        gives_up: None,
     };
     let why = "shop/billing-api#91 has new commits, so nothing was sent. Look at them first, \
                then ask again.";
@@ -561,4 +565,64 @@ async fn parts_that_the_user_has_not_seen_are_not_replaced() {
         "This pull request can't be split like that. Nothing was kept."
     );
     assert_eq!(a.proposed().await, Some(before));
+}
+
+const STAY: &str = "You have changed the parts of this split, so they stay as they are. If you don't \
+                    need them any more, use :split again.";
+
+impl Author {
+    /// The answer to the last question doesn't fit any more.
+    fn has_another_question(&self) {
+        self.has_most_lines(Ok(Some(50)));
+        self.ai.say(Ok(answer()));
+    }
+
+    fn split_without(&self, parts: &[ProposedPart]) -> AiRequest {
+        AiRequest::Split {
+            id: RUN,
+            pr: pr(),
+            head: self.commit(),
+            agreed: None,
+            gives_up: Some(parts.to_vec()),
+        }
+    }
+}
+
+/// They are nowhere else. The user may not know of them, such as in another window.
+#[tokio::test(start_paused = true)]
+async fn an_ai_replaces_parts_of_the_user_only_if_they_give_up_exactly_those() {
+    let a = splitter().await;
+    a.splits().await;
+    let before = a.proposed().await.expect("a split");
+    a.ask(change(turned(&before))).await;
+    let changed = a.proposed().await.expect("a split");
+    a.has_another_question();
+
+    assert_eq!(failed(a.splits().await), STAY);
+    let others = a.split_without(&before.said.parts);
+    assert_eq!(failed(a.ask(others).await), STAY);
+    assert_eq!(a.sent().len(), 1, "nobody pays for what would go nowhere");
+    assert_eq!(a.proposed().await.as_ref(), Some(&changed));
+
+    let these = a.split_without(&changed.said.parts);
+    assert_eq!(a.ask(these).await, done(LOOKED));
+    let now = a.proposed().await.expect("a split");
+    assert_eq!((now.said.parts, now.said.by_ai), (before.said.parts, None));
+}
+
+#[tokio::test(start_paused = true)]
+async fn parts_that_the_user_keeps_while_an_ai_looks_stay() {
+    let a = splitter().await;
+    a.splits().await;
+    let before = a.proposed().await.expect("a split");
+    a.has_another_question();
+    a.ai.take(60);
+    let again = a.start(a.split()).await;
+    let kept = a.ask(change(turned(&before))).await;
+    assert_eq!(kept, done("Your parts are kept. Only you see them."));
+
+    assert_eq!(failed(again.await.expect("no panic")), STAY);
+
+    let now = a.proposed().await.expect("a split");
+    assert_eq!(titles(&now.said.parts), ["Use the token", "Keep the token"]);
 }

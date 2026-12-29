@@ -5,7 +5,9 @@ mod change;
 
 use serde::{Deserialize, Serialize};
 
-pub use self::change::{FEWEST_PARTS, NotKept, SplitChange, TITLE_OF_PART, Toward};
+pub use self::change::{
+    FEWEST_PARTS, NotKept, SplitChange, TITLE_OF_PART, Toward, has_enough_files,
+};
 
 use super::HintGap;
 

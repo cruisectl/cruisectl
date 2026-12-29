@@ -1,0 +1,28 @@
+---
+source: tests/ui/changed_split.rs
+expression: ui.text()
+---
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ How to split shop/billing-api#88
+ Only you see this, and it changes nothing on GitHub. Each part should need
+ only those above it.
+
+   1. Read the waiting time (1 to 8 changed lines in 2 files)
+      tests/webhook_retry.rs (7 lines, also in another part)
+      config/shared.toml (1 line)
+ ❯ 2. Send failed webhooks again (9 to 16 changed lines in 2 files)
+      src/webhook/retry.rs (9 lines)
+      tests/webhook_retry.rs (7 lines, also in another part)
+   3. Tell the shop (30 changed lines in 1 file)
+      docs/webhooks.md (30 lines)
+   In none of the parts
+      assets/logo.png (nobody counted its lines)
+
+
+
+
+
+ Enter Keep   r Rename   m Join   x Drop   K Up   J Down   o Reset   Esc Cancel
+
+                                                                synced just now

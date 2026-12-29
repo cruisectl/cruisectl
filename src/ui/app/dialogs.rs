@@ -623,9 +623,9 @@ impl App {
                 self.dialogs.pop_front();
                 self.drop_text()
             }
-            Answer::SplitAnew => {
+            Answer::SplitAnew(parts) => {
                 self.dialogs.pop_front();
-                self.run_advice(Advice::Split)
+                self.run_advice_without(Advice::Split, Some(parts))
             }
             Answer::DropWords => {
                 self.dialogs.pop_front();

@@ -167,7 +167,7 @@ pub use snapshot::{
 };
 pub use split::{
     FEWEST_PARTS, NotKept, PartLines, ProposedPart, ProposedSplit, SplitChange, SplitFile,
-    TITLE_OF_PART, Toward,
+    TITLE_OF_PART, Toward, has_enough_files,
 };
 pub use spot::{Spot, ranked};
 pub use sprints::{
