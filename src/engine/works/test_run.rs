@@ -426,6 +426,34 @@ mod tests {
         assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
     }
 
+    /// An agent can't do anything about what else runs on the computer.
+    #[test]
+    fn only_what_the_tests_take_themselves_is_for_an_agent() {
+        let own = OutOfMemory::Own {
+            most_mb: 8192,
+            can_grow: true,
+        };
+        let others = [OutOfMemory::Shared, OutOfMemory::Computer];
+        let others = others.map(|full| (full, false));
+        for (full, is_told) in others.into_iter().chain([(own, true)]) {
+            let run = TestRun {
+                command: "make test".into(),
+                is_setup: false,
+                end: TestEnd {
+                    how: TestStop::OutOfMemory(full),
+                    code: None,
+                    output: String::new(),
+                    tests: Vec::new(),
+                    is_whole: true,
+                    is_memory_open: false,
+                    blocked: Vec::new(),
+                },
+            };
+            let why = why_not_known(&run).expect("a reason");
+            assert_eq!(why.contains("tell the agent"), is_told, "{why}");
+        }
+    }
+
     /// Whoever reads it has to see what really ran.
     #[test]
     fn a_command_is_shown_as_it_is() {
