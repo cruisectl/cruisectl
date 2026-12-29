@@ -168,6 +168,15 @@ pub enum GitError {
     NoSandbox,
     #[error("The remote didn't take the branch: {0}")]
     Rejected(String),
+    #[error(
+        "Files are changing here right now, so nobody can tell what is new. Look again in a moment."
+    )]
+    Changing,
+    #[error(
+        "Not all files of the main branch are here: it is being merged, that is being undone, or \
+         one of the two was cut off. Look again in a moment. If it stays like this, undo the merge."
+    )]
+    HalfWritten,
     #[error("Git failed: {0}")]
     Failed(String),
     /// Without this note, nobody knows whether something of a setup is left. Only the user can

@@ -24,6 +24,7 @@ mod details;
 mod draft;
 mod edit;
 mod entries;
+pub mod folder_changes;
 mod given;
 mod grouped;
 pub mod half_merge;
