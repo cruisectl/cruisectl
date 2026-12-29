@@ -394,10 +394,14 @@ async fn the_port_for_an_app_never_opens_all_of_ollama() {
         return;
     }
     let database = echo().await.port();
-    let (mut stage, ollama) = Open::with_model(&format!(
-        "{ASK_MODEL}\nbash >\"$TMPDIR/database\" 2>&1 -c 'head -n 1 </dev/tcp/127.0.0.1/{database}'"
-    ))
-    .await;
+    let (mut stage, ollama) = Open::with_model("true").await;
+    // It has no tool for changing files there.
+    let lines = BUILD.replace("\"tool\":\"edit\"", "\"tool\":\"shell\"");
+    stage.play_only(&format!(
+        "{ASK_MODEL}
+         bash >\"$TMPDIR/database\" 2>&1 -c 'head -n 1 </dev/tcp/127.0.0.1/{database}'
+         cat <<'LINES'\n{lines}\nLINES"
+    ));
     stage.0.is_copy = true;
     let mut job = local(open_job());
     job.rights = Rights::Try;
