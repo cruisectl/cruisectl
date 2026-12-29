@@ -108,6 +108,20 @@ fn a_hold_does_not_hide_that_an_end_is_unknown() {
     assert!(!pushing.was_stopped());
 }
 
+/// The first pause stopped the step, but the user let it go on, and the look told nothing.
+#[test]
+fn a_look_that_told_nothing_outweighs_an_earlier_pause() {
+    let pushing = until(queued(), Step::Push);
+    let held = wish(&pushing, Wish::Pause).work;
+    let held = send(&held, &ends(&held, StepEnd::Stopped)).work;
+    assert!(held.was_stopped());
+
+    let looks = wish(&held, Wish::Go).work;
+    let looked = send(&looks, &finds(&looks, Found::Unclear)).work;
+    let held = wish(&looked, Wish::Pause).work;
+    assert!(held.step.is_some() && !held.was_stopped());
+}
+
 /// Nothing begins while GitHub makes a draft ready, but that is no pause of the user.
 #[test]
 fn an_end_that_is_unknown_stays_so_while_the_team_gets_the_pull_request() {

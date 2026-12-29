@@ -45,7 +45,7 @@ fn with_doubt(work: &Work, event: &Event, next: Next) -> Next {
         return next;
     };
     let is_open = next.work.step.as_ref().is_some_and(|step| step.id == *id);
-    if !is_open || next.order.is_some() || work.is_held_by_user() {
+    if !is_open || work.is_held_by_user() {
         return next;
     }
     let work = next.work.with_lost_end();
