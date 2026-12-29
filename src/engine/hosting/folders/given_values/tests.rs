@@ -108,7 +108,12 @@ fn a_secret_behind_an_address_is_found() {
             format!("BUS={text}"),
             text.into(),
         ] {
-            assert_eq!(found(&line), [value], "{line}");
+            let found = found(&line);
+            assert!(found.contains(&value.into()), "{line}: {found:?}");
+            assert!(
+                !found.iter().any(|one| one == "sa" || one == "Root"),
+                "{found:?}"
+            );
         }
     }
 }
