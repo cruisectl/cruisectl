@@ -136,7 +136,7 @@ fn whatever_a_folded_file_tells_its_size_stays_whole() {
     // What warns stays longest, and a sign says that there is more.
     ui.size.0 = 80;
     let row = heading(&ui, "yarn.lock");
-    let end = "yarn.lock   1 open comment   1 note   1 AI hint   …   +1401 -220";
+    let end = "/yarn.lock   renamed   1 open comment   1 note   1 AI hint   …   +1401 -220";
     assert!(row.ends_with(end), "{row}");
 }
 
@@ -211,9 +211,10 @@ fn a_removed_file_has_nothing_left_out_above_its_first_line() {
             lines: vec![row],
         }]);
     });
+    // The first row counts the comments on lines that are gone.
     let below = below(&ui, "▾ src/webhook/retry.rs");
     assert!(
-        below[0].ends_with("1      - let paid = true;"),
+        below[1].ends_with("1      - let paid = true;"),
         "{}",
         ui.text()
     );

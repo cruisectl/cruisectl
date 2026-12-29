@@ -243,7 +243,8 @@ fn a_new_proposal_shows_at_once() {
 
 #[test]
 fn the_parts_stand_above_the_files_with_all_that_they_leave_out() {
-    let known = knows(&proposal());
+    let known = proposal();
+    let known = knows(&known);
     let mut ui = tab_with(snapshot(), story(142), "4", move |content| {
         known(content);
         // A settled comment has the sign that a part must never have.

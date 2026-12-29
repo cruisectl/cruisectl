@@ -237,7 +237,8 @@ fn new_hints_show_at_once() {
 
 #[test]
 fn the_hints_stand_above_the_files() {
-    let known = knows(&hints());
+    let known = hints();
+    let known = knows(&known);
     let mut ui = tab_with(snapshot(), story(142), "4", move |content| {
         known(content);
         // A settled comment has the sign that a hint must never have.
