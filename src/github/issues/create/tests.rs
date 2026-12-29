@@ -1,23 +1,31 @@
 //! New issues against a GitHub that has one repo and one Project. Time is paused.
 
+mod find;
+
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use jiff::SignedDuration;
-use tokio::time::advance;
+use jiff::Timestamp;
+use uuid::Uuid;
 
 use super::*;
 use crate::github::fake::{Data, Fake, Reply, Seen};
 use crate::github::issues::Issues;
 use crate::github::issues::tests::{questions, with};
 use crate::github::tests::start;
-use crate::ports::Jira;
+use crate::ports::{CHANGE_LIMIT, Jira, LostStory, LostStoryFate};
 
 const TEXT: &str = "## Why\n\nSome totals are *wrong*.";
 
 fn named(name: &str) -> Value {
     json!({"id": format!("T_{name}"), "name": name, "isEnabled": true})
+}
+
+/// Such as `L_bug`, which has its name in its ID.
+fn with_name(id: &Value) -> Value {
+    let name = id.as_str().and_then(|id| id.split_once('_'));
+    json!({"id": id, "name": name.expect("an ID").1})
 }
 
 /// What the repo and the Project have, and what goes wrong with them.
@@ -40,7 +48,14 @@ struct Shop {
     broken: HashMap<&'static str, Reply>,
     /// The answer to a new issue after it was made.
     lost: Option<Reply>,
+    /// How long all answers take.
     takes: Duration,
+    /// How long those of this name take.
+    slow: HashMap<&'static str, Duration>,
+    /// The name of the user, if it isn't the one that the login began with.
+    renamed: Option<&'static str>,
+    /// How many issues of a page are on the next one again, since new ones came.
+    overlap: usize,
 }
 
 impl Default for Shop {
@@ -66,6 +81,9 @@ impl Default for Shop {
             broken: HashMap::new(),
             lost: None,
             takes: Duration::ZERO,
+            slow: HashMap::new(),
+            renamed: None,
+            overlap: 0,
         }
     }
 }
@@ -114,17 +132,12 @@ impl Shop {
             let all = asked[name]
                 .as_array()
                 .filter(|_| !self.drops.contains(&name));
-            let nodes = all.into_iter().flatten().map(|id| json!({"id": id}));
+            let nodes = all.into_iter().flatten().map(with_name);
             json!({"nodes": nodes.collect::<Vec<_>>()})
         };
         let kind = asked["type"]
             .as_str()
             .filter(|_| !self.drops.contains(&"type"));
-        let is_there = !asked["projects"].is_null() && !self.drops.contains(&"projects");
-        let places: Vec<_> = is_there
-            .then(|| json!({"id": format!("PVTI_{id}"), "project": {"id": "PVT_7"}}))
-            .into_iter()
-            .collect();
         let issue = json!({
             "id": id,
             "number": number,
@@ -135,12 +148,8 @@ impl Shop {
             "repository": {"nameWithOwner": "shop/pay"},
             "labels": list("labels"),
             "assignees": list("people"),
-            "issueType": kind.map(|id| json!({"id": id})),
-            "projectItems": {"nodes": places},
+            "issueType": kind.map(|id| with_name(&json!(id))),
         });
-        if is_there {
-            self.on_project.push(id);
-        }
         self.issues.push(issue.clone());
         json!({"made": {"issue": issue}})
     }
@@ -172,15 +181,19 @@ impl Shop {
         json!({"made": {"projectV2Item": {"id": item}}})
     }
 
-    /// The newest one first.
+    /// The newest one first, two on a page. Under another name there is nothing.
     fn since(&mut self, asked: &Value) -> Value {
         let start = asked["after"]
             .as_str()
             .map_or(0, |at| at.parse().expect("a place"));
-        let all: Vec<_> = self.issues.iter().rev().cloned().collect();
+        let me = self.renamed.unwrap_or("alex");
+        let all = self.issues.iter().rev();
+        let all: Vec<_> = all.filter(|_| asked["me"] == me).cloned().collect();
         let end = all.len().min(start + 2);
-        let next = json!({"hasNextPage": end < all.len(), "endCursor": end.to_string()});
-        json!({"repository": {"issues": {"pageInfo": next, "nodes": all[start..end]}}})
+        let next = (end - self.overlap.min(end)).to_string();
+        let next = json!({"hasNextPage": end < all.len(), "endCursor": next});
+        let issues = json!({"pageInfo": next, "nodes": all[start..end]});
+        json!({"viewer": {"login": me}, "repository": {"issues": issues}})
     }
 }
 
@@ -216,15 +229,16 @@ impl World {
             let shop = shop.clone();
             data = data.answers(name, move |asked| {
                 let mut shop = shop.lock().expect("lock");
+                let takes = shop.takes + shop.slow.get(name).copied().unwrap_or_default();
                 if let Some(reply) = shop.broken.get(name) {
-                    return reply.clone();
+                    return reply.clone().after(takes);
                 }
                 let answer = handler(&mut shop, asked);
                 if let Some(lost) = shop.lost.clone().filter(|_| name == "CreateIssue") {
                     return lost;
                 }
                 let errors = shop.errors.get(name).cloned().unwrap_or_default();
-                Reply::graph(&answer, &errors).after(shop.takes)
+                Reply::graph(&answer, &errors).after(takes)
             });
         }
         let (fake, client) = start(data).await;
@@ -258,8 +272,16 @@ impl World {
         error.to_string()
     }
 
-    async fn find(&self, lost: &LostStory) -> Result<Option<(Uuid, Created)>, PortError> {
-        self.issues.find_created(lost).await
+    async fn find(&self, lost: &LostStory) -> LostStoryFate {
+        self.issues.find_created(lost).await.expect("an answer")
+    }
+
+    /// The issue that has to be there.
+    async fn found(&self, lost: &LostStory) -> (Uuid, Created) {
+        match self.find(lost).await {
+            LostStoryFate::There(mark, created) => (mark, created),
+            other => panic!("an issue, not {other:?}"),
+        }
     }
 
     fn asked(&self) -> Vec<String> {
@@ -292,38 +314,8 @@ fn story_with_all() -> NewStory {
     }
 }
 
-fn lost() -> LostStory {
-    LostStory {
-        project: "shop/pay".into(),
-        marks: vec![Uuid::from_u128(6), Uuid::from_u128(7)],
-        title: "Round the totals".into(),
-        text: TEXT.into(),
-        since: Timestamp::now(),
-    }
-}
-
 fn key_of(number: u64) -> crate::domain::StoryKey {
     key("shop/pay", number)
-}
-
-/// An issue of the user, or of somebody else, from so many seconds ago.
-fn there(number: u64, seconds_ago: i64) -> Value {
-    json!({
-        "id": format!("I_{number}"),
-        "number": number,
-        "title": "Round the totals",
-        "body": TEXT,
-        "createdAt": Timestamp::now() - SignedDuration::from_secs(seconds_ago),
-        "viewerDidAuthor": true,
-        "repository": {"nameWithOwner": "shop/pay"},
-    })
-}
-
-fn having(issues: Vec<Value>) -> Shop {
-    Shop {
-        issues,
-        ..Shop::default()
-    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -451,12 +443,13 @@ async fn an_issue_is_created_with_all_that_it_has() {
         (&issue["title"], &issue["body"]),
         (&json!("Round the totals"), &json!(TEXT))
     );
-    assert_eq!(
-        issue["labels"],
-        json!({"nodes": [{"id": "L_bug"}, {"id": "L_tax"}]})
-    );
-    assert_eq!(issue["assignees"], json!({"nodes": [{"id": "U_lena"}]}));
-    assert_eq!(issue["issueType"], json!({"id": "T_Bug"}));
+    let all = |ids: &[&str]| -> Value {
+        let nodes: Vec<_> = ids.iter().map(|id| with_name(&json!(id))).collect();
+        json!({"nodes": nodes})
+    };
+    assert_eq!(issue["labels"], all(&["L_bug", "L_tax"]));
+    assert_eq!(issue["assignees"], all(&["U_lena"]));
+    assert_eq!(issue["issueType"]["id"], "T_Bug");
     assert_eq!(world.asked(), ["BeforeIssue", "CreateIssue"]);
 }
 
@@ -545,6 +538,45 @@ async fn an_issue_is_not_sent_after_a_long_look() {
     world.await.refusal(&story()).await;
 }
 
+#[tokio::test(start_paused = true)]
+async fn the_form_does_not_wait_for_all_names_forever() {
+    let world = World::new(Shop {
+        people: vec!["lena"; 450],
+        takes: Duration::from_secs(5),
+        ..Shop::default()
+    })
+    .await;
+    let start = Instant::now();
+    world.issues.form(None, None).await.expect_err("too slow");
+    assert!(start.elapsed() < CHANGE_LIMIT, "{:?}", start.elapsed());
+}
+
+#[tokio::test(start_paused = true)]
+async fn names_from_github_are_made_safe() {
+    let mut shop = Shop {
+        people: vec!["lena\u{1b}[31m"],
+        ..Shop::default()
+    };
+    shop.place["nameWithOwner"] = "shop/pay\u{202e}".into();
+    let world = World::new(shop).await;
+    let is_safe = |text: &str| !text.contains(['\u{1b}', '\u{202e}']);
+    let form = world.form().await;
+    let people = form.fields[1].options().expect("people");
+    assert!(is_safe(&people[0].label), "{people:?}");
+    let gone = world.issues.form(None, Some("Epic\u{1b}[31m")).await;
+    let gone = gone.expect_err("no such type").to_string();
+    assert!(gone.contains("no issue type") && is_safe(&gone), "{gone:?}");
+    let story = NewStory {
+        fields: [("labels".to_string(), json!(["urgent\u{1b}[31m"]))].into(),
+        ..story()
+    };
+    let refusal = world.refusal(&story).await;
+    assert!(
+        refusal.contains("no label") && is_safe(&refusal),
+        "{refusal:?}"
+    );
+}
+
 /// Changes go to GitHub one after the other, and what was read may be wrong by then.
 #[tokio::test(start_paused = true)]
 async fn an_issue_that_waited_too_long_for_its_turn_is_not_sent() {
@@ -587,26 +619,91 @@ async fn a_new_issue_is_on_the_project_and_gets_its_estimate() {
         world.get(|shop| shop.points["PVTI_I_100"].clone()),
         json!(0.1)
     );
-    assert!(!world.asked().contains(&"AddIssue".into()));
+}
+
+/// GitHub refuses each question and each change that names a field of Projects, if the login has
+/// no right for them, whether it needs that field or not.
+#[tokio::test(start_paused = true)]
+async fn without_a_project_nothing_names_projects() {
+    let world = World::new(Shop::default()).await;
+    world.form().await;
+    world.issues.create(&story()).await.expect("created");
+    let (_, found) = world.found(&find::lost()).await;
+    assert_eq!(found.left_out, [""; 0]);
+
+    for seen in questions(&world.fake) {
+        let text = seen.json()["query"]
+            .as_str()
+            .expect("a text")
+            .to_lowercase();
+        assert!(!text.contains("project"), "{text}");
+    }
+    // With a Project, only the two that are about it.
+    let world = World::on_project(Shop::default()).await;
+    world.issues.create(&story()).await.expect("created");
+    let seen = questions(&world.fake);
+    let about = |seen: &&Seen| {
+        let text = seen.json()["query"]
+            .as_str()
+            .expect("a text")
+            .to_lowercase();
+        text.contains("project")
+    };
+    let about: Vec<_> = seen
+        .iter()
+        .filter(about)
+        .filter_map(Seen::operation)
+        .collect();
+    assert_eq!(about, ["ProjectFields", "AddIssue"]);
+}
+
+/// As GitHub says it to a login that may not do this.
+fn lacks_scope(scope: &str) -> Reply {
+    let message = format!(
+        "Your token has not been granted the required scopes to execute this query. The 'x' \
+         field requires one of the following scopes: ['{scope}'], but your token has only been \
+         granted the: ['repo'] scopes."
+    );
+    let error = json!({"type": "INSUFFICIENT_SCOPES", "message": message});
+    Reply::json(200, &json!({"errors": [error]}))
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_issue_that_github_did_not_put_on_the_project_is_added() {
-    let shop = || Shop {
-        drops: vec!["projects"],
-        ..Shop::default()
-    };
-    let world = World::on_project(shop()).await;
-    let created = world.issues.create(&story()).await.expect("created");
-    assert_eq!(created.left_out, [""; 0]);
-    assert_eq!(world.get(|shop| shop.on_project.clone()), ["I_100"]);
-
+async fn an_issue_that_does_not_get_onto_the_project_is_created_all_the_same() {
     let nothing = Reply::json(200, &json!({"data": {"made": {"item": null}}}));
-    for broken in [Reply::text(502, ""), nothing] {
-        let world = World::on_project(shop()).await;
-        world.edit(|shop| shop.broken = [("AddIssue", broken)].into());
+    for (name, broken) in [
+        ("AddIssue", Reply::text(502, "")),
+        ("AddIssue", nothing),
+        ("AddIssue", lacks_scope("project")),
+        ("ProjectFields", lacks_scope("read:project")),
+    ] {
+        let world = World::on_project(Shop::default()).await;
+        world.edit(|shop| shop.broken = [(name, broken)].into());
         let created = world.issues.create(&story()).await.expect("created");
         assert_eq!(created.left_out, ["project"]);
+    }
+}
+
+/// The engine would take the answer for lost, and forget the issue that GitHub has named.
+#[tokio::test(start_paused = true)]
+async fn a_slow_project_does_not_hold_up_a_new_issue() {
+    let slow = |name, seconds| (name, Duration::from_secs(seconds));
+    for (slow, is_sent) in [
+        (vec![slow("AddIssue", 30)], true),
+        (vec![slow("CreateIssue", 12), slow("AddIssue", 30)], true),
+        (vec![slow("CreateIssue", 15)], false),
+    ] {
+        let world = World::on_project(Shop {
+            slow: slow.into_iter().collect(),
+            ..Shop::default()
+        })
+        .await;
+        let start = Instant::now();
+        let created = world.issues.create(&story()).await.expect("created");
+        assert!(start.elapsed() < CHANGE_LIMIT, "{:?}", start.elapsed());
+        assert_eq!(created.key, key_of(100));
+        assert_eq!(created.left_out, ["project"]);
+        assert_eq!(world.asked().contains(&"AddIssue".into()), is_sent);
     }
 }
 
@@ -665,93 +762,42 @@ async fn an_estimate_waits_until_the_issue_is_on_the_project() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_issue_is_found_again_after_a_lost_answer() {
-    let world = World::new(Shop {
-        lost: Some(Reply::text(502, "")),
+async fn an_estimate_says_what_the_login_may_not_do() {
+    let id = IssueId("I_100".into());
+    let world = World::on_project(Shop {
+        on_project: vec!["I_100".into()],
+        broken: [("Estimate", lacks_scope("project"))].into(),
         ..Shop::default()
     })
     .await;
-    let lost = lost();
-    assert_eq!(world.find(&lost).await, Ok(None));
-    world.issues.create(&story()).await.expect_err("no answer");
-    advance(Duration::from_secs(120)).await;
-
-    let (mark, found) = world
-        .find(&lost)
-        .await
-        .expect("an answer")
-        .expect("an issue");
-
-    assert_eq!(mark, Uuid::from_u128(7));
-    assert_eq!((&*found.id.0, found.key), ("I_100", key_of(100)));
+    let refused = world.issues.estimate(&id, 3.0).await.expect_err("no right");
+    let refused = refused.to_string();
+    assert!(refused.contains("gh auth refresh -s project"), "{refused}");
 }
 
 #[tokio::test(start_paused = true)]
-async fn only_an_own_issue_with_the_same_words_since_then_counts() {
-    let changed = |changes: Value| with(there(5, 0), &changes);
-    for (issue, is_it) in [
-        (changed(json!({})), true),
-        (
-            changed(json!({"body": format!("{}\r\n", TEXT.replace('\n', "\r\n"))})),
-            true,
-        ),
-        (changed(json!({"title": "Round the total"})), false),
-        (changed(json!({"body": "Another text"})), false),
-        (changed(json!({"viewerDidAuthor": false})), false),
-        (there(5, 3), true),
-        (there(5, 60), false),
-    ] {
-        let world = World::new(having(vec![issue.clone()])).await;
-        let found = world.find(&lost()).await.expect("an answer");
-        assert_eq!(found.is_some(), is_it, "{issue}");
-    }
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_look_goes_back_to_the_first_try() {
-    let other = |number| with(there(number, 10), &json!({"title": "Another one"}));
-    // Those from before that aren't read.
-    let old = [there(8, 990), there(9, 980), there(10, 970)];
-    let new = [there(1, 900), there(2, 100), other(3), other(4), other(5)];
-    let issues = old.into_iter().chain(new).collect();
-    let world = World::new(having(issues)).await;
-    let since = |seconds| LostStory {
-        since: Timestamp::now() - SignedDuration::from_secs(seconds),
-        ..lost()
+async fn an_estimate_is_not_sent_after_a_long_look_or_a_long_wait() {
+    let id = IssueId("I_100".into());
+    let on_project = || Shop {
+        on_project: vec!["I_100".into()],
+        ..Shop::default()
     };
-    let found = world.find(&since(200)).await.expect("an answer");
-    assert_eq!(found.expect("an issue").1.key, key_of(2));
-    assert_eq!(world.asked(), ["IssuesSince"; 3]);
-    assert_eq!(world.find(&since(50)).await, Ok(None));
-}
+    let is_sure = |made: &Result<(), PortError>| {
+        !matches!(made, Err(PortError::NoAnswer(_) | PortError::Other(_)))
+    };
+    let world = World::on_project(Shop {
+        takes: Duration::from_secs(5),
+        ..on_project()
+    })
+    .await;
+    let slow = world.issues.estimate(&id, 3.0).await;
+    assert!(slow.is_err() && is_sure(&slow), "{slow:?}");
+    assert!(world.get(|shop| shop.points.is_empty()));
 
-#[tokio::test(start_paused = true)]
-async fn two_issues_that_fit_are_named() {
-    let world = World::new(having(vec![there(5, 0), there(6, 0)])).await;
-    let why = "shop/pay#6 and shop/pay#5 both have this title and this text. Look at them on \
-               GitHub, then throw this draft away.";
-    assert_eq!(
-        world.find(&lost()).await,
-        Err(PortError::Refused(why.into()))
-    );
-}
-
-/// Otherwise the user would create it twice.
-#[tokio::test(start_paused = true)]
-async fn an_issue_that_github_may_hide_is_not_called_missing() {
-    let world = World::new(having(vec![Value::Null])).await;
-    let hidden = world.find(&lost()).await;
-    assert_eq!(hidden, Err(PortError::Refused(NOT_ALL.into())));
-
-    let other = with(there(5, 0), &json!({"title": "Another one"}));
-    let world = World::new(having(vec![other])).await;
-    let denied = vec![("FORBIDDEN", "repository.issues")];
-    world.edit(|shop| _ = shop.errors.insert("IssuesSince", denied));
-    let denied = world.find(&lost()).await.expect_err("should fail");
-    assert!(denied.to_string().starts_with(NOT_ALL), "{denied}");
-
-    let many = (0..50).map(|number| with(there(number, 0), &json!({"title": "Another one"})));
-    let world = World::new(having(many.collect())).await;
-    let endless = world.find(&lost()).await;
-    assert_eq!(endless, Err(PortError::Refused(NOT_ALL.into())));
+    let world = World::on_project(on_project()).await;
+    let set = || world.issues.estimate(&id, 3.0);
+    let made = tokio::join!(set(), set(), set(), set(), set(), set());
+    let made = [made.0, made.1, made.2, made.3, made.4, made.5];
+    assert!(made.iter().any(Result::is_err));
+    assert!(made.iter().all(is_sure), "{made:?}");
 }

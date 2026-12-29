@@ -19,7 +19,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio::sync::Mutex;
-use uuid::Uuid;
 
 use self::list::Lists;
 use self::look::{Given, Look, about};
@@ -36,8 +35,8 @@ use crate::domain::{
     Created, IssueGap, IssueId, NewStory, PostKind, StoryDetails, StoryForm, StoryKey,
 };
 use crate::ports::{
-    Ask, Fetched, Jira, LostPost, LostStory, NewPost, NotPosted, OpenPost, PortError, Posted,
-    RankMove, Refusal, SprintMove, StatusMove, StoryMoved, StoryWays, Unplanned,
+    Ask, Fetched, Jira, LostPost, LostStory, LostStoryFate, NewPost, NotPosted, OpenPost,
+    PortError, Posted, RankMove, Refusal, SprintMove, StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
 const NO_REPO: &str = "The settings name no repo for new issues. Add one to repos, under [issues].";
@@ -246,9 +245,11 @@ impl Jira for Issues {
         arrival::estimate(&hands, &project, id, points).await
     }
 
-    async fn find_created(&self, lost: &LostStory) -> Result<Option<(Uuid, Created)>, PortError> {
+    async fn find_created(&self, lost: &LostStory) -> Result<LostStoryFate, PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
         // Also in a repo that the settings don't name any more.
-        Ok(create::find(&self.reader().for_user(), lost).await?)
+        Ok(create::find(&hands, self.to_plan(&reader).as_ref(), lost).await?)
     }
 
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {

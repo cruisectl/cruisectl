@@ -1,8 +1,10 @@
 //! What a new issue gets on a Project.
 
+use std::time::Duration;
+
 use serde::Deserialize;
 use serde_json::json;
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout_at};
 
 use super::{Project, to_change};
 use crate::domain::IssueId;
@@ -10,11 +12,15 @@ use crate::github::cloud::of_change;
 use crate::github::error::{Failed, unreadable};
 use crate::github::issues::list::Nodes;
 use crate::github::issues::moves::{Aim, unreadable_project};
-use crate::github::issues::talk::{FRESH, READ};
+use crate::github::issues::talk::{FRESH, READ, SEND};
 use crate::github::issues::why;
 use crate::github::reader::{Hands, Reader};
-use crate::ports::PortError;
+use crate::ports::{CHANGE_LIMIT, PortError};
 
+/// When to stop waiting for an answer. The engine does so a little later, and then it would
+/// forget the issue that it already has.
+const DONE: Duration = Duration::from_secs(18);
+const _: () = assert!(SEND.as_secs() < DONE.as_secs() && DONE.as_secs() < CHANGE_LIMIT.as_secs());
 const NO_ESTIMATES: &str = "The Project has no field for estimates any more.";
 const NOT_THERE: &str = "The Project doesn't show this issue yet.";
 
@@ -58,7 +64,7 @@ struct OnProjects {
 }
 
 #[derive(Debug, Deserialize)]
-pub(in crate::github::issues) struct OnProject {
+struct OnProject {
     id: String,
     project: Id,
 }
@@ -68,8 +74,16 @@ struct Id {
     id: String,
 }
 
+impl Places {
+    fn place(self, project: &str) -> Option<OnProject> {
+        let places = self.node.map(|node| node.project_items.nodes);
+        let mut places = places.into_iter().flatten().flatten();
+        places.find(|place| place.is_on(project))
+    }
+}
+
 impl OnProject {
-    pub fn is_on(&self, project: &str) -> bool {
+    fn is_on(&self, project: &str) -> bool {
         self.project.id == project
     }
 }
@@ -87,19 +101,45 @@ impl Project<'_> {
     }
 }
 
-/// Puts the issue on the Project, if it isn't there yet.
+/// Puts a new issue on the Project. `start` is when all that belongs to it began. Says whether
+/// it is surely there, since the issue itself is created and nobody may forget that.
 pub(in crate::github::issues) async fn add(
     hands: &Hands<'_>,
-    latest: Instant,
+    start: Instant,
     project: &str,
     issue: &IssueId,
-) -> Result<(), Failed> {
+) -> bool {
     let variables = json!({"project": project, "issue": issue.0});
-    let (made, _) = hands.change_until(latest, ADD, variables).await?.split();
-    if made["made"]["item"]["id"].is_string() {
-        return Ok(());
-    }
-    Err(unreadable())
+    let sending = hands.change_until(start + SEND, ADD, variables);
+    let made = match timeout_at(start + DONE, sending).await {
+        Ok(Ok(made)) => made.split().0,
+        Ok(Err(why)) => {
+            tracing::warn!("a new issue isn't on its Project: {why}");
+            return false;
+        }
+        Err(_) => {
+            tracing::warn!("a new issue may not be on its Project: no answer in time");
+            return false;
+        }
+    };
+    made["made"]["item"]["id"].is_string()
+}
+
+/// The same for an issue from an earlier try, which can be there already.
+pub(in crate::github::issues) async fn bring(
+    hands: &Hands<'_>,
+    on: &Reader,
+    project: &Project<'_>,
+    start: Instant,
+    issue: &IssueId,
+) -> bool {
+    let target = match project.target(on).await {
+        Ok(target) if !target.is_closed => target,
+        _ => return false,
+    };
+    let places = on.ask::<Places>(PLACES, json!({"issue": issue.0})).await;
+    let is_there = places.is_ok_and(|places| places.split().0.place(&target.id).is_some());
+    is_there || add(hands, start, &target.id, issue).await
 }
 
 /// Gives a new issue its estimate. Boards need a moment until they know it.
@@ -128,10 +168,7 @@ pub(in crate::github::issues) async fn estimate(
     if let Some(why) = why(missing.as_ref(), "node") {
         return Err(not_sent(why));
     }
-    let places = answer.node.map(|node| node.project_items.nodes);
-    let places = places.into_iter().flatten().flatten();
-    let place = places.into_iter().find(|it| it.is_on(&fields.project));
-    let Some(place) = place else {
+    let Some(place) = answer.place(&fields.project) else {
         return Err(PortError::NotYet(NOT_THERE.into()));
     };
     let variables = json!({

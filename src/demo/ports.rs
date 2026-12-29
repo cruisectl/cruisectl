@@ -22,9 +22,9 @@ use crate::domain::{
 };
 use crate::ports::{
     Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched,
-    GitHubHands, Jira, JiraData, LostPost, LostStory, MergedPrs, Moving, NewPost, NewSprint,
-    NotPosted, OpenPost, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal, Sent,
-    SprintMove, SprintStart, StatusMove, StoryMoved, StoryWays, Unplanned, other_login,
+    GitHubHands, Jira, JiraData, LostPost, LostStory, LostStoryFate, MergedPrs, Moving, NewPost,
+    NewSprint, NotPosted, OpenPost, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal,
+    Sent, SprintMove, SprintStart, StatusMove, StoryMoved, StoryWays, Unplanned, other_login,
 };
 use crate::pty::Launch;
 
@@ -243,9 +243,9 @@ impl Jira for Demo {
         create::estimate(&mut self.lock(), id, points)
     }
 
-    async fn find_created(&self, lost: &LostStory) -> Result<Option<(Uuid, Created)>, PortError> {
+    async fn find_created(&self, lost: &LostStory) -> Result<LostStoryFate, PortError> {
         let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-        Ok(create::find(&made, &lost.marks))
+        Ok(create::find(&made, &lost.marks()).into())
     }
 
     async fn take_back(&self, key: &StoryKey, mark: Uuid, is_sure: bool) -> Result<(), PortError> {

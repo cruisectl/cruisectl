@@ -137,6 +137,49 @@ async fn create_anyway_looks_once_more_before_it_sends() {
     assert_eq!(w.count("create"), 1);
 }
 
+/// Something is there that can be the story, and no mark tells.
+#[tokio::test(start_paused = true)]
+async fn the_user_decides_whether_a_similar_story_is_the_lost_one() {
+    let w = writer().await;
+    let unsure = |why: &str| *w.t.fake.unsure.lock().expect("lock") = Some(why.into());
+    unsure("PAY-7 has the same title.");
+    w.t.fake.on_create(lost(0));
+    let page = w.written(None).await;
+    w.send(&page).await;
+    wait_ms(3_000).await;
+    let id = page.id;
+    // The story itself may still turn up.
+    let early = w.ask(StoryRequest::LookAgain { id }).await;
+    let text = "It can't be known yet whether there is a story: Jira can take two minutes to \
+                show it. cruisectl goes on looking.";
+    assert_eq!(early, done(text));
+    assert_eq!(w.stages(), [UnsavedStage::Unclear]);
+    w.ahead.store(125, Ordering::Relaxed);
+
+    let answer = w.ask(StoryRequest::LookAgain { id }).await;
+    let text = "PAY-7 has the same title. If your story isn't there, you can create it again.";
+    assert_eq!(answer, done(text));
+    assert_eq!(w.stages(), [UnsavedStage::NotFound]);
+
+    let asks = |why: &str| StoryAnswer::NeedsConfirmation(format!("{why} Create this one too?"));
+    let first = StoryRequest::CreateAnyway {
+        id,
+        confirmed: false,
+    };
+    assert_eq!(w.ask(first).await, asks("PAY-7 has the same title."));
+    // The yes was about something else.
+    unsure("PAY-8 has the same title.");
+    assert_eq!(
+        w.ask(anyway(&page)).await,
+        asks("PAY-8 has the same title.")
+    );
+    assert_eq!(w.count("create"), 1);
+    assert_eq!(w.stages(), [UnsavedStage::NotFound]);
+
+    w.t.fake.on_create(after(0));
+    assert_eq!(w.ask(anyway(&page)).await, done("Created PAY-201."));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_failed_sprint_step_keeps_the_story() {
     let w = writer().await;
@@ -217,6 +260,7 @@ async fn the_search_knows_what_was_sent() {
     let mut page = w.written(None).await;
     page.input.title = format!(" {TITLE} ");
     page.input.text = "One <!-- a hint --> two".into();
+    page.input.fields = [("labels".to_string(), serde_json::json!(["totals"]))].into();
     w.send(&page).await;
     wait_ms(60_000).await;
 
@@ -225,6 +269,9 @@ async fn the_search_knows_what_was_sent() {
     let sent = w.t.fake.sent_text();
     assert!(!sent.contains("hint"), "{sent}");
     assert_eq!((&*looked_for.title, looked_for.text), (TITLE, sent));
+    assert_eq!(looked_for.kind, page.input.kind);
+    let labels = serde_json::json!(["totals"]);
+    assert_eq!(looked_for.fields, [("labels".to_string(), labels)].into());
 }
 
 #[tokio::test(start_paused = true)]

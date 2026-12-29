@@ -23,9 +23,9 @@ use crate::domain::{
 use crate::engine::call::Call;
 use crate::ports::{
     AboutRepo, Agents, Ask, Fetched, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, Jira,
-    JiraData, LostPost, LostStory, MergedPrs, Moving, NewPost, NewSprint, NotPosted, OpenPost,
-    Part, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove, SprintStart,
-    StatusMove, StoryMoved, StoryWays, Unplanned,
+    JiraData, LostPost, LostStory, LostStoryFate, MergedPrs, Moving, NewPost, NewSprint, NotPosted,
+    OpenPost, Part, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove,
+    SprintStart, StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
 /// The statuses of the demo.
@@ -190,6 +190,8 @@ pub struct Fake {
     searches: Mutex<Reply>,
     /// What the last search for a new story was about.
     pub looked_for: Mutex<Option<LostStory>>,
+    /// Why such a search can't tell whether the story is there.
+    pub unsure: Mutex<Option<String>>,
     estimates: Mutex<Reply>,
     links: Mutex<Reply>,
     deletions: Mutex<Reply>,
@@ -292,6 +294,7 @@ impl Fake {
             creations: Mutex::default(),
             searches: Mutex::default(),
             looked_for: Mutex::default(),
+            unsure: Mutex::default(),
             estimates: Mutex::default(),
             links: Mutex::default(),
             deletions: Mutex::default(),
@@ -911,11 +914,14 @@ impl Jira for Fake {
         answer(&self.links, ()).await
     }
 
-    async fn find_created(&self, lost: &LostStory) -> Result<Option<(Uuid, Created)>, PortError> {
+    async fn find_created(&self, lost: &LostStory) -> Result<LostStoryFate, PortError> {
         self.note("find".into());
         *self.looked_for.lock().expect("lock") = Some(lost.clone());
-        let found = if self.hides_new.load(SeqCst) {
-            None
+        let unsure = self.unsure.lock().expect("lock").clone();
+        let found = if let Some(why) = unsure {
+            LostStoryFate::Unsure(why)
+        } else if self.hides_new.load(SeqCst) {
+            LostStoryFate::NotThere
         } else {
             self.world.jira.find_created(lost).await?
         };

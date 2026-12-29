@@ -36,7 +36,7 @@ pub use github::{
     GitHubItem, GitHubPart, MergedPr, MergedPrs, PrTexts, RunId, Sent, other_login,
 };
 pub use hands::{FewHands, LoopDeed, LoopHands};
-pub use lost_story::LostStory;
+pub use lost_story::{LostStory, LostStoryFate, LostTry};
 use not_connected::NotConnected;
 pub use not_connected::not_connected;
 pub use place::Place;
@@ -348,9 +348,9 @@ pub trait Jira: Send + Sync {
     }
 
     /// Looks for a story of ours with one of its marks, among those created since the
-    /// first try. A service without marks goes by its title and its text. Jira's search lags behind, so `None` proves nothing for the
-    /// first minutes.
-    async fn find_created(&self, _lost: &LostStory) -> Result<Option<(Uuid, Created)>, PortError> {
+    /// first try. A service without marks goes by what was sent. Jira's search lags behind,
+    /// so [`LostStoryFate::NotThere`] proves nothing for the first minutes.
+    async fn find_created(&self, _lost: &LostStory) -> Result<LostStoryFate, PortError> {
         Err(cannot_create())
     }
 

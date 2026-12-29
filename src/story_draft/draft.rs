@@ -255,6 +255,11 @@ impl Draft {
         self.tries.iter().map(|one| one.mark).collect()
     }
 
+    /// The same marks, each with the time of its try.
+    pub fn times_sent(&self) -> impl Iterator<Item = (Uuid, Timestamp)> {
+        self.tries.iter().map(|one| (one.mark, one.at))
+    }
+
     /// When it was sent last.
     pub fn sent_at(&self) -> Option<Timestamp> {
         self.tries.iter().map(|one| one.at).max()

@@ -3,31 +3,31 @@
 //! GitHub would take the same issue twice, and keeps no mark of ours with it. After a lost
 //! answer, only the title, the text and the time can tell whether it is there.
 
-use std::collections::BTreeSet;
+mod find;
+
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
-use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::time::Instant;
-use uuid::Uuid;
 
+pub(super) use self::find::find;
 use super::list::{Nodes, RepoName, key, names};
 use super::one::LIMIT;
-use super::project::arrival::{self, OnProject, Target};
-use super::project::{Project, to_change};
-use super::reason;
-use super::talk::{FRESH, READ, SEND, by_github, text};
+use super::project::Project;
+use super::project::arrival;
+use super::talk::{FRESH, READ};
 use crate::clean::clean;
 use crate::domain::{
-    Choice, Created, FormField, FormKind, IssueId, NewStory, RepoRight, StoryForm,
+    Choice, Created, FormField, FormKind, IssueId, NewStory, RepoRight, StoryForm, StoryKey,
 };
 use crate::github::cloud::of_change;
 use crate::github::error::{Failed, unreadable};
 use crate::github::prs::{About, Answer, PageInfo};
 use crate::github::reader::{Hands, Reader};
-use crate::ports::{LostStory, PortError};
+use crate::ports::PortError;
 
 /// What an issue without a type is called.
 const NO_TYPE: &str = "Issue";
@@ -39,12 +39,9 @@ const PROJECT: &str = "project";
 /// Nobody finds a name in a longer list, and each hundred costs a request.
 const MOST_PEOPLE: usize = 500;
 const MOST_LABELS: usize = 20;
-/// Of 100 issues each.
-const MOST_PAGES: usize = 20;
 const NO_ISSUES: &str =
     "Issues are turned off in this repo. Turn them on in its settings on GitHub.";
 const ARCHIVED: &str = "This repo is archived, so nobody can create issues in it.";
-const NOT_ALL: &str = "GitHub didn't give all issues since then.";
 
 const FORM: &str = "query IssueForm($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -57,25 +54,14 @@ const FORM: &str = "query IssueForm($owner: String!, $name: String!, $after: Str
   }
 }";
 
-const SINCE: &str = "query IssuesSince($owner: String!, $name: String!, $after: String) {
-  repository(owner: $owner, name: $name) {
-    issues(first: 100, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        id number title body createdAt viewerDidAuthor
-        repository { nameWithOwner }
-      }
-    }
-  }
-}";
-
+/// Without a word about Projects, since a login without a right for them may not even name
+/// them. The issue goes there afterwards.
 const CREATE: &str = "mutation CreateIssue(
-  $repo: ID!, $title: String!, $body: String!
-  $labels: [ID!], $people: [ID!], $type: ID, $projects: [ID!]
+  $repo: ID!, $title: String!, $body: String!, $labels: [ID!], $people: [ID!], $type: ID
 ) {
   made: createIssue(input: {
     repositoryId: $repo, title: $title, body: $body, labelIds: $labels
-    assigneeIds: $people, issueTypeId: $type, projectV2Ids: $projects
+    assigneeIds: $people, issueTypeId: $type
   }) {
     issue {
       id number
@@ -83,7 +69,6 @@ const CREATE: &str = "mutation CreateIssue(
       labels(first: 100) { nodes { id } }
       assignees(first: 100) { nodes { id } }
       issueType { id }
-      projectItems(first: 100) { nodes { id project { id } } }
     }
   }
 }";
@@ -160,33 +145,16 @@ struct WithLabels {
 }
 
 #[derive(Debug, Deserialize)]
-struct WithIssues {
-    issues: Page,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Page {
-    page_info: PageInfo,
-    nodes: Vec<Option<Own>>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Own {
-    #[serde(flatten)]
-    named: Named,
-    title: String,
-    body: String,
-    created_at: Timestamp,
-    viewer_did_author: bool,
-}
-
-#[derive(Debug, Deserialize)]
 struct Named {
     id: String,
     number: u64,
     repository: RepoName,
+}
+
+impl Named {
+    fn key(&self) -> StoryKey {
+        key(&self.repository.name_with_owner, self.number)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -197,7 +165,6 @@ struct New {
     labels: Option<Nodes<Id>>,
     assignees: Option<Nodes<Id>>,
     issue_type: Option<Id>,
-    project_items: Option<Nodes<OnProject>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -336,9 +303,8 @@ struct Prepared {
     labels: Vec<String>,
     person: Option<String>,
     kind: Option<String>,
-    project: Option<String>,
     left_out: BTreeSet<&'static str>,
-    /// Fields of another repo or of a template that issues don't have.
+    /// See [`unknown`].
     unknown: Vec<String>,
 }
 
@@ -353,49 +319,42 @@ pub(super) async fn create(
     let on = hands.reader().until(start + READ);
     let target = match project {
         Some(project) => match project.target(&on).await {
-            Ok(target) => Some(target),
+            Ok(target) => Some(target).filter(|target| !target.is_closed),
             Err(error) if error.is_closed_to_us() => None,
             Err(error) => return Err(not_sent(error)),
         },
         None => None,
     };
-    let prepared = prepare(&on, repo, story, target.as_ref()).await;
+    let prepared = prepare(&on, repo, story).await;
     let latest = Instant::now() + FRESH;
     let mut prepared = prepared.map_err(not_sent)?;
-    if project.is_some() && prepared.project.is_none() {
-        prepared.left_out.insert(PROJECT);
-    }
     let variables = Value::Object(prepared.variables.clone());
     let sent = hands.change_until(latest, CREATE, variables).await;
-    let (mut made, _) = sent.map_err(|error| of_change(to_change(error)))?.split();
+    let (mut made, _) = sent.map_err(of_change)?.split();
     let issue = made["made"]["issue"].take();
     let issue: New = serde_json::from_value(issue).map_err(|_| of_change(unreadable()))?;
     let id = IssueId(issue.named.id.clone());
     prepared.compare(&issue);
-    if let Some(project) = &prepared.project {
-        let places = issue.project_items.iter().flat_map(|all| &all.nodes);
-        let is_there = places.flatten().any(|place| place.is_on(project));
+    if project.is_some() {
+        let is_there = match &target {
+            Some(target) => arrival::add(hands, start, &target.id, &id).await,
+            None => false,
+        };
         // Without this, it could be missing on the board, and nobody would know why.
-        if !is_there && let Err(why) = arrival::add(hands, start + SEND, project, &id).await {
-            tracing::warn!("a new issue isn't on its Project: {why}");
+        if !is_there {
             prepared.left_out.insert(PROJECT);
         }
     }
     let left_out = prepared.left_out.into_iter().map(String::from);
     Ok(Created {
         id,
-        key: key(&issue.named.repository.name_with_owner, issue.named.number),
+        key: issue.named.key(),
         left_out: left_out.chain(prepared.unknown).collect(),
         has_estimate: false,
     })
 }
 
-async fn prepare(
-    on: &Reader,
-    repo: &str,
-    story: &NewStory,
-    target: Option<&Target>,
-) -> Result<Prepared, Failed> {
+async fn prepare(on: &Reader, repo: &str, story: &NewStory) -> Result<Prepared, Failed> {
     let (owner, name) = names(repo)?;
     let labels = labels(story.fields.get(LABELS));
     let count = labels.len();
@@ -418,20 +377,15 @@ async fn prepare(
         return Err(why);
     }
     let kind = here.place.kind(&story.kind)?.map(String::from);
-    let person = story.fields.get(ASSIGNEE);
-    let person = person.and_then(|person| person["accountId"].as_str());
+    let person = person(&story.fields);
     let mut prepared = Prepared {
         variables: Map::new(),
         labels: Vec::new(),
         person: None,
         kind: None,
-        project: target.filter(|it| !it.is_closed).map(|it| it.id.clone()),
         left_out: BTreeSet::new(),
-        unknown: Vec::new(),
+        unknown: unknown(&story.fields),
     };
-    let known = [LABELS, ASSIGNEE];
-    let unknown = story.fields.keys().filter(|id| !known.contains(&&***id));
-    prepared.unknown = unknown.cloned().collect();
     if here.place.takes_fields() {
         for (at, label) in labels.iter().enumerate() {
             let name = format!("label{at}");
@@ -465,7 +419,6 @@ async fn prepare(
         ("labels", some_of(&prepared.labels)),
         ("people", some_of(prepared.person.as_slice())),
         ("type", prepared.kind.as_ref().map(|id| json!(id))),
-        ("projects", some_of(prepared.project.as_slice())),
     ];
     let all = all.into_iter();
     let all = all.filter_map(|(name, value)| Some((name.to_string(), value?)));
@@ -476,15 +429,11 @@ async fn prepare(
 impl Prepared {
     /// GitHub drops what the login may not set, and gives no error for that.
     fn compare(&mut self, issue: &New) {
-        let ids = |all: &Option<Nodes<Id>>| -> Vec<String> {
-            let all = all.iter().flat_map(|all| &all.nodes).flatten();
-            all.map(|one| one.id.clone()).collect()
-        };
-        let labels = ids(&issue.labels);
+        let labels = ids(issue.labels.as_ref());
         if !self.labels.iter().all(|id| labels.contains(id)) {
             self.left_out.insert(LABELS);
         }
-        let people = ids(&issue.assignees);
+        let people = ids(issue.assignees.as_ref());
         if !self.person.iter().all(|id| people.contains(id)) {
             self.left_out.insert(ASSIGNEE);
         }
@@ -493,6 +442,23 @@ impl Prepared {
             self.left_out.insert(TYPE);
         }
     }
+}
+
+/// Fields of another repo or of a template that issues don't have.
+fn unknown(fields: &BTreeMap<String, Value>) -> Vec<String> {
+    let known = [LABELS, ASSIGNEE];
+    let unknown = fields.keys().filter(|id| !known.contains(&&***id));
+    unknown.cloned().collect()
+}
+
+/// The ID of whoever gets the issue.
+fn person(fields: &BTreeMap<String, Value>) -> Option<&str> {
+    fields.get(ASSIGNEE)?["accountId"].as_str()
+}
+
+fn ids(all: Option<&Nodes<Id>>) -> Vec<String> {
+    let all = all.into_iter().flat_map(|all| &all.nodes).flatten();
+    all.map(|one| one.id.clone()).collect()
 }
 
 fn some_of(ids: &[String]) -> Option<Value> {
@@ -518,83 +484,6 @@ fn no_label(repo: &str, label: &str) -> Failed {
 
 fn not_sent(failed: Failed) -> PortError {
     of_change(failed.before_change())
-}
-
-/// Looks for the issue among those of the user since the first try. Never sends anything.
-pub(super) async fn find(on: &Reader, lost: &LostStory) -> Result<Option<(Uuid, Created)>, Failed> {
-    let (owner, name) = names(&lost.project)?;
-    let Some(mark) = lost.marks.last() else {
-        return Ok(None);
-    };
-    let on = &on.until(Instant::now() + LIMIT);
-    let mut found: Vec<Named> = Vec::new();
-    let mut since = None;
-    let mut gap: Option<String> = None;
-    let mut after: Option<String> = None;
-    let mut is_whole = false;
-    for _ in 0..MOST_PAGES {
-        let variables = json!({"owner": owner, "name": name, "after": after});
-        let asked = on.ask::<Answer<WithIssues>>(SINCE, variables).await?;
-        let (answer, missing) = asked.split();
-        // GitHub's clock is only known after an answer.
-        let since = match since {
-            Some(since) => since,
-            None => *since.insert(by_github(on, lost.since).await?),
-        };
-        let page = answer.repository.issues;
-        let why = reason(missing.as_ref(), "repository.issues");
-        if why.is_some() || page.nodes.iter().any(Option::is_none) {
-            gap.get_or_insert(why.unwrap_or_default());
-        }
-        let mut is_older = false;
-        for issue in page.nodes.into_iter().flatten() {
-            if issue.created_at < since {
-                is_older = true;
-            } else if issue.viewer_did_author
-                && issue.title.trim() == lost.title.trim()
-                && text(&issue.body) == text(&lost.text)
-                && found.iter().all(|other| other.id != issue.named.id)
-            {
-                found.push(issue.named);
-            }
-        }
-        let next = page.page_info.end_cursor;
-        let next = next.filter(|_| page.page_info.has_next_page);
-        if is_older || next.is_none() || next == after {
-            is_whole = true;
-            break;
-        }
-        after = next;
-    }
-    let keys = |found: &[Named]| -> Vec<_> {
-        let keys = found
-            .iter()
-            .map(|it| key(&it.repository.name_with_owner, it.number));
-        keys.collect()
-    };
-    let all = keys(&found);
-    match &all[..] {
-        [one] => {
-            let created = Created {
-                id: IssueId(found[0].id.clone()),
-                key: one.clone(),
-                left_out: Vec::new(),
-                has_estimate: false,
-            };
-            Ok(Some((*mark, created)))
-        }
-        [] if is_whole && gap.is_none() => Ok(None),
-        [] => {
-            let why = gap.unwrap_or_default();
-            Err(Failed::Refused(
-                format!("{NOT_ALL} {why}").trim_end().into(),
-            ))
-        }
-        [one, .., other] => Err(Failed::Refused(format!(
-            "{one} and {other} both have this title and this text. Look at them on GitHub, then \
-             throw this draft away."
-        ))),
-    }
 }
 
 #[cfg(test)]
