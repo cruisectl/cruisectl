@@ -8,6 +8,10 @@ use std::path::{Component, Path, PathBuf};
 
 use super::AgentHome;
 
+/// Where the temporary folder is a second time, with a path that leaves room for the name of a
+/// Unix socket: that may have about 100 characters with it.
+pub(crate) const SHORT_TEMP: &str = "/tmp/own";
+
 /// A path as the caller named it, and where it really is.
 struct Place {
     named: PathBuf,
@@ -69,6 +73,8 @@ impl Places {
             keep_apart(&real, &written)?;
             reads.push(real);
         }
+        written.extend(&reads);
+        written.into_iter().try_for_each(|path| keep_short(path))?;
         Ok(Self {
             home,
             folder,
@@ -93,6 +99,19 @@ impl Places {
         let above = |path| Path::ancestors(path).skip(1).take_while(is_inside);
         self.covered.iter().flat_map(|path| above(path)).collect()
     }
+}
+
+/// The program would find something else at the place of its temporary files, or they would get
+/// into a folder of the user.
+fn keep_short(path: &Path) -> Result<(), String> {
+    let short = Path::new(SHORT_TEMP);
+    if path.starts_with(short) || short.starts_with(path) {
+        let path = path.display();
+        return Err(format!(
+            "{path} can't be shown, since agents have their temporary files at {SHORT_TEMP}."
+        ));
+    }
+    Ok(())
 }
 
 /// The others are hidden with them, and there would be no place to cover.

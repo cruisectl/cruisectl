@@ -221,6 +221,22 @@ async fn folders_that_are_too_wide_or_missing_are_refused() {
     is_unsafe(&fake, "a folder of work folders");
 }
 
+/// The temporary files of the agent would hide it or get into it.
+#[tokio::test]
+async fn a_folder_at_the_place_of_the_temporary_files_is_refused() {
+    if !has_sandbox() {
+        return;
+    }
+    let fake = Fake::new();
+    let mut limits = fake.agent();
+    if let Limits::Agent { reads, .. } = &mut limits {
+        reads.push("/tmp".into());
+    }
+    let error = start(fake.launch("true", limits)).map(drop);
+    let error = error.expect_err("should be refused").to_string();
+    assert!(error.contains("/tmp can't be shown"), "{error}");
+}
+
 /// The agent's own Git folder needs a folder to lie on.
 #[tokio::test]
 async fn a_git_folder_that_is_none_is_refused() {

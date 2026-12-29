@@ -490,6 +490,8 @@ Without a working sandbox, no agent starts. No other gap keeps one from starting
 
 An agent, and the tests that it runs, get a network of their own. Your other programs, your local network and the rest of the internet are not in it. An agent reaches only the service of its AI, or its model on this computer, and tests reach only the servers that they start themselves. If those listen at a Unix socket, that needs Linux 7.1 or newer, see [Unix sockets](#unix-sockets). If something else was needed, cruisectl names it. With Codex, that is always `raw.githubusercontent.com`: it looks for news there at each start, and works without them.
 
+They also have temporary folders of their own. `TMPDIR` is `/tmp/own`, which lies on your disk. The rest of `/tmp`, and `/var/tmp`, are empty at first and in memory, with at most 2 GiB each.
+
 You can allow more for each repo:
 
 ```toml

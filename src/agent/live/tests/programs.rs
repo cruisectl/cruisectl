@@ -222,6 +222,7 @@ fn open_code_asks_for_all_but_reading_the_work_folder_and_its_task() {
                 rule("grep", "*", "allow"),
                 rule("question", "*", "allow"),
                 rule("external_directory", "/t/*", "allow"),
+                rule("external_directory", "/tmp/own/*", "allow"),
                 rule("external_directory", "/h/data/opencode/tool-output/*", "allow"),
                 rule("execute", "*", "deny"),
                 rule("read", "/h/key", "deny"),
@@ -339,6 +340,7 @@ fn gemini_starts_with_our_rules_and_may_read_its_task() {
         [
             "--admin-policy=/h/cruisectl.toml",
             "--include-directories=/t",
+            "--include-directories=/tmp/own",
             "--model=gemini-2.5-pro",
             &format!(
                 "--prompt-interactive={words} Before you change anything, read the rules of the \

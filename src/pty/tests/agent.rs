@@ -1,10 +1,12 @@
 //! What an agent can do and see.
 
 use std::ffi::OsStr;
+use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 
+use super::super::own_sockets::are_possible;
 use super::super::sandbox::SYSTEM;
 use super::super::*;
 use super::fake::{Fake, SECRET, Shell, finish, has_sandbox, script, write};
@@ -34,6 +36,68 @@ async fn it_can_work_and_commit() {
     assert_eq!(fake.git(&fake.folder, &["status", "--short"]), " M file\n");
     assert!(fake.temp.join("x").exists());
     assert!(!fake.home.join("x").exists());
+}
+
+/// The path of a Unix socket may have about 100 characters, and the data folder of a user can
+/// lie deep.
+#[tokio::test]
+async fn its_temporary_folder_has_a_short_path() {
+    if !has_sandbox() {
+        return;
+    }
+    let mut fake = Fake::new();
+    fake.temp = fake.root.join("deep".repeat(30)).join("temp");
+    fs::create_dir_all(&fake.temp).expect("create");
+    write(&fake.temp.join("task"), "Build it.");
+    let long = fake.temp.display();
+
+    let script = format!(
+        "echo \"at $TMPDIR\"; cat \"$TMPDIR/task\" '{long}/task'; echo; echo hi >\"$TMPDIR/x\"; \
+         perl -e 'use Socket; socket(S, PF_UNIX, SOCK_STREAM, 0) or print(qq(no sockets\n)), exit; \
+         bind(S, sockaddr_un(qq($ENV{{TMPDIR}}/a-name-for-a-socket))) and print qq(bound\n)'"
+    );
+    let (text, _) = fake.as_agent(&script).await;
+
+    assert!(text.contains("at /tmp/own\r\n"), "{text}");
+    assert!(text.contains("Build it.Build it."), "{text}");
+    assert!(fake.temp.join("x").exists(), "{text}");
+    let expected = if are_possible() {
+        "bound"
+    } else {
+        "no sockets"
+    };
+    assert!(text.contains(expected), "{text}");
+}
+
+/// Some programs insist on the second one.
+#[tokio::test]
+async fn both_folders_for_temporary_files_are_empty_and_its_own() {
+    if !has_sandbox() {
+        return;
+    }
+    let fake = Fake::new();
+    // The files of the test lie in one of them, and its work folder has to stay visible.
+    let name = "made-up-by-a-sandbox-test";
+    let look = format!(
+        "echo two >file && echo hi >/var/tmp/{name} && echo hi >/tmp/{name} && echo written; \
+         ls -A /tmp /var/tmp"
+    );
+    let (text, _) = fake.as_agent(&look).await;
+
+    assert!(text.contains("written"), "{text}");
+    let top = fake
+        .root
+        .file_name()
+        .expect("a name")
+        .to_str()
+        .expect("text");
+    let allowed = ["written", name, "own", "/tmp:", "/var/tmp:", top];
+    for name in text.split_whitespace() {
+        assert!(allowed.contains(&name), "{name}: {text}");
+    }
+    for folder in ["/tmp", "/var/tmp"] {
+        assert!(!Path::new(folder).join(name).exists());
+    }
 }
 
 #[tokio::test]
@@ -191,7 +255,7 @@ async fn it_sees_nothing_else_of_the_computer() {
         first.as_os_str().to_str().expect("text").to_string()
     };
     let system = SYSTEM.map(|folder| top(Path::new(folder)));
-    let known = ["dev", "etc", "proc", "tmp"].map(String::from);
+    let known = ["dev", "etc", "proc", "tmp", "var"].map(String::from);
     let known = [&system[..], &known, &[top(&fake.root)]].concat();
     for root in roots.split_whitespace() {
         assert!(known.contains(&root.to_string()), "{root}");

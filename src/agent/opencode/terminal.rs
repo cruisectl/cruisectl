@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::{KEY, NO_OTHERS, Service, Source, environment, session_of};
 use crate::agent::live::{Adapter, Ask, Command, LiveError, Names};
 use crate::ai::Program;
+use crate::pty::SHORT_TEMP;
 
 pub(super) struct Terminal;
 
@@ -79,6 +80,7 @@ fn settings(model: &str, source: &Source, places: &Names) -> Value {
             rule("grep", "*", "allow"),
             rule("question", "*", "allow"),
             rule("external_directory", &format!("{temp}/*"), "allow"),
+            rule("external_directory", &format!("{SHORT_TEMP}/*"), "allow"),
             // The whole of what a tool gave, if it was too long for the model.
             rule("external_directory", &format!("{home}/data/opencode/tool-output/*"), "allow"),
             // A program that the agent writes. Some of what it can do asks for nothing, such
