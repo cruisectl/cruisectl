@@ -56,7 +56,8 @@ const COPILOT_IS_OFF: &str = "Copilot isn't asked any more here. {rerun} has it 
 const SPLIT_WAITS: &str = "This work was split, so it only waits until its parts are merged. \
     Until then, you can pause or drop it.";
 const SPLIT_ASKS: &str =
-    "This work was split, and it asks what to do about a part. Go on with it or drop it.";
+    "This work was split, and it asks you something first. Go on with it or drop it.";
+const SPLIT_PAUSED: &str = "This work was split, and it is paused. Go on with it or drop it.";
 const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
 const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
@@ -783,8 +784,11 @@ fn why_not_taken(work: &WorkView) -> Option<String> {
 
 /// A work that was split takes nothing of the user but an answer about its parts.
 fn why_split(work: &WorkView) -> Option<&'static str> {
-    let asks = matches!(work.hold, Some(Hold::Needs(_)));
-    let why = if asks { SPLIT_ASKS } else { SPLIT_WAITS };
+    let why = match work.hold {
+        None => SPLIT_WAITS,
+        Some(Hold::Needs(_)) => SPLIT_ASKS,
+        Some(_) => SPLIT_PAUSED,
+    };
     work.is_split().then_some(why)
 }
 

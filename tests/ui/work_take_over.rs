@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::work::{
-    CopilotPart, CopilotView, Hold, PartState, Phase, Step, UserWish, WorkPage, WorkRequest,
+    CopilotPart, CopilotView, Hold, Need, PartState, Phase, Step, UserWish, WorkPage, WorkRequest,
     WorkView,
 };
 use cruisectl::domain::{Snapshot, StoryKey};
@@ -240,12 +240,20 @@ fn where_nothing_can_be_taken_over_the_key_says_why() {
 #[test]
 fn a_split_work_says_what_it_waits_for_at_each_key() {
     let waits = "This work was split, so it only waits until its parts are merged.";
-    let asks = "This work was split, and it asks what to do about a part.";
-    for (state, why) in [(PartState::Open, waits), (PartState::Dropped, asks)] {
+    let paused = "This work was split, and it is paused. Go on with it or drop it.";
+    let asks = "This work was split, and it asks you something first.";
+    let unread = Hold::Needs(Need::NotReadable(vec!["pull request".into()]));
+    for (state, hold, why) in [
+        (PartState::Open, None, waits),
+        (PartState::Open, Some(Hold::Paused), paused),
+        (PartState::Dropped, None, asks),
+        (PartState::Open, Some(unread), asks),
+    ] {
         for phase in [Phase::Checking, Phase::Doing(Step::Test)] {
             for open in [opened, listed] {
                 let mut ui = open(work(|x| {
                     x.phase = phase;
+                    x.hold = hold.clone();
                     x.copilot = Some(CopilotView {
                         part: CopilotPart::Asks,
                         is_question: false,
