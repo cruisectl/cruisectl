@@ -1,6 +1,8 @@
 //! The question whether an agent may see the code of a repo, on the form before the start.
 
-use crossterm::event::KeyCode;
+use std::time::Duration;
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::{
     AgentAnswer, AgentNote, AgentOffer, AgentRequest, AgentToAllow, AgentYes, LocalNote,
     LostStories, Price, RepoToAllow, StoryKey,
@@ -9,6 +11,7 @@ use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
 
 use super::starting::*;
+use super::starting_care::needs_login;
 use super::support::*;
 
 const PAY: &str = "shop/billing-api";
@@ -203,12 +206,57 @@ fn a_second_press_does_not_start_the_agent_unseen() {
     let mut ui = at_claude(only_closed());
     let (ask, _) = allows(&ui.ctrl('s'));
     answer(&mut ui, ask, AgentAnswer::Offer(Box::new(open())));
-    let event = crossterm::event::KeyEvent::new(
-        KeyCode::Char('s'),
-        crossterm::event::KeyModifiers::CONTROL,
-    );
+    let later = now() + Duration::from_secs(10);
+    ui.buffer_at(later);
+    let event = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
+    let soon = later + Duration::from_millis(100);
+    assert_eq!(ui.app.on_key(event, soon), []);
+    starts(&ui.app.on_key(event, later + Duration::from_secs(1)));
+}
+
+#[test]
+fn a_yes_right_after_the_form_came_up_does_not_count() {
+    let mut ui = at_claude(only_closed());
     ui.buffer();
-    assert_eq!(ui.app.on_key(event, now()), []);
+    let event = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
+    let soon = now() + Duration::from_millis(100);
+    assert_eq!(ui.app.on_key(event, soon), []);
+    allows(&ui.ctrl('s'));
+}
+
+#[test]
+fn without_the_engine_nothing_is_allowed() {
+    let mut ui = at_claude(only_closed());
+    ui.app.on_disconnect();
+    assert_eq!(ui.ctrl('s'), []);
+    says_not(&ui, "Saving it in your settings.");
+    says(&ui, "May Claude Code see the code of shop/billing-api?");
+}
+
+/// An answer to a yes on a form that was closed since.
+#[test]
+fn an_older_answer_does_not_touch_the_next_form() {
+    let mut ui = at_claude(only_closed());
+    let (older, _) = allows(&ui.ctrl('s'));
+    ui.key(ESC);
+    let (ask, _) = asked(&ui.keys("s"));
+    answer(&mut ui, older, AgentAnswer::Offer(Box::new(open())));
+    answer(&mut ui, ask, AgentAnswer::Offer(Box::new(open())));
+    starts(&ui.ctrl('s'));
+}
+
+/// The command for it is about an agent in the other repo.
+#[test]
+fn a_missing_login_elsewhere_is_no_part_of_the_question() {
+    let mut ui = with_form(closed());
+    ui.key(KeyCode::Right);
+    let (ask, _) = starts(&ui.ctrl('s'));
+    answer(&mut ui, ask, needs_login());
+    says(&ui, "There is no login for agents yet.");
+    ui.click(WEB);
+    ui.click(NONE_YET);
+    says_not(&ui, "There is no login for agents yet.");
+    allows(&ui.ctrl('s'));
 }
 
 #[test]
@@ -243,6 +291,9 @@ fn where_an_agent_may_work_nobody_is_asked() {
     says(&ui, "Claude Code, model opus (1 of 2)");
     says_not(&ui, NONE_YET);
     starts(&ui.ctrl('s'));
+    let mut allowed = open();
+    allowed.to_allow = vec![question(PAY)];
+    starts(&with_form(allowed).ctrl('s'));
     // Or if the engine has nothing to ask.
     let mut offer = only_closed();
     offer.to_allow.clear();
