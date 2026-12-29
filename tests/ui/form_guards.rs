@@ -127,13 +127,14 @@ fn enter_goes_through_the_fields_and_stops_before_the_last_row() {
 /// It is a new line there, so there is nothing to say.
 #[test]
 fn enter_in_a_text_says_nothing() {
-    let mut ui = noting();
+    let mut ui = merging(|_| {});
+    ui.key(KeyCode::Tab);
+    ui.key(KeyCode::Tab);
+    ui.keys("One");
     ui.key(ENTER);
+    assert!(!ui.shows("To send it"), "{}", ui.text());
     ui.keys("Two");
     assert_eq!(chosen(&ui), [" ❯ Two"]);
-    assert!(!ui.shows("To send it"), "{}", ui.text());
-    ui.key(ENTER);
-    assert!(!ui.shows("To send it"), "{}", ui.text());
 }
 
 #[test]
@@ -204,31 +205,45 @@ fn a_merge_that_is_blocked_shows_its_reasons() {
 
 /// The owners get a message too, so that is never left out without a sign.
 #[test]
-fn the_reasons_give_way_to_the_owners() {
-    let owners = |names: &[&str]| ToTeam {
+fn the_reasons_give_way_to_what_happens_to_others() {
+    let names = |count: usize| ToTeam {
         owners: Owners {
-            names: names.iter().map(ToString::to_string).collect(),
+            names: (1..=count).map(|at| format!("@shop/team-{at}")).collect(),
             unread: None,
         },
         ..ToTeam::default()
     };
-    let many: Vec<_> = (10..50).map(|at| format!("@shop/team-{at}")).collect();
-    let many: Vec<_> = many.iter().map(|name| &**name).collect();
-    for (names, is_cut) in [(&["@mia"][..], false), (&many[..], true)] {
+    let form = |why: String, owners: usize| {
+        let check = "Integration tests with the new export of invoices and all that goes with it";
         let data = with(|s| {
-            pr_in(s, DRAFT).clean = Cleanliness::Unknown(vec![Gap::NotReadYet; 3]);
+            let gaps = vec![Gap::RequiredMissing(check.into()); 3];
+            pr_in(s, DRAFT).clean = Cleanliness::Unknown(gaps);
         });
-        let ui = team::form_of_team(data, DRAFT, team::goes, owners(names));
+        let stays = |trip: ReviewTrip| ToReview::Stays {
+            key: trip.key,
+            why: why.clone(),
+        };
+        let ui = team::form_of_team(data, DRAFT, stays, names(owners));
         assert_eq!(ui.size, (80, 24));
         for text in [
             "Nobody knows whether it is clean:",
-            " moves from ",
+            "About PAY-142: ",
             "Known here: ",
             "GitHub also asks the owners",
         ] {
             assert!(ui.shows(text), "{text}\n{}", ui.text());
         }
-        assert_eq!(ui.shows("\u{2026}"), is_cut, "{}", ui.text());
+        ui
+    };
+    let ui = form("It stays.".into(), 9);
+    assert!(ui.shows("@shop/team-9"), "{}", ui.text());
+    assert!(!ui.shows("\u{2026}"), "{}", ui.text());
+
+    for ui in [
+        form("It stays.".into(), 90),
+        form("a reason that matters ".repeat(60), 9),
+    ] {
+        assert!(ui.shows("\u{2026}"), "{}", ui.text());
     }
 }
 
