@@ -1,11 +1,12 @@
 //! New pull requests.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, MouseEventKind};
 use cruisectl::domain::*;
 use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
 
 use super::detail_support::*;
+use super::form_rows::chosen;
 use super::support::*;
 
 /// In the demo, it is on GitHub and has no pull request.
@@ -244,6 +245,21 @@ fn a_repo_and_a_branch_can_be_chosen() {
     ui.key(ENTER);
     ui.read();
     shows(&ui, &["Title   "]);
+}
+
+/// A list has no text that the wheel could scroll, so it is the same as the arrows.
+#[test]
+fn the_wheel_moves_in_the_list_of_repos() {
+    let list = || form(snapshot(), story(151));
+    let mut by_key = list();
+    let before = chosen(&by_key);
+    for _ in 0..3 {
+        by_key.key(KeyCode::Down);
+    }
+    assert_ne!(chosen(&by_key), before);
+    let mut ui = list();
+    assert_eq!(ui.mouse(MouseEventKind::ScrollDown, (20, 8)), []);
+    assert_eq!(chosen(&ui), chosen(&by_key), "{}", ui.text());
 }
 
 #[test]

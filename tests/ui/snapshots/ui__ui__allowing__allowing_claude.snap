@@ -4,25 +4,25 @@ expression: ui.text()
 ---
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
- ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
- │  Repo     shop/billing-api                                                 │
- │ ❯Agent    ← Claude Code (1 of 3) →                                         │
- │                                                                            │
- │ May Claude Code see the code of shop/billing-api?                          │
- │ It can then read the code, and change it in a work folder of its own. If   │
- │ you start it for a story or ask it about a pull request, it also gets the  │
- │ text of that.                                                              │
- │ All of that goes to Anthropic.                                             │
- │ This is saved in your settings for ~/work/shop and ~/copies/shop, until    │
- │ you take it out there.                                                     │
- │ GitHub Copilot CLI and Codex then can't write or check stories of PAY any  │
- │ more.                                                                      │
- │ OpenCode then can't write or check stories of PAY and OPS any more.        │
- │ No program is left then for stories of OPS.                                │
- │ Another repo keeps the stories of PAY on this computer. If you start       │
- │ Claude Code here for one of them, it still goes to Anthropic.              │
- │                                                                            │
- │ Ctrl+s Allow it   → Change   Esc Cancel                                    │
- └────────────────────────────────────────────────────────────────────────────┘
+ Start an agent for PAY-155
+   Repo     shop/billing-api
+ ❯ Agent    ← Claude Code (1 of 3) →
+
+   May Claude Code see the code of shop/billing-api?
+   It can then read the code, and change it in a work folder of its own. If you
+   start it for a story or ask it about a pull request, it also gets the text
+   of that.
+   All of that goes to Anthropic.
+   This is saved in your settings for ~/work/shop and ~/copies/shop, until you
+   take it out there.
+   GitHub Copilot CLI and Codex then can't write or check stories of PAY any
+   more.
+   OpenCode then can't write or check stories of PAY and OPS any more.
+   No program is left then for stories of OPS.
+   Another repo keeps the stories of PAY on this computer. If you start Claude
+   Code here for one of them, it still goes to Anthropic.
+   Claude Code needs its login for agents first. Start it, and cruisectl shows
+   the command for that.
+ Ctrl+s Allow it   → Change   Esc Cancel
 
                                                                 synced just now

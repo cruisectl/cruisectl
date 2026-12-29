@@ -10,12 +10,13 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use crate::ui::app::hints::Hint;
-use crate::ui::hits::Target;
+use crate::ui::hits::{Hits, Target};
 use crate::ui::screens::View;
 use crate::ui::screens::post::Area;
 use crate::ui::screens::prompt::input::Input;
 use crate::ui::signs;
 use crate::ui::text::{clean, fit, pad, width};
+use crate::ui::theme::Theme;
 
 /// Before the number of a row of a long text, in what a click names. No line of text can
 /// look like that. The name of a short text stands between two of them.
@@ -35,7 +36,7 @@ const EMPTY: &str = "empty";
 /// The app takes `F2` for the first one.
 const SEND_KEYS: &str = "Ctrl+s or F2";
 /// Stands there instead once somebody has typed on the last row.
-const TYPED_BESIDE: &str = "Shift+Tab goes back, Ctrl+s or F2 sends it.";
+const TYPED_BESIDE: &str = "Shift+Tab goes back, Ctrl+s or F2 does it.";
 pub const SEND: KeyEvent = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
 pub const EDIT: KeyEvent = KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL);
 
@@ -151,7 +152,7 @@ impl Fields {
     }
 
     /// The hint for that. `what` is the verb that the last row has too.
-    pub fn send_hint(&self, what: &'static str) -> Option<Hint> {
+    pub(in crate::ui) fn send_hint(&self, what: &'static str) -> Option<Hint> {
         let is_enter = self.is_at_send() && !self.is_typed_beside;
         let key = if is_enter { "Enter" } else { "Ctrl+s" };
         let hint = Hint::new(key, what, Target::Key(SEND));
@@ -292,19 +293,17 @@ impl Fields {
         }
     }
 
-    /// Whether the last row stays closed to `Enter` after this key, until another one shows
-    /// that the user knows where the keys go.
-    fn is_typing_beside(&self, key: KeyEvent) -> bool {
-        let is_typed = match key.code {
-            KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete => true,
-            KeyCode::Enter => self.is_typed_beside,
-            _ => false,
-        };
-        is_typed && self.is_at_send() && !self.all.is_empty()
+    /// Scrolls the long text, wherever the keys are. They stay there, because whoever reads on
+    /// doesn't look where they go.
+    pub fn on_wheel(&mut self, key: KeyCode) {
+        if let Some(area) = self.long_text() {
+            area.on_key(key.into());
+        }
     }
 
     pub fn on_key(&mut self, key: KeyEvent) {
-        self.is_typed_beside = self.is_typing_beside(key);
+        self.is_typed_beside =
+            self.is_at_send() && !self.all.is_empty() && types_beside(key, self.is_typed_beside);
         let count = self.stops().max(1);
         let last = self.all.len().saturating_sub(1);
         let Some(field) = self.all.get_mut(self.focus) else {
@@ -387,7 +386,7 @@ impl Fields {
     }
 
     /// The keys that work in all of them.
-    pub fn hints(&self) -> Vec<Hint> {
+    pub(in crate::ui) fn hints(&self) -> Vec<Hint> {
         let is_choice = matches!(
             self.all.get(self.focus).map(|field| &field.value),
             Some(Value::Choice(..))
@@ -429,7 +428,7 @@ impl Fields {
                     let Some((row, sign)) = rows.next() else {
                         return;
                     };
-                    draw_sign(frame, sign, has_focus, view);
+                    draw_sign(frame, sign, has_focus, view.theme, view.hits);
                     draw_line(frame, row, (field.name, name), input, has_focus, view);
                 }
                 Value::Choice(options, at) => {
@@ -437,7 +436,7 @@ impl Fields {
                         return;
                     };
                     draw_choice(frame, row, name, (field.name, options, *at), view);
-                    draw_sign(frame, sign, has_focus, view);
+                    draw_sign(frame, sign, has_focus, view.theme, view.hits);
                 }
                 Value::Text(text, empty) => {
                     // A blank row stands above it if there is anything else.
@@ -450,11 +449,27 @@ impl Fields {
                     };
                     let row = draw_long(frame, below(area), (text, empty), has_focus, view);
                     let sign = below(margin).rows().nth(row.unwrap_or(0));
-                    draw_sign(frame, sign.unwrap_or_default(), row.is_some(), view);
+                    draw_sign(
+                        frame,
+                        sign.unwrap_or_default(),
+                        row.is_some(),
+                        view.theme,
+                        view.hits,
+                    );
                     return;
                 }
             }
         }
+    }
+}
+
+/// Whether the last row stays closed to `Enter` after this key on it, until another one shows
+/// that the user knows where the keys go. `before` is what this was before the key.
+pub fn types_beside(key: KeyEvent, before: bool) -> bool {
+    match key.code {
+        KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete => true,
+        KeyCode::Enter => before,
+        _ => false,
     }
 }
 
@@ -469,23 +484,22 @@ pub struct SendRow {
 }
 
 impl SendRow {
-    pub fn draw(self, frame: &mut Frame, row: Rect, view: &View) {
+    pub fn draw(self, frame: &mut Frame, row: Rect, theme: Theme, hits: &Hits) {
         let [sign, row] = beside_margin(row);
-        draw_sign(frame, sign, self.has_focus, view);
+        draw_sign(frame, sign, self.has_focus, theme, hits);
         let style = if self.has_focus {
-            view.theme.here()
+            theme.here()
         } else {
             Style::new()
         };
         let what = Span::styled(self.what, style);
         let keys = if self.is_typed_beside {
-            Span::styled(format!("{GAP}{TYPED_BESIDE}"), view.theme.warning())
+            Span::styled(format!("{GAP}{TYPED_BESIDE}"), theme.warning())
         } else {
-            Span::styled(format!("{GAP}{SEND_KEYS}"), view.theme.dim())
+            Span::styled(format!("{GAP}{SEND_KEYS}"), theme.dim())
         };
         let line = Line::from(vec![what, keys]);
-        view.hits
-            .add_row(row, [(line.width(), Some(Target::Key(SEND)))]);
+        hits.add_row(row, [(line.width(), Some(Target::Key(SEND)))]);
         frame.render_widget(line, row);
     }
 }
@@ -495,11 +509,12 @@ pub fn beside_margin(area: Rect) -> [Rect; 2] {
     Layout::horizontal([Constraint::Length(MARGIN), Constraint::Fill(1)]).areas(area)
 }
 
-fn draw_sign(frame: &mut Frame, area: Rect, has_focus: bool, view: &View) {
+/// The sign of the cursor, in the first row of its column.
+pub fn draw_sign(frame: &mut Frame, area: Rect, has_focus: bool, theme: Theme, hits: &Hits) {
     if has_focus && !area.is_empty() {
         let row = Rect { height: 1, ..area };
-        frame.render_widget(Span::styled(signs::CURSOR, view.theme.here()), row);
-        view.hits.choose(row);
+        frame.render_widget(Span::styled(signs::CURSOR, theme.here()), row);
+        hits.choose(row);
     }
 }
 
