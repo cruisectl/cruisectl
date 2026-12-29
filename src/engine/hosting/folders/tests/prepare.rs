@@ -941,11 +941,12 @@ async fn stays_although_main_moves_on(site: &Site, folder: &Path) {
     assert_eq!(site.world.commit_of(folder, "HEAD"), had);
 }
 
+const UNDOES: &str = "setup = \"git checkout --quiet HEAD -- total.rs; exit 1\"";
+
 /// The answer never got to them, for example because the engine ended.
 #[tokio::test]
 async fn a_folder_with_lost_changes_that_the_user_has_not_heard_of_does_not_begin_again() {
-    let more = "setup = \"git checkout --quiet HEAD -- total.rs; exit 1\"";
-    let Some(site) = site(more).await else {
+    let Some(site) = site(UNDOES).await else {
         return;
     };
     site.write("total.rs", "of the user\n").await;
@@ -956,8 +957,6 @@ async fn a_folder_with_lost_changes_that_the_user_has_not_heard_of_does_not_begi
 
     assert_eq!(ready(&site).await.lost, lost);
 }
-
-const UNDOES: &str = "setup = \"git checkout --quiet HEAD -- total.rs; exit 1\"";
 
 /// The user has dropped a work before they could read it, and hands the story over again.
 #[tokio::test]
@@ -982,6 +981,27 @@ async fn a_work_that_begins_again_still_tells_of_lost_changes() {
     told.expect("a note");
     site.folders.make(&place()).await.expect("a new one");
     assert_eq!(ready(&site).await.lost, None);
+}
+
+/// The disk was full, or the engine ended.
+#[tokio::test]
+async fn lost_changes_are_told_although_the_new_folder_could_not_be_made_at_first() {
+    let Some(site) = site(UNDOES).await else {
+        return;
+    };
+    site.write("total.rs", "of the user\n").await;
+    let lost = ready(&site).await.lost;
+    assert!(lost.is_some());
+    let (folders, folder) = site.folders.open(&place()).await.expect("open");
+    let removed = folders.remove(&folder, &Agreed::default(), None).await;
+    let trashed = removed.expect("in the trash");
+
+    site.folders.make(&place()).await.expect("a new one");
+
+    assert_eq!(ready(&site).await.lost, lost);
+    // Whoever changes something there keeps it from being deleted.
+    let later = trashed.stays_until();
+    assert_eq!(folders.clean_up(later).await, Ok(1));
 }
 
 /// Such as with the engine, so nobody has looked yet what it has undone.

@@ -176,13 +176,16 @@ async fn a_part_that_begins_again_still_tells_of_lost_changes() {
     let whole = finished(&site).await;
     site.folders.make(&part()).await.expect("a folder");
     let (folders, folder) = site.folders.open(&part()).await.expect("open");
-    let lost = [PathBuf::from("total.rs")];
-    folders.keep_lost(&folder, &lost).await.expect("a note");
+    let note = r#"{"version":1,"done":null,"begun":null,"changed":{},"lost":["total.rs"]}"#;
+    let file = folder.path().join(".git/cruisectl-setup.json");
+    fs::write(file, note).expect("a note");
+    let lost = folders.lost_by_setup(&folder).await;
+    assert_eq!(lost, Ok(vec![PathBuf::from("total.rs")]));
     let main = site.main_moves("other.rs", "other\n");
 
     let again = make(&site, &whole, &["tax.rs"]).await.expect("a new one");
 
     assert_eq!(again.start.base, main);
     let (folders, folder) = site.folders.open(&part()).await.expect("open");
-    assert_eq!(folders.lost_by_setup(&folder).await, Ok(lost.to_vec()));
+    assert_eq!(folders.lost_by_setup(&folder).await, lost);
 }

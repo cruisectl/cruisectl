@@ -440,7 +440,7 @@ A `setup` has to work a second time too. The first line that fails ends it. In t
 
 While a setup runs, nobody else can start an agent for that story or on its branch. Closing the form doesn't stop it. For a story that you handed over, you end it when you pause, take over or drop the story. For an agent in a terminal, only `cruisectl stop` ends it before `setup_minutes` are over. That doesn't ask because of a setup, and it ends everything else that runs too.
 
-If you drop a story and hand it over again, its old work folder goes to the trash, where it stays for at least two weeks. [`:saved`](#saved-work) lists it. If there are changes or files that Git ignores in it, cruisectl asks you first. If a setup had undone changes there and cruisectl couldn't tell you yet, it does so in the new folder. Folders that only the setup has made, such as `node_modules`, and copies that nobody has changed don't count. So keep nothing of your own in such a folder.
+If you drop a story and hand it over again, its old work folder goes to the trash, where it stays for at least two weeks. [`:saved`](#saved-work) lists it. If there are changes or files that Git ignores in it, cruisectl asks you first. Folders that only the setup has made, such as `node_modules`, and copies that nobody has changed don't count. So keep nothing of your own in such a folder. If a setup had undone changes there and cruisectl couldn't tell you yet, it does so in the new folder.
 
 An agent in a terminal whose branch begins again because the main branch has moved on gets a new folder too, and the old one goes to the trash in the same way. cruisectl doesn't ask there: if there are changes or files that Git ignores, the old folder just stays.
 

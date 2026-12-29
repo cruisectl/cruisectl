@@ -1,26 +1,9 @@
-//! A work folder from earlier that goes to the trash for a new one, or why it can't.
-
-use std::path::PathBuf;
+//! Why a work folder from earlier can't go to the trash for a new one.
 
 use super::failure::{failed, question};
 use crate::clean::clean;
 use crate::engine::works::Failure;
-use crate::git::{GitError, Kept, Trashed, WorkFolder, WorkFolders};
-
-pub(super) struct Room {
-    pub trashed: Trashed,
-    /// Where a setup had undone changes and the user may not have heard of it. Nobody reads
-    /// that in the trash.
-    pub lost: Vec<PathBuf>,
-}
-
-impl Room {
-    /// The user hears of it before an agent starts in the folder that has taken its place.
-    pub async fn tell_in(&self, folders: &WorkFolders, new: &WorkFolder) -> Result<(), Failure> {
-        let kept = folders.keep_lost(new, &self.lost).await;
-        kept.map_err(failed)
-    }
-}
+use crate::git::{GitError, Kept, WorkFolder};
 
 /// Nothing in the folder was touched.
 pub(super) enum NoRoom {

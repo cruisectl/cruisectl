@@ -43,7 +43,7 @@ pub(super) use self::live::{
 pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
 use self::prepare::{ended, place, variables};
 pub(in crate::engine) use self::put_aside::AsideFolders;
-use self::room::{NoRoom, Room};
+use self::room::NoRoom;
 use self::since_main::RemoteWaits;
 use self::temp::Temps;
 use super::ReadSettings;
@@ -62,7 +62,8 @@ use crate::engine::works::{
 };
 use crate::git::{
     AgentGit, Agreed, AgreedFiles, Commit, Committed, GitError, Head, LostLook, MainMerged,
-    Missing, MissingChange, PartFolder, PartOfChange, Refused, Taken, WorkFolder, WorkFolders,
+    Missing, MissingChange, PartFolder, PartOfChange, Refused, Taken, Trashed, WorkFolder,
+    WorkFolders,
 };
 
 /// Where a repo says how to work in it.
@@ -187,7 +188,7 @@ impl GitFolders {
         folders: &WorkFolders,
         folder: &WorkFolder,
         work: &WorkPlace,
-    ) -> Result<Room, NoRoom> {
+    ) -> Result<Trashed, NoRoom> {
         // Without it, the copies of its files are a question like all others.
         let settings = self.linked.settings_of(work).await.ok();
         let originals = settings.map(|(_, repo)| repo.path);
@@ -213,10 +214,9 @@ impl Folders for GitFolders {
                 Ok(start(&newest))
             }
             Err(GitError::Taken(Taken::WorkFolder(folder))) => {
-                let room = self.make_room(&folders, &folder, work).await;
-                let room = room.map_err(|why| why.into_question(&folder))?;
+                let made = self.make_room(&folders, &folder, work).await;
+                made.map_err(|why| why.into_question(&folder))?;
                 let created = folders.create(&work.branch, &main).await.map_err(failed)?;
-                room.tell_in(&folders, &created.folder).await?;
                 let newest = folders.newest(&created.folder).await.map_err(failed)?;
                 Ok(start(&newest))
             }
@@ -247,16 +247,13 @@ impl Folders for GitFolders {
         };
         let made = match folders.create_part(&work.branch, &main, &part).await {
             Err(GitError::Taken(Taken::WorkFolder(folder))) => {
-                let room = self.make_room(&folders, &folder, work).await;
-                let room = room.map_err(|why| why.into_question(&folder))?;
-                let made = folders.create_part(&work.branch, &main, &part).await;
-                let made = made.map_err(failed)?;
-                room.tell_in(&folders, &made.created.folder).await?;
-                made
+                let made = self.make_room(&folders, &folder, work).await;
+                made.map_err(|why| why.into_question(&folder))?;
+                folders.create_part(&work.branch, &main, &part).await
             }
-            made => made.map_err(failed)?,
+            made => made,
         };
-        part_start(&folders, made).await
+        part_start(&folders, made.map_err(failed)?).await
     }
 
     async fn find_part(
@@ -729,7 +726,7 @@ async fn make_room(
     folders: &WorkFolders,
     folder: &WorkFolder,
     originals: Option<PathBuf>,
-) -> Result<Room, NoRoom> {
+) -> Result<Trashed, NoRoom> {
     if !is_folder_quiet(folder).await? {
         return Err(NoRoom::Runs);
     }
@@ -745,12 +742,11 @@ async fn make_room(
         originals,
         ..Agreed::default()
     };
-    // Also what a setup that was cut off has undone.
+    // The next folder takes over what the user still has to hear, but nobody looks in the trash
+    // what a setup that was cut off has undone.
     folders.left_by_setup(folder).await.map_err(failed)?;
-    let lost = folders.lost_by_setup(folder).await.map_err(failed)?;
     let removed = folders.remove(folder, &agreed, None).await;
-    let trashed = removed.map_err(NoRoom::Kept)?;
-    Ok(Room { trashed, lost })
+    removed.map_err(NoRoom::Kept)
 }
 
 /// The newest commit of the main branch at the last fetch.
