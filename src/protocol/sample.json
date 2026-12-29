@@ -11829,6 +11829,121 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": null,
+            "id": "00000000-0000-0000-0000-000000000064",
+            "last_run": {
+              "about_login": "Log in again",
+              "blocked": [
+                "example.com was not allowed"
+              ],
+              "is_memory_open": true,
+              "left_out": [
+                "HTTPS_PROXY"
+              ],
+              "out_of_memory": {
+                "Own": {
+                  "can_grow": true,
+                  "most_mb": 16000
+                }
+              },
+              "refused": [
+                "git push"
+              ],
+              "step": "00000000-0000-0000-0000-000000000014",
+              "words": "I built the form."
+            },
+            "left": null,
+            "me": null,
+            "phase": "Queued",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": null,
+            "id": "00000000-0000-0000-0000-000000000065",
+            "last_run": {
+              "about_login": "Log in again",
+              "blocked": [
+                "example.com was not allowed"
+              ],
+              "is_memory_open": true,
+              "left_out": [
+                "HTTPS_PROXY"
+              ],
+              "out_of_memory": "Shared",
+              "refused": [
+                "git push"
+              ],
+              "step": "00000000-0000-0000-0000-000000000014",
+              "words": "I built the form."
+            },
+            "left": null,
+            "me": null,
+            "phase": "Queued",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -14860,6 +14975,97 @@
                   ],
                   "command": "just test",
                   "how": "TimeUp",
+                  "is_memory_open": true,
+                  "is_setup": true,
+                  "output": "1 failed"
+                },
+                "title": null,
+                "to_settle": null,
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Work": {
+                "earlier": 0,
+                "earlier_notes": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "notes": [],
+                "plan": null,
+                "setup": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": {
+                  "at": "1970-01-01T00:00:02Z",
+                  "blocked": [
+                    "example.com"
+                  ],
+                  "command": "just test",
+                  "how": {
+                    "OutOfMemory": {
+                      "Own": {
+                        "can_grow": true,
+                        "most_mb": 16000
+                      }
+                    }
+                  },
+                  "is_memory_open": true,
+                  "is_setup": true,
+                  "output": "1 failed"
+                },
+                "title": null,
+                "to_settle": null,
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Work": {
+                "earlier": 0,
+                "earlier_notes": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "notes": [],
+                "plan": null,
+                "setup": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": {
+                  "at": "1970-01-01T00:00:02Z",
+                  "blocked": [
+                    "example.com"
+                  ],
+                  "command": "just test",
+                  "how": {
+                    "OutOfMemory": "Shared"
+                  },
                   "is_memory_open": true,
                   "is_setup": true,
                   "output": "1 failed"

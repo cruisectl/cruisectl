@@ -285,6 +285,7 @@ impl Fake {
             home: Some(Box::new(AgentHome::new(self.login.clone()))),
             temp: self.temp.clone(),
             network: Network::default(),
+            most_memory: None,
         }
     }
 

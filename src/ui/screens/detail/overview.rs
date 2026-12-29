@@ -209,7 +209,7 @@ fn result_of_tests(tests: &SeenTests) -> StageResult {
     match tests.how {
         TestsEnd::Passed => StageResult::Passed,
         TestsEnd::Code(_) | TestsEnd::Signal | TestsEnd::TimeUp => StageResult::Failed,
-        TestsEnd::NotRun => StageResult::Unknown,
+        TestsEnd::NotRun | TestsEnd::OutOfMemory(_) => StageResult::Unknown,
     }
 }
 
