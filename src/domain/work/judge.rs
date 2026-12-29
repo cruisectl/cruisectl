@@ -10,7 +10,7 @@ use super::{
     Facts, FirstError, MERGES, Need, Open, RERUNS, ROUNDS, Standstill, WeakId, Why, Work, title,
 };
 use crate::domain::{
-    CheckState, Cleanliness, CopilotReview, Evidence, Flaw, Gap, NextStep, Sha, cleanliness,
+    CheckState, Cleanliness, CopilotReview, Evidence, Flaw, Gap, NextStep, cleanliness,
 };
 
 /// What to do next for a commit that was pushed.
@@ -278,8 +278,8 @@ fn without_points(work: &Work, facts: &Facts, flaws: &[Flaw], gaps: Vec<Gap>) ->
 /// Whether nothing has checked this commit, and nothing the one before either, although there
 /// was time for it. Then the repo has no checks, or they are off, and none will come.
 fn starts_no_check(work: &Work, facts: &Facts) -> bool {
-    let is_older = |commit: &&Sha| Some(*commit) != work.pushed.as_ref();
-    work.unchecked.as_ref().filter(is_older).is_some() && has_read_no_check(facts)
+    let is_older = |commit| Some(commit) != work.pushed.as_ref();
+    work.unchecked.as_ref().is_some_and(is_older) && has_read_no_check(facts)
 }
 
 pub(super) fn has_no_check(facts: &Facts) -> bool {
