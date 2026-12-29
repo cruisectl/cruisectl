@@ -317,10 +317,11 @@ pub(super) async fn try_it(
         StepEnd::Failed { .. } if task.stop.is_cancelled() => StepEnd::Stopped,
         other => other.clone(),
     };
-    let has_answered = matches!(said, StepEnd::Done(_));
-    if !has_answered {
+    if notes.is_empty() {
         outside.pictures.discard(task.saved.work.id, kept).await;
     }
+    // Any other end can have come before it read the story.
+    let has_answered = matches!(said, StepEnd::Done(_) | StepEnd::GaveUp(_));
     let step = task.record.id;
     let event = Event::Ended {
         step,
@@ -422,7 +423,6 @@ impl Task {
         let is_shorter = left < job.limits.time;
         if is_shorter {
             job.limits.time = left;
-            job.limits.quiet = job.limits.quiet.min(left);
         }
         let program = job.choice.program;
         let id = self.saved.work.id;

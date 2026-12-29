@@ -67,6 +67,13 @@ pub(crate) fn code_without_secrets(code: &str) -> String {
 /// go through several of them. It also says whether other words were hidden with one, such as
 /// all that follows a first line: nobody can tell where that key ends.
 pub(crate) fn all_without_secrets(texts: &[String]) -> (Vec<String>, bool) {
+    let (safe, has_more) = all_code_without_secrets(texts);
+    let safe = safe.iter().map(|text| without_homes(text)).collect();
+    (safe, has_more)
+}
+
+/// The same, but each path stays as it is.
+pub(crate) fn all_code_without_secrets(texts: &[String]) -> (Vec<String>, bool) {
     let texts = texts.iter().map(|text| clean_but_tabs(text)).collect();
     let (safe, has_more) = without_shared_keys(texts);
     // As for a single text.
@@ -77,7 +84,7 @@ pub(crate) fn all_without_secrets(texts: &[String]) -> (Vec<String>, bool) {
     } else {
         safe_plain
     };
-    let safe = safe.iter().map(|text| without_secrets(text)).collect();
+    let safe = safe.iter().map(|text| code_without_secrets(text)).collect();
     (safe, has_more || has_more_in_plain)
 }
 

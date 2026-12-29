@@ -198,7 +198,7 @@ fn a_question_about_the_trial_shows_it_first() {
         let mut ui = open_work(one(|x| x.hold = Some(Hold::Needs(need))), page(|_| {}));
         ui.size = (80, 120);
         let (_, trial) = ui.place_of("Last trial of the app");
-        let (_, facts) = ui.place_of("Story");
+        let (_, facts) = ui.place_of("Work folder");
         assert_eq!(trial < facts, is_first, "{}", ui.text());
     }
 }
@@ -235,13 +235,9 @@ fn shown(ui: &mut Ui) -> Vec<String> {
     shown.collect()
 }
 
-/// Whatever the click has opened is over.
 fn with_cursor_at_picture() -> Ui {
     let mut ui = open(|_| {});
-    let effects = ui.click(PICTURE);
-    if let Some((ask, ..)) = asked(&effects) {
-        answer(&mut ui, ask, Err("No."));
-    }
+    assert_eq!(ui.click(PICTURE), []);
     ui
 }
 
@@ -250,8 +246,11 @@ fn a_picture_opens_with_the_keys_and_the_mouse() {
     let ways: [fn(&mut Ui) -> Vec<Effect>; 4] = [
         |ui| ui.keys("o"),
         |ui| ui.key(ENTER),
-        |ui| ui.click("o Open the picture"),
-        |ui| ui.click(PICTURE),
+        |ui| ui.double_click(PICTURE),
+        |ui| {
+            ui.right_click(PICTURE);
+            ui.click("Open the picture")
+        },
     ];
     for way in ways {
         let mut ui = with_cursor_at_picture();
@@ -280,16 +279,16 @@ fn only_the_row_of_a_picture_opens_one() {
 
 #[test]
 fn a_key_that_repeats_opens_a_picture_once() {
-    let mut ui = open(|_| {});
-    let effects = ui.click(PICTURE);
+    let mut ui = with_cursor_at_picture();
+    let effects = ui.keys("o");
     wish(&ui, &effects);
     assert_eq!(ui.keys("o"), []);
 }
 
 #[test]
 fn a_picture_that_is_gone_says_so() {
-    let mut ui = open(|_| {});
-    let effects = ui.click(PICTURE);
+    let mut ui = with_cursor_at_picture();
+    let effects = ui.keys("o");
     let ask = wish(&ui, &effects);
     let gone = "This picture isn't there any more, so nothing was opened.";
     answer(&mut ui, ask, Err(gone));
@@ -299,8 +298,8 @@ fn a_picture_that_is_gone_says_so() {
 
 #[test]
 fn a_late_answer_to_an_older_wish_opens_nothing() {
-    let mut ui = open(|_| {});
-    let effects = ui.click(PICTURE);
+    let mut ui = with_cursor_at_picture();
+    let effects = ui.keys("o");
     let ask = wish(&ui, &effects);
     answer(&mut ui, ask + 1, Ok(PATH));
     assert_eq!(shown(&mut ui), Vec::<String>::new());
