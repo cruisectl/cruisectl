@@ -204,13 +204,13 @@ fn a_long_question_is_confirmed_only_after_its_end_was_shown() {
 
     assert!(ui.shows("Line 1."));
     assert!(!ui.shows("Line 30."));
-    assert!(ui.shows("n No"), "{}", ui.text());
-    assert!(!ui.shows("y Yes"), "{}", ui.text());
+    assert!(ui.shows("❯ No"), "{}", ui.text());
+    assert!(!ui.shows("Yes"), "{}", ui.text());
     assert_eq!(ui.keys("y"), []);
 
     ui.keys(&"j".repeat(40));
     assert!(ui.shows("Line 30."), "{}", ui.text());
-    assert!(ui.shows("y Yes"));
+    assert!(ui.shows("Yes"));
     ui.keys("k");
     assert!(!ui.shows("Line 30."), "it stops at the end");
     ui.keys(&"k".repeat(40));
@@ -221,8 +221,8 @@ fn a_long_question_is_confirmed_only_after_its_end_was_shown() {
 #[test]
 fn a_long_question_can_be_refused_right_away() {
     let mut ui = states().swap_remove(4);
-    assert!(ui.shows("n No"));
+    assert!(ui.shows("❯ No"));
 
     assert_eq!(ui.keys("n"), []);
-    assert!(!ui.shows("n No"));
+    assert!(!ui.shows("❯ No"));
 }

@@ -63,6 +63,7 @@ impl Saves {
             now,
             edited: self.carried.iter().map(|one| one.text).collect(),
             edits: None,
+            noticed: None,
         }
     }
 

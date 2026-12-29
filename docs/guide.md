@@ -385,6 +385,8 @@ The first time, the agent needs a login of its own, unless its model runs on thi
 
 In a terminal, Claude Code asks at each start whether you trust the folder, also when it goes on with an earlier conversation. cruisectl doesn't answer that for you: after a yes, commands in the settings of the repo run without a question, and the agent before can have changed those settings. The other questions of its first start don't come.
 
+Claude Code usually signs commits and pull requests with a line about itself. Here it doesn't, unless the settings of the repo ask for it.
+
 An agent keeps its commits in a Git folder of its own, and the next agent for the story goes on with it. If that folder has something that isn't on the branch, for example commits that you took out with `git reset`, no agent starts. The form names these commits. `Ctrl+f` starts the agent with a fresh Git folder and without them. Two cases can't be told from new work of the agent, so there the commits come back: if you delete the branch and make it again, and once Git has forgotten that they were on the branch, after 30 days at the earliest.
 
 To get the commits back instead, go to the work folder that the form names; a small window has no room for that, so make it larger. All that lies in the folder gets committed on the way. So look with `git status` first, and move away what doesn't belong in the repo, such as a file with a password. Then run these commands. If Git finds nothing to commit, go on with the merge.

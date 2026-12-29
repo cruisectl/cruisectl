@@ -135,7 +135,7 @@ fn an_early_yes_is_not_for_the_next_question() {
     let mut ui = two_on_their_way();
     ui.app.on_message(asks(1));
     ui.app.on_message(asks(2));
-    let place = ui.place_of("y Yes");
+    let place = ui.place_of("Yes");
     let mut sent = Vec::new();
     draw_at(&ui, now() + milliseconds(1000));
     sent.extend(ui.blind_mouse(LEFT, place, 1010));
@@ -147,7 +147,7 @@ fn an_early_yes_is_not_for_the_next_question() {
     // A question that was there long enough takes an early answer.
     let mut ui = two_on_their_way();
     ui.app.on_message(asks(1));
-    let place = ui.place_of("y Yes");
+    let place = ui.place_of("Yes");
     assert_eq!(early(&mut ui, LEFT, place, nothing).len(), 1);
 }
 
