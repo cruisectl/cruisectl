@@ -117,6 +117,20 @@ fn used(end: &AgentEnd) -> (Option<u64>, Option<u64>, Option<u64>) {
     (end.spent.turns, end.spent.tokens, end.spent.cached)
 }
 
+/// Claude Code says that itself, and no model has answered.
+#[test]
+fn an_answer_without_tokens_leaves_them_unknown() {
+    let start = BUILD.lines().next().expect("a start");
+    let usage = json!({ "input_tokens": 0, "output_tokens": 0 });
+    let content = json!([{ "type": "text", "text": "Not logged in" }]);
+    let message = json!({ "id": "a", "content": content, "usage": usage });
+    let answer = json!({ "type": "assistant", "message": message });
+
+    let end = end(&format!("{start}\n{answer}\n"), 1);
+
+    assert_eq!(used(&end), (Some(1), None, None));
+}
+
 /// Whoever ends a step early still has paid for its answers. Each comes in several lines.
 #[test]
 fn a_step_that_is_cut_off_tells_what_its_answers_took() {

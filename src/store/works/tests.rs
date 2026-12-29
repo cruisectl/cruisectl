@@ -970,16 +970,24 @@ pub fn step_lines() -> Vec<StepLine> {
             Yield::NoTidyUp("a test is changed: a.rs".into()),
         ),
     ]);
+    let tidied = Yield::NoTidyUp("a test is changed: a.rs".into());
+    // All others are from versions that don't tell the cached tokens apart.
+    let with_cached = (
+        done(Step::Inspect, tidied),
+        Some(crate::domain::samples::spent()),
+    );
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
         .chain(later)
+        .zip([None, Some(spent())].into_iter().cycle())
+        .chain([with_cached])
         .zip(1..)
-        .flat_map(|((step, result), number)| {
+        .flat_map(|(((step, result), spent), number)| {
             let began = record(number, step);
             let ended = StepPart::Ended {
                 result,
-                spent: (number % 2 == 0).then(spent),
+                spent,
                 at: at(8),
             };
             let id = began.id;
