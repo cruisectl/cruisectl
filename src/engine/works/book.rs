@@ -12,7 +12,7 @@ use tokio::time::{Instant, sleep};
 use super::entries::ACCEPTED;
 use super::findings::Findings;
 use super::outside::{Book, Page};
-use crate::domain::numbers::WorkRecord;
+use crate::domain::numbers::{Corrected, WorkRecord};
 use crate::domain::rule::finding_to_keep;
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{WeakId, WorkId};
@@ -219,6 +219,11 @@ impl Book for StoreBook {
             store.save_work_with(saved, lines, notes, record.as_ref(), noticed)
         })
         .await
+    }
+
+    async fn save_corrected(&self, work: WorkId, corrected: Corrected) -> Result<(), StoreError> {
+        self.call(move |store| store.save_corrected(work, corrected))
+            .await
     }
 
     async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError> {

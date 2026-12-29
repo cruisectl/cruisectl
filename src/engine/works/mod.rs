@@ -27,6 +27,7 @@ mod noticed;
 mod old;
 mod open_points;
 mod outside;
+mod own_commits;
 mod page;
 mod people;
 mod plan;

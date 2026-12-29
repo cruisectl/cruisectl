@@ -67,9 +67,10 @@ fn test_run(is_fine: bool, plan: &Plan) -> TestRun {
         time: 0,
         end: proof::TestEnd::Passed,
     };
+    let full = plan.tests_out_of_memory;
     let end = TestEnd {
-        how: TestStop::Ended,
-        code: Some(code),
+        how: full.map_or(TestStop::Ended, TestStop::OutOfMemory),
+        code: full.is_none().then_some(code),
         output: output.into(),
         tests: names.map(passed).collect(),
         is_whole: true,
@@ -322,13 +323,8 @@ impl FolderHands for World {
             let files = truth.folder(work).files.clone();
             let wants = truth.plan.tests_want.as_ref();
             let is_fine = !files.contains("conflict") && wants.is_none_or(|x| files.contains(x));
-            let mut run = test_run(is_fine, &truth.plan);
-            if let Some(full) = truth.plan.tests_out_of_memory {
-                run.end.how = TestStop::OutOfMemory(full);
-                run.end.code = None;
-            }
             Tested {
-                run: (!truth.plan.has_no_tests).then_some(run),
+                run: (!truth.plan.has_no_tests).then(|| test_run(is_fine, &truth.plan)),
                 tree: Tree(files),
             }
         });
