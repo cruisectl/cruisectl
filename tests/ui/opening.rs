@@ -2,7 +2,7 @@
 
 use cruisectl::domain::Actor;
 
-use super::detail_support::{body, hints, open_tab};
+use super::detail_support::{hints, open_tab, title_of_page};
 use super::lists::*;
 use super::support::*;
 
@@ -26,7 +26,7 @@ fn look_at(ui: &mut Ui, title: &str, tab: &str) {
     assert!(hints.contains(" Enter "), "{hints}");
     let before = place(ui);
     assert_eq!(ui.key(ENTER), []);
-    assert!(body(ui)[0].contains(title), "{title}\n{}", ui.text());
+    assert!(title_of_page(ui).contains(title), "{title}\n{}", ui.text());
     assert_eq!(open_tab(ui), tab, "{title}");
     ui.keys("jjG");
     ui.key(ESC);
@@ -82,7 +82,7 @@ fn from_the_pipelines() {
         ":pipelines",
         &[
             ("#90", "#90", "PAY-148  ", "6 Checks"),
-            ("Deploy", "deploy", "Deploy production", "6 Checks"),
+            ("Deploy", "deploy", "Deploy product", "6 Checks"),
             ("Nightly", "night", "Nightly e2e", "6 Checks"),
         ],
     );
