@@ -215,6 +215,7 @@ fn stopped(kind: StopKind) -> &'static str {
         StopKind::StoryNotChecked => "couldn't check whether the story is ready",
         StopKind::StoryByStrangers => "asks about an issue from outside first",
         StopKind::ChecksNotAgreed => "asks how to check the story",
+        StopKind::ChecksNotSettled => "couldn't settle how to check the story",
         StopKind::GaveUp => "gave up",
         StopKind::NothingBuilt => "changed nothing",
         StopKind::NoProgress => "makes no progress",

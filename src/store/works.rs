@@ -79,6 +79,9 @@ pub struct Beside {
     /// whatever the settings say later.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub only_here: bool,
+    /// The user wants the story built without settling first how its criteria get checked.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub skips_checks: bool,
     /// Files that are copied into the work folder and may hold secrets, as the user knows.
     /// Before any other one like that is copied, they are asked.
     #[serde(skip_serializing_if = "Vec::is_empty")]

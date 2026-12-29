@@ -1,5 +1,7 @@
 //! Lets an AI turn a page of the report into sentences.
 
+use std::collections::BTreeSet;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -70,6 +72,48 @@ struct SaidSentence {
 
 /// Without hours, links and running times. For a client it has only what a client may see.
 pub fn report_job(page: &PageToTell) -> Job {
+    Job {
+        instructions: INSTRUCTIONS.into(),
+        data: json!({ "stories": stories(page, cut) }),
+        shape: shape(),
+    }
+}
+
+/// All texts that the AI would get, as they were before anything of them was cut or hidden.
+/// Each comes with the repos that it can mean if it names an issue without its repo.
+pub fn whole_texts_of_report(page: &PageToTell) -> Vec<(String, Vec<String>)> {
+    let mut texts = Vec::new();
+    for (mut data, story) in stories(page, str::to_owned).into_iter().zip(&page.stories) {
+        let entries = data["entries"].take();
+        let project = story.story.as_ref().and_then(|line| line.key.project());
+        let of_items = story.items.iter().map(|item| item.done.repo());
+        let of_story: BTreeSet<&str> = project.into_iter().chain(of_items.flatten()).collect();
+        let mut add = |data: &Value, own: Option<&str>| {
+            let repos = own.map_or_else(|| of_story.clone(), |own| [own].into());
+            let repos: Vec<String> = repos.into_iter().map(String::from).collect();
+            for_each_text(data, &mut |text| {
+                texts.push((text.to_owned(), repos.clone()));
+            });
+        };
+        add(&data, None);
+        for (entry, item) in entries.as_array().into_iter().flatten().zip(&story.items) {
+            add(entry, item.done.repo());
+        }
+    }
+    texts
+}
+
+/// Whatever field it is in, so that a new one can't be forgotten.
+fn for_each_text(data: &Value, see: &mut impl FnMut(&str)) {
+    match data {
+        Value::String(text) => see(text),
+        Value::Array(all) => all.iter().for_each(|one| for_each_text(one, see)),
+        Value::Object(all) => all.values().for_each(|one| for_each_text(one, see)),
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+}
+
+fn stories(page: &PageToTell, cut: fn(&str) -> String) -> Vec<Value> {
     let mut number = 0;
     let stories = page.stories.iter().map(|story| {
         let entries = story.items.iter().map(|item| {
@@ -96,12 +140,7 @@ pub fn report_job(page: &PageToTell) -> Job {
             "entries": entries,
         })
     });
-    let stories: Vec<Value> = stories.collect();
-    Job {
-        instructions: INSTRUCTIONS.into(),
-        data: json!({ "stories": stories }),
-        shape: shape(),
-    }
+    stories.collect()
 }
 
 fn shape() -> Shape {

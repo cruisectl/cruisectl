@@ -175,6 +175,7 @@ fn a_text_that_is_made_to_be_a_burden_ends_soon() {
 
     let text = "a/".repeat(100_000) + &"#1".repeat(100_000) + &"/issues/1".repeat(100_000);
     assert!(in_text(&text, "shop/pay", "github.com").len() <= MOST_NAMED);
+    assert_eq!(in_text(&many, "shop/pay", "github.com").len(), MOST_NAMED);
 }
 
 #[test]
