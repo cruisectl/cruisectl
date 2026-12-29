@@ -108,6 +108,8 @@ mod ui {
     mod posts_guards;
     mod posts_mouse;
     mod posts_support;
+    mod posts_vim;
+    mod posts_vim_care;
     mod prepared_answers;
     mod prompt;
     mod proofs;

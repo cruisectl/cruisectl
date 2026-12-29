@@ -64,8 +64,12 @@ impl App {
         self.panes.drag.is_some() || self.carry.is_some()
     }
 
-    /// The shape of the cursor and whether it blinks, if a program has it.
+    /// The shape of the cursor and whether it blinks, if a program has it, or if letters go
+    /// into a text where they could be commands as well.
     pub fn cursor_shape(&self) -> Option<(CursorShape, bool)> {
+        if let Some(Dialog::Post(posting)) = self.dialogs.front() {
+            return posting.is_typing().then_some((CursorShape::Bar, false));
+        }
         let pane = self.panes.open().filter(|_| self.is_typing());
         pane?.cursor_shape()
     }
