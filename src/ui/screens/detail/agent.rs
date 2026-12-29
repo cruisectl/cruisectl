@@ -4,18 +4,19 @@ use crate::ui::signs::{self, ASKS};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
-use super::Context;
 use super::doc::{Doc, GAP};
+use super::overview::draw_page_steps;
 use super::shorten::{Long, fit_with, name};
 use super::subject::Subject;
 use super::words::{about_limit, age, session_mark};
+use super::{Context, PageStep};
 use crate::domain::{How, Session, SessionState, Wants};
 use crate::ui::text::clean;
 
 const NOTE: &str = "Recorded output. Live terminals are in :agents.";
 
 /// Every session, the newest last. Its state is shown above the text.
-pub fn draw(doc: &mut Doc, subject: &Subject, context: &Context) {
+pub fn draw(doc: &mut Doc, subject: &Subject, steps: &[PageStep], context: &Context) {
     let Some((newest, earlier)) = subject.sessions.split_last() else {
         doc.note(if subject.knows_works() {
             "No agent works on this story."
@@ -33,6 +34,10 @@ pub fn draw(doc: &mut Doc, subject: &Subject, context: &Context) {
         draw_output(doc, newest);
     } else {
         draw_whole(doc, newest, context);
+    }
+    if !steps.is_empty() {
+        doc.gap();
+        draw_page_steps(doc, "step", steps);
     }
 }
 

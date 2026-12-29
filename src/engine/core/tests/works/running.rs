@@ -126,3 +126,34 @@ async fn a_step_that_has_ended_is_gone_from_the_work() {
         .await;
     assert_eq!(work.running, None);
 }
+
+/// Tests that are cut short have to begin anew, so they count like an agent.
+#[tokio::test(start_paused = true)]
+async fn a_stop_cuts_short_an_agent_and_tests_but_no_wait_for_github() {
+    let hour = Some(MINUTE * 60);
+    let tests = Plan {
+        test_run_takes: hour,
+        ..Plan::default()
+    };
+    let checks = Plan {
+        facts_take: hour,
+        ..Plan::default()
+    };
+    let cut_short = "Agents work on PAY-155. They stop now and go on after the next start.";
+    let waits = "PAY-155 is waiting and goes on after the next start.";
+    for (plan, phase, expected) in [
+        (endless(), Phase::Doing(Step::Readiness), cut_short),
+        (tests, Phase::Doing(Step::Test), cut_short),
+        (checks, Phase::Checking, waits),
+    ] {
+        let office = Office::open(plan).await;
+        office.begin().await;
+        office.until_phase(phase).await;
+        sleep(MINUTE).await;
+
+        let now = office.t.now();
+
+        assert_eq!(now.works.as_ref().expect("works")[0].phase, phase);
+        assert_eq!(now.works_at_stop().as_deref(), Some(expected), "{phase:?}");
+    }
+}

@@ -71,6 +71,7 @@ fn about(config: &Config) -> Part {
         github,
         repos,
         missing_repos,
+        missing_folders,
         ai,
         of_loop,
         mouse,
@@ -124,6 +125,8 @@ fn about(config: &Config) -> Part {
         "Repos of GitHub without their folder",
         Words::of(&[&missing]),
     );
+    let unnamed = missing_folders.len();
+    part.say("Other folders that are missing", Words::of(&[&unnamed]));
     for (number, repo) in (1_usize..).zip(repos.iter().take(MOST)) {
         let repo = about_repo(repo);
         part.lines

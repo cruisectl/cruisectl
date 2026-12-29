@@ -40,7 +40,7 @@ fn gives(ui: &mut Ui, change: impl Fn(&mut NewPr)) {
 }
 
 /// The form with the texts for [`PUSHED`].
-fn texts(change: impl Fn(&mut NewPr)) -> Ui {
+pub fn texts(change: impl Fn(&mut NewPr)) -> Ui {
     let mut ui = form(with_run(), story(151));
     ui.key(ENTER);
     gives(&mut ui, change);
@@ -91,12 +91,12 @@ fn the_branch_of_the_story_is_found() {
     let mut ui = form(with_run(), story(151));
     shows(
         &ui,
-        &["In shop/billing-api.", &format!("Branch > {PUSHED}")],
+        &["In shop/billing-api.", &format!("Branch   {PUSHED}")],
     );
     // One with a pull request needs none.
     ui.key(ESC);
     let ui = form(snapshot(), story(133));
-    assert!(!ui.shows("Branch > PAY-133"), "{}", ui.text());
+    assert!(!ui.shows("Branch   PAY-133"), "{}", ui.text());
 }
 
 /// The branch says nothing about its commits, so the title comes from the story.
@@ -187,7 +187,7 @@ fn a_click_goes_into_the_field_below_the_pointer() {
     let (column, row) = ui.places_of("main").pop().expect("the second field");
     ui.mouse(LEFT, (column + 4, row));
     ui.keys("-2");
-    shows(&ui, &["> main-2"]);
+    shows(&ui, &["Into    main-2"]);
     let effects = ui.ctrl('s');
     let Deed::Open { title, base, .. } = sent(&effects) else {
         panic!("{effects:?}");
@@ -198,7 +198,7 @@ fn a_click_goes_into_the_field_below_the_pointer() {
 #[test]
 fn without_a_commit_the_story_names_it() {
     let ui = texts(|plan| plan.title = String::new());
-    shows(&ui, &["Title > PAY-151 "]);
+    shows(&ui, &["Title   PAY-151 "]);
 }
 
 #[test]
@@ -207,7 +207,7 @@ fn what_can_not_be_opened_says_why() {
     ui.key(ENTER);
     gives(&mut ui, |plan| plan.head = None);
     shows(&ui, &["isn't on GitHub. Push it first."]);
-    assert!(!ui.shows("Title >"), "{}", ui.text());
+    assert!(!ui.shows("Title   "), "{}", ui.text());
 
     let mut ui = form(with_run(), story(151));
     ui.key(ENTER);
@@ -230,7 +230,7 @@ fn what_can_not_be_opened_says_why() {
     let answer = cruisectl::protocol::ToUi::Look { ask, at, answer };
     ui.app.on_message(answer);
     assert_eq!(ui.ctrl('s'), []);
-    shows(&ui, &["Title >", "is open for this branch already."]);
+    shows(&ui, &["Title   ", "is open for this branch already."]);
 }
 
 #[test]
@@ -243,7 +243,7 @@ fn a_repo_and_a_branch_can_be_chosen() {
     ui.keys(PUSHED);
     ui.key(ENTER);
     ui.read();
-    shows(&ui, &["Title >"]);
+    shows(&ui, &["Title   "]);
 }
 
 #[test]
@@ -272,7 +272,7 @@ fn texts_that_were_kept_come_back() {
     };
     let data = with(|s| s.texts.push(kept));
     let mut ui = form(data, story(151));
-    shows(&ui, &[&format!("Branch > {PUSHED}")]);
+    shows(&ui, &[&format!("Branch   {PUSHED}")]);
     ui.key(ENTER);
     ui.read();
     assert_eq!(sent(&ui.ctrl('s')), deed);
@@ -286,5 +286,8 @@ fn leaving_asks_only_about_own_texts() {
     let mut ui = texts(|_| {});
     ui.keys("!");
     ui.key(ESC);
-    shows(&ui, &["Throw your text away? n keeps it for next time."]);
+    shows(
+        &ui,
+        &["Throw your text away? If you keep it, it is here again the next time."],
+    );
 }

@@ -8,6 +8,8 @@ use crate::ui::keymap::Press;
 
 /// Longer lists than that are left with `G`.
 const MOST: usize = 999;
+/// The same for a line that is typed as a command, which long changes can have.
+const MOST_TYPED: usize = 9_999;
 
 impl App {
     /// Takes a digit as part of a number. Where a digit has a meaning of its own,
@@ -65,6 +67,19 @@ impl App {
             cmd if is_move(cmd) => self.repeat(cmd, count),
             cmd => self.run(cmd),
         }
+    }
+
+    /// Goes to this line of what is in front, or to the last one.
+    pub(super) fn go_to_line(&mut self, line: Option<usize>) -> Vec<Effect> {
+        let Some(line) = line.filter(|line| *line <= MOST_TYPED) else {
+            return self.run(Cmd::Bottom);
+        };
+        self.count = Some(line);
+        self.run_counted(Cmd::Bottom)
+    }
+
+    pub(super) fn move_lines(&mut self, cmd: Cmd, lines: usize) -> Vec<Effect> {
+        self.repeat(cmd, lines.min(MOST_TYPED))
     }
 
     fn repeat(&mut self, cmd: Cmd, count: usize) -> Vec<Effect> {

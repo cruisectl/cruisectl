@@ -28,7 +28,7 @@ use crate::ui::{Cmd, ScreenId};
 const MIN_WIDTH: u16 = 80;
 const MIN_HEIGHT: u16 = 24;
 /// The command that closes the UI.
-const QUIT: &str = ":q";
+const QUIT: &str = ":qa";
 /// Between a message and what it offers.
 const GAP: &str = "   ";
 const TOO_SMALL: &str = "Please make the window at least 80x24.";
@@ -184,6 +184,7 @@ impl App {
             now,
             time_zone: &self.time_zone,
             theme: self.theme,
+            is_on_its_way: false,
             hits: &self.hits,
         });
         let page = self.detail.as_ref().zip(view.as_ref());
@@ -504,6 +505,7 @@ impl App {
             ScreenId::Report
             | ScreenId::Slides
             | ScreenId::Noticed
+            | ScreenId::Numbers
             | ScreenId::PutAside
             | ScreenId::Repos => false,
             _ => true,

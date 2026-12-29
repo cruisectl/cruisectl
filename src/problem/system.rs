@@ -11,7 +11,7 @@ use crate::ai::Version;
 pub(super) const TITLE: &str = "System";
 
 /// The `ID` in `/etc/os-release` and the name.
-const SYSTEMS: [(&str, &str); 24] = [
+const SYSTEMS: [(&str, &str); 30] = [
     ("almalinux", "AlmaLinux"),
     ("alpine", "Alpine Linux"),
     ("arch", "Arch Linux"),
@@ -19,6 +19,7 @@ const SYSTEMS: [(&str, &str); 24] = [
     ("cachyos", "CachyOS"),
     ("centos", "CentOS"),
     ("debian", "Debian"),
+    ("deepin", "Deepin"),
     ("elementary", "elementary OS"),
     ("endeavouros", "EndeavourOS"),
     ("fedora", "Fedora"),
@@ -26,16 +27,21 @@ const SYSTEMS: [(&str, &str); 24] = [
     ("kali", "Kali Linux"),
     ("linuxmint", "Linux Mint"),
     ("manjaro", "Manjaro"),
+    ("neon", "KDE neon"),
     ("nixos", "NixOS"),
+    ("nobara", "Nobara Linux"),
     ("ol", "Oracle Linux"),
     ("opensuse-leap", "openSUSE Leap"),
     ("opensuse-tumbleweed", "openSUSE Tumbleweed"),
+    ("parrot", "Parrot Security"),
     ("pop", "Pop!_OS"),
     ("raspbian", "Raspberry Pi OS"),
     ("rhel", "Red Hat Enterprise Linux"),
     ("rocky", "Rocky Linux"),
+    ("steamos", "SteamOS"),
     ("ubuntu", "Ubuntu"),
     ("void", "Void Linux"),
+    ("zorin", "Zorin OS"),
 ];
 const PROXIES: [&str; 6] = [
     "HTTPS_PROXY",
@@ -188,5 +194,25 @@ mod tests {
         let expected = ["System", "Kernel", "WSL"];
         let expected = expected.map(|name| format!("{name}: couldn't be read: is a directory"));
         assert_eq!(lines[..3], expected);
+    }
+
+    #[test]
+    fn each_system_is_found_by_its_id() {
+        for (id, version, expected) in [
+            ("deepin", "23", "Deepin 23"),
+            ("neon", "24.04", "KDE neon 24.04"),
+            ("nobara", "41", "Nobara Linux 41"),
+            ("parrot", "6.2", "Parrot Security 6.2"),
+            ("steamos", "3.6.20", "SteamOS 3.6.20"),
+            ("zorin", "17", "Zorin OS 17"),
+        ] {
+            let lines = lines(&format!("ID={id}\nVERSION_ID=\"{version}\"\n"), "", &[]);
+            assert_eq!(lines[0], format!("System: {expected}"));
+        }
+    }
+
+    #[test]
+    fn the_systems_are_in_the_order_of_their_ids() {
+        assert!(SYSTEMS.is_sorted_by_key(|(id, _)| id));
     }
 }
