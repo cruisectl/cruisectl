@@ -369,6 +369,14 @@ fn for_a_branch_the_logins_of_all_works_and_programs_count() {
     for value in &values {
         assert!(has(value), "{value}");
     }
+
+    // A step has just begun, and its login is in no file yet.
+    let begun = a_token("of a step");
+    assert!(!has(&begun));
+    let mut seen = runner.seen.lock().expect("no panic");
+    seen.add(LoginValues::of(&begun));
+    drop(seen);
+    assert!(has(&begun));
     assert!(!has(&a_token("of nobody")));
 }
 

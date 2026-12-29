@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use super::stage::*;
 use crate::domain::samples::weak_changes;
+use crate::domain::weakened::{WeakChange, Weakened};
 use crate::domain::work::WorkRequest;
 use crate::domain::{Actor, AgentAnswer, AgentRequest, PushOrder, Session, Sha, ToPush};
 use crate::protocol::ActionOutcome;
@@ -164,6 +165,34 @@ async fn weakened_checks_need_a_reason_which_stays_at_the_session() {
     stage.stop().await;
     stage.next_engine().await;
     assert_eq!(stage.notes(id).pop(), Some(last));
+}
+
+/// The page has shown all of them.
+#[tokio::test]
+async fn the_note_names_three_files_and_counts_the_rest() {
+    let stage = Stage::new().await;
+    let one = weak_changes().into_iter().find_map(|change| match change {
+        WeakChange::Check(weak) => Some(weak),
+        WeakChange::Controls(_) => None,
+    });
+    let one = one.expect("a weak check");
+    let in_file = |number: usize| {
+        WeakChange::Check(Weakened {
+            path: format!("tests/{number}.rs"),
+            ..one.clone()
+        })
+    };
+    let sends = ToPush {
+        weakened: (1..=5).map(in_file).collect(),
+        ..clean_push()
+    };
+    let id = stage.done(sends.clone()).await;
+
+    stage.push(yes(id, &sends, Some(REASON))).await;
+
+    let last = stage.notes(id).pop().expect("a note");
+    let part = "It weakens checks in tests/1.rs, tests/2.rs, tests/3.rs, 2 more. Your reason: ";
+    assert!(last.contains(part), "{last}");
 }
 
 /// The user has said yes to something else.

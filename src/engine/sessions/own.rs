@@ -178,9 +178,8 @@ impl Own {
 
     /// The agent of this session, if it has ended.
     pub fn ended_agent(&self, id: Uuid) -> Option<SavedSession> {
-        let is_it = |x: &&OwnSession| x.saved.id == id && x.news.is_none();
-        let found = self.0.iter().find(is_it)?;
-        (found.saved.program != Program::Shell).then(|| found.saved.clone())
+        let mut ended = self.ended_agents().into_iter();
+        ended.find(|saved| saved.id == id)
     }
 
     /// All agents that have ended, the newest first.

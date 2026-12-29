@@ -95,6 +95,34 @@ async fn the_commits_of_the_agent_are_taken_over_first() {
     );
 }
 
+/// It could still make commits.
+#[tokio::test]
+async fn nothing_is_pushed_while_a_program_of_the_agent_runs() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    site.write("new.rs", "new\n").await;
+    site.commit_by_hand("feat: add it").await;
+    let _program = in_sandbox(&site.folder().await);
+    let why = why(site.look_at_push().await);
+    assert_eq!(why, "One of the programs of the agent still runs");
+}
+
+/// A session has nothing that could go on afterwards.
+#[tokio::test]
+async fn why_github_refuses_is_said_without_words_for_a_work() {
+    let site = Site::new().await;
+    site.make().await;
+    site.write("new.rs", "new\n").await;
+    let head = site.commit_by_hand("feat: add it").await;
+    let says = "echo 'refusing to allow it to change a workflow' >&2; exit 1";
+    site.world.script("remote/hooks/pre-receive", says);
+    let why = why(site.folders.push_seen(&place(), &head).await);
+    assert!(why.ends_with("the right \"workflow\""), "{why}");
+}
+
 /// Without those of the agent, the user would think that all of it is on GitHub.
 #[tokio::test]
 async fn nothing_is_pushed_if_the_agent_and_the_user_both_made_commits() {
@@ -114,9 +142,10 @@ async fn nothing_is_pushed_if_the_agent_and_the_user_both_made_commits() {
 #[tokio::test]
 async fn weakened_tests_are_named_before_the_push() {
     let site = Site::new().await;
-    site.main_moves("tests/total.rs", TESTS);
+    let tests = TESTS.replace("assert_eq!(2, 2);", "assert_eq!(2, 2); // \u{202e}fine");
+    site.main_moves("tests/total.rs", &tests);
     site.make().await;
-    let one = TESTS.split_inclusive("}\n").next().expect("a test");
+    let one = tests.split_inclusive("}\n").next().expect("a test");
     site.write("tests/total.rs", one).await;
     site.commit_by_hand("test: tidy up").await;
 
@@ -126,6 +155,8 @@ async fn weakened_tests_are_named_before_the_push() {
         panic!("one test: {seen:?}");
     };
     assert_eq!(gone.kind, WeakKind::TestGone);
+    assert!(gone.was.contains("fine"), "{gone:?}");
+    assert!(!gone.was.contains('\u{202e}'), "{gone:?}");
     assert_eq!(site.look_at_push().await, Ok(seen), "the same each time");
 }
 

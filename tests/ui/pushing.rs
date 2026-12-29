@@ -3,11 +3,13 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::weakened::WeakChange;
 use cruisectl::domain::{
-    AgentAnswer, AgentRequest, How, PushOrder, Session, SessionState, Sha, Snapshot, ToPush,
+    AgentAnswer, AgentRequest, How, PushOrder, Session, SessionState, Sha, Shell, Snapshot, ToPush,
 };
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
+use std::path::PathBuf;
+
 use uuid::Uuid;
 
 use super::settling::{check, workflow};
@@ -208,6 +210,9 @@ fn all_of_it_has_to_be_read_before_a_yes() {
         assert_eq!(to_agents(&push(&mut ui)), 0, "{}", ui.text());
         assert!(ui.shows("Read it to the end first."), "{}", ui.text());
         read(&mut ui);
+        if key == "y" {
+            assert!(ui.shows("And 6 more."), "{}", ui.text());
+        }
         let sent = if key == "a" {
             ui.ctrl('s')
         } else {
@@ -236,10 +241,77 @@ fn if_there_is_something_else_by_then_it_is_shown_and_the_reason_stays() {
         ui.text()
     );
     assert!(ui.shows("Nobody pays in yen"), "{}", ui.text());
+    ui.key(KeyCode::Left);
+    assert!(
+        ui.shows("Something else would be pushed now."),
+        "it stays for who types on: {}",
+        ui.text()
+    );
     assert_eq!(to_agents(&ui.ctrl('s')), 0, "nobody has read it yet");
     read(&mut ui);
     let (_, request) = asked(&ui.ctrl('s'));
     assert_eq!(request, order(&now, Some("Nobody pays in yen")));
+}
+
+/// The next letter would be typed into a field that nobody needs any more.
+#[test]
+fn if_nothing_is_weakened_any_more_a_yes_is_enough() {
+    let mut ui = page(&facts(vec![check("c1", "pays_in_yen")]));
+    read(&mut ui);
+    ui.keys("a");
+    ui.app.on_paste("Nobody pays in yen");
+    let (ask, _) = asked(&ui.ctrl('s'));
+    let now = facts(Vec::new());
+    answer(&mut ui, ask, to_push(&now));
+    assert!(!ui.shows("Nobody pays in yen"), "{}", ui.text());
+    let (_, request) = asked(&ui.keys("y"));
+    assert_eq!(request, order(&now, None));
+}
+
+/// The second `y` of a quick hand was meant for what was there before.
+#[test]
+fn a_yes_right_after_something_new_does_not_count() {
+    let old = facts(Vec::new());
+    let new = ToPush {
+        commit: Sha("b".repeat(40)),
+        ..old.clone()
+    };
+    let mut ui = page(&old);
+    let (ask, _) = asked(&ui.keys("y"));
+    answer(&mut ui, ask, to_push(&new));
+    assert_eq!(to_agents(&ui.key_after(100, KeyCode::Char('y'))), 0);
+    let (_, request) = asked(&ui.keys("y"));
+    assert_eq!(request, order(&new, None));
+}
+
+#[test]
+fn only_the_plain_keys_of_the_page_count() {
+    let clean = facts(Vec::new());
+    let mut ui = page(&clean);
+    assert_eq!(to_agents(&ui.ctrl('y')), 0);
+    ui.keys("a");
+    ui.app.on_paste("Fine");
+    assert!(!ui.shows("Your reason stays"), "{}", ui.text());
+    asked(&ui.keys("y"));
+
+    let mut ui = page(&facts(vec![check("c1", "pays_in_yen")]));
+    read(&mut ui);
+    ui.app.on_paste("Pasted too early");
+    ui.keys("a");
+    assert!(!ui.shows("Pasted too early"), "{}", ui.text());
+    ui.app.on_paste("Fine");
+    ui.key(KeyCode::Esc);
+    assert_eq!(to_agents(&ui.keys("y")), 0, "it needs more than a y");
+}
+
+#[test]
+fn a_reason_is_not_lost_without_a_question() {
+    let mut ui = page(&facts(vec![check("c1", "pays_in_yen")]));
+    ui.keys("a");
+    ui.app.on_paste("Nobody pays in yen");
+    ui.key(KeyCode::Esc);
+    ui.key(KeyCode::Esc);
+    assert!(ui.shows("Throw your answer away?"), "{}", ui.text());
 }
 
 /// An agent chooses the titles of its commits.
@@ -273,6 +345,43 @@ fn only_an_agent_that_has_ended_can_be_pushed_for() {
     ui.command(":agents");
     assert_eq!(ui.keys("p"), []);
     assert!(ui.shows("There is nothing to push."), "{}", ui.text());
+
+    let shell = Shell {
+        id: ID,
+        folder: PathBuf::from("/work/shop"),
+        state: SessionState::Finished,
+        since: now(),
+        notes: Vec::new(),
+    };
+    let mut ui = Ui::showing(Snapshot {
+        shells: vec![shell],
+        ..with(Vec::new())
+    });
+    ui.command(":agents");
+    assert_eq!(ui.keys("p"), []);
+    assert!(ui.shows("In a shell, use Git."), "{}", ui.text());
+}
+
+#[test]
+fn a_push_on_its_way_is_not_begun_again() {
+    let mut ui = page(&facts(Vec::new()));
+    asked(&ui.keys("y"));
+    ui.key(KeyCode::Esc);
+    assert_eq!(ui.keys("p"), []);
+    assert!(ui.shows("It is on its way already."), "{}", ui.text());
+}
+
+#[test]
+fn without_the_engine_nothing_is_asked_or_pushed() {
+    let mut ui = agents(ended());
+    ui.app.on_disconnect();
+    assert_eq!(ui.keys("p"), []);
+    assert!(!ui.shows("Push the branch"), "{}", ui.text());
+
+    let mut ui = page(&facts(Vec::new()));
+    ui.app.on_disconnect();
+    assert_eq!(to_agents(&ui.keys("y")), 0);
+    assert!(ui.shows("feat: pay by card"), "{}", ui.text());
 }
 
 #[test]
@@ -283,6 +392,13 @@ fn a_look_that_fails_says_why() {
     answer(&mut ui, ask, AgentAnswer::Failed(why.into()));
     assert!(ui.shows(why), "{}", ui.text());
     assert!(!ui.shows("Nothing is pushed yet."), "{}", ui.text());
+
+    // Whoever has closed the page doesn't want to know any more.
+    let mut ui = agents(ended());
+    let (ask, _) = asked(&ui.keys("p"));
+    ui.key(KeyCode::Esc);
+    answer(&mut ui, ask, AgentAnswer::Failed(why.into()));
+    assert!(!ui.shows(why), "{}", ui.text());
     asked(&ui.keys("p"));
 }
 
@@ -300,7 +416,7 @@ fn after_a_push_that_fails_the_reason_is_still_there() {
     assert!(ui.shows("Nobody pays in yen"), "{}", ui.text());
     ui.key(KeyCode::Esc);
     assert_eq!(to_agents(&ui.ctrl('s')), 0);
-    assert!(ui.shows("weakens"), "{}", ui.text());
+    assert!(ui.hints().contains("a Accept"), "{}", ui.text());
 }
 
 #[test]

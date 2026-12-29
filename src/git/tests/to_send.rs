@@ -1,7 +1,7 @@
 //! What a push would send.
 
 use super::world::{BRANCH, World};
-use crate::git::{GitError, ToSend, WorkFolder};
+use crate::git::{Busy, GitError, Operation, ToSend, WorkFolder};
 
 fn titles(found: &ToSend) -> Vec<&str> {
     let titles = found.commits.iter().map(|commit| &*commit.title);
@@ -33,6 +33,30 @@ async fn a_new_branch_sends_what_main_lacks_and_later_only_what_is_new() {
     let found = to_send(&world, &folder).await;
     assert_eq!((&found.commit, titles(&found)), (&third, vec!["third.rs"]));
     assert_eq!(world.leftovers(), 0);
+}
+
+/// Nobody can say what it would send.
+#[tokio::test]
+async fn in_the_middle_of_something_there_is_no_answer() {
+    let world = World::new().await;
+    let folder = world.create().await;
+    world.work(&folder, "round.rs");
+    world.git_in(folder.path(), &["bisect", "start"]);
+    let bisect = Busy::Doing(Operation::Bisect);
+    let error = world.folders.to_send(&folder).await;
+    assert_eq!(error, Err(GitError::Busy(bisect)));
+}
+
+#[tokio::test]
+async fn the_branch_of_everybody_is_refused() {
+    let world = World::new().await;
+    let folder = world.create().await;
+    let main = WorkFolder {
+        branch: "main".into(),
+        ..folder
+    };
+    let error = world.folders.to_send(&main).await;
+    assert_eq!(error, Err(GitError::Protected("main".into())));
 }
 
 /// The branch at the remote would still get it.
