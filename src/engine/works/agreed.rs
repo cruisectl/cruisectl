@@ -322,6 +322,20 @@ pub(super) async fn answered(
     Ok(kept.known().map(|list| note(&list.with(&answers))))
 }
 
+/// What counts instead if the user goes on without the step that settles the checks, and nobody
+/// can read those that are there. Then they have to hear that first, as before every build. The
+/// step finds it out before an agent begins.
+pub(super) async fn instead_of_going_on(
+    book: &dyn Book,
+    work: &Work,
+) -> Result<Option<Event>, StoreError> {
+    if !matches!(work.hold, Some(Hold::Needs(Need::ChecksNotSettled { .. }))) {
+        return Ok(None);
+    }
+    let kept = Kept::of(&book.notes(NoteKind::Proof, work.id).await?);
+    Ok(matches!(kept, Kept::Unread).then_some(Event::User(Wish::CheckAgain)))
+}
+
 /// The list after the user has gone on without this step. They decide about all that it leaves
 /// open, and get that as a question before anybody builds.
 async fn gone_on(book: &dyn Book, work: WorkId, step: Step) -> Result<Option<Note>, StoreError> {
