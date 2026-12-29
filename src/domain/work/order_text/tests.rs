@@ -558,7 +558,7 @@ fn an_order_says_that_words_were_hidden_with_a_key() {
         }
     }
     let beside = Case {
-        criteria: vec!["Visa".into(), key_edge("BEGIN")],
+        criteria: vec!["Visa".into(), format!("{} and yen", key_edge("BEGIN"))],
         ..Case::with_findings(vec![AiFinding {
             criterion: Some(CriterionId::of("Visa")),
             ..finding("f", "Logs it")
