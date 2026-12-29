@@ -205,7 +205,7 @@ fn snapshot() -> Snapshot {
             is_made: true,
         }],
         texts: vec![kept_text()],
-        reviews: vec![review_draft()],
+        reviews: vec![review_draft(), folder_notes(), moved_notes()],
         last_looks: vec![last_look()],
         cancelled: vec![Cancelled {
             repo: "shop/pay".into(),
@@ -767,17 +767,18 @@ fn deeds_to_do() -> Vec<ToEngine> {
     does.chain(whole).collect()
 }
 
-fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
+fn drafts() -> ([ToEngine; 9], [ToUi; 4]) {
     let drafts = [
-        DraftRequest::Read(pr_id()),
+        DraftRequest::Read(pr_id().into()),
+        DraftRequest::Read(folder_notes().of),
         DraftRequest::Note {
-            pr: pr_id(),
+            of: pr_id().into(),
             head: sha(),
             was: None,
             now: Some(Box::new(review_draft().lines[0].clone())),
         },
         DraftRequest::Note {
-            pr: pr_id(),
+            of: pr_id().into(),
             head: sha(),
             was: Some(Box::new(review_draft().lines[1].clone())),
             now: None,
@@ -797,7 +798,7 @@ fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
         },
         DraftRequest::DropText(Uuid::nil().into()),
         DraftRequest::Give {
-            pr: pr_id(),
+            of: pr_id().into(),
             session: Uuid::nil(),
             notes: vec![work::Noted {
                 note: review_draft().lost.remove(0),
@@ -807,7 +808,7 @@ fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
             }],
         },
         DraftRequest::Forget {
-            pr: pr_id(),
+            of: pr_id().into(),
             note: Uuid::nil(),
         },
     ];
@@ -905,11 +906,14 @@ fn a_changed_format_needs_a_new_sample() {
         Ok(Box::new(details())),
         Err(Unread::for_now("You're offline.")),
     ];
+    let answers = answers.into_iter();
+    let answers = answers.chain(details_by_author().map(|details| Ok(Box::new(details))));
     let answers = answers.map(|answer| ToUi::Details {
         ask: 1,
         key: key(),
         answer,
     });
+    let answers: Vec<_> = answers.collect();
     let ask = ToEngine::Details {
         ask: 1,
         key: key(),

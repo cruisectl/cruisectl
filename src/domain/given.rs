@@ -104,11 +104,16 @@ impl ReviewDraft {
         let mut all = self.given;
         all.retain(|old| !is_it(&old.note));
         all.extend(given);
-        let too_many = all.len().saturating_sub(MOST_GIVEN);
-        all.drain(..too_many);
+        keep_newest(&mut all);
         self.given = all;
         self
     }
+}
+
+/// The oldest stand first.
+pub(super) fn keep_newest(all: &mut Vec<GivenNote>) {
+    let too_many = all.len().saturating_sub(MOST_GIVEN);
+    all.drain(..too_many);
 }
 
 /// These notes as one text for a terminal. The agent reads it as words of the user, so
