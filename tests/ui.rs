@@ -99,6 +99,7 @@ mod ui {
     mod proofs;
     mod pull_requests;
     mod put_aside;
+    mod put_aside_page;
     mod questions;
     mod read_after_change;
     mod reading;
@@ -108,6 +109,8 @@ mod ui {
     mod refreshing;
     mod report;
     mod report_hours;
+    mod repos;
+    mod repos_runs;
     mod reviewing;
     mod reviewing_team;
     mod rows;
@@ -141,6 +144,7 @@ mod ui {
     mod sprints;
     mod starting;
     mod starting_care;
+    mod starting_gaps;
     mod starting_setup;
     mod starting_suggested;
     mod sub_tasks;

@@ -316,6 +316,11 @@ impl AgentSheet {
         written.unwrap_or(&mut self.task)
     }
 
+    /// The name of the chosen repo.
+    pub fn repo_name(&self) -> Option<&str> {
+        self.repo().map(|repo| &*repo.name)
+    }
+
     /// How long the setup may take, if there is one.
     pub fn setup_minutes(&self) -> Option<u32> {
         let prepare = self.preparing();

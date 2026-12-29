@@ -2,8 +2,8 @@
 
 use super::settling::lost_change;
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_replies, noticed_page, place, pr_id,
-    repo_page, report, settling, sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_replies, known_split, noticed_page,
+    place, pr_id, repo_page, report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::half_merge::{
     ForgottenMerge, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeMark, MergeStage, OpenInMerge,
@@ -44,8 +44,10 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Proof(..)
         | Subject::Hints(_)
         | Subject::Replies(_)
+        | Subject::Split(_)
         | Subject::ToReview { .. }
         | Subject::Repo(_)
+        | Subject::Repos
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Noticed
         | Subject::Slides(_)
@@ -73,12 +75,14 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Proof(_)
         | Content::Hints(_)
         | Content::Replies(_)
+        | Content::Split(_)
         | Content::ToReview(_)
         | Content::Report(_)
-        | Content::Repo(_)
         | Content::Noticed(_)
         | Content::Slides(_)
         | Content::ToTeam(_)
+        | Content::Repo(_)
+        | Content::Repos(_)
         | Content::PutAside(_)
         | Content::OnlyAside(_)
         | Content::HalfMerge(_) => {}
@@ -189,6 +193,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Proof(WorkId(Uuid::from_u128(1)), CriterionId::of("Visa works")),
         Subject::Hints(pr_id()),
         Subject::Replies(pr_id()),
+        Subject::Split(pr_id()),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
@@ -198,6 +203,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
         Subject::Repo(REPO.into()),
+        Subject::Repos,
         Subject::Noticed,
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
@@ -253,11 +259,15 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(hints_with_lines()))].map(Content::Hints))
     .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
+    .chain([None, Some(Box::new(known_split()))].map(Content::Split))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
-    .chain([Content::Repo(Box::new(repo_page()))])
+    .chain([
+        Content::Repo(Box::new(repo_page())),
+        Content::Repos(vec!["shop/pay".into(), "shop/web".into()]),
+    ])
     .chain([Content::Noticed(Box::new(noticed_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))

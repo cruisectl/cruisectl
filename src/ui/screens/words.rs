@@ -21,6 +21,8 @@ use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_boa
 pub const CLEAR_FILTER: &str = "Clear the filter";
 pub const CLEAR_SELECTION: &str = "Clear the selection";
 pub const CLEAR_SEARCH: &str = "Clear the search";
+/// About a run of an agent, a setup or tests.
+pub const NO_MEMORY_LIMIT: &str = "Nothing limited its memory.";
 pub const LOADING: &str = "Loading...";
 pub const NO_GITHUB_DATA: &str = "No data from GitHub yet.";
 pub const LOADING_STORY: &str = "Loading the whole story...";
@@ -479,6 +481,13 @@ pub fn not_connected(s: &Snapshot, service: &'static str) -> Option<String> {
     } else {
         format!("{text} Try: cruisectl --demo")
     })
+}
+
+/// As the beginning of a sentence.
+pub fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(|first| first.to_ascii_uppercase());
+    first.into_iter().chain(letters).collect()
 }
 
 #[cfg(test)]

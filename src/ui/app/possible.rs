@@ -380,7 +380,7 @@ impl App {
         let is_open = self.detail.is_some();
         let has_item = is_open || self.form_place().item.is_some();
         let is_in_pane = self.panes.open().is_some();
-        let why = self.not_in_report(cmd);
+        let why = self.not_in_report(cmd).or_else(|| self.not_in_repos(cmd));
         if let Some(why) = why.or_else(|| self.not_in_noticed(cmd)) {
             return why;
         }
@@ -488,6 +488,18 @@ impl App {
             Cmd::MoveRight => "there is nothing later",
             Cmd::NextTab | Cmd::PreviousTab => "this is the only day",
             Cmd::Browser => "this row has no page",
+            _ => return None,
+        })
+    }
+
+    /// The same for the check of the repos.
+    fn not_in_repos(&self, cmd: Cmd) -> Option<&'static str> {
+        self.open_repos()?;
+        Some(match cmd {
+            Cmd::Rerun => "its tests can't run now",
+            Cmd::Stop => "none of its tests run",
+            Cmd::Copy => "nothing here is to copy",
+            Cmd::Browser | Cmd::Reload => "go to a repo first",
             _ => return None,
         })
     }
