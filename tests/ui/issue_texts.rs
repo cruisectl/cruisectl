@@ -12,7 +12,7 @@ use super::empty::never_synced;
 use super::issues::{on_github, reading, says};
 use super::lists::*;
 use super::marks::{codex, mark, unclear, with_mark};
-use super::posts_support::{answer, asked, dropped, page, typed};
+use super::posts_support::{SAVED, answer, asked, dropped, page, typed};
 use super::split_support::{LARGE, Split, with_shells};
 use super::support::*;
 use super::terminal_support::{Running, with_shell};
@@ -220,7 +220,15 @@ fn another_window_can_send_the_text_of_a_closed_form() {
     let (ask, _) = asked(&effects);
     show(&mut ui, with_posts(&[PostStage::Sending]));
     let (id, moved) = (Uuid::from_u128(1), None);
-    answer(&mut ui, ask, PostAnswer::Kept { id, moved });
+    answer(
+        &mut ui,
+        ask,
+        PostAnswer::Kept {
+            id,
+            version: SAVED,
+            moved,
+        },
+    );
     says(&ui, "This is still on its way to GitHub. See :unsent.");
 }
 

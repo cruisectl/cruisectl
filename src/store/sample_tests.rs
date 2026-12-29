@@ -101,11 +101,20 @@ fn current() -> Value {
         "noticed": noticed(),
         "noticed_gap": noticed_gaps(),
         "review_comment": kept_comments(),
+        "setup_answer": setup_answers(),
     })
 }
 
 fn all_hints() -> [SavedSaid<ReviewHints>; 2] {
     [saved_hints(), saved_said(hints_with_lines())]
+}
+
+fn setup_answers() -> [SavedSetupAnswer; 3] {
+    let taken = SavedSetupAnswer::new("Shop/Pay", Some("npm ci".into()));
+    let newer = SavedSetupAnswer::new("shop/api", Some("make".into()));
+    let last = SavedSetupAnswer::new("shop/api", Some("make deps".into()));
+    let newer = newer.after(Some(&last), Some("make deps"));
+    [taken, SavedSetupAnswer::new("shop/web", None), newer]
 }
 
 pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {
@@ -405,6 +414,7 @@ fn rows_of_every_version_can_be_read() {
         assert_reads(&store, &runs(), &sample);
         assert_reads(&store, &sessions(), &sample);
         assert_reads(&store, &[sprint()], &sample);
+        assert_reads(&store, &setup_answers(), &sample);
         let meta = store.load_meta().expect(WHAT_TO_DO);
         assert!(meta.is_none_or(|meta| meta == board()), "{WHAT_TO_DO}");
         let own = store.load_sessions();

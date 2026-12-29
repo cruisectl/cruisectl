@@ -5,6 +5,7 @@ use crossterm::event::KeyCode;
 use cruisectl::domain::*;
 use cruisectl::ui::app::Effect;
 use cruisectl::ui::editor::Edited;
+use uuid::Uuid;
 
 use super::posts_support::*;
 use super::support::*;
@@ -30,6 +31,7 @@ fn what_is_typed_is_saved_by_itself() {
 
     let kept = PostAnswer::Kept {
         id: ID,
+        version: typed(&first).typing.now,
         moved: None,
     };
     answer(&mut ui, ask, kept);
@@ -37,6 +39,35 @@ fn what_is_typed_is_saved_by_itself() {
     assert_eq!(second.input.text, "It works");
     assert_eq!(second.typing.seen, [typed(&first).typing.now]);
     assert!(!tick(&mut ui, 4).iter().any(is_ours), "nothing is new");
+}
+
+/// Without a new word, the engine keeps the version of before.
+#[test]
+fn a_window_goes_on_with_the_version_that_the_engine_has() {
+    let mut ui = form();
+    let save = |ui: &mut Ui, seconds, version: Option<Uuid>| {
+        let effects = tick(ui, seconds);
+        let typing = typed(&effects).typing;
+        let version = version.unwrap_or(typing.now);
+        let kept = PostAnswer::Kept {
+            id: ID,
+            version,
+            moved: None,
+        };
+        answer(ui, asked(&effects).0, kept);
+        typing
+    };
+    ui.keys("I");
+    let one = save(&mut ui, 1, None).now;
+    ui.keys("t");
+    ui.key(BACKSPACE);
+    let two = save(&mut ui, 2, Some(one)).now;
+
+    ui.keys("t");
+    let third = save(&mut ui, 3, None);
+    assert_eq!(third.seen, [one, two]);
+    ui.keys(" works");
+    assert_eq!(typed(&tick(&mut ui, 4)).typing.seen, [third.now]);
 }
 
 #[test]

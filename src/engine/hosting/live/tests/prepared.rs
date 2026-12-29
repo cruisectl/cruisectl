@@ -19,7 +19,7 @@ use crate::protocol::ActionOutcome;
 const REMARK: &str = "There are other Git repos in its folder.";
 const PREPARE: &str = "setup = \"npm ci\"\nsetup_minutes = 7\ncopy_files = [\".env.test\"]\n";
 
-fn run(code: i32) -> TestRun {
+pub(super) fn run(code: i32) -> TestRun {
     TestRun {
         command: "npm ci".into(),
         is_setup: true,
@@ -314,6 +314,7 @@ async fn a_story_is_handed_over_only_with_the_setup_and_the_files_that_the_user_
     let repo = &offer.repos[0];
     let order = HandOver {
         prepare: repo.prepare.clone(),
+        setup: None,
         ..stage.handing_over(repo.branch.as_ref().expect("a branch"))
     };
     let hand_over = async || {

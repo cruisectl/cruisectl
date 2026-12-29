@@ -1,11 +1,12 @@
 //! Finds the tests that a review names in the files of the head.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use super::nested::split;
 use super::ran::{has_free_names, is_duration, split_time};
-use super::{Confused, HeadTest, HeadTests, Proposal, Target, Unread, is_blank};
+use super::{Confused, HeadTest, HeadTests, Nested, Proposal, Target, Unread, is_blank};
 use crate::domain::Sha;
-use crate::domain::weakened::{Budget, Text, can_have_tests, tests_named};
+use crate::domain::weakened::{Budget, Text, can_have_tests, classes_around, tests_named};
 
 /// The files of the head that may have the proposed tests. Give each one that is
 /// [`Self::wanted`] to [`Self::read`], and then take what is [`Self::done`].
@@ -16,8 +17,8 @@ pub struct WantedFiles {
     tests: HeadTests,
     /// The names that somebody asks for.
     names: BTreeSet<String>,
-    /// The files that the proposals name.
-    meant: BTreeSet<String>,
+    /// The files that the proposals name, each with the names in it.
+    meant: BTreeMap<String, BTreeSet<String>>,
     /// Not given yet.
     missing: BTreeSet<String>,
     budget: Budget,
@@ -27,16 +28,19 @@ impl WantedFiles {
     /// `paths` are all files of `head`. Of the proposals, only those about `head` count,
     /// as in [`super::verify`].
     pub fn new(head: &Sha, proposals: &[Proposal], paths: &[String]) -> Self {
-        let (mut names, mut meant) = (BTreeSet::new(), BTreeSet::new());
+        let mut names = BTreeSet::new();
+        let mut meant = BTreeMap::<String, BTreeSet<String>>::new();
         for proposal in proposals.iter().filter(|it| it.commit == *head) {
             if let Some(Target::Test { path, name }) = &proposal.target
                 && !is_blank(name)
             {
+                // The whole name too, or nobody would hear of a file that can't be read.
                 names.insert(name.clone());
-                meant.insert(path.clone());
+                names.extend(split(path, name).map(|(_, own)| own.into()));
+                meant.entry(path.clone()).or_default().insert(name.clone());
             }
         }
-        let is_wanted = |path: &&String| can_have_tests(path) || meant.contains(*path);
+        let is_wanted = |path: &&String| can_have_tests(path) || meant.contains_key(*path);
         let wanted = paths.iter().filter(|_| !names.is_empty());
         Self {
             missing: wanted.filter(is_wanted).cloned().collect(),
@@ -45,6 +49,7 @@ impl WantedFiles {
                 found: Vec::new(),
                 unread: Vec::new(),
                 confused: Vec::new(),
+                nested: Vec::new(),
             },
             names,
             meant,
@@ -77,7 +82,7 @@ impl WantedFiles {
     }
 
     fn add(&mut self, path: &str, text: &Text, is_meant: bool) {
-        let is_meant = is_meant || self.meant.contains(path);
+        let is_meant = is_meant || self.meant.contains_key(path);
         let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
         let named = tests_named(path, text, &names, is_meant, &mut self.budget);
         let found = named.found.into_iter().map(|test| HeadTest {
@@ -93,10 +98,32 @@ impl WantedFiles {
             why: doubt.why,
         });
         self.tests.unread.extend(unread);
-        if let Text::Whole(text) = text
-            && has_free_names(path)
-        {
-            self.add_confused(text);
+        if let Text::Whole(text) = text {
+            self.add_nested(path, text);
+            if has_free_names(path) {
+                self.add_confused(text);
+            }
+        }
+    }
+
+    /// Those that this file has in the classes that the proposals name.
+    fn add_nested(&mut self, path: &str, text: &str) {
+        for named in self.meant.get(path).into_iter().flatten() {
+            let Some((classes, own)) = split(path, named) else {
+                continue;
+            };
+            let is_it = |test: &&HeadTest| {
+                test.path == path
+                    && test.name == own
+                    && classes_around(text, test.line).as_ref() == Some(&classes)
+            };
+            let test = self.tests.found.iter().find(is_it).map(|test| Nested {
+                path: path.into(),
+                named: named.clone(),
+                name: own.into(),
+                line: test.line,
+            });
+            self.tests.nested.extend(test);
         }
     }
 

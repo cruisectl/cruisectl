@@ -1003,7 +1003,7 @@ fn whoever_took_the_work_over_hears_nothing_more_about_an_unclear_request() {
     for found in [Found::Unclear, look_fails(true), look_fails(false)] {
         let taken = tell(&unclear_step(), &Event::User(Wish::TakeOver), minutes(70)).work;
         let files = last_files(&taken);
-        let back = tell(&taken, &Event::User(Wish::HandBack(files)), minutes(80)).work;
+        let back = tell(&taken, &Event::User(gives_back(files)), minutes(80)).work;
         assert_eq!(back.phase, Phase::Doing(Step::Test));
         for work in [taken, back] {
             let next = tell(&work, &finds(&work, found.clone()), minutes(90));

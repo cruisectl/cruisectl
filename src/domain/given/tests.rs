@@ -175,8 +175,10 @@ fn since(rows: &[&str]) -> Option<LinesSince> {
         old: None,
         new: Some(number),
         text: (*text).into(),
+        named: None,
     });
     let hunk = Hunk {
+        named: None,
         header: "@@".into(),
         lines: rows.collect(),
     };
@@ -203,6 +205,7 @@ fn changes(body: ChangeBody) -> Changes {
     let file = FileChange {
         path: "src/pay.rs".into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
@@ -255,8 +258,10 @@ fn lines_that_were_gone_can_not_have_changed() {
         old: Some(number),
         new: Some(number),
         text: text.into(),
+        named: None,
     };
     let hunk = Hunk {
+        named: None,
         header: "@@".into(),
         lines: [(1, "let a = 1;"), (2, "pay();"), (3, "let b = 2;")]
             .map(row)
@@ -281,8 +286,10 @@ fn what_could_not_be_read_says_nothing_about_the_lines() {
         old: None,
         new: None,
         text: "More lines were left out.".into(),
+        named: None,
     };
     let cut = Hunk {
+        named: None,
         header: "@@".into(),
         lines: vec![rest],
     };

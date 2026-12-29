@@ -344,6 +344,8 @@ impl App {
                 let mut cmds = in_order(page.screen.available(snapshot), can_open);
                 if self.story_to_comment().is_some() {
                     cmds.extend([Cmd::Comment, Cmd::LogTime]);
+                } else if self.can_enter_hours() {
+                    cmds.push(Cmd::LogTime);
                 }
                 cmds
             }

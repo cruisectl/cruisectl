@@ -14,6 +14,7 @@ fn about(field: Option<&str>, input: &StoryInput) -> EditedText {
         account: None,
         edits: None,
         field: field.map(Into::into),
+        noticed: None,
         input: input.clone(),
     }
 }
