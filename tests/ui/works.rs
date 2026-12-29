@@ -222,10 +222,10 @@ fn the_last_tests_open_at_what_failed() {
     let ui = page_with_rows(60, Some(50));
 
     let order = [
+        "Steps",
         "50 lines came before this.",
         "row <50>",
         "row <59>",
-        "Steps",
         "Plan",
         "Start of the last tests  50 lines",
         "row <0>",
