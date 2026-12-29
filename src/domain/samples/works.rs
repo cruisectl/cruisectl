@@ -457,8 +457,13 @@ pub fn work_views() -> Vec<WorkView> {
 }
 
 /// Each way how the memory can run out for an agent.
-fn views_without_memory(like: &WorkView) -> [WorkView; 2] {
-    [(100, own_memory_full()), (101, OutOfMemory::Shared)].map(|(number, full)| WorkView {
+fn views_without_memory(like: &WorkView) -> [WorkView; 3] {
+    [
+        (100, own_memory_full()),
+        (101, OutOfMemory::Shared),
+        (102, OutOfMemory::Computer),
+    ]
+    .map(|(number, full)| WorkView {
         id: WorkId(Uuid::from_u128(number)),
         last_run: Some(RunNotes {
             out_of_memory: Some(full),

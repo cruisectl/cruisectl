@@ -118,7 +118,7 @@ fn out_of_memory(run: &TestRun, full: OutOfMemory) -> String {
     // More would not help then, and only the user can see that.
     let of_code = match full {
         OutOfMemory::Own { .. } => ". If the code itself takes too much, tell the agent",
-        OutOfMemory::Shared => "",
+        OutOfMemory::Shared | OutOfMemory::Computer => "",
     };
     format!(
         "the memory ran out during your tests, so nobody knows whether the code is fine. \

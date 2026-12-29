@@ -13,6 +13,8 @@ pub enum OutOfMemory {
     },
     /// Too much ran at the same time.
     Shared,
+    /// Everything on the computer together took too much, so its desktop ended the whole run.
+    Computer,
 }
 
 impl OutOfMemory {
@@ -40,6 +42,11 @@ impl OutOfMemory {
             Self::Shared => "Too much ran at the same time on this computer. Try again when less \
                              is running"
                 .into(),
+            Self::Computer => {
+                "Your whole computer was short of memory, so the system ended this run. \
+                 Close other programs, or let less run at the same time"
+                    .into()
+            }
         }
     }
 }
@@ -89,9 +96,18 @@ mod tests {
         assert!(own(15_974, true).starts_with("It may take 15.5 GB of memory. "));
         assert!(own(16_384, true).starts_with("It may take 16 GB of memory. "));
         assert!(own(16_384, true).contains("\"memory_gb\""));
-        for advice in [own(24_576, false), OutOfMemory::Shared.advice("It")] {
+        for advice in [
+            own(24_576, false),
+            OutOfMemory::Shared.advice("It"),
+            OutOfMemory::Computer.advice("It"),
+        ] {
             assert!(!advice.contains("memory_gb"), "{advice}");
         }
         assert!(own(24_576, false).contains("24 GB"));
+        assert!(
+            OutOfMemory::Computer
+                .advice("It")
+                .contains("whole computer")
+        );
     }
 }
