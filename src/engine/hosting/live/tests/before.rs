@@ -227,7 +227,7 @@ async fn no_agent_starts_for_an_issue() {
     assert_eq!(stage.fake.did(), [""; 0]);
 }
 
-/// The agent can start all the same: the user can still set a name while it works.
+/// The agent can start all the same, since not every one is there to commit. Its Git refuses to.
 #[tokio::test]
 async fn an_offer_says_why_nobody_knows_the_address_of_the_commits() {
     let stage = Stage::new().await;

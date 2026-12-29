@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use super::blobs::one_line;
-use super::call::Call;
+use super::call::{Call, Settings};
 use super::error::GitError;
 use super::fresh::SAVED;
 use super::program::Git;
@@ -48,15 +48,32 @@ impl Author {
         Ok(Self { author, committer })
     }
 
-    /// For the user, who may not want everybody to see this address.
-    fn text(&self) -> String {
-        let named = |(name, email): &(String, String)| format!("{name} <{email}>");
-        let author = named(&self.author);
-        if self.author == self.committer {
+    /// For the user, who may not want everybody to see this address. Git says it, since it leaves
+    /// out some signs and refuses some names.
+    async fn text(&self, git: &Git) -> Result<String, GitError> {
+        let author = self.written(git, "GIT_AUTHOR_IDENT").await?;
+        let committer = self.written(git, "GIT_COMMITTER_IDENT").await?;
+        Ok(if author == committer {
             author
         } else {
-            format!("{author}, committed by {}", named(&self.committer))
-        }
+            format!("{author}, committed by {committer}")
+        })
+    }
+
+    async fn written(&self, git: &Git, role: &str) -> Result<String, GitError> {
+        let call = self.add_to(Call::new(Settings::Ours, ["var", role]));
+        let answer = one_line(&git.ask(&call).await?);
+        // The time and its zone come last.
+        let name = answer.rsplitn(3, ' ').nth(2);
+        let name = name.ok_or_else(|| GitError::Failed("it gave no name".to_string()))?;
+        Ok(name.to_string())
+    }
+
+    fn add_to(&self, call: Call) -> Call {
+        call.with("GIT_AUTHOR_NAME", &self.author.0)
+            .with("GIT_AUTHOR_EMAIL", &self.author.1)
+            .with("GIT_COMMITTER_NAME", &self.committer.0)
+            .with("GIT_COMMITTER_EMAIL", &self.committer.1)
     }
 
     /// For commits that only keep something.
@@ -73,14 +90,15 @@ impl Git {
     /// Whom the commits for a repo of the user will name, if the work folder says nothing else.
     pub async fn who_commits(&self, repo: &Path) -> Result<String, GitError> {
         let there = InRepo::read(self, repo).await?;
-        Ok(Author::with(|name| there.who(name))?.text())
+        Author::with(|name| there.who(name))?.text(self).await
     }
 }
 
 impl WorkFolders {
     /// Whom the commits in this work folder will name.
     pub async fn who_commits(&self, folder: &WorkFolder) -> Result<String, GitError> {
-        Ok(Author::read(&self.store, folder).await?.text())
+        let author = Author::read(&self.store, folder).await?;
+        author.text(&self.store.git).await
     }
 }
 
@@ -108,14 +126,8 @@ impl NewCommit<'_> {
         for parent in self.parents {
             words.extend(["-p", parent.as_str()]);
         }
-        let call = own
-            .words(&words)
-            .with("GIT_AUTHOR_NAME", &who.author.0)
-            .with("GIT_AUTHOR_EMAIL", &who.author.1)
-            .with("GIT_COMMITTER_NAME", &who.committer.0)
-            .with("GIT_COMMITTER_EMAIL", &who.committer.1)
-            .input(own.list(self.message.as_bytes())?);
-        Ok(call)
+        let call = who.add_to(own.words(&words));
+        Ok(call.input(own.list(self.message.as_bytes())?))
     }
 }
 

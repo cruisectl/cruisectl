@@ -21,7 +21,8 @@ pub enum Refused {
     #[error("Not everything in the work folder is committed yet. Commit it first.")]
     OpenChanges,
     #[error(
-        "Git doesn't know who you are. Set user.name and user.email with \"git config --global\"."
+        "Git doesn't know who you are. Set user.name and user.email with \"git config\" in the \
+         folder of your repo, or with \"git config --global\" for all repos."
     )]
     NoName,
     #[error("A commit needs a message.")]

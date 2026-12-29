@@ -367,7 +367,8 @@ impl WorkFolders {
     async fn names_for_agent(&self, folder: &WorkFolder) -> Result<String, GitError> {
         let here = RepoSettings::read(&self.store.git, &folder.data()).await?;
         let there = self.store.settings_in_repo().await?;
-        let mut text = String::new();
+        // Else Git makes up an address with the name of the computer if there is none.
+        let mut text = "[user]\n\tuseConfigOnly = true\n".to_string();
         for role in ["user", "author", "committer"] {
             let _ = writeln!(text, "[{role}]");
             for name in ["name", "email"] {

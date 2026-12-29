@@ -6,7 +6,7 @@ use std::path::Path;
 use super::call::{Call, Settings};
 use super::error::GitError;
 use super::program::Git;
-use super::repo::git_folder;
+use super::repo::{RepoSettings, git_folder};
 
 /// Everything from the user's and the system's files, as Git would see it in
 /// the user's own repo: which file counts can depend on where the repo is and
@@ -61,6 +61,18 @@ impl UserSettings {
     }
 }
 
+/// Which key and which program sign, with what Git takes without a setting. Those that only
+/// matter for checking a signature aren't here.
+const SIGNING: [(&str, Option<&str>); 7] = [
+    ("user.signingkey", None),
+    ("gpg.format", Some("openpgp")),
+    ("gpg.program", None),
+    ("gpg.openpgp.program", None),
+    ("gpg.x509.program", None),
+    ("gpg.ssh.program", None),
+    ("gpg.ssh.defaultkeycommand", None),
+];
+
 /// Reads all settings that Git would use with this Git folder. It runs nothing for that.
 fn list(folder: &Path) -> Call {
     let words = ["config", "--list", "--show-scope", "-z"];
@@ -80,10 +92,18 @@ impl InRepo {
     /// `repo` is the folder of the user's repo, which can be one of its worktrees. Without it
     /// nobody knows whether it has an address of its own, so that is an error.
     pub async fn read(git: &Git, repo: &Path) -> Result<Self, GitError> {
-        let answer = git.ask(&list(&git_folder(repo).await?)).await?;
+        let folder = git_folder(repo).await?;
+        let answer = git.ask(&list(&folder)).await?;
+        let own = UserSettings::among(&answer, &["local", "worktree"]);
+        if own.0.is_empty() {
+            // If Git can't open the repo, it lists the general settings without a word about it.
+            let words = ["rev-parse", "--git-dir"];
+            let call = Call::new(Settings::Ours, words).with("GIT_DIR", folder);
+            git.ask(&call).await?;
+        }
         Ok(Self {
             general: UserSettings::among(&answer, &["global", "system"]),
-            own: UserSettings::among(&answer, &["local", "worktree"]),
+            own,
         })
     }
 
@@ -100,11 +120,15 @@ impl InRepo {
             .any(|no| value.unwrap_or("false").eq_ignore_ascii_case(no))
     }
 
-    /// Whether the repo says itself how to sign. The program that it names can't be trusted, and
-    /// the general key would tell others who else the user is.
-    pub fn has_own_key(&self) -> bool {
-        let is_key = |name: &str| name == "user.signingkey" || name.starts_with("gpg.");
-        self.own.0.iter().any(|(name, _)| is_key(name))
+    /// Whether the repo or the work folder, with the settings `here`, says to sign in another
+    /// way than the general settings. The program that it names can't be trusted, and the general
+    /// key would tell others who else the user is.
+    pub fn has_own_key(&self, here: &RepoSettings) -> bool {
+        SIGNING.iter().any(|(name, usual)| {
+            let general = self.general.get(name).or(*usual);
+            let own = here.get(name).or_else(|| self.own.get(name));
+            own.is_some() && own != general
+        })
     }
 
     /// From the general settings alone, which are the user's own files.

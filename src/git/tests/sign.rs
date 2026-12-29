@@ -70,7 +70,14 @@ async fn a_repo_with_a_key_of_its_own_gets_no_signature_with_another() {
         ("gpg.program", "{trap}", false, true),
         ("gpg.format", "ssh", false, true),
         ("gpg.ssh.program", "{trap}", false, true),
+        ("gpg.ssh.defaultKeyCommand", "{trap}", false, true),
         ("commit.gpgSign", "false", false, false),
+        // The same as in the general settings, or only for checking signatures.
+        ("user.signingKey", "ABC", true, false),
+        ("gpg.format", "openpgp", true, false),
+        ("gpg.minTrustLevel", "marginal", true, false),
+        ("gpg.ssh.allowedSignersFile", "signers", true, false),
+        ("gpg.ssh.revocationFile", "revoked", true, false),
     ] {
         let story = Story::new().await;
         let marker = story.world.path("marker");
@@ -87,6 +94,23 @@ async fn a_repo_with_a_key_of_its_own_gets_no_signature_with_another() {
         let commit = story.git(&["cat-file", "commit", "HEAD"]);
         assert_eq!(commit.contains("gpgsig"), is_signed, "{name}");
         assert!(!marker.exists(), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_work_folder_with_a_key_of_its_own_gets_no_signature_with_another() {
+    for (key, lacks) in [("DEF", true), ("ABC", false)] {
+        let story = Story::new().await;
+        sign_with(
+            &story,
+            "cat > /dev/null; echo '-----BEGIN PGP SIGNATURE-----'",
+        );
+        story.git(&["config", "user.signingKey", key]);
+        story.write("new.rs", "new\n");
+
+        let committed = story.try_commit(&story.start).await.expect(key);
+
+        assert_eq!(committed.lacks_signature, lacks, "{key}");
     }
 }
 
