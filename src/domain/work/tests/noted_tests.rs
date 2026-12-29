@@ -150,9 +150,12 @@ fn notes_on_the_files_go_to_the_agent_that_builds() {
         assert_eq!(sent.open, [Open::Noted { id, note }], "{step:?}");
         assert_eq!(sent.hold, None);
 
-        let built = until(sent, Step::Build);
-        let told = &built.step.as_ref().expect("a step").before.told;
-        assert_eq!(*told, built.open, "{step:?}");
+        // An agent that builds by then comes to its end first.
+        let built = go_until(sent, |work| {
+            let step = work.step.as_ref();
+            step.is_some_and(|record| record.before.told == work.open)
+        });
+        assert_eq!(built.phase, Phase::Doing(Step::Build), "{step:?}");
         let done = checking(built);
         assert_eq!((&*done.open, done.has_done(id)), (&[][..], true));
     }
