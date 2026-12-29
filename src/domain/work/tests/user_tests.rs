@@ -92,7 +92,12 @@ fn a_hold_does_not_hide_that_an_end_is_unknown() {
     let crashed = after_restart(&pushing).work;
     // It was cruisectl that stopped it here, at its own end.
     let closed = send(&pushing, &ends(&pushing, StepEnd::Stopped)).work;
-    for lost in [lost, looked, crashed, closed] {
+    // An answer that doesn't belong to its step.
+    let building = until(queued(), Step::Build);
+    let odd = send(&building, &ends(&building, StepEnd::Done(Yield::Nothing))).work;
+    let asks = Hold::Needs(Need::StepUnclear(Step::Build));
+    assert_eq!(odd.hold, Some(asks));
+    for lost in [lost, looked, crashed, closed, odd] {
         for first in [Wish::Pause, Wish::TakeOver] {
             let held = wish(&lost, first).work;
             assert!(held.step.is_some() && !held.was_stopped());
@@ -101,6 +106,30 @@ fn a_hold_does_not_hide_that_an_end_is_unknown() {
         }
     }
     assert!(!pushing.was_stopped());
+}
+
+/// Nothing begins while GitHub makes a draft ready, but that is no pause of the user.
+#[test]
+fn an_end_that_is_unknown_stays_so_while_the_team_gets_the_pull_request() {
+    let end = StepEnd::Failed {
+        why: "no answer".into(),
+        again: true,
+    };
+    for step in [Step::Push, Step::Open] {
+        let sending = Work {
+            is_sending: true,
+            ..until(queued(), step)
+        };
+        let lost = send(&sending, &ends(&sending, end.clone())).work;
+        assert!(lost.step.is_some() && lost.hold.is_none());
+        let held = wish(&lost, Wish::Pause).work;
+        assert!(!held.was_stopped(), "{step:?}");
+
+        // Who pauses before that end has stopped the step.
+        let held = wish(&sending, Wish::Pause).work;
+        let held = send(&held, &ends(&held, end.clone())).work;
+        assert!(held.was_stopped(), "{step:?}");
+    }
 }
 
 #[test]

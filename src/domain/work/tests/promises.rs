@@ -21,6 +21,13 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
             context()
         );
     }
+    // A program that has ended by itself can't be stopped any more.
+    let had_ended = |step: &StepRecord| step.is_gone && !step.is_stopped;
+    assert!(
+        !before.step.as_ref().is_some_and(had_ended) || !after.was_stopped(),
+        "stopped after its end: {}",
+        context()
+    );
     // Nobody looks before the user has had their say.
     let is_new = after.wait != before.wait || after.hold != before.hold;
     let is_both = after.hold.is_some() && after.wait.is_some();

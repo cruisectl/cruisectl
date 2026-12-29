@@ -85,13 +85,8 @@ impl Turn<'_> {
         gap >= wait.why.time_between_looks(lasted) || gap < SignedDuration::ZERO
     }
 
-    /// Waits for this, unless the user holds the work: then nobody looks before they let it
-    /// go on.
+    /// Waits for this, unless the work is held: then nobody looks before the user lets it go on.
     pub(super) fn wait(self, work: Work, why: Why) -> Work {
-        if work.is_held_by_user() {
-            return work;
-        }
-        let work = work.with_lost_end();
         if work.hold.is_some() {
             return work;
         }

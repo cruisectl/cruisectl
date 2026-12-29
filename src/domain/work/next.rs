@@ -24,6 +24,7 @@ pub fn next(work: &Work, event: &Event, rules: &LoopRules, now: Timestamp) -> Ne
     } else {
         after(work.clone(), event, turn)
     };
+    let next = with_doubt(work, event, next);
     if next.work.hold == work.hold {
         return next;
     }
@@ -34,6 +35,20 @@ pub fn next(work: &Work, event: &Event, rules: &LoopRules, now: Timestamp) -> Ne
     // Also when a question was answered: an old answer must not count for what comes then.
     let since = after_that(work.since, now).max(next.work.since);
     let work = Work { since, ..next.work };
+    Next { work, ..next }
+}
+
+/// Remembers it if a step is still open after its end or a look at it: nobody knows then how it
+/// went, unless the user has stopped it. `work` is from before.
+fn with_doubt(work: &Work, event: &Event, next: Next) -> Next {
+    let (Event::Ended { step: id, .. } | Event::Found { step: id, .. }) = event else {
+        return next;
+    };
+    let is_open = next.work.step.as_ref().is_some_and(|step| step.id == *id);
+    if !is_open || next.order.is_some() || work.is_held_by_user() {
+        return next;
+    }
+    let work = next.work.with_lost_end();
     Next { work, ..next }
 }
 

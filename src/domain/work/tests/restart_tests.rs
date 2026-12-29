@@ -71,6 +71,8 @@ fn a_hold_survives_a_restart() {
         assert_eq!(next.order, None);
         // Only that no agent runs any more is new.
         assert!(!next.work.runs_agent());
+        // A pause is still the reason why nobody knows how the step went.
+        assert_eq!(next.work.was_stopped(), held.hold == Some(Hold::Paused));
         let step = held.step.clone();
         assert_eq!(Work { step, ..next.work }, held);
     }
