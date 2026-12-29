@@ -202,6 +202,26 @@ fn what_nobody_waits_for_is_only_the_next_step() {
     }
 }
 
+/// A second try goes on, so the first one doesn't say what comes next.
+#[test]
+fn a_closed_pull_request_beside_an_open_one_says_nothing() {
+    let mut s = closed();
+    let open = Pr {
+        id: pr_id(99),
+        state: PrState::Open,
+        reviewers: Vec::new(),
+        remarks: Some(Vec::new()),
+        checks: Vec::new(),
+        merge: MergeState::Unknown(vec![Gap::NotReadYet]),
+        ..pr_in(&mut s, 85).clone()
+    };
+    s.prs.push(open);
+    s.runs.clear();
+    let ui = overview(s, 139);
+
+    assert_eq!(turn(&ui, "Next"), "Go on with the story");
+}
+
 #[test]
 fn in_the_merge_queue_it_is_the_turn_of_github() {
     let ui = overview(approved(blocked(MergeBlock::InQueue)), 133);
