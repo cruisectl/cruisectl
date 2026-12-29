@@ -8,6 +8,7 @@ use super::NO_AGENTS;
 use super::offer::Offer;
 use crate::ai::Program;
 use crate::config::DEFAULT_BRANCH;
+use crate::domain::repo_check::names_repo;
 use crate::domain::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, JiraAccount, OpenWork,
     Preparing, StoryKey,
@@ -73,10 +74,11 @@ impl Engine {
             has_servers: false,
             idea: None,
         };
-        let names: Vec<_> = {
+        let mut names: Vec<_> = {
             let snapshot = self.updates().borrow();
             snapshot.repos.iter().map(|repo| repo.id.clone()).collect()
         };
+        names.sort_by_key(|name| !names_repo(&story.title, name));
         let repos = names.into_iter().map(repo).collect();
         let Offer { shown, .. } = self.offer_in(account, key, repos, None).await?;
         Ok(shown)

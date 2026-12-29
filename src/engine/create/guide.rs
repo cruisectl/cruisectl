@@ -5,7 +5,7 @@ use uuid::Uuid;
 use super::desk::Entry;
 use super::{Account, Engine, naming_fields, not_opened, page};
 use crate::domain::repo_check::GuideStory;
-use crate::domain::{Snapshot, Story, StoryAnswer, StoryKey, StoryService, is_done};
+use crate::domain::{StoryAnswer, StoryService};
 use crate::engine::state::State;
 use crate::story_draft::Draft;
 
@@ -24,11 +24,7 @@ impl Engine {
         }
         let form = self.form(account, None, None).await;
         let form = form.map_err(|why| not_opened(StoryService::of(account.as_ref()), &why))?;
-        let (template, mut notes) = self.template(&form).await?;
-        let there = open_story_called(&self.updates().borrow(), &story.title);
-        notes.extend(there.map(|key| {
-            format!("{key} on your board is about this guide too. You may not need another story.")
-        }));
+        let (template, notes) = self.template(&form).await?;
         let mut draft = Draft::new(&form.project, &form.kind, &template);
         draft.title = template.with_prefix(&story.title);
         draft.text = story.text;
@@ -52,10 +48,4 @@ impl State {
         let found = self.new_stories.open.iter().find(is_it);
         found.map(|entry| entry.draft.id)
     }
-}
-
-fn open_story_called(board: &Snapshot, title: &str) -> Option<StoryKey> {
-    let is_it = |story: &&Story| story.title.trim_end().ends_with(title) && !is_done(board, story);
-    let found = board.stories.iter().find(is_it);
-    found.map(|story| story.key.clone())
 }

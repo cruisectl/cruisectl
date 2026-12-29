@@ -16,7 +16,7 @@ use crate::domain::samples::account_on_github;
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, BoardId,
-    ByItself, JiraAccount, LocalNote, Price, Reviewer,
+    ByItself, JiraAccount, LocalNote, Price, Reviewer, Snapshot,
 };
 use crate::engine::hosting::folders::NotOpen;
 use crate::ports::AccountNow;
@@ -105,13 +105,27 @@ agents = [\"claude\"]
     let first = |offer: &AgentOffer| offer.repos[0].name.clone();
     assert_eq!(first(&stage.look().await), "shop/billing-api");
 
-    stage.engine.updates().send_modify(|snapshot| {
-        let mut stories = Arc::make_mut(snapshot).stories.iter_mut();
+    let about = |repo: &str, snapshot: &mut Snapshot| {
+        let mut stories = snapshot.stories.iter_mut();
         let story = stories.find(|story| story.key == key(STORY));
-        story.expect("the story").title = GuideStory::of("shop/api").title;
-    });
+        story.expect("the story").title = GuideStory::of(repo).title;
+    };
+    let board = stage.engine.updates();
+    board.send_modify(|board| about("shop/api", Arc::make_mut(board)));
 
     assert_eq!(first(&stage.look().await), "shop/api");
+
+    let demo = Stage::without_agents().await;
+    demo.engine.start_demo(&demo.fake.folder).await;
+    demo.engine.updates().send_modify(|board| {
+        let board = Arc::make_mut(board);
+        let mut other = board.repos[0].clone();
+        other.id = "shop/api".into();
+        board.repos.push(other);
+        about("shop/api", board);
+    });
+    assert_eq!(first(&demo.look().await), "shop/api");
+    demo.stop().await;
 }
 
 async fn offered(settings: &str) -> AgentRepo {

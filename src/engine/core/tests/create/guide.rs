@@ -2,7 +2,6 @@
 
 use super::noticed::other_account;
 use super::*;
-use crate::domain::samples::status;
 
 const NAMED: &str = "Write a short guide for agents in shop/web";
 
@@ -89,34 +88,6 @@ async fn a_draft_of_another_account_stays_out_of_it() {
     let page = w.guide_of("shop/web").await;
 
     assert_ne!(page.id, window.page.id);
-}
-
-/// The gap stays until the guide is in the main branch.
-#[tokio::test(start_paused = true)]
-async fn a_story_on_the_board_about_the_same_guide_is_named() {
-    let w = writer().await;
-    let page = w.guide_of("shop/web").await;
-    assert_eq!(w.send(&page).await, done("Created PAY-201."));
-
-    let again = w.guide_of("shop/web").await;
-    let other = w.guide_of("shop/pay").await;
-
-    assert_eq!(
-        again.notes,
-        ["PAY-201 on your board is about this guide too. You may not need another story."]
-    );
-    assert_eq!(other.notes, [""; 0]);
-
-    w.t.engine.updates().send_modify(|board| {
-        let mut stories = Arc::make_mut(board).stories.iter_mut();
-        let story = stories.find(|story| story.title == NAMED);
-        story.expect("the story").status = status("Done");
-    });
-    assert_eq!(
-        w.guide_of("shop/web").await.notes,
-        [""; 0],
-        "a finished one"
-    );
 }
 
 /// The text is no template that another one could replace.
