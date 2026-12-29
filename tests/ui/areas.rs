@@ -36,6 +36,14 @@ fn screens() -> Vec<Page> {
 }
 
 fn looks() -> Looks {
+    let repos = ["shop/billing-api", "shop/web-shop"];
+    let others = (1..9).map(|number| format!("shop/tool-{number}"));
+    let names = repos.map(String::from).into_iter().chain(others).collect();
+    let repos = repos.map(|name| {
+        let at = Subject::Repo(name.into());
+        let page = wait(cruisectl::demo::ports(now()).github.look(&at));
+        (at, page.expect("a repo of the demo"))
+    });
     let mut looks = Looks::default();
     let report = Content::Report(Box::new(report(facts())));
     let slides = Content::Slides(Box::new(material()));
@@ -45,8 +53,9 @@ fn looks() -> Looks {
         (Subject::Slides(sprint(42)), slides),
         (Subject::Noticed, noticed),
         (Subject::PutAside, Content::PutAside(put_aside())),
+        (Subject::Repos, Content::Repos(names)),
     ];
-    for (at, content) in all {
+    for (at, content) in all.into_iter().chain(repos) {
         looks.ask(1, at.clone(), &[at], now());
         looks.answer(1, Ok(Box::new(content)));
     }
