@@ -166,13 +166,14 @@ async fn what_is_missing_is_named_with_the_next_step() {
     let set_up = "No connection to Jira yet. Run: cruisectl setup --profile work";
     let world = World::new();
     let account = world.account();
+    // Without any source, Jira is only one of two.
+    let choose = format!("{set_up} (also for issues on GitHub)");
     fs::remove_file(world.settings()).expect("remove");
+    assert_eq!(problem(&account).await, choose);
+    world.write("");
+    assert_eq!(problem(&account).await, choose);
+    world.write(JIRA);
     assert_eq!(problem(&account).await, set_up);
-    for settings in ["", JIRA] {
-        world.write(settings);
-
-        assert_eq!(problem(&account).await, set_up, "{settings}");
-    }
 
     // Whoever adds the line by hand doesn't have to start anything again.
     world.write(&format!("{JIRA}board = 7\n"));
