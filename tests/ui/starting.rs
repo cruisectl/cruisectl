@@ -203,6 +203,8 @@ fn the_form_says_that_main_has_moved_on_since_the_branch_began() {
     ui.click("in a terminal, with you");
     assert!(!ui.text().contains(told), "{}", ui.text());
     ui.click("by itself, and");
+    assert!(!ui.text().contains(told), "{}", ui.text());
+    ui.click("by itself, without planned checks");
     assert!(ui.text().contains(&whole), "{}", ui.text());
     ui.click("shop/billing-api");
     assert!(!ui.text().contains(told), "{}", ui.text());
