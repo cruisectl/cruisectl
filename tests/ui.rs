@@ -166,6 +166,7 @@ mod ui {
     mod terminals;
     mod to_editor;
     mod totals;
+    mod trials;
     mod trouble;
     mod undoing;
     mod unheard;

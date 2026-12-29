@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Spent, Step, ToSettle};
+use super::{SeenTrial, Spent, Step, ToSettle};
 
 /// All of its texts are safe to show.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +28,8 @@ pub struct WorkPage {
     /// The last setup of its work folder.
     pub setup: Option<SeenTests>,
     pub tests: Option<SeenTests>,
+    /// The last trial of the app.
+    pub trial: Option<SeenTrial>,
     /// The newest notes on lines that the user has sent, the oldest of them first.
     pub notes: Vec<SeenNote>,
     /// How many notes came before these.

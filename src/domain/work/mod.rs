@@ -82,6 +82,7 @@ mod recover;
 mod rules;
 mod running;
 mod saved;
+mod seen_trial;
 mod settle;
 mod stage;
 mod standing;
@@ -142,6 +143,7 @@ pub use rules::{
     TRIALS, TRIES,
 };
 pub use running::{Act, AgentNow, Deed, Running};
+pub use seen_trial::{AboutTrial, FindingNow, SeenCriterion, SeenFinding, SeenTrial};
 pub use settle::{
     Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, LossNow, PersonsAnswer,
     PersonsAnswers, ToSettle, Unsettled,

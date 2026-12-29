@@ -8,6 +8,7 @@ use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::shorten::{Long, fit_line, fit_with};
+use crate::domain::work::WorkId;
 use crate::domain::{BAR, StoryKey, ThreadId, quoted};
 use crate::ui::Cmd;
 use crate::ui::hits::RowId;
@@ -44,6 +45,8 @@ pub enum Link {
     Step(Cmd),
     /// Another part of the same text.
     Part(String),
+    /// A picture that an agent has made, by its name.
+    Picture(WorkId, String),
 }
 
 /// The columns of a row that are a link.

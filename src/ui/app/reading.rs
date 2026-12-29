@@ -414,7 +414,7 @@ impl App {
         let page = match link {
             Link::Web(address) => browser::address(address, &site),
             Link::Story(key) => browser::page_of(key, &site),
-            Link::Step(_) | Link::Part(_) => None,
+            Link::Step(_) | Link::Part(_) | Link::Picture(..) => None,
         };
         let Some(page) = page else {
             let text = format!("This link isn't on {site}, so it wasn't opened.");
@@ -424,6 +424,9 @@ impl App {
         self.messages.inform("Opening the link in the browser.");
         vec![Effect::Browse(page)]
     }
+
+    /// Shows where the picture is, so that the user can open it elsewhere.
+    pub fn on_no_viewer(&mut self, _path: &str) {}
 
     /// Shows the address, so that the user can take it elsewhere.
     pub fn on_no_browser(&mut self, address: &str) {

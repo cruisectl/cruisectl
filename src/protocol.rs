@@ -271,6 +271,13 @@ pub enum ToEngine {
         ask: u64,
         wish: Box<FileWish>,
     },
+    /// The user wants to see a picture that an agent has made while it tried an app. Every wish
+    /// gets an answer with the same number.
+    OpenPicture {
+        ask: u64,
+        work: WorkId,
+        name: String,
+    },
     /// The changes of the pull request up to this commit are in front of the user.
     Seen {
         pr: PrId,
@@ -459,6 +466,11 @@ pub enum ToUi {
     File {
         ask: u64,
         answer: Result<FoundFile, String>,
+    },
+    /// Where the picture is on this computer. The error is for the user.
+    Picture {
+        ask: u64,
+        answer: Result<String, String>,
     },
     Bye,
 }

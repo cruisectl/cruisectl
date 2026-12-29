@@ -2,8 +2,8 @@ use super::*;
 use crate::domain::Sha;
 use crate::domain::pr_text::private::nothing_private;
 use crate::domain::pr_text::{
-    Proven, SecondReview, Section, SummaryFacts, Template, TestsRun, accepted, add_part, fill,
-    own_part, summary,
+    AppTrial, Proven, SecondReview, Section, SummaryFacts, Template, TestsRun, accepted, add_part,
+    fill, own_part, summary,
 };
 use crate::domain::work::LeftOut;
 
@@ -197,6 +197,7 @@ fn the_longest_text_fits() {
         review: SecondReview::NotYet,
         proven: Some(&proven),
         reviewed: Some(&reviewed),
+        trial: AppTrial::NoCommand,
         lacks_copilot: false,
         is_clean: true,
         said: Some(&words),

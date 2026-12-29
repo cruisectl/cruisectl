@@ -23,8 +23,8 @@ use super::words::{LOOK, Words, unread};
 use crate::agent::LoginValues;
 use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
-    Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
-    SummaryFacts, Template, TemplateAt, TextBeside, TitleStory, accepted, add_part,
+    AppTrial, Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown,
+    StoryNames, SummaryFacts, Template, TemplateAt, TextBeside, TitleStory, accepted, add_part,
     choose_template, describe_anew, fill, headings, name, our_part, own_part, proven, reason,
     reviewed, safe_words, stricter, summary,
 };
@@ -673,6 +673,7 @@ impl Facts<'_> {
                 review: state,
                 proven: proven.as_ref(),
                 // In public, it has no words of anybody.
+                trial: AppTrial::Unknown,
                 reviewed: words.filter(|_| saying.is_some() || !self.tells_story()),
                 lacks_copilot: work.copilot.is_missing(head),
                 is_clean: work.described.as_ref() == Some(head),

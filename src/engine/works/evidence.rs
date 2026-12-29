@@ -61,6 +61,13 @@ impl Pictures {
         self.root.join(work.0.to_string())
     }
 
+    /// Where this picture is, to be opened by a program of the user. The name comes from a note, so
+    /// it is looked at again.
+    pub(super) async fn path_of(&self, work: WorkId, name: &str) -> Option<PathBuf> {
+        let _ = (work, name);
+        None
+    }
+
     /// Lets an agent see the pictures of the comments in its order: copies in its temporary
     /// folder, so that it can change none of ours. One that isn't there any more is `null` then.
     pub(super) async fn show(&self, work: WorkId, step: Uuid, temp: &Path, order: &mut Value) {

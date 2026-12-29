@@ -225,6 +225,15 @@ impl Server {
                 Some(ToEngine::OpenFile { ask, wish }) => {
                     self.open_file(ask, *wish, place_in(&outcomes)?).await;
                 }
+                Some(ToEngine::OpenPicture { ask, work, name }) => {
+                    let place = place_in(&outcomes)?;
+                    let engine = self.engine.clone();
+                    self.begin(async move {
+                        let answer = engine.picture(work, &name).await;
+                        place.send(ToUi::Picture { ask, answer });
+                    })
+                    .await;
+                }
                 Some(
                     wish @ (ToEngine::PutBack { .. }
                     | ToEngine::DeleteAside { .. }

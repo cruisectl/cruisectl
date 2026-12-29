@@ -99,6 +99,7 @@ pub fn red_page() -> WorkPage {
             is_memory_open: false,
             at: ago(27),
         }),
+        trial: None,
         notes: Vec::new(),
         earlier_notes: 0,
         folder: Some("/home/alex/work/feat-PAY-155".into()),

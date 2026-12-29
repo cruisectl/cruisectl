@@ -93,6 +93,7 @@ impl Detail {
         name.or_else(|| match &self.links(s)?.first()?.1 {
             Link::Step(_) => Some("Do it"),
             Link::Part(_) => Some("See why"),
+            Link::Picture(..) => Some("Open the picture"),
             Link::Web(_) | Link::Story(_) => None,
         })
     }

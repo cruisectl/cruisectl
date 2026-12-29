@@ -123,6 +123,7 @@ impl Link {
             Effect::Send(message) => Order::Send(message),
             Effect::RestartEngine => Order::Restart,
             Effect::Browse(address) => return self.browse(address),
+            Effect::ShowPicture(path) => return self.show_picture(path),
             Effect::Save(file) => return self.save(*file),
             // These are for the terminal and the keeper.
             Effect::Quit
@@ -137,6 +138,8 @@ impl Link {
         // The thread only ends early by a panic, which ends the program.
         let _ = self.orders.send(order);
     }
+
+    fn show_picture(&self, _path: String) {}
 
     fn browse(&self, address: String) {
         let (inputs, browser) = (self.inputs.clone(), self.browser.clone());

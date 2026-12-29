@@ -300,3 +300,40 @@ async fn they_go_with_the_work() {
     // Most works have none.
     trial.pictures.forget(WORK).await;
 }
+
+/// What the engine tells is opened by a program of the user, outside of the sandbox.
+#[tokio::test]
+async fn a_picture_opens_only_from_our_folder() {
+    let trial = Trial::new();
+    trial.write("total.png", &png());
+    trial.keep(&["total.png"]).await;
+    let folder = trial.pictures.folder_of(WORK);
+    let secret = trial.data.path().join("secret.png");
+    fs::write(&secret, png()).expect("write");
+    symlink(&secret, folder.join("link.png")).expect("link");
+    fs::write(folder.join("script.png"), "#!/bin/sh").expect("write");
+    fs::write(folder.join("page.html"), png()).expect("write");
+    let more = [png(), b"<script>".to_vec()].concat();
+    fs::write(folder.join("more.png"), more).expect("write");
+    fs::create_dir(folder.join("folder.png")).expect("a folder");
+
+    let found = trial.pictures.path_of(WORK, &name(1)).await;
+    assert_eq!(found, Some(folder.join(name(1))));
+    let absolute = secret.to_string_lossy();
+    for odd in [
+        "../secret.png",
+        &absolute,
+        "link.png",
+        "script.png",
+        "page.html",
+        "more.png",
+        "folder.png",
+        "gone.png",
+        "..",
+        "",
+    ] {
+        assert_eq!(trial.pictures.path_of(WORK, odd).await, None, "{odd}");
+    }
+    let other = WorkId(Uuid::from_u128(9));
+    assert_eq!(trial.pictures.path_of(other, &name(1)).await, None);
+}

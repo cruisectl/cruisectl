@@ -72,6 +72,8 @@ impl App {
         }
     }
 
+    pub(super) fn on_picture(&mut self, _ask: u64, _answer: Result<String, String>) {}
+
     /// An editor takes all keys, so it only comes while the user still waits for it.
     pub(super) fn view_code(&mut self) -> Option<Effect> {
         let opening = self.opening.take_if(|opening| opening.found.is_some())?;

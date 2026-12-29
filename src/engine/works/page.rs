@@ -131,6 +131,7 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         plan,
         setup,
         tests,
+        trial: None,
         notes: Vec::new(),
         earlier_notes: 0,
         folder: None,
