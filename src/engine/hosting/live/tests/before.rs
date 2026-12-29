@@ -29,7 +29,7 @@ fn failed(answer: AgentAnswer) -> String {
     }
 }
 
-fn other_account() -> JiraAccount {
+pub fn other_account() -> JiraAccount {
     JiraAccount {
         site: "other.example.com".into(),
         email: "somebody@example.com".into(),

@@ -4,6 +4,7 @@
 //! could not read is said as that, never as missing or as fine.
 
 mod guide;
+mod guide_story;
 mod page;
 #[cfg(test)]
 mod tests;
@@ -14,6 +15,7 @@ use std::fmt;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+pub use self::guide_story::GuideStory;
 pub use self::page::{LastRun, RanPart, RepoPage, RepoRequest, RepoRuns, RunsNow};
 
 use self::guide::{Says, says};
