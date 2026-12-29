@@ -40,6 +40,7 @@ fn note(id: u128, body: &str) -> LineRemark {
             after: None,
             is_alone: true,
         }),
+        file: None,
         written_at: None,
         body: body.into(),
     }

@@ -204,7 +204,12 @@ fn snapshot() -> Snapshot {
             is_made: true,
         }],
         texts: vec![kept_text()],
-        reviews: vec![review_draft(), folder_notes(), moved_notes()],
+        reviews: vec![
+            review_draft(),
+            folder_notes(),
+            moved_notes(),
+            notes_on_one_file(),
+        ],
         last_looks: vec![last_look()],
         cancelled: vec![Cancelled {
             repo: "shop/pay".into(),
