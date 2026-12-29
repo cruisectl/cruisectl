@@ -397,7 +397,8 @@ impl LiveAgents for Arc<Fake> {
         self.program_looks.fetch_add(1, Ordering::Relaxed);
         let installed = self.now().installed.clone();
         installed.unwrap_or_else(|| {
-            std::thread::sleep(Duration::from_secs(2));
+            // Far longer than anybody waits for it.
+            std::thread::sleep(Duration::from_secs(10));
             Vec::new()
         })
     }
