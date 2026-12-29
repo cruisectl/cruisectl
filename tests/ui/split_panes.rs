@@ -290,7 +290,7 @@ fn after_ctrl_w_the_hints_say_what_can_follow() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
     split.ctrl('w');
     let hints = split.ui.hints();
-    assert!(hints.contains("v Open beside"), "{hints}");
+    assert!(hints.contains("v Beside"), "{hints}");
     assert!(hints.contains("q Close"), "{hints}");
     assert!(!hints.contains("Next tab"), "there is only one: {hints}");
 }

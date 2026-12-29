@@ -46,4 +46,4 @@ the last words
  "git add --all", "git commit -m agent", "git merge refs/agent/head".
  Its files are in /home/alexandra/.local/share/cruisectl/default/work/shop/billing-api/feat-PAY-155-cache-customer-lookup.
 
- i Type   Esc Back   / Search   v Select   V Lines   y Copy   Ctrl+u Up   o Open the link   gs Story   x Stop   R Reset   Ctrl+w v Split   Space Menu   ? Keys
+ i Type   Esc Back   / Search   v Select   V Lines   y Copy   Ctrl+u Up   o Open the link   gs Story   x Stop   R Reset   Ctrl+w v Beside   Space Menu   ? Keys

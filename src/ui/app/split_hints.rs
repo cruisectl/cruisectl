@@ -19,17 +19,19 @@ const GO: [Cmd; 7] = [
     Cmd::Pane(PaneCmd::Previous),
     Cmd::Pane(PaneCmd::Last),
 ];
-const MOVES: [PaneCmd; 4] = [
+const MOVES: [PaneCmd; 5] = [
     PaneCmd::Move(Direction::Left),
     PaneCmd::Move(Direction::Down),
     PaneCmd::Move(Direction::Up),
     PaneCmd::Move(Direction::Right),
+    PaneCmd::Swap,
 ];
-const SIZES: [PaneCmd; 4] = [
+const SIZES: [PaneCmd; 5] = [
     PaneCmd::Shrink(Flow::Row),
     PaneCmd::Grow(Flow::Row),
     PaneCmd::Grow(Flow::Column),
     PaneCmd::Shrink(Flow::Column),
+    PaneCmd::Equal,
 ];
 const READY_MADE: [PaneCmd; 4] = [
     PaneCmd::Arrange(Arrangement::Columns),
@@ -147,13 +149,12 @@ impl Panes {
             "Type together"
         };
         let all = [
-            (one(PaneCmd::Split(Flow::Row)), "Open beside", true),
-            (one(PaneCmd::Split(Flow::Column)), "Open below", true),
+            (one(PaneCmd::Split(Flow::Row)), "Beside", true),
+            (one(PaneCmd::Split(Flow::Column)), "Below", true),
             (one(PaneCmd::Close), "Close", !self.is_alone()),
             (GO.to_vec(), "Go to", has_others),
             (many(&MOVES), "Move", has_others),
             (many(&SIZES), "Size", has_sizes),
-            (one(PaneCmd::Equal), "Equal", has_sizes),
             (many(&READY_MADE), "Arrange", has_others),
             (one(PaneCmd::Zoom), "Full screen", has_sizes),
             (one(PaneCmd::NewTab), "New tab", true),
@@ -165,8 +166,7 @@ impl Panes {
                 together,
                 is_on || self.together.is_ready(),
             ),
-            (one(PaneCmd::Swap), "Swap", has_others),
-            (one(PaneCmd::Only), "Close the others", has_others),
+            (one(PaneCmd::Only), "Only this", has_others),
             (one(PaneCmd::New), "New", true),
         ];
         let works = all.into_iter().filter(|(.., works)| *works);
