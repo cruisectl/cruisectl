@@ -1,0 +1,49 @@
+---
+source: tests/ui/half_merge.rs
+expression: ui.text()
+---
+[My work 5] Board                                        Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+❯feat/PAY-155 in shop/billing-api
+ /home/alex/work/feat-PAY-155
+
+ A merge of the main branch waits here. Somebody has to solve its conflicts.
+
+ Undo puts all files back to how they were before the merge, and keeps first
+ what would be gone. If you have sorted out the merge by hand, say so: then
+ cruisectl forgets it and changes no file.
+
+ 2 commits were made since the merge began. An undo takes them from the branch
+ too.
+
+ Changed on both sides  2
+   src/tax.rs
+   src/total.rs
+
+ Kept in the work folder  2
+   To see what is in one, run "git diff HEAD" with its number in the work
+   folder.
+   1f0c2ab  Open changes in feat/PAY-155   6 Mar 2026   with 3 more commits
+   20ab13c  Round up   6 Mar 2026   a branch has it by now
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ u Undo   a Sorted out   / Search   Esc Close
+
+                                                                synced just now

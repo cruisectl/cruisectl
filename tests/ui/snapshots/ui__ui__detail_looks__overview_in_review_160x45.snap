@@ -7,17 +7,13 @@ expression: ui.text()
  PAY-139  Rename export columns                                                                                                                       In Review
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-❯Waiting for
- You           Answer 2 comments on #85   8m
- Jonas         Review #85                 50m
- CI            Runs for #85               3m
+❯Needs you
+ ! Answer 2 comments on #85   8m
+   5  Read the comments
 
- Status        In Review
- Person        Alex (you)
- Points        2
- Sprint        Sprint 42
- Readiness     Not checked yet
- Agent         None
+ Waiting for others
+ ○ Jonas         Review #85     50m
+ ● CI            Runs for #85   3m
 
  Pull request  #85 Rename export columns   open
  State         ~ Not proven
@@ -30,9 +26,13 @@ expression: ui.text()
  Reviews       ○ Jonas waiting
  Comments      2 open, 2 done
 
-
-
-
+ Facts
+ Status        In Review
+ Person        Alex (you)
+ Points        2
+ Sprint        Sprint 42
+ Readiness     Not checked yet
+ Agent         None
 
 
 

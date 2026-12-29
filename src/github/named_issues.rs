@@ -109,9 +109,10 @@ pub(super) fn issues(texts: &PrTexts, closed: Option<&Part<ClosedIssue>>) -> PrI
     }
 }
 
-/// The issues that the title of something in this repo names, also as code.
-pub fn issues_in_title(title: &str, repo: &str) -> Vec<StoryKey> {
-    in_text(title, repo, "github.com")
+/// Every issue that a text of this repo can mean, also as code. For those who decide who may
+/// read it: rather one too many than one too few.
+pub fn every_issue_in(text: &str, repo: &str) -> Vec<StoryKey> {
+    all_in_text(text, repo, repo_at_end)
 }
 
 fn has(named: &[(StoryKey, Link)], key: &StoryKey) -> bool {
@@ -123,8 +124,19 @@ fn is_same(one: &StoryKey, other: &StoryKey) -> bool {
     one.0.eq_ignore_ascii_case(&other.0)
 }
 
-/// The issues that a text names, in its order.
+/// The first issues that a text names, in its order.
 fn in_text(text: &str, repo: &str, host: &str) -> Vec<StoryKey> {
+    let mut keys = all_in_text(text, repo, |address| repo_of_page(address, host));
+    keys.truncate(MOST_NAMED);
+    keys
+}
+
+/// `repo_of` says which repo it is whose page of an issue has an address with this start.
+fn all_in_text<'a>(
+    text: &'a str,
+    repo: &'a str,
+    repo_of: impl Fn(&'a str) -> Option<&'a str>,
+) -> Vec<StoryKey> {
     let signs = text.match_indices('#').filter_map(|(at, _)| {
         let repo = repo_before(&text[..at], repo)?;
         Some((at, repo, &text[at + 1..]))
@@ -135,7 +147,7 @@ fn in_text(text: &str, repo: &str, host: &str) -> Vec<StoryKey> {
         is_whole.then(|| (at, repo, &text[at + WORD.len()..]))
     });
     let addresses = small.match_indices(PAGE).filter_map(|(at, _)| {
-        let repo = repo_of_page(&text[..at], host)?;
+        let repo = repo_of(&text[..at])?;
         Some((at, repo, &text[at + PAGE.len()..]))
     });
     let mut found: Vec<_> = signs.chain(words).chain(addresses).collect();
@@ -154,7 +166,7 @@ fn in_text(text: &str, repo: &str, host: &str) -> Vec<StoryKey> {
         let is_new = key.issue().is_some() && seen.insert(key.0.to_ascii_lowercase());
         is_new.then_some(key)
     });
-    keys.take(MOST_NAMED).collect()
+    keys.collect()
 }
 
 /// The repo whose issue is meant by a `#` after this text: the one that is written there, or
@@ -168,6 +180,15 @@ fn repo_before<'a>(before: &'a str, own: &'a str) -> Option<&'a str> {
     }
     // An issue checks later whether it can be a repo.
     Some(if name.is_empty() { own } else { name })
+}
+
+/// The repo at the end of an address on any host, also without the start of the address.
+fn repo_at_end(address: &str) -> Option<&str> {
+    let (rest, name) = address.rsplit_once('/')?;
+    let is_part = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
+    let owner = rest.trim_end_matches(is_part).len();
+    // An issue checks later whether it can be a repo.
+    (owner < rest.len() && !name.is_empty()).then(|| &address[owner..])
 }
 
 /// The repo in the address of a page on this host that ends with it.
