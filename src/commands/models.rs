@@ -33,10 +33,12 @@ Where to find that out:
 - https://ollama.com/search?c=tools lists models that can use tools. The page of
   each one names its download and its context. \"{SMALL}b\" is {SMALL} billion parameters.
 - llmfit (https://github.com/AlexsJones/llmfit) estimates how one of them runs
-  on this computer. The first command finds the full name for the second:
+  on this computer:
     llmfit search <model>
     llmfit --max-context {ENOUGH_TOKENS} info \"<maker>/<model>\"
-  Take that as a first idea. Its speeds can be far too high.
+  Search without the part behind the colon, such as \":{SMALL}b\". For the second
+  command, take the full name of the one from its maker with the right size.
+  The result is a first idea. Its speeds can be far too high.
 - Once you have a model, \"ollama show <model>\" names its tools, context and
   parameters. \"ollama run <model> --verbose\" tells the speed in its last line,
   \"eval rate\". While a model runs, \"ollama ps\" shows the context that it really

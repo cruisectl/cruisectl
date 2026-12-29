@@ -398,14 +398,14 @@ cruisectl models
 - **Memory:** a model needs far more than its download, because an agent has to keep a lot in mind. Plan for some GB more on the graphics card, and about 10 GB of the computer's memory beside that.
 - **Speed:** what doesn't fit on the graphics card runs in the computer's memory, which is much slower. `ollama ps` shows under "PROCESSOR" how much is on the card. `ollama run <model> --verbose` shows the tokens a second in its last line, "eval rate". The "prompt eval rate" above it is only about reading. With an "eval rate" below 10, a small story can take hours.
 
-[llmfit](https://github.com/AlexsJones/llmfit) estimates how a model runs on your computer, before you download it. The first command finds the full name for the second:
+[llmfit](https://github.com/AlexsJones/llmfit) estimates how a model runs on your computer, before you download it:
 
 ```
 llmfit search <model>
 llmfit --max-context 64000 info "<maker>/<model>"
 ```
 
-Take that as a first idea, since its speeds can be far too high.
+Search for the name without the part behind the colon, such as `:20b`, or llmfit finds nothing. It lists many changed copies too, so take the full name of the one from its maker, with the right size, for the second command. The result is a first idea, since its speeds can be far too high.
 
 To let agents use the model:
 
@@ -419,7 +419,7 @@ To let agents use the model:
 
    While a model runs, `ollama ps` shows under "CONTEXT" how many it really has.
 3. Download the model with `ollama pull <model>`.
-4. Name it in the `agents` of the repo in your settings: `"opencode: ollama/<model>"`. If the repo has `agents` already, add it to that list. Only one model of OpenCode can be there, by its full name, so replace an older one. With two, no agent with OpenCode starts by itself.
+4. Name it in the `agents` of the repo in your settings: `"opencode: ollama/<model>"`. If the repo has `agents` already, add it to that list. Only one model of OpenCode can be there, by its full name, so replace an older one. With two, no agent with OpenCode starts.
 
 If the repo also allows another agent and names no `reviewer`, OpenCode with this model reviews the work of the other one. To avoid that, name the other one, for example with `reviewer = "claude"`.
 
