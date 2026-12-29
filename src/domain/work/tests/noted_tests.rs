@@ -237,8 +237,9 @@ fn a_second_note_is_built_before_the_push_too() {
 #[test]
 fn a_note_is_built_before_the_push_after_the_user_had_the_folder() {
     let paused = wish(&until(queued(), Step::Test), Wish::Pause).work;
-    let sent = super::support::send(&paused, &finds(&paused, Found::NotDone)).work;
-    let sent = send_on_folder(&sent, 7);
+    let end = Found::Done(good(&paused));
+    let tested = super::support::send(&paused, &finds(&paused, end)).work;
+    let sent = send_on_folder(&tested, 7);
     assert_eq!((sent.phase, &sent.step), (Phase::Doing(Step::Build), &None));
     let back = hand_back(&wish(&sent, Wish::TakeOver).work).work;
     assert_eq!(back.phase, Phase::Doing(Step::Test));
