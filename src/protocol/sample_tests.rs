@@ -82,6 +82,7 @@ fn check_that_the_sample_has_all_variants() {
             | FormKind::Many(_)
             | FormKind::Person(_)
             | FormKind::Labels
+            | FormKind::Names
             | FormKind::Parent => {}
         }
     };
@@ -517,6 +518,7 @@ fn story_form() -> StoryForm {
         FormKind::Many(options()),
         FormKind::Person(options()),
         FormKind::Labels,
+        FormKind::Names,
         FormKind::Parent,
     ];
     let field = |kind| FormField {
@@ -526,6 +528,8 @@ fn story_form() -> StoryForm {
         is_required: true,
     };
     StoryForm {
+        projects: vec!["PAY".into(), "WEB".into()],
+        is_public: true,
         project: "PAY".into(),
         kinds: vec!["Story".into()],
         kind: "Story".into(),
@@ -533,6 +537,7 @@ fn story_form() -> StoryForm {
         cannot: vec!["Region".into()],
         text: Some("## Why".into()),
         has_estimate: true,
+        notes: vec!["The list is short.".into()],
     }
 }
 

@@ -162,14 +162,21 @@ A pull request belongs to the story whose key is in its branch, or else in its t
 
 ## Issues on GitHub
 
-If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can read them, comment on them, move them to another column, plan them on a Project, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work, and the key says so:
+If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can create them, read them, comment on them, move them to another column, plan them on a Project, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work, and the key says so:
 
-- editing and creating issues. Do that on GitHub: `o` opens the issue there.
+- editing issues. Do that on GitHub: `o` opens the issue there.
+- letting an AI write issues with `:ai`, or making one of what an agent noticed
 - creating, starting and completing sprints. GitHub has them in the settings of the Project.
 - starting an agent for an issue. Everybody can write an issue in a public repo, and an agent does what it reads.
 - logging time, because GitHub has no place for it
 - your issues in `:report`
 - asking about one sprint of a Project. `:report` and `:demo` take the last 14 days instead, or the days that you name.
+
+`w` creates an issue. If your settings name several repos, choose the repo first. The form begins with the first one that takes issues, and says why it left out another. The form asks for the issue type if your organization has some, and for labels and one assignee if you may set them in that repo. Write commas between labels, because their names can have spaces; only labels that the repo already has work. If you use a Project, the issue goes onto it, with its estimate and sprint. What GitHub didn't take, cruisectl names after creating the issue. In a public repo everybody can read the issue at once, so cruisectl asks before it sends it.
+
+If GitHub's answer gets lost, cruisectl looks for a new issue of yours in that repo with the same title and text. Two that look the same leave the choice to you.
+
+For [templates of your own](#new-stories), the entry in `[[repos]]` needs `github = "shop/pay"` instead of `jira_projects`. An issue without a type gets the one for `issue`. `epic` does nothing for issues. The templates that a repo has for issues on GitHub's page aren't used.
 
 What a move changes depends on where your columns come from:
 

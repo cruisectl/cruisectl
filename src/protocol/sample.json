@@ -20740,16 +20740,30 @@
                     {
                       "id": "customfield_1",
                       "is_required": true,
+                      "kind": "Names",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
                       "kind": "Parent",
                       "name": "Team"
                     }
                   ],
                   "has_estimate": true,
+                  "is_public": true,
                   "kind": "Story",
                   "kinds": [
                     "Story"
                   ],
+                  "notes": [
+                    "The list is short."
+                  ],
                   "project": "PAY",
+                  "projects": [
+                    "PAY",
+                    "WEB"
+                  ],
                   "text": "## Why"
                 },
                 "found": {
@@ -20910,16 +20924,30 @@
                     {
                       "id": "customfield_1",
                       "is_required": true,
+                      "kind": "Names",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
                       "kind": "Parent",
                       "name": "Team"
                     }
                   ],
                   "has_estimate": true,
+                  "is_public": true,
                   "kind": "Story",
                   "kinds": [
                     "Story"
                   ],
+                  "notes": [
+                    "The list is short."
+                  ],
                   "project": "PAY",
+                  "projects": [
+                    "PAY",
+                    "WEB"
+                  ],
                   "text": "## Why"
                 },
                 "found": {
@@ -21057,16 +21085,30 @@
                   {
                     "id": "customfield_1",
                     "is_required": true,
+                    "kind": "Names",
+                    "name": "Team"
+                  },
+                  {
+                    "id": "customfield_1",
+                    "is_required": true,
                     "kind": "Parent",
                     "name": "Team"
                   }
                 ],
                 "has_estimate": true,
+                "is_public": true,
                 "kind": "Story",
                 "kinds": [
                   "Story"
                 ],
+                "notes": [
+                  "The list is short."
+                ],
                 "project": "PAY",
+                "projects": [
+                  "PAY",
+                  "WEB"
+                ],
                 "text": "## Why"
               },
               "found": {

@@ -37,6 +37,8 @@ async fn nothing_is_created_without_saving() {
         (usual.input.project, usual.input.kind, None)
     );
     assert_eq!(page.notes, [""; 0]);
+    // A project of Jira isn't called like a repo.
+    assert_eq!(w.t.fake.form_projects(), [None, None]);
     assert!(!page.is_kept);
     assert_eq!((w.count("create"), w.on_disk().len()), (0, 0));
 }
