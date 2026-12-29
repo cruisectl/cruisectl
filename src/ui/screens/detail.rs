@@ -492,6 +492,12 @@ impl Detail {
         let checks_again = work.is_some_and(WorkView::can_check_again);
         let is_theirs = work.is_some_and(WorkView::can_be_handed_back);
         let in_talk = |cmd| self.name_in_talk(cmd, s).is_some();
+        let gives_notes = || {
+            self.session_to_tell(s).is_some_and(|session| {
+                let has_pr = || self.pr_to_tell(s, session).is_some();
+                !session.state.is_over() && (has_pr() || has_folder_notes(s, session))
+            })
+        };
         [
             (Cmd::Back, true),
             (Cmd::Approve, on_work(Cmd::Approve)),
@@ -502,13 +508,7 @@ impl Detail {
                 asks_copilot && on_work(Cmd::WithoutCopilot),
             ),
             (Cmd::Answer, on_work(Cmd::Answer)),
-            (
-                Cmd::Answer,
-                self.session(s).is_some_and(|session| {
-                    let has_pr = || self.pr_to_tell(s, session).is_some();
-                    !session.state.is_over() && (has_pr() || has_folder_notes(s, session))
-                }),
-            ),
+            (Cmd::Answer, self.tab == Tab::Agent && gives_notes()),
             (
                 Cmd::Rerun,
                 !asks_copilot && !checks_again && on_work(Cmd::Rerun),
@@ -524,6 +524,7 @@ impl Detail {
             (Cmd::TakeOver, !is_theirs && on_work(Cmd::TakeOver)),
             (Cmd::Rerun, checks_again),
             (Cmd::Comment, in_code(Cmd::Comment)),
+            (Cmd::Answer, self.tab == Tab::Changes && gives_notes()),
             (Cmd::Approve, in_code(Cmd::Approve) || in_talk(Cmd::Approve)),
             (Cmd::Stop, in_code(Cmd::Stop) || in_talk(Cmd::Stop)),
             (Cmd::Comment, in_talk(Cmd::Comment)),

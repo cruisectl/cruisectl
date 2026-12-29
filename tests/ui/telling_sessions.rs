@@ -85,8 +85,16 @@ pub fn page(s: Snapshot) -> Ui {
     ui
 }
 
+/// The engine shows all notes that it has.
+fn noted(notes: ReviewDraft, s: Snapshot) -> Snapshot {
+    Snapshot {
+        reviews: vec![notes],
+        ..s
+    }
+}
+
 fn form(notes: ReviewDraft) -> Ui {
-    let mut ui = page(working());
+    let mut ui = page(noted(notes.clone(), working()));
     let effects = ui.keys("C");
     has_notes(&mut ui, &effects, Some(notes));
     ui
@@ -233,8 +241,9 @@ fn an_agent_that_waits_for_an_answer_gets_no_notes() {
 
 /// What the question says besides the text, and what a yes pastes.
 fn asked_about(state: SessionState) -> (String, bool) {
-    let mut ui = form(draft(vec![note(1, "Rename it")]));
-    show(&mut ui, world(state));
+    let mine = draft(vec![note(1, "Rename it")]);
+    let mut ui = form(mine.clone());
+    show(&mut ui, noted(mine, world(state)));
     ui.ctrl('s');
     terminal_shows(&mut ui, MARKS);
     let asked = question(&ui);
@@ -267,10 +276,11 @@ fn the_question_names_what_cruisectl_can_not_see_in_the_terminal() {
 /// The limit came while the question was open.
 #[test]
 fn a_doubt_that_came_later_is_asked_about_before_anything_is_pasted() {
-    let mut ui = form(draft(vec![note(1, "Rename it")]));
+    let mine = draft(vec![note(1, "Rename it")]);
+    let mut ui = form(mine.clone());
     ui.ctrl('s');
     terminal_shows(&mut ui, MARKS);
-    show(&mut ui, world(limited(false)));
+    show(&mut ui, noted(mine.clone(), world(limited(false))));
     assert_eq!(pasted(&ui.keys("y")), None);
     assert!(question(&ui).contains("If its terminal shows a menu"));
     ui.buffer();
@@ -278,11 +288,11 @@ fn a_doubt_that_came_later_is_asked_about_before_anything_is_pasted() {
     assert!(pasted(&ui.keys("y")).is_some(), "{}", ui.text());
 
     // One that is over needs no second yes.
-    let mut ui = form(draft(vec![note(1, "Rename it")]));
-    show(&mut ui, world(limited(false)));
+    let mut ui = form(mine.clone());
+    show(&mut ui, noted(mine.clone(), world(limited(false))));
     ui.ctrl('s');
     terminal_shows(&mut ui, MARKS);
-    show(&mut ui, working());
+    show(&mut ui, noted(mine, working()));
     assert!(pasted(&ui.keys("y")).is_some());
 }
 
@@ -613,7 +623,7 @@ fn a_given_note_goes_again_with_the_place_that_its_lines_have_now() {
         given: vec![given(note(1, "Rename it"), Some(Sha("0ld".into())))],
         ..draft(Vec::new())
     };
-    let mut ui = page(working());
+    let mut ui = page(noted(notes.clone(), working()));
     let effects = ui.keys("C");
     let next = has_notes(&mut ui, &effects, Some(notes));
     shown_changes(&mut ui, &next, only_the_first_line());

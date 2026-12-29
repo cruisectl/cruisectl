@@ -240,7 +240,7 @@ fn the_key_works_beside_the_changes_too() {
     assert!(ui.shows("Give notes (C)"), "{}", ui.text());
     ui.key(ESC);
     let effects = ui.keys("C");
-    assert!(ui.shows("Give Claude Code your notes on"), "{}", ui.text());
+    assert!(ui.shows("Give claude your notes on PAY-151"), "{}", ui.text());
     assert_eq!(draft_ask(&effects).1, DraftRequest::Read(mine.of));
 }
 
@@ -291,6 +291,8 @@ fn letters_move_in_the_list_as_arrows_do() {
         ("k", "Why public?"),
     ] {
         ui.keys(key);
-        assert!(cursor(&ui).contains(text), "{key}: {}", ui.text());
+        let mut rows = ui.lines().into_iter();
+        let marked = rows.find(|row| row.contains('❯')).unwrap_or_default();
+        assert!(marked.contains(text), "{key}: {}", ui.text());
     }
 }
