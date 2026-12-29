@@ -1001,3 +1001,14 @@ fn the_page_follows_a_step_that_runs() {
     let page = words(&ui);
     assert!(!page.contains("Runs for"), "{page}");
 }
+
+/// Its parts stand below each other, and what belongs to one stands further in.
+#[test]
+fn a_list_that_an_agent_answers_keeps_its_order() {
+    let words = "criteria:\n- answer: met\n  proof:\n    kind: test";
+    let run = notes(|x| x.words = words.into());
+    let ui = open_work(one(|x| x.last_run = Some(run)), WorkPage::default());
+    for line in ["│ - answer: met", "│   proof:", "│     kind: test"] {
+        assert!(ui.shows(line), "{}", ui.text());
+    }
+}

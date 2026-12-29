@@ -225,6 +225,7 @@ fn a_reader_gives_its_answer() {
 
     assert_eq!(end.end, StepEnd::Done(Yield::Nothing));
     assert_eq!(end.answer, Some(json!({"steps": ["a"]})));
+    assert_eq!(end.words, "steps:\n- a");
 }
 
 #[test]

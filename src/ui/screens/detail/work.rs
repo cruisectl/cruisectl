@@ -461,7 +461,7 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
     doc.gap();
     doc.heading("Last run of the agent", &step);
     if !words.trim().is_empty() {
-        doc.quoted(0, words);
+        doc.quoted_list(0, words);
     }
     let warning = doc.theme.warning();
     for text in refused {

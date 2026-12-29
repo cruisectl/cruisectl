@@ -32,12 +32,17 @@ fn a_reader_gives_its_answer() {
 /// Neither one in another form counts, nor one before the end.
 #[test]
 fn a_missing_answer_is_a_failure() {
-    for text in ["I am done.", "{\"steps\": 1, \"cannot\": null}"] {
+    for (text, words) in [
+        ("I am done.", "I am done."),
+        ("{\"steps\": 1, \"cannot\": null}", "steps: 1"),
+    ] {
         let output = with(PLAN, "text", |event| event["part"]["text"] = json!(text));
         let (_, end) = read(&reader(), output.as_bytes(), Some(0));
 
         assert!(failure(&end).0);
         assert_eq!(end.answer, None);
+        // The user can still read what it said.
+        assert_eq!(end.words, words);
     }
 }
 

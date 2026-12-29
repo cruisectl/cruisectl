@@ -55,13 +55,13 @@ fn review(findings: Vec<SeenFinding>) -> SeenReview {
 
 /// The tab of a pull request that an agent builds, without the comments of others.
 fn tab_of(review: Option<SeenReview>) -> Ui {
-    tab_with_page(Ok(WorkPage {
+    tab_with_page(&Ok(WorkPage {
         review,
         ..WorkPage::default()
     }))
 }
 
-fn tab_with_page(page: Result<WorkPage, &str>) -> Ui {
+fn tab_with_page(page: &Result<WorkPage, &str>) -> Ui {
     let s = one(|work| {
         work.story = StoryKey("PAY-133".into());
         work.pr = Some(pr_id(83));
@@ -253,7 +253,7 @@ fn a_review_that_is_not_whole_says_so() {
     assert!(words(&ui).contains(more), "{}", ui.text());
     assert!(!ui.shows("found nothing"), "{}", ui.text());
 
-    let ui = tab_with_page(Err("The disk is full."));
+    let ui = tab_with_page(&Err("The disk is full."));
     assert!(ui.shows("The disk is full."), "{}", ui.text());
     assert!(!ui.shows("has reviewed it yet"), "{}", ui.text());
 }
