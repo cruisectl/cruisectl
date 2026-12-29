@@ -5,7 +5,8 @@
 pub enum IssueGap {
     /// Into another sprint, or to another place in a list. Only a Project has these.
     Plan,
-    Edit,
+    /// By an AI. The user can edit one.
+    Improve,
     /// By an AI, or from what an agent noticed. The user can write one.
     Create,
     /// To create, start and complete them.
@@ -24,7 +25,7 @@ impl IssueGap {
                 "Issues have an order and sprints only in a Project. Add yours to the settings, \
                  under [issues]."
             }
-            Self::Edit => "cruisectl can't edit issues yet. Edit this one on GitHub.",
+            Self::Improve => "An AI can't rewrite issues yet. Edit it yourself with e.",
             Self::Create => {
                 "An AI can't write issues yet, and notes can't become some. Write one with :new."
             }
@@ -38,9 +39,9 @@ impl IssueGap {
     pub fn in_short(self) -> &'static str {
         match self {
             Self::Plan => "only in a Project",
-            Self::Edit | Self::Sprints => "only on GitHub",
+            Self::Sprints => "only on GitHub",
             Self::LoggedTime => "GitHub has no logged time",
-            Self::Create | Self::Agents => "not for issues yet",
+            Self::Create | Self::Improve | Self::Agents => "not for issues yet",
         }
     }
 }

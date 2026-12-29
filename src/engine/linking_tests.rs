@@ -4,7 +4,7 @@ use crate::domain::fixtures::{key, pr, pr_id};
 fn stories(keys: &[&str]) -> LinkStories {
     let service = keys
         .first()
-        .map_or(StoryService::Jira, |name| service_of(&key(name)));
+        .map_or(StoryService::Jira, |name| key(name).service());
     LinkStories::of(service, keys.iter().map(|name| key(name)))
 }
 

@@ -42,13 +42,49 @@ pub(super) fn note(folders: &Folders, work: &WorkId, logins: &LoginValues) -> io
 
 /// All that were noted. It is an error if an agent has worked and nothing is noted.
 pub(super) fn of_work(folders: &Folders, work: &WorkId) -> io::Result<LoginValues> {
-    match File::open(file_of(folders, work)) {
+    noted_in(&folders.of_work(work))
+}
+
+/// Why nobody knows all logins that agents had.
+pub(super) enum Unknown {
+    /// With the file or folder that can't be read.
+    Unreadable(PathBuf, io::Error),
+    /// There is a conversation in this folder, and nothing says which logins its agent had.
+    NotNoted(PathBuf),
+}
+
+/// All that were noted for any work.
+pub(super) fn of_all(folders: &Folders) -> Result<LoginValues, Unknown> {
+    let works = folders.works();
+    let of_works = |error| Unknown::Unreadable(works.clone(), error);
+    let entries = match fs::read_dir(&works) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(LoginValues::default()),
+        entries => entries.map_err(of_works)?,
+    };
+    let mut all = LoginValues::default();
+    for entry in entries {
+        let folder = entry.map_err(of_works)?.path();
+        // A file manager can have put a file there.
+        if !fs::metadata(&folder).map_err(of_works)?.is_dir() {
+            continue;
+        }
+        let noted = noted_in(&folder).map_err(|error| match error.kind() {
+            ErrorKind::NotFound => Unknown::NotNoted(folder.clone()),
+            _ => Unknown::Unreadable(folder.join(HAD_LOGINS), error),
+        })?;
+        all = all.and(noted);
+    }
+    Ok(all)
+}
+
+fn noted_in(folder: &Path) -> io::Result<LoginValues> {
+    match File::open(folder.join(HAD_LOGINS)) {
         Ok(mut file) => {
             file.lock_shared()?;
             read(&mut file)
         }
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            if has_conversation(&folders.of_work(work))? {
+            if has_conversation(folder)? {
                 return Err(error);
             }
             Ok(LoginValues::default())

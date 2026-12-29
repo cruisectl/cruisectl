@@ -156,6 +156,7 @@ impl Material {
         let mut left_out: Vec<_> = cut.map(|(part, _)| part).collect();
         left_out.extend(unreadable(details));
         let mut around: Vec<_> = attached(details).into_iter().collect();
+        around.extend(details.untold_titles());
         let mut linked = |all: &[Linked], what| {
             let more = all.len().saturating_sub(LINKED);
             if more > 0 {
@@ -210,9 +211,11 @@ fn told(story: &Linked) -> Value {
     let short = |text: &str| cut(text, TITLE).0;
     let mut told = json!({
         "key": story.key.0,
-        "title": short(&story.title),
         "status": short(&story.status),
     });
+    if !story.title.is_empty() {
+        told["title"] = short(&story.title).into();
+    }
     if let Some(how) = story.how() {
         told["relation"] = short(&how).into();
     }

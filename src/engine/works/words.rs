@@ -26,6 +26,7 @@ use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::{Choice, with_texts};
 use crate::clean::{clean_but_tabs, clean_lines, cut_after};
 use crate::domain::Effort;
+use crate::domain::found_places::FoundPlace;
 use crate::domain::noticed::Claims;
 use crate::domain::pr_text::{Gaps, Hiding, code_without_secrets};
 use crate::domain::weakened::SeenChange;
@@ -34,10 +35,13 @@ use crate::domain::work::{
     TakeLess, WorkId,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
+use crate::engine::create::projects_beside;
 use crate::ports::{GitHub, LoopDeed};
 use crate::secrets::Hidden;
 use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
 
+const OTHER_LIMITS: &str =
+    "Your settings changed while this step was prepared, so no agent has started";
 const NOT_YET: &str = "This version of cruisectl can't do that yet";
 /// How long nothing may move before an agent counts as stalled.
 const QUIET: Duration = Duration::from_secs(10 * 60);
@@ -54,6 +58,10 @@ const MOST_QUESTION: usize = 4_000;
 pub trait Sources: Send + Sync {
     /// The story as it is now.
     async fn story(&self, saved: &SavedWork) -> Result<Box<StoryDetails>, Failure>;
+
+    /// Whether the agents of this work may still get titles of stories in these projects and
+    /// repos.
+    async fn may_tell(&self, saved: &SavedWork, projects: &[String]) -> Result<bool, Failure>;
 
     /// What the settings say now about this step.
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure>;
@@ -624,6 +632,10 @@ impl Words {
                 told.changed,
             )
             .await?;
+        // Whoever goes on in a conversation knows them, or has even named them.
+        if step == Step::Plan && !conversation.is_started {
+            Self::add_places(&mut briefing, saved, record, &story);
+        }
         let (checks, to_check) = self
             .add_criteria(&mut briefing, saved, record, &story.criteria, has_begun)
             .await?;
@@ -666,6 +678,7 @@ impl Words {
                 data,
                 shape: Some(shape),
                 limits,
+                beside: projects_beside(&saved.work.story, &story),
             },
             story: Some(told),
             given: fix
@@ -738,6 +751,13 @@ impl Script for Words {
         // The conversation belongs to the other one, and its answer would get the wrong name.
         if means.choice.program != job.choice.program {
             return Err(NoJob::OtherAgent);
+        }
+        // Another try reads the story again, and leaves out what isn't allowed any more.
+        if !self.sources.may_tell(saved, &job.beside).await? {
+            return Err(NoJob::Failed(Failure {
+                why: OTHER_LIMITS.into(),
+                again: true,
+            }));
         }
         let limits = limits_of(&means, saved)?;
         let limits = match step {
@@ -812,6 +832,11 @@ impl Script for Words {
     fn noticed(&self, folder: &Path, end: &AgentEnd) -> Option<Claims> {
         let answer = end.answer.as_ref()?;
         Some(self.noticed_in(folder, answer))
+    }
+
+    fn found_places(&self, step: Step, folder: &Path, end: &AgentEnd) -> Vec<FoundPlace> {
+        let answer = end.answer.as_ref();
+        answer.map_or_else(Vec::new, |answer| self.places_in(step, folder, answer))
     }
 
     async fn notes(&self, work: WorkId, end: &AgentEnd) -> Vec<(NoteKind, Note)> {

@@ -144,6 +144,12 @@ impl OpenForm {
         step(self.form.as_mut())
     }
 
+    /// `false` if it has no fields now, so that the wheel is the same as the arrows.
+    pub fn on_wheel(&mut self, key: KeyCode) -> bool {
+        let fields = self.form.fields();
+        fields.map(|fields| fields.on_wheel(key)).is_some()
+    }
+
     /// What it asks now has to be on the screen before the next key.
     pub fn follow_question(&mut self) {
         if self.form.asks_anew() {

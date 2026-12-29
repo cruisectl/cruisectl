@@ -31,7 +31,7 @@ use crate::domain::work::{
     Answer, AskedPoint, Dispute, Echo, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
     Rejection, SeenFinding, SeenReview, Settled, TrialFacts, Work, settle_findings,
 };
-use crate::domain::{Answered, RemarkId, SeenRemark, Sha};
+use crate::domain::{Answered, Fingerprint, RemarkId, SeenRemark, Sha};
 use crate::store::{Loaded, Note};
 
 /// The ID of a finding is a hash, so none is called like these.
@@ -52,6 +52,8 @@ const BY: &str = "by";
 const WORDS: &str = "words_of_criteria";
 /// Also there: when the texts of the comments were changed that the reviewer has read.
 const TEXTS: &str = "texts";
+/// Also there: which story it was about.
+const STORY: &str = "story";
 /// Also there: the comments that it only got because they were fixed in an older commit.
 const FIXED_BEFORE: &str = "fixed_before";
 /// Also there: the planned check of each criterion, as the reviewer was told. The user can set
@@ -166,6 +168,8 @@ pub(super) struct Findings {
     trial: Option<Trial>,
     /// The program that reviewed, if it is known.
     by: Option<String>,
+    /// The story that the reviewer has read. An older note doesn't have it.
+    story: Option<Fingerprint>,
     /// The words of the criteria that its findings name, as far as they are known.
     words: HashMap<CriterionId, String>,
     /// The planned checks that the reviewer was told. An older note says nothing about them, so
@@ -267,6 +271,7 @@ impl Findings {
             review: None,
             trial: None,
             by: None,
+            story: None,
             words: HashMap::new(),
             checks: BTreeMap::new(),
             lost: Vec::new(),
@@ -296,6 +301,7 @@ impl Findings {
             found.is_review_whole &= is_of_trial || !is_lost;
             if note.id == REVIEW {
                 found.by = json[BY].as_str().map(Into::into);
+                found.story = serde_json::from_value(json[STORY].clone()).ok();
                 found.words = serde_json::from_value(json[WORDS].clone()).unwrap_or_default();
                 found.texts = serde_json::from_value(json[TEXTS].clone()).unwrap_or_default();
                 found.checks = serde_json::from_value(json[CHECKS].clone()).unwrap_or_default();
@@ -534,6 +540,16 @@ impl Findings {
         let is_whole = self.is_complete && self.lost.is_empty();
         let review = self.review.as_ref();
         review.filter(|review| is_whole && review.commit == *head)
+    }
+
+    /// The commit of the newest review, if the next one only has to look at what has changed
+    /// since: all of the change was reviewed by then for this story, and nothing of what was
+    /// found is missing.
+    pub fn reviewed_for(&self, story: &Fingerprint) -> Option<&Sha> {
+        let is_same = (self.story.as_ref()).is_some_and(|its| its.has_same_text(story));
+        let is_whole = is_same && self.is_complete && self.lost.is_empty();
+        let review = self.review.as_ref().filter(|_| is_whole)?;
+        (review.left_out.high == 0).then_some(&review.commit)
     }
 
     /// The comments whose words a review of `head` needs.
@@ -1015,6 +1031,12 @@ fn id_of(point: &Open) -> Option<FindingId> {
     }
 }
 
+/// The same note with the story that the reviewer has read.
+pub(super) fn with_story(mut review: Note, story: &Fingerprint) -> Note {
+    review.json[STORY] = json!(story);
+    review
+}
+
 /// `by` is the program that reviewed, and `criteria` are those that it was given.
 /// `texts` are those of the comments that it was given, and `fixed_before` those among them
 /// that nobody has called fixed since the review before.
@@ -1314,6 +1336,52 @@ mod tests {
             let notes = vec![review(vec![finding("f1", state.clone())])];
             assert_eq!(standing(notes, &work), *expected, "{state:?}");
         }
+    }
+
+    /// Otherwise something that nobody has read, or that got lost, would never be looked at.
+    #[test]
+    fn only_a_whole_review_of_the_same_story_makes_the_next_one_smaller() {
+        let story = |text: &str| -> Fingerprint {
+            serde_json::from_value(json!({ "text": text, "all": "with comments" })).expect("one")
+        };
+        let of = |notes: Loaded<Note>| {
+            let known = Findings::of(&notes, &work(&[]));
+            known.reviewed_for(&story("yen")).cloned()
+        };
+        let whole = || with_story(review(Vec::new()), &story("yen"));
+        let lacks = |left_out: &serde_json::Value| {
+            let mut note = whole();
+            note.json["left_out"] = left_out.clone();
+            loaded(vec![note])
+        };
+        assert_eq!(of(loaded(vec![whole()])), Some(sha()));
+        let small = json!({ "high": 0, "low": 2, "needless": 0, "checked": 1 });
+        assert_eq!(of(lacks(&small)), Some(sha()));
+
+        let large = json!({ "high": 1, "low": 0, "needless": 0, "checked": 0 });
+        let other = with_story(review(Vec::new()), &story("pounds"));
+        let unread = Note {
+            version: 2,
+            ..decision_note(&FindingId("f1".into()), &Decision::Wants)
+        };
+        let gone = Loaded {
+            items: vec![whole()],
+            problems: vec!["One note can't be read.".into()],
+        };
+        for notes in [
+            loaded(Vec::new()),
+            loaded(vec![review(Vec::new())]),
+            loaded(vec![other]),
+            loaded(vec![whole(), unread]),
+            lacks(&large),
+            gone,
+        ] {
+            let said = format!("{:?}", notes.items);
+            assert_eq!(of(notes), None, "{said}");
+        }
+        // The writer objects to a finding that isn't there any more.
+        let known = Findings::of(&loaded(vec![whole()]), &work(&[(ours("f1"), WHY)]));
+        assert_eq!(known.reviewed_for(&story("yen")), None);
     }
 
     #[test]

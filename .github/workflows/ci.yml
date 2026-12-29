@@ -210,6 +210,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends bubblewrap
           just sandbox
+      # The compiler needs up to 16 GB for all tests, as much as the machine has. If
+      # that runs out, GitHub stops the machine and only says "shutdown signal".
+      - name: Add 8 GB of swap
+        run: |
+          sudo fallocate --length 8G /more-swap
+          sudo chmod 600 /more-swap
+          sudo mkswap /more-swap
+          sudo swapon /more-swap
       - run: just coverage-part "$PART"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

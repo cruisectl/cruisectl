@@ -4130,6 +4130,49 @@
           },
           "ask": 1,
           "request": {
+            "LookAtPush": "00000000-0000-0000-0000-000000000000"
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Push": {
+              "commit": "a1b2c3",
+              "is_again": true,
+              "reason": "The test was wrong.",
+              "session": "00000000-0000-0000-0000-000000000000",
+              "weakened": [
+                "w1",
+                "w2"
+              ]
+            }
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
             "Allow": {
               "agent": "opencode",
               "model": "ollama/qwen3:8b",
@@ -22703,6 +22746,143 @@
               "files": 2,
               "has_more": true,
               "has_repos": true
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "ToPush": {
+              "branch": "feat/PAY-1-pay-by-card",
+              "commit": "a1b2c3",
+              "commits": 21,
+              "files": 2,
+              "folder": "/works/pay",
+              "is_again": true,
+              "repo": "shop/pay",
+              "titles": [
+                "feat: pay by card"
+              ],
+              "weakened": [
+                {
+                  "Check": {
+                    "id": "w1",
+                    "is_old_line": false,
+                    "kind": "TestGone",
+                    "line": 3,
+                    "now": "fn pays()",
+                    "path": "tests/pay.rs",
+                    "was": "fn it_pays()",
+                    "words": "The test \"it_pays\" is gone."
+                  }
+                },
+                {
+                  "Controls": {
+                    "files": [
+                      {
+                        "hidden_new": 2,
+                        "hidden_old": 1,
+                        "lines": [
+                          {
+                            "below": [
+                              {
+                                "skipped": 0,
+                                "text": "run: just test"
+                              }
+                            ],
+                            "is_new": true,
+                            "number": 7,
+                            "parts": [
+                              {
+                                "skipped": 2,
+                                "text": "run: just test"
+                              }
+                            ]
+                          }
+                        ],
+                        "old_path": ".github/workflows/test.yml",
+                        "path": ".github/workflows/ci.yml",
+                        "words": [
+                          "This file is new."
+                        ]
+                      },
+                      {
+                        "hidden_new": 2,
+                        "hidden_old": 1,
+                        "lines": [
+                          {
+                            "below": [
+                              {
+                                "skipped": 0,
+                                "text": "run: just test"
+                              }
+                            ],
+                            "is_new": true,
+                            "number": 7,
+                            "parts": [
+                              {
+                                "skipped": 2,
+                                "text": "run: just test"
+                              }
+                            ]
+                          }
+                        ],
+                        "named_by": {
+                          "File": ".github/style.py"
+                        },
+                        "old_path": ".github/workflows/test.yml",
+                        "path": ".github/workflows/ci.yml",
+                        "words": [
+                          "This file is new."
+                        ]
+                      },
+                      {
+                        "hidden_new": 2,
+                        "hidden_old": 1,
+                        "lines": [
+                          {
+                            "below": [
+                              {
+                                "skipped": 0,
+                                "text": "run: just test"
+                              }
+                            ],
+                            "is_new": true,
+                            "number": 7,
+                            "parts": [
+                              {
+                                "skipped": 2,
+                                "text": "run: just test"
+                              }
+                            ]
+                          }
+                        ],
+                        "named_by": "TestCommand",
+                        "old_path": ".github/workflows/test.yml",
+                        "path": ".github/workflows/ci.yml",
+                        "words": [
+                          "This file is new."
+                        ]
+                      }
+                    ],
+                    "id": "w2",
+                    "more": 1
+                  }
+                }
+              ]
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "Pushed": {
+              "branch": "feat/PAY-1-pay-by-card",
+              "commits": 21
             }
           },
           "ask": 1

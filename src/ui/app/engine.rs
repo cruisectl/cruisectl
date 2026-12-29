@@ -199,6 +199,7 @@ impl App {
         self.lose_post_answers();
         self.lose_sprint_answers();
         self.lose_agent_answers();
+        self.lose_push_answers();
         self.opening = None;
         if self.deeds.iter().any(|asked| asked.is_agreed) {
             self.messages.fail(UNKNOWN_DEED);
@@ -300,12 +301,12 @@ impl App {
 
     /// `first` is what to press before the key.
     pub(super) fn late(&self, first: &str) -> String {
-        let key = self.restart_key();
+        let key = self.way_to_restart();
         format!("The engine wasn't ready in time. Press {first}{key} to try again.")
     }
 
     pub(super) fn other_version(&self) -> String {
-        let key = self.restart_key();
+        let key = self.way_to_restart();
         format!("The engine is another version. Restart it with {key}, or quit with :qa.")
     }
 

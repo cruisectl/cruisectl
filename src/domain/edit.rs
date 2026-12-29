@@ -125,6 +125,9 @@ pub struct Conflict {
 /// What Jira has of a change whose answer got lost.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Landed {
+    /// Why nobody can find out any more: the story isn't there, or another one has its key.
+    /// Then all else is empty.
+    pub gone: Option<String>,
     /// Of the changed fields, as they are now.
     pub now: StoryValues,
     /// The IDs of the fields that have the change.

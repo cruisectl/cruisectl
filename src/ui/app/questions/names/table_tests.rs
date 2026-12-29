@@ -1,6 +1,7 @@
 //! Each kind of question beside the names of its answers. With "Yes" and "No", none of them
 //! could be wrong. Now somebody could approve what they wanted to refuse.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use uuid::Uuid;
@@ -15,7 +16,7 @@ use crate::domain::half_merge::{MergeAt, MergeEnd};
 use crate::domain::samples::{self, deeds, doubt, errand, sprint_facts, work_requests};
 use crate::domain::work::{UserWish, WorkRequest};
 use crate::domain::{
-    Action, Ask, Deed, PostKind, PostNotice, PostRequest, SprintContents, SprintReport,
+    Action, Ask, Deed, NotesOf, PostKind, PostNotice, PostRequest, SprintContents, SprintReport,
     SprintRequest, StatusId, StoryForm, StoryInput, StoryKey, StoryPage, StoryRequest, question,
     snapshot_of_deeds,
 };
@@ -456,8 +457,9 @@ fn about_programs() -> Vec<Question> {
     let running = || Running::Count(1);
     let giving = Giving {
         session: id(),
-        pr: samples::pr_id(),
+        of: NotesOf::Pr(samples::pr_id()),
         notes: Vec::new(),
+        given: HashMap::new(),
     };
     let give = Answer::Give(Box::new(giving), None);
     let stop = Answer::Stop(id(), Unsaved::NotAsked);

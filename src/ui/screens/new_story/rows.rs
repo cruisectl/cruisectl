@@ -11,6 +11,8 @@ use crate::ui::text::clean;
 
 /// The ID of the option for no value.
 pub(super) const NONE: &str = "";
+/// Not the ID of any option, since none has a line break.
+const SEVERAL: &str = "\n";
 const WRONG_ESTIMATE: &str = "The estimate has to be a number, such as 3.";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -246,16 +248,22 @@ fn entry(field: &FormField, value: Option<&Value>) -> Entry {
             _ => line(&shown),
         };
     };
+    let is_several = value.is_some_and(|value| match &field.kind {
+        FormKind::Person(_) => value["others"].is_array(),
+        FormKind::Many(_) => value.as_array().is_some_and(|all| all.len() > 1),
+        _ => false,
+    });
     let id = value.map(|value| match &field.kind {
         FormKind::Person(_) => &value["accountId"],
-        FormKind::Many(_) if value.as_array().is_some_and(|all| all.len() > 1) => &Value::Null,
         FormKind::Many(_) => &value[0]["id"],
         _ => &value["id"],
     });
+    let id = id.and_then(Value::as_str).unwrap_or(NONE);
     let none = (!field.is_required).then(|| option(NONE, "Nothing"));
     Entry::Pick {
         options: none.into_iter().chain(options.iter().cloned()).collect(),
-        picked: id.and_then(Value::as_str).unwrap_or(NONE).into(),
+        // No single option says what several are.
+        picked: if is_several { SEVERAL } else { id }.into(),
         other: clean(&shown),
     }
 }
