@@ -22,7 +22,7 @@ const STEPS: usize = 30;
 /// Small, since most of the time goes into drawing.
 const SIZES: [(u16, u16); 4] = [(120, 24), (100, 20), (80, 20), (40, 12)];
 /// What can follow `Ctrl+w`.
-const PANE_KEYS: &str = "vshjklHJKLxz=<>+-1234tTnpqaabb";
+const PANE_KEYS: &str = "vsnhjklHJKLxz=<>+-1234tTwWpocqaabb";
 /// Those that run from the beginning, and those that can start later.
 const FIRST: [&str; 4] = ["alpha", "bravo", "coral", "delta"];
 const LATER: [&str; 2] = ["eagle", "flint"];
@@ -155,10 +155,8 @@ impl Walk {
         let mut split = Split::of(ui);
         if is_together {
             split.open("alpha");
-            split.window("vL");
-            split.open("bravo");
-            split.window("vL");
-            split.open("coral");
+            split.beside('v', "bravo");
+            split.beside('v', "coral");
             split.window("ahab");
         }
         Self {
@@ -367,6 +365,8 @@ impl Walk {
             assert!(!stops, "round {round}: {:?}", self.done);
         }
         self.check_kept(round);
+        let lists = self.split.lists();
+        assert!(lists < 2, "round {round}: {:?}", self.done);
     }
 
     /// Types a letter that is no command.
@@ -392,6 +392,10 @@ impl Walk {
             assert_eq!(error, None, "round {round}: {:?}", self.done);
             let again = Tabs::from_json(&tabs.to_json());
             assert_eq!(again, (tabs, None), "round {round}: {:?}", self.done);
+            for name in FIRST.iter().chain(&LATER) {
+                let panes = text.matches(&id(name).to_string()).count();
+                assert!(panes < 2, "{name}, round {round}: {:?}\n{text}", self.done);
+            }
         }
     }
 }

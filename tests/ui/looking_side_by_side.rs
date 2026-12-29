@@ -15,7 +15,7 @@ fn two(is_side_by_side: bool) -> Ui {
     let mut split = Split::new((220, 50));
     for (index, name) in ["PAY-148", "PAY-142"].into_iter().enumerate() {
         if index > 0 {
-            split.window(if is_side_by_side { "v" } else { "t" });
+            split.list_beside(if is_side_by_side { 'v' } else { 't' });
         }
         split.keys(&format!("/{name}"));
         split.key(ENTER);
@@ -23,9 +23,9 @@ fn two(is_side_by_side: bool) -> Ui {
     }
     let mut ui = split.ui;
     let (there, back) = if is_side_by_side {
-        ("l", "h")
+        ("h", "l")
     } else {
-        ("n", "n")
+        ("gt", "gt")
     };
     ui.keys("4");
     window(&mut ui, there);
@@ -116,7 +116,7 @@ fn a_page_that_nobody_has_read_goes_before_the_update_of_its_neighbor() {
         reply(&mut ui, question);
     }
     asks_for(&mut ui, 30, &changes(88));
-    window(&mut ui, "l");
+    window(&mut ui, "h");
     ui.keys("6");
 
     let (ask, about) = ui.looks_for(at(31)).expect("a question");
@@ -132,11 +132,11 @@ fn a_page_that_nobody_has_read_goes_before_the_update_of_its_neighbor() {
 fn a_pull_request_in_another_tab_is_asked_for_again_once_it_shows() {
     let mut ui = two(false);
     asks_for(&mut ui, 1, &changes(88));
-    window(&mut ui, "n");
+    window(&mut ui, "gt");
     // This question ends the one before.
     asks_for(&mut ui, 2, &changes(90));
 
-    window(&mut ui, "n");
+    window(&mut ui, "gt");
 
     asks_for(&mut ui, 3, &changes(88));
 }
@@ -150,7 +150,7 @@ fn reload_is_offered_only_for_a_failure_in_view() {
         ui.app.on_message(ToUi::Look { ask, at, answer });
         assert!(ui.shows("R Reload"), "{}", ui.text());
 
-        window(&mut ui, if is_side_by_side { "l" } else { "n" });
+        window(&mut ui, if is_side_by_side { "h" } else { "gt" });
 
         assert_eq!(ui.shows("R Reload"), is_side_by_side, "{}", ui.text());
     }

@@ -78,9 +78,7 @@ impl Tabs {
             shows.and_then(|what| self.find(what)) != Some(*pane)
         };
         let doubles = self.panes().filter(is_double);
-        doubles.fold(self.clone(), |tabs, pane| {
-            tabs.close(pane).unwrap_or(tabs)
-        })
+        doubles.fold(self.clone(), |tabs, pane| tabs.close(pane).unwrap_or(tabs))
     }
 
     /// Gives a pane in any tab the focus, and goes to that tab.
@@ -116,8 +114,8 @@ impl Tabs {
         self.with_current(changed).without_closed()
     }
 
-    /// Splits the focused pane, with the new one on the right or below. `None` if there are too many panes already, or if
-    /// the splits would be too deep.
+    /// Splits the focused pane, with the new one on the right or below. `None` if there
+    /// are too many panes already, or if the splits would be too deep.
     #[must_use]
     pub fn split(&self, flow: Flow, shows: Shows) -> Option<Self> {
         let (tabs, pane) = self.with_new_pane(shows)?;

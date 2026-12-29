@@ -1,0 +1,357 @@
+//! What a new pane shows, and that nothing is open twice.
+
+use crossterm::event::KeyCode;
+use cruisectl::domain::*;
+use cruisectl::protocol::{ToEngine, ToUi};
+
+use super::split_support::*;
+use super::support::*;
+
+const OPEN_ALREADY: &str = "This is open already, so you are there now.";
+
+/// The list, and beside it these shells. The last one has the focus.
+fn list_and(names: &[&str]) -> Split {
+    let mut split = Split::new(LARGE);
+    for name in names {
+        split.choose(name);
+        split.window("v");
+    }
+    split
+}
+
+fn has_keys(split: &mut Split, name: &'static str) {
+    split.keys("ix");
+    split.ctrl('q');
+    assert_eq!(
+        split.typed(),
+        text_of(&[(name, "x")]),
+        "{}",
+        split.ui.text()
+    );
+}
+
+#[test]
+fn a_chosen_session_opens_on_the_right_and_gets_the_keys() {
+    let mut split = list_and(&["alpha"]);
+    assert_eq!(split.titles(), ["alpha"], "{}", split.ui.text());
+    assert_eq!(split.lists(), 1);
+    assert!(split.title("alpha").0 > 78);
+    has_keys(&mut split, "alpha");
+}
+
+#[test]
+fn a_chosen_session_opens_below() {
+    let mut split = Split::new(LARGE);
+    split.choose("alpha");
+    split.window("s");
+    assert_eq!(split.lists(), 1);
+    assert!(split.title("alpha").1 > 20, "{}", split.ui.text());
+    assert_eq!(split.size_of("alpha").0, 160);
+    has_keys(&mut split, "alpha");
+}
+
+#[test]
+fn a_chosen_session_opens_in_a_new_tab() {
+    let mut split = Split::new(LARGE);
+    split.choose("alpha");
+    split.window("t");
+    assert_eq!((split.lists(), split.titles()), (0, vec!["alpha"]));
+    split.go_to_tab('T');
+    assert_eq!((split.lists(), split.titles()), (1, vec![]));
+}
+
+/// The list stays at its side, and the panes keep the order in which they came.
+#[test]
+fn from_the_list_the_next_one_opens_at_the_far_end() {
+    let mut split = list_and(&["alpha", "bravo"]);
+    assert_eq!(split.titles(), ["alpha", "bravo"], "{}", split.ui.text());
+    assert!(split.ui.place_of("/work/coral").0 < split.title("alpha").0);
+    has_keys(&mut split, "bravo");
+
+    // From a session, right beside it.
+    split.window("h");
+    split.beside('v', "coral");
+    assert_eq!(split.titles(), ["alpha", "coral", "bravo"]);
+}
+
+#[test]
+fn what_is_open_already_gets_the_focus_and_no_second_pane() {
+    for keys in ["v", "s", "t"] {
+        let mut split = list_and(&["alpha", "bravo"]);
+        split.choose("alpha");
+        split.window(keys);
+        assert!(split.ui.shows(OPEN_ALREADY), "{}", split.ui.text());
+        assert_eq!(split.titles(), ["alpha", "bravo"]);
+        has_keys(&mut split, "alpha");
+    }
+}
+
+#[test]
+fn enter_goes_to_where_a_session_is_open() {
+    let mut split = list_and(&["alpha", "bravo"]);
+    split.choose("alpha");
+    split.key(ENTER);
+    assert_eq!((split.lists(), split.titles()), (1, vec!["alpha", "bravo"]));
+    has_keys(&mut split, "alpha");
+}
+
+#[test]
+fn esc_goes_to_the_list_if_it_is_open() {
+    let mut split = list_and(&["alpha", "bravo"]);
+    split.key(ESC);
+    assert_eq!((split.lists(), split.titles()), (1, vec!["alpha", "bravo"]));
+    split.window("q");
+    assert_eq!(
+        split.lists(),
+        0,
+        "the list has the focus: {}",
+        split.ui.text()
+    );
+}
+
+#[test]
+fn a_session_asks_what_opens_beside_it() {
+    let mut split = Split::columns(LARGE, &["alpha"]);
+    split.told();
+    let before = split.ui.text();
+    for (key, question) in [
+        ("v", "What opens on the right?"),
+        ("s", "What opens below?"),
+        ("t", "What opens in the new tab?"),
+    ] {
+        split.window(key);
+        assert!(split.ui.shows(question), "{}", split.ui.text());
+        assert!(split.ui.shows("shell in bravo"), "{}", split.ui.text());
+        let own = split.ui.places_of("shell in alpha").len();
+        assert_eq!(own, 1, "only its title: {}", split.ui.text());
+        split.key(ESC);
+        assert_eq!(split.ui.text(), before);
+    }
+    assert_eq!(split.told(), []);
+}
+
+#[test]
+fn the_question_has_the_list_only_if_it_is_not_open() {
+    let entry = "The list of sessions";
+    let mut split = Split::columns(LARGE, &["alpha"]);
+    split.window("v");
+    assert!(split.ui.shows(entry), "{}", split.ui.text());
+    split.pick(entry);
+    assert_eq!(split.lists(), 1);
+
+    let mut split = list_and(&["alpha"]);
+    split.window("v");
+    assert!(!split.ui.shows(entry), "{}", split.ui.text());
+}
+
+#[test]
+fn the_question_names_first_who_needs_the_user_and_nobody_who_is_done() {
+    let mut data = with_shells(4);
+    data.shells[2].state = SessionState::Waiting(Why {
+        wants: Wants::Permission,
+        text: "Delete it?".into(),
+    });
+    data.shells[3].state = SessionState::Ended(How::Stopped);
+    let mut ui = Ui::showing(data);
+    ui.size = LARGE;
+    let mut split = Split::of(ui);
+    split.open("alpha");
+    split.window("v");
+    let row = |name| split.ui.place_of(&format!("shell in {name}")).1;
+    assert!(row("coral") < row("bravo"), "{}", split.ui.text());
+    assert!(!split.ui.shows("shell in delta"), "{}", split.ui.text());
+}
+
+#[test]
+fn a_new_shell_opens_beside_a_session() {
+    let mut split = Split::columns(LARGE, &["alpha"]);
+    split.told();
+    split.window("v");
+    split.pick("New shell in your home folder");
+    let told = split.told();
+    let ask = told.iter().find_map(|message| match message {
+        ToEngine::StartShell { ask, .. } => Some(*ask),
+        _ => None,
+    });
+    let ask = ask.unwrap_or_else(|| panic!("no new shell in {told:?}"));
+    assert_eq!(split.titles(), ["alpha"], "{}", split.ui.text());
+    assert!(split.ui.shows("new shell"), "{}", split.ui.text());
+    assert!(split.is_open("alpha"));
+
+    let session = Ok(id("bravo"));
+    split.ui.app.on_message(ToUi::Started { ask, session });
+    split.tick();
+    assert_eq!(split.titles(), ["alpha", "bravo"], "{}", split.ui.text());
+}
+
+#[test]
+fn without_the_engine_no_pane_opens_for_a_new_shell() {
+    let mut split = Split::columns(LARGE, &["alpha"]);
+    split.ui.app.on_disconnect();
+    split.told();
+    split.window("v");
+    split.pick("New shell in your home folder");
+    let told = split.told();
+    let starts = |x: &ToEngine| matches!(x, ToEngine::StartShell { .. });
+    assert!(!told.iter().any(starts), "{told:?}");
+    assert_eq!(split.size_of("alpha").0, 160, "{}", split.ui.text());
+}
+
+/// As in Vim, where it is a new window.
+#[test]
+fn a_new_pane_asks_even_if_a_session_is_chosen() {
+    let mut split = Split::new(LARGE);
+    split.choose("alpha");
+    split.window("n");
+    assert!(split.ui.shows("What opens below?"), "{}", split.ui.text());
+    split.pick("shell in bravo");
+    assert!(split.title("bravo").1 > 20, "{}", split.ui.text());
+}
+
+#[test]
+fn a_list_without_a_chosen_session_asks() {
+    let mut split = Split::new(LARGE);
+    split.keys("/nothing like it");
+    split.key(ENTER);
+    split.window("v");
+    let text = split.ui.text();
+    assert!(text.contains("What opens on the right?"), "{text}");
+}
+
+#[test]
+fn the_keys_go_round_and_back() {
+    let mut split = Split::columns(LARGE, &["alpha", "bravo", "coral"]);
+    for (key, name) in [
+        ("w", "alpha"),
+        ("w", "bravo"),
+        ("p", "alpha"),
+        ("p", "bravo"),
+        ("W", "alpha"),
+        ("W", "coral"),
+    ] {
+        split.window(key);
+        has_keys(&mut split, name);
+    }
+}
+
+#[test]
+fn before_a_second_pane_was_used_there_is_no_way_back() {
+    let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
+    split.window("T");
+    split.beside('v', "coral");
+    split.window("q");
+    split.window("p");
+    assert!(split.ui.shows("There is only one pane here."));
+}
+
+#[test]
+fn arrows_go_to_the_pane_beside() {
+    let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
+    split.ctrl('w');
+    split.key(KeyCode::Left);
+    has_keys(&mut split, "alpha");
+    split.ctrl('w');
+    split.key(KeyCode::Right);
+    has_keys(&mut split, "bravo");
+}
+
+#[test]
+fn ctrl_may_stay_held() {
+    let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
+    split.ctrl('w');
+    split.ctrl('h');
+    has_keys(&mut split, "alpha");
+    split.ctrl('w');
+    split.ctrl('w');
+    has_keys(&mut split, "bravo");
+
+    // This one gives up what has begun, as in Vim.
+    split.ctrl('w');
+    split.ctrl('c');
+    assert_eq!(split.titles(), ["alpha", "bravo"]);
+}
+
+#[test]
+fn the_others_close_and_their_programs_go_on() {
+    let mut split = Split::columns(LARGE, &["alpha", "bravo", "coral"]);
+    split.told();
+    split.window("o");
+    assert_eq!(split.titles(), ["coral"]);
+    assert_eq!(split.size_of("coral").0, 160);
+    let told = split.told();
+    let stops = |x: &ToEngine| matches!(x, ToEngine::StopSession { .. });
+    assert!(!told.iter().any(stops), "{told:?}");
+    split.window("o");
+    assert!(split.ui.shows("There is only one pane here."));
+}
+
+#[test]
+fn both_keys_of_vim_close_a_pane() {
+    for key in ["q", "c"] {
+        let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
+        split.window(key);
+        assert_eq!(split.titles(), ["alpha"]);
+    }
+}
+
+#[test]
+fn a_session_that_is_open_moves_to_where_it_is_dropped() {
+    let mut split = list_and(&["alpha", "bravo"]);
+    let from = split.ui.place_of("/work/alpha");
+    split.drag(from, (158, 20));
+    assert_eq!(split.titles(), ["bravo", "alpha"], "{}", split.ui.text());
+
+    // On its own pane, nothing happens.
+    let before = split.ui.text();
+    let (x, y) = split.title("bravo");
+    split.drag(split.ui.place_of("/work/bravo"), (x + 5, y + 10));
+    assert_eq!(
+        split.titles(),
+        ["bravo", "alpha"],
+        "{before}\n{}",
+        split.ui.text()
+    );
+}
+
+/// A story that is open beside the list.
+fn story_beside_the_list() -> Split {
+    let mut split = Split::columns(LARGE, &["alpha"]);
+    split.list_beside('v');
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    split.keys("gs");
+    split.window("h");
+    split.key(ESC);
+    split
+}
+
+#[test]
+fn a_story_is_open_only_once_too() {
+    let mut split = story_beside_the_list();
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    assert_eq!(split.lists(), 1, "{}", split.ui.text());
+    split.keys("gs");
+    assert_eq!(split.lists(), 1, "{}", split.ui.text());
+    assert_eq!(split.ui.places_of("1 Overview").len(), 1);
+    split.keys("2");
+    assert!(split.ui.shows("1 Overview"), "{}", split.ui.text());
+}
+
+/// Its pane closes, and the next one with the focus has a story.
+#[test]
+fn a_story_stays_when_the_session_with_the_focus_is_gone() {
+    let mut split = Split::columns(LARGE, &["alpha"]);
+    split.list_beside('v');
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    split.keys("gs");
+    split.window("h");
+    let mut data = with_shells(6);
+    data.shells.remove(0);
+    split.ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+    split.tick();
+    split.tick();
+    assert!(split.ui.shows("1 Overview"), "{}", split.ui.text());
+    assert_eq!((split.titles(), split.lists()), (vec![], 0));
+}

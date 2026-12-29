@@ -184,8 +184,10 @@ fn a_session_from_the_list_opens_where_it_is_dropped() {
 fn a_drop_in_the_middle_says_that_the_old_program_goes_on() {
     let mut split = Split::new(LARGE);
     split.open("alpha");
-    split.window("v");
     split.key(ESC);
+    split.keys("/alpha");
+    split.key(ENTER);
+    split.window("v");
     let from = split.ui.place_of("/work/bravo");
     split.told();
     split.mouse(LEFT, from);

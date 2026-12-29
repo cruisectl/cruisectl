@@ -141,6 +141,7 @@ mod ui {
     mod split_looks;
     mod split_mouse;
     mod split_names;
+    mod split_open;
     mod split_panes;
     mod split_random;
     mod split_select;

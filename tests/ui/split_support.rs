@@ -226,6 +226,19 @@ impl Split {
         }
     }
 
+    /// Clicks on the row of a shell in the list.
+    pub fn choose(&mut self, name: &str) {
+        let place = self.ui.place_of(&format!("/work/{name}"));
+        self.mouse(LEFT, place);
+        self.mouse(UP, place);
+    }
+
+    /// Goes to another tab of panes: `t` to the next one, `T` to the one before.
+    pub fn go_to_tab(&mut self, key: char) {
+        self.window("g");
+        self.key(KeyCode::Char(key));
+    }
+
     /// Opens a shell from the list in this pane.
     pub fn open(&mut self, name: &str) {
         self.keys("/");
