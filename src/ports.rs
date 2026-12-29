@@ -132,9 +132,8 @@ pub struct StoryMoved {
 }
 
 /// Whether a moved story is an issue that GitHub has closed, whatever its status says.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IssueClosed {
-    #[default]
     No,
     Yes,
     /// It was right before the move, and the look after it didn't work.

@@ -78,7 +78,7 @@ impl State {
                 if let Some(Step::Move { key, to, .. }) = change.steps.front() {
                     follow(&mut self.wishes, key, &to.shown, &moved.status);
                 }
-                change.closed = moved.closed;
+                change.closed = Some(moved.closed);
                 change.pick(&moved.status);
             }
             Reply::Planned(refused) => {

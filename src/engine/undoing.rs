@@ -16,7 +16,7 @@ use super::text::{self, Label};
 use super::undo::{Back, Undo};
 use super::wish::{is_dropped, overlap, unique};
 use crate::domain::{Action, StoryKey};
-use crate::ports::{IssueClosed, PortError};
+use crate::ports::PortError;
 use crate::protocol::UndoOffer;
 
 /// How long a half done undo waits in all until Jira's lists agree.
@@ -295,7 +295,7 @@ impl State {
             sent_from: None,
             expected: Vec::new(),
             refused: Vec::new(),
-            closed: IssueClosed::default(),
+            closed: None,
             waits_for_lists: false,
             turned_down: None,
             undoes: Some(undo.id),
@@ -336,7 +336,7 @@ fn waiting_undo(asked: Asked, undone: &Change) -> Change {
         sent_from: None,
         expected: Vec::new(),
         refused: Vec::new(),
-        closed: IssueClosed::default(),
+        closed: None,
         waits_for_lists: false,
         turned_down: None,
         undoes: Some(undone.id),

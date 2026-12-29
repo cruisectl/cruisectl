@@ -38,9 +38,9 @@ pub struct Change {
     pub expected: Vec<(StoryKey, Spot)>,
     /// The stories that Jira refused, while others moved.
     pub refused: Vec<ports::Refusal>,
-    /// Whether the moved story is a closed issue, as the answer to the move said. The
-    /// board hears of it together with the step.
-    pub closed: IssueClosed,
+    /// Whether the moved story is a closed issue, as the answer to the move said, if one
+    /// came. The board hears of it together with the step.
+    pub closed: Option<IssueClosed>,
     /// Whether an undo is half done and goes on once Jira's lists agree.
     pub waits_for_lists: bool,
     /// Why Jira did not take the last try, until the next one is sent. If there
@@ -298,7 +298,7 @@ impl State {
             sent_from: None,
             expected: Vec::new(),
             refused: Vec::new(),
-            closed: IssueClosed::default(),
+            closed: None,
             waits_for_lists: false,
             turned_down: None,
             undoes: None,

@@ -1126,6 +1126,40 @@ async fn a_move_without_a_look_afterwards_says_only_what_was_before() {
     assert!(is_shown_closed(&t, "PAY-130"), "until a sync knows better");
 }
 
+/// The first message is about the first move, though the board shows the second one already.
+#[tokio::test(start_paused = true)]
+async fn a_move_to_the_last_column_says_nothing_about_the_move_after_it() {
+    let (t, _) = issuelike(true).await;
+    t.fake.on_change(after(2));
+
+    let first = t.start(move_to("PAY-142", "Done")).await;
+    let second = t.start(move_to("PAY-142", "In Review")).await;
+
+    assert_eq!(t.column("PAY-142"), "In Review");
+    let first = first.await.expect("moved");
+    assert_eq!(first, done("Moved PAY-142 to Done."));
+    let text = "Moved PAY-142 to In Review. PAY-142 is still closed on GitHub. Reopen it there \
+        if it isn't done.";
+    assert_eq!(second.await.expect("moved"), done(text));
+}
+
+/// GitHub opens it after the card has moved, and a sync looks just between the two.
+#[tokio::test(start_paused = true)]
+async fn an_answer_and_a_sync_that_differ_leave_open_what_is_true() {
+    let (t, issues) = issuelike(true).await;
+    t.fake.on_change(after(2));
+    let moved = t.start(move_to("PAY-130", "To Do")).await;
+    t.engine.sync().await;
+    issues.is_closed.store(false, Ordering::Relaxed);
+
+    let text = "Moved PAY-130 to To Do. PAY-130 was closed on GitHub just before. Look there \
+        whether it still is.";
+    assert_eq!(moved.await.expect("moved"), done(text));
+
+    t.engine.sync().await;
+    assert!(!is_shown_closed(&t, "PAY-130"));
+}
+
 /// As with the workflow "Auto-close issue" and somebody who is quicker than it.
 #[tokio::test(start_paused = true)]
 async fn an_issue_that_is_closed_after_a_quick_undo_is_shown_by_the_next_sync() {

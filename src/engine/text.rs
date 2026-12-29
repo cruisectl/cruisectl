@@ -294,7 +294,7 @@ pub fn still_closed(done: &str, key: &StoryKey) -> String {
     ))
 }
 
-/// If nobody could look after the move.
+/// If nobody knows for sure what became of it after the move.
 pub fn was_closed(done: &str, key: &StoryKey) -> String {
     one_line(&format!(
         "{done} {key} was closed on GitHub just before. Look there whether it still is."

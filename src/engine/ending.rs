@@ -92,7 +92,7 @@ impl State {
             && let Some(step) = change.steps.pop_front()
         {
             change.done.push(step.clone());
-            let is_closed = change.closed != IssueClosed::No;
+            let is_closed = matches!(change.closed, Some(IssueClosed::Yes | IssueClosed::Perhaps));
             self.goes_on(id);
             if synced && !self.is_unread(&step) {
                 return;
@@ -168,18 +168,23 @@ impl State {
         let ActionOutcome::Done(mut text) = outcome else {
             return outcome;
         };
-        // The board has what the answer said, or something newer from a sync.
         let shown = self.snapshot();
         for step in change.done.iter().chain(&change.steps) {
             let Step::Move { key, .. } = step else {
                 continue;
             };
-            if find(&shown.stories, key).is_some_and(|story| shown.hides_closed(story)) {
-                text = match change.closed {
-                    IssueClosed::Perhaps => text::was_closed(&text, key),
-                    IssueClosed::Yes | IssueClosed::No => text::still_closed(&text, key),
-                };
+            // The board has what the answer said, or what a sync has seen since the move. The
+            // snapshot can show the next move already.
+            let story = find(&self.board.stories, key);
+            if !story.is_some_and(|story| shown.hides_closed(story)) {
+                continue;
             }
+            text = match change.closed {
+                // Only a sync has seen it.
+                None | Some(IssueClosed::Yes) => text::still_closed(&text, key),
+                // The sync can have looked before GitHub opened it, or after somebody closed it.
+                Some(IssueClosed::No | IssueClosed::Perhaps) => text::was_closed(&text, key),
+            };
         }
         ActionOutcome::Done(text)
     }
