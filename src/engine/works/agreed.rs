@@ -17,7 +17,7 @@ use std::fmt;
 use serde_json::{Value, json};
 
 use super::Works;
-use super::drive::{Mail, NOTHING_CHANGED, Said as Told, trouble};
+use super::drive::{Mail, Said as Told, trouble};
 use super::outside::{Book, Failure, NoJob, Reading};
 use super::plan::{self, Checks};
 use super::words::{Briefing, Words, no_answer, unread};
@@ -348,6 +348,10 @@ pub(super) async fn with_check(
     else {
         return Ok(None);
     };
+    // Nobody will read it any more.
+    if work.phase.is_over() {
+        return Ok(None);
+    }
     let kept = Kept::of(&book.notes(NoteKind::Proof, work.id).await?);
     let list = kept.list().map(|list| list.for_story(criteria));
     let list = list.and_then(|list| list.decided(criterion, way.clone()));
@@ -365,9 +369,6 @@ impl Works {
     ) -> Result<(), String> {
         self.check_loaded()?;
         let saved = self.saved(id)?;
-        if saved.work.phase.is_over() {
-            return Err(NOTHING_CHANGED.into());
-        }
         let outside = &self.hub.outside;
         let criteria = outside.script.criteria(&saved).await?;
         if !criteria
