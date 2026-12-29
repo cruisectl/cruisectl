@@ -13,7 +13,7 @@ use super::rules::{NamedProjects, ReportPlaces};
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, Engine, STOPPED, in_background};
-use crate::ai::{Answer, BadReport, MOST_TO_TELL, read_report, report_job, whole_texts};
+use crate::ai::{Answer, BadReport, MOST_TO_TELL, read_report, report_job, whole_texts_of_report};
 use crate::domain::report::{PageToTell, ToldPage};
 use crate::domain::{AiTarget, PrId, StoryAnswer, StoryKey};
 use crate::engine::text::Label;
@@ -170,7 +170,7 @@ impl About {
         add(&mut places.own, keys.iter().filter_map(project_of));
         add(&mut places.own, page.sure.iter().filter_map(project_of));
         let mut named = page.named.clone();
-        for (text, repos) in whole_texts(page) {
+        for (text, repos) in whole_texts_of_report(page) {
             named.extend(every_story_in(&text, &repos));
         }
         let state = engine.lock();

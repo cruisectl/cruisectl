@@ -81,7 +81,7 @@ pub fn report_job(page: &PageToTell) -> Job {
 
 /// All texts that the AI would get, as they were before anything of them was cut or hidden.
 /// Each comes with the repos that it can mean if it names an issue without its repo.
-pub fn whole_texts(page: &PageToTell) -> Vec<(String, Vec<String>)> {
+pub fn whole_texts_of_report(page: &PageToTell) -> Vec<(String, Vec<String>)> {
     let mut texts = Vec::new();
     for (mut data, story) in stories(page, str::to_owned).into_iter().zip(&page.stories) {
         let entries = data["entries"].take();
@@ -92,7 +92,7 @@ pub fn whole_texts(page: &PageToTell) -> Vec<(String, Vec<String>)> {
             let repos = own.map_or_else(|| of_story.clone(), |own| [own].into());
             let repos: Vec<String> = repos.into_iter().map(String::from).collect();
             for_each_text(data, &mut |text| {
-                texts.push((text.to_owned(), repos.clone()))
+                texts.push((text.to_owned(), repos.clone()));
             });
         };
         add(&data, None);
