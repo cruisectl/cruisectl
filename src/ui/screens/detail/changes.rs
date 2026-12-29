@@ -24,6 +24,8 @@ use crate::ui::text::{clean, width};
 
 const INDENT: &str = "  ";
 
+const LOST: &str = "These notes of yours have no line here any more. Your next review can take \
+                    them into its text.";
 const SOME_COMMENTS: &str = "Not all comments are here. The Review tab says why.";
 
 /// Which files the user folded or unfolded, by their paths.
@@ -84,7 +86,7 @@ pub fn draw(
     let (mut notes, lost) = draft
         .map(|draft| (draft.lines, draft.lost))
         .unwrap_or_default();
-    draw_lost(doc, &lost);
+    draw_lost(doc, &lost, LOST);
     let is_new = matches!(shown, Shown::Only { .. });
     if is_new {
         let before = notes.len();
@@ -114,12 +116,17 @@ pub fn draw(
     draw_files(doc, (changes, shown), &beside);
 }
 
-/// Those of a work folder. Nobody has said anything about them.
-pub fn draw_folder(doc: &mut Doc, changes: &Changes, folds: Option<&Folds>, context: &Context) {
+/// Those of a work folder. Only the user has said something about them.
+pub fn draw_folder(
+    doc: &mut Doc,
+    changes: &Changes,
+    (folds, notes): (Option<&Folds>, &[LineRemark]),
+    context: &Context,
+) {
     let beside = Beside {
         from: ReadFrom::Folder,
         hints: None,
-        notes: &[],
+        notes,
         talk: None,
         folds,
         is_new: false,
@@ -241,16 +248,13 @@ fn draw_hidden_notes(doc: &mut Doc, hidden: usize) {
 }
 
 /// Notes that no line here belongs to.
-fn draw_lost(doc: &mut Doc, lost: &[LineRemark]) {
+pub fn draw_lost(doc: &mut Doc, lost: &[LineRemark], what: &str) {
     if lost.is_empty() {
         return;
     }
-    doc.prose_note(
-        "These notes of yours have no line here any more. Your next review can take them into \
-         its text.",
-    );
+    doc.prose_note(what);
     for note in lost {
-        diff::draw_note(doc, &format!("{}: ", note.place()), &note.body);
+        diff::draw_note(doc, &format!("{}: ", note.place()), note);
     }
     doc.gap();
 }

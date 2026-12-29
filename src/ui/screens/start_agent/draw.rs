@@ -11,7 +11,7 @@ use ratatui::widgets::Paragraph;
 use super::notes::Detail;
 use super::{AgentSheet, Problem, Row};
 use crate::clean::{clean_code, in_one_line};
-use crate::domain::{AgentKind, CopiedFile, Preparing, Reviewer};
+use crate::domain::{AgentKind, CopiedFile, Preparing, Reviewer, with_provider};
 use crate::ui::app::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::new_story::draw_frame;
@@ -351,7 +351,7 @@ impl AgentSheet {
             let mut rows = wrapped([of_agent, who, self.about_models()].concat());
             // They have agreed to the setup already, and now what it wrote needs the room.
             if !self.is_alone && !self.has_written() {
-                rows.extend(before(&self.preparing(), columns, how));
+                rows.extend(before(&self.preparing(), None, columns, how));
             }
             return rows;
         };
@@ -368,7 +368,12 @@ impl AgentSheet {
             How::Nothing => None,
         };
         let mut rows = wrapped(about_steps.into_iter().collect());
-        rows.extend(before(&self.preparing(), columns, how));
+        let prepare = self.preparing();
+        let by_itself = self.agent().and_then(|agent| agent.by_itself.as_ref().ok());
+        let second = by_itself.filter(|_| prepare.tries_app);
+        let second = second.map(|alone| &alone.reviewer);
+        let second = second.map(|agent| with_provider(&agent.name, agent.model.as_deref()));
+        rows.extend(before(&prepare, second.as_deref(), columns, how));
         let mut texts = Vec::new();
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
@@ -386,9 +391,12 @@ impl AgentSheet {
             } else {
                 ""
             };
-            texts.push(format!(
-                "Then a second agent reviews it: {reviewer}.{copilot}"
-            ));
+            let does = if prepare.tries_app {
+                "reviews it and tries the app"
+            } else {
+                "reviews it"
+            };
+            texts.push(format!("Then a second agent {does}: {reviewer}.{copilot}"));
         }
         texts.extend(of_agent);
         // In one text, since a small window can have only one row for both.
@@ -634,8 +642,9 @@ fn titled(name: &str, visible: usize, [first, last, all]: [usize; 3]) -> String 
 }
 
 /// What happens in the folder before the first agent starts, in rows. The user agrees to
-/// all of it, so nothing of it may look like something else.
-fn before(prepare: &Preparing, columns: usize, how: How) -> Vec<String> {
+/// all of it, so nothing of it may look like something else. `second` is the agent that tries
+/// the app.
+fn before(prepare: &Preparing, second: Option<&str>, columns: usize, how: How) -> Vec<String> {
     let mut rows = Vec::new();
     if let Some(setup) = &prepare.setup {
         let minutes = match prepare.minutes {
@@ -673,6 +682,11 @@ fn before(prepare: &Preparing, columns: usize, how: How) -> Vec<String> {
             names(secret)
         );
         rows.extend(wrap(&text, columns));
+        if let Some(second) = second {
+            let second = clean(second);
+            let text = format!("The second agent, {second}, can too when it tries the app.");
+            rows.extend(wrap(&text, columns));
+        }
     }
     rows
 }

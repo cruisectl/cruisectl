@@ -400,7 +400,7 @@ fn the_questions_begin_a_comment_that_the_user_can_change() {
 fn the_questions_are_a_draft_when_the_form_closes() {
     let mut ui = form("");
 
-    let typed = posts::typed(&ui.key(ESC)).input.text;
+    let typed = posts::typed(&posts::close(&mut ui)).input.text;
 
     assert_eq!(typed, QUESTIONS);
 }

@@ -6,6 +6,7 @@ expression: ui.text()
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ✗ unit tests   Log of Run tests
 
+     log line 140
      log line 141
      log line 142
      log line 143
@@ -43,7 +44,6 @@ expression: ui.text()
      log line 174
      log line 175
      log line 176
- Search: needle   1 of 1                                                                                                                         141-177 of 301
- n Next   N Previous   / Search   Esc End search
+ Search: needle   1 of 1                                                                                                                         140-177 of 301
 
-                                                                                                                                                synced just now
+ Esc End search   n Next   N Previous   / Search   Space Menu   ? Keys                                                                          synced just now
