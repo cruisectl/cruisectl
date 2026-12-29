@@ -245,3 +245,65 @@ async fn an_address_from_outside_does_not_lead_into_the_own_network() {
 
     assert_eq!(sent.err(), Some(Failure::NotPublic));
 }
+
+async fn lines_of(reply: Reply, quiet: Duration) -> (Result<(), Failure>, Vec<String>) {
+    let fake = Fake::<Nobody>::start();
+    fake.on("GET", HOST, "/", reply);
+    let mut lines = Vec::new();
+    let each = |line: &[u8]| lines.push(String::from_utf8_lossy(line).into_owned());
+    let web = Web::to_fake(&fake);
+    let result = web.lines(get(&format!("http://{HOST}/")), quiet, each);
+    let result = result.await;
+    (result, lines)
+}
+
+/// An answer to anything else has to be there within seconds.
+#[tokio::test(start_paused = true)]
+async fn an_answer_in_lines_may_take_hours_as_long_as_it_is_not_quiet_for_too_long() {
+    let hours = |hours: u64| Duration::from_secs(hours * 60 * 60);
+    let reply = || Reply::text(200, "one\ntwo\n\nthree").after(hours(2));
+
+    let patient = lines_of(reply(), hours(3)).await;
+    let hasty = lines_of(reply(), hours(1)).await;
+
+    assert_eq!(patient.0, Ok(()));
+    assert_eq!(patient.1, ["one", "two", "", "three"]);
+    assert_eq!(hasty, (Err(Failure::TooLate), Vec::new()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_line_that_never_ends_is_not_kept() {
+    let quiet = Duration::from_secs(60);
+    let long = |length: usize| "x".repeat(length);
+
+    let (result, lines) = lines_of(Reply::text(200, long(100_000)), quiet).await;
+    assert_eq!(result, Err(Failure::TooLarge));
+    assert!(lines.is_empty());
+
+    // Many short ones are fine.
+    let many = format!("{}\n", long(1_000)).repeat(200);
+    let (result, lines) = lines_of(Reply::text(200, many), quiet).await;
+    assert_eq!(result, Ok(()));
+    assert_eq!(lines.len(), 200);
+}
+
+/// What has come so far is known before the end.
+#[tokio::test]
+async fn lines_are_told_as_they_come() {
+    let fake = Fake::<Nobody>::start();
+    fake.on("GET", HOST, "/", Reply::text(200, "one\ntwo\nthr").cut());
+    let mut lines = 0;
+
+    let web = Web::to_fake(&fake);
+    let result = web
+        .lines(
+            get(&format!("http://{HOST}/")),
+            Duration::from_secs(60),
+            |_| lines += 1,
+        )
+        .await;
+
+    assert_eq!(result, Err(Failure::Lost));
+    // The connection breaks off in the second line.
+    assert_eq!(lines, 1);
+}

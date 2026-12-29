@@ -154,10 +154,6 @@ pub fn run(cli: Cli) -> ExitCode {
     if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(&cli)) {
         return end(bug_report::run(&profile));
     }
-    // It is about the computer, whatever the profile.
-    if let Some(Command::Models) = &cli.command {
-        return end(models::run());
-    }
     let mut start = Start::of(cli);
     loop {
         let next = match run_once(&start) {
@@ -313,12 +309,10 @@ fn profile_of(cli: &Cli) -> Result<Profile, PathError> {
 
 fn dispatch(cli: &Cli, context: &mut Context) -> Result<Next, String> {
     let done = match cli.command {
-        Some(
-            Command::OpenNetwork { .. }
-            | Command::OwnSockets { .. }
-            | Command::BugReport
-            | Command::Models,
-        ) => Ok(()),
+        Some(Command::OpenNetwork { .. } | Command::OwnSockets { .. } | Command::BugReport) => {
+            Ok(())
+        }
+        Some(Command::Models) => models::run(context, cli.demo),
         Some(Command::Setup | Command::Login { .. } | Command::Logout { .. }) if cli.demo => {
             Err(DEMO_NEEDS_NOTHING.to_string())
         }

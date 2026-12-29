@@ -70,10 +70,9 @@ struct File {
 }
 
 impl AgentModel {
-    /// The size of the download in the unit that Ollama shows.
-    #[expect(clippy::cast_precision_loss, reason = "a few bytes don't count")]
+    /// The size of the download.
     pub fn gigabytes(&self) -> f64 {
-        self.download as f64 / 1e9
+        in_gigabytes(self.download)
     }
 
     /// Whether an agent with it often needs help.
@@ -110,6 +109,12 @@ impl AgentModel {
             && SIZES.contains(&self.download)
             && PARAMETERS.contains(&self.parameters)
     }
+}
+
+/// In the unit that Ollama shows.
+#[expect(clippy::cast_precision_loss, reason = "a few bytes don't count")]
+pub fn in_gigabytes(bytes: u64) -> f64 {
+    bytes as f64 / 1e9
 }
 
 /// Without a sign that means something to a shell, to the terminal or in the settings.

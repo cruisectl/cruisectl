@@ -3,6 +3,8 @@
 use std::error::Error;
 use std::time::Duration;
 
+use tokio::time::timeout;
+
 use reqwest::header::HeaderMap;
 use reqwest::{ClientBuilder, Request, redirect, retry};
 
@@ -14,6 +16,10 @@ const CONNECT_LIMIT: Duration = Duration::from_secs(10);
 /// For one request, from connecting to the last byte of the answer.
 pub(crate) const REQUEST_LIMIT: Duration = Duration::from_secs(20);
 const LARGEST_ANSWER: usize = 32 * 1024 * 1024;
+/// For an answer that goes on while the service works.
+const LONG_REQUEST_LIMIT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// In bytes, for one line of such an answer.
+const LARGEST_LINE: usize = 64 * 1024;
 
 #[derive(Clone)]
 pub(crate) struct Web {
@@ -170,6 +176,47 @@ impl Web {
     ) -> impl Future<Output = Result<Reply, Failure>> {
         Login::put(Some(login), &mut request);
         self.exchange(request)
+    }
+
+    /// Hands on each line of an answer that can go on for hours, such as about a download.
+    /// It fails if nothing comes for `quiet`. The status of the answer isn't looked at.
+    pub async fn lines(
+        &self,
+        mut request: Request,
+        quiet: Duration,
+        mut each: impl FnMut(&[u8]),
+    ) -> Result<(), Failure> {
+        Login::put(None, &mut request);
+        *request.timeout_mut() = Some(LONG_REQUEST_LIMIT);
+        let too_late = |_| Failure::TooLate;
+        let response = timeout(quiet, self.http.execute(request)).await;
+        let mut response = response.map_err(too_late)?.map_err(|e| why(&e))?;
+        let mut line = Vec::new();
+        loop {
+            let chunk = timeout(quiet, response.chunk()).await;
+            let Some(chunk) = chunk.map_err(too_late)?.map_err(|e| why(&e))? else {
+                break;
+            };
+            for part in chunk.split_inclusive(|byte| *byte == b'\n') {
+                let (part, is_whole) = match part.strip_suffix(b"\n") {
+                    Some(part) => (part, true),
+                    None => (part, false),
+                };
+                if line.len() + part.len() > LARGEST_LINE {
+                    return Err(Failure::TooLarge);
+                }
+                line.extend_from_slice(part);
+                if is_whole {
+                    each(&line);
+                    line.clear();
+                }
+            }
+        }
+        // The last one may have no end.
+        if !line.is_empty() {
+            each(&line);
+        }
+        Ok(())
     }
 
     async fn exchange(&self, request: Request) -> Result<Reply, Failure> {

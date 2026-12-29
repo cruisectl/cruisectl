@@ -20,23 +20,23 @@ use crate::engine::github_account::with_names;
 const LOOK_LIMIT: Duration = Duration::from_secs(2);
 
 /// Looks for the files of programs. `None` if the disk didn't answer in time.
-pub(super) fn installed(context: &Context) -> Option<Installed> {
+pub(in crate::commands) fn installed(context: &Context) -> Option<Installed> {
     let programs = context.programs.clone();
     within(LOOK_LIMIT, move || Installed::look(&programs)).ok()
 }
 
 /// A repo on GitHub, whose code can be in several folders.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct RepoToAllow {
+pub(in crate::commands) struct RepoToAllow {
     /// `owner/name`
-    github: String,
+    pub github: String,
     /// Also those that are missing right now.
-    folders: Vec<PathBuf>,
+    pub folders: Vec<PathBuf>,
     /// Those that at least one of the folders names.
-    agents: Vec<AgentEntry>,
+    pub agents: Vec<AgentEntry>,
 }
 
-pub(super) fn repos_of(config: &Config, home: Option<&Path>) -> Vec<RepoToAllow> {
+pub(in crate::commands) fn repos_of(config: &Config, home: Option<&Path>) -> Vec<RepoToAllow> {
     let config = with_names(config.clone());
     let there = config.repos.into_iter();
     let there = there.filter_map(|repo| Some((repo.github?, repo.path, repo.agents)));
@@ -193,7 +193,18 @@ pub(super) fn allow(
         name: program.command().into(),
         model: None,
     };
-    let (file, home, name) = (&context.paths.config_file, context.home, program.name());
+    allow_entry(context, agent, program.name(), "setup", repo)
+}
+
+/// `name` is what the user calls this agent, and `command` leads to this question again.
+pub(in crate::commands) fn allow_entry(
+    context: &mut Context,
+    agent: AgentEntry,
+    name: &str,
+    command: &str,
+    repo: &mut RepoToAllow,
+) -> Result<(), String> {
+    let (file, home) = (&context.paths.config_file, context.home);
     let is_still = |config: &Config| repos_of(config, home).contains(repo);
     let said = match allow_agent(file, home, &repo.folders, &agent, is_still) {
         Ok(Allowed::Now | Allowed::Before) => {
@@ -202,7 +213,7 @@ pub(super) fn allow(
         }
         Ok(Allowed::Gone | Allowed::Changed) => format!(
             "Your settings have changed meanwhile, so {name} may not work on {} yet. \
-             To choose again, run: cruisectl setup{}",
+             To choose again, run: cruisectl {command}{}",
             repo.github, context.flags
         ),
         Err(error) => error.to_string(),

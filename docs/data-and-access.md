@@ -170,7 +170,7 @@ agents = ["opencode: ollama/qwen3.5:9b"] # who may see the code
 
 cruisectl still talks to Jira and GitHub. If you ask Copilot on GitHub to review a pull request, GitHub's AI service gets that code, whatever you set here.
 
-`cruisectl models` lists models that suit your computer. For that it starts llmfit, if you have installed it. llmfit looks at your processor, memory and graphics card, without a network, so nothing about your computer is sent anywhere. Which models there are comes from a public list, which cruisectl loads from GitHub each time. The request says nothing about your computer, but GitHub sees your internet address, as with every download. cruisectl shows what suits and doesn't store it. It downloads no model. If you download one with `ollama pull`, Ollama gets it from its own servers, and these then know which model you chose.
+`cruisectl models` lists models that suit your computer. For that it starts llmfit, if you have installed it. llmfit looks at your processor, memory and graphics card, without a network, so nothing about your computer is sent anywhere. Which models there are comes from a public list, which cruisectl loads from GitHub each time. The request says nothing about your computer, but GitHub sees your internet address, as with every download. cruisectl shows what suits and doesn't store it. It downloads a model only after your yes, and leaves that to the Ollama on your computer. Ollama gets the model from its own servers, and these then know which model you chose.
 
 [The reference](reference.md#agents-that-work-by-themselves) says what a model for agents has to be able to do.
 

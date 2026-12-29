@@ -6,7 +6,7 @@ mod llmfit;
 #[cfg(test)]
 mod tests;
 
-pub use known::{AgentModel, ModelList};
+pub use known::{AgentModel, ModelList, in_gigabytes};
 pub use llmfit::{LlmfitError, suited_models};
 
 /// How much a model has to keep in mind here, the same as an agent needs.

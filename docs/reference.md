@@ -375,7 +375,7 @@ When the engine stops, the steps that run are ended, and the work goes on after 
 
 ## Find a model for your computer
 
-This lists models of Ollama that can work as agents and suit your computer, with the size of the download:
+This lists models of Ollama that can work as agents and suit your computer, with the size of the download. In a terminal, it can also download one of them:
 
 ```
 cruisectl models
@@ -387,7 +387,9 @@ cruisectl models
 - The fast ones come first, and of these the biggest. A model with fewer than 10 tokens a second is marked as slow: it can take hours for a small story. One with fewer than 2 isn't listed.
 - A model with fewer than 20 billion parameters is marked as small. We tried an agent with one of 9 billion: its result was right, but it needed help twice in a very small story.
 - The speeds are estimates, and real ones can be much lower. In our only trial, qwen3.5:9b wrote 27 tokens a second on an RTX 3080, while the list says 87. If a part of the model has to stay in the computer's memory, cruisectl calculates how much that slows it down. The form before the start of an agent asks Ollama itself what the model can do.
-- Nothing is downloaded. Below the list are the steps to get the first model and to let agents use it.
+- To download a model, type its number. cruisectl says its size again and asks you before Ollama starts, then shows how far it is. `Ctrl+C` stops the download. If you try again within an hour or while Ollama runs, it goes on where it stopped.
+- After the download, cruisectl asks Ollama whether the model can use tools and how much it keeps in mind, and warns you if that is too little. Then you choose the repos on GitHub whose code agents with this model may see. This adds the model to `agents` of these repos in your settings.
+- If Ollama doesn't run, or outside of a terminal, nothing is downloaded, and below the list are the steps to do it by hand.
 - Integrated graphics count only if Ollama uses them by default, such as those of a Ryzen AI Max. With others, or if llmfit can't tell the memory of a card, only the computer's memory counts.
 - Install the newest [Ollama](https://ollama.com) before you download a model. New models need it.
 - llmfit gets no network, can't reach other programs and can't write to your disk, so it can't send anything about your computer.

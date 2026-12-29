@@ -1,25 +1,41 @@
-//! Prints models of Ollama that suit this computer. It downloads nothing.
+//! Shows models of Ollama that suit this computer, and offers to get one of them.
 
-use std::io::{self, Write};
+mod offer;
 
-use tokio::runtime::Builder;
-
-use super::cannot_write;
+use super::background::runtime;
+use super::{Context, say};
 use crate::ai::local::ENOUGH_TOKENS;
 use crate::ai::{
-    CardMemory, Environment, LlmfitError, ModelList, ModelPlace, SeenCard, SeenComputer,
+    CardMemory, LlmfitError, LocalOllama, ModelList, ModelPlace, SeenCard, SeenComputer,
     SuitedModel, SuitedModels, suited_models,
 };
 use crate::columns::width;
 use crate::domain::grouped;
 
-pub(super) fn run() -> Result<(), String> {
-    let runtime = Builder::new_current_thread().enable_all().build();
-    let runtime = runtime.map_err(|error| format!("cruisectl can't start: {}.", error.kind()))?;
-    let found = runtime.block_on(suited_models(&Environment::of_this_process()));
+pub(super) fn run(context: &mut Context, is_demo: bool) -> Result<(), String> {
+    let runtime = runtime()?;
+    let found = runtime.block_on(suited_models(&context.programs));
     let found = found.map_err(|error| without_list(&error))?;
-    let written = write!(io::stdout(), "{}", list(&found));
-    written.map_err(|error| cannot_write(&error))
+    say(context, &list(&found))?;
+    let Some(first) = found.models.first() else {
+        return Ok(());
+    };
+    // The demo has no settings.
+    if is_demo || !context.interactive || !context.has_screen {
+        return say(context, &by_hand(&first.model.name));
+    }
+    let ollama = LocalOllama::new().map_err(|error| error.to_string())?;
+    offer::offer(context, &runtime, &ollama, &found.models)
+}
+
+/// What the user does who gets a model without us.
+fn by_hand(name: &str) -> String {
+    format!(
+        "Nothing was downloaded. To let agents use {name}:\n\
+         1. Download it with the newest Ollama (https://ollama.com): ollama pull {name}\n\
+         2. Start Ollama with OLLAMA_CONTEXT_LENGTH={ENOUGH_TOKENS}\n\
+         3. Add it to a repo in your settings: agents = [\"opencode: ollama/{name}\"]"
+    )
 }
 
 fn without_list(error: &LlmfitError) -> String {
@@ -36,35 +52,28 @@ fn without_list(error: &LlmfitError) -> String {
     )
 }
 
+/// With an empty line at its end, as something follows.
 fn list(found: &SuitedModels) -> String {
     let mut parts = vec![computer(&found.computer)];
-    if let Some(first) = found.models.first() {
-        let context = grouped(ENOUGH_TOKENS);
-        parts.push(format!(
-            "These models can use tools, keep {context} tokens in mind and suit this computer:"
-        ));
-        parts.push(table(&found.models));
-        parts.push(notes(&found.models));
-        parts.extend(unknown(&found.unknown));
-        parts.extend(missing(found.list));
-        let name = &first.model.name;
-        parts.push(format!(
-            "To let agents use {name}:\n\
-             1. Download it with the newest Ollama (https://ollama.com): ollama pull {name}\n\
-             2. Start Ollama with OLLAMA_CONTEXT_LENGTH={ENOUGH_TOKENS}\n\
-             3. Add it to a repo in your settings: agents = [\"opencode: ollama/{name}\"]"
-        ));
-    } else {
+    if found.models.is_empty() {
         parts.push(
             "None of the models that cruisectl knows for agents suits this computer.\n\
              You can still name any model of Ollama in your settings: \
              agents = [\"opencode: ollama/<model>\"]"
                 .into(),
         );
-        parts.extend(unknown(&found.unknown));
-        parts.extend(missing(found.list));
+    } else {
+        let context = grouped(ENOUGH_TOKENS);
+        parts.push(format!(
+            "These models can use tools, keep {context} tokens in mind and suit this computer:"
+        ));
+        parts.push(table(&found.models));
+        parts.push(notes(&found.models));
     }
-    parts.join("\n\n") + "\n"
+    parts.extend(unknown(&found.unknown));
+    parts.extend(missing(found.list));
+    let end = if found.models.is_empty() { "" } else { "\n" };
+    parts.join("\n\n") + end
 }
 
 /// Whether new models can be missing.
@@ -126,7 +135,7 @@ fn gigabytes(size: f64) -> String {
 fn table(models: &[SuitedModel]) -> String {
     let head = ["Model", "Download", "Runs in", "Tokens a second", "Note"];
     let mut rows = vec![head.map(String::from)];
-    rows.extend(models.iter().map(row));
+    rows.extend(models.iter().enumerate().map(|(at, found)| row(at, found)));
     if models.iter().all(|found| note(found).is_empty()) {
         rows[0][4].clear();
     }
@@ -141,14 +150,15 @@ fn table(models: &[SuitedModel]) -> String {
     rows.iter().map(line).collect::<Vec<_>>().join("\n")
 }
 
-fn row(found: &SuitedModel) -> [String; 5] {
+/// Its number is what the user types to get the model.
+fn row(at: usize, found: &SuitedModel) -> [String; 5] {
     let place = match found.place {
         ModelPlace::Card => "graphics card",
         ModelPlace::Both => "graphics card and memory",
         ModelPlace::Memory => "memory",
     };
     [
-        found.model.name.clone(),
+        format!("{}. {}", at + 1, found.model.name),
         format!("{:.1} GB", found.model.gigabytes()),
         place.into(),
         format!("about {:.0}", found.speed.round()),
@@ -170,7 +180,7 @@ fn notes(models: &[SuitedModel]) -> String {
     let has_small = models.iter().any(|found| found.model.is_small());
     let has_slow = models.iter().any(SuitedModel::is_slow);
     format!(
-        "{}{}The speeds are estimates, based on llmfit, and can be much lower. Nothing was downloaded.",
+        "{}{}The speeds are estimates, based on llmfit, and can be much lower.",
         if has_small { small } else { "" },
         if has_slow { slow } else { "" }
     )
@@ -241,20 +251,22 @@ mod tests {
 
 These models can use tools, keep 64,000 tokens in mind and suit this computer:
 
-Model          Download  Runs in                   Tokens a second  Note
-quite-big:20b  13.8 GB   graphics card and memory  about 36
-small:9b       6.6 GB    graphics card             about 26         small
-small:9b       6.6 GB    memory                    about 3          small, slow
+Model             Download  Runs in                   Tokens a second  Note
+1. quite-big:20b  13.8 GB   graphics card and memory  about 36
+2. small:9b       6.6 GB    graphics card             about 26         small
+3. small:9b       6.6 GB    memory                    about 3          small, slow
 
 Small: agents with these models often need your help, even in a small story.
 Slow: even a small story can take hours.
-The speeds are estimates, based on llmfit, and can be much lower. Nothing was downloaded.
-
-To let agents use quite-big:20b:
+The speeds are estimates, based on llmfit, and can be much lower.
+"
+        );
+        assert_eq!(
+            by_hand("quite-big:20b"),
+            "Nothing was downloaded. To let agents use quite-big:20b:
 1. Download it with the newest Ollama (https://ollama.com): ollama pull quite-big:20b
 2. Start Ollama with OLLAMA_CONTEXT_LENGTH=64000
-3. Add it to a repo in your settings: agents = [\"opencode: ollama/quite-big:20b\"]
-"
+3. Add it to a repo in your settings: agents = [\"opencode: ollama/quite-big:20b\"]"
         );
     }
 

@@ -25,6 +25,7 @@ mod place;
 mod process;
 mod programs;
 mod prompt;
+mod pull;
 mod rules;
 mod run;
 mod services;
@@ -58,6 +59,7 @@ pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_im
 pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
 pub(crate) use prompt::{length, quote, start, with_texts};
+pub use pull::{LocalOllama, PullError, PullStep};
 pub use rules::{RulesJob, read_rules, rules_job};
 pub(crate) use run::is_model;
 pub use run::run;
@@ -70,7 +72,7 @@ pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_jo
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
 pub use suited::{
     AgentModel, CardMemory, LlmfitError, ModelList, ModelPlace, SeenCard, SeenComputer,
-    SuitedModel, SuitedModels, suited_models,
+    SuitedModel, SuitedModels, in_gigabytes, suited_models,
 };
 #[cfg(test)]
 pub(crate) use tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};

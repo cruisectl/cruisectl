@@ -234,23 +234,33 @@ async fn show(web: &Web, port: u16, name: &str) -> Result<Reply, Failure> {
     ask(web, port, Method::POST, "/api/show", Some(body)).await
 }
 
-async fn ask(
+pub(super) async fn ask(
     web: &Web,
     port: u16,
     method: Method,
     path: &str,
     body: Option<Value>,
 ) -> Result<Reply, Failure> {
+    web.send(request(port, method, path, body)?).await
+}
+
+/// A question for the Ollama of this computer.
+pub(super) fn request(
+    port: u16,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<Request, Failure> {
     let url = format!("http://127.0.0.1:{port}{path}");
     let url: Url = url.parse().map_err(|_| Failure::Lost)?;
     let mut request = Request::new(method, url);
     *request.body_mut() = body.map(|body| body.to_string().into());
-    web.send(request).await
+    Ok(request)
 }
 
 /// Names that Ollama itself takes as those of models on the internet are refused here. It
 /// would hand on the question, and its answer may not say so.
-fn check_name(name: &str) -> Result<(), LocalError> {
+pub(super) fn check_name(name: &str) -> Result<(), LocalError> {
     let is_allowed = |c: char| c.is_ascii_alphanumeric() || "._:/-".contains(c);
     let is_name = name.len() <= MOST_NAME
         && name.starts_with(|c: char| c.is_ascii_alphanumeric())
