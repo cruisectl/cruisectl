@@ -200,6 +200,8 @@ They are no review. The AI sees only the changed lines and those around them, so
 
 The Review tab shows all comments of a pull request by conversation: first those where somebody waits, then the answered ones, then the resolved ones. A conversation about a line shows the code that it is about. If that code has changed since, it is marked as outdated and shows the lines as they were. A suggestion is shown as a change. Comments of an AI are marked with "(AI)", yours with "(you)".
 
+A comment can have characters that nobody sees and that make it look different from what it is. Those that turn the direction of the text, codes for the terminal and hidden letters are shown with a name where they stand, as in the Changes tab. In code and in a suggestion, every hidden character has one, and so have blanks that only look like a space. The names are only on your screen: neither an AI nor your answer gets them.
+
 `Enter` folds a conversation or shows all of it. For the comment under the cursor:
 
 - `c` writes an answer. A general comment has no conversation on GitHub, so the answer goes below the pull request. While you have a review on GitHub that you began and didn't send, GitHub takes no answers in conversations.

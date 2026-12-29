@@ -247,7 +247,7 @@ struct TextForm {
 impl TextForm {
     fn new(pr: &PrId, to: To, title: String, said: Option<&Said>, note: Option<&str>) -> Self {
         let quote = said.map(|said| {
-            let text = &said.remark.text;
+            let text = said.remark.to_judge();
             // Code in one row says nothing.
             let prose = text
                 .split("```")
