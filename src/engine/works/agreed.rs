@@ -240,14 +240,8 @@ impl Planned {
 /// The list of a work that was split, for one of its parts. It has all criteria, so whoever uses
 /// it looks for those of the part.
 pub(super) fn for_part(notes: &Loaded<Note>) -> Option<Note> {
-    let list = notes.items.iter().find(|note| note.id == ID).cloned();
-    // It can be among those that nobody can read.
-    let unread = || Note {
-        id: ID.into(),
-        version: 0,
-        json: Value::Null,
-    };
-    list.or_else(|| (!notes.problems.is_empty()).then(unread))
+    // One that can't be read goes along, so that the agents hear of it.
+    notes.items.iter().find(|note| note.id == ID).cloned()
 }
 
 /// Whether nobody settles anything about this work. The criteria of a tidy-up are ours, and no
