@@ -4,7 +4,7 @@ use cruisectl::domain::agreed::Way;
 use cruisectl::domain::proof::{CheckBy, CriterionId, SeenCheck, SeenProof};
 use cruisectl::domain::work::{Phase, UserWish, WorkRequest};
 use cruisectl::domain::{Snapshot, Subject};
-use cruisectl::protocol::ActionOutcome;
+use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::app::Effect;
 
 use super::proofs::{a_run, a_test, overview_of, page, planned, proof};
@@ -76,10 +76,28 @@ fn the_form_begins_with_the_check_that_is_there() {
     );
 }
 
+/// What the open view asks now, one after the other. Nobody knows an answer.
+fn questions(ui: &mut Ui) -> Vec<Subject> {
+    let mut asked = Vec::new();
+    while asked.len() < 5
+        && let Some((ask, at)) = ui.looks_for(now())
+    {
+        asked.push(at.clone());
+        let answer = Err("Nobody knows.".into());
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+    }
+    asked
+}
+
 #[test]
 fn the_new_check_is_read_as_soon_as_it_is_kept() {
     let check = planned(a_run(), CheckBy::Agents, None);
     let mut ui = at_criterion(one(|_| {}), Some(check));
+    let proofs = Subject::Proofs(id(1));
+    assert!(
+        !questions(&mut ui).contains(&proofs),
+        "it has just been read"
+    );
     ui.keys("E");
     ui.keys("x");
     let (ask, _) = set(&ui.ctrl('s'));
@@ -87,8 +105,7 @@ fn the_new_check_is_read_as_soon_as_it_is_kept() {
         .on_message(outcome(ask, ActionOutcome::Done("Kept.".into())));
 
     assert!(!ui.shows("Change how this criterion"), "{}", ui.text());
-    let (_, at) = ui.looks_for(now()).expect("a question");
-    assert_eq!(at, Subject::Proofs(id(1)));
+    assert!(questions(&mut ui).contains(&proofs));
 }
 
 #[test]
