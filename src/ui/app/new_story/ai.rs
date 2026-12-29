@@ -43,9 +43,6 @@ const LOST_PICKS: &str = "The engine stopped before these picks were saved. They
 const KEPT_PICKS: &str = "Some picks couldn't be saved. They are still in the box.";
 const LOST_REPORT: &str = "The engine stopped while an AI wrote the text of a report. Type \
                            :report text to start again.";
-const WRITES_SLIDES: &str = "The AI writes the slides. Type :demo text again to stop it.";
-const LOST_SLIDES: &str = "The engine stopped while an AI wrote the slides. Type :demo text to \
-                           start again.";
 const LOST_LOOK: &str =
     "The engine stopped while an AI looked for stories. Type :ai to start again.";
 
@@ -102,7 +99,6 @@ impl Request {
                 | AiRequest::Replies { .. }
                 | AiRequest::Split { .. }
                 | AiRequest::Report { .. }
-                | AiRequest::Slides { .. }
         )
     }
 }
@@ -163,7 +159,6 @@ impl App {
                 pr.number
             )),
             AiRequest::Report { .. } => self.messages.inform(WRITES),
-            AiRequest::Slides { .. } => self.messages.inform(WRITES_SLIDES),
             _ => self.messages.inform(STARTS),
         }
         let story = StoryRequest::Ai(request.clone());
@@ -346,10 +341,6 @@ impl App {
         if self.ai.asked.iter().any(|one| one.report().is_some()) {
             return Some("AI writes a report".into());
         }
-        let mut asked = self.ai.asked.iter();
-        if asked.any(|one| matches!(one.wanted, AiRequest::Slides { .. })) {
-            return Some("AI writes slides".into());
-        }
         let mut unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
         let is_writing = unsaved.any(|story| matches!(story.stage, UnsavedStage::AiWrites(_)));
         is_writing.then(|| "AI is writing".into())
@@ -371,7 +362,6 @@ impl App {
             StoryAnswer::Improved { question, page } => self.on_improved(asked, &question, page),
             StoryAnswer::Ideas(ideas) => self.on_ideas(asked.and_then(|one| one.account), ideas),
             StoryAnswer::Told(told) => self.on_told(asked.and_then(|one| one.report()), told),
-            StoryAnswer::Slides(written) => self.on_slides_written(written),
             StoryAnswer::AiEnded(result) => self.on_ai_ended(asked.as_ref(), result),
             _ => {}
         }
@@ -635,8 +625,6 @@ impl App {
             LOST_ANSWERS
         } else if matches!(request, AiRequest::Report { .. }) {
             LOST_REPORT
-        } else if matches!(request, AiRequest::Slides { .. }) {
-            LOST_SLIDES
         } else if ids.is_empty() {
             LOST_LOOK
         } else if self.ideas_with(request).is_some() {
@@ -719,14 +707,6 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
         AiRequest::Report { id, page, .. } => AiRequest::Report {
             id,
             page,
-            agreed: Some(target),
-        },
-        AiRequest::Slides {
-            id, goal, stories, ..
-        } => AiRequest::Slides {
-            id,
-            goal,
-            stories,
             agreed: Some(target),
         },
         AiRequest::Hints { id, pr, head, .. } => AiRequest::Hints {

@@ -124,10 +124,6 @@ You can end the sprint before the demo. As long as the window stays open, `:demo
 
 The first slide has the goal of the sprint and the stories that are to come. If a slide has a picture, it stands beside the text. cruisectl shortens a text that is too long for a slide, or says how many more criteria or stories there are, and the notes for the speaker have all of it. The text in Markdown is shortened in the same way, so that it fits on slides too. This goes by the size of the letters that Pandoc uses, so look through the slides if your template has bigger ones.
 
-`:demo text` lets an AI write what is better now, for whom, and what to show live. It asks you before the first time and names the program and its service. The same command stops it. You choose the stories and their order, and the AI can't change that. Details, pictures and links still come from you or from the story, and where the AI wrote nothing of use, the slide stays as it was. A sentence that is too long for a title stands below the title of the story. cruisectl takes no text that has a number, a length of time, an issue or an address that the story doesn't have, or that says in the usual words that an agent built it. An AI can still get something wrong, so read the slides before others do: the list marks each "text by an AI", until you change it.
-
-If you have changed the text of a slide, cruisectl asks whether the AI may write that one too. What you change while the AI writes always stays. What the AI gets is in [Data and access](data-and-access.md#slides-for-a-demo).
-
 A PowerPoint file only gets pictures that are PNG, JPEG or GIF files. cruisectl says which ones it left out.
 
 To get the look of your company, put its template at the top of your [settings file](reference.md#files), then open cruisectl again:
@@ -202,6 +198,10 @@ Comments stand below the line that they are about. A resolved conversation takes
 If commits came since you last looked, the tab says so, and `d` shows only what they changed. `d` again shows everything. What you have seen is kept on this computer, for each pull request up to its newest commit. A commit counts as seen once you press a key or use the mouse while its changes are in front of you, so what comes while you are away is still new when you are back. If somebody has rewritten the branch, or GitHub no longer has the old commit, you see all changes and why. After a merge from another branch, files that the pull request itself doesn't change are left out and counted.
 
 `e` opens the file under the cursor in your own editor, at that line. If one of your folders of the repo is at the commit that you see, your own file opens, so you can change it. Otherwise, or if you have changed that line there, you get a read-only copy of the file as it is in that commit, and cruisectl says why. While its engine runs, copies are deleted about a day later, and all of them when you log out of GitHub. A file whose name has signs that can't be shown doesn't open, because another file could have nearly the same name. cruisectl can tell the line to vi, Vim, Neovim, nano, micro, Emacs, Kakoune, Helix, VS Code, Zed, Sublime Text and some others. Other editors open the file at its start.
+
+Before an agent's changes have a pull request, the tab shows what is new in its work folder since its branch left the main branch. That includes what isn't committed yet. While the tab is open, cruisectl looks again every half minute, because the agent can go on at any time. Below the changes it names the files that it doesn't show, and says why: they could hold a login, Git was told to skip them, or they are repos of their own, such as submodules. Files that Git ignores aren't shown, also if the agent has committed them.
+
+If a story has several pull requests or work folders, `h` and `l` go from one to the next. A work folder isn't among them while its repo has an open pull request of the story, because that shows its changes. After a merge, it is there only if its agent has gone on since. Notes on lines, `d` and `e` need a pull request.
 
 ## Hints for a review
 

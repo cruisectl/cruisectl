@@ -58,10 +58,6 @@ impl SlideRoom {
         left: 2 * LINE + GAP,
     };
 
-    pub fn fits(mut self, text: &str) -> bool {
-        self.take(text)
-    }
-
     /// Takes the room for a paragraph, if it is there.
     pub fn take(&mut self, text: &str) -> bool {
         let needed = self.needed(text);
