@@ -45,8 +45,30 @@ pub(super) struct Wanted<'a> {
     pub agent_home: Option<&'a AgentHome>,
 }
 
+impl Wanted<'_> {
+    /// At the place of its temporary files, the program would find something else, or these
+    /// would get into a folder of the user.
+    fn keep_short(self) -> Result<(), String> {
+        let short = Path::new(SHORT_TEMP);
+        let home = self.agent_home.into_iter().flat_map(AgentHome::shown);
+        let all = [Some(self.folder), self.git, self.temp];
+        let reads = self.reads.iter().map(PathBuf::as_path);
+        let mut all = all.into_iter().flatten().chain(home).chain(reads);
+        let taken = |path: &&Path| path.starts_with(short) || short.starts_with(path);
+        match all.find(taken) {
+            None => Ok(()),
+            Some(path) => Err(format!(
+                "{} can't be shown, since agents have their temporary files at {SHORT_TEMP}.",
+                path.display()
+            )),
+        }
+    }
+}
+
 impl Places {
     pub fn check(wanted: Wanted<'_>) -> Result<Self, String> {
+        // Below, each of these has to be named as what it really is.
+        wanted.keep_short()?;
         let home = wanted.home.map(home).transpose()?;
         // The real one counts as well, also if the program doesn't get it.
         let known = home.iter().cloned().chain(std::env::home_dir());
@@ -73,8 +95,6 @@ impl Places {
             keep_apart(&real, &written)?;
             reads.push(real);
         }
-        written.extend(&reads);
-        written.into_iter().try_for_each(|path| keep_short(path))?;
         Ok(Self {
             home,
             folder,
@@ -99,19 +119,6 @@ impl Places {
         let above = |path| Path::ancestors(path).skip(1).take_while(is_inside);
         self.covered.iter().flat_map(|path| above(path)).collect()
     }
-}
-
-/// The program would find something else at the place of its temporary files, or they would get
-/// into a folder of the user.
-fn keep_short(path: &Path) -> Result<(), String> {
-    let short = Path::new(SHORT_TEMP);
-    if path.starts_with(short) || short.starts_with(path) {
-        let path = path.display();
-        return Err(format!(
-            "{path} can't be shown, since agents have their temporary files at {SHORT_TEMP}."
-        ));
-    }
-    Ok(())
 }
 
 /// The others are hidden with them, and there would be no place to cover.

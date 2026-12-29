@@ -228,13 +228,41 @@ async fn a_folder_at_the_place_of_the_temporary_files_is_refused() {
         return;
     }
     let fake = Fake::new();
-    let mut limits = fake.agent();
-    if let Limits::Agent { reads, .. } = &mut limits {
-        reads.push("/tmp".into());
+    for place in ["/tmp", "/tmp/own", "/tmp/own/deep"] {
+        for which in 0..7 {
+            let mut limits = fake.agent();
+            let Limits::Agent {
+                folder,
+                git,
+                reads,
+                home: Some(home),
+                temp,
+                ..
+            } = &mut limits
+            else {
+                panic!("no agent");
+            };
+            match which {
+                0 => *folder = place.into(),
+                1 => *git = place.into(),
+                2 => *temp = place.into(),
+                3 => reads.push(place.into()),
+                4 => home.folder = place.into(),
+                5 => home.reads.push(place.into()),
+                _ => home
+                    .elsewhere
+                    .push((place.into(), fake.data().join("config"))),
+            }
+            let mut launch = fake.launch("true", limits);
+            if which == 0 {
+                launch.folder = place.into();
+            }
+            let error = start(launch).map(drop);
+            let error = error.expect_err("should be refused").to_string();
+            let expected = format!("{place} can't be shown");
+            assert!(error.contains(&expected), "{which}: {error}");
+        }
     }
-    let error = start(fake.launch("true", limits)).map(drop);
-    let error = error.expect_err("should be refused").to_string();
-    assert!(error.contains("/tmp can't be shown"), "{error}");
 }
 
 /// The agent's own Git folder needs a folder to lie on.

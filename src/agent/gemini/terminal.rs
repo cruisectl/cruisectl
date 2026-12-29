@@ -19,7 +19,6 @@ impl Adapter for Terminal {
         let mut arguments = vec![
             option_for_rules(&ask.places.home),
             // It only reads files in there and in the work folder, and the task is there.
-            format!("--include-directories={}", ask.places.temp),
             format!("--include-directories={SHORT_TEMP}"),
         ];
         arguments.extend(ask.model.map(|model| format!("--model={model}")));

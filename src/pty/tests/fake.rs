@@ -80,12 +80,19 @@ pub fn has_memory_limit(ours: bool) -> bool {
     ours
 }
 
-/// A folder outside of `/tmp`. A sandbox has a `/tmp` of its own, which would
-/// hide everything in there, also what we forgot to hide.
+/// A folder where the sandbox has none of its own. One in `/tmp`, for example, would hide
+/// everything in there, also what we forgot to hide.
 pub fn temp_dir() -> TempDir {
     let usual = std::env::temp_dir();
-    let is_hidden = usual.starts_with("/tmp");
-    let folder = if is_hidden { "/var/tmp".into() } else { usual };
+    let is_hidden = |own| usual.starts_with(own);
+    let folder = if ["/tmp", "/var/tmp", "/dev"].iter().any(is_hidden) {
+        let build = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        // It can lie elsewhere, and then this one is missing.
+        fs::create_dir_all(&build).expect("create");
+        build
+    } else {
+        usual
+    };
     tempfile::tempdir_in(folder).expect("temp dir")
 }
 

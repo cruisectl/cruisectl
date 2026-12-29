@@ -76,7 +76,6 @@ async fn both_folders_for_temporary_files_are_empty_and_its_own() {
         return;
     }
     let fake = Fake::new();
-    // The files of the test lie in one of them, and its work folder has to stay visible.
     let name = "made-up-by-a-sandbox-test";
     let look = format!(
         "echo two >file && echo hi >/var/tmp/{name} && echo hi >/tmp/{name} && echo written; \
@@ -85,13 +84,7 @@ async fn both_folders_for_temporary_files_are_empty_and_its_own() {
     let (text, _) = fake.as_agent(&look).await;
 
     assert!(text.contains("written"), "{text}");
-    let top = fake
-        .root
-        .file_name()
-        .expect("a name")
-        .to_str()
-        .expect("text");
-    let allowed = ["written", name, "own", "/tmp:", "/var/tmp:", top];
+    let allowed = ["written", name, "own", "/tmp:", "/var/tmp:"];
     for name in text.split_whitespace() {
         assert!(allowed.contains(&name), "{name}: {text}");
     }
@@ -198,7 +191,7 @@ async fn it_can_not_fill_the_computer() {
     // Not each `sh` has `ulimit -u`, but the sandbox needs `bash` anyway. All
     // in one, so that a higher limit would count for the last command.
     let script = "limits() { grep '^Max processes' /proc/self/limits; }; limits; \
-         stat -f -c '%S %b' /tmp /dev/shm ~; echo x >/dev/null && echo works; \
+         stat -f -c '%S %b' /tmp /var/tmp /dev/shm ~; echo x >/dev/null && echo works; \
          ulimit -Hu unlimited && echo raised; ulimit -Hu 4097 && echo raised; \
          ulimit -Su 4097 && echo raised; limits; \
          perl -e 'my $n = 0; while ($n < 5000) { my $p = fork; last if !defined $p; \
@@ -218,7 +211,7 @@ async fn it_can_not_fill_the_computer() {
     let expected = ["Max", "processes", "4096", "4096", "processes"];
     assert_eq!(limits, [expected, expected], "{text}");
     let lines: Vec<_> = text.lines().skip(1).collect();
-    for line in &lines[1..4] {
+    for line in &lines[1..5] {
         let numbers = line.split(' ').map(str::parse::<u64>);
         let size: u64 = numbers.map(|number| number.expect("a number")).product();
         assert_eq!(size, 2 * 1024 * 1024 * 1024);

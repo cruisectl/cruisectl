@@ -47,7 +47,7 @@ impl Adapter for Terminal {
 /// A rule with a mistake is left out without a word, and then `OpenCode` asks for
 /// nothing. So it is asked before each start whether it has them all.
 fn settings(model: &str, source: &Source, places: &Names) -> Value {
-    let Names { folder, home, temp } = places;
+    let Names { folder, home } = places;
     let rule = |action, resource: &str, effect| json!({ "action": action, "resource": resource, "effect": effect });
     // A command of the agent can still read it.
     let key = format!("{home}/{KEY}");
@@ -79,7 +79,6 @@ fn settings(model: &str, source: &Source, places: &Names) -> Value {
             rule("glob", "*", "allow"),
             rule("grep", "*", "allow"),
             rule("question", "*", "allow"),
-            rule("external_directory", &format!("{temp}/*"), "allow"),
             rule("external_directory", &format!("{SHORT_TEMP}/*"), "allow"),
             // The whole of what a tool gave, if it was too long for the model.
             rule("external_directory", &format!("{home}/data/opencode/tool-output/*"), "allow"),

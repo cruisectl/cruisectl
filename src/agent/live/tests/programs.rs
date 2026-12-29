@@ -29,7 +29,7 @@ fn claude_begins_a_conversation_with_our_id() {
             "--disallowedTools",
             "Read(//**/.credentials.json),Edit(//**/.credentials.json)",
             "--allowedTools",
-            "Read(//t/cruisectl-task.md)",
+            "Read(//tmp/own/cruisectl-task.md)",
             // It ends the list of tools before it.
             "--session-id",
             ID,
@@ -221,7 +221,6 @@ fn open_code_asks_for_all_but_reading_the_work_folder_and_its_task() {
                 rule("glob", "*", "allow"),
                 rule("grep", "*", "allow"),
                 rule("question", "*", "allow"),
-                rule("external_directory", "/t/*", "allow"),
                 rule("external_directory", "/tmp/own/*", "allow"),
                 rule("external_directory", "/h/data/opencode/tool-output/*", "allow"),
                 rule("execute", "*", "deny"),
@@ -339,7 +338,6 @@ fn gemini_starts_with_our_rules_and_may_read_its_task() {
         start.arguments,
         [
             "--admin-policy=/h/cruisectl.toml",
-            "--include-directories=/t",
             "--include-directories=/tmp/own",
             "--model=gemini-2.5-pro",
             &format!(
