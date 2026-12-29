@@ -17,7 +17,7 @@ use std::fmt;
 use serde_json::{Value, json};
 
 use super::Works;
-use super::drive::{News, Said as Told, trouble};
+use super::drive::{Said as Told, trouble};
 use super::outside::{Book, Failure, NoJob, Reading};
 use super::plan::{self, Checks};
 use super::words::{Briefing, Words, no_answer, unread};
@@ -191,6 +191,16 @@ impl Planned {
         matches!(self, Self::Unread).then(|| UNREAD.into())
     }
 
+    /// What [`Self::tell_reviewer`] tells about each criterion.
+    pub(super) fn settled(&self) -> BTreeMap<CriterionId, Way> {
+        let Self::List(list) = self else {
+            return BTreeMap::new();
+        };
+        let points = list.points().iter();
+        let settled = points.filter_map(|point| Some((point.id(), point.settled()?.clone())));
+        settled.collect()
+    }
+
     /// Tells the agent that reviews what was settled for these criteria, which it knows by
     /// their numbers.
     pub(super) fn tell_reviewer(&self, briefing: &mut Briefing, criteria: &[String]) {
@@ -226,19 +236,20 @@ impl Planned {
         }
     }
 
-    /// The check of this criterion. The targets are those of [`Point::beside`].
+    /// The check of this criterion. The targets and `told` are those of [`Point::beside`].
     pub(super) fn beside(
         &self,
         saved: &SavedWork,
         criterion: &CriterionId,
         targets: &[&Target],
+        told: Option<&Way>,
     ) -> Option<SeenCheck> {
         let Self::List(list) = self else {
             return None;
         };
         let mut points = list.points().iter();
         let point = points.find(|point| point.id() == *criterion)?;
-        let check = point.beside(targets);
+        let check = point.beside(targets, told);
         let is_left = matches!(check, SeenCheck::Missing | SeenCheck::Open);
         (!is_left || !is_left_out(saved, list)).then_some(check)
     }
@@ -336,18 +347,18 @@ pub(super) async fn answered(
     Ok(kept.known().map(|list| note(&list.with(&answers))))
 }
 
-/// The list with the check that the user wants, whatever is in it by now. `None` if the news
-/// say nothing about one.
+/// The list with the check that the user wants, whatever is in it by now. `None` if the event
+/// says nothing about one.
 pub(super) async fn with_check(
     book: &dyn Book,
     work: &Work,
-    news: &News,
+    event: Option<&Event>,
 ) -> Result<Option<Note>, StoreError> {
-    let News::Mail(mail) = news else {
-        return Ok(None);
-    };
-    let (Event::User(Wish::SetCheck { criterion, way }), Told::Criteria(criteria)) =
-        (&mail.event, &mail.said)
+    let Some(Event::User(Wish::SetCheck {
+        criterion,
+        way,
+        criteria,
+    })) = event
     else {
         return Ok(None);
     };
@@ -385,8 +396,12 @@ impl Works {
         if matches!(Kept::of(&notes), Kept::Unread) {
             return Err(NOT_CHANGED.into());
         }
-        let wish = Wish::SetCheck { criterion, way };
-        self.send(id, wish, Told::Criteria(criteria)).await
+        let wish = Wish::SetCheck {
+            criterion,
+            way,
+            criteria,
+        };
+        self.send(id, wish, Told::Nothing).await
     }
 }
 

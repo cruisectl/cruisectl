@@ -60,8 +60,6 @@ pub(super) enum Said {
     Reason(String),
     /// About a finding.
     Decision(Note),
-    /// The criteria that the story has, one of which gets a check.
-    Criteria(Vec<String>),
 }
 
 /// What came of an order.
@@ -322,7 +320,7 @@ impl Driver {
         };
         let book = &*self.hub.outside.book;
         let answered = answered(book, &before.work, event, &work).await?;
-        let set = with_check(book, &before.work, news).await?;
+        let set = with_check(book, &before.work, event).await?;
         let lists = list.flatten().into_iter().chain(answered).chain(set);
         notes.extend(lists.map(|list| (NoteKind::Proof, list)));
         let saved = SavedWork { work, beside };

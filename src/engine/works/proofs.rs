@@ -278,7 +278,8 @@ impl Works {
         let proofs = proofs.into_iter().zip(&criteria);
         let proofs = proofs.map(|(mut proof, text)| {
             let targets = shown_by(&proof, &wanted.proposals, &facts);
-            let check = planned.beside(&saved, &proof.criterion, &targets);
+            let told = findings.told(&proof.criterion);
+            let check = planned.beside(&saved, &proof.criterion, &targets, told);
             if nobody_knows.is_some() {
                 proof.state = ProofState::Missing(Why::NotRead);
             }

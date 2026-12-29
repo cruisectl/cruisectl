@@ -49,6 +49,21 @@ impl Way {
         Ok(Self::Look { at: words(at)? })
     }
 
+    /// The same check out of its texts, each as `hide` leaves it. A message from a window can
+    /// have texts that nobody has cleaned or measured.
+    pub fn anew(&self, hide: impl Fn(&str) -> String) -> Result<Self, NoWay> {
+        // What hides a login has to see it as it will be read.
+        let text = |said: &Said| words(said.as_str()).map(|said| hide(said.as_str()));
+        match self {
+            Self::Test { shows, path } => {
+                let path = path.as_ref().map(text).transpose()?;
+                Self::test(&text(shows)?, path.as_deref())
+            }
+            Self::Run { name } => Self::run(&text(name)?),
+            Self::Look { at } => Self::look(&text(at)?),
+        }
+    }
+
     /// Whether it is the same check, maybe in another spelling.
     pub(super) fn is_same(&self, other: &Self) -> bool {
         match (self, other) {

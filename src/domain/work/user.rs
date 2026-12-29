@@ -36,7 +36,11 @@ impl Turn<'_> {
             Wish::Go => self.go_on(work),
             Wish::GoAs { seen, .. } if work.may_change_login(*seen) => self.go_on(work),
             Wish::CheckAgain => self.check_again(work),
-            Wish::SetCheck { criterion, way } => self.set_check(work, criterion, way),
+            Wish::SetCheck {
+                criterion,
+                way,
+                criteria,
+            } => self.set_check(work, criterion, way, criteria),
             Wish::TakeOver => self.take_over(work),
             Wish::HandBack(back) => self.take_back(work, back),
             Wish::Accept(ids) => self.accept(work, ids),

@@ -7,6 +7,7 @@ use crate::domain::agreed::Way;
 use crate::domain::proof::CriterionId;
 use crate::domain::work::{Change, FindingId, LostFile, LostId, Need, Open, Picked, Step};
 use crate::domain::{Content, RemarkId, Subject};
+use crate::secrets::{Hidden, Secret};
 use crate::store::{NoteKind, StepPart};
 
 const NOTHING_CHANGED: &str = "That isn't possible at this point, so nothing was changed. Look at \
@@ -584,4 +585,42 @@ async fn a_check_of_the_user_gets_to_the_work() {
                 the story again.";
     let outcome = office.tell_about(id, Timestamp::UNIX_EPOCH, set).await;
     assert_eq!(outcome, failed(gone));
+}
+
+/// Both agents get it, and another program can have sent it.
+#[tokio::test(start_paused = true)]
+async fn a_check_of_the_user_is_cleaned_before_anybody_gets_it() {
+    let plan = Plan {
+        criteria: vec!["Visa works".into()],
+        ..Plan::default()
+    };
+    let office = Office::open(plan).await;
+    let login = ["ghp", "_abcdefgh", "12345678"].concat();
+    let hidden = Hidden::default();
+    hidden.add(vec![Secret::new(login.as_str())]);
+    office.t.engine.hide_in_comments(hidden);
+    let id = office.begin().await;
+    let set = async |at: &str| {
+        let way = serde_json::json!({ "Look": { "at": at } });
+        let wish = UserWish::SetCheck {
+            criterion: CriterionId::of("Visa works"),
+            way: serde_json::from_value(way).expect("a check"),
+        };
+        office.tell_about(id, Timestamp::UNIX_EPOCH, wish).await
+    };
+    let kept = || {
+        let notes = open_store(&office.t.dir).notes(NoteKind::Proof, id);
+        let notes = notes.expect("load").items.into_iter();
+        let mut lists = notes.filter(|note| note.id == "agreed-checks");
+        lists.next().map(|note| note.json.to_string())
+    };
+
+    let long = set(&"x".repeat(300_000)).await;
+    let why = "A check has at most 2,000 characters. Make it shorter.";
+    assert_eq!((long, kept()), (failed(why), None));
+    assert_eq!(set(" ").await, failed("Say how to check it."));
+
+    assert_eq!(set(&format!("Log in\u{1b} with {login}")).await, done(""));
+    let kept = kept().expect("a list");
+    assert!(kept.contains("Log in with ***"), "{kept}");
 }
