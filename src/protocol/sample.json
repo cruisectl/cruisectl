@@ -19975,6 +19975,7 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "checks": "Planned",
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -19985,7 +19986,6 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
-                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {
@@ -20013,6 +20013,7 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "checks": "Planned",
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -20020,7 +20021,6 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
-                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {
@@ -20038,6 +20038,7 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "checks": "Planned",
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -20048,7 +20049,6 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
-                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {
@@ -20137,6 +20137,7 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "checks": "Planned",
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -20147,7 +20148,6 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
-                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {
@@ -20175,6 +20175,7 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "checks": "Planned",
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -20182,7 +20183,6 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
-                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {
@@ -20200,6 +20200,7 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "checks": "Planned",
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -20210,7 +20211,6 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
-                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {

@@ -6,7 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::work::{HandOver, OwnWords, Phase, WorkRequest};
 use cruisectl::domain::{
     AgentAnswer, AgentNote, AgentOffer, Alone, BoardId, ByItself, CopiedFile, JiraAccount,
-    LocalNote, Preparing, Price, Reviewer, Snapshot, StoryKey,
+    LocalNote, Preparing, Price, RepoChecks, Reviewer, Snapshot, StoryKey,
 };
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::editor::Edited;
@@ -262,7 +262,7 @@ fn the_keys_go_through_all_ways_to_work_in_both_directions() {
 #[test]
 fn a_repo_without_planned_checks_still_offers_them_for_one_story() {
     let mut offer = both();
-    offer.repos[0].plans_checks = false;
+    offer.repos[0].checks = RepoChecks::LeftOut;
     let mut ui = with_form(offer.clone());
     ui.click(LIVE);
     says(&ui, NO_CHECKS);

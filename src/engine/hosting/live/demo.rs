@@ -10,7 +10,7 @@ use crate::ai::Program;
 use crate::config::DEFAULT_BRANCH;
 use crate::domain::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, JiraAccount, OpenWork,
-    Preparing, StoryKey,
+    Preparing, RepoChecks, StoryKey,
 };
 use crate::engine::Engine;
 use crate::engine::sessions::NewSession;
@@ -69,7 +69,7 @@ impl Engine {
             passed_over: None,
             has_tests: false,
             asks_copilot: false,
-            plans_checks: true,
+            checks: RepoChecks::Planned,
             prepare: Preparing::default(),
             has_servers: false,
             idea: None,
