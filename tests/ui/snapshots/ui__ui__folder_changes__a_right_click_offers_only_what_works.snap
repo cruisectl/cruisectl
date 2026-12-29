@@ -71,17 +71,17 @@ expression: ui.text()
 
 
 
-
 ━ PAY-151 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    1  Back (Esc)
    2  Note (c)
    3  Browser (o)
    4  Next change ())
    5  Fold (Enter)
-   6  Search (/)
-   7  Select lines (V)
-   8  Copy (y)
-   9  Next tab (Tab)
+   6  Move to a column (m)
+   7  Search (/)
+   8  Select lines (V)
+   9  Copy (y)
+      Next tab (Tab)
       Log time (T)
       Start an agent (s)
       Open a pull request (:pr)

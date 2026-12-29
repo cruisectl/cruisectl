@@ -296,7 +296,7 @@ fn a_hint_about_an_older_commit_finds_its_line_or_says_so() {
         ui.click(at);
         assert!(!ui.hints().contains("c Note"), "{}", ui.text());
         assert_eq!(ui.keys("c"), []);
-        assert_eq!(ui.bottom().trim(), GONE);
+        shows(&ui, &["Comment on #88", GONE]);
     }
 }
 

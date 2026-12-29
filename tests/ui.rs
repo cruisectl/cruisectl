@@ -52,6 +52,8 @@ mod ui {
     mod folder_changes;
     mod folder_notes;
     mod foot;
+    mod form_guards;
+    mod form_rows;
     mod frame;
     mod giving_comments;
     mod go_to;

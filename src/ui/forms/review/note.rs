@@ -12,14 +12,15 @@ use crate::domain::{
 };
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
-use crate::ui::forms::fields::{EDIT, Fields, SEND, one_row};
-use crate::ui::forms::start::page::{Page, hint};
+use crate::ui::forms::fields::{EDIT, Fields, one_row};
+use crate::ui::forms::start::page::{LEAST_INSIDE, Page, hint};
 use crate::ui::forms::{Form, FormStep, Opened};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
 
 pub const NO_CODE: &str = "Go to a line of code in Changes first.";
 const TEXT: &str = "Text";
+const VERB: &str = "Save";
 const EMPTY: &str = "Write something first.";
 const STAYS_HERE: &str = "It stays on this computer until you send your review.";
 const STAYS_WITH_FOLDER: &str = "It stays on this computer. Once there is a pull request, it waits \
@@ -48,7 +49,7 @@ pub(super) fn open(
         head: seen.head.clone(),
         lines,
         named,
-        fields: Fields::default().long(TEXT, text),
+        fields: Fields::default().long(TEXT, text).and_send(),
         hint: hint.map(FromHint::new),
         was: own.map(|own| own.note.clone()),
         is_lost: own.is_some_and(|own| own.is_lost),
@@ -242,13 +243,12 @@ impl NoteForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let save = Hint::new("Ctrl+s", "Save", Target::Key(SEND));
+        let save = self.fields.send_hint(VERB);
         let delete = Hint::new("Ctrl+x", "Delete", Target::Key(DELETE));
         let delete = self.was.is_some().then_some(delete);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints();
-        [save]
-            .into_iter()
+        save.into_iter()
             .chain(delete)
             .chain(fields)
             .chain([close])
@@ -279,18 +279,24 @@ impl Form for NoteForm {
         let page = Page {
             title: &format!("Note on {}", title(&self.lines)),
             about: &about,
+            least_inside: LEAST_INSIDE,
             problem: self.problem.or(self.outdated),
+            send: self.fields.send_row(VERB),
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
         self.fields.draw(frame, inside, view);
     }
 
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.fields.sends(key)
+    }
+
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         self.problem = None;
         if key.code == KeyCode::Esc {
             return FormStep::Close;
-        } else if key == SEND {
+        } else if self.fields.sends(key) {
             return self.save();
         } else if key == DELETE && self.was.is_some() {
             return self.keep(Change::Delete);
@@ -373,6 +379,7 @@ impl Form for NoteForm {
             let is_same = self.notes.look(content, &self.head);
             self.outdated = (!is_same).then_some(NEW_COMMITS);
         }
+        self.fields.let_send(self.outdated.is_none());
         if !was_there {
             self.take_known();
         }

@@ -343,7 +343,7 @@ fn a_note_whose_lines_are_gone_is_not_saved_elsewhere() {
     let mut now = with_lines_above(3);
     now.changes.files.retain(|file| file.path != NEW);
     tell(&mut ui, ask, Some(now));
-    assert!(ui.shows(GONE), "{}", ui.text());
+    assert!(ui.shows(GONE) && !ui.shows("Save"), "{}", ui.text());
     assert_eq!(ui.ctrl('s'), []);
     assert!(ui.shows(GONE) && ui.shows("Newer."), "{}", ui.text());
 }
@@ -358,7 +358,7 @@ fn a_note_is_not_saved_for_another_branch() {
         let (mut ui, effects) = form(Some(older(vec![known("Older.")])));
         ui.keys("Newer.");
         tell(&mut ui, looks(&effects), now);
-        assert!(ui.shows(NO_FOLDER), "{}", ui.text());
+        assert!(ui.shows(NO_FOLDER) && !ui.shows("Save"), "{}", ui.text());
         assert_eq!(ui.ctrl('s'), []);
         assert!(ui.shows("Newer."), "{}", ui.text());
     }
@@ -396,7 +396,7 @@ fn a_right_click_has_it_too() {
 fn a_note_needs_a_line_of_the_folder() {
     let mut ui = tab(snapshot(), story(151), "4");
     assert_eq!(ui.keys("c"), []);
-    let why = "Go to a line of code first";
+    let why = "For a note on the code, go to a line first";
     assert!(ui.bottom().contains(why), "{}", ui.text());
 
     let mut ui = detail(snapshot(), story(151));
@@ -461,13 +461,13 @@ fn the_first_note_also_looks_where_its_line_is() {
         ask,
         Some(with_line(found(), line, "struct Limit {")),
     );
-    assert!(ui.shows(GONE), "{}", ui.text());
+    assert!(ui.shows(GONE) && !ui.shows("Save"), "{}", ui.text());
     assert_eq!(ui.ctrl('s'), []);
 
     // The agent has taken it back.
     let ask = look_after(&mut ui, 120);
     tell(&mut ui, ask, Some(found()));
-    assert!(!ui.shows(GONE), "{}", ui.text());
+    assert!(!ui.shows(GONE) && ui.shows("Save"), "{}", ui.text());
     let (_, request) = saved(&ui.ctrl('s'));
     let DraftRequest::Note { now, .. } = request else {
         panic!("{request:?}");

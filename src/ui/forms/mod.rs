@@ -302,7 +302,13 @@ pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
         (Cmd::Approve, Some(Tab::Review)) => text(text::Wish::Agree),
         (Cmd::Stop, Some(Tab::Review)) => text(text::Wish::Reject),
         (Cmd::Comment, Some(Tab::Review)) => text(text::Wish::Reply),
-        (Cmd::Comment, Some(Tab::Changes)) => review(review::Wish::Note),
+        // Whoever wants to say something can say it. Else what they type next runs as keys.
+        (Cmd::Comment, Some(Tab::Changes)) => {
+            match review::no_note(&pr, place.seen.as_deref(), s) {
+                Some(why) => Some(Wanted::Text(pr, text::Wish::Whole(why), None)),
+                None => review(review::Wish::Note),
+            }
+        }
         // Who looks at a run doesn't mean the code.
         (Cmd::Approve | Cmd::Stop, Some(Tab::Checks)) => Some(Wanted::Nothing(NO_DEPLOYMENT)),
         (Cmd::Approve, _) => review(review::Wish::Approve),

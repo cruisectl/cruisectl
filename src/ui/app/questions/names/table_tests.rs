@@ -9,7 +9,7 @@ use super::super::super::new_story::Yes;
 use super::super::super::posts::PostYes;
 use super::super::super::put_aside::AsideWish;
 use super::super::super::{Leaving, sprints};
-use super::super::{Answer, Question, Running, ToShow, Unsaved};
+use super::super::{Answer, Question, Running, SecretsIn, ToShow, Unsaved};
 use crate::domain::fixtures::lena;
 use crate::domain::half_merge::{MergeAt, MergeEnd};
 use crate::domain::samples::{self, deeds, doubt, errand, sprint_facts, work_requests};
@@ -247,12 +247,15 @@ fn asks_about_a_story(yes: &Yes) -> &'static str {
 fn empty_page() -> StoryPage {
     let form = StoryForm {
         project: "PAY".into(),
+        projects: Vec::new(),
         kinds: Vec::new(),
         kind: "Story".into(),
         fields: Vec::new(),
         cannot: Vec::new(),
         text: None,
         has_estimate: false,
+        is_public: false,
+        notes: Vec::new(),
     };
     StoryPage {
         id: id(),
@@ -499,6 +502,7 @@ fn about_what_is_there() -> Vec<Question> {
     let undo = "Undo the merge in feat/PAY-142 in shop/pay?";
     let sorted = "Count the merge in feat/PAY-142 in shop/pay as sorted out?";
     let rescued = "Somebody wrote to files in feat/PAY-142 in shop/pay meanwhile.";
+    let tell = work_requests().swap_remove(0);
     let aside = |deletes| Answer::Aside(Box::new(AsideWish::sample(deletes)));
     vec![
         Question::replace_file(file, None),
@@ -506,6 +510,8 @@ fn about_what_is_there() -> Vec<Question> {
         Question::other_login(lena(), errand()),
         Question::drop_text(),
         Question::drop_unkept(),
+        Question::with_secrets(SecretsIn::Text, Answer::TellAsItIs(Box::new(tell))),
+        Question::with_secrets(SecretsIn::Notes, Answer::StartAsItIs(None)),
         Question::new(vec!["Put back feat/PAY-142?".into()], aside(false)),
         Question::new(vec!["Delete feat/PAY-142 for good?".into()], aside(true)),
         Question::new(vec![undo.into()], end(MergeEnd::Undo)),
@@ -535,6 +541,8 @@ fn group(answer: &Answer) -> &'static str {
         | Answer::OtherLogin(_)
         | Answer::DropText
         | Answer::DropWords
+        | Answer::TellAsItIs(_)
+        | Answer::StartAsItIs(_)
         | Answer::Aside(_)
         | Answer::EndMerge(_)
         | Answer::Known
@@ -609,6 +617,10 @@ fn each_other_question_names_its_answers() {
         Keep it | Throw away
     Throw your text away?
         Keep it | Throw away
+    Send it to the agent anyway?
+        Not now | Send anyway
+    Send your notes anyway?
+        Not now | Send anyway
     Put back feat/PAY-142?
         Not now | Put back
     Delete feat/PAY-142 for good?
