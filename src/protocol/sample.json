@@ -1,5 +1,5 @@
 {
-  "new_meanings": [],
+  "new_meanings": ["A work can report an agent step running separately from its step name."],
   "to_engine": [
     [
       {
@@ -9222,6 +9222,7 @@
                 }
               ]
             },
+            "is_agent_running": true,
             "me": "a1",
             "phase": {
               "Doing": "Fix"

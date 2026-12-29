@@ -191,7 +191,11 @@ fn snapshot() -> Snapshot {
         runs: runs(),
         sessions: sessions(),
         shells: vec![shell()],
-        works: Some(work_views()),
+        works: Some({
+            let mut works = work_views();
+            works[0].is_agent_running = true;
+            works
+        }),
         checks: Some(ChecksUnderWay { done: 1, all: 3 }),
         is_at_work: true,
         pending: vec![key()],
@@ -925,7 +929,7 @@ fn a_changed_format_needs_a_new_sample() {
     let now = json!({
         // One line for each message that kept its shape but means something else
         // now. Other versions must not mistake it for the old one.
-        "new_meanings": [],
+        "new_meanings": ["A work can report an agent step running separately from its step name."],
         "to_engine": [
             json!(acts),
             json!(ask),

@@ -167,6 +167,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         saved,
         trouble,
         is_busy,
+        is_agent_running,
     } = state;
     let (work, beside) = (saved.work, saved.beside);
     let (left, has_begun) = (work.left_over(), work.has_begun());
@@ -187,6 +188,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         step: step.map(|record| record.step),
         // Whoever shows the works knows it.
         running: None,
+        is_agent_running,
         hold: work.hold,
         wait: work.wait,
         since: work.since,

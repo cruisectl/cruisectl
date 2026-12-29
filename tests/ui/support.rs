@@ -128,6 +128,7 @@ pub fn showing_works(snapshot: Snapshot, works: &[(&str, Phase, Option<Hold>)]) 
         phase: *phase,
         step: None,
         running: None,
+        is_agent_running: false,
         hold: hold.clone(),
         wait: None,
         since: now(),

@@ -103,11 +103,22 @@ impl Snapshot {
 
     /// What a stop of the engine means for the works, if there are any.
     pub fn works_at_stop(&self) -> Option<String> {
-        let going_on = self.stories_of_works(WorkView::goes_on_later);
+        let going_on = self.stories_of_works(|work| work.goes_on_later() && work.is_agent_running);
         let going_on = (!going_on.is_empty()).then(|| {
             let names = going_on.join(", ");
             format!("Agents work on {names}. They stop now and go on after the next start.")
         });
+        let resuming = self.stories_of_works(|work| work.goes_on_later() && !work.is_agent_running);
+        let resuming = match &resuming[..] {
+            [] => None,
+            [one] => Some(format!(
+                "{one} is waiting and goes on after the next start."
+            )),
+            all => Some(format!(
+                "{} are waiting and go on after the next start.",
+                all.join(", ")
+            )),
+        };
         let waiting = self.stories_of_works(WorkView::waits_to_begin);
         let waiting = match &waiting[..] {
             [] => None,
@@ -119,7 +130,11 @@ impl Snapshot {
                 all.join(", ")
             )),
         };
-        let lines: Vec<String> = going_on.into_iter().chain(waiting).collect();
+        let lines: Vec<String> = going_on
+            .into_iter()
+            .chain(resuming)
+            .chain(waiting)
+            .collect();
         (!lines.is_empty()).then(|| lines.join(" "))
     }
 

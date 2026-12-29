@@ -26,7 +26,7 @@ use crate::domain::weakened::SeenChange;
 use crate::domain::work::RunNotes;
 use crate::domain::work::{
     COPILOT_NOT_IN_SETTINGS, Conversation, Event, Found, PriceBefore, Refusal, Spent, Step,
-    StepEnd, StepRecord, WorkPlace, Yield,
+    StepEnd, StepRecord, WorkId, WorkPlace, Yield,
 };
 use crate::domain::{PrState, Sha};
 use crate::ports::PortError;
@@ -82,6 +82,14 @@ impl From<Result<Yield, Failure>> for Ending {
 pub(super) fn failed(Failure { why, again }: Failure) -> StepEnd {
     let why = clean(&why);
     StepEnd::Failed { why, again }
+}
+
+struct AgentRunning<'a>(&'a Hub, WorkId);
+
+impl Drop for AgentRunning<'_> {
+    fn drop(&mut self) {
+        self.0.set_agent_running(self.1, false);
+    }
 }
 
 pub(super) async fn carry_out(mut task: Task) -> Outcome {
@@ -676,6 +684,8 @@ impl Task {
                 self.hub.agent_begins(work.id, job.limits.time.as_secs());
                 let tell = |now, news| self.hub.agent_told(work.id, now, news);
                 let stop = self.stop.clone();
+                self.hub.set_agent_running(work.id, true);
+                let _running = AgentRunning(&self.hub, work.id);
                 let run = outside.runner.run(&work.id, place, job, stop, &tell);
                 Ok((run.await, model))
             }

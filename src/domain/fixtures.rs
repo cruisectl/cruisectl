@@ -232,6 +232,7 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         phase,
         step: None,
         running: None,
+        is_agent_running: false,
         hold: None,
         wait: None,
         since: at(since),

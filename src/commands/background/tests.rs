@@ -10,7 +10,7 @@ use super::super::tests::World;
 use super::*;
 use crate::cli::{Cli, Command};
 use crate::domain::fixtures::{session, snapshot, work};
-use crate::domain::work::Phase;
+use crate::domain::work::{Phase, Step};
 use crate::domain::{Session, SessionState, Shell, Snapshot};
 use crate::engine::lock::Lock;
 use crate::protocol::{PROTOCOL, ToEngine, read_frame, write_frame};
@@ -111,18 +111,57 @@ fn it_names_what_would_end() {
 #[test]
 fn it_names_the_stories_that_agents_go_on_with_later() {
     let world = World::new();
-    let works = [("PAY-1", Phase::Checking), ("PAY-2", Phase::Clean)];
+    let mut active = work("PAY-1", Phase::Doing(Step::Build), 1);
+    active.step = Some(Step::Build);
+    active.is_agent_running = true;
+    let mut recovering = work("PAY-6", Phase::Doing(Step::Build), 1);
+    recovering.step = Some(Step::Build);
+    let mut pending = work("PAY-9", Phase::Doing(Step::Build), 1);
+    pending.step = Some(Step::Build);
+    let mut folder = work("PAY-8", Phase::Doing(Step::Folder), 1);
+    folder.step = Some(Step::Folder);
+    let mut failed = work("PAY-4", Phase::Doing(Step::Test), 1);
+    failed.trouble = Some("Step failed".into());
     let shown = Snapshot {
-        works: Some(works.map(|(story, phase)| work(story, phase, 1)).into()),
+        works: Some(vec![
+            active,
+            work("PAY-2", Phase::Checking, 1),
+            work("PAY-3", Phase::Doing(Step::Build), 1),
+            failed,
+            work("PAY-5", Phase::Queued, 1),
+            work("PAY-7", Phase::Clean, 1),
+            recovering,
+            folder,
+            pending,
+        ]),
         ..snapshot()
     };
     let engine = engine_showing(&world, PROTOCOL, 0, Duration::ZERO, shown);
 
     let outcome = world.run(&["stop"], "");
 
-    let expected =
-        "Agents work on PAY-1. They stop now and go on after the next start.\nStopped.\n";
+    let expected = "Agents work on PAY-1. They stop now and go on after the next start. \
+         PAY-2, PAY-3, PAY-4, PAY-6, PAY-8, PAY-9 are waiting and go on after the next start. \
+         PAY-5 waits to begin and will do so by itself after the next start.\nStopped.\n";
     assert_eq!(outcome.output, expected);
+    assert_eq!(engine.join().expect("engine"), Some(ToEngine::Shutdown));
+}
+
+#[test]
+fn it_names_one_story_waiting_for_checks() {
+    let world = World::new();
+    let shown = Snapshot {
+        works: Some(vec![work("PAY-2", Phase::Checking, 1)]),
+        ..snapshot()
+    };
+    let engine = engine_showing(&world, PROTOCOL, 0, Duration::ZERO, shown);
+
+    let outcome = world.run(&["stop"], "");
+
+    assert_eq!(
+        outcome.output,
+        "PAY-2 is waiting and goes on after the next start.\nStopped.\n"
+    );
     assert_eq!(engine.join().expect("engine"), Some(ToEngine::Shutdown));
 }
 

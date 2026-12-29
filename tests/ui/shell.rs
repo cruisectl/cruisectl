@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use cruisectl::domain::work::{Hold, Phase};
+use cruisectl::domain::work::{Hold, Phase, Step};
 use cruisectl::domain::{SessionState, Shell, Snapshot};
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect};
@@ -11,7 +11,7 @@ use cruisectl::ui::keymap::KeyMap;
 
 use super::lists::receive;
 use super::support::*;
-use super::works_support::question;
+use super::works_support::{question, works_in};
 
 #[test]
 fn every_screen_opens_with_its_command() {
@@ -204,7 +204,7 @@ fn shutdown_names_the_stories_that_agents_go_on_with_later() {
     let mut ui = Ui::showing(with_works(quiet_snapshot()));
 
     assert_eq!(ui.command(":shutdown"), []);
-    let expected = "Agents work on PAY-151, PAY-155. They stop now and go on after the next start.";
+    let expected = "PAY-151, PAY-155 are waiting and go on after the next start.";
     assert!(question(&ui).contains(expected), "{}", ui.text());
     assert!(!ui.shows("will end"), "{}", ui.text());
     assert_eq!(ui.keys("y"), [Effect::Send(ToEngine::Shutdown)]);
@@ -213,7 +213,33 @@ fn shutdown_names_the_stories_that_agents_go_on_with_later() {
     let mut ui = Ui::showing(with_works(real_snapshot()));
     ui.command(":shutdown");
     assert!(ui.shows("2 sessions are running and will end"));
-    assert!(ui.shows("Agents work on PAY-151, PAY-155."));
+    assert!(ui.shows("PAY-151, PAY-155 are waiting"));
+}
+
+#[test]
+fn shutdown_shows_the_same_story_summary_as_stop() {
+    let mut shown = showing_works(
+        quiet_snapshot(),
+        &[
+            ("PAY-1", Phase::Doing(Step::Build), None),
+            ("PAY-2", Phase::Checking, None),
+            ("PAY-3", Phase::Doing(Step::Build), None),
+            ("PAY-4", Phase::Doing(Step::Test), None),
+            ("PAY-5", Phase::Queued, None),
+            ("PAY-6", Phase::Doing(Step::Build), None),
+        ],
+    );
+    let works = works_in(&mut shown);
+    works[0].step = Some(Step::Build);
+    works[0].is_agent_running = true;
+    works[5].step = Some(Step::Build);
+    works[3].trouble = Some("Step failed".into());
+    let mut ui = Ui::showing(shown);
+    assert_eq!(ui.command(":shutdown"), []);
+    let expected = "Agents work on PAY-1. They stop now and go on after the next start. \
+        PAY-2, PAY-3, PAY-4, PAY-6 are waiting and go on after the next start. \
+        PAY-5 waits to begin and will do so by itself after the next start.";
+    assert!(question(&ui).contains(expected), "{}", ui.text());
 }
 
 /// They begin by themselves too.
@@ -227,7 +253,11 @@ fn shutdown_names_the_stories_that_wait_to_begin() {
     ];
     let mut ui = Ui::showing(showing_works(quiet_snapshot(), &works));
     assert_eq!(ui.command(":shutdown"), []);
-    assert!(ui.shows("Agents work on PAY-151."), "{}", ui.text());
+    assert!(
+        question(&ui).contains("PAY-151 is waiting and goes on after the next start."),
+        "{}",
+        ui.text()
+    );
     assert!(ui.shows("PAY-157 waits to begin"), "{}", ui.text());
     assert!(!ui.shows("PAY-158 wait"), "{}", ui.text());
 
@@ -243,7 +273,11 @@ fn shutdown_names_the_stories_that_wait_to_begin() {
     }
     let mut ui = Ui::showing(snapshot);
     assert_eq!(ui.command(":shutdown"), []);
-    assert!(ui.shows("Agents work on PAY-151."), "{}", ui.text());
+    assert!(
+        question(&ui).contains("PAY-151 is waiting and goes on after the next start."),
+        "{}",
+        ui.text()
+    );
 
     let mut ui = Ui::showing(showing_works(quiet_snapshot(), &works[2..]));
     assert_eq!(ui.command(":shutdown"), [Effect::Send(ToEngine::Shutdown)]);
