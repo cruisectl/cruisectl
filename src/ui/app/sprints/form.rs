@@ -275,9 +275,15 @@ impl SprintBox {
         }
     }
 
-    pub fn on_early_click(&mut self, now: Timestamp) {
+    pub fn on_early_click(&mut self) {
         if let Some(page) = self.seen_page() {
-            page.on_early_click(now);
+            page.on_early_click();
+        }
+    }
+
+    pub fn wait_again(&self, now: Timestamp) {
+        if let Some(page) = self.open_page() {
+            page.shown.wait_again(now);
         }
     }
 

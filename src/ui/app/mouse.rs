@@ -58,6 +58,11 @@ impl App {
             self.panes.forget_way_out();
             self.made = None;
         }
+        if matches!(event.kind, MouseEventKind::Down(_)) || is_scroll(event.kind) {
+            if let Some(dialog) = self.dialog() {
+                dialog.on_mouse(now);
+            }
+        }
         if let Some(effects) = self.on_story_mouse(event, now) {
             return effects;
         }
@@ -352,7 +357,7 @@ impl App {
     fn on_clicked_key(&mut self, key: KeyEvent, now: Timestamp) -> Vec<Effect> {
         match self.dialogs.front_mut() {
             Some(dialog) if !dialog.takes_answers(now) => {
-                dialog.on_early_click(now);
+                dialog.on_early_click();
                 Vec::new()
             }
             _ => self.on_dialog_key(key, now),

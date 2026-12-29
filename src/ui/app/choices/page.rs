@@ -147,8 +147,7 @@ impl Page {
         self.unheard = Some(unheard::too_soon(event));
     }
 
-    pub fn on_early_click(&mut self, now: Timestamp) {
-        self.shown.wait_again(now);
+    pub fn on_early_click(&mut self) {
         self.unheard = Some(unheard::CLICK.into());
     }
 
@@ -157,7 +156,6 @@ impl Page {
         let is_early = !self.shown.takes_answers(now);
         if let Entry::List(list) = &mut self.entry {
             if is_early {
-                self.shown.wait_again(now);
                 self.unheard = Some(unheard::WHEEL.into());
                 return;
             }
@@ -178,7 +176,7 @@ impl Page {
     /// came too soon.
     pub fn select(&mut self, id: &str, now: Timestamp) -> bool {
         if !self.shown.takes_answers(now) {
-            self.on_early_click(now);
+            self.on_early_click();
             return false;
         }
         let is_there = match &mut self.entry {

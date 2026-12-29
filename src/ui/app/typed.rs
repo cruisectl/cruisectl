@@ -64,8 +64,8 @@ impl TypedWord {
         self.page.shown.forget();
     }
 
-    pub fn on_early_click(&mut self, now: Timestamp) {
-        self.page.on_early_click(now);
+    pub fn on_early_click(&mut self) {
+        self.page.on_early_click();
     }
 
     /// It only scrolls. Nobody means the text with it.

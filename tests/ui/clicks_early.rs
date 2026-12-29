@@ -164,6 +164,35 @@ fn clicks_on_the_list_behind_answer_no_question() {
     assert_eq!(ui.blind_mouse(LEFT, place, 1499).len(), 1);
 }
 
+/// Somebody clicks on a row and goes on with the keys.
+#[test]
+fn keys_after_an_early_click_or_wheel_answer_nothing_wherever_it_was() {
+    let kinds = [
+        LEFT,
+        RIGHT,
+        MouseEventKind::ScrollDown,
+        MouseEventKind::ScrollUp,
+    ];
+    for (question, text) in [(asks(1), "Question 1?"), (ways(1, &TWO), "Which way")] {
+        for kind in kinds {
+            for what in ["the list behind", "the text", "a free row"] {
+                let mut ui = two_on_their_way();
+                ui.app.on_message(question.clone());
+                let (x, y) = ui.place_of(text);
+                let place = match what {
+                    "the text" => (x, y),
+                    "a free row" => (x, y + 1),
+                    _ => (x, 4),
+                };
+                assert_eq!(ui.blind_mouse(kind, place, 200), []);
+                ui.key_after(450, KeyCode::Down);
+                assert_eq!(ui.key_after(600, ENTER), [], "{kind:?} on {what}");
+                assert!(ui.shows(text), "{kind:?} on {what}\n{}", ui.text());
+            }
+        }
+    }
+}
+
 /// Both ask the same, but the second one has just come.
 #[test]
 fn an_early_click_selects_nothing_in_the_next_dialog() {
