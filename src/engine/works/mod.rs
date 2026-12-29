@@ -241,30 +241,25 @@ impl Works {
             // It belongs to no site, and nothing of it may get to Jira.
             beside.account = None;
         }
-        let notes = match work.part {
+        let book = &self.hub.outside.book;
+        let checks = match work.part {
             Some(part) => {
-                let notes = self
-                    .hub
-                    .outside
-                    .book
-                    .notes(NoteKind::Proof, part.split)
-                    .await;
-                let list = agreed::for_part(&notes.map_err(|error| trouble(&error))?);
-                list.map(|list| (NoteKind::Proof, list))
-                    .into_iter()
-                    .collect()
+                let notes = book.notes(NoteKind::Proof, part.split).await;
+                agreed::for_part(&notes.map_err(|error| error.to_string())?)
             }
-            None => Vec::new(),
+            None => None,
         };
         let saved = SavedWork { work, beside };
         let page = Page {
             saved: saved.clone(),
             lines: Vec::new(),
-            notes,
+            notes: checks
+                .map(|note| (NoteKind::Proof, note))
+                .into_iter()
+                .collect(),
             record: None,
             noticed: StepNoticed::default(),
         };
-        let book = &self.hub.outside.book;
         book.save(page).await.map_err(|error| trouble(&error))?;
         self.drive(saved, |driver| driver);
         if self.save_queue(self.hub.queue()).await.is_err() {
