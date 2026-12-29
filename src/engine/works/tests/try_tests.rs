@@ -597,6 +597,25 @@ async fn a_trial_that_was_cut_off_begins_anew() {
     assert_eq!(trial.criteria[0].outcome, TrialOutcome::Works);
 }
 
+/// Whatever the agent says while the engine closes, it isn't its fault.
+#[tokio::test(start_paused = true)]
+async fn a_trial_that_ends_with_the_engine_is_no_failed_try() {
+    let why = "it was killed".into();
+    let killed = Turn::ends(StepEnd::Failed { why, again: false });
+    let turns = [finds_nothing(), killed, all_works()];
+    let (mut stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    let is_tried = |_: &WorkState| !trials(&stage).is_empty();
+    stage.until_soon(id, is_tried).await;
+
+    stage.works.close().await;
+
+    let work = stage.saved(id).work;
+    assert_eq!((work.counts.failed, work.hold), (0, None));
+    assert!(work.step.expect("it is open").is_stopped);
+    stage.restart().await;
+    stage.until_phase(id, Phase::Clean).await;
+}
+
 /// Each has its own copy, and so its own app.
 #[tokio::test(start_paused = true)]
 async fn two_stories_are_tried_at_once() {
