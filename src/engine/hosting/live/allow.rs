@@ -37,7 +37,7 @@ const PERHAPS: &str = "The disk takes long, and your settings may still change. 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::engine::hosting) struct Yes {
     /// All of the repo, as the settings have them.
-    folders: Vec<PathBuf>,
+    pub(super) folders: Vec<PathBuf>,
     pub agent: AgentEntry,
 }
 

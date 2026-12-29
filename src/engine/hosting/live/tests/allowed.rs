@@ -6,17 +6,22 @@ use std::time::Duration;
 
 use tokio::time::sleep;
 
-use super::super::allow::within;
+use super::super::allow::{Yes, within};
 use super::stage::*;
 use crate::ai::Program;
 use crate::ai::local::LocalError;
-use crate::config::Config;
 use crate::config::edit::Allowed;
+use crate::config::{AgentEntry, Config};
 use crate::domain::fixtures::key;
+use crate::domain::samples::account_on_github;
 use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentToAllow, AgentYes, BoardId, JiraAccount,
+    AgentAnswer, AgentOffer, AgentRequest, AgentToAllow, AgentYes, BoardId, IssueGap, JiraAccount,
     LostStories, RepoToAllow,
 };
+use crate::engine::hosting::Host;
+use crate::paths::{Folders, Paths, Profile};
+use crate::ports::AccountNow;
+use crate::secrets::Hidden;
 use crate::terminal::Colors;
 
 const NONE: &str = "agents = []\n";
@@ -28,6 +33,14 @@ fn entry(folder: &str, rest: &str) -> String {
 
 fn set(stage: &Stage, text: &str) {
     *stage.settings.lock().expect("no panic") = text.into();
+}
+
+/// The settings become this right before a yes is written into them.
+fn change_late(stage: &Stage, text: &str) {
+    let (settings, text) = (stage.settings.clone(), text.to_string());
+    stage.fake.now().meanwhile = Some(Box::new(move || {
+        *settings.lock().expect("no panic") = text;
+    }));
 }
 
 fn settings(stage: &Stage) -> String {
@@ -213,10 +226,7 @@ async fn a_yes_to_an_older_question_is_asked_again() {
             let stage = with(&first).await;
             let yes = yes(&stage.look().await, "claude");
             if is_late {
-                let (settings, now) = (stage.settings.clone(), now.clone());
-                stage.fake.now().meanwhile = Some(Box::new(move || {
-                    *settings.lock().expect("no panic") = now;
-                }));
+                change_late(&stage, &now);
             } else {
                 set(&stage, &now);
             }
@@ -423,7 +433,9 @@ fn lost(program: &str, projects: &[&str]) -> LostStories {
 
 #[tokio::test]
 async fn the_question_says_which_programs_lose_the_stories() {
+    let programs = "[ai]\nprograms = [\"claude\", \"copilot\", \"opencode: openai/gpt-5\"]\n";
     let two = [
+        programs.into(),
         entry(
             "billing",
             "jira_projects = [\"PAY\", \"SHOP\"]\nagents = []",
@@ -432,7 +444,7 @@ async fn the_question_says_which_programs_lose_the_stories() {
         // Copilot can't read those of SHOP anyway.
         entry(
             "api",
-            "jira_projects = [\"SHOP\"]\nagents = [\"claude\", \"opencode\"]",
+            "jira_projects = [\"SHOP\"]\nagents = [\"claude\", \"opencode: openai/gpt-5\"]",
         )
         .replace(REPO, "shop/api"),
     ];
@@ -454,6 +466,132 @@ async fn the_question_says_which_programs_lose_the_stories() {
     set(&stage, &entry("billing", NONE));
     let offer = stage.look().await;
     assert_eq!(choice(asked(&offer), "claude").loses, []);
+}
+
+/// It writes none today, so nobody loses anything.
+#[tokio::test]
+async fn a_program_without_the_model_that_it_needs_loses_nothing() {
+    let repo = entry("billing", "jira_projects = [\"PAY\"]\nagents = []");
+    let stage = with(&repo).await;
+    let offer = stage.look().await;
+    assert_eq!(choice(asked(&offer), "claude").loses, []);
+}
+
+#[tokio::test]
+async fn a_program_that_keeps_one_of_its_models_loses_nothing() {
+    let programs = "[ai]\nprograms = [\"opencode: openai/gpt-5\", \"opencode: anthropic/x\"]\n";
+    let text = [
+        programs.into(),
+        entry(
+            "billing",
+            "jira_projects = [\"PAY\", \"SHOP\"]\nagents = []",
+        ),
+        // For the stories of SHOP, only this model counts today.
+        entry(
+            "api",
+            "jira_projects = [\"SHOP\"]\nagents = [\"opencode: anthropic/x\"]",
+        )
+        .replace(REPO, "shop/api"),
+    ];
+    let stage = with(&text.concat()).await;
+    let offer = stage.look().await;
+    let loses = |model: Option<&str>| {
+        let mut agents = asked(&offer).agents.iter();
+        let agent = agents.find(|one| one.why_not.is_none() && one.model.as_deref() == model);
+        agent.expect("it is named").loses.clone()
+    };
+    assert_eq!(loses(Some("openai/gpt-5")), [lost("OpenCode", &["SHOP"])]);
+    assert_eq!(loses(Some("anthropic/x")), []);
+    assert_eq!(loses(None), [lost("OpenCode", &["PAY", "SHOP"])]);
+}
+
+/// The settings change once before the engine reads them for the yes, and once more before it
+/// writes. In the end, the question is the same again.
+#[tokio::test]
+async fn only_the_folders_of_the_last_moment_get_the_agent() {
+    let one = entry("billing", NONE);
+    let both = [&*one, &entry("api", NONE)].concat();
+    let other = [&*one, &entry("api", NONE).replace(REPO, "bank/secret")].concat();
+    // Another repo would get it, or a folder that the user saw would be left out.
+    for (seen, read, last) in [(&one, &both, &other), (&both, &one, &both)] {
+        let stage = with(seen).await;
+        let yes = yes(&stage.look().await, "claude");
+        set(&stage, read);
+        change_late(&stage, last);
+        let offer = asked_again(say(&stage, yes).await);
+        assert_eq!(settings(&stage), **last);
+        assert_eq!(offer, stage.look().await);
+    }
+}
+
+#[tokio::test]
+async fn a_refused_yes_says_that_nothing_was_changed_even_without_a_form() {
+    for now in [
+        entry("billing", "agents = [\"nobody\"]"),
+        "[[repos]]\npath = \"~/billing\"\n".into(),
+        String::new(),
+    ] {
+        for is_late in [false, true] {
+            let stage = with(&entry("billing", NONE)).await;
+            let yes = yes(&stage.look().await, "claude");
+            if is_late {
+                change_late(&stage, &now);
+            } else {
+                set(&stage, &now);
+            }
+            let why = failed(say(&stage, yes).await);
+            assert!(why.to_lowercase().contains("nothing was changed"), "{why}");
+            assert!(why.len() > 60, "and what is wrong: {why}");
+            assert_eq!(settings(&stage), now);
+        }
+    }
+}
+
+/// The agent couldn't start for an issue anyway.
+#[tokio::test]
+async fn where_no_agent_can_start_a_yes_changes_nothing() {
+    let before = entry("billing", NONE);
+    let stage = with(&before).await;
+    let yes = yes(&stage.look().await, "claude");
+    let on_github = AccountNow::Known(account_on_github());
+    stage.engine.lock().note_service(&on_github);
+    let why = failed(say(&stage, yes).await);
+    assert_eq!(why, IssueGap::Agents.why());
+    assert_eq!(settings(&stage), before);
+}
+
+/// The other tests write in their own way.
+#[tokio::test]
+async fn on_this_computer_a_yes_goes_into_the_file_of_the_profile() {
+    let stage = Stage::without_agents().await;
+    let home = stage.dir.path();
+    let folders = Folders {
+        config: home.join("config"),
+        data: home.join("data"),
+        runtime: None,
+        temp: home.to_path_buf(),
+    };
+    let paths = Paths::in_folders(&folders, 1000, &Profile::default());
+    let repo = home.join("billing");
+    let before = format!("[[repos]]\npath = {repo:?}\nagents = []\n");
+    fs::create_dir_all(paths.config_file.parent().expect("a folder")).expect("folder");
+    fs::write(&paths.config_file, &before).expect("write");
+    let host = Host::of_computer(&stage.engine, &paths, Hidden::default());
+    let save = host.save_yes.clone().expect("it can save");
+    let yes = Yes {
+        folders: vec![repo],
+        agent: AgentEntry {
+            name: "claude".into(),
+            model: None,
+        },
+    };
+    let text = || fs::read_to_string(&paths.config_file).expect("read");
+
+    assert_eq!(save(&yes, &|_| false), Ok(Allowed::Changed));
+    assert_eq!(text(), before);
+    let is_still = |now: &Config| now.repos.len() == 1;
+    assert_eq!(save(&yes, &is_still), Ok(Allowed::Now));
+    assert_eq!(text(), before.replace("[]", "[\"claude\"]"));
 }
 
 #[tokio::test]
