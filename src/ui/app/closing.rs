@@ -5,7 +5,8 @@ use crate::ui::command::vim::VimWord;
 use crate::ui::command::{Cmd, DaysCommand, PaneCmd, ReportCmd, ScreenId, SlidesCmd};
 
 const NOTHING_TO_SAVE: &str =
-    "There is nothing to save here. What you write in a form is kept as a draft.";
+    "There is nothing to save here. Drafts of stories and comments are kept.";
+const SAVE_FIRST: &str = "Save it with :w first, or leave it with :q.";
 
 impl App {
     /// A single key never ends the program, it only says how.
@@ -57,7 +58,13 @@ impl App {
     pub(super) fn run_vim_word(&mut self, word: VimWord) -> Vec<Effect> {
         match word {
             VimWord::Line(line) => return self.go_to_line(line),
+            VimWord::Down(lines) => return self.move_lines(Cmd::MoveDown, lines),
+            VimWord::Up(lines) => return self.move_lines(Cmd::MoveUp, lines),
             VimWord::Save(name) => return self.save_page(name),
+            // The file has no name yet, so nobody could save it without a question.
+            VimWord::SaveAnd(_) if self.has_page_to_save() => self.messages.inform(SAVE_FIRST),
+            VimWord::SaveAnd(Cmd::Close) => return self.close_or_quit(),
+            VimWord::SaveAnd(cmd) => return self.run(cmd),
             VimWord::Close => self.close(),
             VimWord::EndFilter => self.set_filter(""),
             VimWord::Hint(text) => {
@@ -67,6 +74,12 @@ impl App {
             }
         }
         Vec::new()
+    }
+
+    /// Whether `:w` would save something. The help can lie on top of it.
+    pub(super) fn has_page_to_save(&self) -> bool {
+        let is_page = self.is_on(ScreenId::Report) || self.is_on(ScreenId::Slides);
+        is_page && self.help.is_none()
     }
 
     /// Only these two pages are files once the user wants them to be.

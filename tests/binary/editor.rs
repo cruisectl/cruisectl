@@ -171,5 +171,14 @@ fn the_settings_open_in_the_editor() {
     ui.wait_for(&["All changes count once you open cruisectl again"]);
     let saved = fs::read_to_string(file).expect("the settings");
     assert_eq!(saved, format!("{account}# mine\n"));
+
+    ui.command(":settings");
+    ui.wait_for(&["Ready"]);
+    ui.press("nonsense = = 3\r");
+    ui.wait_for(&[
+        "There is a mistake in",
+        "line 6",
+        "Repair it with :settings",
+    ]);
     ui.quit();
 }

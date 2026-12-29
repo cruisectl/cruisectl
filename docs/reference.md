@@ -135,9 +135,9 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:qa` | Close cruisectl, whatever is open; the engine keeps running |
 | `:shutdown` | Stop the engine |
 
-Other words that Vim users know work as well: `:w` saves the report or the slides on the screen, `:x` and `:wq` are `:q`, `:close` closes without ever ending cruisectl, `:noh` ends a filter, `:u` undoes, `:e` edits, `:term` opens a shell and `:tabnew` a tab of panes.
+Other words that Vim users know work as well: `:w` saves the report or the slides on the screen, `:wq` and `:x` are `:q` where nothing has to be saved first, `:close` closes without ever ending cruisectl, `:noh` ends a filter, `:u` undoes, `:e` edits, `:term` opens a shell and `:tabnew` a tab of panes.
 
-While you type a line, `Home` or `Ctrl+a` and `End` or `Ctrl+e` go to its ends, `Ctrl+w` deletes a word and `Ctrl+u` everything before the cursor.
+While you type a line, `Home` or `Ctrl+a` goes to its start and `End` or `Ctrl+e` to its end. In a form that opens your editor with `Ctrl+e`, only `End` does. `Ctrl+w` deletes a word and `Ctrl+u` everything before the cursor.
 
 ## Your own keys
 

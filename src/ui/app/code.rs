@@ -1,6 +1,5 @@
 //! Opens a file of a pull request in the user's own editor.
 
-use super::settings::ONCE_SAVED;
 use super::{App, Effect, Engine, Note};
 use crate::domain::{FileWish, FoundFile};
 use crate::protocol::ToEngine;
@@ -98,8 +97,8 @@ impl App {
         if let Some(why) = &edited.why {
             self.messages.fail(why);
         }
-        if edited.why.is_none() && self.is_settings_file(file) {
-            self.messages.inform(ONCE_SAVED);
+        if edited.why.is_none() {
+            self.say_how_settings_are(file);
         }
         if let Some(copy) = &file.copy {
             self.messages.inform(copy);

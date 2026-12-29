@@ -33,7 +33,7 @@ fn help_lists_every_key_and_command_in_groups() {
     for name in command::complete("") {
         assert!(help.contains(&format!(":{name}")), "{name}");
     }
-    assert!(help.contains(":qa, :quit"));
+    assert!(help.contains(":q, :quit"));
     assert!(help.contains("Quit, engine keeps running"), "{help}");
 }
 
@@ -143,7 +143,7 @@ fn the_help_starts_with_the_commands() {
     ui.keys("?");
     let lines = ui.lines();
     assert!(lines[2].starts_with(" Commands"), "{}", ui.text());
-    assert!(ui.shows(":qa, :quit"));
+    assert!(ui.shows(":q, :quit"));
 }
 
 #[test]

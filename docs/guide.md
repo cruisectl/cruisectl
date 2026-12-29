@@ -588,7 +588,7 @@ cruisectl can't tell when OpenCode, Codex or Gemini CLI has reached a usage limi
 | `Ctrl+w a` | Choose this pane |
 | `Ctrl+w b` | Type in chosen panes |
 
-`:vs`, `:sp` and `:q` do the same as `Ctrl+w v`, `Ctrl+w s` and `Ctrl+w q`. On the last pane, `:q` closes its story, then its session's view, and then cruisectl.
+`:vs`, `:sp` and `:q` do the same as `Ctrl+w v`, `Ctrl+w s` and `Ctrl+w q`. On the last pane, `:q` leads back to the list of sessions, and from there it closes cruisectl.
 
 A new pane shows the list of sessions. `Enter` opens one there, `gs` opens its story, and `Esc` leads back to the list. Closing a pane ends nothing: the session keeps running and stays in the list. A number before a size key is the number of columns or rows.
 

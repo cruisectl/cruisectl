@@ -78,6 +78,10 @@ impl App {
         self.run_counted(Cmd::Bottom)
     }
 
+    pub(super) fn move_lines(&mut self, cmd: Cmd, lines: usize) -> Vec<Effect> {
+        self.repeat(cmd, lines.min(MOST_TYPED))
+    }
+
     fn repeat(&mut self, cmd: Cmd, count: usize) -> Vec<Effect> {
         (0..count).flat_map(|_| self.run(cmd)).collect()
     }

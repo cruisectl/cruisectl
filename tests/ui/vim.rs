@@ -42,7 +42,7 @@ fn quits(split: &mut Split, command: &str) -> bool {
 
 #[test]
 fn q_closes_the_story_before_it_ends_the_program() {
-    for command in [":q", ":q!", ":wq", ":x"] {
+    for command in [":q", ":quit", ":q!", ":quit!", ":wq", ":x", ":exit"] {
         let mut ui = in_a_story();
         assert_eq!(ui.command(command), [], "{command}");
         assert!(!is_in_a_story(&ui), "{command}\n{}", ui.text());
@@ -114,7 +114,7 @@ fn q_closes_a_tab_of_panes_first() {
 
 #[test]
 fn qa_always_ends_the_program() {
-    for command in [":qa", ":quit", ":qa!", ":qall", ":wqa", ":xa", ":exit"] {
+    for command in [":qa", ":quitall", ":qa!", ":qall", ":wqa", ":xa", ":cq"] {
         assert_eq!(in_a_story().command(command), [Effect::Quit], "{command}");
         assert!(quits(&mut two_shells(), command), "{command}");
     }
@@ -136,6 +136,17 @@ fn the_key_q_closes_too_but_never_ends_the_program() {
     let mut split = two_shells();
     split.keys("q");
     assert_eq!(split.titles(), ["alpha"]);
+}
+
+/// Its text promises both, so it does what the command does and not only what the key does.
+#[test]
+fn quit_in_the_menu_closes_first_and_then_ends_the_program() {
+    let mut ui = in_a_story();
+    ui.keys(" quit");
+    assert_eq!(ui.key(ENTER), []);
+    assert!(!is_in_a_story(&ui), "{}", ui.text());
+    ui.keys(" quit");
+    assert_eq!(ui.key(ENTER), [Effect::Quit]);
 }
 
 #[test]
@@ -204,7 +215,7 @@ fn w_saves_the_page_of_a_report() {
 fn w_says_where_texts_are_kept() {
     let mut ui = in_a_story();
     assert_eq!(ui.command(":w"), []);
-    let text = "There is nothing to save here. What you write in a form is kept as a draft.";
+    let text = "There is nothing to save here. Drafts of stories and comments are kept.";
     assert_eq!(ui.bottom().trim(), text);
 }
 
@@ -242,14 +253,22 @@ fn noh_ends_a_filter() {
 #[test]
 fn no_usual_word_of_vim_is_unknown() {
     let words = "w wq x q qa q! qa! wa xa e edit h help vs vsp vsplit sp split new close clo bd \
+                 qui cq exit tabc tabclose tabo sv vnew enew resize wincmd nohl + - . +5 -3 5,10 \
+                 5d d g/x/d %!sort reg marks saveas b2 bf grep make cd source W Wq WQ Q Qa \
                  bdelete only on ls buffers b bn bp bnext bprevious tabnew tabedit tabn tabp \
                  tabnext tabprevious noh nohlsearch set colorscheme map u undo red redo term \
                  terminal s/a/b %s/a/b/g !ls 12 $ r";
     for word in words.split_whitespace() {
         let mut ui = Ui::demo();
         ui.command(&format!(":{word}"));
-        assert!(!ui.shows("Unknown command"), "{word}: {}", ui.bottom());
+        let is_slip = ui.shows("Unknown command") && !ui.shows("Did you mean \":q");
+        assert!(!is_slip, "{word}: {}", ui.bottom());
         assert!(!ui.shows("{"), "{word}: {}", ui.bottom());
+    }
+    for typed in [":sp a.md", ":vs a.md", ":split a.md", ":tabnew a.md"] {
+        let mut ui = Ui::demo();
+        ui.command(typed);
+        assert!(ui.shows("No files open here."), "{typed}: {}", ui.bottom());
     }
     let mut ui = Ui::demo();
     ui.command(":set number");
@@ -258,12 +277,91 @@ fn no_usual_word_of_vim_is_unknown() {
     assert!(ui.bottom().contains("Ctrl+w z"), "{}", ui.bottom());
 }
 
+/// `:w` saves on these pages, so nobody may think that this has done it too.
+#[test]
+fn wq_ends_nothing_before_the_page_is_saved() {
+    for open in [
+        || showing(facts()),
+        || super::slides::showing(super::slides::material()),
+    ] {
+        for command in [":wq", ":x", ":wqa", ":xa", ":Wq"] {
+            let mut ui = open();
+            assert_eq!(ui.command(command), [], "{command}");
+            let text = "Save it with :w first, or leave it with :q.";
+            assert_eq!(ui.bottom().trim(), text, "{command}");
+            ui.size = (40, 5);
+            ui.buffer();
+            assert_eq!(ui.command(command), [], "{command}");
+        }
+        assert!(open().command(":q").contains(&Effect::Quit));
+    }
+}
+
+#[test]
+fn plus_and_minus_move_from_here() {
+    let (mut by_word, mut by_keys) = (Ui::demo(), Ui::demo());
+    for (typed, keys) in [
+        (":+4", "4j"),
+        (":-2", "2k"),
+        (":+", "j"),
+        (":-", "k"),
+        (":.", ""),
+    ] {
+        by_word.command(typed);
+        by_keys.keys(keys);
+        assert_eq!(by_word.text(), by_keys.text(), "{typed}");
+    }
+}
+
+/// Behind it, nobody would see what they do.
+#[test]
+fn words_for_what_lies_behind_the_help_say_so() {
+    for command in [":vs", ":sp", ":e", ":u", ":tabn", ":new"] {
+        let mut ui = Ui::demo();
+        ui.keys("?");
+        assert_eq!(ui.command(command), []);
+        assert_eq!(ui.bottom().trim(), "Close this first.", "{command}");
+    }
+}
+
+/// The story of a session takes the place of its view.
+#[test]
+fn q_leads_from_the_story_of_a_session_to_the_list() {
+    let mut split = Split::new((160, 40));
+    split.open("alpha");
+    split.keys("gs");
+    assert!(!quits(&mut split, ":q"));
+    assert!(split.ui.shows("Filter: alpha"), "{}", split.ui.text());
+    assert!(quits(&mut split, ":q"));
+}
+
 fn with_settings() -> Ui {
+    settings_with(Ok(()))
+}
+
+fn settings_with(check: Result<(), String>) -> Ui {
     let file = Some("/home/alex/.config/cruisectl/default.toml".into());
-    let app = App::new(KeyMap::default()).with_settings_file(file);
+    let app = App::new(KeyMap::default()).with_settings_file(file, Box::new(move || check.clone()));
     let mut ui = Ui::with(app);
     ui.app.on_message(same_version());
     ui
+}
+
+/// The next window wouldn't open with it.
+#[test]
+fn a_mistake_in_the_settings_is_named_after_the_editor() {
+    let why = "There is a mistake in default.toml, line 5: a value is missing.";
+    let mut ui = settings_with(Err(why.into()));
+    let effects = ui.command(":settings");
+    let [Effect::View(file)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    ui.app.on_viewed(file, &Edited::default());
+    let text = ui.text();
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(words.contains("line 5: a value is missing."), "{text}");
+    assert!(words.contains("Repair it with :settings"), "{text}");
+    assert!(!ui.shows("within a minute"), "{}", ui.text());
 }
 
 #[test]

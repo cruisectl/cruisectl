@@ -37,6 +37,13 @@ impl App {
         match command::parse(text) {
             Ok(Cmd::Help) if self.help.is_some() => Vec::new(),
             Ok(Cmd::Close) => self.close_or_quit(),
+            // They are for what lies behind the help.
+            Ok(
+                Cmd::Pane(_) | Cmd::Edit | Cmd::Undo | Cmd::NewStory | Cmd::LogTime | Cmd::Sprints,
+            ) if self.help.is_some() => {
+                self.messages.inform(NOT_HERE);
+                Vec::new()
+            }
             Ok(Cmd::ProposeSplit) if self.is_among_panes() => {
                 self.run_vim_word(VimWord::Hint(FOR_PANES))
             }

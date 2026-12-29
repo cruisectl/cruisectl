@@ -5,6 +5,7 @@ use jiff::Timestamp;
 
 use super::dialogs::Dialog;
 use super::{App, Effect, Note, Unseen};
+use crate::ui::command::vim::{self, VimWord};
 use crate::ui::command::{self, Cmd};
 use crate::ui::forms::SEND;
 use crate::ui::key::{Key, as_everywhere, display};
@@ -143,9 +144,13 @@ impl App {
             return Vec::new();
         }
         let prompt = self.unseen.prompt.take();
-        let quits =
-            prompt.is_some_and(|p| matches!(command::parse(p.text()), Ok(Cmd::Close | Cmd::Quit)));
-        if typed == Typed::Submitted && quits {
+        let text = prompt.as_ref().map_or("", |prompt| prompt.text());
+        let saves = saves_before(text);
+        if typed == Typed::Submitted && saves && self.has_page_to_save() {
+            self.note = Some(Note::HowToQuit);
+            return Vec::new();
+        }
+        if typed == Typed::Submitted && (saves || leaves(text)) {
             let is_at_risk =
                 self.has_text_at_risk() || self.unsaved_pages().iter().any(Option::is_some);
             if is_at_risk && !std::mem::replace(&mut self.unseen.was_warned, true) {
@@ -316,6 +321,15 @@ impl App {
 
 pub(super) fn is_plain(event: KeyEvent, c: char) -> bool {
     event.code == KeyCode::Char(c) && event.modifiers == KeyModifiers::NONE
+}
+
+fn leaves(command: &str) -> bool {
+    matches!(command::parse(command), Ok(Cmd::Close | Cmd::Quit))
+}
+
+/// Whether this is `:wq` or the like.
+fn saves_before(command: &str) -> bool {
+    matches!(vim::read(command), Some(VimWord::SaveAnd(_)))
 }
 
 fn is_ctrl_c(event: KeyEvent) -> bool {
