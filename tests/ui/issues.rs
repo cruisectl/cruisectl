@@ -4,8 +4,8 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    Action, BoardId, BoardKind, IssueParts, ItemRef, JiraAccount, Person, Pr, Snapshot, StoryKey,
-    StoryService, Subject, no_connection,
+    Action, BoardId, BoardKind, IssueParts, ItemRef, JiraAccount, Person, Pr, Readiness, Snapshot,
+    StoryKey, StoryService, Subject, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -347,7 +347,41 @@ fn the_details_show_what_only_an_issue_has() {
     }
 }
 
-/// The page is the only place for it in the column that is the backlog, which has no cards.
+/// Whether an issue is ready or in a column says nothing once it is closed.
+#[test]
+fn a_row_of_the_backlog_says_that_an_issue_is_closed_in_any_column_but_the_last() {
+    let row_of = |name: &str, board, is_closed, width| {
+        let mut data = on_github(real_snapshot());
+        data.board = board;
+        for story in &mut data.stories {
+            story.readiness = Readiness::Ready;
+            story.on_github = Some(Box::new(IssueParts {
+                is_closed,
+                ..IssueParts::default()
+            }));
+        }
+        let mut ui = open(":backlog", data);
+        ui.size = (width, 40);
+        go_to(&mut ui, name);
+        cursor_row(&ui)
+    };
+    let closed = "closed on GitHub";
+    let (unstarted, started) = ("shop/pay#155", "shop/pay#142");
+    for width in [80, 120] {
+        for board in [BoardKind::Sprints, BoardKind::BacklogColumn] {
+            let row = row_of(unstarted, board, true, width);
+            assert!(row.contains(closed) && !row.contains("ready"), "{row}");
+            let row = row_of(unstarted, board, false, width);
+            assert!(row.contains("ready") && !row.contains(closed), "{row}");
+        }
+        let row = row_of(started, BoardKind::Sprints, true, width);
+        assert!(row.contains(closed), "{row}");
+        let row = row_of("shop/pay#130", BoardKind::Sprints, true, width);
+        assert!(!row.contains(closed), "{row}");
+    }
+}
+
+/// The column that is the backlog has no cards.
 #[test]
 fn the_details_say_that_an_issue_is_closed_in_any_column_but_the_last() {
     let status_of = |name: &str, board, is_closed| {
