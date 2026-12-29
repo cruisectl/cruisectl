@@ -113,7 +113,11 @@ impl App {
         let shows_steps = has_focus && self.form_place().tab == Some(Tab::Overview);
         PageKeys {
             switch: self.switch_keys(),
-            steps: shows_steps.then(|| self.page_steps()).unwrap_or_default(),
+            steps: if shows_steps {
+                self.page_steps()
+            } else {
+                Vec::new()
+            },
         }
     }
 
