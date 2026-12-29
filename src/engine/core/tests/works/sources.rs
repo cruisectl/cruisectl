@@ -137,6 +137,24 @@ async fn an_issue_that_can_not_be_read_is_a_question_about_github() {
     assert_eq!(unknown, failure(nobodys, false));
 }
 
+/// The settings say whether stories come from Jira or from GitHub, and no login changes that.
+#[tokio::test(start_paused = true)]
+async fn an_issue_needs_the_settings_for_issues_again() {
+    let two = Two::new().await;
+    let mut ours = saved(Some(JiraAccount {
+        site: "github.com".into(),
+        board: BoardId::of_issues(None),
+        ..samples::account()
+    }));
+    ours.work.story = key("shop/web#12");
+
+    let story = now(&two.t.engine).story(&ours).await;
+
+    let text = "shop/web#12 is on GitHub, but your stories come from Jira now. Choose GitHub again \
+        with \"cruisectl setup\", then go on";
+    assert_eq!(story, failure(text, false));
+}
+
 /// Another site can have a story with the same key.
 #[tokio::test(start_paused = true)]
 async fn a_story_of_another_site_is_never_taken_for_it() {
@@ -464,7 +482,8 @@ async fn a_board_that_never_comes_is_no_reason_to_guess() {
     ours.beside.kind = Some(String::new());
     let kind = now(&t.engine).kind(&ours).await;
 
-    let text = "Nobody has told the type of the story yet. Check your connection and your login";
+    let text = "Jira hasn't told the type of the story yet. Check your connection and your login \
+        to Jira";
     assert_eq!(kind, failure(text, true));
     let question = Need::StepFailed {
         step: Step::Commit,

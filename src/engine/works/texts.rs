@@ -32,7 +32,7 @@ use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{StepRecord, Why};
-use crate::domain::{Effort, PartHash, Sha};
+use crate::domain::{Effort, PartHash, Sha, StoryKey};
 use crate::ports::{AboutRepo, LoopDeed, PrTexts};
 use crate::secrets::Hidden;
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
@@ -41,8 +41,12 @@ use crate::store::{Loaded, Note, NoteKind, SavedWork};
 const NO_REASON: &str = "(left out, since it tells something that isn't public)";
 
 /// A question shows no more than 100 characters of a reason.
-pub(in crate::engine) const NO_KIND: &str =
-    "Nobody has told the type of the story yet. Check your connection and your login";
+const NO_KIND: &str =
+    "Jira hasn't told the type of the story yet. Check your connection and your login to Jira";
+
+pub(in crate::engine) fn no_kind(story: &StoryKey) -> String {
+    story.service().says(NO_KIND)
+}
 
 /// How long a text for people waits until everything about the proofs is read.
 const LONGEST_TEXT: Duration = Duration::from_secs(120);
@@ -262,7 +266,7 @@ impl Words {
         let kind = timeout(LOOK, self.sources.kind(saved)).await;
         kind.unwrap_or_else(|_| {
             Err(Failure {
-                why: NO_KIND.into(),
+                why: no_kind(&saved.work.story),
                 again: true,
             })
         })
