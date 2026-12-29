@@ -199,7 +199,7 @@ fn a_cut_off_check_of_another_service_is_not_run_again() {
     for state in [CheckState::Cancelled, CheckState::Stale] {
         let checks = vec![check("Preview", state, None)];
         let ui = overview(with_checks(Vec::new(), checks));
-        let hint = value(&ui, "You");
+        let hint = turn(&ui, "You");
         assert!(hint.starts_with("Look at Preview on GitHub"), "{hint}");
         assert!(!ui.shows("Run again"), "{}", ui.text());
     }
@@ -274,7 +274,7 @@ fn the_overview_says_who_unknown_runs_wait_for() {
         let checks = vec![of_run("lint", states[0]), of_run("test", states[1])];
         let ui = overview(with_checks(Vec::new(), checks));
         assert!(
-            value(&ui, who).starts_with(what),
+            turn(&ui, who).starts_with(what),
             "{states:?}\n{}",
             ui.text()
         );
@@ -285,8 +285,8 @@ fn the_overview_says_who_unknown_runs_wait_for() {
 
     let two = ["Preview", "Coverage"].map(|name| check(name, running, None));
     let ui = overview(with_checks(Vec::new(), two.to_vec()));
-    assert!(value(&ui, "Preview").starts_with("Runs for #83"));
-    assert!(value(&ui, "Coverage").starts_with("Runs for #83"));
+    assert!(turn(&ui, "Preview").starts_with("Runs for #83"));
+    assert!(turn(&ui, "Coverage").starts_with("Runs for #83"));
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn a_hint_is_as_old_as_its_reason() {
     };
     let hint = |state, who| {
         let checks = vec![of_run("lint", state, 20), of_run("test", state, 50)];
-        value(&overview(with_checks(Vec::new(), checks)), who)
+        turn(&overview(with_checks(Vec::new(), checks)), who)
     };
 
     // The run started with its first job, and the last failure is the news.

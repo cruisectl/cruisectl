@@ -32,6 +32,7 @@ use crate::ui::below;
 use crate::ui::forms::tell_session::Giving;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::saving::NewFile;
+use crate::ui::screens::half_merge::MergeWish;
 use crate::ui::signs::{ASKS, CURSOR};
 use crate::ui::text::{clean, pad, width, wrap_changed, wrap_quoted};
 use crate::ui::theme::Theme;
@@ -98,8 +99,12 @@ pub(super) enum Answer {
     Tell(Box<WorkRequest>),
     /// Do this with work that was put aside.
     Aside(Box<AsideWish>),
+    /// End a merge that waits in a work folder.
+    EndMerge(Box<MergeWish>),
     /// This is on GitHub. A no says that it isn't.
     Seen(Box<Doubt>),
+    /// Nothing more. The text is only to be read, but no other key may take it away.
+    Known,
 }
 
 /// A text that the engine keeps until the user has closed the question that shows it,
@@ -372,6 +377,11 @@ impl Question {
         matches!(self.yes, Answer::Story(Yes::SaveImproved(..)))
     }
 
+    /// Whether it asks for nothing, so that it needs no engine either.
+    pub fn is_only_read(&self) -> bool {
+        matches!(self.yes, Answer::Known)
+    }
+
     /// The comment that stays after a no.
     pub fn kept_post(&self) -> Option<Uuid> {
         match &self.yes {
@@ -586,6 +596,9 @@ impl Question {
     }
 
     fn read_first(&self) -> String {
+        if self.is_only_read() {
+            return "Read to the end, then you can close it.".into();
+        }
         if self.notice.is_some() {
             return "Read to the end, then you can answer.".into();
         }
@@ -742,7 +755,6 @@ impl Question {
 
     /// All answers, with whether they count already. The first one changes nothing.
     fn all_replies(&self) -> impl Iterator<Item = (bool, Reply)> {
-        let is_seen = matches!(self.yes, Answer::Seen(_));
         let (yes, no) = (self.yes.yes(), self.no());
         let can_say_no = self.notice.is_none() || self.was_read();
         let first = match self.yes {
@@ -758,10 +770,11 @@ impl Question {
         let first = first.map(|reply| (true, reply));
         let yes = (self.was_read(), Reply::letter('y', yes));
         let no = (can_say_no, Reply::letter('n', no));
-        let both = match is_seen {
+        let both = match self.yes {
+            Answer::Seen(_) => [Some(yes), Some(no)],
+            Answer::Known => [Some(yes), None],
             _ if self.yes.only_closes() => [Some(no), None],
-            true => [Some(yes), Some(no)],
-            false => [Some(no), Some(yes)],
+            _ => [Some(no), Some(yes)],
         };
         first
             .into_iter()
@@ -796,9 +809,12 @@ impl Question {
         };
         if !replies.is_empty() {
             hints.push(key("Enter", "Choose", KeyCode::Enter));
-            let is_seen = matches!(self.yes, Answer::Seen(_));
-            let no = if is_seen { NOT_NOW } else { self.no() };
-            hints.push(key("Esc", no, KeyCode::Esc));
+            let no = match self.yes {
+                Answer::Seen(_) => Some(NOT_NOW),
+                Answer::Known => None,
+                _ => Some(self.no()),
+            };
+            hints.extend(no.map(|no| key("Esc", no, KeyCode::Esc)));
         }
         hints
     }

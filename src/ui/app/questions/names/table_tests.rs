@@ -11,6 +11,7 @@ use super::super::super::put_aside::AsideWish;
 use super::super::super::{Leaving, sprints};
 use super::super::{Answer, Question, Running, ToShow, Unsaved};
 use crate::domain::fixtures::lena;
+use crate::domain::half_merge::{MergeAt, MergeEnd};
 use crate::domain::samples::{self, deeds, doubt, errand, sprint_facts, work_requests};
 use crate::domain::work::{UserWish, WorkRequest};
 use crate::domain::{
@@ -22,6 +23,7 @@ use crate::ui::app::deeds::Asked;
 use crate::ui::app::pasted::Texts;
 use crate::ui::forms::tell_session::Giving;
 use crate::ui::saving::{FileAbout, NewFile};
+use crate::ui::screens::half_merge::MergeWish;
 
 fn id() -> Uuid {
     Uuid::from_u128(7)
@@ -478,6 +480,21 @@ fn about_what_is_there() -> Vec<Question> {
         },
         replaces: false,
     };
+    let end = |how| {
+        let at = MergeAt {
+            repo: "shop/pay".into(),
+            branch: "feat/PAY-142".into(),
+        };
+        Answer::EndMerge(Box::new(MergeWish {
+            at,
+            path: "/work/feat-PAY-142".into(),
+            commits: 0,
+            how,
+        }))
+    };
+    let undo = "Undo the merge in feat/PAY-142 in shop/pay?";
+    let sorted = "Count the merge in feat/PAY-142 in shop/pay as sorted out?";
+    let rescued = "Somebody wrote to files in feat/PAY-142 in shop/pay meanwhile.";
     let aside = |deletes| Answer::Aside(Box::new(AsideWish::sample(deletes)));
     vec![
         Question::replace_file(file, None),
@@ -487,6 +504,9 @@ fn about_what_is_there() -> Vec<Question> {
         Question::drop_answer(),
         Question::new(vec!["Put back feat/PAY-142?".into()], aside(false)),
         Question::new(vec!["Delete feat/PAY-142 for good?".into()], aside(true)),
+        Question::new(vec![undo.into()], end(MergeEnd::Undo)),
+        Question::new(vec![sorted.into()], end(MergeEnd::Forget(None))),
+        Question::new(vec![rescued.into()], Answer::Known),
         Question::seen(doubt()),
     ]
 }
@@ -512,6 +532,8 @@ fn group(answer: &Answer) -> &'static str {
         | Answer::DropText
         | Answer::DropWords
         | Answer::Aside(_)
+        | Answer::EndMerge(_)
+        | Answer::Known
         | Answer::Seen(_) => "what is there",
         // They have tables of their own.
         Answer::Deed(_) | Answer::Tell(_) | Answer::Story(_) | Answer::Post(_) => "others",
@@ -587,6 +609,12 @@ fn each_other_question_names_its_answers() {
         Not now | Put back
     Delete feat/PAY-142 for good?
         Keep it | Delete
+    Undo the merge in feat/PAY-142 in shop/pay?
+        Not now | Undo the merge
+    Count the merge in feat/PAY-142 in shop/pay as sorted out?
+        Not now | Count as sorted out
+    Somebody wrote to files in feat/PAY-142 in shop/pay meanwhile.
+        I have read it
     Is it there?
         Not now | It is there | It isn't there
     "#);

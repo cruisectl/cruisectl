@@ -71,7 +71,7 @@ pub fn what_is_only_there(only: &OnlyAside) -> Vec<String> {
 }
 
 /// How many there are, and the first of them.
-fn some<T>(
+pub fn some<T>(
     all: &FirstOf<T>,
     (one, many): (&str, &str),
     name: impl Fn(&T) -> String,

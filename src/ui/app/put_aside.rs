@@ -7,7 +7,7 @@ use crate::domain::Subject;
 use crate::domain::put_aside::{
     AsideDeletion, AsideEntry, AsideKind, AsideMark, OnlyAside, PutBack, RescuedWork,
 };
-use crate::protocol::ToEngine;
+use crate::protocol::{ToEngine, ToUi};
 use crate::ui::screens::Screen;
 use crate::ui::screens::put_aside::{name, page, what_is_only_there};
 use crate::ui::screens::words::count;
@@ -145,7 +145,17 @@ impl App {
         vec![Effect::Send(message)]
     }
 
-    pub(super) fn on_put_back(&mut self, ask: u64, answer: Result<Box<PutBack>, String>) {
+    /// What became of saved work, or of a merge that waits in a work folder.
+    pub(super) fn on_saved_work(&mut self, message: ToUi) {
+        match message {
+            ToUi::PutBack { ask, answer } => self.on_put_back(ask, answer),
+            ToUi::DeleteAside { ask, answer } => self.on_aside_deletion(ask, answer),
+            ToUi::EndMerge { ask, answer } => self.on_merge_end(ask, answer),
+            message => self.on_session(message),
+        }
+    }
+
+    fn on_put_back(&mut self, ask: u64, answer: Result<Box<PutBack>, String>) {
         if self.saved_work.take(ask).is_none() {
             return;
         }
@@ -157,11 +167,7 @@ impl App {
         }
     }
 
-    pub(super) fn on_aside_deletion(
-        &mut self,
-        ask: u64,
-        answer: Result<Box<AsideDeletion>, String>,
-    ) {
+    fn on_aside_deletion(&mut self, ask: u64, answer: Result<Box<AsideDeletion>, String>) {
         let Some(wish) = self.saved_work.take(ask) else {
             return;
         };

@@ -5,6 +5,7 @@ use super::super::new_story::Yes;
 use super::super::posts::PostYes;
 use super::super::{Leaving, sprints};
 use super::{Answer, Question};
+use crate::domain::half_merge::MergeEnd;
 use crate::domain::work::{UserWish, WorkRequest};
 use crate::domain::{Action, Deed, PostKind, ReviewKind, StoryRequest};
 
@@ -53,7 +54,10 @@ impl Answer {
             Self::Tell(request) => of_request(request),
             Self::Aside(wish) if wish.deletes() => "Delete",
             Self::Aside(_) => "Put back",
+            Self::EndMerge(wish) if wish.how == MergeEnd::Undo => "Undo the merge",
+            Self::EndMerge(_) => "Count as sorted out",
             Self::Seen(_) => "It is there",
+            Self::Known => "I have read it",
         }
     }
 

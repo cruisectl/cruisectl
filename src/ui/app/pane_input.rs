@@ -122,7 +122,9 @@ impl App {
             | Answer::DropWords
             | Answer::Tell(_)
             | Answer::Aside(_)
-            | Answer::Seen(_) => Vec::new(),
+            | Answer::EndMerge(_)
+            | Answer::Seen(_)
+            | Answer::Known => Vec::new(),
         }
     }
 
