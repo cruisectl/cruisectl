@@ -10,6 +10,7 @@ use cruisectl::protocol::ToUi;
 use cruisectl::ui::signs::LOOK;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use ratatui::style::Modifier;
 use uuid::Uuid;
 
 use super::lists::*;
@@ -369,6 +370,8 @@ fn a_figure_of_an_agent_that_is_hardly_known_is_not_compared() {
     assert_rows(
         &ui,
         &[
+            // Nothing stands in brackets that the heading would have to explain.
+            "Agents and models the middle one of each: rounds, cost, work",
             "claude: opus 5 finished needed you: 4 known",
             "rounds: 4 known cost: 4 known work: 4 known",
         ],
@@ -1079,6 +1082,11 @@ fn a_click_on_the_figures_of_an_agent_is_one_on_its_row() {
     ui.click("12 to 13 rounds");
 
     assert!(cursor_row(&ui).contains("codex: gpt-5-codex-high"));
+    let is_bold = |text: &str| {
+        let style = ui.buffer()[ui.place_of(text)].style();
+        style.add_modifier.contains(Modifier::BOLD)
+    };
+    assert!(is_bold("12 to 13 rounds") && !is_bold("1 round (16)"));
 }
 
 #[test]
@@ -1102,6 +1110,21 @@ fn the_figures_of_the_chosen_agent_are_in_view() {
         go_to(&mut ui, name);
         assert!(ui.shows(figures), "{}", ui.text());
     }
+}
+
+/// The cursor goes to a row that is in view with both of its lines, or the view would jump back.
+#[test]
+fn the_wheel_can_leave_the_figures_of_the_chosen_agent_behind() {
+    let mut ui = showing(&two_agents());
+    ui.size = (80, 24);
+    ui.keys("Gk");
+    let line = |ui: &Ui| line_of(ui, "From start to merge");
+    let before = line(&ui);
+
+    ui.mouse(MouseEventKind::ScrollUp, (10, 8));
+
+    assert_eq!(line(&ui), before + 3, "{}", ui.text());
+    assert!(cursor_row(&ui).contains("From start"), "{}", ui.text());
 }
 
 /// The wheel moves the view by lines, so the second line of a row can be the first in view.

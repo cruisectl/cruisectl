@@ -413,8 +413,7 @@ impl<E: Entry> Table<'_, E> {
         height: usize,
     ) -> usize {
         let is_entry = |row: &Row<E>| matches!(row, Row::Entry(_));
-        let is_other = |row: &Row<E>| matches!(row, Row::Entry(_) | Row::Below(..));
-        let above = rows[..cursor.start].iter().rposition(is_other);
+        let above = rows[..cursor.start].iter().rposition(is_entry);
         let start = above.map_or(0, |row| row + 1);
         let is_last = !rows.iter().skip(cursor.start + 1).any(is_entry);
         let end = if is_last {
