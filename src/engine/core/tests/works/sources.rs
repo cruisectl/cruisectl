@@ -119,9 +119,6 @@ async fn a_story_that_is_gone_is_a_question_at_once() {
 #[tokio::test(start_paused = true)]
 async fn an_issue_that_can_not_be_read_is_a_question_about_github() {
     let two = Two::new().await;
-    two.t
-        .fake
-        .on_story(failing(PortError::Refused("It's gone.".into())));
     let of = |account| {
         let mut saved = saved(account);
         saved.work.story = key("shop/web#12");
@@ -131,7 +128,8 @@ async fn an_issue_that_can_not_be_read_is_a_question_about_github() {
     let gone = now(&two.t.engine)
         .story(&of(Some(samples::account())))
         .await;
-    let text = "The story can't be read from GitHub: It's gone";
+    let text = "The story can't be read from GitHub: shop/web#12 doesn't exist. Look at the board \
+        again";
     assert_eq!(gone, failure(text, false));
 
     let nobodys = "Nobody knows with which login shop/web#12 was read. Drop this work";
