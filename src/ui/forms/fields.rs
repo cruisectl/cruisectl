@@ -40,8 +40,9 @@ enum Value {
     Line(Input),
     /// One of these, by its place.
     Choice(Vec<&'static str>, usize),
-    /// Takes all the rows that are left, so it is always the last one.
-    Text(Area),
+    /// Takes all the rows that are left, so it is always the last one. The other text stands
+    /// there as long as it is empty.
+    Text(Area, &'static str),
 }
 
 #[derive(Debug)]
@@ -74,7 +75,13 @@ impl Fields {
 
     #[must_use]
     pub fn long(self, name: &'static str, text: &str) -> Self {
-        self.with(name, Value::Text(Area::new(text.into())))
+        self.long_or(name, text, MARKDOWN)
+    }
+
+    /// `empty` stands there before the first letter.
+    #[must_use]
+    pub fn long_or(self, name: &'static str, text: &str, empty: &'static str) -> Self {
+        self.with(name, Value::Text(Area::new(text.into()), empty))
     }
 
     /// The last one is a row that sends them, for terminals that keep `Ctrl+s` for themselves.
@@ -86,6 +93,34 @@ impl Fields {
             has_send: true,
             focus,
             ..self
+        }
+    }
+
+    /// None of them has the keys, because something else in the form has them.
+    pub fn rest(&mut self) {
+        self.focus = self.all.len() + 1;
+    }
+
+    /// The first one has the keys.
+    pub fn begin(&mut self) {
+        self.focus = 0;
+    }
+
+    pub fn is_resting(&self) -> bool {
+        self.focus > self.all.len()
+    }
+
+    /// Tab, or back, in a form with something above them that takes the keys as well.
+    pub fn on_tab_beside(&mut self, key: KeyEvent) {
+        let is_end = if key.code == KeyCode::BackTab {
+            self.focus == 0
+        } else {
+            self.focus + 1 == self.stops()
+        };
+        if is_end {
+            self.rest();
+        } else {
+            self.on_key(key);
         }
     }
 
@@ -163,7 +198,7 @@ impl Fields {
     pub fn text(&self, name: &str) -> &str {
         match self.place(name).map(|at| &self.all[at].value) {
             Some(Value::Line(input)) => input.text(),
-            Some(Value::Text(area)) => area.text(),
+            Some(Value::Text(area, _)) => area.text(),
             Some(Value::Choice(..)) | None => "",
         }
     }
@@ -174,7 +209,7 @@ impl Fields {
         };
         match &mut self.all[at].value {
             Value::Line(input) => input.set(text.into()),
-            Value::Text(area) => *area = Area::new(text.into()),
+            Value::Text(area, _) => *area = Area::new(text.into()),
             Value::Choice(..) => {}
         }
     }
@@ -204,7 +239,7 @@ impl Fields {
         self.all
             .iter_mut()
             .find_map(|field| match &mut field.value {
-                Value::Text(area) => Some(area),
+                Value::Text(area, _) => Some(area),
                 _ => None,
             })
     }
@@ -212,9 +247,23 @@ impl Fields {
     /// What the user's editor gets.
     pub fn to_edit(&self) -> Option<String> {
         self.all.iter().find_map(|field| match &field.value {
-            Value::Text(area) => Some(area.text().into()),
+            Value::Text(area, _) => Some(area.text().into()),
             _ => None,
         })
+    }
+
+    /// The user doesn't know this text yet, so they read it from its start.
+    pub fn read_from_start(&mut self) {
+        if let Some(area) = self.long_text() {
+            area.point(0, 0);
+        }
+    }
+
+    /// Into the long text, wherever the keys are. They go there too.
+    pub fn paste_long(&mut self, text: &str) {
+        let is_long = |field: &Field| matches!(field.value, Value::Text(..));
+        self.focus = self.all.iter().position(is_long).unwrap_or(self.focus);
+        self.on_paste(text);
     }
 
     /// What came back from it.
@@ -238,7 +287,7 @@ impl Fields {
         match (key.code, &mut field.value) {
             (KeyCode::Tab, _) => self.focus = (self.focus + 1) % count,
             (KeyCode::BackTab, _) => self.focus = (self.focus + count - 1) % count,
-            (_, Value::Text(area)) => {
+            (_, Value::Text(area, _)) => {
                 // From its first row, the cursor goes on to the field above.
                 if key.code == KeyCode::Up && area.place().row == 0 {
                     self.focus = self.focus.saturating_sub(1);
@@ -282,7 +331,7 @@ impl Fields {
         let row = text.strip_prefix(ROW).and_then(|row| row.parse().ok());
         for (place, field) in self.all.iter_mut().enumerate() {
             match (&mut field.value, row) {
-                (Value::Text(area), Some(row)) => area.point(row, column),
+                (Value::Text(area, _), Some(row)) => area.point(row, column),
                 (Value::Line(input), None) if line_id(field.name, input.text()) == text => {
                     let text = input.text().to_string();
                     input.point(&text, limit, column);
@@ -297,7 +346,7 @@ impl Fields {
     pub fn on_paste(&mut self, text: &str) {
         match self.all.get_mut(self.focus).map(|field| &mut field.value) {
             Some(Value::Line(input)) => input.insert(text),
-            Some(Value::Text(area)) => area.insert(text),
+            Some(Value::Text(area, _)) => area.insert(text),
             Some(Value::Choice(..)) | None => {}
         }
     }
@@ -327,7 +376,7 @@ impl Fields {
     }
 
     pub fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
-        let is_long = |field: &&Field| matches!(field.value, Value::Text(_));
+        let is_long = |field: &&Field| matches!(field.value, Value::Text(..));
         let names = self.all.iter().filter(|field| !is_long(field));
         let names = names.map(|field| width(field.name)).max().unwrap_or(0);
         let [margin, area] = beside_margin(area);
@@ -355,7 +404,7 @@ impl Fields {
                     draw_choice(frame, row, name, (field.name, options, *at), view);
                     draw_sign(frame, sign, has_focus, view);
                 }
-                Value::Text(text) => {
+                Value::Text(text, empty) => {
                     // A blank row stands above it if there is anything else.
                     let above = u16::from(place > 0);
                     let used = u16::try_from(place).unwrap_or(0) + above;
@@ -364,7 +413,7 @@ impl Fields {
                         height: area.height.saturating_sub(used),
                         ..area
                     };
-                    let row = draw_text(frame, below(area), text, has_focus, view);
+                    let row = draw_long(frame, below(area), (text, empty), has_focus, view);
                     let sign = below(margin).rows().nth(row.unwrap_or(0));
                     draw_sign(frame, sign.unwrap_or_default(), row.is_some(), view);
                     return;
@@ -484,11 +533,36 @@ fn draw_choice(
     view.hits.add_row(row, parts);
 }
 
+/// Says if there is more below. Some of these texts are from others, and nobody should send
+/// what they haven't seen. Returns the row in which the cursor is, if it has the keys.
+fn draw_long(
+    frame: &mut Frame,
+    area: Rect,
+    (text, empty): (&Area, &str),
+    has_focus: bool,
+    view: &View,
+) -> Option<usize> {
+    let columns = usize::from(area.width).saturating_sub(1);
+    let all = text.count_rows(columns);
+    if all <= usize::from(area.height) || area.height < 2 {
+        return draw_text(frame, area, (text, empty), has_focus, view);
+    }
+    let [area, last] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
+    let below = all - text.view(columns, usize::from(area.height)).end;
+    let more = match below {
+        0 => String::new(),
+        1 => "1 more row below".into(),
+        _ => format!("{below} more rows below"),
+    };
+    frame.render_widget(Line::styled(fit(&more, columns), view.theme.dim()), last);
+    draw_text(frame, area, (text, empty), has_focus, view)
+}
+
 /// Returns the row in which the cursor is, if it has the keys.
 fn draw_text(
     frame: &mut Frame,
     area: Rect,
-    text: &Area,
+    (text, empty): (&Area, &str),
     has_focus: bool,
     view: &View,
 ) -> Option<usize> {
@@ -505,7 +579,7 @@ fn draw_text(
     };
     view.hits.add(area, row_at(rows.len().saturating_sub(1)));
     if text.text().is_empty() {
-        let line = Line::styled(fit(MARKDOWN, columns), view.theme.dim());
+        let line = Line::styled(fit(empty, columns), view.theme.dim());
         frame.render_widget(line, area);
     }
     for (at, row) in visible.clone().zip(area.rows()) {

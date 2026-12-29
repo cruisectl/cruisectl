@@ -1,10 +1,11 @@
 //! The user's notes on lines for an agent in a terminal.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use uuid::Uuid;
 
+use super::fields::Fields;
 use super::noted::NoteList;
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
@@ -12,7 +13,6 @@ use crate::domain::work::{LONGEST_NOTED, MOST_NOTED, Noted};
 use crate::domain::{Content, Pr, PrId, ReviewDraft, Session};
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
-use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::text::clean;
 
@@ -23,6 +23,7 @@ const TOO_LONG: &str = "These notes are too long for one message. Leave some out
 const HOW: &str = "They go into its terminal as one message. You see it first, and send it there \
     with Enter.";
 
+const SEND: &str = "Show the message";
 const NONE: &str = "You have no notes here. Write some on lines in the Changes tab first.";
 
 /// What goes into a terminal once the user has seen it.
@@ -40,6 +41,8 @@ struct SessionForm {
     title: String,
     about: Vec<String>,
     notes: NoteList,
+    /// Only the row that shows the message. While it rests, the notes have the keys.
+    last: Fields,
     problem: Option<&'static str>,
 }
 
@@ -52,18 +55,20 @@ pub fn open(session: &Session, pr: &Pr, story: &str) -> Box<dyn Form> {
         title: format!("Give {} your notes on {story}", clean(&session.agent)),
         about: vec![format!("Your notes on lines of {place}. {HOW}")],
         notes: NoteList::for_terminal(session.id, &pr.id, Some(&pr.head)),
+        last: Fields::default().and_send(),
         problem: None,
     })
 }
 
 impl SessionForm {
     fn hints(&self) -> Vec<Hint> {
-        let send = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
         let has_notes = !self.notes.is_empty();
-        let is_given = self.notes.given_at_cursor().is_some();
+        let is_in_notes = has_notes && self.last.is_resting();
+        let is_given = is_in_notes && self.notes.given_at_cursor().is_some();
         [
-            has_notes.then(|| Hint::new("Ctrl+s", "Show the message", Target::Key(send))),
-            has_notes.then(|| hint("Space", self.notes.verb(), KeyCode::Char(' '))),
+            has_notes.then(|| self.last.send_hint(SEND)),
+            has_notes.then(|| hint("Tab", "Next", KeyCode::Tab)),
+            is_in_notes.then(|| hint("Space", self.notes.verb(), KeyCode::Char(' '))),
             is_given.then(|| hint("x", "Delete", KeyCode::Char('x'))),
             Some(hint("Esc", "Cancel", KeyCode::Esc)),
         ]
@@ -109,20 +114,29 @@ impl Form for SessionForm {
             about: &about,
             least_inside: LEAST_INSIDE,
             problem: self.problem,
-            send: None,
+            send: self.last.send_row(SEND).filter(|_| !self.notes.is_empty()),
             hints: &self.hints(),
         };
         let area = page.draw(frame, area, view);
-        self.notes.draw(frame, area, true, view);
+        self.notes.draw(frame, area, self.last.is_resting(), view);
+    }
+
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.last.sends(key)
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
-        if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('s') {
+        if self.last.sends(key) {
             return self.send();
         }
         self.problem = None;
         match (key.code, self.notes.given_at_cursor()) {
             (KeyCode::Esc, _) => return FormStep::Close,
+            (KeyCode::Tab | KeyCode::BackTab, _) if !self.notes.is_empty() => {
+                self.last.on_tab_beside(key);
+            }
+            (KeyCode::Up, _) if self.last.is_at_send() => self.last.rest(),
+            _ if self.last.is_at_send() => {}
             (KeyCode::Char('x'), Some(note)) => {
                 let pr = self.pr.clone();
                 return FormStep::Draft(DraftRequest::Forget { pr, note });
@@ -145,7 +159,11 @@ impl Form for SessionForm {
     }
 
     fn on_draft(&mut self, answer: Result<Option<&ReviewDraft>, &str>) -> FormStep {
-        self.notes.take(answer)
+        let next = self.notes.take(answer);
+        if self.notes.is_empty() {
+            self.last.rest();
+        }
+        next
     }
 
     fn on_look(&mut self, content: &Content) {
