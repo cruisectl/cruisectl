@@ -265,7 +265,7 @@ fn kept_work_that_nobody_can_read_is_not_shown_as_none() {
             &ui,
             "couldn't read all that was kept here, so something can be missing.",
         );
-        assert_says(&ui, "leads to no commit.");
+        assert_says(&ui, "A name in it leads to[31m no commit.");
     }
 }
 

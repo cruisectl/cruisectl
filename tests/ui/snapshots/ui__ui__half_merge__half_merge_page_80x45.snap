@@ -20,11 +20,11 @@ expression: ui.text()
    src/tax.rs
    src/total.rs
 
- Kept before an undo  1
-   To see what is in one, run "git show" with its number in the work folder.
-   1f0c2ab  Open changes in feat/PAY-155   6 Mar 2026
-
-
+ Kept before an undo  2
+   To see what is in one, run "git diff HEAD" with its number in the work
+   folder.
+   1f0c2ab  Open changes in feat/PAY-155   6 Mar 2026   with 3 more commits
+   20ab13c  Round up   6 Mar 2026   a branch has it by now
 
 
 
