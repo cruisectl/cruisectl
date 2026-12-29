@@ -1,8 +1,9 @@
 //! How each criterion of a story will be checked, agreed on before an agent builds it.
 //!
 //! The criteria come from the story and never from an agent. An agent only names one by its
-//! number and says how to check it, so it can't drop, join or reword any. An answer that
-//! leaves one out counts as none.
+//! number and says how to check it, so it can't drop, join or reword any. If an answer leaves
+//! one out, the others still count, and the user hears of the one that is missing. Only an
+//! answer to the words of the user has to be whole, since nobody reads those checks again.
 //!
 //! The agent that plans proposes a check for each criterion. The one that reviews may object
 //! to each of them once, and the first one answers once: it keeps its check, and the user
@@ -23,8 +24,8 @@ use serde::{Deserialize, Serialize};
 use super::proof::{CheckBy, CriterionId, Fit, SeenCheck, Target};
 use super::review::Said;
 pub use answers::{
-    Answers, NoAnswer, accepted, checks_shape, objections_shape, read_checks, read_objections,
-    read_replies, replies_shape, told, unanswered,
+    Answers, NoAnswer, NotWhole, accepted, checks_shape, objections_shape, read_checks,
+    read_objections, read_replies, replies_shape, told, unanswered,
 };
 pub use way::{NoWay, Way};
 

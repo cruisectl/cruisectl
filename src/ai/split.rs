@@ -1,6 +1,6 @@
 //! Asks an AI how a change that is too big for one review could become several pull requests.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
 
 use serde::Deserialize;
@@ -10,7 +10,7 @@ use super::hints::material::Material;
 use super::hints::{CRITERIA, PATH, ToReviewWithHints, WHAT_IS_WHAT, WORDS, file, line, path_of};
 use super::{Field, Job, Shape};
 use crate::domain::pr_text::code_without_secrets;
-use crate::domain::{Changes, FileChange, ProposedPart, ProposedSplit, SplitFile};
+use crate::domain::{Changes, FileChange, HintGap, ProposedPart, ProposedSplit, SplitFile};
 
 /// All that we say to the AI, with [`WHAT_IS_WHAT`] in between. Nothing from the user, Jira or
 /// GitHub may ever get in here.
@@ -56,6 +56,19 @@ pub struct ToSplit<'a> {
     /// With more changed lines, a pull request is too big for the user. `None` if its size
     /// doesn't matter to them.
     pub most_lines: Option<NonZeroU32>,
+}
+
+/// What a proposal says of the change itself. A new commit can change it although the question
+/// stays the same: the AI doesn't get what a program wrote, or how long a file is that is too
+/// large.
+#[derive(Clone, Debug)]
+pub struct SplitFacts {
+    files: Vec<SplitFile>,
+    generated: Vec<String>,
+    criteria: Vec<String>,
+    gaps: Vec<HintGap>,
+    /// The places of the files that an answer can name for sure.
+    places: HashMap<String, usize>,
 }
 
 /// It doesn't tell what the answer was, because that may be confidential.
@@ -181,26 +194,64 @@ pub fn read_split(answer: &Value, about: &ToSplit) -> Result<ProposedSplit, BadS
         }
         _ => {}
     }
-    let generated = about
-        .change
-        .changes
-        .files
-        .iter()
-        .filter(|file| file.is_generated());
-    let file = |file: &FileChange| SplitFile {
-        path: file.path.clone(),
-        lines: file.added.saturating_add(file.removed),
-    };
-    let story = about.change.story;
+    let made_up = made_up(&said.parts, about.change.changes);
+    let SplitFacts {
+        files,
+        generated,
+        criteria,
+        gaps,
+        ..
+    } = SplitFacts::of(about);
     Ok(ProposedSplit {
         why,
         parts,
-        generated: generated.map(|file| file.path.clone()).collect(),
-        criteria: story.map_or_else(Vec::new, |story| story.criteria.clone()),
-        made_up: made_up(&said.parts, about.change.changes),
-        gaps: material.gaps,
-        files: by_hand.files.iter().map(file).collect(),
+        files,
+        generated,
+        criteria,
+        made_up,
+        gaps,
     })
+}
+
+impl SplitFacts {
+    /// This takes a moment for much code.
+    pub fn of(about: &ToSplit) -> Self {
+        let by_hand = about.by_hand();
+        let material = material(about, &by_hand);
+        let given = material.files.iter();
+        let given = given.filter_map(|shown| place_of(&shown.path, &by_hand, &material));
+        let places = given.map(|place| (by_hand.files[place].path.clone(), place));
+        let file = |file: &FileChange| SplitFile {
+            path: file.path.clone(),
+            lines: file.added.saturating_add(file.removed),
+        };
+        let all = about.change.changes.files.iter();
+        let generated = all.filter(|file| file.is_generated());
+        let story = about.change.story;
+        Self {
+            files: by_hand.files.iter().map(file).collect(),
+            generated: generated.map(|file| file.path.clone()).collect(),
+            criteria: story.map_or_else(Vec::new, |story| story.criteria.clone()),
+            places: places.collect(),
+            gaps: material.gaps,
+        }
+    }
+
+    /// Brings a kept answer to the same question up to date. It is quick, because everybody
+    /// waits for it.
+    pub fn renew(&self, split: &mut ProposedSplit) {
+        let place_now = |place: &usize| {
+            let file = split.files.get(*place)?;
+            self.places.get(&file.path).copied()
+        };
+        for part in &mut split.parts {
+            part.files = part.files.iter().filter_map(place_now).collect();
+        }
+        split.files.clone_from(&self.files);
+        split.generated.clone_from(&self.generated);
+        split.criteria.clone_from(&self.criteria);
+        split.gaps.clone_from(&self.gaps);
+    }
 }
 
 /// The places of the files that the AI names, each once. One that can be two files is none.

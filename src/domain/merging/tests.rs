@@ -243,7 +243,11 @@ fn only_gaps_about_the_merge_cast_doubt_on_githubs_yes() {
         gaps: vec![gap],
         ..ready()
     };
-    for gap in [Gap::NotReadYet, Gap::SourceFailed("shop/pay".into())] {
+    for gap in [
+        Gap::NotReadYet,
+        Gap::JustChanged,
+        Gap::SourceFailed("shop/pay".into()),
+    ] {
         assert_eq!(merge_state(&with_gap(gap.clone())), unknown(gap));
     }
     for gap in [

@@ -8,6 +8,7 @@ mod ui {
     mod all_actions;
     mod areas;
     mod backlog;
+    mod below;
     mod browser;
     mod busy;
     mod changes;

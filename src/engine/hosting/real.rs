@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::answers::Here;
+use super::checks::RepoChecks;
 use super::folders::{Beside, GitFolders};
 use super::live::{Live, NewSetup, SaveSetup};
 use super::sources::Now;
@@ -48,6 +49,7 @@ impl Host {
         } = parts;
         let folders = Arc::new(Beside::new(folders));
         let live = Live::new(folders.clone(), runner.clone(), data_dir);
+        let checks = RepoChecks::new(folders.clone());
         let aside = folders.clone();
         let folders: Arc<dyn Folders> = folders;
         let book = Arc::new(engine.book());
@@ -72,7 +74,7 @@ impl Host {
             book,
         };
         let host = Self::new(outside, runner, settings);
-        host.with_live(live).with_aside(aside)
+        host.with_live(live).with_checks(checks).with_aside(aside)
     }
 }
 

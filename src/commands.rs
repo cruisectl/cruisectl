@@ -3,6 +3,7 @@
 mod background;
 mod bug_report;
 mod connect;
+mod models;
 mod start;
 mod typing;
 
@@ -142,6 +143,10 @@ pub fn run(cli: Cli) -> ExitCode {
     // It has to work without a home folder.
     if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(&cli)) {
         return end(bug_report::run(&profile));
+    }
+    // It is about the computer, whatever the profile.
+    if let Some(Command::Models) = &cli.command {
+        return end(models::run());
     }
     let mut start = Start::of(cli);
     loop {
@@ -284,7 +289,7 @@ fn profile_of(cli: &Cli) -> Result<Profile, PathError> {
 
 fn dispatch(cli: &Cli, context: &mut Context) -> Result<Next, String> {
     let done = match cli.command {
-        Some(Command::OpenNetwork { .. } | Command::BugReport) => Ok(()),
+        Some(Command::OpenNetwork { .. } | Command::BugReport | Command::Models) => Ok(()),
         Some(Command::Setup | Command::Login { .. } | Command::Logout { .. }) if cli.demo => {
             Err(DEMO_NEEDS_NOTHING.to_string())
         }

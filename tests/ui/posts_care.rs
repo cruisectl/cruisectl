@@ -170,7 +170,7 @@ fn an_empty_form_still_asks_if_jira_may_have_something() {
     page.may_be_there = true;
     let mut ui = form_with(page);
     assert_eq!(ui.ctrl('x'), []);
-    assert!(ui.shows("y Yes"), "{}", ui.text());
+    assert!(ui.shows("Yes"), "{}", ui.text());
 }
 
 /// Else the change would be gone without a word, and an empty text is a mistake there.

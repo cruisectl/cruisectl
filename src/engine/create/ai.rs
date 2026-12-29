@@ -22,6 +22,7 @@ mod rules;
 mod same_note;
 mod secrets;
 mod slides;
+mod split;
 mod suggest;
 mod take_back;
 mod verdict;
@@ -47,6 +48,7 @@ use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
 use self::replies::ForAuthor;
 use self::slides::WantedSlides;
+use self::split::ForSplit;
 pub(super) use self::suggest::Look;
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
@@ -115,6 +117,15 @@ impl Engine {
                 agreed,
             } => {
                 let wanted = ForReviewer { pr, head };
+                Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
+            }
+            AiRequest::Split {
+                id,
+                pr,
+                head,
+                agreed,
+            } => {
+                let wanted = ForSplit { pr, head };
                 Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
             }
             AiRequest::Replies { id, pr, agreed } => {
