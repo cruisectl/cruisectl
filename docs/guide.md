@@ -600,7 +600,7 @@ With the mouse, a first click chooses a pane. Drag a border to resize, a title t
 
 ## The mouse
 
-Everything on the screen can be clicked, and nothing needs a mouse. A click selects and a double click opens. A right click lists what you can do with a story, or with all selected ones, and the wheel scrolls what is under the pointer. Drag a card to another column, or a story of the backlog to another place or onto the name of a sprint; `Esc` cancels. To select text, hold `Shift`; in some terminals it is another key. To turn the mouse off, put this at the top of your [settings file](reference.md#files):
+Everything on the screen can be clicked, and nothing needs a mouse. A click selects and a double click opens. A right click lists what you can do with a story, or with all selected ones, and the wheel scrolls what is under the pointer. Drag a card to another column, or a story of the backlog to another place or onto the name of a sprint; `Esc` cancels. While you hold a story, a label at the pointer says what a drop does, `≡` marks where the story came from, and a line shows where it would go. At the edges, the board and the backlog scroll. To select text, hold `Shift`; in some terminals it is another key. To turn the mouse off, put this at the top of your [settings file](reference.md#files):
 
 ```
 mouse = false

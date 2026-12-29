@@ -4,7 +4,6 @@
 
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::Stylize;
 use ratatui::text::Span;
 use ratatui::widgets::Clear;
 

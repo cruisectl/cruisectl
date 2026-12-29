@@ -54,7 +54,7 @@ fn label(ui: &Ui) -> Option<(String, (u16, u16))> {
 fn ranked(key: &str, rank: u32) -> Snapshot {
     let mut data = snapshot();
     for story in &mut data.stories {
-        story.rank = story.rank * 10;
+        story.rank *= 10;
         if story.key.0 == key {
             story.rank = rank;
         }
@@ -85,13 +85,18 @@ fn rest(ui: &mut Ui, from: i64, tenths: i64) {
 
 #[test]
 fn the_story_in_hand_is_named_at_the_pointer() {
-    for (mut ui, to, says) in [
-        (board(), "PAY-133", " PAY-155 goes to In Review "),
-        (board(), "PAY-158", " PAY-155 "),
-        (tall(), "PAY-142", " PAY-155 goes behind PAY-142 "),
-        (tall(), "PAY-161", " ✗ PAY-155 can't go here "),
-        (tall(), "Sprint 43  2", " PAY-155 goes to Sprint 43 "),
+    for (open, to, says) in [
+        (
+            board as fn() -> Ui,
+            "PAY-133",
+            " PAY-155 goes to In Review ",
+        ),
+        (board, "PAY-158", " PAY-155 "),
+        (tall, "PAY-142", " PAY-155 goes behind PAY-142 "),
+        (tall, "PAY-161", " ✗ PAY-155 can't go here "),
+        (tall, "Sprint 43  2", " PAY-155 goes to Sprint 43 "),
     ] {
+        let mut ui = open();
         let (x, y) = carry(&mut ui, "PAY-155", to);
         let (text, at) = label(&ui).expect("a label");
         assert_eq!(text, says, "{}", ui.text());
@@ -114,7 +119,7 @@ fn the_label_stays_in_view_and_off_the_pointer() {
             ui.size = size;
             carry_to(&mut ui, "PAY-155", at);
             let (text, (x, y)) = label(&ui).expect("a label");
-            assert!(text.starts_with(" ") && text.ends_with(" "), "{text:?}");
+            assert!(text.starts_with(' ') && text.ends_with(' '), "{text:?}");
             assert!(text.contains("PAY-155"), "{at:?} {text:?}");
             assert!((2..size.1 - 2).contains(&y), "{at:?} {x} {y}");
             assert_ne!(y, at.1, "{}", ui.text());
@@ -357,14 +362,19 @@ fn names_out_of_view_come_at_the_edges_of_a_small_window() {
 #[test]
 fn a_simple_terminal_without_colors_shows_the_same() {
     let theme = Theme::new(false).with_plain_signs(true);
-    for (mut ui, to, signs) in [
-        (board(), "PAY-133", &["% o PAY-155", "= Here =", ":"][..]),
-        (tall(), "PAY-142", &["%   PAY-155", "v   PAY-142"]),
-        (tall(), "PAY-161", &["x PAY-155 can't go here"]),
+    for (open, to, signs) in [
+        (
+            board as fn() -> Ui,
+            "PAY-133",
+            &["% o PAY-155", "= Here =", ":"][..],
+        ),
+        (tall, "PAY-142", &["%   PAY-155", "v   PAY-142"]),
+        (tall, "PAY-161", &["x PAY-155 can't go here"]),
     ] {
+        let mut ui = open();
         ui.app = ui.app.with_theme(theme);
         carry(&mut ui, "PAY-155", to);
         assert_shows(&ui, signs);
-        assert!(ui.text().is_ascii() || ui.shows("·"), "{}", ui.text());
+        assert!(ui.text().is_ascii(), "{}", ui.text());
     }
 }

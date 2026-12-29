@@ -4,7 +4,6 @@
 use crate::ui::signs;
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::Stylize;
 
 use super::rows::{List, groups, label, list_of, lists, section_of, shares_list};
 use super::{Backlog, HAS_NO_BACKLOG, HAS_NO_COLUMN, IS_FINISHED, IS_UNCLEAR, denied_plan};
