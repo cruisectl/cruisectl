@@ -56,6 +56,8 @@ The most important keys. Press `?` in cruisectl for all of them.
 
 After `g`, the last line shows where the next key leads, and you can click it. `Esc` leads back to the screen from before, and to the story that was open there. If a filter or a selection is on, `Esc` ends that first.
 
+A question lies below what it is about. `Up` and `Down` go to an answer and `Enter` gives it. The key at the right gives it at once. The cursor never starts on a yes, and `Esc` never says one. If the text is longer than the window, `Down` reads on first, and a yes counts only after the end.
+
 `gn` opens the first story, pull request or run under **Needs you** in My work and says why it is there. Press it again for the next one. `Esc` leads back to where you began. In a pane with a program, the program goes on without its pane, and `Esc` leads to the list of agents.
 
 A number before a key repeats a move: `7j` goes down 7 times, and `7G` goes to line 7.
@@ -230,7 +232,7 @@ Before anything is planned, cruisectl checks whether the story is ready: clear e
 
 After that, an agent reads the code and writes a plan, then it builds the story. If it can't go on without you, it asks. It gets the story, the files `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` from the main branch of the repo and what you have written to it. What you told it when you handed the story over goes to the plan, the build and each repair, also after a restart, and counts more than the story where the two differ. The second agent, which reviews the change, doesn't get it and judges by the story. Neither of them gets the comments or the attachments of the story. Before each of these steps, cruisectl reads the story again and looks whether your settings still allow the agent. If the story has changed, the agent hears that, and also that its plan is older. An agent gets no more time and money than what is left for the story. If one breaks off by itself without telling what it has cost, `dollars` can't count it, so cruisectl asks you before it tries again. If the engine was stopped or has crashed meanwhile, the work goes on without that question.
 
-If the story has two or more acceptance criteria, the plan also says how each of them can be checked: with a test, with a run of a pipeline, or by somebody who looks at it in the app. Before anything is built, the second agent reads that once, with the story, the plan and the code. It can only read, and it says why a check isn't enough. The agent that plans then answers once: it takes another check, which nobody reads again, or keeps its own and says why. If something is still open, cruisectl asks you once and shows what each of the two says. Go on to take the checks of the agent that builds, or say what you want instead: it makes a check of your words, and nobody discusses it again. It has to keep the checks that you don't mention. Whoever builds or repairs the story gets the list. If criteria are added or changed in Jira before an agent begins to build, the story is planned once more and they get a check too. The others keep theirs. After that, a new criterion gets none by itself. This reading counts for the time and money of the story.
+If the story has two or more acceptance criteria, the plan also says how each of them can be checked: with a test, with a run of a pipeline, or by somebody who looks at it in the app. Before anything is built, the second agent reads that once, with the story, the plan and the code. It can only read, and it says why a check isn't enough. The agent that plans then answers once: it takes another check, which nobody reads again, or keeps its own and says why. If the plan has no check for a criterion, the others still count. If something is still open, cruisectl asks you once and shows what each of the two says. Go on to take the checks of the agent that builds, or say what you want instead: it makes a check of your words, and nobody discusses it again. It has to keep the checks that you don't mention. Whoever builds or repairs the story gets the list. If criteria are added or changed in Jira before an agent begins to build, the story is planned once more and they get a check too. The others keep theirs. After that, a new criterion gets none by itself. This reading counts for the time and money of the story.
 
 After that, cruisectl runs your `test` command in a copy of the files. The copy has only what a commit would have, so files that Git ignores aren't there, such as installed packages or the output of a build. [Prepare a repo](#prepare-a-repo) says how the tests get what they need. Submodules are empty. The copy has a Git folder of its own, in which all files are staged. What tests commit there is never pushed.
 
@@ -366,10 +368,30 @@ With `agents = ["opencode: ollama/qwen3.5:9b"]`, the agent works with this model
 - Ollama also has models that run on the internet. Before each start, cruisectl asks Ollama where the model runs, and refuses one that runs elsewhere. It has to rely on what Ollama says.
 - The agent can only ask this one model, and nothing else of Ollama. It gets no pictures.
 - If your computer is slow, one answer can take long. An agent with a service counts as stalled after 10 minutes in which nothing moves, one with a model on your computer after 45.
+- `cruisectl models` lists models that suit your computer. See [Find a model for your computer](#find-a-model-for-your-computer).
 
 Changes count within a minute. If the settings have a mistake or the file is gone, the last good ones stay, and after a start no work goes on before you have fixed it.
 
 When the engine stops, the steps that run are ended, and the work goes on after the next start. Stories that wait to begin still do so then. cruisectl names all of them both times.
+
+## Find a model for your computer
+
+This lists models of Ollama that can work as agents and suit your computer, with the size of the download:
+
+```
+cruisectl models
+```
+
+- It needs [llmfit](https://github.com/AlexsJones/llmfit) 1.1.17 or newer, a program that estimates how well a model runs on a computer, and bubblewrap. Without them, you can still name any model of Ollama in your settings.
+- cruisectl brings the list of models, and llmfit says which of them suit. All of them can use tools and keep 64,000 tokens in mind. A new version of cruisectl can know more models.
+- A model needs far more memory than its download, because an agent has to keep a lot in mind. cruisectl adds 1.5 GB on each graphics card, and 10 GB of the computer's memory, to what llmfit says. If a model isn't in the list, it may still run.
+- The fast ones come first, and of these the biggest. A model with fewer than 10 tokens a second is marked as slow: it can take hours for a small story. One with fewer than 2 isn't listed.
+- A model with fewer than 20 billion parameters is marked as small. We tried an agent with one of 9 billion: its result was right, but it needed help twice in a very small story.
+- The speeds are estimates, and real ones can be much lower. In our only trial, qwen3.5:9b wrote 27 tokens a second on an RTX 3080, while the list says 87. If a part of the model has to stay in the computer's memory, cruisectl calculates how much that slows it down. The form before the start of an agent asks Ollama itself what the model can do.
+- Nothing is downloaded. Below the list are the steps to get the first model and to let agents use it.
+- Integrated graphics count only if Ollama uses them by default, such as those of a Ryzen AI Max. With others, or if llmfit can't tell the memory of a card, only the computer's memory counts.
+- Install the newest [Ollama](https://ollama.com) before you download a model. New models need it.
+- llmfit gets no network, can't reach other programs and can't write to your disk, so it can't send anything about your computer.
 
 ## Tidy up regularly
 
@@ -517,7 +539,7 @@ Stop the engine before you update cruisectl, with `cruisectl stop`. The new vers
 
 If you forget it, the engine of the version before goes on. The new version offers to restart it as soon as nothing runs in it: no session, no shell, no agent, no AI and no change on its way. If it can't see that, it says how to stop the engine yourself. If the two versions can't talk to each other, it can't see what agents do there, so it asks at once: `Enter` keeps the engine and quits, `y` restarts it. Agents that work by themselves go on after the restart, sessions and shells end.
 
-If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v16`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
+If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v17`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
 
 An older cruisectl doesn't open a newer database. It says so and, if there is a copy that it can open, shows the command that puts the copy in place. By hand, it goes like this:
 
@@ -530,7 +552,7 @@ An older cruisectl doesn't open a newer database. It says so and, if there is a 
    mv -i cruisectl.db-wal cruisectl.db.newer-wal
    mv -i cruisectl.db-shm cruisectl.db.newer-shm
    mv -i cruisectl.db cruisectl.db.newer
-   mv -i cruisectl.db.before-v16 cruisectl.db
+   mv -i cruisectl.db.before-v17 cruisectl.db
    ```
 
    The files with `-wal` and `-shm` belong to the newer database and must not stay beside the copy. If they aren't there, leave out their lines. With `--profile`, the folder has the name of your profile instead of `default`.

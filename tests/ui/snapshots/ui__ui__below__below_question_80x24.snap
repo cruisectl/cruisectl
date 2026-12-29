@@ -1,0 +1,28 @@
+---
+source: tests/ui/below.rs
+expression: ui.text()
+---
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ cursor=0 filter=<> last=Some(CardRight) stories=14
+
+
+
+
+
+
+
+
+
+
+
+
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Question 1?
+
+ ❯ No                                                                         n
+   Yes                                                                        y
+
+ Up Down Move   Enter Choose   Esc No
+
+                                                                synced just now

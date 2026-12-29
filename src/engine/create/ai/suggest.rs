@@ -43,6 +43,7 @@ pub(in crate::engine) enum LookKind {
     Improve,
     Hints,
     Replies,
+    Split,
     Report,
 }
 

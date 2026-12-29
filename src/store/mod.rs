@@ -11,6 +11,7 @@ mod last_looks;
 mod links;
 mod log;
 pub(crate) mod look;
+mod main_runs;
 mod noticed;
 mod numbers;
 mod remarks;
@@ -50,6 +51,7 @@ pub use cache::{Cached, Loaded, Meta};
 pub use deeds::{DeedState, SavedDeed};
 pub use go_back::WayBack;
 pub use links::PrLink;
+pub use main_runs::SavedMainRun;
 pub use remarks::RemarkAnswer;
 pub use rules::CommentsOfPr;
 pub use said::{Said, SavedSaid};
@@ -266,6 +268,15 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (repo, number, kind, id)
     );
 ",
+    // How an AI would split a pull request. The same goes for it.
+    "
+    CREATE TABLE proposed_splits (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number)
+    );
+",
 ];
 
 #[derive(Debug, Error)]
@@ -318,6 +329,8 @@ pub enum StoreError {
     OldCopies(Vec<StoreError>),
     #[error("The saved board settings are damaged. Sync to load them again.")]
     DamagedMeta,
+    #[error("The last run of these tests can't be read any more.")]
+    DamagedMainRun,
     #[error("Something went wrong while saving. Restart cruisectl.")]
     Interrupted,
 }

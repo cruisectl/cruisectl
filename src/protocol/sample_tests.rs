@@ -132,6 +132,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Improve { .. }
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
+        | AiRequest::Split { .. }
         | AiRequest::Report { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
@@ -303,7 +304,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 16] {
+fn ai_requests() -> [AiRequest; 17] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -354,6 +355,12 @@ fn ai_requests() -> [AiRequest; 16] {
         AiRequest::Replies {
             id,
             pr: pr_id(),
+            agreed: Some(target()),
+        },
+        AiRequest::Split {
+            id,
+            pr: pr_id(),
+            head: sha(),
             agreed: Some(target()),
         },
         AiRequest::Report {
@@ -917,6 +924,7 @@ fn a_changed_format_needs_a_new_sample() {
                 id: 1,
                 request: Box::new(request),
             }).collect::<Vec<_>>()),
+            json!(repo_requests().map(|request| ToEngine::Repo { id: 1, request })),
             json!(drafts),
             json!(for_code()),
             json!(screens),

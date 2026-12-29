@@ -92,6 +92,7 @@ impl Request {
                 | AiRequest::Improve { .. }
                 | AiRequest::Hints { .. }
                 | AiRequest::Replies { .. }
+                | AiRequest::Split { .. }
                 | AiRequest::Report { .. }
         )
     }
@@ -663,6 +664,12 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             pr,
             agreed: Some(target),
         },
+        AiRequest::Split { id, pr, head, .. } => AiRequest::Split {
+            id,
+            pr,
+            head,
+            agreed: Some(target),
+        },
         AiRequest::Report { id, page, .. } => AiRequest::Report {
             id,
             page,
@@ -674,7 +681,14 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             head,
             agreed: Some(target),
         },
-        other => other,
+        none @ (AiRequest::CountChecks { .. }
+        | AiRequest::CheckMany { .. }
+        | AiRequest::StopChecks
+        | AiRequest::PutAway(_)
+        | AiRequest::Reject { .. }
+        | AiRequest::Restore { .. }
+        | AiRequest::Stop { .. }
+        | AiRequest::TakeBack { .. }) => none,
     }
 }
 
@@ -685,3 +699,6 @@ pub(super) fn writes(story: &Unsaved) -> Option<String> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

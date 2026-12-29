@@ -21,14 +21,6 @@ $
 
 
 
-                                                  ┌ Please confirm ──────────────────────────────────────────┐
-                                                  │ Paste 2 lines? The program may run each of them at once. │
-                                                  │                                                          │
-                                                  │ cd /tmp                                                  │
-                                                  │ rm notes.txt                                             │
-                                                  │                                                          │
-                                                  │ y Yes   n No                                             │
-                                                  └──────────────────────────────────────────────────────────┘
 
 
 
@@ -43,7 +35,15 @@ $
 
 
 
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Paste 2 lines? The program may run each of them at once.
 
+   cd /tmp
+   rm notes.txt
 
+ ❯ No                                                                                   n
+   Yes                                                                                  y
+
+ Up Down Move   Enter Choose   Esc No
 
                                                                                                                                                 synced just now

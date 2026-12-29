@@ -370,7 +370,7 @@ fn the_question_before_a_stop_looks_like_this() {
     let ask = asks_to_stop(&mut ui);
     // What it says about this key belongs to the words before the answer.
     ui.keys("x");
-    assert!(ui.shows("! Press y or n."), "{}", ui.text());
+    assert!(ui.shows("! Press n, y or Enter."), "{}", ui.text());
     let open = OpenWork {
         files: 3,
         commits: 2,

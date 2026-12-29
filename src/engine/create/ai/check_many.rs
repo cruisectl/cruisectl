@@ -252,7 +252,8 @@ impl Entries {
             | LookKind::Improve
             | LookKind::Hints
             | LookKind::Replies
-            | LookKind::Report => None,
+            | LookKind::Report
+            | LookKind::Split => None,
         })
     }
 
