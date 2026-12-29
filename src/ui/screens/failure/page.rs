@@ -142,6 +142,7 @@ impl<K: PartialEq> Page<K> {
         let at = self.pager.index(doc);
         let found = match rows.iter().position(|row| *row == at) {
             _ if !self.is_searching() => String::new(),
+            _ if rows.is_empty() && doc.is_partial => "no match in what is listed".into(),
             _ if rows.is_empty() => "no match".into(),
             Some(index) => format!("{} of {}", index + 1, rows.len()),
             None => format!("{} found", rows.len()),

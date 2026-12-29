@@ -99,6 +99,7 @@ mod ui {
     mod proofs;
     mod pull_requests;
     mod put_aside;
+    mod put_aside_page;
     mod questions;
     mod read_after_change;
     mod reading;
