@@ -119,7 +119,6 @@ impl Fields {
 
     /// Tab, or back, in a form with something above them that takes the keys as well.
     pub fn on_tab_beside(&mut self, key: KeyEvent) {
-        self.is_typed_beside = false;
         let is_end = if key.code == KeyCode::BackTab {
             self.focus == 0
         } else {
