@@ -541,6 +541,7 @@ The folder stays where it is, and cruisectl looks again the next day, if:
 - it has changes that aren't committed, new files, a stash, or files that Git ignores
 - it has commits that weren't in the pull request, also on another branch, or that GitHub doesn't have
 - a merge in it is only half done, or an undo has kept something of yours
+- a setup has undone changes there and you haven't been told yet, or it was cut off
 - an agent, a terminal or another program still works in it
 - anything in it has changed in the last week, you have used Git there, or an agent or a shell of cruisectl was in it
 - the branch has another pull request that is open or was closed without a merge later

@@ -200,6 +200,20 @@ async fn a_folder_that_was_put_back_stays_for_another_week() {
         .expect("nobody needed it");
 }
 
+/// Files that it has undone, or one that was cut off and that nobody has looked at since.
+#[tokio::test]
+async fn a_folder_with_news_of_a_setup_for_the_user_stays() {
+    let begun = r#"[{"command":"true","given":{}},{"total.rs":null}]"#;
+    for (begun, lost) in [("null", r#"["total.rs"]"#), (begun, "[]")] {
+        let (site, head) = merged().await;
+        let note =
+            format!(r#"{{"version":1,"done":null,"begun":{begun},"changed":{{}},"lost":{lost}}}"#);
+        site.write(".git/cruisectl-setup.json", &note).await;
+        let why = site.stays(&head).await;
+        assert!(why.contains("setup"), "{why}");
+    }
+}
+
 #[tokio::test]
 async fn a_folder_with_files_that_are_not_committed_stays() {
     for (file, text) in [(TOTAL, "hours of work\n"), ("notes.md", "mine\n")] {

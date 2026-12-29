@@ -76,6 +76,12 @@ impl FinishedFolders for GitFolders {
         folders.store().fetch().await.map_err(failed)?;
         check_all_merged(&folders, &folder, &head).await?;
         check_folder(&folder).await?;
+        // They hear it before the next agent starts there, and nobody looks for it in the trash.
+        if folders.has_news_of_setup(&folder).await.map_err(failed)? {
+            return Err(question(
+                "The user may not know yet what a setup has changed there",
+            ));
+        }
         if look_at_programs(folder.path(), quiet::has_visitor).await? {
             return Err(question(format!(
                 "A terminal or another program is still open in {}",
