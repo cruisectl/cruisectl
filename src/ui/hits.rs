@@ -165,6 +165,8 @@ pub enum Spot {
     Done(RowId),
     /// A repo of the settings, by its name.
     Repo(String),
+    /// A model that suits this computer, by its name.
+    Model(String),
     /// One of the things that a repo should have.
     RepoPoint(RepoNeed),
     Noticed(NoticedRow),

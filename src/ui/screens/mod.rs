@@ -13,6 +13,7 @@ pub(super) mod help;
 mod list;
 mod log;
 pub mod looks;
+pub(super) mod models;
 pub(super) mod new_story;
 pub(super) mod new_there;
 mod noticed;
@@ -281,5 +282,6 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Noticed, "Noticed", noticed::screen()),
         Page::new(ScreenId::PutAside, "Saved work", put_aside::screen()),
         Page::new(ScreenId::Repos, "Repos", repos::screen()),
+        Page::new(ScreenId::Models, "Models", models::screen()),
     ]
 }

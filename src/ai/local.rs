@@ -15,12 +15,11 @@ use tokio::time::timeout;
 use super::local_answer::{Object, Running, Shown};
 use crate::clean::clean_start;
 use crate::domain::grouped;
+use crate::domain::local_models::ENOUGH_TOKENS;
 use crate::http::web::{Failure, Reply, Web};
 
 /// Where Ollama listens, unless somebody has changed it.
 pub const OLLAMA_PORT: u16 = 11434;
-/// How many tokens an agent should be able to keep in mind, as Ollama's guide says.
-pub const ENOUGH_TOKENS: u64 = 64_000;
 /// In billions of parameters. We tried an agent with a model of 9 billion: it went in circles
 /// and needed help in a very small story.
 const SMALL: u64 = 20;

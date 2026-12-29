@@ -74,6 +74,7 @@ mod ui {
     mod looks;
     mod marks;
     mod merging;
+    mod models;
     mod muting;
     mod new_story;
     mod new_story_care;

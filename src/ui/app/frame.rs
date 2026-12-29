@@ -426,7 +426,8 @@ impl App {
             | ScreenId::Slides
             | ScreenId::Noticed
             | ScreenId::PutAside
-            | ScreenId::Repos => false,
+            | ScreenId::Repos
+            | ScreenId::Models => false,
             _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);

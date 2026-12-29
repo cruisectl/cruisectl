@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::half_merge::{MergeAt, MergeFolder};
+use super::local_models::SuitedModels;
 use super::noticed::NoticedPage;
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::put_aside::{AsideId, AsideList, OnlyAside};
@@ -114,6 +115,9 @@ pub enum Subject {
     Repo(String),
     /// The names of all repos of the settings. The engine reads them.
     Repos,
+    /// Which models of Ollama suit this computer. The engine asks llmfit, which takes some
+    /// seconds.
+    LocalModels,
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -150,6 +154,7 @@ pub enum Content {
     Repo(Box<RepoPage>),
     /// As the settings have them, each one once, and in their order.
     Repos(Vec<String>),
+    LocalModels(Box<SuitedModels>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

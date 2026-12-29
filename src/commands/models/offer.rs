@@ -8,9 +8,10 @@ use super::super::connect::{allow_entry, current, installed, repos_of};
 use super::super::{Context, say};
 use super::by_hand;
 use crate::ai::local::{LocalError, Warning};
-use crate::ai::{AgentModel, LocalOllama, Program, PullStep, SuitedModel, in_gigabytes};
+use crate::ai::{LocalOllama, Program, PullStep};
 use crate::config::AgentEntry;
 use crate::config::setup::{SetupError, shorten};
+use crate::domain::local_models::{SuitedModel, in_gigabytes};
 
 #[cfg(test)]
 mod tests;
@@ -27,7 +28,7 @@ pub(super) fn offer(
     let Some(first) = models.first() else {
         return Ok(());
     };
-    let name = &first.model.name;
+    let name = &first.name;
     if let Err(error) = runtime.block_on(ollama.check(name)) {
         let steps = by_hand(name);
         let text =
@@ -65,13 +66,13 @@ pub(super) fn offer(
 fn pick<'a>(
     context: &mut Context,
     models: &'a [SuitedModel],
-) -> Result<Option<&'a AgentModel>, String> {
+) -> Result<Option<&'a SuitedModel>, String> {
     let question = "Number of the model to download, or Enter for none";
     loop {
         let places = numbers(context, question, models.len())?;
         match places[..] {
             [] => return Ok(None),
-            [at] => return Ok(Some(&models[at].model)),
+            [at] => return Ok(Some(&models[at])),
             _ => say(context, "Type only one number.")?,
         }
     }
@@ -110,7 +111,7 @@ fn get(
     context: &mut Context,
     runtime: &Runtime,
     ollama: &LocalOllama,
-    model: &AgentModel,
+    model: &SuitedModel,
 ) -> Result<bool, String> {
     let name = &model.name;
     match runtime.block_on(ollama.look(name)) {
@@ -122,8 +123,8 @@ fn get(
         Err(error) => return Err(error.to_string()),
     }
     let question = format!(
-        "Ollama gets {name} from ollama.com, which is {:.1} GB. Download it now?",
-        model.gigabytes()
+        "Ollama gets {name} from ollama.com, which is {}. Download it now?",
+        model.size()
     );
     let is_wanted = context.talk(|talk| talk.agree(&question));
     if !is_wanted.map_err(|error| error.to_string())? {

@@ -1,6 +1,7 @@
 //! What GitHub has in the demo.
 
 use super::*;
+use crate::domain::local_models::SuitedModel;
 use crate::domain::repo_check::RepoPointState;
 use crate::domain::{
     ChangeBody, Cleanliness, Content, Flaw, Gap, MergeBlock, MergeState, Pr, PrId, RowKind,
@@ -268,4 +269,17 @@ async fn the_demo_has_a_repo_with_a_failed_run_and_one_that_nobody_has_prepared(
     assert!(has(|state| *state == RepoPointState::Gap));
     assert!(has(|state| *state == RepoPointState::NotRun));
     assert!(has(|state| matches!(state, RepoPointState::NotRead(_))));
+}
+
+#[tokio::test]
+async fn the_demo_has_models_for_a_computer_that_it_makes_up() {
+    let ports = ports(now());
+    let Content::LocalModels(found) = look(&ports, &Subject::LocalModels).await else {
+        panic!("other content");
+    };
+    assert!(found.computer.card.is_some());
+    let has = |is_it: fn(&SuitedModel) -> bool| found.models.iter().any(is_it);
+    assert!(has(|model| model.is_small));
+    assert!(has(SuitedModel::is_slow));
+    assert!(!found.models[0].is_small && !found.models[0].is_slow());
 }

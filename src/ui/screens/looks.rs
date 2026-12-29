@@ -7,6 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::local_models::SuitedModels;
 use crate::domain::noticed::NoticedPage;
 use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::put_aside::{AsideId, AsideList, OnlyAside};
@@ -55,7 +56,8 @@ struct Look {
 impl Look {
     /// A clock that was set back must not put a question off.
     fn is_due(&self, now: Timestamp) -> bool {
-        // It takes very many requests, so the user says when.
+        // Reports take very many requests, and local models some seconds of the whole computer.
+        // So the user says when.
         if is_read_on_wish(&self.at) {
             return self.asked == Timestamp::UNIX_EPOCH;
         }
@@ -87,6 +89,11 @@ fn is_for_slides(at: &Subject) -> bool {
 }
 
 fn is_read_on_wish(at: &Subject) -> bool {
+    is_told_of_login(at) || matches!(at, Subject::LocalModels)
+}
+
+/// What was done with a login.
+fn is_told_of_login(at: &Subject) -> bool {
     is_report(at) || is_for_slides(at)
 }
 
@@ -386,6 +393,13 @@ impl Looks {
         }
     }
 
+    pub fn local_models(&self) -> Option<&SuitedModels> {
+        match self.content(&Subject::LocalModels)? {
+            Content::LocalModels(models) => Some(models),
+            _ => None,
+        }
+    }
+
     /// What slides can be about.
     pub fn material(&self, at: &Subject) -> Option<&DemoMaterial> {
         match self.content(at)? {
@@ -408,8 +422,8 @@ impl Looks {
 
     /// What was done with another login is nobody's business now.
     pub fn forget_reports(&mut self) {
-        self.open.take_if(|(_, at)| is_read_on_wish(at));
-        self.known.retain(|look| !is_read_on_wish(&look.at));
+        self.open.take_if(|(_, at)| is_told_of_login(at));
+        self.known.retain(|look| !is_told_of_login(&look.at));
     }
 
     /// When the content was asked for that is here.

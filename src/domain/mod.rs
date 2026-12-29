@@ -32,6 +32,7 @@ mod issue_gap;
 mod last_look;
 mod likeness;
 mod live;
+pub mod local_models;
 mod merging;
 mod new_story;
 pub mod noticed;

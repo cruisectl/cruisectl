@@ -99,6 +99,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:saved` | [Work that was put aside](#saved-work), so that it isn't lost |
 | `:why` | [What holds up](guide.md#why-a-story-is-stuck) the story or the pull request, like `W` |
 | `:repos` | What your repos lack before agents work in them |
+| `:models` | [Local models](#find-a-model-for-your-computer) for agents that suit your computer |
 | `:shell` | Open a shell |
 | `:run` | Start a workflow of GitHub Actions |
 | `:new` | Write a new story |

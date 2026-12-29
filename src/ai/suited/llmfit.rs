@@ -12,12 +12,10 @@ use tokio::process::Command;
 use tokio::time::timeout;
 
 use super::known::{KnownModels, newest};
-use super::{
-    AgentModel, CONTEXT, CardMemory, ModelPlace, Needs, SeenCard, SeenComputer, SuitedModels, Way,
-    judge, sort,
-};
+use super::{AgentModel, CONTEXT, Needs, Way, judge, sort};
 use crate::ai::Environment;
 use crate::clean::{clean, cut_to};
+use crate::domain::local_models::{CardMemory, ModelPlace, SeenCard, SeenComputer, SuitedModels};
 use crate::pty::{find_bwrap, socket_filter};
 
 const COMMAND: &str = "llmfit";
@@ -88,6 +86,20 @@ pub enum LlmfitError {
          yours is, update cruisectl."
     )]
     Unclear,
+}
+
+impl LlmfitError {
+    /// With what llmfit is for and how to get it, if that is what the user needs now.
+    pub fn in_full(&self) -> String {
+        let install = match self {
+            Self::NotInstalled => {
+                " cruisectl asks it which models suit this computer. \
+                 How to install it: https://github.com/AlexsJones/llmfit"
+            }
+            _ => "",
+        };
+        format!("{self}{install}")
+    }
 }
 
 /// Asks llmfit which of our models suit this computer.

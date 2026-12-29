@@ -116,6 +116,9 @@ impl GitHubCloud {
             Subject::Repo(_) | Subject::Repos => {
                 Err(Failed::NotSent("GitHub doesn't know the settings.".into()))
             }
+            Subject::LocalModels => {
+                Err(Failed::NotSent("GitHub doesn't know this computer.".into()))
+            }
             Subject::Hints(_) | Subject::Replies(_) | Subject::Split(_) => Err(Failed::NotSent(
                 "GitHub doesn't know what an AI said.".into(),
             )),

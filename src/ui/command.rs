@@ -25,6 +25,8 @@ pub enum ScreenId {
     PutAside,
     /// What each repo lacks before agents work in it.
     Repos,
+    /// Local models that suit this computer.
+    Models,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -307,6 +309,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the saved work"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
     command(Cmd::Show(ScreenId::Repos), &["repos"], "What repos lack for agents"),
+    command(Cmd::Show(ScreenId::Models), &["models"], "Models that suit this computer"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Link, &["link"], "Link a PR to a story"),
     command(Cmd::OpenPr, &["pr"], "Open a pull request"),
@@ -491,6 +494,7 @@ mod tests {
             (":saved", Cmd::Show(ScreenId::PutAside)),
             (":log", Cmd::Show(ScreenId::Log)),
             (":repos", Cmd::Show(ScreenId::Repos)),
+            (":models", Cmd::Show(ScreenId::Models)),
             (":link", Cmd::Link),
             (":run", Cmd::StartRun),
             (":help", Cmd::Help),
@@ -699,6 +703,7 @@ mod tests {
                 "log-time",
                 "menu",
                 "merge",
+                "models",
                 "mute",
                 "new",
                 "noticed",

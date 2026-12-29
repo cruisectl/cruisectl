@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::super::super::background::runtime;
 use super::super::super::tests::{Outcome, World};
 use super::*;
-use crate::ai::ModelPlace;
+use crate::domain::local_models::ModelPlace;
 use crate::http::fake::{Fake, Reply, Seen, Service};
 use crate::http::web::Web;
 
@@ -103,7 +103,9 @@ fn world(settings: &str) -> World {
 
 fn suited(name: &str, size: u64) -> SuitedModel {
     SuitedModel {
-        model: AgentModel::made_up(name, size, 20),
+        name: name.into(),
+        download: size,
+        is_small: false,
         place: ModelPlace::Card,
         speed: 30.0,
     }

@@ -8,6 +8,7 @@ mod folders;
 mod half_merge;
 mod live;
 mod logins;
+mod models;
 mod put_back;
 mod real;
 mod requests;
@@ -28,6 +29,7 @@ use self::checks::RepoChecks;
 pub(super) use self::folders::{AsideFolders, HalfMerges};
 use self::live::{Live, SaveSetup};
 pub use self::logins::AgentLogins;
+use self::models::FindsModels;
 pub(super) use self::real::settings_in;
 pub(super) use self::requests::folders_of;
 #[cfg(test)]
@@ -63,6 +65,8 @@ pub struct Host {
     live: Option<Live>,
     /// Looks what repos lack. Without it, nobody can ask for that.
     checks: Option<RepoChecks>,
+    /// Finds local models that suit this computer. Without it, nobody can ask for them.
+    models: Option<Arc<dyn FindsModels>>,
     /// Writes into the settings what the user says yes to. Without it, that isn't possible.
     save_setup: Option<SaveSetup>,
     /// What was put aside. Without it, nothing ever is.
@@ -86,6 +90,7 @@ impl Host {
             has_waiting: AtomicBool::new(true),
             live: None,
             checks: None,
+            models: None,
             save_setup: None,
             aside: None,
             merges: None,

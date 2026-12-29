@@ -3,7 +3,7 @@
 use super::settling::lost_change;
 use super::{
     alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, place, pr_id,
-    replies_put_away, repo_page, report, settling, sha, spent, to_review, to_team,
+    replies_put_away, repo_page, report, settling, sha, spent, suited_models, to_review, to_team,
 };
 use crate::domain::half_merge::{
     ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
@@ -49,6 +49,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::ToReview { .. }
         | Subject::Repo(_)
         | Subject::Repos
+        | Subject::LocalModels
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Noticed
         | Subject::Slides(_)
@@ -84,6 +85,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::ToTeam(_)
         | Content::Repo(_)
         | Content::Repos(_)
+        | Content::LocalModels(_)
         | Content::PutAside(_)
         | Content::OnlyAside(_)
         | Content::HalfMerge(_) => {}
@@ -205,6 +207,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::ToTeam(pr_id()),
         Subject::Repo(REPO.into()),
         Subject::Repos,
+        Subject::LocalModels,
         Subject::Noticed,
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
@@ -269,6 +272,7 @@ pub fn contents() -> Vec<Content> {
         Content::Repo(Box::new(repo_page())),
         Content::Repos(vec!["shop/pay".into(), "shop/web".into()]),
     ])
+    .chain(suited_models().map(|models| Content::LocalModels(Box::new(models))))
     .chain([Content::Noticed(Box::new(noticed_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))

@@ -4,13 +4,12 @@ mod offer;
 
 use super::background::runtime;
 use super::{Context, say};
-use crate::ai::local::ENOUGH_TOKENS;
-use crate::ai::{
-    CardMemory, LlmfitError, LocalOllama, ModelList, ModelPlace, SeenCard, SeenComputer,
-    SuitedModel, SuitedModels, suited_models,
-};
+use crate::ai::{LlmfitError, LocalOllama, suited_models};
 use crate::columns::width;
 use crate::domain::grouped;
+use crate::domain::local_models::{
+    ANY_MODEL, ENOUGH_TOKENS, ESTIMATES, NONE_SUITS, SLOW, SMALL, SuitedModel, SuitedModels,
+};
 
 pub(super) fn run(context: &mut Context, is_demo: bool) -> Result<(), String> {
     let runtime = runtime()?;
@@ -22,7 +21,7 @@ pub(super) fn run(context: &mut Context, is_demo: bool) -> Result<(), String> {
     };
     // The demo has no settings.
     if is_demo || !context.interactive || !context.has_screen {
-        return say(context, &by_hand(&first.model.name));
+        return say(context, &by_hand(&first.name));
     }
     let ollama = LocalOllama::new().map_err(|error| error.to_string())?;
     offer::offer(context, &runtime, &ollama, &found.models)
@@ -39,29 +38,14 @@ fn by_hand(name: &str) -> String {
 }
 
 fn without_list(error: &LlmfitError) -> String {
-    let install = match error {
-        LlmfitError::NotInstalled => {
-            " cruisectl asks it which models suit this computer. \
-             How to install it: https://github.com/AlexsJones/llmfit"
-        }
-        _ => "",
-    };
-    format!(
-        "{error}{install}\nYou can also name any model of Ollama in your settings: \
-         agents = [\"opencode: ollama/<model>\"]"
-    )
+    format!("{}\n{ANY_MODEL}", error.in_full())
 }
 
 /// With an empty line at its end, as something follows.
 fn list(found: &SuitedModels) -> String {
-    let mut parts = vec![computer(&found.computer)];
+    let mut parts = vec![found.computer.words()];
     if found.models.is_empty() {
-        parts.push(
-            "None of the models that cruisectl knows for agents suits this computer.\n\
-             You can still name any model of Ollama in your settings: \
-             agents = [\"opencode: ollama/<model>\"]"
-                .into(),
-        );
+        parts.push(format!("{NONE_SUITS}\n{ANY_MODEL}"));
     } else {
         let context = grouped(ENOUGH_TOKENS);
         parts.push(format!(
@@ -70,73 +54,17 @@ fn list(found: &SuitedModels) -> String {
         parts.push(table(&found.models));
         parts.push(notes(&found.models));
     }
-    parts.extend(unknown(&found.unknown));
-    parts.extend(missing(found.list));
+    parts.extend(found.not_judged());
+    parts.extend(found.list.problem().map(String::from));
     let end = if found.models.is_empty() { "" } else { "\n" };
     parts.join("\n\n") + end
-}
-
-/// Whether new models can be missing.
-fn missing(list: ModelList) -> Option<String> {
-    let text = match list {
-        ModelList::Newest => return None,
-        ModelList::NotLoaded => {
-            "cruisectl couldn't load the newest list of models from GitHub, so this is the one \
-             that came with it. New models can be missing."
-        }
-        ModelList::NotUnderstood => {
-            "cruisectl doesn't understand the newest list of models on GitHub, so this is the \
-             one that came with it. Update cruisectl to see new models."
-        }
-    };
-    Some(text.into())
-}
-
-/// What the list is based on, so that the user notices a card that llmfit has missed.
-fn computer(seen: &SeenComputer) -> String {
-    let memory = gigabytes(seen.memory);
-    let card = seen
-        .card
-        .as_ref()
-        .map_or_else(|| " and no graphics card".into(), card);
-    format!("llmfit sees {memory} of memory{card}")
-}
-
-fn card(card: &SeenCard) -> String {
-    let SeenCard { name, count, .. } = card;
-    match card.memory {
-        CardMemory::Own(size) => {
-            let size = gigabytes(size);
-            if *count == 1 {
-                format!(" and a graphics card with {size}: {name}")
-            } else {
-                format!(" and {count} graphics cards with {size} each: {name}")
-            }
-        }
-        CardMemory::Shared => format!(", which the graphics card shares: {name}"),
-        CardMemory::Unused => format!(
-            " and integrated graphics: {name}\n\
-             Ollama doesn't use them by default, so only the memory counts here."
-        ),
-        CardMemory::Unknown => format!(
-            " and a graphics card: {name}\n\
-             llmfit can't tell how much memory this card has, so only the computer's memory \
-             counts here."
-        ),
-    }
-}
-
-/// A small size with one digit behind the point, unless that is a zero.
-fn gigabytes(size: f64) -> String {
-    let digits = usize::from(size < 9.95 && (size - size.round()).abs() >= 0.05);
-    format!("{size:.digits$} GB")
 }
 
 fn table(models: &[SuitedModel]) -> String {
     let head = ["Model", "Download", "Runs in", "Tokens a second", "Note"];
     let mut rows = vec![head.map(String::from)];
     rows.extend(models.iter().enumerate().map(|(at, found)| row(at, found)));
-    if models.iter().all(|found| note(found).is_empty()) {
+    if models.iter().all(|found| found.note().is_empty()) {
         rows[0][4].clear();
     }
     let widest = |column: usize| rows.iter().map(|row| width(&row[column])).max();
@@ -152,58 +80,33 @@ fn table(models: &[SuitedModel]) -> String {
 
 /// Its number is what the user types to get the model.
 fn row(at: usize, found: &SuitedModel) -> [String; 5] {
-    let place = match found.place {
-        ModelPlace::Card => "graphics card",
-        ModelPlace::Both => "graphics card and memory",
-        ModelPlace::Memory => "memory",
-    };
     [
-        format!("{}. {}", at + 1, found.model.name),
-        format!("{:.1} GB", found.model.gigabytes()),
-        place.into(),
+        format!("{}. {}", at + 1, found.name),
+        found.size(),
+        found.place.words().into(),
         format!("about {:.0}", found.speed.round()),
-        note(found),
+        found.note(),
     ]
-}
-
-fn note(found: &SuitedModel) -> String {
-    let small = found.model.is_small().then_some("small");
-    let slow = found.is_slow().then_some("slow");
-    let notes: Vec<_> = small.into_iter().chain(slow).collect();
-    notes.join(", ")
 }
 
 /// What the notes in the table mean, and what the numbers are worth.
 fn notes(models: &[SuitedModel]) -> String {
-    let small = "Small: agents with these models often need your help, even in a small story.\n";
-    let slow = "Slow: even a small story can take hours.\n";
-    let has_small = models.iter().any(|found| found.model.is_small());
-    let has_slow = models.iter().any(SuitedModel::is_slow);
-    format!(
-        "{}{}The speeds are estimates, based on llmfit, and can be much lower.",
-        if has_small { small } else { "" },
-        if has_slow { slow } else { "" }
-    )
-}
-
-fn unknown(names: &[String]) -> Option<String> {
-    let (last, others) = names.split_last()?;
-    let (names, they) = if others.is_empty() {
-        (last.clone(), "it isn't in the list. Update llmfit.")
-    } else {
-        let names = format!("{} and {last}", others.join(", "));
-        (names, "they aren't in the list. Update llmfit.")
-    };
-    Some(format!("Your llmfit can't judge {names}, so {they}"))
+    let small = models.iter().any(|found| found.is_small).then_some(SMALL);
+    let slow = models.iter().any(SuitedModel::is_slow).then_some(SLOW);
+    let notes: Vec<_> = [small, slow, Some(ESTIMATES)]
+        .into_iter()
+        .flatten()
+        .collect();
+    notes.join("\n")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai::AgentModel;
+    use crate::domain::local_models::{CardMemory, ModelList, ModelPlace, SeenCard, SeenComputer};
 
-    const SMALL: (&str, u64, u64) = ("small:9b", 6_550_825_373, 9);
-    const BIG: (&str, u64, u64) = ("quite-big:20b", 13_793_441_427, 20);
+    const NINE: (&str, u64, bool) = ("small:9b", 6_550_825_373, true);
+    const BIG: (&str, u64, bool) = ("quite-big:20b", 13_793_441_427, false);
 
     fn found(card: Option<SeenCard>, models: Vec<SuitedModel>) -> SuitedModels {
         SuitedModels {
@@ -226,10 +129,12 @@ mod tests {
         }
     }
 
-    fn suited(model: (&str, u64, u64), place: ModelPlace, speed: f64) -> SuitedModel {
-        let (name, download, parameters) = model;
+    fn suited(model: (&str, u64, bool), place: ModelPlace, speed: f64) -> SuitedModel {
+        let (name, download, is_small) = model;
         SuitedModel {
-            model: AgentModel::made_up(name, download, parameters),
+            name: name.into(),
+            download,
+            is_small,
             place,
             speed,
         }
@@ -239,8 +144,8 @@ mod tests {
     fn the_list_says_what_each_model_costs_and_how_to_get_the_first() {
         let models = vec![
             suited(BIG, ModelPlace::Both, 35.8),
-            suited(SMALL, ModelPlace::Card, 26.2),
-            suited(SMALL, ModelPlace::Memory, 2.5),
+            suited(NINE, ModelPlace::Card, 26.2),
+            suited(NINE, ModelPlace::Memory, 2.5),
         ];
 
         let text = list(&found(Some(card()), models));

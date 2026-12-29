@@ -1,5 +1,6 @@
 use super::*;
 use crate::domain::fixtures::{at, pr_id};
+use crate::domain::samples::suited_models;
 use crate::domain::{FailedTests, Finding, RunState, Source};
 
 fn talk(number: u32) -> Subject {
@@ -373,4 +374,28 @@ fn the_names_of_comments_are_worked_out_once_for_each_talk() {
     looks.ask(3, talk(1), &[], at(160));
     looks.answer(3, Ok(content(true)));
     assert!(!is_there(&looks), "the names are of the talk before");
+}
+
+/// Each look at this computer takes some seconds.
+#[test]
+fn local_models_are_looked_for_once_and_then_only_on_wish() {
+    let at_models = [Subject::LocalModels];
+    let [models, ..] = suited_models();
+    let mut looks = Looks::default();
+    assert!(looks.due(&at_models, at(100)).is_some());
+    looks.ask(1, Subject::LocalModels, &at_models, at(100));
+    looks.answer(1, Ok(Box::new(Content::LocalModels(Box::new(models)))));
+    assert_eq!(looks.due(&at_models, at(100_000)), None);
+
+    // They have nothing to do with the login.
+    looks.forget_reports();
+    assert!(looks.local_models().is_some());
+
+    looks.read_again(&Subject::LocalModels);
+    assert_eq!(looks.due(&at_models, at(101)), Some(Subject::LocalModels));
+    looks.ask(2, Subject::LocalModels, &at_models, at(101));
+    looks.answer(2, Err("llmfit isn't installed.".into()));
+    assert_eq!(looks.due(&at_models, at(100_000)), None);
+    looks.retry();
+    assert_eq!(looks.due(&at_models, at(102)), Some(Subject::LocalModels));
 }

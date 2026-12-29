@@ -8,9 +8,11 @@ use super::answers::Here;
 use super::checks::RepoChecks;
 use super::folders::{Beside, GitFolders};
 use super::live::{Live, NewSetup, SaveSetup};
+use super::models::WithLlmfit;
 use super::sources::Now;
 use super::{Host, ReadSettings};
 use crate::agent::Runner;
+use crate::ai::Environment;
 use crate::config::edit::save_setup;
 use crate::config::{Config, explain};
 use crate::engine::Engine;
@@ -35,7 +37,9 @@ impl Host {
             clock: Arc::new(RealClock),
         };
         let host = Self::put_together(engine, &paths.data_dir, parts);
+        let models = Arc::new(WithLlmfit(Environment::of_this_process()));
         host.saving_setups(saver_of(paths.config_file.clone()))
+            .with_models(models)
     }
 
     /// Everything that the works use, one part connected to the other.

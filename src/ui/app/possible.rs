@@ -386,6 +386,7 @@ impl App {
         if let Some(why) = why
             .or_else(|| self.not_in_noticed(cmd))
             .or_else(|| self.not_in_put_aside(cmd))
+            .or_else(|| self.not_in_models(cmd))
         {
             return why;
         }

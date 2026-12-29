@@ -86,6 +86,7 @@ enum SavedPage {
     Noticed,
     PutAside,
     Repos,
+    Models,
 }
 
 impl Tabs {

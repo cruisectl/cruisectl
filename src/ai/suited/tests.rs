@@ -9,6 +9,7 @@ use super::known::built_in;
 use super::llmfit::{read_computer, read_needs, suited_within};
 use super::*;
 use crate::ai::Environment;
+use crate::domain::local_models::{ModelList, SuitedModels};
 use crate::pty::tests::fake::has_sandbox;
 
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -188,7 +189,9 @@ fn a_model_that_hardly_moves_does_not_suit() {
 #[test]
 fn fast_models_come_first_and_of_these_the_biggest() {
     let suited = |name, speed| SuitedModel {
-        model: known(name),
+        name: String::from(name),
+        download: known(name).download,
+        is_small: false,
         place: ModelPlace::Card,
         speed,
     };
@@ -201,7 +204,7 @@ fn fast_models_come_first_and_of_these_the_biggest() {
 
     sort(&mut all);
 
-    let names = all.each_ref().map(|found| found.model.name.as_str());
+    let names = all.each_ref().map(|found| found.name.as_str());
     assert_eq!(
         names,
         ["qwen3.5:9b", "qwen3.5:4b", "qwen3.8:27b", "gpt-oss:120b"]
@@ -440,7 +443,7 @@ async fn models_that_suit_are_found_and_unknown_ones_are_named() {
     let names: Vec<_> = found
         .models
         .iter()
-        .map(|found| found.model.name.as_str())
+        .map(|found| found.name.as_str())
         .collect();
     // This llmfit says the same about each of them. But the file of the last one is far bigger,
     // so that about half of it is in normal memory, and slow.

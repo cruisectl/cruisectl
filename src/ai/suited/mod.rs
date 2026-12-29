@@ -6,11 +6,14 @@ mod llmfit;
 #[cfg(test)]
 mod tests;
 
-pub use known::{AgentModel, ModelList, in_gigabytes};
+use crate::domain::local_models::{
+    CardMemory, ENOUGH_TOKENS, ModelPlace, SeenCard, SeenComputer, SuitedModel,
+};
+use known::AgentModel;
 pub use llmfit::{LlmfitError, suited_models};
 
 /// How much a model has to keep in mind here, the same as an agent needs.
-const CONTEXT: u64 = super::local::ENOUGH_TOKENS;
+const CONTEXT: u64 = ENOUGH_TOKENS;
 /// The same unit as in llmfit.
 const GIBIBYTE: f64 = 1024.0 * 1024.0 * 1024.0;
 /// In gibibytes, for each graphics card: what Ollama and the screen need there.
@@ -21,47 +24,8 @@ const KEPT_IN_MEMORY: f64 = 10.0;
 const USABLE: f64 = 0.9;
 /// In gibibytes. A smaller graphics card doesn't help a model that doesn't fit on it.
 const SMALLEST_CARD: f64 = 2.0;
-/// In tokens a second. An agent with a slower model needs hours for a small story.
-const FAST: f64 = 10.0;
 /// In tokens a second. With less, one answer takes longer than cruisectl waits for it.
 const SLOWEST: f64 = 2.0;
-
-/// What llmfit sees of this computer. All sizes are in gibibytes.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct SeenComputer {
-    pub memory: f64,
-    pub card: Option<SeenCard>,
-}
-
-/// The graphics card that helps the most, and those of the same kind.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SeenCard {
-    pub name: String,
-    pub count: u32,
-    pub memory: CardMemory,
-}
-
-/// What a graphics card has for a model.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum CardMemory {
-    /// So many gibibytes on each card.
-    Own(f64),
-    /// It uses the memory of the computer.
-    Shared,
-    /// It does so too, but Ollama leaves it out unless the user says otherwise.
-    Unused,
-    /// llmfit doesn't say how much there is.
-    Unknown,
-}
-
-/// Where a model runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ModelPlace {
-    Card,
-    /// A part of it on the graphics card, the rest in the normal memory.
-    Both,
-    Memory,
-}
 
 /// What llmfit says about one model in one place.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -92,31 +56,6 @@ impl Needs {
     }
 }
 
-#[derive(Debug, PartialEq)]
-pub struct SuitedModel {
-    pub model: AgentModel,
-    pub place: ModelPlace,
-    /// In tokens a second.
-    pub speed: f64,
-}
-
-impl SuitedModel {
-    pub fn is_slow(&self) -> bool {
-        self.speed < FAST
-    }
-}
-
-#[derive(Debug, PartialEq)]
-pub struct SuitedModels {
-    pub computer: SeenComputer,
-    /// The best guess first.
-    pub models: Vec<SuitedModel>,
-    /// Those that this llmfit can't judge, so nobody can say whether they suit.
-    pub unknown: Vec<String>,
-    /// Which list of models this is based on.
-    pub list: ModelList,
-}
-
 /// How this model runs here, if it has room. Ollama puts as much of it on the graphics card
 /// as it can, so the speeds don't decide where it runs.
 fn judge(model: &AgentModel, computer: &SeenComputer, needs: &Needs) -> Option<SuitedModel> {
@@ -128,7 +67,9 @@ fn judge(model: &AgentModel, computer: &SeenComputer, needs: &Needs) -> Option<S
         ModelPlace::Card | ModelPlace::Memory => way.speed,
     };
     (speed >= SLOWEST).then(|| SuitedModel {
-        model: model.clone(),
+        name: model.name.clone(),
+        download: model.download,
+        is_small: model.is_small(),
         place: way.place,
         speed,
     })
@@ -185,7 +126,7 @@ fn sort(models: &mut [SuitedModel]) {
             if one.is_slow() {
                 other.speed.total_cmp(&one.speed)
             } else {
-                other.model.download.cmp(&one.model.download)
+                other.download.cmp(&one.download)
             }
         })
     });

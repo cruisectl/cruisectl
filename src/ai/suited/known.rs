@@ -8,6 +8,7 @@ use serde::Deserialize;
 use tokio::time::timeout;
 
 use crate::ai::local::{is_of_cloud, is_small};
+use crate::domain::local_models::ModelList;
 use crate::http::web::Web;
 
 #[cfg(test)]
@@ -49,16 +50,6 @@ pub struct AgentModel {
     pub(super) format: String,
 }
 
-/// Which list of models was used.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ModelList {
-    Newest,
-    /// The one that came with cruisectl, because GitHub couldn't be reached.
-    NotLoaded,
-    /// The same, because the newest one is made for another version of cruisectl.
-    NotUnderstood,
-}
-
 pub(super) struct KnownModels {
     pub models: Vec<AgentModel>,
     pub list: ModelList,
@@ -70,25 +61,9 @@ struct File {
 }
 
 impl AgentModel {
-    /// The size of the download.
-    pub fn gigabytes(&self) -> f64 {
-        in_gigabytes(self.download)
-    }
-
     /// Whether an agent with it often needs help.
     pub fn is_small(&self) -> bool {
         is_small(self.parameters)
-    }
-
-    #[cfg(test)]
-    pub fn made_up(name: &str, download: u64, parameters: u64) -> Self {
-        Self {
-            name: name.into(),
-            download,
-            parameters,
-            in_llmfit: "Some/Body".into(),
-            format: "Q4_K_M".into(),
-        }
     }
 
     /// Whether it can be a real one. The names get into commands that the user copies, and
@@ -109,12 +84,6 @@ impl AgentModel {
             && SIZES.contains(&self.download)
             && PARAMETERS.contains(&self.parameters)
     }
-}
-
-/// In the unit that Ollama shows.
-#[expect(clippy::cast_precision_loss, reason = "a few bytes don't count")]
-pub fn in_gigabytes(bytes: u64) -> f64 {
-    bytes as f64 / 1e9
 }
 
 /// Without a sign that means something to a shell, to the terminal or in the settings.

@@ -27,6 +27,7 @@ mod kept_panes;
 mod keys;
 mod menu;
 mod messages;
+mod models;
 mod mouse;
 mod muting;
 mod names;

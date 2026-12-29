@@ -53,6 +53,11 @@ impl Engine {
             Subject::Repos if !self.has_made_up_repos() => {
                 return Ok(Box::new(Content::Repos(self.names_of_repos().await?)));
             }
+            // So does the demo here.
+            Subject::LocalModels if !self.has_made_up_repos() => {
+                let models = self.local_models().await?;
+                return Ok(Box::new(Content::LocalModels(Box::new(models))));
+            }
             Subject::PutAside => {
                 let list = self.put_aside().await?;
                 return Ok(Box::new(Content::PutAside(list)));

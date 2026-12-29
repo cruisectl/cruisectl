@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use cruisectl::domain::local_models::SuitedModel;
 use cruisectl::domain::{Content, Snapshot, Subject, work_list};
 use cruisectl::ui::hits::{Hits, Pane, Spot, Target};
 use cruisectl::ui::screens::looks::Looks;
@@ -48,12 +49,22 @@ fn looks() -> Looks {
     let report = Content::Report(Box::new(report(facts())));
     let slides = Content::Slides(Box::new(material()));
     let noticed = Content::Noticed(Box::new(several()));
+    let mut models = look_in_demo(&Subject::LocalModels).expect("models of the demo");
+    if let Content::LocalModels(found) = &mut models {
+        let others = (1..9).map(|number| SuitedModel {
+            name: format!("tool-{number}:20b"),
+            ..found.models[0].clone()
+        });
+        let others: Vec<_> = others.collect();
+        found.models.extend(others);
+    }
     let all = [
         (Subject::Report(sprint(42)), report),
         (Subject::Slides(sprint(42)), slides),
         (Subject::Noticed, noticed),
         (Subject::PutAside, Content::PutAside(put_aside())),
         (Subject::Repos, Content::Repos(names)),
+        (Subject::LocalModels, models),
     ];
     for (at, content) in all.into_iter().chain(repos) {
         looks.ask(1, at.clone(), &[at], now());

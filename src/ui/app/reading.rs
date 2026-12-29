@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
+use super::models::LOOKING_AGAIN;
 use super::{App, Effect, Engine, Note};
 use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
@@ -229,6 +230,7 @@ impl App {
             // Both are on this computer.
             Some(_) => "Reading the notes again.",
             None if self.is_on(ScreenId::PutAside) => "Reading the saved work again.",
+            None if self.is_on(ScreenId::Models) => LOOKING_AGAIN,
             None => "Reading GitHub again.",
         };
         self.messages.inform(text);

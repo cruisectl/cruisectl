@@ -1,0 +1,12 @@
+---
+source: tests/ui/rows.rs
+expression: "lines(&shown).join(\"\\n\")"
+---
+The window is too small for the rest.
+
+Models  12
+❯ gpt-oss:2  13.8 GB         21
+  0b                   tokens/s
+  qwen3.5:…   6.6 GB  27 token…  small
+  qwen3.5:…   3.3 GB  48 token…  small
+                               1 of 12
