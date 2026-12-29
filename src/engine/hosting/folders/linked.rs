@@ -205,7 +205,7 @@ impl Linked {
             );
             let trash = on_disk(move || TrashList::of_work_folders(&data, &name)).await;
             let trash = trash.map_err(|why| Failure { why, again: true })?;
-            let last = trash.last_of(branch);
+            let last = trash.last_of(branch).map_err(failed)?;
             let who = git.who_commits(&path, last.as_ref()).await;
             who.map_err(failed)
         };
