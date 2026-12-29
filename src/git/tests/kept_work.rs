@@ -163,7 +163,39 @@ async fn it_says_when_a_branch_has_it() {
         story.git(&["update-ref", "-d", place]);
     }
 
+    // Only the Git data of the repo knows this one, not the work folder.
+    let remote = story.world.path("remote").display().to_string();
+    for (what, has_it) in [(id.as_str(), true), ("", false)] {
+        let target = format!("{what}:refs/heads/theirs");
+        story.git(&["push", "--quiet", &remote, &target]);
+        story.world.folders.store().fetch().await.expect("fetch");
+        assert_eq!(facts(&kept(&story).await), (0, has_it), "{target}");
+    }
+
     story.git(&["merge", "--quiet", "--ff-only", id.as_str()]);
     commit(&story, "after.rs");
     assert_eq!(facts(&kept(&story).await), (0, true));
+}
+
+/// Only the extra commit for what was staged is left out, not another one beside it.
+#[tokio::test]
+async fn a_second_parent_with_work_of_its_own_counts() {
+    let (story, id) = after_undo().await;
+    story.git(&["update-ref", "-d", &format!("refs/agent/kept/{id}")]);
+    let tree = story.tree_of(&id);
+    let head = story.head();
+    let make = |title: &str, parents: &[&str]| {
+        let parents = parents.iter().flat_map(|parent| ["-p", parent]);
+        let words = ["commit-tree", tree.as_str(), "-m", title];
+        story.git(&words.into_iter().chain(parents).collect::<Vec<_>>())
+    };
+    let staged = make("Open changes", &[head.as_str()]);
+    let other_title = make("Round up", &[head.as_str()]);
+    let other_start = make("Open changes", &[]);
+
+    for (second, others) in [(staged, 0), (other_title, 1), (other_start, 1)] {
+        let both = make("Open changes", &[head.as_str(), &second]);
+        story.git(&["update-ref", "refs/agent/kept/x", &both]);
+        assert_eq!(facts(&kept(&story).await), (others, false));
+    }
 }
