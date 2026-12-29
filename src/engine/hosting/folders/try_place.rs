@@ -61,10 +61,10 @@ impl GitFolders {
             return Ok(Cut::Done(AppPlace::NoCommand));
         }
         let (folders, folder) = self.open(work).await?;
+        // What is missing is said before the copy, which can take minutes.
         if !folders.store().has_sandbox() {
             return Err(failed(GitError::NoSandbox));
         }
-        // A missing one is said before the copy, which can take minutes.
         self.tools_for(&repo).await?;
         let commit = commit_of(commit)?;
         let temps = self.temps.several().await?;
@@ -107,6 +107,9 @@ impl GitFolders {
         stop: CancellationToken,
     ) -> Result<Cut<AppPlace>, Failure> {
         let (repo, app) = (begun.repo, begun.app);
+        if !begun.folders.store().has_sandbox() {
+            return Err(failed(GitError::NoSandbox));
+        }
         // Nothing else is in there yet.
         let root = place.folder.clone();
         let files = off_thread(move || files_in(&root)).await?;
@@ -272,7 +275,7 @@ fn hidden(run: TestRun, given: &Hidden) -> TestRun {
 }
 
 fn no_time(what: &str) -> Failure {
-    question(&format!(
+    question(format!(
         "There was no time left for an agent to try the app: {what} too long. Raise \
          \"try_minutes\" in your settings"
     ))

@@ -310,7 +310,8 @@ pub(super) async fn try_it(
         StepEnd::Failed { .. } if task.stop.is_cancelled() => StepEnd::Stopped,
         other => other.clone(),
     };
-    let has_answered = matches!(said, StepEnd::Done(_));
+    // Any other end can have come before it read the story.
+    let has_answered = matches!(said, StepEnd::Done(_) | StepEnd::GaveUp(_));
     let step = task.record.id;
     let event = Event::Ended {
         step,

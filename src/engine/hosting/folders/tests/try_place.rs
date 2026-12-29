@@ -206,7 +206,7 @@ async fn an_agent_only_begins_if_there_is_time_left() {
 /// It may only wait for what the setup has left, and that says nothing about the app.
 #[tokio::test]
 async fn an_app_that_had_too_little_time_is_no_finding() {
-    let settings = starting("ready = \"http://localhost:$CRUISECTL_PORT/\"");
+    let settings = starting("ready = \"http://localhost:4173/\"");
     let Some((site, commit)) = site("sleep 600", &settings).await else {
         return;
     };

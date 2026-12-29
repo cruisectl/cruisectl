@@ -478,13 +478,14 @@ async fn an_agent_that_tries_the_app_is_seen() {
 /// Another title could get into a public text later, through words of the agent.
 #[tokio::test(start_paused = true)]
 async fn only_an_agent_that_has_answered_counts_as_having_read_the_story() {
-    for (turn, titles) in [
-        (all_works(), 1),
-        (Turn::ends(StepEnd::GaveUp("No".into())), 0),
-    ] {
+    let failed = StepEnd::Failed {
+        why: "It broke".into(),
+        again: false,
+    };
+    for (turn, titles) in [(all_works(), 1), (Turn::ends(failed), 0)] {
         let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), turn]).await;
-        stage.until_step(id, Step::Review).await;
-        sleep(SHORT).await;
+        let is_reviewing = |_: &WorkState| jobs(&stage).len() == 3;
+        stage.until(id, "the review", is_reviewing).await;
         let team = stage.team.as_ref().expect("a team");
         team.change_story(|story| story.title = "Pay by yen".into());
         stage
@@ -508,10 +509,9 @@ async fn the_agent_hears_that_an_earlier_trial_is_lost() {
         all_works(),
     ];
     let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
-    stage.until_step(id, Step::Fix).await;
-    sleep(SHORT).await;
+    let is_fixing = |_: &WorkState| jobs(&stage).len() == 5;
+    stage.until(id, "the repair", is_fixing).await;
     stage.damage("UPDATE findings SET json = 'x' WHERE id = 'trial'");
-    stage.until_step(id, Step::Try).await;
     let tried = |_: &WorkState| trials(&stage).len() == 2;
     stage.until(id, "the next trial", tried).await;
     let last = trials(&stage).pop().expect("a trial");
