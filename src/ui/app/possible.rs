@@ -140,8 +140,9 @@ impl App {
         let mut names = Vec::new();
         if let Some(top) = &self.on_top {
             let of = |cmd: &Cmd| Some((*cmd, top.name_of(*cmd)?.to_string()));
-            let known = cmds.iter().chain(&[Cmd::Reload]);
-            let names: Vec<_> = known.filter_map(of).collect();
+            let known = cmds.iter().copied().chain(top.own_cmds());
+            let known = known.chain([Cmd::Reload]);
+            let names: Vec<_> = known.filter_map(|cmd| of(&cmd)).collect();
             return Offers {
                 cmds,
                 names_here: names.clone(),

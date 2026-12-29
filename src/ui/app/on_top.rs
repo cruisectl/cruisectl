@@ -17,7 +17,7 @@ use crate::ui::hits::{Pane, RowId, Target};
 use crate::ui::screens::View;
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::prompt::{Kind, Prompt};
-use crate::ui::screens::top_page::{TopPage, TopStep};
+use crate::ui::screens::top_page::{OwnCmd, TopPage, TopStep};
 use crate::ui::text::fit;
 
 const NOTHING_TO_OPEN: &str = "There is nothing to open here.";
@@ -35,7 +35,8 @@ impl OnTop {
     /// What it offers now, the most useful first.
     pub fn available(&self) -> Vec<Cmd> {
         let reader = self.page.reader();
-        let own = self.page.own().into_iter().map(|(cmd, _)| cmd);
+        let own = self.page.own().into_iter();
+        let own = own.filter(|own| own.refusal.is_none()).map(|own| own.cmd);
         let mut cmds: Vec<Cmd> = [Cmd::Back].into_iter().chain(own).collect();
         if self.has_failed() {
             cmds.push(Cmd::Reload);
@@ -49,10 +50,18 @@ impl OnTop {
         cmds
     }
 
+    /// What only it can do, also if that is refused now.
+    pub fn own_cmds(&self) -> impl Iterator<Item = Cmd> {
+        self.page.own().into_iter().map(|own| own.cmd)
+    }
+
+    fn own(&self, cmd: Cmd) -> Option<OwnCmd> {
+        self.page.own().into_iter().find(|own| own.cmd == cmd)
+    }
+
     pub fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
-        let mut own = self.page.own().into_iter();
-        if let Some((_, name)) = own.find(|(its, _)| *its == cmd) {
-            return Some(name);
+        if let Some(own) = self.own(cmd) {
+            return Some(own.name);
         }
         match cmd {
             Cmd::Back if self.page.reader().is_searching() => Some("End search"),
@@ -68,6 +77,9 @@ impl OnTop {
 
     /// What the menu says about a command that does nothing with the page.
     pub fn why_not(&self, cmd: Cmd) -> Option<&'static str> {
+        if let Some(own) = self.own(cmd) {
+            return own.refusal.map(|refusal| refusal.in_menu);
+        }
         match cmd {
             _ if moves(cmd) || cmd == Cmd::Reload || self.available().contains(&cmd) => None,
             Cmd::MoveLeft | Cmd::MoveRight => Some("it only goes up and down"),
@@ -84,6 +96,13 @@ impl OnTop {
 
     pub fn looks_mut(&mut self) -> &mut Looks {
         &mut self.looks
+    }
+
+    /// The engine answers only the question with this number.
+    pub fn lose_question_before(&mut self, ask: u64) {
+        if !self.looks.waits_for(ask) {
+            self.looks.forget_question();
+        }
     }
 
     pub fn has_failed(&self) -> bool {
@@ -177,14 +196,16 @@ impl App {
     /// `None` if there is no page, or if the command is for something else.
     pub(super) fn run_on_top(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let top = self.page_on_top_mut().filter(|_| !goes_past(cmd))?;
-        let is_own = top.page.own().iter().any(|(own, _)| *own == cmd);
+        if let Some(own) = top.own(cmd) {
+            let Some(refusal) = own.refusal else {
+                return Some(self.run_own(cmd));
+            };
+            self.messages.inform(refusal.says);
+            return Some(Vec::new());
+        }
         let has_step_back = top.page.has_step_back();
         let reader = top.page.reader_mut();
         match cmd {
-            _ if is_own => match top.page.on_own(cmd) {
-                TopStep::Stay => {}
-                TopStep::EndMerge(wish) => return Some(self.want_end_of_merge(*wish)),
-            },
             Cmd::Back if reader.is_searching() => reader.end_search(),
             Cmd::Back if has_step_back => top.page.step_back(),
             Cmd::Back => self.on_top = None,
@@ -204,6 +225,13 @@ impl App {
             cmd => self.say_what_to_close(cmd),
         }
         Some(Vec::new())
+    }
+
+    fn run_own(&mut self, cmd: Cmd) -> Vec<Effect> {
+        match self.on_top.as_mut().map(|top| top.page.on_own(cmd)) {
+            Some(TopStep::EndMerge(wish)) => self.want_end_of_merge(*wish),
+            Some(TopStep::Stay) | None => Vec::new(),
+        }
     }
 
     fn say_what_to_close(&mut self, cmd: Cmd) {

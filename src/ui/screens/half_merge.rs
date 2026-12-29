@@ -12,11 +12,9 @@ use super::detail::pager::Pager;
 use super::failure::page::{Page, Reader};
 use super::failure::text::Text;
 use super::put_aside::page::{commit_row, day, list, names};
-use super::top_page::{TopPage, TopStep};
+use super::top_page::{OwnCmd, OwnRefusal, TopPage, TopStep};
 use super::words::count;
-use crate::domain::half_merge::{
-    KeptWork, MergeAt, MergeEnd, MergeFolder, MergeStage, WaitingMerge,
-};
+use crate::domain::half_merge::{KeptWork, MergeAt, MergeEnd, MergeFolder, MergeStage};
 use crate::domain::{Content, Subject};
 use crate::ui::Cmd;
 use crate::ui::forms::Opened;
@@ -27,6 +25,22 @@ const GONE: &str = "The work folder isn't there any more.";
 const NO_MERGE: &str = "No merge waits here.";
 const DROP_FIRST: &str = "Drop the work first, with x on the Agent tab. Its branch and its work \
     folder stay. Then you can end the merge here.";
+const IS_GONE: OwnRefusal = OwnRefusal {
+    says: GONE,
+    in_menu: "the work folder is gone",
+};
+const NOTHING_WAITS: OwnRefusal = OwnRefusal {
+    says: NO_MERGE,
+    in_menu: "no merge waits here",
+};
+const IN_THE_WAY: OwnRefusal = OwnRefusal {
+    says: "This merge can't be ended now. The page says why.",
+    in_menu: "the page says why",
+};
+const NOT_DROPPED: OwnRefusal = OwnRefusal {
+    says: "Drop the work first, with x on the Agent tab.",
+    in_menu: "drop the work first",
+};
 const WHAT_HELPS: &str = "Undo puts all files back to how they were before the merge, and keeps \
     first what would be gone. If you have sorted out the merge by hand, say so: then cruisectl \
     forgets it and changes no file.";
@@ -107,15 +121,21 @@ impl MergePage {
         why.flatten()
     }
 
-    /// The merge, with its folder, if it can be ended now.
-    fn to_end(&self) -> Option<(&MergeFolder, &WaitingMerge)> {
-        let folder = self.folder.as_ref()?;
-        let merge = folder.waiting.as_ref()?;
-        (self.is_over && merge.in_the_way.is_none()).then_some((folder, merge))
+    /// Why the merge can't be ended now.
+    fn refusal(&self) -> Option<OwnRefusal> {
+        let Some(folder) = &self.folder else {
+            return Some(IS_GONE);
+        };
+        match &folder.waiting {
+            None => Some(NOTHING_WAITS),
+            Some(merge) if merge.in_the_way.is_some() => Some(IN_THE_WAY),
+            Some(_) => (!self.is_over).then_some(NOT_DROPPED),
+        }
     }
 
     fn wish(&self, how: MergeEnd) -> Option<MergeWish> {
-        let (folder, merge) = self.to_end()?;
+        let folder = self.folder.as_ref()?;
+        let merge = folder.waiting.as_ref()?;
         Some(MergeWish {
             at: self.at.clone(),
             path: folder.path.clone(),
@@ -164,11 +184,11 @@ impl TopPage for MergePage {
         true
     }
 
-    fn own(&self) -> Vec<(Cmd, &'static str)> {
-        match self.to_end() {
-            Some(_) => vec![(Cmd::Undo, "Undo"), (Cmd::Approve, "Sorted out")],
-            None => Vec::new(),
-        }
+    fn own(&self) -> Vec<OwnCmd> {
+        let refusal = self.refusal();
+        let own = [(Cmd::Undo, "Undo"), (Cmd::Approve, "Sorted out")];
+        let own = own.map(|(cmd, name)| OwnCmd { cmd, name, refusal });
+        own.into()
     }
 
     fn on_own(&mut self, cmd: Cmd) -> TopStep {

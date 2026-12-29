@@ -189,6 +189,9 @@ impl App {
         for looks in all.filter(|looks| !looks.waits_for(ask)) {
             looks.forget_question();
         }
+        if let Some(top) = self.on_top.as_mut() {
+            top.lose_question_before(ask);
+        }
         for form in self.all_forms().filter(|form| !form.looks.waits_for(ask)) {
             form.looks.forget_question();
         }

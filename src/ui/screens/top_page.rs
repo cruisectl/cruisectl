@@ -20,6 +20,24 @@ pub enum TopStep {
     EndMerge(Box<MergeWish>),
 }
 
+/// Something that only one page can do.
+#[derive(Debug, Clone, Copy)]
+pub struct OwnCmd {
+    pub cmd: Cmd,
+    /// What to call it.
+    pub name: &'static str,
+    /// Its key does nothing now, because of this. It never means what it means behind the page.
+    pub refusal: Option<OwnRefusal>,
+}
+
+/// Why a command of a page does nothing now.
+#[derive(Debug, Clone, Copy)]
+pub struct OwnRefusal {
+    pub says: &'static str,
+    /// The same in a few words.
+    pub in_menu: &'static str,
+}
+
 /// It does no I/O. `view.looks` has only what it asked for with
 /// [`looks_at`](Self::looks_at), and the app says below it that this is on its way, or why it
 /// couldn't be read.
@@ -42,12 +60,12 @@ pub trait TopPage: Debug {
         false
     }
 
-    /// What only this page can do, as far as it is possible now, and what to call it.
-    fn own(&self) -> Vec<(Cmd, &'static str)> {
+    /// What only this page can do.
+    fn own(&self) -> Vec<OwnCmd> {
         Vec::new()
     }
 
-    /// Does something of [`own`](Self::own).
+    /// Does something of [`own`](Self::own) that isn't refused.
     fn on_own(&mut self, _cmd: Cmd) -> TopStep {
         TopStep::Stay
     }

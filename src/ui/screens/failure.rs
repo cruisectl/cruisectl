@@ -17,7 +17,7 @@ use super::detail::frame::with_margin;
 use super::detail::pager::Pager;
 use super::detail::shorten::fit_line;
 use super::looks::failure_of;
-use super::top_page::{TopPage, TopStep};
+use super::top_page::{OwnCmd, TopPage, TopStep};
 use super::words::{run_mark, run_word};
 use crate::domain::{Run, Snapshot, Subject};
 use crate::ui::Cmd;
@@ -168,12 +168,14 @@ impl TopPage for Why {
         }
     }
 
-    fn own(&self) -> Vec<(Cmd, &'static str)> {
+    fn own(&self) -> Vec<OwnCmd> {
         let opens = self.log.is_none() && self.log_at_cursor().is_some();
-        opens
-            .then_some((Cmd::Open, "Whole log"))
-            .into_iter()
-            .collect()
+        let open = OwnCmd {
+            cmd: Cmd::Open,
+            name: "Whole log",
+            refusal: None,
+        };
+        opens.then_some(open).into_iter().collect()
     }
 
     fn on_own(&mut self, _cmd: Cmd) -> TopStep {

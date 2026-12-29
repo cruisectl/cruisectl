@@ -435,7 +435,7 @@ impl App {
 
     /// What the command does with what is chosen, if that isn't what it does elsewhere.
     pub(super) fn name_here(&self, cmd: Cmd) -> Option<&'static str> {
-        if let Some(top) = &self.on_top {
+        if let Some(top) = self.on_top.as_ref().filter(|_| self.help.is_none()) {
             return top.name_of(cmd);
         }
         let report = self.open_report();

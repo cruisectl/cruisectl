@@ -103,6 +103,19 @@ fn the_keys_show_over_each_of_them() {
     }
 }
 
+#[test]
+fn the_last_line_of_the_help_says_that_esc_closes_it() {
+    let mut helps = all().map(|(_, mut ui)| {
+        ui.keys("/a");
+        ui.key(ENTER);
+        ui.keys("?");
+        ui.hints()
+    });
+    let first = helps.next().expect("a page");
+    assert!(first.contains("Esc Back"), "{first}");
+    assert!(helps.all(|hints| hints == first));
+}
+
 /// `Esc` leads back to what the page was opened from.
 #[test]
 fn a_letter_after_g_leads_to_another_screen_and_esc_back() {
@@ -500,6 +513,15 @@ fn a_right_click_offers_the_same_as_the_last_line() {
     assert!(!ui.shows("pull request ("), "{}", ui.text());
 }
 
+#[test]
+fn a_right_click_offers_no_check_of_a_story_behind() {
+    for (text, mut ui) in all() {
+        ui.right_click(text);
+        assert_shows(&ui, &["What to do", "(Esc)"]);
+        assert!(!ui.shows("(:ready"), "{text}\n{}", ui.text());
+    }
+}
+
 /// Nothing of what is behind has a name there.
 #[test]
 fn the_menu_is_about_the_page() {
@@ -566,6 +588,20 @@ fn it_says_that_it_reads_the_page_again() {
 }
 
 /// Else it would wait for an answer that never comes.
+/// The engine answers only the last question, and that was the one of the page.
+#[test]
+fn what_is_behind_asks_again_once_it_shows() {
+    let mut ui = detail(snapshot(), FAILED);
+    let (_, behind) = ui.looks_for(now()).expect("a question");
+    ui.key(ENTER);
+    let (_, on_page) = ui.looks_for(now()).expect("a question");
+    assert!(matches!(on_page, Subject::Failure { .. }), "{on_page:?}");
+    assert_eq!(ui.looks_for(now()), None);
+    ui.key(ESC);
+    let (_, again) = ui.looks_for(now()).expect("a question");
+    assert_eq!(again, behind);
+}
+
 #[test]
 fn an_engine_that_comes_back_is_asked_again() {
     let mut ui = detail(snapshot(), FAILED);
