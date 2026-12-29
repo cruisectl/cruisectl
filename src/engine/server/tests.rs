@@ -37,12 +37,12 @@ use crate::cli::Service;
 use crate::demo;
 use crate::domain::samples::status;
 use crate::domain::{
-    Action, Content, Denied, Pr, PrId, SessionState, Snapshot, SprintContents, Status,
-    StoryDetails, StoryForm, StoryKey, Subject,
+    Action, Content, Denied, Pr, PrId, SessionState, Snapshot, SprintContents, StoryDetails,
+    StoryForm, StoryKey, Subject,
 };
 use crate::ports::{
     Ask, Fetched, GitHub, GitHubAsk, GitHubFetched, Jira, PortError, Ports, PrTexts, RankMove,
-    Refusal, SprintMove, StatusMove, Unplanned,
+    Refusal, SprintMove, StatusMove, StoryMoved, Unplanned,
 };
 use crate::protocol::{
     ActionOutcome, PROTOCOL, ToEngine, ToUi, UndoOffer, read_frame, write_frame,
@@ -120,7 +120,7 @@ impl Jira for Watched {
         }
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         let permit = self.moves.acquire().await.expect("open");
         permit.forget();
         self.demo.jira.move_story(change).await

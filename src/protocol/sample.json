@@ -8692,6 +8692,7 @@
                   "name": "Alex"
                 }
               ],
+              "is_closed": false,
               "labels": [
                 "good first issue"
               ],

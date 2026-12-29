@@ -80,6 +80,7 @@ async fn an_issue_becomes_a_story() {
         updated: one["updatedAt"].as_str().and_then(|at| at.parse().ok()),
         mark: None,
         on_github: Some(Box::new(crate::domain::IssueParts {
+            is_closed: false,
             labels: vec!["tax".into(), "good first issue".into()],
             milestone: Some("Spring 2027".into()),
             also_assigned: vec![Person {
