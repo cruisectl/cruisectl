@@ -107,6 +107,13 @@ fn form_on(mine: &ReviewDraft, text: &str) -> (Ui, Vec<Effect>) {
     (ui, effects)
 }
 
+/// All that the form wants, also once it has these notes.
+fn answered(ui: &mut Ui, mut effects: Vec<Effect>, mine: ReviewDraft) -> Vec<Effect> {
+    let (ask, _) = asks(&effects);
+    effects.extend(answers(ui, ask, Some(mine)));
+    effects
+}
+
 fn look_after(ui: &mut Ui, seconds: i64) -> u64 {
     let later = now() + SignedDuration::from_secs(seconds);
     let (ask, about) = ui.looks_for(later).expect("a look");
@@ -517,9 +524,7 @@ fn a_note_on_the_page_is_in_the_form_at_once() {
         ui.text()
     );
     ui.keys(" Newer.");
-    let (ask, _) = asks(&effects);
-    let more = answers(&mut ui, ask, Some(mine));
-    let effects: Vec<_> = effects.into_iter().chain(more).collect();
+    let effects = answered(&mut ui, effects, mine);
     tell(&mut ui, looks(&effects), Some(found()));
     let (ask, request) = asks(&ui.ctrl('s'));
     let DraftRequest::Move { now, .. } = request else {
@@ -545,8 +550,7 @@ fn the_form_keeps_its_note_while_the_lines_around_it_change() {
     assert_eq!(mine.clone().moved_to(&two.changes).lines.len(), 0);
 
     let (mut ui, effects) = form_on(&mine, "Your note: Older.");
-    let (ask, _) = asks(&effects);
-    answers(&mut ui, ask, Some(mine));
+    let effects = answered(&mut ui, effects, mine);
     ui.keys(" And more.");
     tell(&mut ui, looks(&effects), Some(one));
     let ask = look_after(&mut ui, 60);
@@ -575,8 +579,7 @@ fn the_form_keeps_its_note_while_the_lines_around_it_change() {
 fn a_note_is_back_at_its_line_while_the_form_is_open() {
     let mine = draft(vec![known("Older.")]);
     let (mut ui, effects) = form_on(&mine, "Your note: Older.");
-    let (ask, _) = asks(&effects);
-    answers(&mut ui, ask, Some(mine));
+    let effects = answered(&mut ui, effects, mine);
     let line = note("").line;
     let without = with_line(found(), line, "struct Limit {");
     tell(&mut ui, looks(&effects), Some(without));
@@ -608,16 +611,18 @@ fn a_note_without_a_line_can_be_changed_and_deleted() {
     };
     for (key, text) in [('s', Some("This one is lost. Or not.")), ('x', None)] {
         let mut ui = changes(with(|s| s.reviews.push(mine.clone())));
+        ui.right_click("This one is lost.");
+        assert!(ui.shows("Change note (c)"), "{}", ui.text());
+        ui.key(ESC);
         ui.click("This one is lost.");
-        assert!(ui.bottom().contains("c Change note"), "{}", ui.text());
+        assert!(ui.hints().contains("c Change note"), "{}", ui.text());
         let effects = ui.keys("c");
         assert!(
             ui.shows("src/gone.rs") && ui.shows("Ctrl+x Delete"),
             "{}",
             ui.text()
         );
-        let (ask, _) = asks(&effects);
-        answers(&mut ui, ask, Some(mine.clone()));
+        let effects = answered(&mut ui, effects, mine.clone());
         tell(&mut ui, looks(&effects), Some(found()));
         ui.keys(" Or not.");
         let (_, request) = saved(&ui.ctrl(key));

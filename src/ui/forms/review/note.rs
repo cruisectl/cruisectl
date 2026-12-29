@@ -356,6 +356,8 @@ impl Form for NoteForm {
 
     fn on_look(&mut self, content: &Content) {
         let was_there = self.notes.draft().is_some();
+        // It may no longer be so.
+        self.problem = self.problem.filter(|_| self.problem != self.outdated);
         if let (NotesOf::Folder(_), Content::FolderChanges(found)) = (&self.on.of, content) {
             // What is on its way to the engine names the files from before.
             if self.waiting.is_none() && !self.is_saving {

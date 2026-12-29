@@ -594,7 +594,9 @@ impl Detail {
         let pr = s.prs.iter().find(|pr| pr.id == id && pr.is_open())?;
         let is_mine = s.github_me.as_ref().is_some_and(|me| me.id == pr.author.id);
         match wish {
-            Wish::Note if seen.hint.is_some_and(|hint| hint.is_for_text) => Some("Into the review"),
+            Wish::Note if seen.hint.as_ref().is_some_and(|hint| hint.is_for_text) => {
+                Some("Into the review")
+            }
             Wish::Note => seen.lines.is_ok().then(|| name_of_note(&seen)),
             Wish::Approve => Some(if is_mine { "Review" } else { "Approve" }),
             Wish::RequestChanges => (!is_mine).then_some("Request changes"),

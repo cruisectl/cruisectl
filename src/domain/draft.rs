@@ -466,7 +466,7 @@ impl LineRemark {
 
     pub(super) fn found_in(&self, changes: &Changes) -> Option<Self> {
         let file = self.file_in(changes)?;
-        if self.file.is_some() && self.file == rows_as_seen(file) {
+        if self.file.is_some() && self.file == rows_as_seen(file) && self.reads_the_same(file) {
             return Some(Self {
                 path: file.path.clone(),
                 ..self.clone()
@@ -482,6 +482,17 @@ impl LineRemark {
             ..self.clone()
         };
         Some(moved.within(file))
+    }
+
+    /// Whether its lines have the same code as when it was written.
+    fn reads_the_same(&self, file: &FileChange) -> bool {
+        let ChangeBody::Rows(hunks) = &file.body else {
+            return false;
+        };
+        let range = self.from.unwrap_or(self.line)..=self.line;
+        let rows = hunks.iter().flat_map(|hunk| &hunk.lines);
+        let is_meant = |row: &&Row| self.side.number(row).is_some_and(|at| range.contains(&at));
+        code(rows.filter(is_meant), self.side) == self.code
     }
 
     /// The place that is surely the one from before. Other lines can read the same, also

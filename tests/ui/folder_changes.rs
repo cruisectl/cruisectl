@@ -370,21 +370,26 @@ fn keys_that_need_a_pull_request_say_so() {
 
 #[test]
 fn the_same_keys_say_so_while_nothing_is_there_to_see() {
-    for (key, why) in [
-        ("c", "There is no code here for a note"),
-        ("e", "Only files of a pull request open here"),
+    let files = "Only files of a pull request open here";
+    for (key, loading, unread) in [
+        (
+            "c",
+            "The changes aren't here yet",
+            "The changes couldn't be read",
+        ),
+        ("e", files, files),
     ] {
         let mut ui = detail(snapshot(), story(151));
         ui.keys("4");
         assert!(ui.shows("Loading"), "{}", ui.text());
         ui.keys(key);
-        assert!(ui.bottom().contains(why), "{key}\n{}", ui.text());
+        assert!(ui.bottom().contains(loading), "{key}\n{}", ui.text());
 
         let mut ui = detail(snapshot(), story(151));
         ui.keys("4");
         tell(&mut ui, 0, Err("The work folder can't be read."));
         ui.keys(key);
-        assert!(ui.bottom().contains(why), "{key}\n{}", ui.text());
+        assert!(ui.bottom().contains(unread), "{key}\n{}", ui.text());
     }
 }
 
@@ -668,7 +673,7 @@ fn an_open_pull_request_stands_for_the_folder_of_its_repo_only() {
 
     // What the keys do is about what is in front, not about the pull request behind it.
     for (key, why) in [
-        ("c", "There is no code here for a note"),
+        ("c", "The changes aren't here yet"),
         ("e", "Only files of a pull request open here"),
         ("d", "Only the changes of a pull request"),
     ] {
