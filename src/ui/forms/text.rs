@@ -7,7 +7,7 @@ use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::text::Line;
 
 use super::posting::{OLDER, Source, ToPost, names_another};
-use super::start::page::{Page, hint};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
     Answered, Deed, FilePlace, PrId, Remark, RemarkId, RemarkKind, SeenRemark, ThreadId,
@@ -40,6 +40,7 @@ const RESOLVED: &str = "This is resolved already.";
 const EMPTY: &str = "Write something first.";
 const NO_REASON: &str = "Say why first.";
 const TOO_LONG: &str = "GitHub takes at most 65,536 characters. Make it shorter.";
+const BELOW: &str = "Your text goes below the pull request, where others read it at once.";
 const NO_THREADS: &str = "GitHub has no conversation for this. Your text goes below the pull \
     request.";
 const BY_AGENT: &str = "An agent has settled this. Take that back, or say why you reject it.";
@@ -59,6 +60,8 @@ pub enum Wish {
     Agree,
     /// It is wrong, with a reason.
     Reject,
+    /// About all of the pull request, with why the text can't be a note on the code.
+    Whole(&'static str),
 }
 
 /// A remark as the user saw it, with what GitHub lets them do there.
@@ -122,7 +125,7 @@ pub fn name(wish: Wish, said: Option<&Said>) -> Option<&'static str> {
 /// The error is what to tell the user. It names a key by its action.
 pub fn step(wish: Wish, said: Option<&Said>) -> Result<Step, &'static str> {
     match (wish, said) {
-        (Wish::Reply, None) => Ok(Step::Comment),
+        (Wish::Reply, None) | (Wish::Whole(_), _) => Ok(Step::Comment),
         (_, None) => Err(NO_COMMENT),
         (Wish::Reply, Some(said)) => reply(said),
         (Wish::Agree, Some(said)) => agree(said),
@@ -181,11 +184,22 @@ fn reject(said: &Said) -> Result<Step, &'static str> {
     }
 }
 
-/// For the Review tab.
+/// A comment on all of the pull request, with why it is no note. The keys in the reason are
+/// filled in already.
+pub fn whole(pr: &PrId, why: &str) -> Box<dyn Form> {
+    let mut form = TextForm::comment(pr, None);
+    form.about = vec![why.into(), BELOW.into()];
+    Box::new(form)
+}
+
+/// For the Review tab, and for Changes where no note is possible.
 pub fn open(pr: &PrId, wish: Wish, said: Option<&Said>) -> Result<Opened, String> {
     let step = step(wish, said)?;
     let deed = |deed: Deed| Ok(Opened::Deed(Box::new(deed.into())));
     let form = |form: TextForm| Ok(Opened::Form(Box::new(form)));
+    if let Wish::Whole(why) = wish {
+        return Ok(Opened::Form(whole(pr, why)));
+    }
     let Some(said) = said else {
         return form(TextForm::comment(pr, None));
     };
@@ -465,7 +479,9 @@ impl Form for TextForm {
         let page = Page {
             title: &self.title,
             about: &self.about,
+            least_inside: LEAST_INSIDE,
             problem: self.problem,
+            send: None,
             hints: &self.hints(),
         };
         let area = page.draw(frame, area, view);

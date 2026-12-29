@@ -46,4 +46,4 @@ expression: ui.text()
  ▾ config/shared.toml                                                                                                                        file 3 of 3, +2 -1
                                                                                                                                                      1-37 of 41
 
- p Send to the team   Esc Back   c Note   a Review   e Open in editor   o Browser   ) Next change   Enter Fold   / Search   W Why stuck   Space Menu   ? Keys
+ p Send to the team   Esc Back   c Note   a Review   e Open in editor   o Browser   ) Next change   Enter Fold   m Move   / Search   Space Menu   ? Keys

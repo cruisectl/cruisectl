@@ -960,6 +960,37 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "Slides": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "goal": "Cards for everybody",
+                "id": "00000000-0000-0000-0000-000000000001",
+                "stories": [
+                  "PAY-1"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "PutAway": {
                 "head": "c0ffee",
                 "is_away": true,
@@ -20740,16 +20771,30 @@
                     {
                       "id": "customfield_1",
                       "is_required": true,
+                      "kind": "Names",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
                       "kind": "Parent",
                       "name": "Team"
                     }
                   ],
                   "has_estimate": true,
+                  "is_public": true,
                   "kind": "Story",
                   "kinds": [
                     "Story"
                   ],
+                  "notes": [
+                    "The list is short."
+                  ],
                   "project": "PAY",
+                  "projects": [
+                    "PAY",
+                    "WEB"
+                  ],
                   "text": "## Why"
                 },
                 "found": {
@@ -20809,6 +20854,27 @@
                     1
                   ],
                   "text": "Customers can pay by card."
+                }
+              ]
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
+            "Slides": {
+              "by": "Claude Code",
+              "left_out": [
+                "PAY-2"
+              ],
+              "texts": [
+                {
+                  "better": "Customers can pay by card.",
+                  "for_whom": "Shops",
+                  "key": "PAY-1",
+                  "show": "Pay with a card"
                 }
               ]
             }
@@ -20910,16 +20976,30 @@
                     {
                       "id": "customfield_1",
                       "is_required": true,
+                      "kind": "Names",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
                       "kind": "Parent",
                       "name": "Team"
                     }
                   ],
                   "has_estimate": true,
+                  "is_public": true,
                   "kind": "Story",
                   "kinds": [
                     "Story"
                   ],
+                  "notes": [
+                    "The list is short."
+                  ],
                   "project": "PAY",
+                  "projects": [
+                    "PAY",
+                    "WEB"
+                  ],
                   "text": "## Why"
                 },
                 "found": {
@@ -21057,16 +21137,30 @@
                   {
                     "id": "customfield_1",
                     "is_required": true,
+                    "kind": "Names",
+                    "name": "Team"
+                  },
+                  {
+                    "id": "customfield_1",
+                    "is_required": true,
                     "kind": "Parent",
                     "name": "Team"
                   }
                 ],
                 "has_estimate": true,
+                "is_public": true,
                 "kind": "Story",
                 "kinds": [
                   "Story"
                 ],
+                "notes": [
+                  "The list is short."
+                ],
                 "project": "PAY",
+                "projects": [
+                  "PAY",
+                  "WEB"
+                ],
                 "text": "## Why"
               },
               "found": {
