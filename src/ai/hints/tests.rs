@@ -18,6 +18,7 @@ fn row(kind: RowKind, old: u32, new: u32, text: &str) -> Row {
         old: (!matches!(kind, RowKind::Added | RowKind::Cut)).then_some(old),
         new: (!matches!(kind, RowKind::Removed | RowKind::Cut)).then_some(new),
         text: text.into(),
+        named: None,
     }
 }
 
@@ -25,6 +26,7 @@ fn file(path: &str, body: ChangeBody) -> FileChange {
     FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
@@ -35,6 +37,7 @@ fn file(path: &str, body: ChangeBody) -> FileChange {
 
 fn rows(lines: Vec<Row>) -> ChangeBody {
     ChangeBody::Rows(vec![Hunk {
+        named: None,
         header: "@@ -9,2 +9,2 @@ fn pay()".into(),
         lines,
     }])

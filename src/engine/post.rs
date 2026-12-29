@@ -274,8 +274,13 @@ impl Engine {
             turn.ok_or_else(|| gone(account))?
         };
         let _turn = turn.lock_owned().await;
-        let draft = self.lock().draft_of(id, account)?;
-        if !seen.contains(&draft.version) {
+        let (draft, is_known) = {
+            let state = self.lock();
+            let entry = state.posts.find(id, account);
+            let is_known = entry.is_some_and(|entry| entry.is_known_to(seen));
+            (state.draft_of(id, account)?, is_known)
+        };
+        if !is_known {
             return Err(CHANGED_ELSEWHERE.into());
         }
         // An editor can save a text at this very moment.

@@ -38,7 +38,7 @@ const _: fn(Who, Done, To, Place, Source, Day, HoursSource, Missing) =
             Day::At(_) | Day::On(_) => {}
         }
         match hours {
-            HoursSource::Jira | HoursSource::Typed => {}
+            HoursSource::Jira | HoursSource::Typed | HoursSource::Unclear => {}
         }
         match missing {
             Missing::Stories
@@ -127,6 +127,7 @@ pub fn report() -> Report {
         hours: vec![
             hours(Day::At(at(5)), HoursSource::Jira),
             hours(Day::On(date(1970, 1, 2)), HoursSource::Typed),
+            hours(Day::On(date(1970, 1, 3)), HoursSource::Unclear),
         ],
         agent_time: vec![AgentTime {
             story: key(),

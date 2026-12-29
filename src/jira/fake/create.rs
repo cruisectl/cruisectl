@@ -10,6 +10,7 @@ use super::data::{Data, Issue, param};
 use super::writes::body;
 use super::{Reply, Seen};
 
+const LINKS_ARE_OFF: &str = "Issue linking is currently disabled.";
 const PROJECT: &str = "/rest/api/3/issue/createmeta/PAY/issuetypes";
 
 /// What a project wants for new stories.
@@ -27,6 +28,8 @@ pub(crate) struct Forms {
     pub(crate) screen: Vec<Value>,
     /// So many answers still have the changelog without its newest entry.
     pub(crate) old_history: Cell<usize>,
+    /// The kinds of links between stories. `None` if links are turned off.
+    pub(crate) link_types: Option<Value>,
     /// How many entries the changelogs have got.
     pub(super) entries: u64,
 }
@@ -87,6 +90,10 @@ impl Forms {
             board_lag: SignedDuration::from_secs(2),
             screen: super::edit::screen(),
             old_history: Cell::new(0),
+            link_types: Some(json!([
+                {"id": "10000", "name": "Blocks", "inward": "is blocked by", "outward": "blocks"},
+                {"id": "10003", "name": "Relates", "inward": "relates to", "outward": "relates to"},
+            ])),
             entries: 0,
         }
     }
@@ -114,6 +121,11 @@ impl Data {
         let estimation = path.strip_prefix("/rest/agile/1.0/issue/");
         let estimation = estimation.and_then(|part| part.strip_suffix("/estimation"));
         match (seen.method.as_str(), path, estimation) {
+            ("GET", "/rest/api/3/issueLinkType", _) => Some(match &self.forms.link_types {
+                Some(kinds) => Reply::json(200, &json!({ "issueLinkTypes": kinds })),
+                None => Reply::error(404, LINKS_ARE_OFF),
+            }),
+            ("POST", "/rest/api/3/issueLink", _) => Some(self.make(|data| data.link(seen))),
             ("POST", "/rest/api/3/issue", _) => Some(self.make(|data| data.create(seen))),
             ("POST", "/rest/api/3/search/jql", _) => Some(self.search(seen)),
             ("PUT", _, Some(id)) => {
@@ -236,6 +248,47 @@ impl Data {
     pub(super) fn is_too_new(&self, issue: &Issue) -> bool {
         let age = self.clock.now().duration_since(issue.created);
         !issue.properties.is_empty() && age < self.forms.board_lag
+    }
+
+    /// The same link twice is one, and Jira says nothing about it.
+    fn link(&mut self, seen: &Seen) -> Reply {
+        let body = match body(seen, &["type", "inwardIssue", "outwardIssue"]) {
+            Ok(body) => body,
+            Err(reply) => return reply,
+        };
+        let kinds = self.forms.link_types.as_ref().and_then(Value::as_array);
+        let kind = kinds.and_then(|kinds| kinds.iter().find(|x| x["id"] == body["type"]["id"]));
+        let Some(kind) = kind.cloned() else {
+            return Reply::error(404, "No issue link type with this ID found.");
+        };
+        let ends = ["inwardIssue", "outwardIssue"].map(|side| {
+            let is_it = |issue: &&Issue| {
+                let id = issue.id.to_string();
+                body[side]["id"] == id.as_str() || body[side]["key"] == issue.key.as_str()
+            };
+            self.issues.iter().position(|issue| is_it(&issue))
+        });
+        let [Some(inward), Some(outward)] = ends else {
+            return Reply::error(
+                404,
+                "Issue does not exist or you do not have permission to see it.",
+            );
+        };
+        for (at, other, side) in [
+            (inward, outward, "outwardIssue"),
+            (outward, inward, "inwardIssue"),
+        ] {
+            let link = json!({"type": kind, side: {"key": self.issues[other].key}});
+            let links = &mut self.issues[at].fields["issuelinks"];
+            if !links.is_array() {
+                *links = json!([]);
+            }
+            let links = links.as_array_mut().expect("a list");
+            if !links.contains(&link) {
+                links.push(link);
+            }
+        }
+        Reply::json(201, &Value::Null)
     }
 
     fn estimate(&mut self, id: &str, seen: &Seen) -> Reply {

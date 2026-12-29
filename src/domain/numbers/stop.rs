@@ -101,6 +101,7 @@ impl StopKind {
             | Why::OwnReview
             | Why::Answers
             | Why::Unreachable
+            | Why::Conflicts
             | Why::Jira
             | Why::OwnData
             | Why::OtherHead => Self::WaitedTooLong,

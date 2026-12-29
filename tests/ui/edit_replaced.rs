@@ -114,7 +114,7 @@ fn a_no_waits_for_the_end_of_the_text() {
     let (mut ui, ask) = sent();
     answer(&mut ui, ask, replaced(&long()));
     assert!(ui.shows("Line 0") && !ui.shows("Line 59"), "{}", ui.text());
-    assert!(!ui.shows("n No"), "{}", ui.text());
+    assert!(!ui.shows("❯ No"), "{}", ui.text());
     for no in [KeyCode::Char('n'), KeyCode::Esc] {
         assert!(ui.shows("Read to the end, then you can answer."));
         assert_eq!(ui.key_after(2000, no), []);
@@ -143,7 +143,7 @@ fn a_no_that_came_first_says_that_it_waits_for_the_end() {
 fn a_no_to_another_question_counts_at_once() {
     let (mut ui, ask) = sent();
     answer(&mut ui, ask, StoryAnswer::NeedsConfirmation(long()));
-    assert!(ui.shows("n No"), "{}", ui.text());
+    assert!(ui.shows("❯ No"), "{}", ui.text());
     ui.key_after(0, KeyCode::Esc);
     assert!(!ui.shows("Line 0"), "{}", ui.text());
 }

@@ -10,8 +10,10 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use super::cache::{ACCOUNT_KIND, META_KIND, of_account};
 use super::go_back::names_of_copies;
+use super::main_runs::DELETE_MAIN_RUNS;
 use super::rules::{COMMENTS, DELETE_COMMENTS};
 use super::said::{SAID, delete_all};
+use super::setup_answers::DELETE_SETUP_ANSWERS;
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
 use crate::domain::{JiraAccount, Person, Pr, Repo, Run, Sprint, Story};
 use crate::files::{self, remove_if_there};
@@ -174,6 +176,8 @@ impl Store {
             return Ok(());
         }
         self.conn.execute(DELETE_COMMENTS, [])?;
+        self.conn.execute(DELETE_SETUP_ANSWERS, [])?;
+        self.conn.execute(DELETE_MAIN_RUNS, [])?;
         self.old_github = Some(OldGitHub::Copies);
         let [all, copies] = [OldGitHub::All, OldGitHub::Copies].map(|old| old.note(&self.path));
         match fs::rename(&all, copies) {
@@ -341,6 +345,8 @@ fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
         conn.execute(DELETE, BOARD)?;
     }
     conn.execute(DELETE, kinds)?;
+    conn.execute(DELETE_SETUP_ANSWERS, [])?;
+    conn.execute(DELETE_MAIN_RUNS, [])?;
     for table in SAID {
         // Older copies don't have it.
         if conn.table_exists(None, table)? {

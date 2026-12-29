@@ -378,7 +378,7 @@ fn each_row_of_a_similar_story_has_a_bar() {
     let shown = ui.text();
     let rows: Vec<&str> = shown.lines().filter(|x| x.contains("word")).collect();
     assert!(rows.len() > 1, "{shown}");
-    assert!(rows.iter().all(|row| row.contains("│ │ ")), "{shown}");
+    assert!(rows.iter().all(|row| row.starts_with(" │ ")), "{shown}");
 }
 
 #[test]

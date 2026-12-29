@@ -2,6 +2,7 @@
 //! shows them and passes on what the user wants.
 
 mod answers;
+mod checks;
 mod criteria;
 mod folders;
 mod live;
@@ -22,8 +23,9 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
+use self::checks::RepoChecks;
 pub(super) use self::folders::AsideFolders;
-use self::live::Live;
+use self::live::{Live, SaveSetup};
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
 pub(super) use self::requests::folders_of;
@@ -58,6 +60,10 @@ pub struct Host {
     has_waiting: AtomicBool,
     /// For agents in terminals. Without it, there are none.
     live: Option<Live>,
+    /// Looks what repos lack. Without it, nobody can ask for that.
+    checks: Option<RepoChecks>,
+    /// Writes into the settings what the user says yes to. Without it, that isn't possible.
+    save_setup: Option<SaveSetup>,
     /// What was put aside. Without it, nothing ever is.
     aside: Option<Arc<dyn AsideFolders>>,
     ending: CancellationToken,
@@ -76,9 +82,19 @@ impl Host {
             // Nobody has looked yet.
             has_waiting: AtomicBool::new(true),
             live: None,
+            checks: None,
+            save_setup: None,
             aside: None,
             ending: CancellationToken::new(),
             is_settled: watch::Sender::new(false),
+        }
+    }
+
+    #[must_use]
+    fn saving_setups(self, save: SaveSetup) -> Self {
+        Self {
+            save_setup: Some(save),
+            ..self
         }
     }
 
@@ -143,7 +159,12 @@ impl Engine {
     pub(super) async fn close_works(&self) {
         if let Some(host) = self.host() {
             host.ending.cancel();
-            tokio::join!(host.works.close(), host.close_live());
+            let checks = async {
+                if let Some(checks) = &host.checks {
+                    checks.close().await;
+                }
+            };
+            tokio::join!(host.works.close(), host.close_live(), checks);
             self.show_works(&host);
         }
     }

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::noticed::NoticedPage;
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::put_aside::{AsideId, AsideList, OnlyAside};
+use super::repo_check::RepoPage;
 use super::report::{Report, ReportOf};
 use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
@@ -101,6 +102,8 @@ pub enum Subject {
     PutAside,
     /// What would be gone with one of these. It takes Git a while.
     OnlyAside(AsideId),
+    /// What this repo of the settings lacks before agents work in it. The engine collects it.
+    Repo(String),
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -130,6 +133,7 @@ pub enum Content {
     ToTeam(Box<ToTeam>),
     PutAside(AsideList),
     OnlyAside(Box<OnlyAside>),
+    Repo(Box<RepoPage>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

@@ -59,7 +59,7 @@ pub use leak::LoginValues;
 #[cfg(test)]
 pub(crate) use opencode::opencode_answer;
 pub use opencode::{local_model, quiet_here};
-pub use passed::{Ran, names_of_passed, tests_in};
+pub use passed::{Ran, is_unittest_sum, names_of_passed, tests_in};
 pub use program::Sign;
 pub use run::Runner;
 pub use runner::{AgentPlace, StepRunner};

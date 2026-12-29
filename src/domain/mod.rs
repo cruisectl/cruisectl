@@ -57,6 +57,7 @@ mod run;
 mod run_index;
 mod running;
 mod session;
+mod setup_idea;
 mod size;
 pub mod slides;
 mod snapshot;
@@ -154,6 +155,7 @@ pub use rich::{
 pub use run::{Job, Run, RunState, StepState};
 pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
+pub use setup_idea::{DevContainer, RepoHead, RepoRoot, SetupAnswer, SetupIdea, SuggestedSetup};
 pub use size::{ChangeSize, Generated, HowBig, Most, USUAL_MOST};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,
@@ -182,7 +184,7 @@ pub use unsaved::{
     StoryRequest, Typing, Unsaved, UnsavedStage, start_of,
 };
 pub use waiting::{LONGEST_WAIT, too_long_ago};
-pub use work_time::{work_minutes, work_time};
+pub use work_time::{DAY_AND_TIME, work_minutes, work_start, work_time};
 
 // What the readers of GitHub's texts give.
 mod finding;
@@ -190,5 +192,5 @@ mod hunk;
 mod input;
 
 pub use finding::{FilePlace, Finding, LineKind, LogLine, Source};
-pub use hunk::{Hunk, Row, RowKind};
+pub use hunk::{Hunk, Row, RowKind, with_names};
 pub use input::{Given, Input, InputKind};

@@ -99,6 +99,21 @@ pub(super) fn day_of(at: Timestamp, zone: &TimeZone) -> Date {
 }
 
 impl Report {
+    pub fn has_day(&self, day: Date, zone: &TimeZone) -> bool {
+        self.period.days(zone).contains(&day)
+    }
+
+    /// Whether all logged time in it could be read.
+    pub fn has_all_hours(&self) -> bool {
+        let lacks_some = |unread: &Unread| match unread.what {
+            Missing::Hours => true,
+            // Those of one repo have their hours all the same.
+            Missing::Stories => unread.place.is_none(),
+            _ => false,
+        };
+        !self.facts.unread.iter().any(lacks_some)
+    }
+
     /// The whole period, and then each day in it, the newest one first. A day without
     /// anything has a page too. `made` is the day on which the sources were read.
     pub fn pages(&self, zone: &TimeZone, made: Date) -> Vec<Page> {

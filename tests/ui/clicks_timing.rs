@@ -68,7 +68,7 @@ fn a_click_on_no_or_close_waits_as_well() {
         ui
     };
     let all: [(&dyn Fn() -> Ui, &str); 5] = [
-        (&question, "n No"),
+        (&question, "❯ No"),
         (&choice, "Esc Cancel"),
         (&text, "Esc Cancel"),
         (&address, "Esc Close"),
@@ -91,7 +91,7 @@ fn a_click_on_no_or_close_waits_as_well() {
 fn a_question_counts_from_its_first_frame() {
     let mut ui = two_on_their_way();
     ui.app.on_message(asks(1));
-    let place = ui.place_of("y Yes");
+    let place = ui.place_of("Yes");
     draw_at(&ui, now() + milliseconds(300));
     assert_eq!(click_at(&mut ui, place, now() + milliseconds(400)).len(), 1);
 }
@@ -101,7 +101,7 @@ fn a_question_counts_from_its_first_frame() {
 fn a_click_from_before_a_frame_is_not_for_it() {
     let mut ui = two_on_their_way();
     ui.app.on_message(asks(1));
-    let place = ui.place_of("y Yes");
+    let place = ui.place_of("Yes");
     for before in [1, 900] {
         let at = now() - milliseconds(before);
         assert_eq!(click_at(&mut ui, place, at), [], "{before} ms before");
@@ -247,7 +247,7 @@ fn a_dialog_between_two_clicks_parts_them() {
     ui.app.on_message(ways(1, &TWO));
     ui.buffer();
     ui.blind_mouse(LEFT, place, 1100);
-    assert!(ui.shows("❯2  Skip the review"), "{}", ui.text());
+    assert!(ui.shows("❯ 2  Skip the review"), "{}", ui.text());
 }
 
 type Act<'a> = &'a dyn Fn(&mut Ui) -> Vec<Effect>;

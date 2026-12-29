@@ -379,6 +379,7 @@ fn draw_suggestion(doc: &mut Doc, thread: &Thread, lines: &[&str]) -> bool {
         old: row.new,
         new: None,
         text: row.text.clone(),
+        named: row.named.clone(),
     });
     let first = thread.about.map(|(first, _)| first);
     let added = (0..).zip(lines).map(|(at, line): (u32, _)| Row {
@@ -386,6 +387,7 @@ fn draw_suggestion(doc: &mut Doc, thread: &Thread, lines: &[&str]) -> bool {
         old: None,
         new: first.map(|first| first.saturating_add(at)),
         text: (*line).into(),
+        named: None,
     });
     let is_cut = |row: &Row| row.code().1;
     // The mark of a line that was cut would look like code.
