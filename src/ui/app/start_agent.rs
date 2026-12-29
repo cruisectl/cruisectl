@@ -17,11 +17,14 @@ use super::{App, Effect, Engine, Note};
 use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{HandOver, OwnWords};
 use crate::domain::{
-    Action, AgentAnswer, AgentOffer, AgentRequest, ItemRef, JiraAccount, Person, Snapshot, StoryKey,
+    Action, AgentAnswer, AgentOffer, AgentRequest, ItemRef, JiraAccount, Person, Snapshot,
+    StoryKey, Subject,
 };
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::Cmd;
 use crate::ui::hits::Hits;
+use crate::ui::screens::looks::Looks;
+use crate::ui::screens::repos::gaps;
 use crate::ui::screens::start_agent::{AgentSheet, AgentWish, Told, WayToWork, draw_waiting};
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
@@ -53,6 +56,8 @@ pub(super) struct Starting {
     /// The question whose answer the user has to wait for, and since when.
     waits_for: Option<(Awaited, Timestamp)>,
     shown: Shown,
+    /// What the chosen repo lacks. The user never has to wait for it.
+    looks: Looks,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,7 +118,15 @@ impl Starting {
                     },
                 };
                 let doing = seconds.map(|seconds| format!("{what} ({seconds} s)"));
-                sheet.draw(frame, body, theme, hits, doing.as_deref());
+                let repo = sheet.repo_name();
+                let gaps = repo.and_then(|repo| self.looks.repo(repo)).and_then(gaps);
+                sheet.draw(
+                    frame,
+                    body,
+                    theme,
+                    hits,
+                    (doing.as_deref(), gaps.as_deref()),
+                );
             }
             None => draw_waiting(frame, body, theme, hits, (&self.story.0, LOOKING)),
         }
@@ -147,6 +160,7 @@ impl App {
             sheet: None,
             waits_for: Some((Awaited::Agent(self.last_ask), self.drawn_at.get())),
             shown: Shown::default(),
+            looks: Looks::default(),
         })));
         vec![effect]
     }
@@ -193,6 +207,24 @@ impl App {
             Dialog::Agent(starting) => Some(&mut **starting),
             _ => None,
         })
+    }
+
+    /// Asks what the chosen repo lacks.
+    pub(super) fn ask_for_gaps(&mut self, now: Timestamp) -> Option<Effect> {
+        let ask = self.last_ask + 1;
+        let starting = self.starting()?;
+        let repo = starting.sheet.as_ref()?.repo_name()?;
+        let wanted = [Subject::Repo(repo.into())];
+        let at = starting.looks.due(&wanted, now)?;
+        starting.looks.ask(ask, at.clone(), &wanted, now);
+        self.last_ask = ask;
+        self.lose_other_looks(ask);
+        Some(Effect::Send(ToEngine::Look { ask, at }))
+    }
+
+    /// The looks of the open form.
+    pub(super) fn looks_at_gaps(&mut self) -> Option<&mut Looks> {
+        self.starting().map(|starting| &mut starting.looks)
     }
 
     /// The form, unless the user has to wait.
@@ -698,6 +730,7 @@ impl App {
         }
         if let Some(starting) = self.starting() {
             starting.waits_for = None;
+            starting.looks.forget_question();
             if starting.sheet.is_none() {
                 self.close_agent_form();
             }

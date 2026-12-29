@@ -48,6 +48,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Split(_)
         | Subject::ToReview { .. }
         | Subject::Repo(_)
+        | Subject::Repos
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Noticed
         | Subject::Slides(_)
@@ -78,10 +79,11 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Split(_)
         | Content::ToReview(_)
         | Content::Report(_)
-        | Content::Repo(_)
         | Content::Noticed(_)
         | Content::Slides(_)
         | Content::ToTeam(_)
+        | Content::Repo(_)
+        | Content::Repos(_)
         | Content::PutAside(_)
         | Content::OnlyAside(_)
         | Content::HalfMerge(_) => {}
@@ -202,6 +204,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
         Subject::Repo(REPO.into()),
+        Subject::Repos,
         Subject::Noticed,
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
@@ -262,7 +265,10 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
-    .chain([Content::Repo(Box::new(repo_page()))])
+    .chain([
+        Content::Repo(Box::new(repo_page())),
+        Content::Repos(vec!["shop/pay".into(), "shop/web".into()]),
+    ])
     .chain([Content::Noticed(Box::new(noticed_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))

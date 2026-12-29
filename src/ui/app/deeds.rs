@@ -320,6 +320,10 @@ impl App {
         ask: u64,
         answer: Result<Box<Content>, String>,
     ) -> Option<Result<Box<Content>, String>> {
+        if let Some(looks) = self.looks_at_gaps().filter(|looks| looks.waits_for(ask)) {
+            looks.answer(ask, answer);
+            return None;
+        }
         let Some(form) = self.form().filter(|form| form.looks.waits_for(ask)) else {
             return Some(answer);
         };

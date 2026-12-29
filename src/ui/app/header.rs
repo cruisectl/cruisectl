@@ -77,7 +77,8 @@ pub(super) fn count(id: ScreenId, view: &View) -> Option<usize> {
         | ScreenId::Report
         | ScreenId::Slides
         | ScreenId::Noticed
-        | ScreenId::PutAside => 0,
+        | ScreenId::PutAside
+        | ScreenId::Repos => 0,
     };
     (count > 0).then_some(count)
 }

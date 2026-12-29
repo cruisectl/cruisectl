@@ -413,6 +413,10 @@ impl App {
         if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
             return Some(name);
         }
+        let repos = self.open_repos();
+        if let Some(name) = repos.and_then(|repos| repos.name_of(cmd)) {
+            return Some(name);
+        }
         let slides = self.open_slides();
         if let Some(name) = slides.and_then(|slides| slides.name_of(cmd)) {
             return Some(name);

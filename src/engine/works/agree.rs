@@ -17,7 +17,7 @@ use crate::agent::{Rights, StepJob};
 use crate::domain::agreed::{
     Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape,
 };
-use crate::domain::work::{Before, Conversation, Open, Step, StepRecord};
+use crate::domain::work::{Before, Conversation, Open, Step, StepRecord, Work};
 use crate::store::SavedWork;
 
 const JUDGE_FACTS: &str = "Another agent is going to build a story of a software team. It has made \
@@ -81,7 +81,7 @@ impl Words {
         limits_of(&means, saved)?;
         let kept = self.kept_list(saved).await?;
         let story = self.sources.story(saved).await?;
-        let list = waiting(kept, &story.criteria, Left::Reading)?;
+        let list = waiting(&saved.work, kept, &story.criteria, Left::Reading)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
 
         let mut briefing = Briefing::new(JUDGE_FACTS);
@@ -136,7 +136,7 @@ impl Words {
         limits_of(&means, saved)?;
         let kept = self.kept_list(saved).await?;
         let story = self.sources.story(saved).await?;
-        let list = waiting(kept, &story.criteria, Left::Reply)?;
+        let list = waiting(&saved.work, kept, &story.criteria, Left::Reply)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
 
         let Before { told: open, .. } = &record.before;
@@ -195,9 +195,9 @@ impl Words {
 }
 
 /// The list for the story as it is now, if an agent has to say something about it.
-fn waiting(list: Agreed, criteria: &[String], left: Left) -> Result<Agreed, NoJob> {
+fn waiting(work: &Work, list: Agreed, criteria: &[String], left: Left) -> Result<Agreed, NoJob> {
     let list = list.for_story(criteria);
-    if is_small(&list) || list.left() != left {
+    if is_small(work, &list) || list.left() != left {
         return Err(NoJob::Checks(AboutChecks::nothing(&list)));
     }
     Ok(list)

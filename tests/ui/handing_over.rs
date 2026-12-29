@@ -793,16 +793,39 @@ fn a_warning_leaves_room_for_the_start_in_a_small_window() {
     }
 }
 
+/// Then there is a warning about each of them, and nothing else is wrong.
+#[test]
+fn two_small_models_leave_room_for_the_start_in_a_small_window() {
+    let gemma = "ollama/gemma3:4b";
+    let small = |name: &str| format!("{name} is small, so it often needs your help.");
+    let of_model = |model, name| LocalNote {
+        advice: None,
+        ..note(model, Some(&small(name)))
+    };
+    for (has_tests, asks_copilot) in [(true, false), (true, true), (false, false), (false, true)] {
+        let notes = vec![of_model(QWEN, "qwen3:8b"), of_model(gemma, "gemma3:4b")];
+        let mut offer = with_models(QWEN, ("opencode", gemma), notes);
+        offer.repos[0].has_tests = has_tests;
+        offer.repos[0].asks_copilot = asks_copilot;
+        let mut ui = by_itself(offer);
+        assert_eq!(ui.size, (80, 24));
+        says(&ui, &small("qwen3:8b"));
+        says(&ui, &small("gemma3:4b"));
+        assert_eq!(hands_over(&mut ui).1.asks_copilot, asks_copilot);
+    }
+}
+
 /// In a terminal too, whatever the engine answers.
 #[test]
 fn a_warning_leaves_room_for_every_answer_in_a_small_window() {
     let unknown = "Ollama can't say how much qwen3:8b keeps in mind.";
     let most = "qwen3:8b can keep at most 32,768 tokens in mind, and agents need about 64,000. \
                 Better choose another model.";
+    let small = "qwen3:8b is small, so it often needs your help.";
     let failed = "The work folder of feat/PAY-155-cache-customer-lookup can't be made: there is \
                   something else at its place. Move it away and try again.";
     for has_loop in [true, false] {
-        for (warning, advice) in [(unknown, true), (WEAK, true), (most, false)] {
+        for (warning, advice) in [(unknown, true), (WEAK, true), (most, false), (small, false)] {
             let mut of_model = note(QWEN, Some(warning));
             of_model.advice = of_model.advice.filter(|_| advice);
             let mut offer = with_models(QWEN, ("opencode", QWEN), vec![of_model]);

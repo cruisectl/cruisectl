@@ -23,6 +23,8 @@ pub enum ScreenId {
     Noticed,
     /// Work folders and commits of agents that were put aside.
     PutAside,
+    /// What each repo lacks before agents work in it.
+    Repos,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -304,6 +306,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Noticed), &["noticed"], "Open what agents noticed"),
     command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the saved work"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
+    command(Cmd::Show(ScreenId::Repos), &["repos"], "What repos lack for agents"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Link, &["link"], "Link a PR to a story"),
     command(Cmd::OpenPr, &["pr"], "Open a pull request"),
@@ -487,6 +490,7 @@ mod tests {
             (":noticed", Cmd::Show(ScreenId::Noticed)),
             (":saved", Cmd::Show(ScreenId::PutAside)),
             (":log", Cmd::Show(ScreenId::Log)),
+            (":repos", Cmd::Show(ScreenId::Repos)),
             (":link", Cmd::Link),
             (":run", Cmd::StartRun),
             (":help", Cmd::Help),
@@ -705,6 +709,7 @@ mod tests {
                 "quit",
                 "ready",
                 "report",
+                "repos",
                 "run",
                 "saved",
                 "shell",
