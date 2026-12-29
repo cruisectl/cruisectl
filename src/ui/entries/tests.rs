@@ -131,7 +131,7 @@ fn every_cmd() -> Vec<Cmd> {
         }
         Tab(1..=6),
         Pane(every_pane_cmd()),
-        Show(every!(ScreenId { Work, Board, Backlog, Pipelines, Agents, Queue, Log, Report, Slides, Noticed, PutAside, Repos })),
+        Show(every!(ScreenId { Work, Board, Backlog, Pipelines, Agents, Queue, Log, Report, Slides, Noticed, Numbers, PutAside, Repos })),
         Sprint(every!(SprintCmd { Create, Start, Close })),
         Ready(every!(ReadyCmd { Check, Ask, Yes, No, Sprint, Stop })),
         Report(every!(ReportCmd { Open, Save, Client, Full, Text })),
