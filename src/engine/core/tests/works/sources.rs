@@ -116,6 +116,29 @@ async fn a_story_that_is_gone_is_a_question_at_once() {
     assert!(!unread.expect_err("no story").is_final);
 }
 
+#[tokio::test(start_paused = true)]
+async fn an_issue_that_can_not_be_read_is_a_question_about_github() {
+    let two = Two::new().await;
+    two.t
+        .fake
+        .on_story(failing(PortError::Refused("It's gone.".into())));
+    let of = |account| {
+        let mut saved = saved(account);
+        saved.work.story = key("shop/web#12");
+        saved
+    };
+
+    let gone = now(&two.t.engine)
+        .story(&of(Some(samples::account())))
+        .await;
+    let text = "The story can't be read from GitHub: It's gone";
+    assert_eq!(gone, failure(text, false));
+
+    let nobodys = "Nobody knows with which login shop/web#12 was read. Drop this work";
+    let unknown = now(&two.t.engine).story(&of(None)).await;
+    assert_eq!(unknown, failure(nobodys, false));
+}
+
 /// Another site can have a story with the same key.
 #[tokio::test(start_paused = true)]
 async fn a_story_of_another_site_is_never_taken_for_it() {
@@ -443,8 +466,7 @@ async fn a_board_that_never_comes_is_no_reason_to_guess() {
     ours.beside.kind = Some(String::new());
     let kind = now(&t.engine).kind(&ours).await;
 
-    let text = "Jira hasn't told the type of the story yet. Check your connection and your login \
-        to Jira";
+    let text = "Nobody has told the type of the story yet. Check your connection and your login";
     assert_eq!(kind, failure(text, true));
     let question = Need::StepFailed {
         step: Step::Commit,

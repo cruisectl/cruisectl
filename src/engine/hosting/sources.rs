@@ -18,7 +18,7 @@ use crate::ai::{Choice, Program};
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
 use crate::domain::work::{Step, WorkId};
-use crate::domain::{JiraAccount, OwnTaskKind, StoryDetails, Unread};
+use crate::domain::{JiraAccount, OwnTaskKind, StoryDetails, StoryKey, StoryService, Unread};
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
 use crate::engine::details::NoStory;
@@ -120,7 +120,7 @@ impl Sources for Now {
             let Some(pause) = pause else {
                 return Err(Failure {
                     again: !unread.is_final,
-                    ..question(&not_read(&unread))
+                    ..question(&not_read(&saved.work.story, &unread))
                 });
             };
             sleep(pause).await;
@@ -143,7 +143,7 @@ impl Sources for Now {
         let why = match story {
             Ok(story) => return Ok(story.criteria),
             Err(NoStory::Elsewhere(now)) => elsewhere(saved, &now),
-            Err(NoStory::Unread(unread)) => not_read(&unread),
+            Err(NoStory::Unread(unread)) => not_read(&saved.work.story, &unread),
         };
         let why = format!("{}.", question(&why).why);
         self.criteria.fail(id, why.clone());
@@ -256,12 +256,20 @@ fn elsewhere(saved: &SavedWork, now: &JiraAccount) -> String {
             now.site,
             site = account.site
         ),
+        None if key.issue().is_some() => {
+            format!("Nobody knows with which login {key} was read. Drop this work")
+        }
         None => format!("Nobody knows on which Jira site {key} is. Drop this work"),
     }
 }
 
-fn not_read(unread: &Unread) -> String {
-    format!("The story can't be read from Jira: {}", unread.why)
+fn not_read(key: &StoryKey, unread: &Unread) -> String {
+    let of = if key.issue().is_some() {
+        StoryService::GitHub
+    } else {
+        StoryService::Jira
+    };
+    format!("The story can't be read from {}: {}", of.name(), unread.why)
 }
 
 /// The kind of the story at the handover, if the board had one.

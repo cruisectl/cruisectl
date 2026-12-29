@@ -42,7 +42,7 @@ const NO_REASON: &str = "(left out, since it tells something that isn't public)"
 
 /// A question shows no more than 100 characters of a reason.
 pub(in crate::engine) const NO_KIND: &str =
-    "Jira hasn't told the type of the story yet. Check your connection and your login to Jira";
+    "Nobody has told the type of the story yet. Check your connection and your login";
 
 /// How long a text for people waits until everything about the proofs is read.
 const LONGEST_TEXT: Duration = Duration::from_secs(120);
