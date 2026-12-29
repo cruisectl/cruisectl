@@ -226,7 +226,7 @@ jobs:
             echo "Memory and swap in use, load: $(free --mebi | awk 'NR > 1 { printf "%s of %s MB, ", $3, $2 }')$(cut -d ' ' -f 1-3 /proc/loadavg)"
           done &
           watch=$!
-          trap 'kill "$watch"' EXIT
+          trap 'kill "$watch" || true' EXIT
           just coverage-part "$PART"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
