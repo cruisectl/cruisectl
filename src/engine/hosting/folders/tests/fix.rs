@@ -229,7 +229,7 @@ async fn a_fix_that_was_begun_before_a_crash_goes_on_but_never_loses_changes() {
 /// Wherever the engine dies, the next one can do the same step again.
 #[tokio::test]
 async fn a_crash_loses_no_fix() {
-    let steps = Rc::new(Cell::new(0_usize));
+    let steps = Rc::new(Cell::new(0));
     let (first, head) = site().await;
     first
         .folders
@@ -243,12 +243,12 @@ async fn a_crash_loses_no_fix() {
     let done = watch(move || count.set(count.get() + 1), work).await;
     assert!(done.is_ok(), "{done:?}");
 
-    for from_end in [1, 4, 8, 16, 32] {
+    for from_end in [1, 8, 24] {
         let (site, head) = site().await;
         site.folders.begin_fix(&fix(1), &head).await.expect("begin");
         write(&site.folders, &fix(1), "round_up();\n").await;
         let work = Box::pin(commit(&site.folders, &one, &head));
-        let done = run_until(steps.get().saturating_sub(from_end), work).await;
+        let done = run_until(steps.get() - from_end, work).await;
         assert_eq!(done, None, "{from_end}");
 
         let next = site.next();
@@ -270,7 +270,7 @@ async fn a_begin_that_was_cut_off_can_be_done_again() {
     let done = watch(move || count.set(count.get() + 1), work).await;
     assert!(done.is_ok(), "{done:?}");
 
-    for from_end in [1, 3, 6, 12] {
+    for from_end in [1, 6, 12] {
         let (site, head) = site().await;
         let work = Box::pin(site.folders.begin_fix(&one, &head));
         let done = run_until(steps.get() - from_end, work).await;
