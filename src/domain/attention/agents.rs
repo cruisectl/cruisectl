@@ -2,7 +2,6 @@
 
 use super::calls::{Call, Caller, Reason};
 use super::newest_sessions;
-use super::works::open_works;
 use crate::domain::work::{Hold, Need, Phase, WorkView};
 use crate::domain::{How, Limit, Session, SessionState, Snapshot, Wants};
 
@@ -17,7 +16,7 @@ pub(super) fn agent_calls(s: &Snapshot) -> Vec<Call> {
             since: session.since,
         })
     });
-    let works = open_works(s).filter_map(|work| {
+    let works = s.open_works().filter_map(|work| {
         Some(Call {
             from: Caller::Work(work.id),
             about: work.story.0.clone(),

@@ -7044,6 +7044,41 @@
             },
             "base": "main",
             "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": [
+                "JustChanged"
+              ]
+            },
+            "draft": true,
+            "had_conflict": false,
+            "head": "a1b2c3",
+            "id": {
+              "number": 23,
+              "repo": "shop/pay"
+            },
+            "link": "Branch",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": "PAY-1",
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
             "checks": [
               {
                 "app": 15368,
@@ -12105,6 +12140,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12126,6 +12162,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12152,6 +12189,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12175,6 +12213,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12196,6 +12235,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }
@@ -12272,6 +12312,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12293,6 +12334,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12319,6 +12361,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12342,6 +12385,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12363,6 +12407,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }
@@ -12439,6 +12484,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12460,6 +12506,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12486,6 +12533,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12509,6 +12557,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12530,6 +12579,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }

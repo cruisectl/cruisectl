@@ -12,7 +12,7 @@ use index::Index;
 use runs::{check_reasons, run_reasons};
 pub use sessions::newest_sessions;
 use sessions::{agents_waiting, agents_working, stopped_sessions};
-use works::{held_works, item_of_work, open_works, works_under_way, works_waiting};
+use works::{held_works, item_of_work, works_under_way, works_waiting};
 
 use super::work::WorkId;
 use super::{
@@ -80,7 +80,7 @@ pub fn work_list(s: &Snapshot) -> WorkList {
 /// Keeps the first entry of each item that is not in an earlier group and does
 /// not belong to a done story of mine. While an agent still has the story, it stays.
 fn place(ordered: Vec<WorkItem>, s: &Index, taken: &mut HashSet<ItemRef>) -> Vec<WorkItem> {
-    let with_works: HashSet<ItemRef> = open_works(s).map(|work| item_of_work(s, work)).collect();
+    let with_works: HashSet<ItemRef> = s.open_works().map(|work| item_of_work(s, work)).collect();
     ordered
         .into_iter()
         .filter(|w| {

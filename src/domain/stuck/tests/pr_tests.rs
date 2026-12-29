@@ -359,6 +359,8 @@ fn a_gap_is_named_if_it_can_hide_a_reason() {
         Gap::MergeStatePending,
     ];
     assert_eq!(both, expected.map(of_pr));
+    let early = unread(vec![Gap::JustChanged], Vec::new());
+    assert_eq!(early, [of_pr(Gap::JustChanged)]);
 
     let who = || "copilot".to_string();
     for gap in [

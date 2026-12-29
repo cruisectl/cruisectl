@@ -168,6 +168,7 @@ fn talk_of(head: &RemarkHead) -> Talk {
         sent: None,
         edited: head.edited,
         text: "This can panic.".into(),
+        named: None,
         is_cut: false,
         answer: None,
         open: true,

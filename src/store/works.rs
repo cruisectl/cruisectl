@@ -18,7 +18,9 @@ use crate::domain::work::{
     CheckWord, Conversation, OwnWords, PriceBefore, RunNotes, Spent, Step, StepEnd, StepRecord,
     Work, WorkId, WorkPlace, Yield,
 };
-use crate::domain::{Fingerprint, JiraAccount, LogEntry, PrId, ReadyRecord, Sha, StoryKey};
+use crate::domain::{
+    Fingerprint, JiraAccount, LogEntry, OwnTask, PrId, ReadyRecord, Sha, StoryKey,
+};
 
 mod beside;
 mod notes;
@@ -55,7 +57,8 @@ impl fmt::Debug for SavedWork {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Beside {
-    /// Whose story it is. Another site can have a story with the same key.
+    /// Whose story it is. Another site can have a story with the same key. A work without a story
+    /// has none.
     pub account: Option<JiraAccount>,
     /// The program that the user chose, as it is called in a terminal.
     pub agent: Option<String>,
@@ -98,6 +101,9 @@ pub struct Beside {
     /// The last check whether the story is ready.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub check: Option<StoryCheck>,
+    /// What it is about, if that is no story. The key of the work says whether there has to be one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_task: Option<Box<OwnTask>>,
 }
 
 /// What was checked before the plan, and what the user said to that.

@@ -1,15 +1,9 @@
-//! What the works of the automatic loop say. None of another site counts here.
+//! What the works of the automatic loop say. No story of another site counts here.
 
 use super::index::Index;
 use super::{WorkItem, WorkReason, item_of_pr, work_item};
+use crate::domain::ItemRef;
 use crate::domain::work::{Hold, Phase, WorkView};
-use crate::domain::{ItemRef, Snapshot};
-
-/// The works of the site that is shown and that aren't over.
-pub(super) fn open_works(s: &Snapshot) -> impl Iterator<Item = &WorkView> {
-    let works = s.works.iter().flatten();
-    works.filter(|work| !work.phase.is_over() && s.is_same_site(work.account.as_ref()))
-}
 
 /// Works that do nothing until the user acts.
 pub(super) fn held_works(s: &Index) -> Vec<WorkItem> {
@@ -41,7 +35,7 @@ pub(super) fn works_waiting(s: &Index) -> Vec<WorkItem> {
 }
 
 fn items(s: &Index, reason: impl Fn(&WorkView) -> Option<String>) -> Vec<WorkItem> {
-    let works = open_works(s).filter_map(|work| {
+    let works = s.open_works().filter_map(|work| {
         let reason = reason(work)?;
         let hold = work.hold.as_ref().filter(|_| work.trouble.is_none());
         let kind = match hold {

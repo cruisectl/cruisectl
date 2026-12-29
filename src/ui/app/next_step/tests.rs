@@ -8,9 +8,9 @@ use crate::domain::fixtures::{
 };
 use crate::domain::work::{Hold, Need, Phase, Step, WorkView};
 use crate::domain::{
-    BoardKind, Cleanliness, Flaw, Holds, How, ItemRef, Limit, MergeBlock, MergeState, Pr,
-    Readiness, ReadyAnswer, ReadyBy, Review, Run, RunState, SessionState, Snapshot, Story,
-    StoryMark, Verdict, Wants, Why,
+    BoardKind, Cleanliness, Flaw, Holds, How, ItemRef, Limit, MergeBlock, MergeState, OwnTaskKind,
+    Pr, Readiness, ReadyAnswer, ReadyBy, Review, Run, RunState, SessionState, Snapshot, Story,
+    StoryMark, Verdict, Wants, Why, samples,
 };
 use crate::protocol::{PROTOCOL, ToUi};
 use crate::ui::ScreenId;
@@ -487,6 +487,25 @@ fn nothing_is_offered_behind_the_help() {
     app.run(Cmd::Help);
     draw(&mut app);
     assert_eq!(step(&app), None);
+}
+
+/// It belongs to no account of Jira, so its question is there with every login.
+#[test]
+fn a_work_without_a_story_has_its_next_step_on_every_site() {
+    let story = OwnTaskKind::TidyUp.key(uuid::Uuid::nil());
+    let held = WorkView {
+        hold: Some(Hold::AskPush),
+        ..work(&story.0, Phase::Doing(Step::Push), 5)
+    };
+    let steps = [None, Some(samples::account())].map(|account| {
+        let s = Snapshot {
+            account,
+            ..with_work(held.clone())
+        };
+        step(&opened(s, &ItemRef::Work(held.id), None))
+    });
+    assert!(steps[0].is_some());
+    assert_eq!(steps[0], steps[1]);
 }
 
 /// Every state of an agent, and of a work, of the story. The first one has none.

@@ -453,7 +453,7 @@ impl App {
         Scene {
             page: self.open,
             detail: self.detail.as_ref().map(Detail::scene),
-            panes: self.parts(),
+            panes: self.panes.parts(),
             has_help: self.help.is_some(),
             redraws: self.redraws,
         }
