@@ -47,6 +47,7 @@ const HOSTS: [&str; 2] = ["api.anthropic.com", "platform.claude.com"];
 pub(super) fn tools(rights: Rights) -> &'static [&'static str] {
     match rights {
         Rights::Read => &["Read", "Glob", "Grep"],
+        Rights::Try => &["Bash", "Read", "Glob", "Grep"],
         Rights::Write => &["Bash", "Read", "Edit", "Write", "Glob", "Grep"],
     }
 }

@@ -28,7 +28,8 @@ use super::Sha;
 use super::proof::{CriterionId, Proposal};
 use super::weakened::FilePair;
 use super::work::FindingId;
-use crate::clean::{clean, cut_after};
+use crate::clean::clean;
+use crate::domain::pr_text::{code_without_secrets, cut_before_hidden};
 pub(super) use findings::object;
 pub use findings::{NoReview, read_review, shape};
 
@@ -265,13 +266,27 @@ impl Said {
         if !line.contains(char::is_alphanumeric) {
             return None;
         }
-        Some(Self(cut_after(&line, most)))
+        Some(Self(cut_before_hidden(&line, most)))
     }
 
-    /// All of the text in one line.
+    /// All of the text in one line. The end of a private key is only found as long as each of
+    /// its lines stands alone, so that is hidden before.
     fn whole(text: &str) -> String {
-        let text = clean(text);
-        text.split_whitespace().collect::<Vec<_>>().join(" ")
+        let in_line = |text: &str| {
+            let text = clean(text);
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let whole = in_line(text);
+        if !text.trim().contains('\n') {
+            return whole;
+        }
+        let safe = in_line(&code_without_secrets(text));
+        if safe == code_without_secrets(&whole) {
+            // Who hides it later still finds all of it.
+            whole
+        } else {
+            safe
+        }
     }
 }
 

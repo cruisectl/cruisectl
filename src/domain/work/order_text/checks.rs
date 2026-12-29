@@ -30,6 +30,7 @@ const ELSEWHERE: &str = "Its failed jobs are at the other checks";
 const NO_NOTES: &str =
     "Nobody could read what GitHub noted about it, which may name another reason";
 const FEW: &str = "Only the lines near the error, or the last ones, were read";
+const BESIDE: &str = "Words that stood beside a secret are hidden with it";
 const TOO_MANY: &str = "The log was left out, since too many jobs failed";
 
 /// One of [`Open::Check`](crate::domain::work::Open::Check).
@@ -200,8 +201,12 @@ fn with_log(
     }
     let of_log = missing(log, has_lines, texts);
     let of_few = (whole.is_none() && has_lines).then(|| FEW.to_owned());
+    let beside = parts.lacks_words.then(|| BESIDE.to_owned());
     let of_notes = job.lacks_notes.then(|| NO_NOTES.to_owned());
-    let missing: Vec<String> = (of_log.into_iter()).chain(of_few).chain(of_notes).collect();
+    let missing: Vec<String> = (of_log.into_iter().chain(of_few))
+        .chain(beside)
+        .chain(of_notes)
+        .collect();
     if !missing.is_empty() {
         told["missing"] = missing.into();
     }

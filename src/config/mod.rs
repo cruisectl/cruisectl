@@ -137,6 +137,9 @@ pub struct RepoConfig {
     /// the system. The home folder is hidden from them.
     pub tools: Vec<PathBuf>,
     pub prepare: Prepare,
+    /// How much memory an agent that works by itself, a setup or a run of the tests may take here, in
+    /// GB. Without it, that is half of the computer's.
+    pub memory_gb: Option<u32>,
     /// How often an agent tidies up here without being asked, and what it looks for. `None`
     /// is off. Each time costs usage, so only the user switches it on.
     pub tidy_ups: Option<TidyUps>,

@@ -38,6 +38,9 @@ pub fn alone(model: Option<&str>) -> Alone {
     }
 }
 
+const ADDRESS: &str = "Robin Example <12345678+robin-example@users.noreply.github.com>";
+const AT_WORK: &str = "Robin Example <87654321+robin-at-work@users.noreply.github.com>";
+
 /// Two repos, of which the second one has two agents.
 pub fn offer(story: &str) -> AgentOffer {
     let branch = format!("feat/{story}-cache-customer-lookup");
@@ -55,6 +58,8 @@ pub fn offer(story: &str) -> AgentOffer {
             AgentRepo {
                 name: "shop/billing-api".into(),
                 branch: Ok(branch.clone()),
+                // As long as those that GitHub gives to people who hide theirs.
+                commits_as: Ok(ADDRESS.into()),
                 agents: vec![claude],
                 since_main: None,
                 passed_over: None,
@@ -68,6 +73,7 @@ pub fn offer(story: &str) -> AgentOffer {
             AgentRepo {
                 name: "shop/web-shop".into(),
                 branch: Ok(branch),
+                commits_as: Ok(AT_WORK.into()),
                 agents: vec![with_model, copilot],
                 since_main: None,
                 passed_over: None,
@@ -145,6 +151,31 @@ fn the_user_sees_all_that_the_agent_is_told_before_it_starts() {
         let name = format!("starting_{}x{}", size.0, size.1);
         assert_snapshot!(name, ui.text());
     }
+}
+
+/// It becomes as public as the repo, so the user has to see it before.
+#[test]
+fn the_form_names_the_address_that_the_commits_carry() {
+    let mut ui = form();
+    assert!(ui.shows(&format!("Commits  {ADDRESS}")), "{}", ui.text());
+    ui.key(KeyCode::Right);
+    assert!(ui.shows(&format!("Commits  {AT_WORK}")), "{}", ui.text());
+
+    let mut offer = offer(STORY);
+    offer.repos[0].commits_as = Ok("Robin \u{1b}[31m<robin\u{202e}@example.com>".into());
+    let ui = with_form(offer.clone());
+    assert!(
+        ui.shows("Commits  Robin [31m<robin@example.com>"),
+        "{}",
+        ui.text()
+    );
+    offer.repos[0].commits_as = Err("Git doesn't \u{1b}[31mknow who\u{202e} you are.".into());
+    let ui = with_form(offer);
+    assert!(
+        ui.shows("Commits  Git doesn't [31mknow who you are."),
+        "{}",
+        ui.text()
+    );
 }
 
 /// With the window as large as this.
