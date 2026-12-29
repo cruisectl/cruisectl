@@ -93,14 +93,7 @@ coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-co
     {{ if part =~ '^1/' { "find " + coverage_target + "/debug -name incremental -prune -o -type f -executable ! -name '*.so' -print0 | tar --create --zstd --file " + coverage_programs + " --null --files-from -" } else { "" } }}
 
 # Join the parts in target/coverage-parts and check the coverage of all tests
-coverage-report: _join-coverage
-    cargo llvm-cov report {{ coverage_rules }}
-
-# Join the same parts and write the coverage of each line to a file, for SonarQube
-coverage-lines file: _join-coverage
-    cargo llvm-cov report --workspace --lcov --output-path {{ quote(file) }}
-
-_join-coverage: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "zstd" "the package zstd")
+coverage-report: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "zstd" "the package zstd")
     #!/usr/bin/env bash
     set -euo pipefail
     parts=({{ coverage_parts }}/part-*-of-*.profraw)
@@ -110,6 +103,12 @@ _join-coverage: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") 
     cargo llvm-cov clean --workspace
     tar --extract --zstd --file {{ coverage_programs }}
     cp "${parts[@]}" {{ coverage_target }}/
+    cargo llvm-cov report {{ coverage_rules }}
+
+# After `just coverage-report`, write which lines the tests reached to a file
+coverage-lines file:
+    mkdir -p {{ quote(parent_directory(file)) }}
+    cargo llvm-cov report --workspace --lcov --output-path {{ quote(file) }}
 
 # The compiler finds unused code only where nobody outside could use it, and the
 # tests need most modules to be public. So this checks a copy of the files with a

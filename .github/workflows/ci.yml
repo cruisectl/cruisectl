@@ -215,6 +215,25 @@ jobs:
             cat coverage.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      # For SonarQube Cloud below. Made here, since code from the tests was
+      # unpacked here, and no such code may run in a job that can log in.
+      - name: Write the coverage of each line
+        id: lines
+        if: vars.SONARQUBE_CLOUD == 'on' && github.event_name != 'merge_group'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: just coverage-lines target/coverage-lines/coverage.lcov
+      - name: Hand over the coverage of each line
+        if: steps.lines.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-lines
+          path: target/coverage-lines/coverage.lcov
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true # when the job runs again
 
   dependencies:
     name: Dependencies
@@ -308,10 +327,11 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
 
-  # Only reports, so no other job needs this one, and a fault of the service leaves
-  # it green. It runs where the variable SONARQUBE_CLOUD of the repository is `on`,
-  # and not in the merge queue. The service trusts this repository, so there is no
-  # secret. A fork gets no `id-token`, so its pull requests are left out.
+  # Only reports: no other job waits for this one, and `continue-on-error` keeps the
+  # run green if it fails. It runs where the variable SONARQUBE_CLOUD of the
+  # repository is `on`, and not in the merge queue. The service trusts this
+  # repository, so there is no secret. A fork gets no `id-token`, so its pull
+  # requests are left out. Nothing of ours is built or run here.
   sonarqube:
     name: SonarQube Cloud
     if: >-
@@ -322,9 +342,10 @@ jobs:
           github.event.pull_request.user.login != 'dependabot[bot]'
         )
       )
-    needs: coverage
+    needs: coverage-report
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    continue-on-error: true
     permissions:
       contents: read
       id-token: write # to log in to SonarQube Cloud
@@ -333,17 +354,28 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0 # to tell new lines from old ones
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
-        with:
-          tool: just@1.59.0,cargo-llvm-cov@0.9.4
-          fallback: none
-      - run: rustup toolchain install
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: coverage-part-*
-          path: target/coverage-parts
-          merge-multiple: true
-      - run: just coverage-lines target/coverage.lcov
+          name: coverage-lines
+          path: target/coverage-lines
+      - name: Log in
+        id: login
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+        with:
+          export-env: false
+      - name: Scan
+        if: steps.login.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ steps.login.outputs.sonar-token }}
+        with:
+          args: >
+            -Dsonar.organization=${{ steps.login.outputs.organization }}
+            -Dsonar.projectKey=${{ steps.login.outputs.project-key }}
 
   quality-gate:
     name: Quality gate
