@@ -1515,6 +1515,31 @@
       {
         "Look": {
           "ask": 1,
+          "at": {
+            "Numbers": {
+              "period": null,
+              "repo": null
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Numbers": {
+              "period": {
+                "end": "1970-01-01T00:00:09Z",
+                "start": "1970-01-01T00:00:01Z"
+              },
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
           "at": "PutAside"
         }
       },
@@ -11616,6 +11641,46 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": "TrialsUsed"
+            },
+            "id": "00000000-0000-0000-0000-000000000032",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -12355,6 +12420,7 @@
                   "size": 2048
                 }
               ],
+              "author": null,
               "closed": {
                 "comments": "Customers would see it.",
                 "time": "Off."
@@ -12541,6 +12607,238 @@
             "Err": {
               "is_final": false,
               "why": "You're offline."
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "You"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "OfRepo"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "Outside"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "App"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": null,
+                "standing": "Gone"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": null,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "Unclear"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
             }
           },
           "ask": 1,
@@ -18575,6 +18873,489 @@
         "Look": {
           "answer": {
             "Ok": {
+              "Numbers": {
+                "by_repo": [
+                  [
+                    "shop/pay",
+                    {
+                      "closed": 0,
+                      "corrected": {
+                        "no": 0,
+                        "unknown": 0,
+                        "yes": 0
+                      },
+                      "dropped": 0,
+                      "finished": 4,
+                      "lasted": {
+                        "at_least": 0,
+                        "between": [
+                          8,
+                          8
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      },
+                      "needed_me": {
+                        "no": 0,
+                        "unknown": 0,
+                        "yes": 4
+                      },
+                      "paid": {
+                        "is_at_least": false,
+                        "known": 20
+                      },
+                      "price": {
+                        "at_least": 0,
+                        "between": [
+                          5,
+                          5
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      },
+                      "reasons": [
+                        {
+                          "kind": "TestsRed",
+                          "times": 4,
+                          "works": 4
+                        }
+                      ],
+                      "rounds": {
+                        "at_least": 0,
+                        "between": [
+                          2,
+                          2
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      },
+                      "stepped_in": {
+                        "no": 4,
+                        "unknown": 0,
+                        "yes": 0
+                      },
+                      "tried_before": 0,
+                      "undated": 0,
+                      "under_way": 0,
+                      "without_notes": 0,
+                      "worked": {
+                        "at_least": 0,
+                        "between": [
+                          60,
+                          60
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      }
+                    }
+                  ]
+                ],
+                "first": "1970-01-01T00:00:01Z",
+                "numbers": {
+                  "all": {
+                    "closed": 0,
+                    "corrected": {
+                      "no": 0,
+                      "unknown": 0,
+                      "yes": 0
+                    },
+                    "dropped": 0,
+                    "finished": 4,
+                    "lasted": {
+                      "at_least": 0,
+                      "between": [
+                        8,
+                        8
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    },
+                    "needed_me": {
+                      "no": 0,
+                      "unknown": 0,
+                      "yes": 4
+                    },
+                    "paid": {
+                      "is_at_least": false,
+                      "known": 20
+                    },
+                    "price": {
+                      "at_least": 0,
+                      "between": [
+                        5,
+                        5
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    },
+                    "reasons": [
+                      {
+                        "kind": "TestsRed",
+                        "times": 4,
+                        "works": 4
+                      }
+                    ],
+                    "rounds": {
+                      "at_least": 0,
+                      "between": [
+                        2,
+                        2
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    },
+                    "stepped_in": {
+                      "no": 4,
+                      "unknown": 0,
+                      "yes": 0
+                    },
+                    "tried_before": 0,
+                    "undated": 0,
+                    "under_way": 0,
+                    "without_notes": 0,
+                    "worked": {
+                      "at_least": 0,
+                      "between": [
+                        60,
+                        60
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    }
+                  },
+                  "by_agent": [
+                    [
+                      {
+                        "agent": "claude",
+                        "model": {
+                          "Named": "opus"
+                        }
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "agent": "claude",
+                        "model": "ByProgram"
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "agent": "claude",
+                        "model": "Several"
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "agent": "claude",
+                        "model": "Unknown"
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ]
+                  ]
+                },
+                "problems": [
+                  "One is damaged."
+                ],
+                "works": 4
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
               "PutAside": {
                 "entries": [
                   {
@@ -20775,6 +21556,9 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "commits_as": {
+                    "Ok": "Alex <alex@example.com>"
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -20814,6 +21598,9 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "commits_as": {
+                    "Err": "That can't be a branch."
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -20838,6 +21625,9 @@
                   "agents": [],
                   "asks_copilot": true,
                   "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "commits_as": {
                     "Err": "That can't be a branch."
                   },
                   "has_servers": true,
@@ -20964,6 +21754,9 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "commits_as": {
+                    "Ok": "Alex <alex@example.com>"
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -21003,6 +21796,9 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "commits_as": {
+                    "Err": "That can't be a branch."
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -21027,6 +21823,9 @@
                   "agents": [],
                   "asks_copilot": true,
                   "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "commits_as": {
                     "Err": "That can't be a branch."
                   },
                   "has_servers": true,
