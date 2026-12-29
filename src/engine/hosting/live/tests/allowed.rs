@@ -540,7 +540,10 @@ async fn a_refused_yes_says_that_nothing_was_changed_even_without_a_form() {
                 set(&stage, &now);
             }
             let why = failed(say(&stage, yes).await);
-            assert!(why.to_lowercase().contains("nothing was changed"), "{why}");
+            // A mistake in the last moment is found by the part that writes.
+            let is_said = ["nothing was changed", "could not change"];
+            let is_said = is_said.iter().any(|x| why.to_lowercase().contains(x));
+            assert!(is_said, "{why}");
             assert!(why.len() > 60, "and what is wrong: {why}");
             assert_eq!(settings(&stage), now);
         }

@@ -79,9 +79,11 @@ impl Engine {
         let chosen = chosen.filter(|one| one.why_not.is_none());
         let name = chosen.ok_or(NOT_OFFERED)?.name.clone();
         let save = host.save_yes.clone().ok_or(CANNOT_ALLOW)?;
-        let (config, _) = host.settings.read(true).await?;
+        let read = host.settings.read(true).await;
+        let (config, _) = read.map_err(|why| format!("Nothing was changed. {why}"))?;
+        let folders = paths_of(&config, &seen.repo);
         let new = Yes {
-            folders: paths_of(&config, &seen.repo),
+            folders: folders.clone(),
             agent: AgentEntry { name: agent, model },
         };
         let installed = live.installed().await.ok_or(TOO_SLOW)?;
@@ -90,7 +92,10 @@ impl Engine {
             save(&new, &|config| {
                 // The settings that were read above have these names already.
                 let config = with_names(config.clone());
-                question(&config, &seen.repo, &installed).as_ref() == Some(&seen) && may_write()
+                let is_same = question(&config, &seen.repo, &installed).as_ref() == Some(&seen);
+                // They can have changed twice, and be as the user saw them again. Only the
+                // folders of the yes are written.
+                is_same && paths_of(&config, &seen.repo) == folders && may_write()
             })
         });
         let saved = saving.await.map_err(|why| clean_lines(&why))?;
@@ -102,7 +107,9 @@ impl Engine {
                     "Your settings allow {name} in {repo} now, but the form can't show it: {why}"
                 )
             }),
-            Allowed::Gone | Allowed::Changed => offer.map(AgentAnswer::Changed),
+            Allowed::Gone | Allowed::Changed => offer.map(AgentAnswer::Changed).map_err(|why| {
+                format!("Your settings are different now, so nothing was changed. {why}")
+            }),
         }
     }
 }
@@ -236,12 +243,18 @@ fn lost(
     let usual: Vec<_> = Program::usual().map(Program::command).collect();
     let mut lost: Vec<LostStories> = Vec::new();
     for project in projects {
-        let today = config.ai.allowed(project, &usual).into_iter();
-        for entry in today.filter(|entry| !agent.allows(entry)) {
+        let today = config.ai.allowed(project, &usual);
+        let stays = |program: &str| {
+            let mut today = today.iter();
+            today.any(|entry| entry.name == program && agent.allows(entry))
+        };
+        for entry in &today {
             let Some(program) = Program::named(&entry.name) else {
                 continue;
             };
-            if !installed.contains(&program) {
+            // Without a model that it needs, it writes none today.
+            let writes = entry.model.is_some() || !program.has_providers();
+            if !writes || !installed.contains(&program) || stays(&entry.name) {
                 continue;
             }
             let name = program.name();
