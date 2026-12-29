@@ -254,16 +254,31 @@ fn a_run_that_could_not_start_isnt_repeated() {
 
 #[test]
 fn what_is_unknown_isnt_zero() {
+    let without_tokens = |output: &str| {
+        let mut events: Vec<Value> = output
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("JSON"))
+            .collect();
+        for event in &mut events {
+            if event["type"] == "assistant" {
+                event["message"]["usage"] = Value::Null;
+            }
+        }
+        events
+            .iter()
+            .map(|event| format!("{event}\n"))
+            .collect::<String>()
+    };
     let odd = [json!(null), json!("1"), json!(-1), json!(-0.5)];
     for value in odd {
-        let spent = end(
-            &result(&json!({
-                "num_turns": value, "total_cost_usd": value, "usage": value,
-            })),
-            0,
-        );
-        let spent = spent.spent;
-        assert_eq!((spent.turns, spent.tokens), (None, None), "{value}");
+        let output = result(&json!({
+            "num_turns": value, "total_cost_usd": value, "usage": value,
+        }));
+        // Its answers have told both before.
+        let told = end(&output, 0).spent;
+        assert_eq!((told.turns, told.tokens), (Some(1), Some(2440)), "{value}");
+        let spent = end(&without_tokens(&output), 0).spent;
+        assert_eq!((spent.turns, spent.tokens), (Some(1), None), "{value}");
         assert_eq!(spent.micro_dollars, None, "{value}");
         assert!(!spent.is_price_complete);
     }
@@ -273,9 +288,9 @@ fn what_is_unknown_isnt_zero() {
         "subtype": "error_during_execution", "is_error": true, "total_cost_usd": 0,
         "num_turns": 0, "usage": {"input_tokens": 0, "output_tokens": 0},
     });
-    let spent = end(&result(&crashed), 1).spent;
+    let spent = end(&without_tokens(&result(&crashed)), 1).spent;
     let known = (spent.turns, spent.tokens, spent.micro_dollars);
-    assert_eq!(known, (None, None, None));
+    assert_eq!(known, (Some(1), None, None));
     assert!(!spent.is_price_complete);
 }
 
