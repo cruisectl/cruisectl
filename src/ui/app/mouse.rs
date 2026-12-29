@@ -58,10 +58,9 @@ impl App {
             self.panes.forget_way_out();
             self.made = None;
         }
-        if matches!(event.kind, MouseEventKind::Down(_)) || is_scroll(event.kind) {
-            if let Some(dialog) = self.dialog() {
-                dialog.on_mouse(now);
-            }
+        let does_something = matches!(event.kind, MouseEventKind::Down(_)) || is_scroll(event.kind);
+        if let Some(dialog) = self.dialog().filter(|_| does_something) {
+            dialog.on_mouse(now);
         }
         if let Some(effects) = self.on_story_mouse(event, now) {
             return effects;
