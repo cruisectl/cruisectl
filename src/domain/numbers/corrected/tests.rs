@@ -336,6 +336,8 @@ fn commits_that_nobody_could_read_or_compare_are_not_none() {
 fn what_was_seen_once_still_counts() {
     let next = known(1, 3, true).and_now(known(2, 0, true));
     assert_eq!(next, known(2, 3, true));
+    let fewer = known(2, 1, true).and_now(known(1, 1, true));
+    assert_eq!(fewer, known(2, 1, true));
     // Whether it is all depends on the newest look.
     assert_eq!(
         known(1, 0, true).and_now(known(1, 0, false)),

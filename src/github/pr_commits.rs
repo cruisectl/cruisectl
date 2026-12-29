@@ -126,6 +126,17 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_list_from_which_github_hides_something_is_not_all() {
+        let answer = json!([commit("a1", &["00"], &Value::Null)]);
+        let sso = "partial-results; organizations=21955855";
+        let reply = Reply::json(200, &answer).header("X-GitHub-SSO", sso);
+
+        let read = read_from(reply).await.expect("a list");
+
+        assert_eq!((read.commits.len(), read.is_all), (1, false));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_list_that_github_does_not_show_is_an_error() {
         let read = read_from(Reply::says(404, "Not Found")).await;
 

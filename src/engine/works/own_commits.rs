@@ -20,7 +20,6 @@ pub(super) fn own_commits(lines: &[StepLine]) -> HashSet<Sha> {
                 if let (Some(newest), Some(now)) = (newest, &record.before.tree) {
                     is_of_user |= newest != now;
                 }
-                newest = record.before.tree.as_ref().or(newest);
                 continue;
             }
             StepPart::Ended { result, .. } => result,
@@ -53,5 +52,36 @@ fn tree_of(what: &Yield) -> Option<&Tree> {
             Some(tree)
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::*;
+
+    /// Such a merge has no test in the made-up world whose commits people correct.
+    #[test]
+    fn a_commit_that_lacks_something_of_the_main_branch_is_its_own_too() {
+        let sha = |text: &str| Sha(text.into());
+        let ended = |what: Yield| StepLine {
+            step: Uuid::from_u128(1),
+            part: StepPart::Ended {
+                result: StepResult::Seen(what),
+                spent: None,
+                at: crate::domain::fixtures::at(1),
+            },
+        };
+        let lines = [
+            ended(Yield::Commit(Some(sha("one")))),
+            ended(Yield::Commit(None)),
+            ended(Yield::CommitWithout {
+                commit: sha("two"),
+                left_out: Vec::new(),
+            }),
+        ];
+
+        assert_eq!(own_commits(&lines), HashSet::from([sha("one"), sha("two")]));
     }
 }
