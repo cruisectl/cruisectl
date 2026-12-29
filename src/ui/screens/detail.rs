@@ -612,7 +612,7 @@ impl Detail {
         }
         open.retain(|pr| pr.id.repo.eq_ignore_ascii_case(&session.repo));
         let has_notes = |pr: &&&Pr| {
-            let mut drafts = s.reviews.iter().filter(|draft| draft.pr == pr.id);
+            let mut drafts = s.reviews.iter().filter(|draft| draft.pr() == Some(&pr.id));
             drafts.any(|draft| {
                 !(draft.lines.is_empty() && draft.lost.is_empty() && draft.given.is_empty())
             })
@@ -757,7 +757,7 @@ impl Detail {
                 let reader = changes::Reader {
                     me: subject.snapshot.github_me.as_ref(),
                     folds: self.picked.files(&pr.id),
-                    draft: drafts.find(|draft| draft.pr == pr.id),
+                    draft: drafts.find(|draft| draft.pr() == Some(&pr.id)),
                 };
                 let state = changes::State {
                     shown: self.shown_changes(),

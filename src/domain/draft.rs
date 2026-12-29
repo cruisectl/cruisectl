@@ -1,21 +1,41 @@
-//! A review that the user writes, before it is sent.
+//! A review that the user writes, before it is sent, and notes on lines that no pull request
+//! has yet.
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use super::{ChangeBody, Changes, FileChange, GivenNote, Hunk, PrId, Row, RowKind, Sha};
+use super::given::keep_newest;
+use super::{ChangeBody, Changes, FileChange, GivenNote, Hunk, Pr, PrId, Row, RowKind, Sha};
 use crate::clean::clean;
 
 #[cfg(test)]
 mod tests;
 
+/// What the user's notes are about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum NotesOf {
+    Pr(PrId),
+    Folder(NotedBranch),
+}
+
+/// The branch of a work folder, as long as no pull request shows its changes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotedBranch {
+    pub repo: String,
+    pub branch: String,
+}
+
 /// It is kept on this computer until it was sent or thrown away.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewDraft {
-    pub pr: PrId,
-    /// The commit that the user read. The notes on lines are about this one.
+    /// Has the name of when there were only pull requests.
+    #[serde(rename = "pr")]
+    pub of: NotesOf,
+    /// The commit that the user read, or what stands for the files of a work folder: then
+    /// nobody but us knows it. The notes on lines are about this one.
     pub head: Sha,
     /// `None` as long as the user has not decided.
     pub verdict: Option<ReviewKind>,
@@ -124,7 +144,79 @@ impl Side {
     }
 }
 
+impl From<PrId> for NotesOf {
+    fn from(pr: PrId) -> Self {
+        Self::Pr(pr)
+    }
+}
+
+impl NotedBranch {
+    /// The open pull request of this branch, which gets all that is done in the work folder.
+    pub fn open_pr<'a>(&self, prs: &'a [Pr]) -> Option<&'a PrId> {
+        self.newest(prs, Pr::is_open)
+    }
+
+    /// Where notes from this time have to go. A merged one can have been open while nobody
+    /// looked. One that was merged earlier has nothing of what they are about.
+    pub fn pr_for_notes<'a>(&self, prs: &'a [Pr], written_at: Timestamp) -> Option<&'a PrId> {
+        let is_since =
+            |pr: &Pr| pr.is_merged() && pr.state.ended().is_some_and(|at| at > written_at);
+        self.open_pr(prs).or_else(|| self.newest(prs, is_since))
+    }
+
+    /// The branch of a fork has its owner before it, so it is never the same.
+    fn newest<'a>(&self, prs: &'a [Pr], is_right: impl Fn(&Pr) -> bool) -> Option<&'a PrId> {
+        let is_same =
+            |pr: &&Pr| pr.id.repo.eq_ignore_ascii_case(&self.repo) && pr.branch == self.branch;
+        let found = prs.iter().filter(is_same).filter(|pr| is_right(pr));
+        found.map(|pr| &pr.id).max_by_key(|id| id.number)
+    }
+}
+
 impl ReviewDraft {
+    /// `None` for a work folder.
+    pub fn pr(&self) -> Option<&PrId> {
+        match &self.of {
+            NotesOf::Pr(pr) => Some(pr),
+            NotesOf::Folder(_) => None,
+        }
+    }
+
+    pub fn has_notes(&self) -> bool {
+        !(self.lines.is_empty() && self.lost.is_empty() && self.given.is_empty())
+    }
+
+    /// Those on a work folder go on to its pull request, where the user may have written some
+    /// already. Two notes can only find their lines together if they are about the same files.
+    #[must_use]
+    pub fn moved_onto(self, pr: PrId, there: Option<Self>) -> Self {
+        let of = NotesOf::Pr(pr);
+        let Some(mut there) = there else {
+            return Self { of, ..self };
+        };
+        let has_text = !there.body.is_empty();
+        if there.lines.is_empty() && there.lost.is_empty() && !has_text {
+            there.head = self.head.clone();
+        }
+        if there.head == self.head {
+            there.lines.extend(self.lines);
+        } else {
+            there.lost.extend(self.lines);
+        }
+        there.lost.extend(self.lost);
+        let given = self.given.into_iter().chain(there.given);
+        let mut given: Vec<_> = given.collect();
+        given.sort_by_key(|given| given.at);
+        keep_newest(&mut given);
+        let at = there.at.max(self.at);
+        Self {
+            of,
+            given,
+            at,
+            ..there
+        }
+    }
+
     /// The same review for the commit of `changes`. A note goes along if exactly one place
     /// there is surely the one that it was about. Otherwise it is lost: at a wrong line, it
     /// would say something wrong.

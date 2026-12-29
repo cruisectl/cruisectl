@@ -396,7 +396,7 @@ pub fn review_draft() -> ReviewDraft {
         body: "Why twice?".into(),
     };
     ReviewDraft {
-        pr: pr_id(),
+        of: pr_id().into(),
         head: sha(),
         verdict: Some(ReviewKind::RequestChanges),
         body: "Almost there.".into(),
@@ -404,6 +404,19 @@ pub fn review_draft() -> ReviewDraft {
         lost: vec![remark(Side::New, None)],
         given: Vec::new(),
         at: at(6),
+    }
+}
+
+/// Of a work folder whose changes no pull request shows yet.
+pub fn folder_notes() -> ReviewDraft {
+    ReviewDraft {
+        of: NotesOf::Folder(NotedBranch {
+            repo: pr_id().repo,
+            branch: "PAY-158-retry".into(),
+        }),
+        verdict: None,
+        body: String::new(),
+        ..review_draft()
     }
 }
 

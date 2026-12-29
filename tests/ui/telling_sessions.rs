@@ -51,7 +51,7 @@ fn note(id: u32, body: &str) -> LineRemark {
 
 fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
-        pr: pr_id(NUMBER),
+        of: pr_id(NUMBER).into(),
         head: pr_in(&mut snapshot(), NUMBER).head.clone(),
         verdict: None,
         body: String::new(),
@@ -460,7 +460,7 @@ fn the_notes_are_those_of_an_open_pull_request_of_the_story() {
     let rest: Vec<u32> = all.into_iter().filter(|it| *it != first).collect();
     let with_notes = |numbers: &[u32]| {
         let review = |number: &u32| ReviewDraft {
-            pr: pr_id(*number),
+            of: pr_id(*number).into(),
             ..draft(vec![note(1, "Rename it")])
         };
         Snapshot {
