@@ -91,7 +91,8 @@ impl WorkFolders {
             is_ready: false,
             is_over: false,
             goes_back: false,
-            kept: None,
+            kept: Vec::new(),
+            taken_back: Vec::new(),
         };
         // Some may be here from an earlier merge, without a place until now.
         let early = Aside::of(folder).rescue(&own).await?;

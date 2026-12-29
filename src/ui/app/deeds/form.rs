@@ -101,6 +101,8 @@ impl OpenForm {
             (self.form.waits_for().into(), Style::new(), Some(close))
         } else if let Some((text, style)) = self.state(&view) {
             let again = Hint::new("Ctrl+r", "Try again", Target::Key(TRY_AGAIN));
+            let is_said = self.has_failed() && self.form.says_problem();
+            let text = if is_said { String::new() } else { text };
             (text, style, self.has_failed().then_some(again))
         } else {
             return self.form.draw(frame, body, &view);
@@ -113,7 +115,8 @@ impl OpenForm {
         let for_key = key.as_ref().map_or(0, |key| key.width() + GAP);
         let room = usize::from(last.width).saturating_sub(for_key);
         let text = fit(&text, room);
-        let used = u16::try_from(width(&text) + GAP).unwrap_or(last.width);
+        let gap = if text.is_empty() { 0 } else { GAP };
+        let used = u16::try_from(width(&text) + gap).unwrap_or(last.width);
         let columns = [Constraint::Length(used), Constraint::Fill(1)];
         let [left, right] = Layout::horizontal(columns).areas(last);
         frame.render_widget(Line::styled(text, style), left);

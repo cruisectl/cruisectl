@@ -42,7 +42,8 @@ pub fn branch_name(
     issue_type: &str,
 ) -> Result<String, NameError> {
     let named = key.in_branch(repo);
-    let is_fine = key.issue().is_some() || is_plain(&named);
+    let is_own = key.own_task().is_some();
+    let is_fine = is_own || key.issue().is_some() || is_plain(&named);
     if !is_fine || !named.starts_with(|c: char| c.is_ascii_alphanumeric()) {
         return Err(NameError::Key(key.0.clone()));
     }
@@ -55,8 +56,13 @@ pub fn branch_name(
     if known.replace(TITLE, "").contains(['{', '}']) {
         return Err(NameError::Pattern(known));
     }
+    let title = if is_own {
+        without_numbers(title)
+    } else {
+        title.into()
+    };
     let longest = LONGEST + named.len().saturating_sub(ROOM_FOR_KEY);
-    let name = with_title(&pattern, title, longest, with_key);
+    let name = with_title(&pattern, &title, longest, with_key);
     if name.len() > longest {
         return Err(NameError::TooLong(name));
     }
@@ -146,6 +152,15 @@ fn with_title(
             }
         }
     }
+}
+
+/// The words of a title that don't begin with a digit. A number behind a hyphen can look like a
+/// story of Jira, and this branch belongs to none.
+fn without_numbers(title: &str) -> String {
+    let slug = slug(title);
+    let words = slug.split('-');
+    let words = words.filter(|word| !word.starts_with(|c: char| c.is_ascii_digit()));
+    words.collect::<Vec<_>>().join("-")
 }
 
 /// Removes the hyphens and slashes that stood next to a missing title.

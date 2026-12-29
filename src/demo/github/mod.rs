@@ -160,11 +160,13 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
         | Subject::ToReview { .. }
         | Subject::Hints(_)
         | Subject::Replies(_)
+        | Subject::Split(_)
         | Subject::Noticed
         | Subject::Report(_)
         | Subject::Slides(_)
         | Subject::PutAside
-        | Subject::OnlyAside(_) => None,
+        | Subject::OnlyAside(_)
+        | Subject::HalfMerge(_) => None,
         Subject::Repo(repo) => {
             let page = readiness::page_of(repo, site.now);
             page.map(|page| Content::Repo(Box::new(page)))

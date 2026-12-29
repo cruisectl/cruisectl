@@ -1,5 +1,7 @@
 //! How much there is to review before a pull request goes to the team.
 
+use std::num::NonZeroU32;
+
 use std::cmp::Reverse;
 use std::fmt::Display;
 
@@ -88,6 +90,16 @@ impl ChangeSize {
 }
 
 impl Most {
+    /// What the settings say, if they say something.
+    pub fn of(set: Option<u32>) -> Self {
+        set.map_or(Self::Usual, Self::Set)
+    }
+
+    /// With more changed lines, a change is too big. `None` if its size doesn't matter.
+    pub fn limit(self) -> Option<NonZeroU32> {
+        NonZeroU32::new(self.lines())
+    }
+
     fn lines(self) -> u32 {
         match self {
             Self::Set(most) => most,

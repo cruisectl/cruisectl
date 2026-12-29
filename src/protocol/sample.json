@@ -720,6 +720,38 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "Split": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "head": "a1b2c3",
+                "id": "00000000-0000-0000-0000-000000000001",
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "PutAway": {
                 "head": "c0ffee",
                 "is_away": true,
@@ -1159,6 +1191,17 @@
         "Look": {
           "ask": 1,
           "at": {
+            "Split": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
             "ToReview": {
               "repo": "shop/pay",
               "story": "PAY-1"
@@ -1277,19 +1320,30 @@
             }
           }
         }
-      }
-    ],
-    {
-      "PutBack": {
-        "ask": 1,
-        "id": {
-          "folder": "1767225600000~feat~card",
-          "kind": "WorkFolder",
-          "repo": "shop/pay"
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "HalfMerge": {
+              "branch": "feat/card",
+              "repo": "shop/pay"
+            }
+          }
         }
       }
-    },
+    ],
     [
+      {
+        "PutBack": {
+          "ask": 1,
+          "id": {
+            "folder": "1767225600000~feat~card",
+            "kind": "WorkFolder",
+            "repo": "shop/pay"
+          }
+        }
+      },
       {
         "DeleteAside": {
           "agreed": null,
@@ -1309,6 +1363,40 @@
             "folder": "1767225600000~feat~card",
             "kind": "WorkFolder",
             "repo": "shop/pay"
+          }
+        }
+      },
+      {
+        "EndMerge": {
+          "ask": 1,
+          "at": {
+            "branch": "feat/card",
+            "repo": "shop/pay"
+          },
+          "how": "Undo"
+        }
+      },
+      {
+        "EndMerge": {
+          "ask": 1,
+          "at": {
+            "branch": "feat/card",
+            "repo": "shop/pay"
+          },
+          "how": {
+            "Forget": null
+          }
+        }
+      },
+      {
+        "EndMerge": {
+          "ask": 1,
+          "at": {
+            "branch": "feat/card",
+            "repo": "shop/pay"
+          },
+          "how": {
+            "Forget": "5f70bf18"
           }
         }
       }
@@ -6991,6 +7079,41 @@
             "reviewers": [],
             "state": "Open",
             "story": null,
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": [
+                "JustChanged"
+              ]
+            },
+            "draft": true,
+            "had_conflict": false,
+            "head": "a1b2c3",
+            "id": {
+              "number": 23,
+              "repo": "shop/pay"
+            },
+            "link": "Branch",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": "PAY-1",
             "title": "Add card form",
             "updated": "1970-01-01T00:00:03Z",
             "url": "https://github.com/shop/pay/pull/12"
@@ -16734,6 +16857,91 @@
         "Look": {
           "answer": {
             "Ok": {
+              "Split": null
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Split": {
+                "at": "1970-01-01T00:00:05Z",
+                "by": "Claude Code",
+                "head": "a1b2c3",
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                },
+                "said": {
+                  "criteria": [
+                    "Visa works",
+                    "Cash works"
+                  ],
+                  "files": [
+                    {
+                      "lines": 320,
+                      "path": "src/form.rs"
+                    },
+                    {
+                      "lines": 180,
+                      "path": "src/card.rs"
+                    }
+                  ],
+                  "gaps": [
+                    "Comments"
+                  ],
+                  "generated": [
+                    "Cargo.lock"
+                  ],
+                  "made_up": 1,
+                  "parts": [
+                    {
+                      "criteria": [
+                        0
+                      ],
+                      "files": [
+                        0,
+                        1
+                      ],
+                      "title": "Add the form",
+                      "words": "Can go first, as nothing uses it yet."
+                    },
+                    {
+                      "criteria": [],
+                      "files": [
+                        1
+                      ],
+                      "title": "Send the card",
+                      "words": "Can go first, as nothing uses it yet."
+                    }
+                  ],
+                  "why": "The form can go before what it sends."
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
               "ToReview": {
                 "Goes": {
                   "account": null,
@@ -17731,6 +17939,103 @@
       {
         "Look": {
           "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "commits": 2,
+                "files": {
+                  "first": [
+                    "src/tax.rs"
+                  ],
+                  "total": 1
+                },
+                "in_the_way": "Another Git works.",
+                "path": "/data/works/shop/pay/feat~card",
+                "stage": "InConflict"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "commits": 2,
+                "files": {
+                  "first": [
+                    "src/tax.rs"
+                  ],
+                  "total": 1
+                },
+                "in_the_way": null,
+                "path": "/data/works/shop/pay/feat~card",
+                "stage": "CutOff"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "commits": 2,
+                "files": {
+                  "first": [
+                    "src/tax.rs"
+                  ],
+                  "total": 1
+                },
+                "in_the_way": null,
+                "path": "/data/works/shop/pay/feat~card",
+                "stage": "Unchecked"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": null
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
             "Err": "You're offline."
           },
           "ask": 1,
@@ -17909,6 +18214,136 @@
       },
       {
         "DeleteAside": {
+          "answer": {
+            "Err": "It isn't there."
+          },
+          "ask": 1
+        }
+      }
+    ],
+    [
+      {
+        "EndMerge": {
+          "answer": {
+            "Ok": {
+              "Undone": {
+                "commits": 2,
+                "is_agent_aside": true,
+                "kept": [
+                  "a1b2c3"
+                ],
+                "late": {
+                  "rescued": {
+                    "first": [
+                      "src/tax.rs.rescued"
+                    ],
+                    "total": 1
+                  },
+                  "taken_back": [
+                    "a1b2c3"
+                  ]
+                },
+                "left_out": {
+                  "first": [
+                    ".env"
+                  ],
+                  "total": 1
+                },
+                "path": "/data/works/shop/pay/feat~card",
+                "to": "a1b2c3"
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "EndMerge": {
+          "answer": {
+            "Ok": {
+              "Forgotten": {
+                "kept": [
+                  "a1b2c3"
+                ],
+                "late": {
+                  "rescued": {
+                    "first": [
+                      "src/tax.rs.rescued"
+                    ],
+                    "total": 1
+                  },
+                  "taken_back": [
+                    "a1b2c3"
+                  ]
+                },
+                "path": "/data/works/shop/pay/feat~card"
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "EndMerge": {
+          "answer": {
+            "Ok": {
+              "Asks": {
+                "mark": "5f70bf18",
+                "open": {
+                  "lacking": {
+                    "first": [
+                      {
+                        "elsewhere": [
+                          [
+                            "src/tax.rs",
+                            9
+                          ]
+                        ],
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "is_gone": false,
+                        "more": 2,
+                        "places": [
+                          {
+                            "line": 4,
+                            "missing": [
+                              "  tax(2);"
+                            ],
+                            "still_there": [
+                              "  tax(1);"
+                            ],
+                            "was_in_conflict": true
+                          }
+                        ],
+                        "seal": "s1",
+                        "what": "Lines"
+                      }
+                    ],
+                    "total": 1
+                  },
+                  "marks": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "uncommitted": {
+                    "first": [
+                      "src/total.rs"
+                    ],
+                    "total": 1
+                  }
+                }
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "EndMerge": {
           "answer": {
             "Err": "It isn't there."
           },

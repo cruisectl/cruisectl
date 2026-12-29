@@ -18,6 +18,8 @@ mod editor;
 mod home;
 #[path = "binary/late_answers.rs"]
 mod late_answers;
+#[path = "binary/models.rs"]
+mod models;
 #[path = "binary/no_network.rs"]
 mod no_network;
 #[path = "binary/report_dialog.rs"]

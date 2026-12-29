@@ -116,7 +116,7 @@ impl GitHubCloud {
             Subject::Repo(_) | Subject::Repos => {
                 Err(Failed::NotSent("GitHub doesn't know the settings.".into()))
             }
-            Subject::Hints(_) | Subject::Replies(_) => Err(Failed::NotSent(
+            Subject::Hints(_) | Subject::Replies(_) | Subject::Split(_) => Err(Failed::NotSent(
                 "GitHub doesn't know what an AI said.".into(),
             )),
             Subject::Noticed => Err(Failed::NotSent(
@@ -124,6 +124,9 @@ impl GitHubCloud {
             )),
             Subject::PutAside | Subject::OnlyAside(_) => Err(Failed::NotSent(
                 "GitHub doesn't know what was put aside.".into(),
+            )),
+            Subject::HalfMerge(_) => Err(Failed::NotSent(
+                "GitHub doesn't know the merges in a work folder.".into(),
             )),
             Subject::Report(_) | Subject::Slides(_) => Err(Failed::NotSent(
                 "GitHub doesn't know the whole report.".into(),
