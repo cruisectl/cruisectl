@@ -8,6 +8,7 @@ mod address;
 mod all_actions;
 mod before;
 mod choices;
+mod closing;
 mod code;
 mod commands;
 mod count;
@@ -36,6 +37,7 @@ mod news;
 mod next_need;
 mod next_step;
 mod noticed;
+mod numbers;
 mod on_screen;
 mod pane_frame;
 mod pane_input;
@@ -58,6 +60,7 @@ mod reports;
 mod repos;
 mod review_hints;
 mod right_click;
+mod settings;
 mod shown;
 mod slides;
 mod split;
@@ -69,6 +72,7 @@ mod sprints;
 mod start_agent;
 mod stopping;
 mod subject;
+mod tab_bar;
 mod telling;
 mod terminals;
 mod tip;
@@ -85,6 +89,7 @@ pub(super) use choices::list::List;
 pub(super) use hints::{Hint, place};
 pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
+pub use settings::SettingsCheck;
 pub use tip::FirstSetup;
 
 pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
@@ -185,7 +190,7 @@ impl Effect {
     }
 }
 
-const HOW_TO_QUIT: &str = "Type :q to quit.";
+const HOW_TO_QUIT: &str = "Type :qa to quit.";
 
 /// A hint about the last key. It goes with the next one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -306,6 +311,7 @@ pub struct App {
     site: Option<String>,
     reports: reports::Reports,
     repos: repos::ReposAsked,
+    settings: settings::OwnSettings,
     /// How often the user asked to draw everything anew.
     redraws: usize,
     /// Whether the last frame had no room for anything but a hint.
@@ -396,6 +402,7 @@ impl App {
             site: None,
             reports: reports::Reports::default(),
             repos: repos::ReposAsked::default(),
+            settings: settings::OwnSettings::default(),
             redraws: 0,
             too_small: Cell::new(false),
             covered: Cell::new(Rect::ZERO),
@@ -638,7 +645,7 @@ impl App {
     fn note_text(&self, note: Note) -> String {
         match (note, self.engine) {
             (Note::HowToQuit, _) => HOW_TO_QUIT.into(),
-            (Note::QuitAgain, _) => "Type :q again to quit: something would be lost.".into(),
+            (Note::QuitAgain, _) => "Type :qa again to quit: something would be lost.".into(),
             (Note::NoEngine, Engine::Starting) => "The engine isn't ready yet.".into(),
             (Note::NoEngine, Engine::Late) => self.late(""),
             (Note::NoEngine, Engine::OtherVersion) => self.other_version(),

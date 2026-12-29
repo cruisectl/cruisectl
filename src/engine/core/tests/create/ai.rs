@@ -12,6 +12,7 @@ mod older;
 mod replies;
 mod report;
 mod same_note;
+mod slides;
 mod split;
 mod stops;
 mod suggest;

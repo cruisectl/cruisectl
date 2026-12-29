@@ -10,14 +10,14 @@ expression: ui.text()
  It's unclear whether Copilot was asked for a review. Look at the pull request. You can go on to
  look again, have it asked once more, or go on without it.
 
- Story         Refund a part
- Step          asking Copilot for a review
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
- Copilot       asked to review each pushed commit, which can cost money
+   r  Ask Copilot
+   a  Go on
+   A  Go on without Copilot
+   C  Answer it
+   t  Take over by hand
+   x  Drop it
 
- Last tests  27m ago
- Command       just test
+ Story         Refund a part
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? It's unclear whether Copilot was asked for a review. Look at the pull request. You can
    go on to look again, have it asked once more, or go on without it.
@@ -26,9 +26,9 @@ expression: ui.text()
    If it is still at it or has reviewed the newest commit, nothing is sent. Otherwise,
    also if its review is unclear, it is asked again, and that can cost money.
 
- ❯ No                                                                                   n
-   Yes                                                                                  y
+ ❯ Not now                                                                              n
+   Ask Copilot                                                                          y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                                     synced just now

@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::ai::writes;
 use super::{App, Dialog, Effect, Engine, Note, ON_ITS_WAY, WAITING, What};
-use crate::domain::{AiRequest, StoryRequest, Unsaved, UnsavedStage};
+use crate::domain::{AiRequest, StoryRequest, StoryService, Unsaved, UnsavedStage};
 use crate::ui::app::menu::Menu;
 use crate::ui::hits::{StoryStep, Target};
 use crate::ui::text::clean;
@@ -18,7 +18,7 @@ impl App {
             UnsavedStage::Writing | UnsavedStage::Refused(_) | UnsavedStage::AiStopped(_) => {
                 return self.open_form(StoryRequest::Open { id }, true, story.name());
             }
-            UnsavedStage::Saving => ON_ITS_WAY.to_string(),
+            UnsavedStage::Saving => self.says(ON_ITS_WAY),
             UnsavedStage::Created(key) => {
                 format!("{key} was created. The board has it soon.")
             }
@@ -28,7 +28,7 @@ impl App {
             }
             UnsavedStage::Unclear => {
                 self.offer_steps(story);
-                search(story, self.drawn_at.get())
+                search(story, self.drawn_at.get(), self.service())
             }
         };
         self.messages.inform(&text);
@@ -50,8 +50,8 @@ impl App {
         let entry = |(text, step): (&str, _)| (text.to_string(), Target::Unsaved(story.id, step));
         let entries = steps.into_iter().map(entry).collect();
         let title = match story.stage {
-            UnsavedStage::NotFound => "Jira doesn't show this story".into(),
-            _ => writes(story).unwrap_or_else(|| "Jira's answer got lost".into()),
+            UnsavedStage::NotFound => self.says("Jira doesn't show this story"),
+            _ => writes(story).unwrap_or_else(|| self.says("Jira's answer got lost")),
         };
         let menu = Menu::new(&title, entries, self.subject());
         self.dialogs.extend(menu.map(Dialog::Menu));
@@ -155,11 +155,11 @@ impl App {
 }
 
 /// How long the search for an unclear story lasts.
-fn search(story: &Unsaved, now: Timestamp) -> String {
+fn search(story: &Unsaved, now: Timestamp, service: StoryService) -> String {
     let left = story.sought_until.map(|end| end.duration_since(now));
     let left = left.map_or(0, |left| left.as_secs());
     if left <= 0 {
-        return "cruisectl looks for this story again as soon as Jira answers.".into();
+        return service.says("cruisectl looks for this story again as soon as Jira answers.");
     }
     let time = match (left + 59) / 60 {
         1 => "1 more minute".to_string(),

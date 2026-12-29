@@ -9,7 +9,7 @@ use crate::agent::{TestStop, is_unittest_sum, names_of_passed};
 use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::pr_text::TestsRun;
 use crate::domain::proof::Written;
-use crate::domain::work::{SeenTests, TestsEnd, Tree};
+use crate::domain::work::{OutOfMemory, SeenTests, TestsEnd, Tree};
 use crate::store::{Loaded, Note};
 
 /// There is only one for each work: the last one counts.
@@ -54,6 +54,9 @@ struct Kept {
     is_whole: bool,
     blocked: Vec<String>,
     is_memory_open: bool,
+    /// Then it has failed, but that says nothing about the files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    out_of_memory: Option<OutOfMemory>,
     at: Timestamp,
 }
 
@@ -81,7 +84,7 @@ fn nowhere() -> Tree {
 
 /// For the question to the user, who sees the output below it. `left` is what else is wrong
 /// in the folder since then, and `to_know` is in whole sentences.
-pub(super) fn why_not_set_up(
+pub(in crate::engine) fn why_not_set_up(
     run: &TestRun,
     left: Option<String>,
     to_know: Option<String>,
@@ -90,10 +93,37 @@ pub(super) fn why_not_set_up(
         (TestStop::TimeUp, _) => "your setup took too long. If it needs more time, raise \
              \"setup_minutes\" in your settings"
             .into(),
+        (TestStop::OutOfMemory(full), _) => out_of_memory(run, full),
         (_, Some(code)) => format!("your setup failed with exit code {code}"),
         (_, None) => "your setup was ended from outside".into(),
     };
     with_more(why, left, to_know)
+}
+
+/// Why a run of the tests, or the setup before them, says nothing about the files. For the
+/// question to the user.
+pub(super) fn why_not_known(run: &TestRun) -> Option<String> {
+    match run.end.how {
+        TestStop::OutOfMemory(full) => Some(out_of_memory(run, full)),
+        _ => None,
+    }
+}
+
+fn out_of_memory(run: &TestRun, full: OutOfMemory) -> String {
+    if run.is_setup {
+        let advice = full.advice("It");
+        return format!("the memory ran out during your setup. {advice}");
+    }
+    let advice = full.advice("They");
+    // More would not help then, and only the user can see that.
+    let of_code = match full {
+        OutOfMemory::Own { .. } => ". If the code itself takes too much, tell the agent",
+        OutOfMemory::Shared => "",
+    };
+    format!(
+        "the memory ran out during your tests, so nobody knows whether the code is fine. \
+         {advice}{of_code}"
+    )
 }
 
 /// Without a full stop, as every reason.
@@ -116,6 +146,7 @@ fn keep(tree: Tree, run: Option<TestRun>, at: Timestamp) -> Kept {
         is_whole: false,
         blocked: Vec::new(),
         is_memory_open: false,
+        out_of_memory: None,
         at,
     };
     match run {
@@ -135,6 +166,10 @@ fn keep(tree: Tree, run: Option<TestRun>, at: Timestamp) -> Kept {
             is_whole: run.end.is_whole,
             blocked: run.end.blocked,
             is_memory_open: run.end.is_memory_open,
+            out_of_memory: match run.end.how {
+                TestStop::OutOfMemory(full) => Some(full),
+                _ => None,
+            },
             ..nothing
         },
     }
@@ -160,7 +195,7 @@ pub(super) fn said_about(notes: &Loaded<Note>, files: &Tree) -> Option<Value> {
     let note = notes.items.iter().find(|note| note.id == ID)?;
     let note = (note.version == VERSION).then(|| note.json.clone())?;
     let kept: Kept = serde_json::from_value(note).ok()?;
-    if kept.tree != *files || kept.what == What::Setup {
+    if kept.tree != *files || kept.what == What::Setup || kept.out_of_memory.is_some() {
         return None;
     }
     let mut size = 0;
@@ -201,6 +236,7 @@ pub(super) enum Named {
 pub(super) fn named(notes: &Loaded<Note>, files: &Tree) -> Named {
     match last(notes, ID) {
         Err(()) => Named::Unread,
+        Ok(Some(kept)) if kept.out_of_memory.is_some() => Named::NotRun,
         Ok(Some(kept)) if kept.tree == *files && kept.what == What::Tests => match kept.passed {
             None => Named::NoCommand,
             Some(has_passed) => Named::Ran {
@@ -257,12 +293,13 @@ pub fn seen_now(run: TestRun, at: Timestamp) -> SeenTests {
 }
 
 fn show(kept: &Kept) -> SeenTests {
-    let how = match (kept.passed, kept.code) {
-        (None, _) => TestsEnd::NotRun,
-        (Some(true), _) => TestsEnd::Passed,
+    let how = match (kept.passed, kept.out_of_memory, kept.code) {
+        (None, ..) => TestsEnd::NotRun,
+        (Some(true), ..) => TestsEnd::Passed,
+        (_, Some(full), _) => TestsEnd::OutOfMemory(full),
         _ if kept.is_time_up => TestsEnd::TimeUp,
-        (_, Some(code)) => TestsEnd::Code(code),
-        (_, None) => TestsEnd::Signal,
+        (.., Some(code)) => TestsEnd::Code(code),
+        (.., None) => TestsEnd::Signal,
     };
     SeenTests {
         command: kept.command.as_deref().map(clean_code),
@@ -285,7 +322,8 @@ fn end_of(text: &str, most: usize) -> &str {
 /// How the last run failed, for the agent that has to repair it. An error means that
 /// nobody can read what it said.
 pub(super) fn failure(notes: &Loaded<Note>) -> Result<Option<Value>, ()> {
-    let failed = last(notes, ID)?.filter(|kept| kept.passed == Some(false));
+    let is_failure = |kept: &Kept| kept.passed == Some(false) && kept.out_of_memory.is_none();
+    let failed = last(notes, ID)?.filter(is_failure);
     let Some(kept) = failed else {
         return Ok(None);
     };
@@ -371,6 +409,21 @@ mod tests {
             assert_eq!(said_about(&notes, &now), None);
             assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
         }
+    }
+
+    /// Neither an agent nor a reviewer may take it for a failure of the code.
+    #[test]
+    fn a_run_without_enough_memory_says_nothing_about_the_files() {
+        let now = Tree("now".into());
+        let full = OutOfMemory::Shared;
+        let notes = kept(Some((TestStop::OutOfMemory(full), 0)));
+
+        let seen = seen(&notes).expect("readable").expect("a run");
+        assert_eq!(seen.how, TestsEnd::OutOfMemory(full));
+        assert_eq!(failure(&notes), Ok(None));
+        assert_eq!(said_about(&notes, &now), None);
+        assert_eq!(named(&notes, &now), Named::NotRun);
+        assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
     }
 
     /// Whoever reads it has to see what really ran.

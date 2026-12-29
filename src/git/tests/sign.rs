@@ -58,6 +58,85 @@ async fn a_commit_without_the_signature_says_so() {
     }
 }
 
+/// The general key would tie the address of the repo to a key that isn't meant for it, and a
+/// program that the repo names never runs.
+#[tokio::test]
+async fn a_repo_with_a_key_of_its_own_gets_no_signature_with_another() {
+    let answer = "cat > /dev/null; printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nabc\\n\
+        -----END PGP SIGNATURE-----\\n'";
+    for (name, value, is_signed, lacks) in [
+        ("user.name", "Robin", true, false),
+        ("user.signingKey", "DEF", false, true),
+        ("gpg.program", "{trap}", false, true),
+        ("gpg.format", "ssh", false, true),
+        ("gpg.ssh.program", "{trap}", false, true),
+        ("gpg.ssh.defaultKeyCommand", "{trap}", false, true),
+        ("commit.gpgSign", "false", false, false),
+        // The same as in the general settings, or only for checking signatures.
+        ("user.signingKey", "ABC", true, false),
+        ("gpg.format", "openpgp", true, false),
+        ("gpg.minTrustLevel", "marginal", true, false),
+        ("gpg.ssh.allowedSignersFile", "signers", true, false),
+        ("gpg.ssh.revocationFile", "revoked", true, false),
+    ] {
+        let story = Story::new().await;
+        let marker = story.world.path("marker");
+        let trap = format!("touch '{}'", marker.display());
+        let trap = story.world.script("own/trap", &trap).display().to_string();
+        sign_with(&story, answer);
+        let value = value.replace("{trap}", &trap);
+        story.world.git_in("repo", &["config", name, &value]);
+        story.write("new.rs", "new\n");
+
+        let committed = story.try_commit(&story.start).await.expect(name);
+
+        assert_eq!(committed.lacks_signature, lacks, "{name}");
+        let commit = story.git(&["cat-file", "commit", "HEAD"]);
+        assert_eq!(commit.contains("gpgsig"), is_signed, "{name}");
+        assert!(!marker.exists(), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_work_folder_with_a_key_of_its_own_gets_no_signature_with_another() {
+    for (key, lacks) in [("DEF", true), ("ABC", false)] {
+        let story = Story::new().await;
+        sign_with(
+            &story,
+            "cat > /dev/null; echo '-----BEGIN PGP SIGNATURE-----'",
+        );
+        story.git(&["config", "user.signingKey", key]);
+        story.write("new.rs", "new\n");
+
+        let committed = story.try_commit(&story.start).await.expect(key);
+
+        assert_eq!(committed.lacks_signature, lacks, "{key}");
+    }
+}
+
+/// Only the repo wants it, with the key that the user has for everything.
+#[tokio::test]
+async fn a_repo_can_ask_for_signatures() {
+    let story = Story::new().await;
+    sign_with(
+        &story,
+        "cat > /dev/null; echo '-----BEGIN PGP SIGNATURE-----'",
+    );
+    let general = story.world.path("home/settings");
+    let settings = fs::read_to_string(&general).expect("read");
+    let settings = settings.replace("gpgSign = true", "gpgSign = false");
+    fs::write(&general, settings).expect("write");
+    let wish = ["config", "commit.gpgSign", "true"];
+    story.world.git_in("repo", &wish);
+    story.write("new.rs", "new\n");
+
+    let committed = story.try_commit(&story.start).await.expect("commit");
+
+    assert!(!committed.lacks_signature);
+    let commit = story.git(&["cat-file", "commit", "HEAD"]);
+    assert!(commit.contains("gpgsig"), "{commit}");
+}
+
 /// With the real program, which would ask for a passphrase in the terminal.
 #[tokio::test]
 async fn a_key_of_ssh_signs_unless_it_has_a_passphrase() {

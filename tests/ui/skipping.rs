@@ -72,6 +72,6 @@ fn a_move_has_nothing_to_skip() {
         assert!(!rows.any(|row| row.contains("Skip")), "{}", ui.text());
         assert_eq!(ui.keys("u"), []);
         assert_eq!(ui.ctrl('u'), []);
-        assert!(ui.shows("Cancel") || ui.shows("❯ No"), "{}", ui.text());
+        assert!(ui.shows("Cancel") || ui.shows("❯ Not now"), "{}", ui.text());
     }
 }

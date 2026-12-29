@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::agent::{TestEnd, TestStop};
-use crate::domain::work::{Need, Step};
+use crate::domain::work::{Need, OutOfMemory, Step};
 use crate::git::{Commit, DroppedBranch, GitError, LostCommit, Refused};
 
 fn commit() -> Commit {
@@ -186,6 +186,9 @@ fn only_a_full_disk_is_no_failure_of_the_tests() {
     assert_eq!(has_passed(TestStop::Ended, Some(1)), Ok(Some(false)));
     assert_eq!(has_passed(TestStop::Ended, None), Ok(Some(false)));
     assert_eq!(has_passed(TestStop::TimeUp, None), Ok(Some(false)));
+    // The user is asked with its output beside.
+    let full = TestStop::OutOfMemory(OutOfMemory::Shared);
+    assert_eq!(has_passed(full, None), Ok(Some(false)));
     assert_eq!(has_passed(TestStop::Stopped, None), Ok(None));
     let failure = has_passed(TestStop::DiskFull, None).expect_err("no result");
     assert_eq!(

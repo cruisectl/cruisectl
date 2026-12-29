@@ -241,6 +241,27 @@ fn asks_about(page: PostPage, question: &str) -> Ui {
 }
 
 #[test]
+fn the_answer_says_what_it_does_with_the_text() {
+    let mut time = posts::page(PostKind::Time);
+    time.input.spent = "2h".into();
+    let mut edit = posts::page(PostKind::Edit("10001".into()));
+    edit.input.text = "Now with the refund.".into();
+    let comment = posts::page(PostKind::Comment);
+
+    for (page, answer) in [
+        (time, "Log the time"),
+        (edit, "Change the comment"),
+        (comment, "Send"),
+    ] {
+        let ui = asks_about(page, "Is it right so?");
+        let rows = ui.lines();
+        let yes = rows.iter().find(|row| row.trim_end().ends_with("  y"));
+        let yes = yes.unwrap_or_else(|| panic!("no yes\n{}", ui.text()));
+        assert_eq!(yes.trim_end().trim_end_matches('y').trim(), answer);
+    }
+}
+
+#[test]
 fn a_draft_without_a_text_shows_none() {
     let mut page = posts::page(PostKind::Time);
     page.input.spent = "2h".into();

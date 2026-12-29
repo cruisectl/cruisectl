@@ -7,6 +7,7 @@ mod answer_tests;
 mod bot_tests;
 mod closing_tests;
 mod copilot_tests;
+mod corrected_tests;
 mod crash_tests;
 mod decision_tests;
 mod draft_tests;
@@ -16,6 +17,7 @@ mod folders;
 mod form_tests;
 mod github;
 mod hand_back_tests;
+mod hidden_tests;
 mod judged_tests;
 mod kept_tests;
 mod left_tests;
@@ -79,7 +81,9 @@ use crate::agent::{
 use crate::ai;
 use crate::domain::fixtures;
 use crate::domain::noticed::{Noticed, NoticedGap};
-use crate::domain::numbers::{Corrected, End, Ending, Model, Stop, StopKind, WorkRecord};
+use crate::domain::numbers::{
+    CleanPoint, Corrected, End, Ending, Model, PrCommit, PrCommits, Stop, StopKind, WorkRecord,
+};
 use crate::domain::pr_text::{
     Places, accepted, add_part, describe_anew, is_around_old, own_part, part_hash,
 };
