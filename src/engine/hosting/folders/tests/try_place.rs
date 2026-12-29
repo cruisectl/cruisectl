@@ -188,12 +188,12 @@ async fn a_stop_ends_the_start_of_an_app() {
 #[tokio::test]
 async fn an_agent_only_begins_if_there_is_time_left() {
     const MINE: &str = "\"try_minutes\"";
-    let told = [
+    let cases = [
         ("true", 40, HOUR, MINE),
         ("sleep 600", 2, HOUR, MINE),
         ("true", 3600, Duration::from_secs(40), "[loop]"),
     ];
-    for (setup, limit, most, setting) in told {
+    for (setup, limit, most, setting) in cases {
         let settings = starting(&format!("setup = \"{setup}\""));
         let Some((site, commit)) = site("true", &settings).await else {
             return;
