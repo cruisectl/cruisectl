@@ -11,8 +11,9 @@ mod checks;
 mod diff;
 pub(super) mod doc;
 mod facts;
-mod flow;
+pub(super) mod flow;
 pub(super) mod frame;
+mod half_merge;
 mod hints;
 mod look;
 mod mouse;
@@ -41,7 +42,7 @@ mod waiting;
 mod whole;
 mod work;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -94,6 +95,22 @@ pub(super) struct Context {
     pub theme: Theme,
 }
 
+/// What the user can do about the item now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::ui) struct PageStep {
+    pub key: String,
+    pub cmd: Cmd,
+    pub what: &'static str,
+}
+
+/// Keys that the page shows in its text.
+#[derive(Default)]
+pub(in crate::ui) struct PageKeys {
+    /// From one pull request to another.
+    pub switch: Vec<(String, Cmd)>,
+    pub steps: Vec<PageStep>,
+}
+
 pub struct Detail {
     item: ItemRef,
     tab: Tab,
@@ -107,6 +124,8 @@ pub struct Detail {
     notice: Option<String>,
     /// How it was drawn last.
     drawn: Cell<Context>,
+    /// The next steps that it showed then.
+    steps: RefCell<Vec<PageStep>>,
     /// The whole story of the item, if it has one.
     reading: Option<Reading>,
     /// What the tabs show from GitHub.
@@ -141,6 +160,7 @@ impl Detail {
                 too_long_ago: Timestamp::UNIX_EPOCH,
                 theme: Theme::default(),
             }),
+            steps: RefCell::default(),
             reading: None,
             looks: Looks::default(),
             moved: BTreeSet::new(),
@@ -679,8 +699,18 @@ impl Detail {
                 let sessions = subject.sessions.iter();
                 let sessions = sessions.map(|session| words::age(context.now, session.since));
                 let works = subject.works.iter();
-                let works = works.flat_map(|work| work::times(work, &self.looks, context));
+                let works = works.flat_map(|work| {
+                    let merge = half_merge::place(work, subject.snapshot);
+                    work::times(work, merge.as_ref(), &self.looks, context)
+                });
                 sessions.chain(works).collect()
+            }
+            Tab::Overview => {
+                let steps = self.steps.borrow();
+                let steps = steps
+                    .iter()
+                    .map(|step| format!("{} {}", step.key, step.what));
+                steps.chain([context.now.to_string()]).collect()
             }
             _ => vec![context.now.to_string()],
         };
@@ -698,7 +728,10 @@ impl Detail {
         let mut doc = Doc::new(context.width, context.theme);
         let pr = self.shown_pr(subject).map(|(_, pr)| pr);
         match (self.tab, pr) {
-            (Tab::Overview, _) => overview::draw(&mut doc, subject, &self.looks, context),
+            (Tab::Overview, _) => {
+                let steps = self.steps.borrow();
+                overview::draw(&mut doc, subject, &self.looks, &steps, context);
+            }
             (Tab::Story, _) => {
                 if let Some(story) = subject.story {
                     match self.details() {
@@ -713,7 +746,8 @@ impl Detail {
             }
             (Tab::Agent, _) => {
                 for work in &subject.works {
-                    work::draw(&mut doc, work, &self.looks, context);
+                    let merge = half_merge::place(work, subject.snapshot);
+                    work::draw(&mut doc, work, merge.as_ref(), &self.looks, context);
                     doc.gap();
                 }
                 agent::draw_below(&mut doc, &subject.sessions, context);

@@ -157,6 +157,17 @@ fn file() -> ProofFile {
     }
 }
 
+/// Below the heading at the end, in this order.
+fn assert_details(ui: &Ui, texts: &[&str]) {
+    let lines = ui.lines();
+    let start = lines.iter().position(|line| line.trim() == "Proof");
+    let below = &lines[start.unwrap_or_else(|| panic!("{}", ui.text()))..];
+    let place = |text: &&str| below.iter().position(|line| line.contains(*text));
+    let places: Vec<_> = texts.iter().map(place).collect();
+    let is_there = places.iter().all(Option::is_some) && places.is_sorted();
+    assert!(is_there, "{texts:?} {places:?}\n{}", ui.text());
+}
+
 /// The rows as one text, so that a line break doesn't matter.
 fn words(ui: &Ui) -> String {
     let text = ui.text().replace(['│', '❯'], " ");
@@ -167,10 +178,9 @@ fn words(ui: &Ui) -> String {
 fn the_overview_lists_each_criterion_and_what_needs_a_look_comes_first() {
     let ui = overview(Ok(mixed()));
 
-    assert_order(
+    assert_details(
         &ui,
         &[
-            "Proof",
             "✗ Nobody can refund twice",
             "~ The customer gets a mail",
             "! Refunds work in every currency",
@@ -180,7 +190,7 @@ fn the_overview_lists_each_criterion_and_what_needs_a_look_comes_first() {
     );
     let words = words(&ui);
     for text in [
-        "3 of 5 criteria have a proof at 1a2b3c4",
+        "3 of 5 have a proof at 1a2b3c4",
         "The reviewing agent says that it isn't met, and names the test",
         "names nothing that shows it",
         "The test \"refunds_a_part\" in src/refund.rs:3 passed on this computer.",
@@ -190,6 +200,102 @@ fn the_overview_lists_each_criterion_and_what_needs_a_look_comes_first() {
         assert!(words.contains(text), "no {text:?} in\n{}", ui.text());
     }
     insta::assert_snapshot!("proofs_80x60", ui.text());
+}
+
+#[test]
+fn the_overview_begins_with_one_row_for_each_criterion() {
+    let mut ui = overview(Ok(mixed()));
+
+    // In the order of the story.
+    assert_order(
+        &ui,
+        &[
+            "Waiting for others",
+            "Acceptance criteria  3 of 5 have a proof at 1a2b3c4",
+            "✓ Part of a payment can be refunded   test \"refunds_a_part\"",
+            "! Refunds work in every currency      disputed",
+            "~ The customer gets a mail            not proven",
+            "✗ Nobody can refund twice             not met",
+            "✓ All pages still load                check \"unit tests\"",
+            "Facts",
+            "Proof",
+        ],
+    );
+
+    // Without a proof there is only a reason.
+    ui.click("The customer gets a mail");
+    assert!(ui.shows("Enter See why"), "{}", ui.text());
+    ui.key(ENTER);
+    let (_, second) = ui.places_of("~ The customer gets a mail")[1];
+    let at = usize::from(second);
+    assert!(ui.lines()[at].starts_with('❯'), "{}", ui.text());
+}
+
+#[test]
+fn a_row_says_in_short_what_is_missing() {
+    let look = planned(a_look(), CheckBy::Agents, None);
+    let ui = overview(Ok(page(vec![
+        proof("One", |x| x.state = ProofState::Old),
+        missing("Two", Why::Failed),
+        missing("Three", Why::NotSeen),
+        proof("Four", |x| x.check = Some(look)),
+    ])));
+
+    assert_order(
+        &ui,
+        &[
+            "~ One     for an older commit",
+            "✗ Two     failed",
+            "~ Three   not proven",
+            "! Four    needs a look",
+        ],
+    );
+}
+
+/// Its text is from Jira, and the names are from an agent.
+#[test]
+fn hidden_signs_do_not_turn_a_row_around() {
+    let named = |target| proof("Refund\u{202e}s work", |x| x.target = Some(target));
+    let ui = overview(Ok(page(vec![
+        named(Target::Test {
+            path: "src/refund.rs".into(),
+            name: "refunds\u{202e}_a_part".into(),
+        }),
+        named(Target::Check {
+            name: "unit\u{202e} tests".into(),
+        }),
+    ])));
+
+    let rows = [
+        "✓ Refunds work   test \"refunds_a_part\"",
+        "✓ Refunds work   check \"unit tests\"",
+    ];
+    assert_order(&ui, &rows);
+    assert!(!ui.text().contains('\u{202e}'), "{}", ui.text());
+}
+
+/// Its words are from Jira, and the name of the test is from an agent.
+#[test]
+fn a_long_criterion_gives_way_to_what_shows_it() {
+    let long = "Refunds work ".repeat(20);
+    let name = "a_test_with_a_name_".repeat(6);
+    let target = Target::Test {
+        path: "src/refund.rs".into(),
+        name,
+    };
+    let ui = overview(Ok(page(vec![
+        proof(&long, |x| x.target = Some(target)),
+        missing(&long, Why::NotSeen),
+    ])));
+
+    let rows: Vec<String> = ui.lines();
+    let start = usize::from(ui.place_of("Acceptance criteria").1);
+    let [first, second] = &rows[start + 1..start + 3] else {
+        panic!("{}", ui.text());
+    };
+    assert!(first.contains("✓ Refunds work Refunds"), "{first}");
+    assert!(first.contains("…   test \"a_test_with"), "{first}");
+    assert!(second.trim_end().ends_with("…   not proven"), "{second}");
 }
 
 /// Nobody has to do anything about a criterion only because its proof isn't known yet.
@@ -227,6 +333,14 @@ fn only_what_is_wrong_or_disputed_colors_its_words() {
         assert_eq!(look_of(&ui, sign).0, of_sign, "{sign}");
         assert_eq!(look_of(&ui, words).0, of_words, "{words}");
     }
+    // In the list, what is fine is quiet.
+    for (short, color) in [
+        ("not met", theme.danger().fg),
+        ("disputed", theme.warning().fg),
+        ("test \"refunds_a_part\"", theme.dim().fg),
+    ] {
+        assert_eq!(look_of(&ui, short).0, color, "{short}");
+    }
 }
 
 /// Otherwise somebody presses the key again and again.
@@ -235,12 +349,14 @@ fn a_criterion_without_a_proof_says_that_nothing_opens() {
     let mut ui = overview(Ok(mixed()));
     assert_eq!(ui.places_of("Nothing to open.").len(), 1, "{}", ui.text());
 
-    ui.click("The customer gets a mail");
+    let place = ui.places_of("The customer gets a mail")[1];
+    ui.mouse(LEFT, place);
     assert!(!ui.shows("Enter Proof"), "{}", ui.text());
     ui.key(ENTER);
 
     assert!(ui.shows("There is nothing to open here."), "{}", ui.text());
-    assert_eq!(ui.looks_for(now()), None);
+    let next = ui.looks_for(now()).map(|(_, at)| at);
+    assert_eq!(next, Some(Subject::Work(id(1))), "only what the page needs");
 }
 
 #[test]
@@ -320,7 +436,7 @@ fn every_missing_proof_says_why() {
         let words = words(&ui);
         assert!(words.contains(text), "{why:?}\n{}", ui.text());
         assert!(words.contains("The log of build can't be read."), "{why:?}");
-        assert!(words.contains("0 of 1 criterion"), "{}", ui.text());
+        assert!(words.contains("0 of 1 has a proof"), "{}", ui.text());
     }
     let old = proof("Refunds work", |x| x.state = ProofState::Old);
     let ui = overview(Ok(page(vec![old])));
@@ -369,7 +485,7 @@ fn enter_opens_the_file_at_the_proof() {
     insta::assert_snapshot!("proof_file_80x60", ui.text());
 
     ui.key(ESC);
-    assert!(ui.shows("3 of 5 criteria"), "{}", ui.text());
+    assert!(ui.shows("3 of 5 have a proof"), "{}", ui.text());
 }
 
 /// Every row about a criterion belongs to it.
@@ -502,10 +618,10 @@ fn proofs_that_are_not_here_yet_say_so() {
     let mut ui = detail(one(|_| {}), story(155));
     ui.size = (80, 60);
     ui.keys("1");
-    assert_order(&ui, &["Proof", "Loading"]);
+    assert_order(&ui, &["Acceptance criteria", "Loading"]);
 
     let ui = overview(Err("The disk is full."));
-    assert_order(&ui, &["Proof", "The disk is full."]);
+    assert_order(&ui, &["Acceptance criteria", "The disk is full."]);
 }
 
 /// Without an agent, nobody has collected any.
@@ -541,11 +657,13 @@ fn each_repo_has_its_own_proofs() {
     let shown = proof("The page has a button", |_| {});
     tell_proofs(&mut ui, Ok(page(vec![shown])));
 
-    assert_eq!(ui.looks_for(now()), None, "the newest one of a repo counts");
-    assert_eq!(ui.places_of("1 of 1 criterion").len(), 2, "{}", ui.text());
+    let next = ui.looks_for(now()).map(|(_, at)| at);
+    let newest = Some(Subject::Work(id(1)));
+    assert_eq!(next, newest, "the newest one of a repo counts");
+    assert_eq!(ui.places_of("1 of 1 has a proof").len(), 2, "{}", ui.text());
     assert_shows(&ui, &["The page has a button"]);
-    // Beside the agent and above its proofs.
-    assert_eq!(ui.places_of("shop/website").len(), 3, "{}", ui.text());
+    // Above its way, its criteria and its proofs, and beside both of its agents.
+    assert_eq!(ui.places_of("shop/website").len(), 5, "{}", ui.text());
     ui.double_click("The page has a button");
     let (_, at) = ui.looks_for(now()).expect("a question");
     let asked = CriterionId::of("The page has a button");
@@ -557,7 +675,7 @@ fn each_repo_has_its_own_proofs() {
 fn the_same_criterion_twice_opens_the_same() {
     let same = || proof("Refunds work", |_| {});
     let mut ui = overview(Ok(page(vec![same(), same()])));
-    assert_eq!(ui.places_of("✓ Refunds work").len(), 2, "{}", ui.text());
+    assert_eq!(ui.places_of("✓ Refunds work").len(), 4, "{}", ui.text());
     ui.key(ENTER);
     ui.keys("G");
     ui.key(ENTER);
@@ -644,10 +762,10 @@ fn a_proof_of_another_kind_than_planned_says_so() {
     let ui = in_colors(overview(Ok(page(vec![fine, other]))));
 
     let not_as_agreed = "Not as agreed: the reviewing agent names another kind of proof.";
-    assert_order(
+    assert_shows(&ui, &["2 of 2 have a proof"]);
+    assert_details(
         &ui,
         &[
-            "2 of 2 criteria have a proof",
             "! Refunds work",
             "passed on this computer.",
             not_as_agreed,
