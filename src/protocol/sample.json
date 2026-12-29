@@ -12122,6 +12122,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           }
         ]
@@ -15454,6 +15455,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "OutOfMemory": "Computer"
                   },
@@ -15488,6 +15490,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
