@@ -30,6 +30,7 @@ use crate::pty::tests::fake::{script, wait_until};
 mod at_commit;
 mod crashes;
 mod failures;
+mod finished;
 mod half_merge;
 mod leftovers;
 mod live;

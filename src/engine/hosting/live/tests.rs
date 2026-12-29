@@ -2,6 +2,7 @@
 
 mod after;
 mod before;
+mod finished;
 mod half_merge;
 mod notifications;
 mod prepared;

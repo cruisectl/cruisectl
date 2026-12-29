@@ -6,6 +6,7 @@
 
 mod beside;
 mod failure;
+mod finished;
 mod half_merge;
 mod inspect;
 mod linked;
@@ -32,6 +33,8 @@ use tokio_util::sync::CancellationToken;
 
 pub(super) use self::beside::Beside;
 use self::failure::{failed, question};
+pub(super) use self::finished::REST;
+pub(in crate::engine) use self::finished::{FinishedFolders, MadeFolder};
 pub(in crate::engine) use self::half_merge::HalfMerges;
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;

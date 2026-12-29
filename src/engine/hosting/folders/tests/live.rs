@@ -35,7 +35,7 @@ impl Site {
 }
 
 /// What the sandbox of the agent shows.
-fn git_of(place: &AgentPlace) -> AgentGit {
+pub(super) fn git_of(place: &AgentPlace) -> AgentGit {
     AgentGit {
         folder: place.folder.clone(),
         git: place.git.clone(),

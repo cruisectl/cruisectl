@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use super::HalfMerges;
+use super::live::HeldBy;
 use super::put_back::NO_WORKS;
 use super::shown::whole;
 use crate::domain::half_merge::{MergeAt, MergeEnd, MergeEnded, WaitingMerge};
@@ -30,7 +31,9 @@ impl Engine {
         let _at_work = self.begin_work();
         let merges = self.merges()?;
         let host = self.host().ok_or(NO_WORKS)?;
-        let _claim = self.claim_alone(&host, &at.repo, &at.branch).await?;
+        let _claim = self
+            .claim_alone(&host, &at.repo, &at.branch, HeldBy::User)
+            .await?;
         merges.end(at, how).await.map_err(|why| whole(&why))
     }
 

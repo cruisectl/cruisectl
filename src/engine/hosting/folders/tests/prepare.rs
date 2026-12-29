@@ -61,7 +61,7 @@ async fn as_agreed(site: &Site, agreed: &AgreedSetup) -> Result<Readied, NotRead
     LiveFolders::prepare(&site.folders, &place(), agreed, stop).await
 }
 
-async fn worked(site: &Site) -> String {
+pub(super) async fn worked(site: &Site) -> String {
     match prepare(site).await {
         Ok(Prepared::Now(run)) => run.end.output,
         Ok(Prepared::Failed { run, .. }) => panic!("{}", run.end.output),

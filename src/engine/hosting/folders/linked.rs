@@ -126,6 +126,32 @@ impl Linked {
         Ok(git)
     }
 
+    /// The work folders of each repo in the settings that was ever linked. It asks no remote.
+    pub async fn all_existing(&self) -> Result<Vec<(String, WorkFolders)>, Failure> {
+        let stores = self.data_dir.join(STORES);
+        let had_works = on_disk(move || stores.exists()).await;
+        if !had_works.map_err(|why| Failure { why, again: true })? {
+            return Ok(Vec::new());
+        }
+        let config = self.config().await?;
+        let mut all: Vec<(String, WorkFolders)> = Vec::new();
+        for name in config.repos.into_iter().filter_map(|repo| repo.github) {
+            // A repo can have several folders, and the first one counts.
+            if all
+                .iter()
+                .any(|(known, _)| known.eq_ignore_ascii_case(&name))
+            {
+                continue;
+            }
+            match self.existing(&name).await {
+                Ok(Some(folders)) => all.push((name, folders)),
+                Ok(None) => {}
+                Err(failure) => tracing::warn!("could not look into a repo: {}", failure.why),
+            }
+        }
+        Ok(all)
+    }
+
     /// Cleans up in the repos of the settings that had works. It asks no remote.
     pub async fn clean_up(&self, now: Timestamp) {
         let stores = self.data_dir.join(STORES);
