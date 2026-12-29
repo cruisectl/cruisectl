@@ -478,6 +478,32 @@ fn tab_right_after_ctrl_o_can_be_ctrl_i() {
     assert!(is_on(&ui, "[Pipelines"), "{}", ui.text());
 }
 
+/// The last line must not promise a way forward that isn't there.
+#[test]
+fn tab_is_tab_after_a_ctrl_o_that_led_nowhere() {
+    let mut ui = ui();
+    ui.ctrl('o');
+    ui.key(TAB);
+    assert!(is_on(&ui, "[Board"), "{}", ui.text());
+    assert_ne!(ui.bottom(), CTRL_I_IS_TAB);
+}
+
+/// `q` closes what `Ctrl+o` leaves, so it leads forward again as well.
+#[test]
+fn what_q_closed_opens_again() {
+    for close in ["q", ":q"] {
+        let mut ui = story();
+        if close == "q" {
+            ui.keys(close);
+        } else {
+            ui.command(close);
+        }
+        assert!(!has_story(&ui, 142), "{close}:\n{}", ui.text());
+        forward(&mut ui);
+        assert!(has_story(&ui, 142), "{close}:\n{}", ui.text());
+    }
+}
+
 #[test]
 fn tab_is_tab_when_ctrl_i_cant_be_meant() {
     type Before<'a> = (&'a str, &'a dyn Fn(&mut Ui));
