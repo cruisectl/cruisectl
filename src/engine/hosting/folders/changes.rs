@@ -65,7 +65,7 @@ impl ChangedFolders for GitFolders {
         let main = main_of(&folders).await?;
         let now = folders.changes_now(&folder, &main).await.map_err(failed)?;
         let (from, left_out) = (sha(&now.from), paths(&now.left_out));
-        let changes = spawn_blocking(move || changes_of(now)).await;
+        let changes = spawn_blocking(move || changes_of(&now)).await;
         Ok(Some(FolderChanges {
             repo: repo.into(),
             branch: folder.branch().into(),
@@ -94,7 +94,7 @@ impl ChangedFolders for Beside<GitFolders> {
     }
 }
 
-pub(super) fn changes_of(now: ChangesNow) -> Changes {
+pub(super) fn changes_of(now: &ChangesNow) -> Changes {
     let end = Instant::now() + LONGEST_COMPARE;
     let mut room = RowRoom::default();
     let is_cut = now.changes.len() > MOST_FILES;

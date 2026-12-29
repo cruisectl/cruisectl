@@ -219,7 +219,7 @@ fn all_new(texts: impl IntoIterator<Item = String>) -> Changes {
         was: None,
         now: Some(side(&format!("{at}.rs"), Text::Whole(text))),
     };
-    changes_of(ChangesNow {
+    changes_of(&ChangesNow {
         from: commit_id(),
         files: Tree::parse(commit_id().as_str()).expect("a tree"),
         changes: texts.into_iter().enumerate().map(pair).collect(),
@@ -264,7 +264,7 @@ fn another_repo_in_the_files_shows_its_commits() {
         id: id.into(),
         ..side("vendor", Text::NotRead)
     };
-    let changes = changes_of(ChangesNow {
+    let changes = changes_of(&ChangesNow {
         from: commit_id(),
         files: Tree::parse(commit_id().as_str()).expect("a tree"),
         changes: vec![FilePair {
