@@ -8,7 +8,7 @@ use cruisectl::ui::app::App;
 use cruisectl::ui::keymap::KeyMap;
 
 use super::accounts;
-use super::detail_support::body;
+use super::detail_support::title_of_page;
 use super::new_story_support::answer as answer_form;
 use super::news::{REVIEW, tell};
 use super::read_after_change::{saved, send_edit};
@@ -64,7 +64,7 @@ fn story() -> Ui {
 }
 
 fn has_story(ui: &Ui) -> bool {
-    body(ui)[0].starts_with(" PAY-142 ")
+    title_of_page(ui).starts_with(" PAY-142 ")
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn gg_and_gs_stay() {
 
     ui.command(":agents");
     ui.keys("gs");
-    assert!(body(&ui)[0].starts_with(" PAY-"), "{}", ui.text());
+    assert!(title_of_page(&ui).starts_with(" PAY-"), "{}", ui.text());
 }
 
 #[test]
@@ -317,6 +317,8 @@ fn a_command_and_a_click_on_a_tab_lead_back_the_same_way() {
     ui.key(ESC);
     assert!(has_story(&ui), "{}", ui.text());
 
+    // The names of the screens stand above the help, but not above a story.
+    ui.keys("?");
     ui.click("Pipelines");
     assert!(is_on(&ui, "[Pipelines"), "{}", ui.text());
     ui.key(ESC);
@@ -410,7 +412,7 @@ fn esc_leads_back_to_a_story_beside_the_agents() {
     ui.command(":agents");
     ui.keys("gs");
     let before = ui.lines()[..28].to_vec();
-    assert!(body(&ui)[0].starts_with(" PAY-"), "{}", ui.text());
+    assert!(title_of_page(&ui).starts_with(" PAY-"), "{}", ui.text());
     ui.keys("gb");
     assert!(ui.hints().contains("Esc Back"), "{}", ui.hints());
     ui.key(ESC);
@@ -527,7 +529,7 @@ fn several_stories_of_another_account_are_no_steps() {
     let open_three = |ui: &mut Ui, back: &str| {
         for number in [142, 151, 155] {
             ui.double_click(&format!("PAY-{number}"));
-            assert!(body(ui)[0].starts_with(" PAY-"), "{}", ui.text());
+            assert!(title_of_page(ui).starts_with(" PAY-"), "{}", ui.text());
             ui.keys(back);
         }
     };
@@ -580,8 +582,8 @@ fn esc_leads_back_to_a_story_and_to_those_before_it() {
     ui.keys("gb");
     for number in ["151", "142"] {
         ui.key(ESC);
-        let title = format!(" PAY-{number} ");
-        assert!(body(&ui)[0].starts_with(&title), "{}", ui.text());
+        let name = format!(" PAY-{number} ");
+        assert!(title_of_page(&ui).starts_with(&name), "{}", ui.text());
     }
     ui.key(ESC);
     assert!(is_on(&ui, "[Backlog") && !has_story(&ui), "{}", ui.text());
@@ -621,7 +623,7 @@ fn the_way_back_has_at_most_20_steps() {
     let mut ui = Ui::showing(long());
     ui.size = (120, 60);
     ui.keys("gl");
-    let is_open = |ui: &Ui| body(ui)[0].starts_with(" PAY-9");
+    let is_open = |ui: &Ui| title_of_page(ui).starts_with(" PAY-9");
     for number in 901..925 {
         ui.double_click(&format!("PAY-{number}"));
         assert!(is_open(&ui), "{number}\n{}", ui.text());
@@ -648,5 +650,5 @@ fn news_can_follow_g_only_if_there_is_some() {
     ui.keys("g");
     assert!(ui.hints().contains("m News"), "{}", ui.hints());
     ui.keys("m");
-    assert!(body(&ui)[0].starts_with(" PAY-129 "), "{}", ui.text());
+    assert!(title_of_page(&ui).starts_with(" PAY-129 "), "{}", ui.text());
 }

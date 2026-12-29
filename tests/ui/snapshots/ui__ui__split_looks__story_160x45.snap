@@ -5,7 +5,7 @@ expression: look(size).ui.text()
  My work 6  Board  Backlog  Pipelines [Agents 2] Log                                                                              DEMO   Sprint 42, 4 days left
 ─ shell in alpha ─ ● running ──────────────────────────────────────────────────│─ NAVIGATION ─ PAY-151 ─────────────────────────────────────────────────────────
 $ cargo test                                                                   │ PAY-151  Add rate limit                                            In Progress
-all fine in alpha                                                              │ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+all fine in alpha                                                              │ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 $                                                                              │
                                                                                │ claude   ● working   12m   shop/billing-api
                                                                                │ Recorded output. Live terminals are in :agents.

@@ -192,7 +192,7 @@ fn a_linked_story_opens() {
         } else {
             ui.double_click("PAY-151");
         }
-        assert!(body(&ui)[0].starts_with(" PAY-151"), "{}", ui.text());
+        assert!(title_of_page(&ui).starts_with(" PAY-151"), "{}", ui.text());
     }
 }
 

@@ -2,11 +2,9 @@
 source: tests/ui/reading_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks                                                                                  In Progress   DEMO   5 more need you
+ 1 Overview  [2 Story]  3 Agent   4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                                                                                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  ! This text is from just now. The login was rejected. The token may be wrong or expired. Create a new one and log in again.
 
 ❯Description
@@ -44,6 +42,8 @@ expression: ui.text()
  it.
 
  ▾ Why not a queue?
-                                                                                                                                                     1-35 of 63
+   We looked at it. One table is enough for the 2,000 webhooks a day that we send.
+
+                                                                                                                                                     1-37 of 63
 
  p Send to the team   Esc Back   R Reload   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   Space Menu   ? Keys
