@@ -264,12 +264,13 @@ impl Turn<'_> {
         }
     }
 
-    /// Waits for the first part that is open, and for nothing if there is none.
+    /// Waits for the first part that is open, and for nothing if there is none. Also while it is
+    /// held, see [`Self::pause_split`]: nobody looks for the end of a part by themselves.
     fn wait_for_part(self, work: Work) -> Work {
         let of = work.count_parts();
         let mut parts = work.parts.iter();
         match parts.find(|part| part.state == PartState::Open) {
-            Some(&Part { number, .. }) => self.wait(work, Why::Part { number, of }),
+            Some(&Part { number, .. }) => self.with_wait(work, Why::Part { number, of }),
             None => Work { wait: None, ..work },
         }
     }

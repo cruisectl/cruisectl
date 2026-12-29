@@ -15,6 +15,9 @@ use crate::store::ToldStory;
 pub(super) const TITLE: &str = "Pay by card";
 const PAGE: &str = "https://shop.atlassian.net/browse/PAY-1";
 
+/// What our part says instead of the summary if that stands above.
+pub(super) const IS_AROUND: &str = "Its words are in the text around this part.";
+
 /// A plan in which the commits have this message.
 pub(super) fn with_message(message: &str) -> Plan {
     Plan {
@@ -113,6 +116,111 @@ The form sends the number of the card.
         commit_in(&pr.body)
     );
     assert_eq!(pr.body, expected);
+}
+
+/// Most agents leave this heading to the summary that they give anyway.
+#[tokio::test(start_paused = true)]
+async fn the_summary_stands_where_the_template_asks_for_it() {
+    let plan = Plan {
+        template: Some("## Summary\n\n<!-- What changes, and why? -->\n\n## How to test\n".into()),
+        ..with_message("PAY-1 Pay by card")
+    };
+    let pr = opened(plan, says(&usual()), |_| {}).await;
+
+    let words = "The form sends the number of the card.";
+    let start = format!("## Summary\n\n{words}\n\n## How to test\n");
+    assert!(pr.body.starts_with(&start), "{}", pr.body);
+    assert_eq!(pr.body.matches(words).count(), 1, "{}", pr.body);
+    assert!(pr.body.contains(IS_AROUND), "{}", pr.body);
+    let rest = "except for `How to test`.";
+    assert!(pr.body.contains(rest), "{}", pr.body);
+}
+
+/// They could be from an answer before the summary, and nobody would know that they are old.
+#[tokio::test(start_paused = true)]
+async fn the_summary_comes_before_other_words_for_its_heading() {
+    for text in ["Cards are taken.", ""] {
+        let plan = Plan {
+            template: Some("## Summary\n".into()),
+            ..with_message("PAY-1 Pay by card")
+        };
+        let mut words = usual();
+        words["sections"] = json!([{ "heading": "Summary", "text": text }]);
+        let pr = opened(plan, says(&words), |_| {}).await;
+
+        let start = "## Summary\n\nThe form sends the number of the card.\n\n<!-- cruisectl:start";
+        assert!(pr.body.starts_with(start), "{}", pr.body);
+        assert!(!pr.body.contains("Cards are taken."), "{}", pr.body);
+        assert_eq!(pr.body.matches("The form sends").count(), 1);
+    }
+}
+
+/// The two are cut and made harmless in the same way before they are compared.
+#[tokio::test(start_paused = true)]
+async fn a_changed_summary_stands_there_only_once() {
+    let long = "One more sentence about cards. ".repeat(180);
+    let filler = "Words. ".repeat(500);
+    for (words, others, once) in [
+        ("The form takes a &lt; b now.", 0, "The form takes"),
+        ("The form is in /home/alex/shop now.", 0, "The form is in"),
+        ("The form knows Hunter22 now.", 0, "The form knows"),
+        (
+            "The form is new.\n\n\u{1f916} Generated with [Claude Code](https://claude.com/claude-code)",
+            0,
+            "The form is new.",
+        ),
+        ("It has:\n\n- [x] a form\n- [ ] a list", 0, "a list"),
+        (&long, 0, "too long to show"),
+        // Then less is left for the summary than it could have.
+        (&long, 2, "too long to show"),
+    ] {
+        let plan = Plan {
+            template: Some("## A\n\n## B\n\n## Summary\n".into()),
+            ..with_message("PAY-1 Pay by card")
+        };
+        let sections = ["A", "B"].into_iter().take(others);
+        let sections: Vec<Value> = sections
+            .map(|heading| json!({ "heading": heading, "text": filler }))
+            .collect();
+        let said = json!({ "title": "Add a form", "summary": words, "sections": sections });
+        let pr = opened(plan, says(&said), |team| {
+            team.hidden.add(vec![Secret::new("Hunter22")]);
+        })
+        .await;
+        assert_eq!(pr.body.matches(once).count(), 1, "{words}: {}", pr.body);
+        assert!(pr.body.contains(IS_AROUND), "{words}: {}", pr.body);
+    }
+}
+
+/// The login is taken out of the text there, so it has to be taken out before the two are
+/// compared.
+#[tokio::test(start_paused = true)]
+async fn a_summary_with_a_login_in_it_stands_there_only_once() {
+    const VALUE: &str = "xmade-up-value-0123456789";
+    let plan = Plan {
+        agents_login: Some(VALUE),
+        template: Some("## Summary\n".into()),
+        ..with_message("PAY-1 Pay by card")
+    };
+    let summary = format!("The form sends {VALUE} now.");
+    let said = json!({ "title": "Add a form", "summary": summary, "sections": [] });
+    let pr = opened(plan, says(&said), |_| {}).await;
+    assert_eq!(pr.body.matches("The form sends").count(), 1, "{}", pr.body);
+    assert!(pr.body.contains(IS_AROUND), "{}", pr.body);
+    assert!(!pr.body.contains(VALUE), "{}", pr.body);
+}
+
+/// A short summary can be a part of other words there.
+#[tokio::test(start_paused = true)]
+async fn a_summary_counts_only_as_whole_lines() {
+    let plan = Plan {
+        template: Some("## Why\n\n## Test plan\n".into()),
+        ..with_message("PAY-1 Pay by card")
+    };
+    let said = json!({ "title": "Add a form", "summary": "Test", "sections": [] });
+    let pr = opened(plan, says(&said), |_| {}).await;
+    let end = "which cruisectl can't check.\n\nTest\n";
+    assert!(pr.body.contains(end), "{}", pr.body);
 }
 
 /// As the text names it, since the made-up IDs of commits have no fixed form.
@@ -226,24 +334,27 @@ async fn nothing_of_this_computer_gets_into_the_texts() {
         -I/home/alex/include, and at /home/alex/temp/12ab34cd~56ef78ab/src/lib.rs with hunter22.";
     let leaks = json!({
         "title": "Read /home/alex/works/feat/pay-1/src/pay.rs with hunter22",
-        "summary": words,
-        "sections": [{ "heading": "Why", "text": words }],
+        "summary": format!("In short: {words}"),
+        "sections": [{ "heading": "Risks", "text": words }],
     });
-    let plan = Plan {
-        is_public: true,
-        template: Some("## Why\n".into()),
-        ..with_message("Read src/pay.rs with ***")
-    };
-    let pr = opened(plan, says(&leaks), |team| {
-        team.hidden.add(vec![Secret::new("hunter22")]);
-    })
-    .await;
+    // Without a heading for it, the summary stands in our part.
+    for template in ["## Why\n\n## Risks\n", "## Risks\n"] {
+        let plan = Plan {
+            is_public: true,
+            template: Some(template.into()),
+            ..with_message("Read src/pay.rs with ***")
+        };
+        let pr = opened(plan, says(&leaks), |team| {
+            team.hidden.add(vec![Secret::new("hunter22")]);
+        })
+        .await;
 
-    assert_eq!(pr.title, "Read src/pay.rs with ***");
-    for word in ["/home", "hunter22", "12ab34cd", "works/feat"] {
-        assert!(!pr.body.contains(word), "{word} is in:\n{}", pr.body);
+        assert_eq!(pr.title, "Read src/pay.rs with ***");
+        for word in ["/home", "hunter22", "12ab34cd", "works/feat"] {
+            assert!(!pr.body.contains(word), "{word} is in:\n{}", pr.body);
+        }
+        assert_eq!(pr.body.matches("src/pay.rs").count(), 2, "{}", pr.body);
     }
-    assert_eq!(pr.body.matches("src/pay.rs").count(), 2, "{}", pr.body);
 }
 
 /// Our part for this work, which has a pull request in a public repo.
@@ -404,10 +515,31 @@ async fn an_agent_hears_which_headings_there_are() {
     assert_eq!(jobs[0].data.get("template_headings"), None);
     let headings = &jobs[1].data["template_headings"];
     assert_eq!(*headings, json!(["Why", "How to test"]));
+    assert_eq!(jobs[1].data.get("summary_heading"), None);
+    assert!(!jobs[1].instructions.contains("summary_heading"));
     for words in ["`pull_request`", "never name the story"] {
         assert!(jobs[1].instructions.contains(words));
     }
     assert!(!jobs[1].instructions.contains("How to test"));
+}
+
+/// It can't know by itself which one of them that is.
+#[tokio::test(start_paused = true)]
+async fn an_agent_hears_which_heading_gets_the_summary() {
+    let plan = Plan {
+        template: Some("## Changes\n\n## Summary\n\n## Description\n".into()),
+        ..with_message("PAY-1 Pay by card")
+    };
+    let team = Team::new([Turn::plans(), says(&usual())]);
+    let stage = Stage::with_team(plan, settings(), Some(team.clone()));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
+
+    let job = &team.jobs()[1];
+    assert_eq!(job.data["summary_heading"], "Summary");
+    let words = "`summary_heading`: the one of these headings that gets your `summary`";
+    assert!(job.instructions.contains(words), "{}", job.instructions);
 }
 
 /// Git would push with a login of its own, but the work may not go on as somebody else.

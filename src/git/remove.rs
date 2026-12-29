@@ -119,6 +119,9 @@ pub struct Agreed {
     /// The user's own folder of the repo. The copies of its files, see [`WorkFolders::give`],
     /// don't count as ignored ones then if nobody has changed them and the originals are there.
     pub originals: Option<PathBuf>,
+    /// Nobody was asked whether the folder may go. Then a folder that a setup has made only
+    /// goes if nothing in it has changed since: a database of the user can be in there.
+    pub is_unasked: bool,
 }
 
 /// What Git ignores and nobody would miss.
@@ -131,7 +134,11 @@ struct Spare {
 impl Spare {
     async fn of(folder: &WorkFolder, own: &StandIn<'_>, agreed: &Agreed) -> Result<Self, GitError> {
         Ok(Self {
-            made: WorkFolders::made_by_setup(folder).await?,
+            made: if agreed.is_unasked {
+                WorkFolders::as_setup_made_them(folder).await?
+            } else {
+                WorkFolders::made_by_setup(folder).await?
+            },
             copies: match &agreed.originals {
                 Some(from) => Area::new(folder).unchanged(own, from).await?,
                 None => HashSet::new(),

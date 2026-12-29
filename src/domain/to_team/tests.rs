@@ -271,7 +271,15 @@ fn a_proof_that_is_not_as_planned_is_named() {
         with(seen("Without", holds()), SeenCheck::Without),
         with(seen("Run", holds()), planned(run(), Some(Fit::OtherRun))),
         with(seen("Kind", holds()), planned(run(), Some(Fit::OtherKind))),
+        with(
+            seen("Newer", holds()),
+            planned(run(), Some(Fit::NotCompared)),
+        ),
         with(seen("Look", holds()), planned(at_logo(), None)),
+        with(
+            seen("Newer look", holds()),
+            planned(at_logo(), Some(Fit::NotCompared)),
+        ),
         with(
             disputed("Both", false),
             planned(at_logo(), Some(Fit::OtherKind)),
@@ -287,7 +295,9 @@ fn a_proof_that_is_not_as_planned_is_named() {
         "These criteria have a proof, but need your look:",
         "- \"Run\": the proof isn't the check that was planned",
         "- \"Kind\": the proof isn't the check that was planned",
+        "- \"Newer\": the reviewing agent hasn't compared the proof with the planned check",
         "- \"Look\": you have to look at it yourself",
+        "- \"Newer look\": you have to look at it yourself",
         "- \"Both\": the proof is disputed",
     ];
     assert_eq!(with_criteria(criteria), expected);

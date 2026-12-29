@@ -1,0 +1,49 @@
+---
+source: tests/ui/folder_notes.rs
+expression: ui.text()
+---
+ My work / PAY-151  Add rate limit                                  In Progress   DEMO   6 need you
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Note on "src/http/limit.rs", line 3
+ pub struct RateLimit {
+ It stays on this computer. Once there is a pull request, it waits there for your review.
+
+ ❯ Markdown.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   Save   Ctrl+s or F2
+ Ctrl+s Save   Tab Next   Ctrl+e Editor   Esc Cancel
+ Loading...
+
+                                                                                    synced just now

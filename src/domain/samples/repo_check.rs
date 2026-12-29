@@ -52,6 +52,7 @@ pub fn last_run() -> LastRun {
             is_setup,
             how,
             output: "1 failed".into(),
+            failed_at: Some(0),
             blocked: vec!["example.com".into()],
             is_memory_open: false,
             at: at(9),

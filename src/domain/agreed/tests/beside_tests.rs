@@ -29,7 +29,9 @@ fn point(state: State) -> Point {
 }
 
 fn fit(way: Way, target: &Target) -> Option<Fit> {
-    let SeenCheck::Planned { fit, .. } = point(State::Settled(way)).beside(&[target]) else {
+    let told = way.clone();
+    let shown = point(State::Settled(way)).beside(&[target], Some(&told));
+    let SeenCheck::Planned { fit, .. } = shown else {
         panic!("a check");
     };
     fit
@@ -93,7 +95,7 @@ fn it_says_who_stands_behind_a_check() {
             name: "Tests".into(),
         };
         let expected = SeenCheck::Planned { way, by, fit: None };
-        assert_eq!(point(state).beside(&[]), expected);
+        assert_eq!(point(state).beside(&[], None), expected);
         assert_eq!(by.is_agreed(), is_agreed, "{by:?}");
     }
 }
@@ -121,11 +123,11 @@ fn a_check_that_is_not_settled_is_open() {
         },
     ];
     for state in open {
-        let shown = point(state.clone()).beside(&[&check("Tests")]);
+        let shown = point(state.clone()).beside(&[&check("Tests")], Some(&run("Tests")));
         assert_eq!(shown, SeenCheck::Open, "{state:?}");
     }
-    assert_eq!(point(State::Open).beside(&[]), SeenCheck::Missing);
-    assert_eq!(point(State::Without).beside(&[]), SeenCheck::Without);
+    assert_eq!(point(State::Open).beside(&[], None), SeenCheck::Missing);
+    assert_eq!(point(State::Without).beside(&[], None), SeenCheck::Without);
 }
 
 /// The story can have a criterion twice, with a proof for each.
@@ -134,7 +136,7 @@ fn one_planned_proof_among_several_is_enough() {
     let (shown, planned) = (a_file("tests/pay.rs"), check("Tests"));
     let fit = |targets: &[&Target]| {
         let point = point(State::Settled(run("Tests")));
-        let SeenCheck::Planned { fit, .. } = point.beside(targets) else {
+        let SeenCheck::Planned { fit, .. } = point.beside(targets, Some(&run("Tests"))) else {
             panic!("a check");
         };
         fit
@@ -146,7 +148,7 @@ fn one_planned_proof_among_several_is_enough() {
 
 #[test]
 fn the_words_of_a_check_are_all_there() {
-    let shown = |way| match point(State::Settled(way)).beside(&[]) {
+    let shown = |way| match point(State::Settled(way)).beside(&[], None) {
         SeenCheck::Planned { way, .. } => way,
         other => panic!("{other:?}"),
     };
@@ -159,4 +161,27 @@ fn the_words_of_a_check_are_all_there() {
         at: "the button".into(),
     };
     assert_eq!(shown(look("the button")), a_look);
+}
+
+/// The user can set a check after the review, or while it runs.
+#[test]
+fn a_proof_fits_only_a_check_that_its_reviewer_was_told() {
+    let now = Way::test("A blocked card is refused", Some("tests/pay.rs")).expect("a check");
+    let point = point(State::ByUser(now));
+    let fit = |targets: &[&Target], told: Option<&Way>| {
+        let SeenCheck::Planned { fit, .. } = point.beside(targets, told) else {
+            panic!("a check");
+        };
+        fit
+    };
+    let proof = a_file("tests/pay.rs");
+    let not_compared = Some(Fit::NotCompared);
+    assert_eq!(fit(&[&proof], Some(&test("pays"))), not_compared);
+    assert_eq!(fit(&[&proof], None), not_compared);
+    assert_eq!(fit(&[&check("Tests")], None), not_compared);
+    assert_eq!(fit(&[], None), None, "there is nothing to compare");
+
+    let spelled = Way::test("a blocked card is refused.", Some("./tests/pay.rs"));
+    let spelled = spelled.expect("a check");
+    assert_eq!(fit(&[&proof], Some(&spelled)), Some(Fit::Fits));
 }

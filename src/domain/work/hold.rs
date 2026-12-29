@@ -373,7 +373,7 @@ pub enum Why {
     Answers,
     /// GitHub doesn't answer, or not completely.
     Unreachable,
-    /// Jira hasn't told the type of the story, which a new title needs.
+    /// Nobody has told the type of the story, which a new title needs.
     Jira,
     /// Something of our own can't be read, such as the settings.
     OwnData,

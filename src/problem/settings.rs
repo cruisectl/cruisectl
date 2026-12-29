@@ -351,6 +351,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
             minutes: _,
             files,
         },
+        app,
         memory_gb,
         tidy_ups,
     } = repo;
@@ -362,6 +363,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (branch != DEFAULT_BRANCH, "own names for branches"),
         (test.is_some(), "a test"),
         (setup.is_some(), "a setup"),
+        (app.is_some(), "an app to start"),
         (*check_plans == CheckPlans::Off, "no planned checks"),
         (*ask_before_push, "asks before a push"),
         (pr_title.is_some(), "own titles"),

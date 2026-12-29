@@ -107,11 +107,17 @@ impl WorkFolders {
     /// Nothing else is taken over, since only these count for our commits.
     pub(super) async fn take_over_names(
         &self,
-        last: &Trashed,
+        last: Option<Trashed>,
         new: &WorkFolder,
     ) -> Result<(), GitError> {
         let git = &self.store.git;
-        let before = RepoSettings::of_trashed(git, last).await?;
+        let before = match &self.apart {
+            Some(apart) => {
+                let others = Self::new(self.store.clone().with_work_in(&apart.from));
+                others.names_of(&new.branch).await?
+            }
+            None => self.names_in(last).await?,
+        };
         let config = new.data().join("config");
         for name in WHO.into_iter().chain(SIGNING.map(|(name, _)| name)) {
             if let Some(value) = before.get(name) {
@@ -121,6 +127,23 @@ impl WorkFolders {
             }
         }
         Ok(())
+    }
+
+    /// For a folder apart from these: what the user has set for this branch, which is the only
+    /// place where they see it.
+    async fn names_of(&self, branch: &str) -> Result<RepoSettings, GitError> {
+        if let Some(folder) = self.find(branch).await? {
+            return RepoSettings::read(&self.store.git, &folder.data()).await;
+        }
+        let last = self.all_in("trash").await?.last_of(branch)?;
+        self.names_in(last).await
+    }
+
+    async fn names_in(&self, last: Option<Trashed>) -> Result<RepoSettings, GitError> {
+        match last {
+            Some(last) => RepoSettings::of_trashed(&self.store.git, &last).await,
+            None => Ok(RepoSettings::default()),
+        }
     }
 }
 
