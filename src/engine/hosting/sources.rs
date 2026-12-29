@@ -95,6 +95,7 @@ impl Now {
             again: true,
             ..question(&why)
         })?;
+        moved_to(&config, saved, &story.key).map_err(|why| question(&why))?;
         let agents = agents_of(&config, &saved.work.repo);
         leave_out_titles(&config, &saved.work.story, &mut story, &agents);
         Ok(story)
@@ -278,6 +279,31 @@ fn own_task(saved: &SavedWork) -> Option<Result<Box<StoryDetails>, Failure>> {
 }
 
 /// The user is logged in to another site than the one of the story.
+/// An issue can have moved to another repo since the handover, and what that one allows counts
+/// from then on.
+fn moved_to(config: &Config, saved: &SavedWork, now: &StoryKey) -> Result<(), String> {
+    let asked = &saved.work.story;
+    let repo_of = |key: &StoryKey| key.issue().map(|(repo, _)| repo.to_ascii_lowercase());
+    let has_moved = repo_of(now).is_some_and(|new| repo_of(asked).is_some_and(|old| old != new));
+    let Some(writer) = saved.beside.agent.as_deref().filter(|_| has_moved) else {
+        return Ok(());
+    };
+    let moved = |why: &str| format!("{asked} is {} by now. {why}", clean(&now.0));
+    // Copilot gets the code of a pull request if nobody has promised otherwise.
+    if stays_here(config, now) && !saved.beside.only_here && !stays_here(config, asked) {
+        return Err(moved(
+            "Its issues may only go to models on this computer. Drop this work, and hand the \
+             issue over again",
+        ));
+    }
+    let repo = repo_in(config, &saved.work.repo, asked).map_err(|failure| failure.why)?;
+    let reviewer = reviewer_of(config, repo, Some(asked), writer)?;
+    for agent in [writer, &reviewer] {
+        model_for(config, repo, Some(now), agent).map_err(|why| moved(&why))?;
+    }
+    Ok(())
+}
+
 fn elsewhere(saved: &SavedWork, now: &JiraAccount) -> String {
     let key = &saved.work.story;
     match &saved.beside.account {

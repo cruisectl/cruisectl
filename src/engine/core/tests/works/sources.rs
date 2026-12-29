@@ -955,3 +955,36 @@ async fn the_settings_say_whether_an_agent_may_still_get_a_title() {
     assert_eq!(ask("claude", &["OPS", "NEW"]).await, Ok(false));
     assert_eq!(ask("codex", &[]).await, Ok(true));
 }
+
+/// It is an issue of shop/web at the handover and of shop/new-web now.
+#[tokio::test(start_paused = true)]
+async fn an_issue_that_moved_needs_what_its_new_repo_allows() {
+    let story_with = async |new: &str| {
+        let two = Two::new().await;
+        let moved = key("shop/new-web#3");
+        *two.t.fake.new_key.lock().expect("lock") = Some((key("shop/web#12"), moved.clone()));
+        *two.t.fake.issue.lock().expect("lock") = Some((moved, key("PAY-142")));
+        let settings = format!(
+            "{}[[repos]]\npath = \"/new-web\"\ngithub = \"shop/new-web\"\nagents = {new}\n",
+            with_issues_of(r#"["claude"]"#, r#"["claude"]"#)
+        );
+        let home = tempfile::tempdir().expect("temp dir");
+        std::fs::create_dir(home.path().join("billing")).expect("create");
+        let folder = home.path().to_path_buf();
+        let read = move |_| {
+            let config = Config::parse(&settings, Some(&folder));
+            config.map_err(|all| all[0].to_string())
+        };
+        let mut saved = saved_issue("claude");
+        saved.beside.account = Some(samples::account());
+        let story = Now::new(&two.t.engine, Arc::new(read)).story(&saved).await;
+        story.map(|story| story.key)
+    };
+
+    assert_eq!(story_with(r#"["claude"]"#).await, Ok(key("shop/new-web#3")));
+    let refused = story_with(r#"["codex"]"#).await.expect_err("a question");
+    let start = "shop/web#12 is shop/new-web#3 by now. This story is an issue of shop/new-web, and \
+        your settings don't allow claude there";
+    assert!(refused.why.starts_with(start), "{refused:?}");
+    assert!(!refused.again);
+}
