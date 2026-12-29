@@ -18,7 +18,7 @@ const INDENT: usize = 4;
 const MOST_ROWS: usize = 8;
 /// Of a longer conversation, how it began and how it ended.
 const LAST_REMARKS: usize = 3;
-const GOES_ON: &str = "This goes on. Press Enter to read all of it in the Review tab.";
+const GOES_ON: &str = "This goes on. Open it to read all of it in the Review tab.";
 const NO_TEXT: &str = "Without a text.";
 
 /// Who reads it, and when.

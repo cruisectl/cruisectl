@@ -144,7 +144,11 @@ fn the_named_key_is_your_own() {
     };
 
     assert_eq!(own(&["z"]), " Use z for the pane to the right.");
-    assert_eq!(own(&[]), " This key has no use here.");
+    let in_menu = "\"Right pane\" in the menu";
+    assert_eq!(
+        own(&[]),
+        format!(" Use {in_menu} for the pane to the right.")
+    );
 }
 
 #[test]

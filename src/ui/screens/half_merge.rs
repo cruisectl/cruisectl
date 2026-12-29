@@ -26,7 +26,7 @@ use crate::ui::theme::Theme;
 
 const GONE: &str = "The work folder isn't there any more.";
 const NO_MERGE: &str = "No merge waits here.";
-const DROP_FIRST: &str = "Drop the work first, with x on the Agent tab. Its branch and its work \
+const DROP_FIRST: &str = "Drop the work first, on the Agent tab. Its branch and its work \
     folder stay. Then you can end the merge here.";
 const WHAT_HELPS: &str = "Undo puts all files back to how they were before the merge, and keeps \
     first what would be gone. If you have sorted out the merge by hand, say so: then cruisectl \

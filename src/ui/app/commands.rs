@@ -348,17 +348,25 @@ impl App {
     }
 
     /// Fills in the key of an action that a notice names as `{action}`, because
-    /// screens do not know the keys of the user.
+    /// screens do not know the keys of the user. Without a key, it names the menu.
     pub(super) fn with_keys(&self, notice: String) -> String {
         let mut bindings = self.keymap.bindings().iter();
         let name = |action: &str| format!("{{{action}}}");
         let Some(binding) = bindings.find(|b| notice.contains(&name(b.action.name))) else {
             return notice;
         };
-        let keys = binding.keys.first().map(|keys| display(keys));
-        keys.map_or("This key has no use here.".into(), |keys| {
-            notice.replace(&name(binding.action.name), &keys)
-        })
+        notice.replace(&name(binding.action.name), &self.way_to(binding.action.cmd))
+    }
+
+    /// What runs the command, for a sentence: its key, or its name in the menu.
+    pub(super) fn way_to(&self, cmd: Cmd) -> String {
+        let in_menu = || format!("\"{}\" in the menu", self.name_in_menu(cmd));
+        self.keys_for(cmd).unwrap_or_else(in_menu)
+    }
+
+    pub(super) fn inform_with_keys(&mut self, notice: &str) {
+        let text = self.with_keys(notice.into());
+        self.messages.inform(&text);
     }
 
     /// What a notice tells the user to use: the action that it names as

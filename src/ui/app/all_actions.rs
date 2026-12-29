@@ -449,6 +449,13 @@ impl App {
         rows.into_iter().map(|(_, row)| row).collect()
     }
 
+    /// What the menu calls the command now.
+    pub(super) fn name_in_menu(&self, cmd: Cmd) -> String {
+        let mut rows = self.rows().into_iter();
+        let row = rows.find(|row| row.cmd == cmd);
+        row.map(|row| row.text).unwrap_or_default()
+    }
+
     fn row(&self, entry: &Entry, offers: &Offers) -> Option<Row> {
         let mut bindings = self.keymap.bindings().iter();
         let binding = bindings.find(|binding| binding.action.cmd == entry.cmd);

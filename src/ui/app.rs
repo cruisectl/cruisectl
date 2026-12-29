@@ -643,7 +643,7 @@ impl App {
             (Note::NoEngine, Engine::Late) => self.late(""),
             (Note::NoEngine, Engine::OtherVersion) => self.other_version(),
             (Note::NoEngine, _) => {
-                let key = self.restart_key();
+                let key = self.way_to_restart();
                 format!("The engine isn't running. Press {key} to restart it.")
             }
         }

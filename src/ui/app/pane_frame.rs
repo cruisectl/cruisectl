@@ -7,7 +7,6 @@ use uuid::Uuid;
 
 use super::App;
 use super::hints::Hint;
-use super::pane_input::DEAD;
 use super::panes::Panes;
 use crate::ui::Cmd;
 use crate::ui::hits::{Pane as Area, Target};
@@ -51,7 +50,7 @@ impl App {
             return;
         }
         if pane.has_ended() {
-            frame.render_widget(Span::styled(DEAD, self.theme.dim()), body);
+            frame.render_widget(Span::styled(self.dead(), self.theme.dim()), body);
         } else {
             self.draw_waiting(frame, body);
         }

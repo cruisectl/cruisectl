@@ -717,7 +717,7 @@ impl App {
         };
         let engine = match self.engine {
             Engine::Stopped | Engine::BrokeOff => {
-                let key = self.restart_key();
+                let key = self.way_to_restart();
                 let short = format!("The engine stopped. Press {first}{key} to restart it.");
                 let text = if self.engine == Engine::BrokeOff {
                     format!("{short} To report it: {}", report_command(&self.flags))

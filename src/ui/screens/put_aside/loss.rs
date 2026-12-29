@@ -65,7 +65,7 @@ pub fn what_is_only_there(only: &OnlyAside) -> Vec<String> {
         lines.extend(known);
     }
     if is_cut(only) {
-        lines.push("To see more names, say no and press Enter in the list.".into());
+        lines.push("To see more names, say no and open it in the list.".into());
     }
     lines
 }
