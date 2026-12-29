@@ -31,6 +31,8 @@ const NAMES: [(ReviewKind, &str); 3] = [
 /// So many notes leave room for the text.
 const MOST_NOTES: usize = 5;
 const TAKE: KeyEvent = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
+pub(super) const NOT_OPEN: &str = "Notes on lines are for open pull requests.";
+const NO_CHANGES: &str = "The changes aren't here yet, so this can't be a note on a line.";
 const NO_PR: &str = "This pull request isn't in the list any more.";
 pub(super) const NEW_COMMITS: &str =
     "New commits came since you looked. Close this and look at them first.";
@@ -128,6 +130,20 @@ impl FromHint {
         let older = self.is_older.then_some(OLDER_HINT);
         [Some(FROM_AI), older].into_iter().flatten().map(Into::into)
     }
+}
+
+/// Why nothing in front of the user can get a note.
+pub fn no_note(id: &PrId, seen: Option<&Seen>, s: &Snapshot) -> Option<&'static str> {
+    let pr = s.prs.iter().find(|pr| pr.id == *id);
+    if pr.is_none_or(|pr| !pr.is_open()) {
+        return Some(NOT_OPEN);
+    }
+    let Some(seen) = seen else {
+        return Some(NO_CHANGES);
+    };
+    // A hint for the text of the review needs no line.
+    let is_for_text = seen.hint.as_ref().is_some_and(|hint| hint.is_for_text);
+    seen.lines.as_ref().err().filter(|_| !is_for_text).copied()
 }
 
 pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<Opened, String> {

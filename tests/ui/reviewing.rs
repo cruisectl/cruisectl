@@ -266,19 +266,60 @@ fn a_note_that_is_not_saved_stays_open() {
     shows(&ui, &["Note on", "Why?", "The disk is full."]);
 }
 
-#[test]
-fn a_note_needs_a_line_of_code() {
-    let mut ui = tab(snapshot(), pr(HERS), "4");
+/// What they type next would run as keys if there was no form.
+fn comments_on(ui: &mut Ui, id: u32, why: &str) {
     assert_eq!(ui.keys("c"), []);
-    shows(&ui, &["Go to a line of code first."]);
+    shows(
+        ui,
+        &[
+            &format!("Comment on #{id}"),
+            why,
+            "where others read it at once",
+        ],
+    );
+    ui.keys("Why?");
+    let body = "Why?".into();
+    let expected = Deed::Comment {
+        pr: pr_id(id),
+        body,
+    };
+    assert_eq!(sent(&ui.ctrl('s')), expected);
+}
+
+#[test]
+fn without_a_line_a_comment_is_for_the_whole_pull_request() {
+    let mut ui = tab(snapshot(), pr(HERS), "4");
+    comments_on(&mut ui, HERS, "For a note on the code, go to a line first.");
 }
 
 #[test]
 fn a_note_is_about_one_part_of_a_file() {
     let mut ui = tab(snapshot(), pr(85), "4");
     ui.keys("]cVG");
-    assert_eq!(ui.keys("c"), []);
-    shows(&ui, &["Select lines of one part of a file."]);
+    let why = "A note can only be about lines of one part of a file.";
+    comments_on(&mut ui, 85, why);
+}
+
+#[test]
+fn a_merged_pull_request_takes_a_comment_but_no_notes() {
+    let mut data = snapshot();
+    pr_in(&mut data, HERS).state = PrState::Merged(now());
+    let mut ui = changes(data);
+    comments_on(&mut ui, HERS, "Notes on lines are for open pull requests.");
+}
+
+#[test]
+fn before_the_changes_are_here_a_comment_is_for_the_whole_pull_request() {
+    let mut ui = detail(snapshot(), pr(HERS));
+    ui.keys("4");
+    comments_on(&mut ui, HERS, "The changes aren't here yet");
+}
+
+#[test]
+fn in_the_changes_of_a_story_without_any_a_comment_is_for_the_story() {
+    let mut ui = detail(snapshot(), story(155));
+    ui.keys("4c");
+    shows(&ui, &["Comment on PAY-155"]);
 }
 
 #[test]

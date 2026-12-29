@@ -448,7 +448,6 @@ impl App {
             {
                 ONLY_ONE
             }
-            Cmd::Comment if self.is_in_code() => "go to a line of code first",
             Cmd::Hints | Cmd::ProposeSplit => self.no_advice().unwrap_or(NOT_THIS),
             Cmd::PrepareAnswers => self.no_answers().unwrap_or(NOT_THIS),
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",
