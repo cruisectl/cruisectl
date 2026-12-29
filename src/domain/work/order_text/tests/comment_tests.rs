@@ -773,6 +773,38 @@ fn a_note_alone_is_enough_for_an_order() {
     assert!(!order.data.contains_key("comments"));
 }
 
+/// They go along with the task of building, which has everything else.
+#[test]
+fn notes_have_an_order_of_their_own_before_a_push() {
+    let hide = |text: &str| text.replace(TOKEN, "***");
+    let on_folder = noted(1, |one| one.commit = Some(Sha::of_files("9f8e")));
+    let other = noted(2, |one| one.note.body = "Why?".into());
+    let told = [remark_point("r"), on_folder.clone(), other.clone()];
+    let twice: Vec<Open> = told.iter().chain([&other]).cloned().collect();
+    let order = notes_order(&twice, &hide);
+
+    assert_eq!(order.asked, [on_folder, other]);
+    let first = json!({
+        "number": 1,
+        "text": "Rename it, not ***.",
+        "file": "src/card.rs",
+        "line": 3,
+        "code": "pay();",
+    });
+    // The state of the files is no commit that the agent could look at.
+    assert_eq!(order.data["line_comments"][0], first);
+    assert_eq!(order.data["line_comments"][1]["number"], 2);
+    assert_eq!(order.data.len(), 1);
+    for part in ["`line_comments`", "`answers`", "`may_not_fit`"] {
+        assert!(order.task.contains(part), "{part} in:\n{}", order.task);
+    }
+    assert!(order.explains.contains("`line_comments`"));
+
+    let none = notes_order(&told[..1], &hide);
+    assert_eq!((&*none.task, &*none.explains), ("", ""));
+    assert!(none.data.is_empty() && none.asked.is_empty());
+}
+
 /// The agent has the files, so it needs only enough of the code to find it.
 #[test]
 fn long_code_of_a_note_is_cut() {

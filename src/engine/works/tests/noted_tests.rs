@@ -5,6 +5,7 @@ use serde_json::json;
 use super::fix_tests::*;
 use super::review_tests::*;
 use super::*;
+use crate::domain::Sha;
 use crate::domain::samples::{noted, sha};
 
 const WHY_NOT: &str = "The name is used elsewhere.";
@@ -145,6 +146,76 @@ async fn a_note_that_the_user_still_wants_is_done_in_the_next_round() {
         ends,
         [("Rename it.".into(), NoteEnd::Changed { words, commit })]
     );
+}
+
+fn note_on_files(number: u128, body: &str) -> Noted {
+    Noted {
+        commit: Some(Sha::of_files("9f8e")),
+        ..note(number, body)
+    }
+}
+
+/// A work that gets these notes while its tests run for the first time.
+async fn with_notes_on_files(turns: Vec<Turn>, notes: Vec<Noted>) -> (Stage, WorkId) {
+    let (stage, id) = office(turns).await;
+    stage.until_step(id, Step::Test).await;
+    assert_eq!(stage.work(id).pr, None);
+    let text = String::new();
+    assert_eq!(stage.works.send_notes(id, text, notes).await, Ok(()));
+    (stage, id)
+}
+
+/// The agent that has just built hears them, before anything is on GitHub.
+#[tokio::test(start_paused = true)]
+async fn notes_on_the_files_are_built_before_the_first_push() {
+    let answers = json!([
+        { "number": 1, "how": "fixed", "reason": "Named it." },
+        { "number": 2, "how": "rejected", "reason": WHY_NOT },
+    ]);
+    let builds = Turn {
+        adds: "+name",
+        ..Turn::answers(json!({ "cannot": null, "answers": answers }))
+    };
+    let notes = vec![note_on_files(1, "Rename it."), note_on_files(2, "Why?")];
+    let (stage, id) = with_notes_on_files(vec![builds, finds_nothing()], notes).await;
+    stage.until_held(id).await;
+
+    let told = jobs(&stage);
+    assert_eq!(told[1].data.get("line_comments"), None);
+    assert!(!told[1].instructions.contains("line_comments"));
+    let job = &told[2];
+    assert_eq!(job.conversation.id, told[1].conversation.id);
+    assert_eq!(job.data["line_comments"][0]["text"], "Rename it.");
+    assert_eq!(job.data["line_comments"][0].get("commit"), None);
+    assert!(job.instructions.contains("Each of the `line_comments`"));
+    assert!(job.shape["properties"]["answers"].is_object());
+    assert!(!job.instructions.contains("Rename it"));
+
+    // Nobody but the user reads them.
+    let ends = seen(&stage, id).await;
+    assert!(
+        matches!(&ends[0].1, NoteEnd::Changed { words: Some(words), .. } if words == "Named it.")
+    );
+    assert_eq!(ends[1].1, NoteEnd::Refused(Some(WHY_NOT.into())));
+    assert_eq!(asks(&stage.work(id)).len(), 1);
+}
+
+/// Without a word about a note, nobody knows whether it was done.
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_leaves_the_notes_out_counts_for_nothing() {
+    let turns = vec![
+        Turn::builds("+name"),
+        says_of_note("+more", "fixed", "Named it."),
+        finds_nothing(),
+    ];
+    let notes = vec![note_on_files(1, "Rename it.")];
+    let (stage, id) = with_notes_on_files(turns, notes).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let ends = seen(&stage, id).await;
+    assert!(
+        matches!(&ends[0].1, NoteEnd::Changed { words: Some(words), .. } if words == "Named it.")
+    );
+    assert_eq!(jobs(&stage).len(), 5);
 }
 
 /// The agent says that it did something, but the files are the same.
