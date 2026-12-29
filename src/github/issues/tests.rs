@@ -8,10 +8,8 @@ use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::domain::{IssueId, Spot};
 use crate::github::fake::{API, Data, Fake, Reply, Seen};
 use crate::github::tests::start;
-use crate::ports::{Moving, Place};
 
 /// A status of GitHub's own.
 pub(super) fn planning(id: &str, name: &str, key: &str, state: &str) -> Value {
@@ -234,33 +232,4 @@ pub(super) fn questions(fake: &Fake) -> Vec<Seen> {
     let is_question =
         |seen: &Seen| seen.url.host_str() == Some(API) && seen.url.path() == "/graphql";
     fake.seen().into_iter().filter(is_question).collect()
-}
-
-/// Whoever drags a card has to hear that nothing happened.
-#[tokio::test(start_paused = true)]
-async fn an_issue_can_not_be_ranked_or_planned_yet() {
-    let world = World::pay(vec![issue(1), issue(2)]).await;
-    let (id, key) = (IssueId("I_1".into()), StoryKey("shop/pay#1".into()));
-    let rank = RankMove {
-        id: id.clone(),
-        key: key.clone(),
-        place: Place::Before(StoryKey("shop/pay#2".into())),
-        expected: Spot::default(),
-    };
-    let ranked = world.issues.rank(&rank).await;
-    assert!(matches!(ranked, Err(PortError::NotSent(_))), "{ranked:?}");
-
-    let moving = Moving {
-        id,
-        key,
-        expected: None,
-    };
-    let change = SprintMove {
-        stories: vec![moving],
-        to: Some(3),
-    };
-    let planned = world.issues.set_sprint(&change).await;
-    let error = planned.expect_err("refused").error;
-    assert!(matches!(error, PortError::NotSent(_)), "{error:?}");
-    assert_eq!(world.count(), 0);
 }

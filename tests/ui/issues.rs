@@ -5,7 +5,7 @@ use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
     Action, BoardId, BoardKind, IssueParts, ItemRef, JiraAccount, Person, Pr, Readiness, Snapshot,
-    StoryKey, StoryService, Subject, no_connection,
+    StatusId, StoryKey, StoryService, Subject, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -22,8 +22,8 @@ use super::support::*;
 use super::terminal_support::{Running, with_shell};
 use super::works_support::queue;
 
-const NO_PLAN: &str = "cruisectl can't change the order or the sprint of issues yet. Change it on \
-                       GitHub.";
+const NO_PLAN: &str = "Issues have an order and sprints only in a Project. Add yours to the \
+                       settings, under [issues].";
 const NO_REVIEW: &str = "cruisectl can't move an issue with its pull request yet. Move it on the \
                          board.";
 const NO_EDIT: &str = "cruisectl can't edit issues yet. Edit this one on GitHub.";
@@ -58,6 +58,13 @@ pub fn on_github(mut data: Snapshot) -> Snapshot {
         sessions: Vec::new(),
         ..data
     }
+}
+
+/// The same with the issues of repos alone.
+fn without_project(mut data: Snapshot) -> Snapshot {
+    let account = data.account.as_mut().expect("an account");
+    account.board = BoardId::of_issues(None);
+    data
 }
 
 fn board() -> Ui {
@@ -99,10 +106,6 @@ pub fn says(ui: &Ui, why: &str) {
 #[test]
 fn what_can_not_be_done_with_an_issue_says_so() {
     let everywhere: &[(&str, &str)] = &[
-        ("J", NO_PLAN),
-        ("K", NO_PLAN),
-        ("M", NO_PLAN),
-        ("b", NO_PLAN),
         ("e", NO_EDIT),
         ("w", NO_NEW),
         ("B", NO_SPRINTS),
@@ -112,7 +115,7 @@ fn what_can_not_be_done_with_an_issue_says_so() {
     for (open, keys) in [
         (board as fn() -> Ui, everywhere),
         (backlog, everywhere),
-        (|| reading("shop/pay#155"), &everywhere[4..]),
+        (|| reading("shop/pay#155"), everywhere),
     ] {
         for (key, why) in keys {
             let mut ui = open();
@@ -142,9 +145,7 @@ fn no_hint_offers_it() {
     for open in [board as fn() -> Ui, backlog, || reading("shop/pay#155")] {
         let mut ui = open();
         ui.size = (300, 45);
-        for name in [
-            "Edit", "New", "Sprints", "Log time", "agent", "Rank", "sprint",
-        ] {
+        for name in ["Edit", "New", "Sprints", "Log time", "agent"] {
             assert!(!ui.hints().contains(name), "{name}: {}", ui.hints());
         }
         assert!(ui.hints().contains("Comment"), "{}", ui.hints());
@@ -156,15 +157,7 @@ fn a_right_click_does_not_offer_it() {
     for mut ui in [board(), backlog()] {
         ui.right_click("shop/pay#155");
         assert_shows(&ui, &["shop/pay#155", "Comment", "Check if it's ready"]);
-        for name in [
-            "Edit",
-            "Log time",
-            "agent",
-            "Rewrite",
-            "Move to a sprint",
-            "(b)",
-            ":improve",
-        ] {
+        for name in ["Edit", "Log time", "agent", "Rewrite", ":improve"] {
             assert!(!ui.text().contains(name), "{name}\n{}", ui.text());
         }
     }
@@ -254,22 +247,106 @@ fn a_board_with_no_other_column_names_github() {
 /// Without sprints, the first column is the backlog.
 #[test]
 fn an_issue_leaves_a_backlog_that_is_a_column() {
-    let mut ui = open(":backlog", on_github(kanban(BoardKind::BacklogColumn)));
-    ui.size = (100, 40);
-    go_to(&mut ui, "shop/pay#160");
-    assert!(ui.hints().contains("b Board or backlog"), "{}", ui.hints());
-    let to_do = status("To Do").id.0;
-    let sent = ui.keys("b");
-    assert_eq!(sent_to(&sent), Some(("shop/pay#160", &*to_do)));
+    let data = on_github(kanban(BoardKind::BacklogColumn));
+    for data in [without_project(data.clone()), data] {
+        let mut ui = open(":backlog", data);
+        ui.size = (100, 40);
+        go_to(&mut ui, "shop/pay#160");
+        assert!(ui.hints().contains("b Board or backlog"), "{}", ui.hints());
+        let to_do = status("To Do").id.0;
+        let sent = ui.keys("b");
+        assert_eq!(sent_to(&sent), Some(("shop/pay#160", &*to_do)));
 
-    ui.keys("M");
-    says(&ui, "This board has no sprints. Use b for its backlog.");
+        ui.keys("M");
+        says(&ui, "This board has no sprints. Use b for its backlog.");
+    }
+}
+
+/// The order that this issue shall get: the one that comes after it then.
+fn ranked(sent: &[Effect]) -> Option<(&str, Option<&str>)> {
+    match sent {
+        [
+            Effect::Send(ToEngine::Act {
+                action: Action::Rank { key, before },
+                ..
+            }),
+        ] => Some((&key.0, before.as_ref().map(|key| &*key.0))),
+        _ => None,
+    }
+}
+
+/// The issues that shall get this sprint.
+fn planned(sent: &[Effect]) -> Option<(Vec<&str>, Option<u64>)> {
+    match sent {
+        [
+            Effect::Send(ToEngine::Act {
+                action: Action::SetSprint { keys, sprint, .. },
+                ..
+            }),
+        ] => Some((keys.iter().map(|key| &*key.0).collect(), *sprint)),
+        _ => None,
+    }
 }
 
 #[test]
-fn an_issue_can_not_be_dragged_in_the_backlog() {
-    for onto in ["shop/pay#142", "Sprint 43  2"] {
+fn an_issue_of_a_project_gets_another_place_and_sprint() {
+    let key = "shop/pay#157";
+    for keys in ["J", "K"] {
         let mut ui = backlog();
+        go_to(&mut ui, key);
+        assert!(ui.hints().contains("Rank"), "{}", ui.hints());
+        let sent = ui.keys(keys);
+        assert_eq!(ranked(&sent).map(|it| it.0), Some(key), "{}", ui.text());
+    }
+    let mut ui = backlog();
+    go_to(&mut ui, key);
+    let sent = ui.keys("b");
+    let (issues, _) = planned(&sent).expect("another sprint");
+    assert_eq!(issues, [key]);
+
+    let mut ui = backlog();
+    let to = carry(&mut ui, key, "shop/pay#142");
+    let sent = ui.mouse(UP, to);
+    assert!(
+        ranked(&sent).is_some() || planned(&sent).is_some(),
+        "{sent:?}"
+    );
+
+    let mut ui = backlog();
+    ui.right_click(key);
+    assert_shows(&ui, &["(b)"]);
+}
+
+/// GitHub has neither for them.
+#[test]
+fn issues_without_a_project_have_no_order_and_no_sprints() {
+    for screen in [":board", ":backlog"] {
+        let open = || {
+            let mut ui = open(screen, without_project(on_github(real_snapshot())));
+            ui.size = (100, 230);
+            ui
+        };
+        for key in ["J", "K", "M", "b"] {
+            let mut ui = open();
+            assert_eq!(ui.keys(key), [], "{key}");
+            says(&ui, NO_PLAN);
+        }
+        let ui = open();
+        for name in ["Rank", "sprint"] {
+            assert!(!ui.hints().contains(name), "{name}: {}", ui.hints());
+        }
+        let mut ui = open();
+        ui.key(KeyCode::Char(' '));
+        let lines = ui.lines();
+        for name in ["Rank up", "Rank down", "Toggle sprint", "Move to a sprint"] {
+            let is_line = |line: &&String| line.trim().starts_with(name);
+            let line = lines.iter().find(is_line).expect("a line");
+            assert!(line.contains("only in a Project"), "{line}");
+        }
+    }
+    for onto in ["shop/pay#142", "Sprint 43  2"] {
+        let mut ui = open(":backlog", without_project(on_github(real_snapshot())));
+        ui.size = (100, 30);
         let to = carry(&mut ui, "shop/pay#155", onto);
         assert_eq!(ui.mouse(UP, to), [], "{onto}");
         says(&ui, NO_PLAN);
@@ -283,7 +360,13 @@ fn no_other_key_changes_an_issue() {
         for key in ('a'..='z').chain('A'..='Z') {
             let mut ui = open();
             let sent = ui.keys(&key.to_string());
-            if matches!(key, 'H' | 'L') && sent_to(&sent).is_some() {
+            let is_known = match key {
+                'H' | 'L' => sent_to(&sent).is_some(),
+                'J' | 'K' => ranked(&sent).is_some(),
+                'b' => planned(&sent).is_some(),
+                _ => false,
+            };
+            if is_known {
                 continue;
             }
             let changes = sent.iter().filter(|effect| {
@@ -469,10 +552,6 @@ fn the_menu_says_why_it_is_not_possible() {
         lines.any(|line| line.trim().starts_with(name) && line.contains(why))
     };
     let on_github = [
-        "Rank up",
-        "Rank down",
-        "Toggle sprint",
-        "Move to a sprint",
         "Edit a story or code",
         "Let an AI rewrite the story",
         "Write a new story",
@@ -551,4 +630,94 @@ fn the_help_speaks_of_github() {
     ui.command(":help");
     says(&ui, "Show what isn't on GitHub yet");
     assert!(!ui.text().contains("Jira"), "{}", ui.text());
+}
+
+/// A Project whose issues are all in the backlog.
+fn none_in_a_sprint() -> Snapshot {
+    let mut data = on_github(real_snapshot());
+    for story in &mut data.stories {
+        story.sprint = None;
+    }
+    data
+}
+
+/// GitHub has breaks between sprints, and only its own page can change them.
+#[test]
+fn between_two_sprints_nobody_is_sent_to_a_command_that_does_not_work() {
+    let mut data = none_in_a_sprint();
+    for sprint in &mut data.sprints {
+        sprint.active = false;
+    }
+    // My work only says it if it has nothing to list.
+    let mut idle = without_data(data.clone());
+    idle.stories = data.stories.clone();
+    for story in &mut idle.stories {
+        story.assignee = None;
+    }
+    for (screen, data) in [(":board", data.clone()), (":work", idle)] {
+        let ui = open(screen, data);
+        says(
+            &ui,
+            "No sprint of the Project runs today. Its issues are in :backlog.",
+        );
+        assert!(!ui.shows(":sprint"), "{}", ui.text());
+    }
+    let mut ui = open(":backlog", data.clone());
+    go_to(&mut ui, "shop/pay#157");
+    assert_eq!(ui.keys("b"), []);
+    let why = "No sprint runs today. GitHub has them in the settings of the Project.";
+    says(&ui, why);
+
+    data.sprints.clear();
+    let mut ui = open(":backlog", data);
+    go_to(&mut ui, "shop/pay#157");
+    assert_eq!(ui.keys("M"), []);
+    says(&ui, "There is no other sprint. Add one on GitHub, in the");
+}
+
+/// Such as right after it began.
+#[test]
+fn a_board_whose_sprint_is_empty_says_where_the_issues_are() {
+    let mut data = none_in_a_sprint();
+    data.problems.clear();
+    let name = data.sprints.iter().find(|sprint| sprint.active);
+    let name = name.expect("an active one").name.clone();
+    let line = format!("{name} is empty. Everything else is in :backlog.");
+    says(&open(":board", data.clone()), &line);
+
+    // Perhaps it has issues that weren't read. Some problems stay, such as a draft.
+    let mut in_trouble = data.clone();
+    in_trouble.problems = vec!["shop/7 has a draft, which isn't shown.".into()];
+    let ui = open(":board", in_trouble.clone());
+    let line = format!("Nothing to show of {name}. Everything else is in :backlog.");
+    says(&ui, &line);
+    assert!(!ui.shows("is empty"), "{}", ui.text());
+
+    // The board has no column for this one.
+    let mut hidden = data.clone();
+    hidden.stories[0].sprint = data.sprints.iter().find(|it| it.active).map(|it| it.id);
+    hidden.stories[0].status.id = StatusId("elsewhere".into());
+    let ui = open(":board", hidden);
+    assert!(!ui.shows("is empty"), "{}", ui.text());
+
+    // The backlog has none either.
+    let mut nothing = data.clone();
+    nothing.stories.clear();
+    let ui = open(":board", nothing);
+    assert!(!ui.shows(":backlog"), "{}", ui.text());
+
+    let mut strange = data.clone();
+    for sprint in &mut strange.sprints {
+        sprint.name = "Sprint\n42".into();
+    }
+    says(&open(":board", strange), "Sprint 42 is empty.");
+
+    let mut other = data.sprints[0].clone();
+    (other.id, other.active) = (999, true);
+    data.sprints.push(other);
+    let line = "Each active sprint is empty. Everything else is in :backlog.";
+    says(&open(":board", data.clone()), line);
+    data.problems = in_trouble.problems;
+    let line = "Nothing to show of the active sprints. Everything else is in :backlog.";
+    says(&open(":board", data), line);
 }
