@@ -130,6 +130,8 @@ fn a_comment_that_was_only_in_the_editor_is_offered_again() {
 
     ui.wait_for(&["Half a comment"]);
     ui.press("\x1b");
+    ui.wait_for(&["NAVIGATION"]);
+    ui.press("\x1b");
     ui.wait_for(&["Kept as a draft"]);
     ui.quit();
 }
