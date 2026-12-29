@@ -113,8 +113,9 @@ impl GitFolders {
         let mut stays = None;
         if since.may_begin_again(folders, &folder).await {
             match self.make_room(folders, &folder, work).await {
-                Ok(old) => {
-                    *trashed = Some(old.path);
+                // The user has heard all about this one, see `is_new`.
+                Ok(room) => {
+                    *trashed = Some(room.trashed.path);
                     return Ok(None);
                 }
                 // The agent can go on in the folder as it is.

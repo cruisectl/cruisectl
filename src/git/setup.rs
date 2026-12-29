@@ -324,6 +324,17 @@ impl WorkFolders {
         Ok(notes.is_open() || !notes.lost.is_empty())
     }
 
+    /// The user hears of these files with the next setup, for a folder that takes the place of
+    /// one where they were lost.
+    pub async fn keep_lost(&self, folder: &WorkFolder, files: &[PathBuf]) -> Result<(), GitError> {
+        let _lock = self.enter(folder).await?;
+        let before = load(folder).await?;
+        let mut notes = before.clone();
+        let names = files.iter().map(|path| path.to_string_lossy().into_owned());
+        notes.lost.extend(names);
+        save(folder, &notes, &before).await
+    }
+
     /// Folders that came with a setup, such as those with installed packages.
     pub(super) async fn made_by_setup(folder: &WorkFolder) -> Result<Vec<PathBuf>, GitError> {
         let made = load(folder).await?.made;

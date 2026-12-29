@@ -956,3 +956,53 @@ async fn a_folder_with_lost_changes_that_the_user_has_not_heard_of_does_not_begi
 
     assert_eq!(ready(&site).await.lost, lost);
 }
+
+const UNDOES: &str = "setup = \"git checkout --quiet HEAD -- total.rs; exit 1\"";
+
+/// The user has dropped a work before they could read it, and hands the story over again.
+#[tokio::test]
+async fn a_work_that_begins_again_still_tells_of_lost_changes() {
+    let Some(site) = site(UNDOES).await else {
+        return;
+    };
+    let folder = site.folder().await;
+    site.write("total.rs", "of the user\n").await;
+    assert!(ready(&site).await.lost.is_some());
+    let main = site.main_moves("other.rs", "other\n");
+
+    let start = site.folders.make(&place()).await.expect("a new one");
+
+    assert_eq!(start.base, main);
+    set(&site, "");
+    let readied = ready(&site).await;
+    assert_eq!(readied.how, Ok(Cut::Done(Prepared::Nothing)));
+    assert_eq!(readied.lost, Some(gone(&folder)));
+
+    let told = LiveFolders::told_of_lost(&site.folders, &place()).await;
+    told.expect("a note");
+    site.folders.make(&place()).await.expect("a new one");
+    assert_eq!(ready(&site).await.lost, None);
+}
+
+/// Such as with the engine, so nobody has looked yet what it has undone.
+#[tokio::test]
+async fn a_work_that_begins_again_tells_what_a_setup_undid_that_was_cut_off() {
+    let Some(site) = site("setup = \"true\"").await else {
+        return;
+    };
+    let before = site.read("total.rs").await;
+    site.write("total.rs", "of the user\n").await;
+    let (folders, folder) = site.folders.open(&place()).await.expect("open");
+    let git = site.world.path("setup-git");
+    fs::create_dir(&git).expect("folder");
+    let begun = folders.begin_setup(&folder, "true", &git).await;
+    assert!(
+        matches!(begun, Ok(crate::git::Setup::Ready(_))),
+        "{begun:?}"
+    );
+    site.write("total.rs", &before).await;
+
+    site.folders.make(&place()).await.expect("a new one");
+
+    assert_eq!(ready(&site).await.lost, Some(gone(folder.path())));
+}
