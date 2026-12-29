@@ -127,6 +127,7 @@ pub fn showing_works(snapshot: Snapshot, works: &[(&str, Phase, Option<Hold>)]) 
         agent: Some("claude".into()),
         phase: *phase,
         step: None,
+        running: None,
         hold: hold.clone(),
         wait: None,
         since: now(),
@@ -237,6 +238,7 @@ pub const RIGHT: MouseEventKind = MouseEventKind::Down(MouseButton::Right);
 pub fn look_in_demo(at: &Subject) -> Result<Content, PortError> {
     match at {
         Subject::Hints(_) => Ok(Content::Hints(None)),
+        Subject::Split(_) => Ok(Content::Split(None)),
         Subject::Replies(_) => Ok(Content::Replies(None)),
         at => wait(demo::ports(now()).github.look(at)),
     }

@@ -132,8 +132,9 @@ pub use issue_gap::IssueGap;
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
-    AgentAnswer, AgentKind, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone,
-    ByItself, CopiedFile, LocalNote, OpenWork, Preparing, Price, Reviewer,
+    AgentAnswer, AgentKind, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart,
+    AgentToAllow, AgentYes, Alone, ByItself, CopiedFile, LocalNote, LostStories, OpenWork,
+    Preparing, Price, RepoToAllow, Reviewer,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
@@ -182,7 +183,7 @@ pub use subject::{
     Skipped, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights, Unsure, Workflow,
     Workflows, is_fence, suggestions,
 };
-pub use to_review::{ReviewTrip, ToReview};
+pub use to_review::{ReviewTrip, ToReview, by_itself, left_alone};
 pub use to_team::{AboutWork, Left, OpenCheck, Owners, ToTeam, Unproven};
 pub use unsaved::{
     DraftDoubt, FoundText, KnownDraft, KnownText, Notice, StoryAnswer, StoryInput, StoryPage,

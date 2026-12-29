@@ -4,7 +4,7 @@ use std::os::unix::fs::symlink;
 
 use super::super::results::{is_refused, knows, new_runner};
 use super::*;
-use crate::domain::work::{LimitKind, Yield};
+use crate::domain::work::{Act, AgentNow, Deed, LimitKind, Yield};
 
 const BUILD: &str = include_str!("../../codex/tests/lines/build.jsonl");
 const THREAD: &str = "01a2b7a9-a1b1-7242-b9ff-e957cff4fb96";
@@ -448,4 +448,46 @@ async fn a_conversation_that_got_too_long_is_not_gone_on_with() {
     assert!(!failure(&end).1 && !end.is_conversation_lost);
     play(&stage, "true");
     assert!(stage.0.run(going_on()).await.is_conversation_lost);
+}
+
+/// Its lines say nothing of that, and none comes for as long as the command runs.
+#[tokio::test]
+async fn what_codex_has_used_up_is_told_during_a_long_command() {
+    if !has_sandbox() {
+        return;
+    }
+    let asks: Vec<_> = (1..=3).map(|n| answered(n * 10)).collect();
+    let is_command = |line: &&str| line.contains("item.started") && line.contains("command");
+    let command = BUILD.lines().find(is_command).expect("a command");
+    let runs = format!("echo '{command}'\nsleep 1\n{}\nsleep 60", keeping(&asks));
+    let stage = playing(&runs);
+    let told = Mutex::new(Vec::new());
+    let stop = CancellationToken::new();
+    let tell = |now: AgentNow, news| {
+        told.lock().expect("no panic").push((now, news));
+        if now.turns.is_some() {
+            stop.cancel();
+        }
+    };
+    let place = stage.0.place();
+    let mut job = step();
+    job.limits.time = Duration::from_secs(30);
+
+    let running = stage.0.runner.run(&WORK, &place, job, stop.clone(), &tell);
+    let end = running.await;
+
+    let told = told.lock().expect("no panic").clone();
+    assert_eq!(end.end, StepEnd::Stopped, "{told:?}");
+    let runs = AgentNow {
+        act: Some(Act::Does(Deed::Run)),
+        ..AgentNow::default()
+    };
+    let counted = AgentNow {
+        turns: Some(3),
+        tokens: Some(35),
+        ..runs
+    };
+    // The program itself was silent, so it is no sign of life.
+    let expected = [(runs, News::Line), (counted, News::Count)];
+    assert_eq!(told[..2], expected);
 }

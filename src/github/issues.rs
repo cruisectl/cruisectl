@@ -4,6 +4,7 @@
 //! columns, sprints, estimates and an order. Without one, GitHub has no sprints and no order
 //! that somebody chose, so the newest issue comes first.
 
+mod create;
 mod list;
 mod look;
 mod moves;
@@ -21,19 +22,24 @@ use tokio::sync::Mutex;
 
 use self::list::Lists;
 use self::look::{Given, Look, about};
-use self::project::{Plan, Project, order};
+use self::moves::ways;
+use self::project::{Plan, Project, arrival, order};
 use self::status::Preview;
 use super::answer::Missing;
 use super::client::Client;
 use super::error::Failed;
 use super::reader::{Hands, Reader};
+use crate::clean::clean;
 use crate::domain::report::Facts;
-use crate::domain::{IssueGap, PostKind, StoryDetails, StoryKey};
+use crate::domain::{
+    Created, IssueGap, IssueId, NewStory, PostKind, StoryDetails, StoryForm, StoryKey,
+};
 use crate::ports::{
-    Ask, Fetched, Jira, LostPost, NewPost, NotPosted, OpenPost, PortError, Posted, RankMove,
-    Refusal, SprintMove, StatusMove, StoryMoved, Unplanned,
+    Ask, Fetched, Jira, LostPost, LostStory, LostStoryFate, NewPost, NotPosted, OpenPost,
+    PortError, Posted, RankMove, Refusal, SprintMove, StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
+const NO_REPO: &str = "The settings name no repo for new issues. Add one to repos, under [issues].";
 const NO_ACTIVITY: &str = "cruisectl can't read yet what you did in your issues. Look at them on \
                            GitHub.";
 
@@ -112,6 +118,24 @@ impl Issues {
         })
     }
 
+    /// The repo of new issues: this one if the settings have it, or else their first one.
+    fn repo_of_new(&self, wanted: Option<&str>) -> Result<&str, PortError> {
+        let mut repos = self.repos.iter();
+        let Some(wanted) = wanted else {
+            let first = repos
+                .next()
+                .ok_or_else(|| PortError::Refused(NO_REPO.into()));
+            return first.map(|repo| &**repo);
+        };
+        let found = repos.find(|repo| repo.eq_ignore_ascii_case(wanted));
+        found.map(|repo| &**repo).ok_or_else(|| {
+            let wanted = clean(wanted);
+            PortError::Refused(format!(
+                "The settings don't name {wanted} any more, under [issues]. Pick another repo."
+            ))
+        })
+    }
+
     fn reader(&self) -> Reader {
         Reader::new(self.client.clone())
     }
@@ -177,6 +201,11 @@ impl Jira for Issues {
         moves::make(&hands, &self.preview, self.project.as_deref(), change).await
     }
 
+    async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
+        let reader = self.reader().for_user();
+        Ok(ways::read(&reader, &self.preview, self.project.as_deref(), key).await?)
+    }
+
     async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
         let hands = Hands::new(&self.client, &self.client.me().id);
         let reader = hands.reader();
@@ -189,6 +218,38 @@ impl Jira for Issues {
         let reader = hands.reader();
         let project = self.to_plan(&reader).ok_or_else(no_plan)?;
         order::set_sprint(&hands, &project, change).await
+    }
+
+    async fn form(
+        &self,
+        project: Option<&str>,
+        kind: Option<&str>,
+    ) -> Result<StoryForm, PortError> {
+        let repo = self.repo_of_new(project)?;
+        let reader = self.reader().for_user();
+        let project = self.to_plan(&reader);
+        Ok(create::form(&reader, project.as_ref(), repo, kind).await?)
+    }
+
+    async fn create(&self, story: &NewStory) -> Result<Created, PortError> {
+        let repo = self.repo_of_new(Some(&story.project))?;
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        create::create(&hands, self.to_plan(&reader).as_ref(), repo, story).await
+    }
+
+    async fn estimate(&self, id: &IssueId, points: f32) -> Result<(), PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        let project = self.to_plan(&reader).ok_or_else(no_plan)?;
+        arrival::estimate(&hands, &project, id, points).await
+    }
+
+    async fn find_created(&self, lost: &LostStory) -> Result<LostStoryFate, PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        // Also in a repo that the settings don't name any more.
+        Ok(create::find(&hands, self.to_plan(&reader).as_ref(), lost).await?)
     }
 
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {

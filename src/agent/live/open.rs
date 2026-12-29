@@ -21,8 +21,8 @@ use crate::agent::refusal::Refusal;
 use crate::agent::run::with_left;
 use crate::agent::start::{add_variables, crashed};
 use crate::agent::{AgentPlace, Runner};
-use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel, look_for_agent};
+use crate::ai::{Environment, Installed, Program};
 use crate::domain::work::{Conversation, WorkId};
 use crate::pty::{AgentHome, Launch};
 
@@ -74,6 +74,9 @@ pub trait LiveAgents: Send + Sync {
     /// sentence. `None` if there is a login for it, though nobody has tried whether it works.
     /// This reads files.
     fn needs(&self, program: Program, model: Option<&str>) -> Option<String>;
+
+    /// Those that are on this computer. This only looks for their files and starts none.
+    fn installed(&self) -> Vec<Program>;
 }
 
 #[async_trait]
@@ -99,6 +102,12 @@ impl LiveAgents for Runner {
 
     fn needs(&self, program: Program, model: Option<&str>) -> Option<String> {
         needs(&self.data_dir, program, model)
+    }
+
+    fn installed(&self) -> Vec<Program> {
+        let variables = self.env.iter().cloned();
+        let variables = variables.map(|(name, value)| (name.into(), value.into()));
+        Installed::look(&variables.collect::<Environment>()).programs
     }
 }
 

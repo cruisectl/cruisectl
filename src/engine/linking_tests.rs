@@ -247,3 +247,55 @@ fn a_link_to_a_story_of_the_other_service_waits_for_its_board() {
     let manual = to(Link::Manual, "shop/pay#9", &["shop/pay#1"]);
     assert_eq!(story(2, &issues), manual);
 }
+
+/// With what cruisectl knows from its own work on it.
+fn linked_with_own(pr: Pr, own: &str) -> (Link, Option<StoryKey>, Vec<StoryKey>) {
+    let known = stories(&["PAY-1", "PAY-2"]);
+    let pr = Links::default().linked_with(pr, &known, Some(&key(own)));
+    (pr.link, pr.story, pr.also)
+}
+
+#[test]
+fn a_pull_request_of_a_work_belongs_to_its_story_without_naming_it() {
+    let silent = from_github(1, "feat/change-3fa4c91e", &["UTF-8"]);
+    assert_eq!(
+        linked_with_own(silent.clone(), "PAY-1"),
+        to(Link::Own, "PAY-1", &[])
+    );
+    let other = from_github(1, "feat/card", &["PAY-2"]);
+    assert_eq!(
+        linked_with_own(other, "PAY-1"),
+        to(Link::Own, "PAY-1", &["PAY-2"])
+    );
+    // What the user can see says it as well.
+    let named = from_github(1, "feat/pay-1-card", &["PAY-1"]);
+    assert_eq!(
+        linked_with_own(named, "PAY-1"),
+        to(Link::Branch, "PAY-1", &[])
+    );
+    // A name in the text alone leaves a doubt.
+    let guess = from_github(1, "agent/card", &["PAY-2", "PAY-1"]);
+    assert_eq!(
+        linked_with_own(guess, "PAY-1"),
+        to(Link::Own, "PAY-1", &["PAY-2"])
+    );
+    let own_first = from_github(1, "agent/card", &["PAY-1", "PAY-2"]);
+    assert_eq!(
+        linked_with_own(own_first, "PAY-1"),
+        to(Link::Own, "PAY-1", &["PAY-2"])
+    );
+    // The story has left the board.
+    assert_eq!(linked_with_own(silent, "PAY-9"), NOTHING);
+}
+
+#[test]
+fn what_the_user_said_wins_over_a_work() {
+    let mut links = Links::default();
+    links.load([PrLink {
+        pr: pr_id(1),
+        story: None,
+    }]);
+    let pr = from_github(1, "feat/card", &[]);
+    let pr = links.linked_with(pr, &stories(&["PAY-1"]), Some(&key("PAY-1")));
+    assert_eq!((pr.link, pr.story), (Link::Manual, None));
+}
