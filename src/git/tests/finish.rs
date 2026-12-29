@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::merge::conflict;
-use super::story::{Story, agreed_to, has_marks, is_dropped, key_file};
+use super::story::{Story, agreed_to, has_marks, is_dropped, key_file, only};
 use super::world::has_sandbox;
 use crate::git::{AgentGit, Commit, Doubt, Doubtful, GitError, Refused};
 
@@ -241,7 +241,7 @@ async fn a_merge_by_the_agent_can_be_undone() {
     let undone = story.undo().await.expect("undone");
 
     assert_eq!((&undone.to, &story.head()), (&ours, &ours));
-    let kept = undone.kept.expect("kept").to_string();
+    let kept = only(undone.kept).to_string();
     story.git(&["merge-base", "--is-ancestor", theirs.as_str(), &kept]);
     assert_eq!(story.status(), "");
     assert_eq!(story.read("total.rs").as_deref(), Some("ours\n"));
