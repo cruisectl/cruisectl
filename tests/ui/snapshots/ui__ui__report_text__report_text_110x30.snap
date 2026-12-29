@@ -10,7 +10,7 @@ expression: ui.text()
 
  ❯2026-03-10
 
-  Failed webhooks are sent again (PAY-142, shop/billing-api#93, 4f2a9c1, by claude).
+  Failed webhooks are sent again (PAY-142, 4f2a9c1, shop/billing-api#93, by claude).
 
 
 

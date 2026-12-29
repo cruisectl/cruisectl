@@ -442,7 +442,7 @@ fn the_cursor_goes_through_the_text_and_opens_its_links() {
     assert_eq!(ui.keys("o"), []);
     assert_shows(&ui, &["Which page?", "PAY-142", "4f2a9c1"]);
     let page = "https://github.com/shop/billing-api/commit/4f2a9c1d77";
-    assert_eq!(ui.keys("3"), [Effect::Browse(page.into())]);
+    assert_eq!(ui.keys("2"), [Effect::Browse(page.into())]);
 
     let link = "[mine](https://shop.atlassian.net/browse/PAY-142)";
     ui.keys("e");
