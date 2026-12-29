@@ -17,6 +17,7 @@ use super::layout::{Border, PaneId};
 use super::saving::Format;
 use super::screens::detail::Link;
 use crate::domain::noticed::NoticedId;
+use crate::domain::numbers::{Ran, StopKind};
 use crate::domain::put_aside::AsideId;
 use crate::domain::repo_check::RepoNeed;
 use crate::domain::report::ReportOf;
@@ -65,6 +66,9 @@ pub enum Target {
     Deed(String),
     /// Opens this, wherever the user is.
     Item(ItemRef),
+    /// Leads back from the open story to this one before it, or else to the screen, whatever
+    /// is searched or selected.
+    BackTo(Option<ItemRef>),
     /// Opens what a message of the engine is about, or the first list if it's about more
     /// than one.
     News(Option<Cause>),
@@ -173,6 +177,7 @@ pub enum Spot {
     /// A story that has a slide or could have one.
     Slide(RowId),
     Aside(AsideRow),
+    Number(NumberRow),
 }
 
 /// A row in the list of what was put aside.
@@ -181,6 +186,18 @@ pub enum AsideRow {
     /// Something that nobody could read: its path, and which one with this path it is, from 0.
     Unread(String, usize),
     One(AsideId),
+}
+
+/// A row of the numbers about agents that work by themselves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NumberRow {
+    /// One with this name.
+    Figure(&'static str),
+    Reason(StopKind),
+    /// All numbers of this program and model.
+    Agent(Ran),
+    /// All numbers of this repo.
+    Repo(String),
 }
 
 /// A row in the list of what agents noticed.

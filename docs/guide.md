@@ -4,7 +4,7 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 
 ## The first and the last line
 
-The first line names the screens, with the open one in brackets. The number at My work says how much needs you, and the one at Agents how many are at work. If agents build stories by themselves, Queue has the number that isn't finished. On the right is the sprint.
+The first line names the screens, with the open one in brackets. The number at My work says how much needs you, and the one at Agents how many are at work. If agents build stories by themselves, Queue has the number that isn't finished. On the right is the sprint. While a story is open, the first line has the way back, the title of the story and its state instead.
 
 The last line begins with what you most likely want to do next with the chosen item, if there is something. The other keys that work now follow; the menu has the rest. When the data is older than ten minutes, or Jira wants no requests for now, it says so on the right.
 
@@ -93,7 +93,7 @@ Hours that aren't in Jira are only in the open window, so save the report before
 
 `:report text` lets an AI turn the open page into sentences for somebody who wasn't there. It asks you before the first time and names the program and its service. The same command stops it.
 
-Each sentence stands on entries of the page, and the links behind it come from these entries, not from the AI. cruisectl leaves out a sentence without such an entry, or with a number, a length of time, an issue, a pull request or an address that isn't there, and says how many it left out. For numbers and times in words, it knows the usual ones in English, German, French and Spanish. It also says how many entries the text doesn't tell of. Hours never go to the AI, so add them yourself if somebody needs them. An AI can still get something wrong, so read the text before you give it to anybody.
+Each sentence stands on entries of the page, and the links behind it come from these entries, not from the AI. cruisectl leaves out a sentence without such an entry, or with a number, a length of time, an issue, a pull request or an address that isn't there, and says how many it left out. For numbers and times in words, it knows the usual ones in English, German, French and Spanish. It also says how many entries the text doesn't tell of. Hours never go to the AI, so add them yourself if somebody needs them. An AI can still get something wrong.
 
 `e` opens the text in your editor. `y` copies it and `:report save` saves it, as Markdown. `R` lets the AI write it anew, and cruisectl asks before that replaces your changes. `Esc` goes back to the list, which stays as it was. The text is only in the open window, so save it before you close it.
 
@@ -162,7 +162,7 @@ A pull request belongs to the story whose key is in its branch, or else in its t
 
 ## Issues on GitHub
 
-If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can read them, comment on them, move them to another column, plan them on a Project, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work yet, and the key says so:
+If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can read them, comment on them, move them to another column, plan them on a Project, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work, and the key says so:
 
 - editing and creating issues. Do that on GitHub: `o` opens the issue there.
 - creating, starting and completing sprints. GitHub has them in the settings of the Project.
@@ -177,7 +177,9 @@ What a move changes depends on where your columns come from:
 - **The statuses that GitHub has for issues in some repos:** the status. "Done" closes the issue, and another column opens it again. GitHub can't take a status away again, so nothing goes back to having none, also not with `u`. The same goes for an issue that was closed as a duplicate: you can open it here, but only GitHub's page can close it like that again.
 - **Neither of them:** "Closed" closes the issue as completed, and "Open" opens it again.
 
-An issue can be closed and still stand in any column but the last, for example in one of a Project. Its card and its page then say `closed on GitHub`, and the message after a move or `u` says it too. Reopen it on GitHub if it isn't done.
+The Story tab of an issue says who wrote it, and whether GitHub counts them as part of the repo: as its owner, as a member of its organization or as a collaborator. It also names others who have changed its title or its text since. In a public repo, everybody can write one.
+
+An issue can be closed and still stand in any column but the last, for example in one of a Project. Its card, its row in the backlog and its page then say `closed on GitHub`, and the message after a move or `u` says it too. Reopen it on GitHub if it isn't done.
 
 `p` also moves the issue of a pull request to where your team looks for reviews, as for stories of Jira. If GitHub has statuses for your issues, it often does that by itself once the pull request is no draft any more, and cruisectl then says that the issue is there already. If the pull request closes several issues, only the first one goes along, and the form names the others. An issue that can only be open or closed stays as it is.
 
@@ -196,6 +198,10 @@ Comments stand below the line that they are about. A resolved conversation takes
 If commits came since you last looked, the tab says so, and `d` shows only what they changed. `d` again shows everything. What you have seen is kept on this computer, for each pull request up to its newest commit. A commit counts as seen once you press a key or use the mouse while its changes are in front of you, so what comes while you are away is still new when you are back. If somebody has rewritten the branch, or GitHub no longer has the old commit, you see all changes and why. After a merge from another branch, files that the pull request itself doesn't change are left out and counted.
 
 `e` opens the file under the cursor in your own editor, at that line. If one of your folders of the repo is at the commit that you see, your own file opens, so you can change it. Otherwise, or if you have changed that line there, you get a read-only copy of the file as it is in that commit, and cruisectl says why. While its engine runs, copies are deleted about a day later, and all of them when you log out of GitHub. A file whose name has signs that can't be shown doesn't open, because another file could have nearly the same name. cruisectl can tell the line to vi, Vim, Neovim, nano, micro, Emacs, Kakoune, Helix, VS Code, Zed, Sublime Text and some others. Other editors open the file at its start.
+
+Before an agent's changes have a pull request, the tab shows what is new in its work folder since its branch left the main branch. That includes what isn't committed yet. While the tab is open, cruisectl looks again every half minute, because the agent can go on at any time. Below the changes it names the files that it doesn't show, and says why: they could hold a login, Git was told to skip them, or they are repos of their own, such as submodules. Files that Git ignores aren't shown, also if the agent has committed them.
+
+If a story has several pull requests or work folders, `h` and `l` go from one to the next. A work folder isn't among them while its repo has an open pull request of the story, because that shows its changes. After a merge, it is there only if its agent has gone on since. Notes on lines, `d` and `e` need a pull request.
 
 ## Hints for a review
 
@@ -232,7 +238,7 @@ A comment can have characters that nobody sees and that make it look different f
 - `a` resolves the conversation, or opens it again. It only resolves what you could read: if somebody has written there or changed a comment since, it changes nothing and tells you to look again. Opening a conversation again also takes back what you said here about its comments. If GitHub doesn't let you resolve it, or there is nothing to resolve, `a` marks a comment of a person or an overview by Copilot as seen, so that it no longer counts under "Needs you". Press `a` again to take that back.
 - `x` rejects a comment of an AI. You have to say why.
 - If an agent that works by itself has fixed the comment of an AI, `c` offers to say so on GitHub. The form opens with the text, which names the newest commit in which the reviewer has seen the fix. Nobody sees it on GitHub until you press `Ctrl+s`, and then it stands there under your name, so read it first and change what you like. This needs the commit to be in the branch of the pull request. As soon as you have written anything below the comment, `c` opens an empty form again, also if you wrote it before the fix. Post it before you resolve the conversation with `a`: cruisectl doesn't offer it for a resolved one. For a general comment, the first line of the answer names the comment, and cruisectl knows by that line that you have posted it, so leave the line in. If two comments of the same AI begin with the same words, or cruisectl can't read all comments, it offers nothing.
-- If the agent has rejected the comment, `c` offers its reason in the same way, below "This stays as it is.". Your home folder, the work folder, the logins that cruisectl knows and, unless others may read it, the story are taken out first. If that isn't possible, or cruisectl can't tell what is private, it offers nothing, and the reason stays with you. A program can't notice everything, so read the whole text before you send it. If it doesn't fit into the window, the form says how many rows are below.
+- If the agent has rejected the comment, `c` offers its reason in the same way, below "This stays as it is.". Your home folder, the work folder, the logins that cruisectl knows and, unless others may read it, the story are taken out first. If that isn't possible, or cruisectl can't tell what is private, it offers nothing, and the reason stays with you. A program can't notice everything. If it doesn't fit into the window, the form says how many rows are below.
 - What an agent has fixed or rejected, you can take back: with `a`, or in a conversation at a line of code with `x` and then `Ctrl+x`, since `a` resolves it on GitHub there.
 - `s` gives a comment of a person to the agent that works on this pull request by itself, after a question that shows it. The [reference](reference.md#agents-that-work-by-themselves) says more.
 
@@ -326,7 +332,7 @@ To look at every story before it is created, set `ai_stories = "draft"` for a re
 
 ```toml
 [ai]
-programs = ["claude", "opencode: ollama/qwen3.5:9b"] # the first one is asked
+programs = ["claude", "opencode: ollama/<model>"] # the first one is asked
 
 [[repos]]
 path = "~/work/web"
@@ -336,9 +342,9 @@ ai_stories = "draft"
 
 Without a note, `:ai` looks for stories that are missing: in the epic of the story under the cursor, or in the whole backlog. It shows up to five suggestions and marks those that are like a story you have. `v` picks several, `a` answers a question of the AI, `x` never shows a suggestion again (`u` brings it back), `:ai` once more stops the search, and `Enter` writes and creates the picked ones. For this, the AI gets the titles of the stories on your board, the text of the epic and that of two stories.
 
-If a repo names `agents`, no other program gets its stories. If it names a model there, such as `"claude: opus"`, name the same one in `programs`. Without `agents`, or with an empty list, every program under `[ai]` may write stories, after you agreed. It never sees your code. `programs = []` turns this off. Of OpenCode 1, you need version 1.17.0 or newer, and of OpenCode 2, version 2.2.6 or newer. If you leave out `programs`, Claude Code, GitHub Copilot CLI and OpenCode are asked, but not Codex: that one you have to name, as `"codex"`. It needs version 0.180.0 or newer, but not 1.0 yet, and uses the login that you have for it. If you have a key in `CODEX_API_KEY` instead, add `variables = ["CODEX_API_KEY"]` under `[ai]`.
+If a repo names `agents`, no other program gets its stories. If it names a model there, such as `"claude: opus"`, name the same one in `programs`. Without `agents`, or with an empty list, every program under `[ai]` may write stories, after you agreed. It never sees your code. `programs = []` turns this off. Of OpenCode 1, you need version 1.17.0 or newer, and of OpenCode 2, version 2.2.6 or newer. If you leave out `programs`, Claude Code, GitHub Copilot CLI and OpenCode are asked, but not Codex: that one you have to name, as `"codex"`. It needs version 0.180.0 or newer, but below 1.0, and uses the login that you have for it. If you have a key in `CODEX_API_KEY` instead, add `variables = ["CODEX_API_KEY"]` under `[ai]`.
 
-Ollama also has models that run on the internet. If OpenCode uses a model of Ollama, cruisectl asks Ollama where that runs, before it asks you and again before each text. The question then names the place, or says that nobody knows it. If all `agents` of a repo are models of Ollama, such as `agents = ["opencode: ollama/*"]`, its stories only go to a model on this computer. A model with a name like `gpt-oss:120b-cloud` in that list lifts this limit. cruisectl has to rely on what Ollama says.
+Ollama also has models that run on the internet. If OpenCode uses a model of Ollama, cruisectl asks Ollama where that runs, before it asks you and again before each text. The question then names the place, or says that nobody knows it. If all `agents` of a repo are models of Ollama, such as `agents = ["opencode: ollama/*"]`, its stories only go to a model on this computer. A model whose tag is `cloud` or ends in `-cloud` in that list lifts this limit. cruisectl has to rely on what Ollama says.
 
 An answer of a service may take 3 minutes. A model that runs on this computer gets 30, because it can be slow without a graphics card. You don't have to wait for it: `Enter` on the draft in the backlog offers to stop the writing, and `:ready stop` ends the checks of several stories. Everything else stops when you type the same command once more.
 
@@ -346,7 +352,7 @@ An answer of a service may take 3 minutes. A model that runs on this computer ge
 
 `:improve say what happens after a refund` lets the AI rewrite the title and the description of the story under the cursor, or of the one that is open. Without a note, it brings the story into your template and makes it clearer. A right click on the story has the same, and `:improve` once more stops it. The AI gets the title and the description, your note and your template. It doesn't see your code or the comments. cruisectl asks you before the first story goes there. It asks again whenever a text seems to show a password, a token or a key.
 
-You then see which lines would change. Nothing goes to Jira before you say yes to that. If you say no, the change is kept: edit the story to go on with it, or throw it away there. If somebody changed the same in Jira meanwhile, cruisectl asks which version counts. After saving, `u` takes the change back.
+You then see which lines would change. Nothing goes to Jira before you choose `Save` there. With `Not now`, the change is kept: edit the story to go on with it, or throw it away there. If somebody changed the same in Jira meanwhile, cruisectl asks which version counts. After saving, `u` takes the change back.
 
 The AI can't add pictures, links with other words than their address, or people to call with an `@`. Those that the story has stay if the AI keeps them. If it leaves out a picture or something else that an editor for text can't show, cruisectl names it and asks once more.
 
@@ -362,7 +368,7 @@ If anything happened to the story in Jira after the check, also a comment or a m
 
 `:ready yes` says that the story is ready, whatever an AI thinks. That counts until its title, description or criteria change. If Jira has a newer version of the story than the one on your screen, cruisectl shows you its title and asks first. `:ready no` takes your word back, and then the last answer of an AI counts again.
 
-`:ready ask` opens a comment with the open questions. Change them as you like. When you send it, cruisectl first shows the whole text, and nothing goes to Jira before you say yes. If you send the questions just as they are, the story stays unclear until somebody answers or changes it. Any other text of yours could already be an answer, so the mark then says "check again".
+`:ready ask` opens a comment with the open questions. Change them as you like. When you send it, cruisectl first shows the whole text, and nothing goes to Jira before you choose `Send` there. If you send the questions just as they are, the story stays unclear until somebody answers or changes it. Any other text of yours could already be an answer, so the mark then says "check again".
 
 With stories selected by `v`, `:ready` checks all of them. `:ready sprint` checks the sprint of the story under the cursor, or else the active one. Both leave out stories that somebody has started, also if that happens during the checks, and `:ready sprint` also leaves out sub-tasks. cruisectl first reads the stories, which costs nothing, and then asks you: the question says how many checks an AI has to do, and how long one takes at most. If an answer can't be used, the AI is asked once more. How much each one costs, and how much of your usage is left, only the AI program knows. Stories with an answer that still holds aren't in that number. At most 50 stories can be checked at once.
 
@@ -399,7 +405,7 @@ leave_terminal = "f9"
 
 ## An agent for a story
 
-`s` on a story starts an AI program in a terminal, which gets the story and works on it with you. It doesn't work for [issues on GitHub](#issues-on-github) yet. The program can be Claude Code, OpenCode, Codex or Gemini CLI. It needs Linux, the package `bubblewrap` in version 0.8 or newer, and a repo whose settings allow it:
+`s` on a story starts an AI program in a terminal, which gets the story and works on it with you. It doesn't work for [issues on GitHub](#issues-on-github). The program can be Claude Code, OpenCode, Codex or Gemini CLI. It needs Linux, the package `bubblewrap` in version 0.8 or newer, and a repo whose settings allow it:
 
 ```toml
 [[repos]]
@@ -408,15 +414,15 @@ jira_projects = ["PAY"] # these stories find this repo first
 agents = ["claude"] # or "claude: opus" for a model
 ```
 
-OpenCode needs version 2, the name of a model, and an API key or Ollama with a model on this computer. How to write that is [in the reference](reference.md#agents-that-work-by-themselves). In the terminal, it has only this one model, and you can't switch to another. Codex needs version 0.180.0 or newer, but not 1.0 yet, and an API key of OpenAI; an account of ChatGPT doesn't work yet. Without a model, as in `"codex"`, it takes the newest one, which can change with an update and cost more; `"codex: gpt-6-sol"` avoids that. Gemini CLI, as `"gemini"`, needs version 0.74.1 or newer, but not 1.0 yet, and an [API key of Google](https://aistudio.google.com/apikey); an account of Google doesn't work. Without a model, it picks one for each question, so name one, such as `"gemini: gemini-2.5-pro"`, if you want to know what it costs.
+OpenCode needs version 2, the name of a model, and an API key or Ollama with a model on this computer. How to write that is [in the reference](reference.md#agents-that-work-by-themselves). In the terminal, it has only this one model, and you can't switch to another. Codex needs version 0.180.0 or newer, but below 1.0, and an API key of OpenAI; an account of ChatGPT doesn't work. Without a model, as in `"codex"`, it takes the newest one, which can change with an update and cost more; `"codex: gpt-6-sol"` avoids that. Gemini CLI, as `"gemini"`, needs version 0.74.1 or newer, but below 1.0, and an [API key of Google](https://aistudio.google.com/apikey); an account of Google doesn't work. Without a model, it picks one for each question, so name one, such as `"gemini: gemini-2.5-pro"`, if you want to know what it costs.
 
 An agent finds Codex if it was installed with OpenAI's own installer or with npm, and Gemini CLI if it was installed with npm. If one of them or Node.js is in another place in your home folder, such as `~/.nvm/versions/node/v22.12.0`, name that folder [in `tools`](reference.md#agents-that-work-by-themselves).
 
-To keep the code of a repo away from AI services, allow only a model on this computer, such as `agents = ["opencode: ollama/qwen3.5:9b"]`, and don't set `copilot_review`. The form before the start says who gets the code, and warns you if the model is too weak. If it says that no AI service gets the code, that holds for the whole story, also if you change your settings later: Copilot isn't asked, and cruisectl asks you before an agent with a service would get the code. The agent can still reach the servers in `package_servers`, and pull requests go to GitHub as always.
+To keep the code of a repo away from AI services, allow only a model on this computer, such as `agents = ["opencode: ollama/<model>"]`, and don't set `copilot_review`. The form before the start says who gets the code, and warns you if the model is too weak. If it says that no AI service gets the code, that holds for the whole story, also if you change your settings later: Copilot isn't asked, and cruisectl asks you before an agent with a service would get the code. The agent can still reach the servers in `package_servers`, and pull requests go to GitHub as always.
 
-In the form you can also let the agent work by itself: it then plans, builds and tests the story, opens a draft pull request and asks you when it needs you. This is new, so read [how it works](reference.md#agents-that-work-by-themselves) first. The rest of this section is about an agent in a terminal.
+In the form you can also let the agent work by itself: it then plans, builds and tests the story, opens a draft pull request and asks you when it needs you. Read [how it works](reference.md#agents-that-work-by-themselves) first. The rest of this section is about an agent in a terminal.
 
-First you see the repo, the branch and everything that the agent is told. If the agent still needs a login or a key, or its conversation can't go on once it has ended, the form says so. Change the instructions as you like, also in your editor with `Ctrl+e`. The text of the story comes from Jira and can't be changed there. `Ctrl+s` starts the agent. If the story, the branch or your settings changed meanwhile, nothing starts and you see the form again. `Esc` closes it and keeps your words until you close cruisectl.
+First you see the repo, the branch, the name and email address that the commits will carry, and everything that the agent is told. The form begins with the repo that has the project of the story in `jira_projects`. Only the story for a missing guide that [`:repos`](reference.md#what-your-repos-lack) makes begins with the repo in its title, and the form then says which one your settings have first. It stays with that one if you allow only models on this computer there and others in the repo of the title. It also stays where an agent has worked on the story already. If the agent still needs a login or a key, or its conversation can't go on once it has ended, the form says so. Change the instructions as you like, also in your editor with `Ctrl+e`. The text of the story comes from Jira and can't be changed there. `Ctrl+s` starts the agent. If the story, the branch or your settings changed meanwhile, nothing starts and you see the form again. `Esc` closes it and keeps your words until you close cruisectl.
 
 If the story isn't where the work is on your board, it moves there once the agent has started. The form says so and lets you turn that off, and `u` undoes it. After you move a story there yourself, the message offers **Start an agent**. It never starts an agent by itself.
 
@@ -460,7 +466,7 @@ After its end, its commits get onto the branch in that folder. Files that it did
 
 `x` in `:agents` stops an agent. The question before that says how many changes are not committed, where a new folder counts as one, and how many commits aren't pushed. If GitHub doesn't answer within a few seconds, what cruisectl last heard from it counts. They stay in the work folder. Files that Git ignores don't count, and nobody looks into submodules or further worktrees; the question says if there are any. Only the temporary folder of the agent is deleted at its end, so what it has put there is gone. If cruisectl can't find out what is open, it says so.
 
-`r` on an agent of Claude Code that has ended goes on with its conversation, in the same folder. That also works after a restart of the computer. The agent is told nothing new, so write in its terminal what it should do next. It starts with the model that your settings name now, and only if they still allow it for the repo. The others can't go on yet, and of a conversation with Codex or Gemini CLI nothing is kept. Start a new agent for the story instead, which finds the files as they are.
+`r` on an agent of Claude Code that has ended goes on with its conversation, in the same folder. That also works after a restart of the computer. The agent is told nothing new, so write in its terminal what it should do next. It starts with the model that your settings name now, and only if they still allow it for the repo. The others can't go on, and of a conversation with Codex or Gemini CLI nothing is kept. Start a new agent for the story instead, which finds the files as they are.
 
 ### When an agent needs you
 
@@ -600,7 +606,7 @@ With the mouse, a first click chooses a pane. Drag a border to resize, a title t
 
 ## The mouse
 
-Everything on the screen can be clicked, and nothing needs a mouse. A click selects and a double click opens. A right click lists what you can do with a story, or with all selected ones, and the wheel scrolls what is under the pointer. Drag a card to another column, or a story of the backlog to another place or onto the name of a sprint; `Esc` cancels. To select text, hold `Shift`; in some terminals it is another key. To turn the mouse off, put this at the top of your [settings file](reference.md#files):
+Everything on the screen can be clicked, and nothing needs a mouse. A click selects and a double click opens. A right click lists what you can do with a story, or with all selected ones, and the wheel scrolls what is under the pointer. Drag a card to another column, or a story of the backlog to another place or onto the name of a sprint; `Esc` cancels. While you hold a story, a label at the pointer says what a drop does, `≡` marks where the story came from, and a line shows where it would go. At the edges, the board and the backlog scroll. To select text, hold `Shift`; in some terminals it is another key. To turn the mouse off, put this at the top of your [settings file](reference.md#files):
 
 ```
 mouse = false

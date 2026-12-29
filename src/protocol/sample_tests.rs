@@ -30,6 +30,7 @@ fn check_that_the_sample_has_all_variants() {
         match request {
             StoryRequest::Start { .. }
             | StoryRequest::FromNoticed { .. }
+            | StoryRequest::ForGuide { .. }
             | StoryRequest::Kind { .. }
             | StoryRequest::Open { .. }
             | StoryRequest::Edit { .. }
@@ -417,6 +418,9 @@ fn story_requests() -> Vec<StoryRequest> {
         StoryRequest::Start { sprint: Some(1) },
         StoryRequest::FromNoticed {
             noticed: vec![NoticedId { step: id, nth: 1 }],
+        },
+        StoryRequest::ForGuide {
+            repo: "shop/web".into(),
         },
         StoryRequest::Kind {
             id,
@@ -902,11 +906,14 @@ fn a_changed_format_needs_a_new_sample() {
         Ok(Box::new(details())),
         Err(Unread::for_now("You're offline.")),
     ];
+    let answers = answers.into_iter();
+    let answers = answers.chain(details_by_author().map(|details| Ok(Box::new(details))));
     let answers = answers.map(|answer| ToUi::Details {
         ask: 1,
         key: key(),
         answer,
     });
+    let answers: Vec<_> = answers.collect();
     let ask = ToEngine::Details {
         ask: 1,
         key: key(),

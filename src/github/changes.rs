@@ -251,7 +251,7 @@ async fn described(files: Vec<Listed>) -> Result<(Vec<FileChange>, usize), Faile
     let patches = files.iter().filter_map(|file| file.patch.as_ref());
     let size = patches.map(String::len).sum();
     let work = move || {
-        let mut room = Room::default();
+        let mut room = RowRoom::default();
         let files = files.into_iter().map(|file| described_one(file, &mut room));
         let files = files.collect();
         (files, room.size())
@@ -260,7 +260,7 @@ async fn described(files: Vec<Listed>) -> Result<(Vec<FileChange>, usize), Faile
     aside(size, work).await.ok_or_else(stopping)
 }
 
-fn described_one(file: Listed, room: &mut Room) -> FileChange {
+fn described_one(file: Listed, room: &mut RowRoom) -> FileChange {
     let kind = match file.status.as_str() {
         "added" => ChangeKind::Added,
         "removed" => ChangeKind::Removed,
@@ -302,14 +302,14 @@ fn described_one(file: Listed, room: &mut Room) -> FileChange {
 
 /// What the files so far take.
 #[derive(Default)]
-struct Room {
+pub(crate) struct RowRoom {
     rows: usize,
     text: usize,
 }
 
-impl Room {
+impl RowRoom {
     /// Whether these still fit. If not, a smaller file can.
-    fn takes(&mut self, hunks: &[Hunk]) -> bool {
+    pub(crate) fn takes(&mut self, hunks: &[Hunk]) -> bool {
         let rows = hunks.iter().map(|hunk| hunk.lines.len() + 1);
         let rows = self.rows + rows.sum::<usize>();
         let of_hunk = |hunk: &Hunk| {

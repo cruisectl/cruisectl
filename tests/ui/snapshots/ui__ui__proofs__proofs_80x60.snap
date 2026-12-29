@@ -2,11 +2,9 @@
 source: tests/ui/proofs.rs
 expression: ui.text()
 ---
-[My work 5] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
+[1 Overview]  2 Story   3 Agent   4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-155  Cache customer lookup                                           To Do
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
 ❯Waiting for others
  ● claude        building the story   now
 
@@ -49,6 +47,8 @@ expression: ui.text()
 
  ✓ All pages still load
    The check "unit tests" passed.
+
+
 
 
 

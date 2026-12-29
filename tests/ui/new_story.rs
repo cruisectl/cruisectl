@@ -458,7 +458,7 @@ fn everything_in_the_form_can_be_clicked() {
         ui.size = size;
         ui.keys("Pay");
         ui.click("Ctrl+x Throw away");
-        ui.click("❯ No");
+        ui.click("❯ Keep it");
         assert_eq!(typed(&ui.click("Esc Close")).title, "Pay");
     }
 }

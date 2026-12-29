@@ -6,8 +6,9 @@ use std::slice;
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    Action, BoardId, BoardKind, Content, IssueParts, ItemRef, JiraAccount, Person, Pr, ReviewTrip,
-    Snapshot, StatusId, StoryKey, StoryService, Subject, ToReview, is_done, no_connection,
+    Action, AuthorStanding, BoardId, BoardKind, Content, IssueAuthor, IssueParts, ItemRef,
+    JiraAccount, Person, Pr, Readiness, ReviewTrip, Snapshot, StatusId, StoryDetails, StoryKey,
+    StoryService, Subject, ToReview, is_done, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -17,6 +18,8 @@ use super::dragging::carry;
 use super::giving_comments::{review, with_work};
 use super::kanban::kanban;
 use super::lists::*;
+use super::reading::whole;
+use super::signs::{in_colors, look_of, on_white};
 use super::split_support::UP;
 use super::starting::offers_agent;
 use super::support::*;
@@ -661,7 +664,165 @@ fn the_details_show_what_only_an_issue_has() {
     }
 }
 
-/// The page is the only place for it in the column that is the backlog, which has no cards.
+fn person(name: &str) -> Person {
+    Person {
+        id: name.into(),
+        name: name.into(),
+    }
+}
+
+/// The Story tab of an issue by this author.
+fn written_by(author: IssueAuthor) -> Ui {
+    let mut ui = reading("shop/pay#155");
+    ui.size = (100, 30);
+    ui.keys("2");
+    let sent = ui.app.on_tick(now());
+    let ask = sent.iter().find_map(|effect| match effect {
+        Effect::Send(ToEngine::Details { ask, .. }) => Some(*ask),
+        _ => None,
+    });
+    let key = StoryKey("shop/pay#155".into());
+    ui.app.on_message(ToUi::Details {
+        ask: ask.expect("a question"),
+        key: key.clone(),
+        answer: Ok(Box::new(StoryDetails {
+            key,
+            author: Some(author),
+            ..whole(155)
+        })),
+    });
+    ui
+}
+
+/// Everybody can write an issue in a public repo, so the user has to see whether to trust it.
+#[test]
+fn the_story_tab_says_who_wrote_an_issue() {
+    for (standing, says_so) in [
+        (AuthorStanding::You, "You wrote this issue."),
+        (
+            AuthorStanding::OfRepo,
+            "Written by sam, who belongs to shop/pay.",
+        ),
+        (
+            AuthorStanding::Outside,
+            "Written by sam. GitHub lists them as somebody from outside shop/pay.",
+        ),
+        (AuthorStanding::App, "Written by sam, which is an app."),
+        (
+            AuthorStanding::Unclear,
+            "Written by sam. GitHub didn't say whether they belong to shop/pay.",
+        ),
+    ] {
+        let ui = written_by(IssueAuthor {
+            person: Some(person("sam\u{202e}")),
+            standing,
+            changed_by: Some(Vec::new()),
+        });
+        says(&ui, says_so);
+        assert!(!ui.shows("Changed since"), "{}", ui.text());
+    }
+    for (standing, says_so) in [
+        (
+            AuthorStanding::Gone,
+            "The account that wrote this issue is gone.",
+        ),
+        (
+            AuthorStanding::Unclear,
+            "GitHub didn't say who wrote this issue.",
+        ),
+    ] {
+        let ui = written_by(IssueAuthor {
+            person: None,
+            standing,
+            changed_by: Some(Vec::new()),
+        });
+        says(&ui, says_so);
+    }
+}
+
+/// Then the text isn't only the word of the author any more.
+#[test]
+fn the_story_tab_says_who_else_has_changed_an_issue() {
+    let people = |names: &[&str]| names.iter().map(|name| person(name)).collect::<Vec<_>>();
+    for (changed_by, says_so) in [
+        (
+            Some(people(&["sy\u{202e}nc[bot]"])),
+            "Changed since by sync[bot].",
+        ),
+        (
+            Some(people(&["kim", "lena"])),
+            "Changed since by kim and lena.",
+        ),
+        (
+            Some(people(&["kim", "lena", "max", "ole", "pia"])),
+            "Changed since by kim, lena, max and 2 others.",
+        ),
+        (None, "GitHub didn't say who has changed it since."),
+    ] {
+        let ui = written_by(IssueAuthor {
+            person: Some(person("sam")),
+            standing: AuthorStanding::You,
+            changed_by,
+        });
+        says(&ui, "You wrote this issue.");
+        says(&ui, says_so);
+    }
+}
+
+/// The backlog with issues that are all ready.
+fn ready_backlog(board: BoardKind, is_closed: bool) -> Ui {
+    let mut data = on_github(real_snapshot());
+    data.board = board;
+    for story in &mut data.stories {
+        story.readiness = Readiness::Ready;
+        story.on_github = Some(Box::new(IssueParts {
+            is_closed,
+            ..IssueParts::default()
+        }));
+    }
+    open(":backlog", data)
+}
+
+/// Whether an issue is ready or in a column says nothing once it is closed.
+#[test]
+fn a_row_of_the_backlog_says_that_an_issue_is_closed_in_any_column_but_the_last() {
+    let row_of = |name: &str, board, is_closed, width| {
+        let mut ui = ready_backlog(board, is_closed);
+        ui.size = (width, 40);
+        go_to(&mut ui, name);
+        cursor_row(&ui)
+    };
+    let closed = "closed on GitHub";
+    let (unstarted, started) = ("shop/pay#155", "shop/pay#142");
+    for width in [80, 120] {
+        for board in [BoardKind::Sprints, BoardKind::BacklogColumn] {
+            let row = row_of(unstarted, board, true, width);
+            assert!(row.contains(closed) && !row.contains("ready"), "{row}");
+            let row = row_of(unstarted, board, false, width);
+            assert!(row.contains("ready") && !row.contains(closed), "{row}");
+        }
+        let row = row_of(started, BoardKind::Sprints, true, width);
+        assert!(row.contains(closed), "{row}");
+        let row = row_of("shop/pay#130", BoardKind::Sprints, true, width);
+        assert!(!row.contains(closed), "{row}");
+    }
+}
+
+#[test]
+fn a_closed_issue_has_the_color_of_a_warning_in_the_backlog() {
+    let color_of = |text: &str, is_closed| {
+        let mut ui = in_colors(ready_backlog(BoardKind::Sprints, is_closed));
+        // The chosen row has colors of its own.
+        go_to(&mut ui, "shop/pay#130");
+        look_of(&ui, text).0
+    };
+    let theme = on_white();
+    assert_eq!(color_of("closed on GitHub", true), theme.warning().fg);
+    assert_eq!(color_of("ready", false), theme.dim().fg);
+    assert_ne!(theme.dim().fg, theme.warning().fg);
+}
+
+/// The column that is the backlog has no cards.
 #[test]
 fn the_details_say_that_an_issue_is_closed_in_any_column_but_the_last() {
     let status_of = |name: &str, board, is_closed| {

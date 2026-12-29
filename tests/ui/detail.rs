@@ -7,7 +7,7 @@ use jiff::SignedDuration;
 use super::detail_support::*;
 use super::support::*;
 
-const TABS: &str = "1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks";
+const TABS: &str = "1 Overview  [2 Story]  3 Agent   4 Changes   5 Review   6 Checks";
 
 #[test]
 fn enter_opens_the_item_under_the_cursor() {
@@ -15,8 +15,12 @@ fn enter_opens_the_item_under_the_cursor() {
     ui.keys("j");
     ui.key(ENTER);
 
-    assert!(body(&ui)[0].starts_with(" PAY-157  Improve errors"));
-    assert!(body(&ui)[0].ends_with("To Do"), "{}", ui.text());
+    assert!(title_of_page(&ui).starts_with(" PAY-157  Improve errors"));
+    assert!(
+        title_of_page(&ui).contains(" To Do   DEMO"),
+        "{}",
+        ui.text()
+    );
     assert!(ui.shows(TABS), "{}", ui.text());
     assert_eq!(open_tab(&ui), "2 Story");
     assert!(!ui.shows("list Story"));
@@ -61,7 +65,7 @@ fn help_lies_on_top_of_the_view() {
     let mut ui = detail(snapshot(), story(142));
     let before = ui.text();
     ui.keys("?");
-    assert!(ui.shows("Open My work"));
+    assert!(ui.shows("Half a page down"));
     ui.key(ESC);
 
     assert_eq!(ui.text(), before);
@@ -93,8 +97,8 @@ fn a_pull_request_without_a_story_has_fewer_tabs() {
     let alone = with(|s| pr_in(s, 91).story = None);
     let mut ui = detail(alone, pr(91));
 
-    assert!(body(&ui)[0].starts_with(" #91  Token refresh"));
-    assert!(ui.shows("1 Overview   4 Changes   5 Review   6 Checks"));
+    assert!(title_of_page(&ui).starts_with(" #91  Token refresh"));
+    assert!(ui.shows(" 1 Overview  [4 Changes]  5 Review   6 Checks"));
     assert_eq!(open_tab(&ui), "4 Changes");
     let before = body(&ui);
     ui.keys("23");
@@ -108,7 +112,7 @@ fn a_pull_request_without_a_story_has_fewer_tabs() {
 fn a_pull_request_of_a_story_opens_with_everything() {
     let mut ui = detail(two_prs(), pr(77));
 
-    assert!(body(&ui)[0].starts_with(" PAY-142"), "{}", ui.text());
+    assert!(title_of_page(&ui).starts_with(" PAY-142"), "{}", ui.text());
     ui.keys("4");
     read_older(&mut ui);
     assert!(ui.shows("#77"), "{}", ui.text());
@@ -119,7 +123,7 @@ fn a_pull_request_of_a_story_opens_with_everything() {
 fn a_run_opens_the_checks_of_its_story() {
     let ui = detail(snapshot(), ItemRef::Run(1));
 
-    assert!(body(&ui)[0].starts_with(" PAY-148"), "{}", ui.text());
+    assert!(title_of_page(&ui).starts_with(" PAY-148"), "{}", ui.text());
     assert_eq!(open_tab(&ui), "6 Checks");
     assert!(cursor(&ui).contains("CI"), "{}", cursor(&ui));
 }
@@ -144,8 +148,12 @@ fn the_opened_run_is_selected_among_others() {
 fn a_run_without_a_pull_request_has_only_checks() {
     let mut ui = detail(snapshot(), ItemRef::Run(2));
 
-    assert!(body(&ui)[0].starts_with(" Nightly e2e"), "{}", ui.text());
-    assert_eq!(body(&ui)[1].trim(), "6 Checks");
+    assert!(
+        title_of_page(&ui).starts_with(" Nightly e2e"),
+        "{}",
+        ui.text()
+    );
+    assert_eq!(ui.lines()[1].trim(), "[6 Checks]");
     ui.read();
     assert!(ui.shows("Timed out waiting for #pay-button"));
     let before = body(&ui);

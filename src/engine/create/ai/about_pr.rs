@@ -52,6 +52,12 @@ fn lost_promise(story: &StoryKey) -> String {
     )
 }
 
+/// GitHub doesn't tell repos apart by capital letters, and a text can write them in any way.
+fn has_key(keys: &[StoryKey], story: &StoryKey) -> bool {
+    let mut keys = keys.iter();
+    keys.any(|key| key.0.eq_ignore_ascii_case(&story.0))
+}
+
 /// Another site can have a story with the same key.
 fn is_on_site_of(saved: &SavedWork, account: &Account) -> bool {
     let whose = saved.beside.account.as_ref();
@@ -281,7 +287,7 @@ impl Engine {
         let (works, lost) = self.handed_over().await?;
         if let Some(lost) = lost
             .iter()
-            .find(|lost| keys.contains(&lost.story) || is_its_place(&lost.repo, &lost.branch))
+            .find(|lost| has_key(keys, &lost.story) || is_its_place(&lost.repo, &lost.branch))
         {
             return Ok(Some(lost_promise(&lost.story)));
         }
@@ -290,7 +296,7 @@ impl Engine {
             let is_same_site = is_on_site_of(saved, account);
             work.pr.as_ref().is_some_and(|pr| prs.contains(&pr))
                 || is_its_place(&work.repo, &work.branch)
-                || is_same_site && keys.contains(&work.story)
+                || is_same_site && has_key(keys, &work.story)
         };
         let mut promised = works.iter().filter(|saved| saved.beside.only_here);
         let found = promised.find(is_about_it);
@@ -319,7 +325,7 @@ impl Engine {
             let (jira, login, _) = self.jira_of_now();
             let old = some.iter().cloned().collect();
             let (now, unknown) = self.keys_of_now(&jira, login, old).await;
-            if let Some((old, _)) = now.iter().find(|(_, now)| keys.contains(now)) {
+            if let Some((old, _)) = now.iter().find(|(_, now)| has_key(keys, now)) {
                 let is_lost = lost.iter().any(|lost| lost.story == *old);
                 return Ok(Some(if is_lost {
                     lost_promise(old)

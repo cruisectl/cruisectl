@@ -53,6 +53,8 @@ pub use drafts::DraftChange;
 pub use go_back::WayBack;
 pub use links::PrLink;
 pub use main_runs::SavedMainRun;
+#[cfg(test)]
+pub(crate) use numbers::tests::work_records;
 pub use remarks::RemarkAnswer;
 pub use rules::CommentsOfPr;
 pub use said::{Said, SavedSaid};

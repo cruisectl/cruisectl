@@ -9,7 +9,7 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::layout::Position;
 
 use super::dialogs::Dialog;
-use super::possible::cmd_of;
+use super::possible::{cmd_of, is_general, is_move};
 use super::shown::was_before;
 use super::{App, Effect};
 use crate::ui::Cmd;
@@ -44,6 +44,12 @@ impl Click {
     fn can_move(&self) -> bool {
         matches!(self.target, Target::Spot(_) | Target::Row(..))
     }
+}
+
+/// Whether it does nothing while the help covers the page.
+fn is_for_page(cmd: Cmd) -> bool {
+    let works_above = is_general(cmd) || is_move(cmd) || cmd == Cmd::Menu;
+    !(cmd.only_looks() && works_above)
 }
 
 impl App {
@@ -103,6 +109,7 @@ impl App {
     pub fn on_resize(&mut self) {
         self.last_click = None;
         self.hits.clear();
+        self.give_story_up();
         self.end_drag();
     }
 
@@ -169,7 +176,8 @@ impl App {
         }
         if self.is_repeated(&hit.target, now) {
             // Nobody misses a second step back, or news that they haven't read yet.
-            if !matches!(hit.target, Target::Cmd(Cmd::Back) | Target::News(_)) {
+            let is_back = cmd_of(&hit.target) == Some(Cmd::Back);
+            if !is_back && !matches!(hit.target, Target::News(_)) {
                 self.messages.inform(TOO_SOON);
             }
             return Vec::new();
@@ -198,6 +206,7 @@ impl App {
             Target::Change(cmd, plan) if self.plan(*cmd).as_ref() == Some(&**plan) => *cmd,
             // The way back has several steps, and a double click is one.
             Target::Cmd(cmd) if !cmd.only_looks() || *cmd == Cmd::Back => *cmd,
+            Target::BackTo(_) => Cmd::Back,
             Target::Undo(_) => Cmd::Undo,
             // The next message lies where the first one was.
             Target::News(_) => Cmd::OpenNews,
@@ -366,7 +375,7 @@ impl App {
     /// Does what the target says, if it is still there.
     pub(super) fn act(&mut self, target: Target, is_double: bool) -> Vec<Effect> {
         match target {
-            Target::Cmd(cmd) if self.help.is_some() && !cmd.only_looks() => {
+            Target::Cmd(cmd) if self.help.is_some() && is_for_page(cmd) => {
                 self.say_what_help_is_for(cmd);
                 Vec::new()
             }
@@ -403,6 +412,10 @@ impl App {
                 self.open_made(&item);
                 Vec::new()
             }
+            Target::BackTo(story) => {
+                self.go_back_to(story.as_ref());
+                Vec::new()
+            }
             Target::News(about) => {
                 self.open_news(&about);
                 Vec::new()
@@ -421,13 +434,15 @@ impl App {
     }
 
     /// A change needs a screen to be for something.
-    fn say_what_help_is_for(&mut self, cmd: Cmd) {
+    pub(super) fn say_what_help_is_for(&mut self, cmd: Cmd) {
         if let Some(keys) = self.keys_for(cmd) {
             let text = match cmd {
                 Cmd::Undo => format!("Press {keys} to undo the latest change."),
                 _ => format!("Close the help first, then press {keys}."),
             };
             self.messages.inform(&text);
+        } else {
+            self.messages.inform("Close the help first.");
         }
     }
 

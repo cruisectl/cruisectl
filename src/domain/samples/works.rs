@@ -5,6 +5,9 @@ use crate::domain::agreed::Agreed;
 use crate::domain::noticed::{
     Claims, InCommit, Noticed, NoticedGap, NoticedPage, NoticedPutAway, Origin,
 };
+use crate::domain::numbers::{
+    Corrected, End, Ending, Filter, Model, NumbersPage, Ran, Stop, StopKind, WorkRecord,
+};
 use crate::domain::work::*;
 use crate::domain::{
     CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, SetupAnswer,
@@ -77,6 +80,45 @@ pub fn noticed_page() -> NoticedPage {
     };
     let page = NoticedPage::new(noticed(), &[gap], vec!["One is damaged.".into()]);
     NoticedPage { older: 1, ..page }
+}
+
+/// With every kind of model, and of each figure one that is known.
+pub fn numbers_page() -> NumbersPage {
+    let models = [
+        Model::Named("opus".into()),
+        Model::ByProgram,
+        Model::Several,
+        Model::Unknown,
+    ];
+    let record = |(number, model)| WorkRecord {
+        work: WorkId(Uuid::from_u128(number)),
+        site: Some("example.atlassian.net".into()),
+        story: key(),
+        repo: "shop/pay".into(),
+        ran: Ran {
+            agent: Some("claude".into()),
+            model,
+        },
+        began: Some(at(1)),
+        end: Some(End {
+            how: Ending::Merged,
+            at: Some(at(9)),
+        }),
+        stops: vec![Stop {
+            kind: StopKind::TestsRed,
+            at: at(3),
+        }],
+        has_all_stops: true,
+        rounds: Some(2),
+        spent: Some(Spent {
+            seconds: 60,
+            micro_dollars: Some(5),
+            ..Spent::default()
+        }),
+        corrected: Corrected::NeverClean,
+    };
+    let records: Vec<WorkRecord> = (1..).zip(models).map(record).collect();
+    NumbersPage::new(&records, &Filter::default(), vec!["One is damaged.".into()])
 }
 
 pub fn conversation() -> Conversation {
@@ -246,6 +288,11 @@ pub fn holds() -> Vec<Hold> {
         Need::NotesRefused(refused_notes().iter().map(RefusedNote::point).collect()),
         Need::WaitedTooLong(Why::Conflicts),
         Need::NoTidyUp("a dependency is changed: Cargo.toml".into()),
+        Need::ChecksNotSettled {
+            step: Step::Agree,
+            why: "it isn't installed".into(),
+        },
+        Need::TrialsUsed,
     ];
     let others = [
         Hold::Paused,

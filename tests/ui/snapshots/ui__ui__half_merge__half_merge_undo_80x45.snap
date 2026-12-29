@@ -2,11 +2,9 @@
 source: tests/ui/half_merge.rs
 expression: ui.text()
 ---
-[My work 5] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-155  Cache customer lookup                                           To Do
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  claude   – dropped   now   shop/billing-api
 
  ! A merge of the main branch isn't finished here. Enter shows it.
@@ -32,6 +30,8 @@ expression: ui.text()
 
  Plan  47m ago
  │ 1. Add the amount.
+ │ 2. Test it.
+
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? Undo the merge in feat/PAY-155 in shop/billing-api?
 
@@ -41,9 +41,9 @@ expression: ui.text()
    What would be gone is kept first, and the Agent tab shows it afterwards.
    Files that Git ignores, or that look like a key, stay as they are.
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Not now                                                                    n
+   Undo the merge                                                             y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now
