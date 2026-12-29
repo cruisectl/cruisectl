@@ -15,7 +15,7 @@ use crate::domain::Sha;
 use crate::domain::work::{WorkId, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::fixes::FixFolders;
-use crate::engine::works::{Failure, Folders, Start};
+use crate::engine::works::{Failure, FolderHands, Folders, Start};
 
 const HAS_BEGUN: &str = "Somebody has changed files in the folder of this fix already. Drop the fix, \
      then ask for a new one";
@@ -41,7 +41,7 @@ impl GitFolders {
 
 #[async_trait]
 impl FixFolders for GitFolders {
-    fn of_fix(&self, id: &WorkId) -> Arc<dyn Folders> {
+    fn of_fix(&self, id: &WorkId) -> Arc<dyn FolderHands> {
         Arc::new(self.at_fix(id))
     }
 
@@ -136,7 +136,7 @@ fn warn(why: &NotDropped) {
 /// Runs on the thread of the work folders, and so do the steps of a fix.
 #[async_trait]
 impl FixFolders for Beside<GitFolders> {
-    fn of_fix(&self, id: &WorkId) -> Arc<dyn Folders> {
+    fn of_fix(&self, id: &WorkId) -> Arc<dyn FolderHands> {
         Arc::new(self.with(|inner| inner.at_fix(id)))
     }
 
