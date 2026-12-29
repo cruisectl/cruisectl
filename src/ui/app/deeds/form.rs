@@ -148,13 +148,8 @@ impl OpenForm {
 
     /// `false` if it has no fields now, so that the wheel is the same as the arrows.
     pub fn on_wheel(&mut self, key: KeyCode) -> bool {
-        let is_free = self.waits_for.is_none() && self.shown.was_drawn();
         let fields = self.form.fields();
-        let has_fields = fields.is_some();
-        if let Some(fields) = fields.filter(|_| is_free) {
-            fields.on_wheel(key);
-        }
-        has_fields
+        fields.map(|fields| fields.on_wheel(key)).is_some()
     }
 
     /// What it asks now has to be on the screen before the next key.
