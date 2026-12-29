@@ -63,7 +63,7 @@ fn delete(place: &Path) -> Result<(), NotDropped> {
     if !place.try_exists()? {
         return Ok(());
     }
-    if !quiet::is_quiet_below(place)? || quiet::has_visitor(place)? {
+    if !quiet::is_quiet_within(place)? || quiet::has_visitor(place)? {
         return Err(NotDropped::InUse);
     }
     Ok(delete_folder(place)?)

@@ -20,11 +20,10 @@ pub(super) fn is_quiet(folder: &Path) -> io::Result<bool> {
     is_shown_to_nobody(|shown| shown == place)
 }
 
-/// The same for all that is below this folder.
-pub(super) fn is_quiet_below(folder: &Path) -> io::Result<bool> {
-    let mut start = as_written(folder);
-    start.push(b'/');
-    is_shown_to_nobody(|shown| shown.starts_with(&start))
+/// The same for this folder and all that is in it.
+pub(super) fn is_quiet_within(folder: &Path) -> io::Result<bool> {
+    let place = as_written(folder);
+    is_shown_to_nobody(|shown| shown.starts_with(&place))
 }
 
 /// Whether no program was shown a place like that.
