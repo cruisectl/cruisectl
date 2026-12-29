@@ -501,6 +501,25 @@ fn each_open_file_is_named_for_what_it_is() {
 }
 
 #[test]
+fn one_file_that_took_too_long_is_one_file() {
+    let open = OpenInMerge {
+        lacking: FirstOf {
+            first: vec![change("long.rs", LostWhat::TooLong, false)],
+            total: 1,
+        },
+        ..open_in_merge()
+    };
+    let mark = MergeMark("one".into());
+    let mut ui = page(MergeStage::InConflict);
+    let (ask, ..) = end(&ui.keys("a"));
+    answer(&mut ui, ask, Ok(MergeEnded::Asks { open, mark }));
+    assert_says(
+        &ui,
+        "1 file took too long to compare, so nobody knows whether it lacks something:",
+    );
+}
+
+#[test]
 fn the_question_says_how_many_files_it_leaves_out() {
     let all = ["a.rs", "b.rs", "c.rs", "d.rs", "e.rs", "f.rs", "g.rs"];
     let open = OpenInMerge {
@@ -581,8 +600,8 @@ fn many_files_beside_others_are_not_all_named() {
         late: LateInMerge {
             taken_back: Vec::new(),
             rescued: FirstOf {
+                first: (1..=9).map(|n| format!("{n}.rs.cruisectl-1")).collect(),
                 total: 40,
-                ..names(&["a.cruisectl-1", "b.cruisectl-1"])
             },
         },
         left_out: FirstOf {
@@ -597,7 +616,54 @@ fn many_files_beside_others_are_not_all_named() {
     let (ask, ..) = end(&ui.keys("y"));
     answer(&mut ui, ask, Ok(MergeEnded::Undone(undone)));
     assert_says(&ui, "one.key, two.key, three.key and 9 more");
-    assert_says(&ui, "- b.cruisectl-1 - and 38 more");
+    // The user can still find the others.
+    let all = "- 5.rs.cruisectl-1 - 6.rs.cruisectl-1 - 7.rs.cruisectl-1 - 8.rs.cruisectl-1 \
+        - 9.rs.cruisectl-1 - and 31 more";
+    assert_says(&ui, all);
+    assert_says(&ui, "Their names end in \".cruisectl-\" and a number.");
+}
+
+/// It is only to be read, so it needs no engine.
+#[test]
+fn files_beside_others_stay_named_when_the_engine_goes() {
+    let undone = UndoneMerge {
+        late: LateInMerge {
+            taken_back: Vec::new(),
+            rescued: names(&["src/tax.rs.cruisectl-1"]),
+        },
+        ..undone()
+    };
+    let mut ui = page(MergeStage::InConflict);
+    ui.keys("u");
+    let (ask, ..) = end(&ui.keys("y"));
+    answer(&mut ui, ask, Ok(MergeEnded::Undone(undone)));
+    ui.app.on_disconnect();
+    ui.buffer();
+    assert_says(&ui, "- src/tax.rs.cruisectl-1");
+    ui.keys("y");
+    assert!(!ui.shows("src/tax.rs.cruisectl-1"), "{}", ui.text());
+}
+
+/// There is no yes in it.
+#[test]
+fn a_long_list_of_files_says_that_it_goes_on() {
+    let undone = UndoneMerge {
+        late: LateInMerge {
+            taken_back: Vec::new(),
+            rescued: FirstOf {
+                first: (1..=60).map(|n| format!("{n}.rs.cruisectl-1")).collect(),
+                total: 60,
+            },
+        },
+        ..undone()
+    };
+    let mut ui = page(MergeStage::InConflict);
+    ui.keys("u");
+    let (ask, ..) = end(&ui.keys("y"));
+    answer(&mut ui, ask, Ok(MergeEnded::Undone(undone)));
+    assert_says(&ui, "Read to the end, then you can close it.");
+    ui.keys("y");
+    assert_says(&ui, "Read to the end, then you can close it.");
 }
 
 #[test]

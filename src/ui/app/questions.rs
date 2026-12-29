@@ -372,6 +372,11 @@ impl Question {
         matches!(self.yes, Answer::Story(Yes::SaveImproved(..)))
     }
 
+    /// Whether it asks for nothing, so that it needs no engine either.
+    pub fn is_only_read(&self) -> bool {
+        matches!(self.yes, Answer::Known)
+    }
+
     /// The comment that stays after a no.
     pub fn kept_post(&self) -> Option<Uuid> {
         match &self.yes {
@@ -582,7 +587,9 @@ impl Question {
     }
 
     fn read_first(&self) -> &'static str {
-        if self.notice.is_some() {
+        if self.is_only_read() {
+            "Read to the end, then you can close it."
+        } else if self.notice.is_some() {
             "Read to the end, then you can answer."
         } else {
             "Read to the end, then you can say yes."

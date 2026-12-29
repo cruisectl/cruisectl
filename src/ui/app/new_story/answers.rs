@@ -339,7 +339,7 @@ impl App {
             Dialog::Story(writing) => writing.lose_engine(),
             Dialog::Post(posting) => posting.lose_engine(),
             Dialog::Ideas(_) | Dialog::Form(_) | Dialog::Agent(_) => true,
-            Dialog::Question(question) => question.is_about_improved(),
+            Dialog::Question(question) => question.is_about_improved() || question.is_only_read(),
             _ => false,
         });
         if is_unsaved {

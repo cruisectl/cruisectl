@@ -111,8 +111,15 @@ impl App {
                 .into(),
             String::new(),
         ];
-        let file = |name: &String| format!("- {}", clean(name));
-        lines.extend(some(rescued, ("file", "files"), file));
+        lines.push(format!("{}:", count(rescued.total, "file", "files")));
+        // All that are known, because this is the only place for them.
+        let names = rescued.first.iter();
+        lines.extend(names.map(|name| format!("- {}", clean(name))));
+        let more = rescued.total.saturating_sub(rescued.first.len());
+        if more > 0 {
+            let how = "Their names end in \".cruisectl-\" and a number.";
+            lines.extend([format!("- and {more} more"), String::new(), how.into()]);
+        }
         let question = Question::new(lines, Answer::Known);
         self.ask_on_page(question, &Subject::HalfMerge(wish.at.clone()));
     }
@@ -208,6 +215,7 @@ fn ask_to_forget(wish: &MergeWish, open: &OpenInMerge, is_again: bool) -> Vec<St
     };
     let only_name = |change: &LostChange| file(&change.file.name);
     let lacking = changes(&|change| !is_long(change) && !is_more(change));
+    let lasted = changes(&is_long);
     let parts = [
         (
             some(&open.marks, ("file has", "files have"), file),
@@ -222,8 +230,12 @@ fn ask_to_forget(wish: &MergeWish, open: &OpenInMerge, is_again: bool) -> Vec<St
             "all of the main branch, but also something that neither side had",
         ),
         (
-            some(&changes(&is_long), ("file", "files"), only_name),
-            "took too long to compare, so nobody knows whether they lack something",
+            some(&lasted, ("file", "files"), only_name),
+            if lasted.total == 1 {
+                "took too long to compare, so nobody knows whether it lacks something"
+            } else {
+                "took too long to compare, so nobody knows whether they lack something"
+            },
         ),
         (
             some(&open.uncommitted, ("file isn't", "files aren't"), file),
