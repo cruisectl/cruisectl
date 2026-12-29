@@ -33,6 +33,7 @@ use super::{LostChange, LostInMerge, Open};
 use crate::clean::{clean, clean_code_line, clean_lines, cut_after};
 use crate::domain::pr_text::{Gaps, Hiding};
 use crate::domain::review::{About, AiFinding, FindingState, ReviewAnswer, Weight};
+use crate::domain::trial::TrialAnswer;
 use crate::domain::{Failure, Log, RemarkId, Sha, Talk};
 
 pub use answers::{FixAnswers, NoAnswers, answers_shape, read_answers, settle_findings};
@@ -76,6 +77,8 @@ pub struct PointFacts<'a> {
     pub talk: Option<&'a Talk>,
     /// The newest review of our own.
     pub review: Option<&'a ReviewAnswer>,
+    /// The newest trial of the app.
+    pub trial: Option<&'a TrialAnswer>,
     /// The comments of other AIs that the user wants to be fixed.
     pub wanted: &'a [RemarkId],
     /// Whether the agent hears all that the user has ever asked for, so that it can tell what
@@ -201,7 +204,7 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     let has_orders = told.iter().any(|point| point.order().is_some());
     let has_run = checks.iter().any(|check| check.run.is_some());
     if has_orders || has_run || !(comments.is_empty() && files.is_empty() && lost.is_empty()) {
-        comments.extend(comments::small(known, &texts, needs_code));
+        comments.extend(comments::small_in_code(known, &texts));
     } else {
         // An agent could only guess why these failed.
         let checks = checks.drain(..).map(|check| check.as_point());
@@ -409,6 +412,13 @@ impl<'a> Texts<'a> {
             .safe(&(self.hide)(&clean(text)))
             .trim()
             .to_owned()
+    }
+
+    /// The same for lines that stand below each other, since a key can go through several.
+    fn lines<'b>(&self, all: impl Iterator<Item = &'b str>) -> Vec<String> {
+        let known: Vec<String> = all.map(|text| (self.hide)(&clean(text))).collect();
+        let safe = self.hiding.all(&known);
+        safe.iter().map(|text| text.trim().to_owned()).collect()
     }
 
     /// So many characters of the text, and whether that is all of it.

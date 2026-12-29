@@ -46,6 +46,7 @@ mod prepare;
 mod put_aside;
 mod reviews;
 mod texts;
+mod try_place;
 
 pub(in crate::engine::hosting) const BRANCH: &str = "feat/PAY-142-round-totals";
 

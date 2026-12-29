@@ -25,10 +25,10 @@ use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::create::{issues_stay_here, why_no_issue};
 use crate::engine::text::missing;
-use crate::engine::works::{MOVED_ON, NewWork};
+use crate::engine::works::{MOVED_ON, NewWork, reader_of};
 use crate::protocol::ActionOutcome;
 use crate::secrets::Hidden;
-use crate::store::Beside;
+use crate::store::{Beside, TrialSecrets};
 
 const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothing was changed.";
 const OTHER_ACCOUNT: &str =
@@ -159,8 +159,16 @@ impl Engine {
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }
+        let tries_app = order.prepare.tries_app;
         let files = order.prepare.files.into_iter();
         let known_secrets = files.filter(|file| file.may_be_secret);
+        let known_secrets: Vec<String> = known_secrets.map(|file| file.path).collect();
+        // The form has named both of them.
+        let second = reader_of(program_of(&reviewer.id)?, reviewer.model.as_deref());
+        let trial_secrets = tries_app.then(|| TrialSecrets {
+            reader: second,
+            files: known_secrets.clone(),
+        });
         let skips_checks = !plans_checks(&config, &name);
         let new = NewWork {
             story: story.key,
@@ -175,7 +183,8 @@ impl Engine {
                 words,
                 only_here: order.only_here || stays_here(&config, &order.story),
                 skips_checks,
-                known_secrets: known_secrets.map(|file| file.path).collect(),
+                known_secrets,
+                trial_secrets,
                 ..Beside::default()
             },
         };
