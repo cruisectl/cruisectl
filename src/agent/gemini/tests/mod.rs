@@ -12,7 +12,7 @@ use crate::agent::program::{Call, Program as _};
 use crate::agent::samples::{CONVERSATION, job};
 use crate::agent::{AgentEnd, Rights, Sign, StepJob};
 use crate::ai::Program;
-use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{Act, AgentNow, Deed, LimitKind, Spent, StepEnd, Yield};
 use crate::pty::AgentHome;
 
 const TOOK: Duration = Duration::from_millis(95_900);
@@ -579,5 +579,44 @@ fn odd_events_are_no_end() {
         assert!(!matches!(end(&output).end, StepEnd::Done(_)), "{line}");
         let output = format!("{}{line}\n{}\n", begun(9), last());
         assert_eq!(end(&output).end, StepEnd::Done(Yield::Nothing), "{line}");
+    }
+}
+
+#[test]
+fn it_tells_what_it_does_while_it_runs() {
+    let mut program = Gemini::new(&writer());
+    assert_eq!(program.now(), AgentNow::default());
+    let now = BUILD.lines().map(|line| {
+        program.read(line.as_bytes());
+        let now = program.now();
+        assert_eq!((now.tokens, now.micro_dollars), (None, None));
+        (now.act.expect("it has begun"), now.turns)
+    });
+    let now: Vec<_> = now.collect();
+
+    let expected = [
+        (Act::Thinks, None),
+        (Act::Thinks, None),
+        (Act::Does(Deed::Read), Some(1)),
+        (Act::Thinks, Some(1)),
+        (Act::Does(Deed::Change), Some(2)),
+        (Act::Thinks, Some(2)),
+        (Act::Does(Deed::Run), Some(3)),
+        (Act::Thinks, Some(3)),
+        (Act::Thinks, Some(4)),
+        (Act::Thinks, Some(4)),
+    ];
+    assert_eq!(now, expected);
+    program.read(b"half a line");
+    assert_eq!(program.now().act, None);
+}
+
+/// Else the user would only read that it uses a tool.
+#[test]
+fn every_tool_has_words_for_the_user() {
+    for tool in
+        super::settings::tools(Rights::Write).filter(|tool| *tool != "list_background_processes")
+    {
+        assert_ne!(Deed::of_tool(tool), Deed::Other, "{tool}");
     }
 }

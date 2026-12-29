@@ -258,7 +258,9 @@ impl Stage {
 
     async fn run_for(&self, work: WorkId, job: StepJob) -> AgentEnd {
         let stop = CancellationToken::new();
-        self.runner.run(&work, &self.place(), job, stop).await
+        self.runner
+            .run(&work, &self.place(), job, stop, &|_, _| {})
+            .await
     }
 
     /// What the agent wrote into this file in its temporary folder.

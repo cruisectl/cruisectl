@@ -93,10 +93,18 @@ impl App {
             return Vec::new();
         }
         let story = self.ask_for_story(now);
-        let look = match self.ask_for_form(now) {
-            None if !self.has_form() => self.ask_for_look(now),
-            look => look,
-        };
+        // The form for an agent lies in front of every other one.
+        let look = self.ask_for_gaps(now).or_else(|| {
+            let looks = self.looks_at_gaps();
+            if looks.is_some_and(|looks| looks.awaited().is_some()) {
+                // Another question would take the place of this one.
+                return None;
+            }
+            match self.ask_for_form(now) {
+                None if !self.has_form() => self.ask_for_look(now),
+                look => look,
+            }
+        });
         story.into_iter().chain(look).collect()
     }
 
@@ -177,6 +185,9 @@ impl App {
         let all = stories.map(Detail::looks_mut).chain([&mut self.looks]);
         for looks in all.filter(|looks| !looks.waits_for(ask)) {
             looks.forget_question();
+        }
+        for form in self.all_forms().filter(|form| !form.looks.waits_for(ask)) {
+            form.looks.forget_question();
         }
     }
 
@@ -383,6 +394,16 @@ impl App {
 
     /// Addresses come from outside, so only pages of Jira are opened.
     pub(super) fn open_link(&mut self, link: &Link) -> Vec<Effect> {
+        if let Link::Step(cmd) = link {
+            return self.run(*cmd);
+        }
+        if let Link::Part(part) = link {
+            let both = self.detail.as_mut().zip(self.snapshot.as_ref());
+            if let Some((detail, snapshot)) = both {
+                detail.go_to_part(part, snapshot);
+            }
+            return Vec::new();
+        }
         if matches!(link, Link::Story(key) if self.open_linked(key)) {
             return Vec::new();
         }
@@ -393,6 +414,7 @@ impl App {
         let page = match link {
             Link::Web(address) => browser::address(address, &site),
             Link::Story(key) => browser::page_of(key, &site),
+            Link::Step(_) | Link::Part(_) => None,
         };
         let Some(page) = page else {
             let text = format!("This link isn't on {site}, so it wasn't opened.");

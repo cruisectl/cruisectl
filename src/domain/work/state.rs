@@ -8,7 +8,7 @@ use super::rules::LOST_TRIES;
 use super::{
     AgreedLoss, Conversation, Copilot, Files, Fingerprint, Hold, LeftOut, LimitKind, LoopRules,
     MERGES, Open, OrderId, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step,
-    StepRecord, TRIES, Tree, Waited, Waiting, Why, WorkId,
+    StepRecord, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -101,6 +101,8 @@ pub struct Work {
     pub waited: Vec<Waited>,
     pub counts: Counts,
     pub copilot: Copilot,
+    #[serde(skip_serializing_if = "Tidying::is_default")]
+    pub tidying: Tidying,
     /// A part that tells what is only here could not be read once. This stays, since
     /// nobody can tell any more what it was.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -291,6 +293,7 @@ impl Work {
             waited: Vec::new(),
             counts: Counts::default(),
             copilot: Copilot::default(),
+            tidying: Tidying::default(),
             has_lost: false,
             was_taken: false,
         }

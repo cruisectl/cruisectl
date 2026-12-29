@@ -78,6 +78,7 @@ async fn a_model_on_this_computer_is_known_with_what_it_can_do() {
         tokens: None,
         own_tokens: None,
         tokens_now: None,
+        parameters: None,
     };
     assert_eq!(model, expected);
     let seen = fake.seen();
@@ -353,6 +354,7 @@ fn a_model_that_forgets_too_soon_is_too_weak() {
             tokens,
             own_tokens: None,
             tokens_now,
+            parameters: None,
         };
         let numbers = (tokens, tokens_now, most_tokens);
         assert_eq!(model.weakness(), expected, "{numbers:?}");
@@ -473,6 +475,7 @@ fn named(name: &str) -> LocalModel {
         tokens: None,
         own_tokens: None,
         tokens_now: None,
+        parameters: None,
     }
 }
 
@@ -586,4 +589,47 @@ fn a_weak_model_says_what_the_user_can_do() {
     let warning = only_talks.warning().expect("a warning");
     assert!(warning.what.contains("can't use tools"), "{warning:?}");
     assert_eq!(warning.advice, None);
+}
+
+/// The one with 9 billion parameters needed help with a story of a few lines.
+#[tokio::test]
+async fn a_small_model_is_known_to_need_help() {
+    for (parameters, is_small) in [
+        (json!(9_653_104_368_u64), true),
+        (json!(19_999_999_999_u64), true),
+        (json!(20_914_757_184_u64), false),
+        // Then nobody knows it, and there is nothing to say.
+        (json!(0), false),
+        (json!("9.7B"), false),
+        (json!(null), false),
+    ] {
+        let mut about = with("serving_context_length", json!(64_000));
+        about["model_info"]["general.parameter_count"] = parameters.clone();
+
+        let model = look(&about).await.expect("it is local");
+
+        let warning = model
+            .warning()
+            .map(|warning| (warning.what, warning.advice));
+        let small = "qwen3:8b is small, so it often needs your help.";
+        let expected = is_small.then(|| (small.to_string(), None));
+        assert_eq!(warning, expected, "{parameters}");
+    }
+}
+
+/// One reason after the other, since a small window has no room for all of them.
+#[test]
+fn what_can_be_set_right_is_said_before_the_size_of_a_model() {
+    let small = LocalModel {
+        parameters: Some(9_653_104_368),
+        tokens: Some(4_096),
+        ..named(NAME)
+    };
+    assert_eq!(small.weakness(), Some(Weakness::Forgets { tokens: 4_096 }));
+
+    let enough = LocalModel {
+        tokens: Some(64_000),
+        ..small
+    };
+    assert_eq!(enough.weakness(), Some(Weakness::Small));
 }

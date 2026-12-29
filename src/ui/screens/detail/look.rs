@@ -1,6 +1,6 @@
 //! What the open tab reads from GitHub, or from the engine about works.
 
-use super::{Detail, Prepared, Subject, Tab, proofs};
+use super::{Detail, Prepared, Subject, Tab, half_merge, proofs};
 use crate::domain::{self, Content, Run, RunState, Snapshot};
 use crate::ui::screens::looks::{Looks, deployments_of, failure_of};
 
@@ -29,8 +29,11 @@ impl Detail {
         let pr = self.shown_pr(&subject).map(|(_, pr)| pr);
         match (self.tab, pr) {
             (Tab::Overview, _) => {
-                let works = proofs::works(&subject).into_iter();
-                works.map(|work| domain::Subject::Proofs(work.id)).collect()
+                let works = proofs::works(&subject);
+                let proofs = works.iter().map(|work| domain::Subject::Proofs(work.id));
+                // Whether the tests of a work have passed.
+                let pages = works.iter().map(|work| domain::Subject::Work(work.id));
+                proofs.chain(pages).collect()
             }
             (Tab::Changes, Some(pr)) => {
                 let all = domain::Subject::Changes(pr.id.clone());
@@ -46,10 +49,23 @@ impl Detail {
                 let all = [all].into_iter().chain(self.wants_since());
                 all.chain(said.into_iter().flatten()).collect()
             }
-            (Tab::Review, Some(pr)) => vec![domain::Subject::Talk(pr.id.clone())],
+            (Tab::Review, Some(pr)) => {
+                let me = s.github_me.as_ref();
+                let is_mine = me.is_some_and(|me| me.id == pr.author.id);
+                // The answers stand below the comments, so these come first.
+                let has_answers = is_mine && self.looks.talk(&pr.id).is_some();
+                let answers = has_answers.then(|| domain::Subject::Replies(pr.id.clone()));
+                let talk = domain::Subject::Talk(pr.id.clone());
+                [talk].into_iter().chain(answers).collect()
+            }
             (Tab::Agent, _) => {
-                let works = subject.works.iter();
-                works.map(|work| domain::Subject::Work(work.id)).collect()
+                let pages = subject.works.iter();
+                let pages = pages.map(|work| domain::Subject::Work(work.id));
+                let merges = subject.works.iter();
+                let merges = merges.filter_map(|work| half_merge::place(work, s));
+                pages
+                    .chain(merges.map(domain::Subject::HalfMerge))
+                    .collect()
             }
             (Tab::Checks, Some(pr)) => of_runs(subject.runs_of(pr).0),
             (Tab::Checks, None) => of_runs(subject.run.into_iter().collect()),
@@ -73,7 +89,9 @@ impl Detail {
         };
         let is_beside = matches!(
             self.looks.awaited(),
-            Some(domain::Subject::Talk(_) | domain::Subject::Hints(_))
+            Some(
+                domain::Subject::Talk(_) | domain::Subject::Hints(_) | domain::Subject::Replies(_)
+            )
         );
         let head = |looks: &Looks| {
             let changes = looks.changes(pr.as_ref()?)?;

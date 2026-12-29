@@ -375,7 +375,7 @@ impl App {
             return help.draw(frame, area, self.theme, &self.hits);
         }
         if let (Some(detail), Some(view)) = (&self.detail, view) {
-            return detail.draw(frame, area, view, &self.switch_keys());
+            return detail.draw(frame, area, view, self.page_keys(true));
         }
         self.draw_page(frame, area, view);
     }
@@ -422,7 +422,11 @@ impl App {
         let is_shown = |(index, page): &(usize, &Page)| match page.id {
             _ if *index == self.open => true,
             ScreenId::Queue => has_works,
-            ScreenId::Report | ScreenId::Slides | ScreenId::Noticed | ScreenId::PutAside => false,
+            ScreenId::Report
+            | ScreenId::Slides
+            | ScreenId::Noticed
+            | ScreenId::PutAside
+            | ScreenId::Repos => false,
             _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);

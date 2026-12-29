@@ -5,9 +5,9 @@ use std::cmp::Reverse;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
-use super::doc::Doc;
+use super::doc::{Doc, GAP, Link};
 use super::subject::Subject;
-use super::words::count;
+use super::words::capital;
 use super::{Context, Detail, Tab};
 use crate::domain::proof::{
     CheckBy, CriterionId, Fit, ProofPage, ProofState, RunBy, Seen, SeenCheck, SeenDispute,
@@ -18,11 +18,13 @@ use crate::domain::{self, Snapshot};
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::proof::Proven;
 use crate::ui::signs;
-use crate::ui::text::clean;
+use crate::ui::text::{clean, fit, pad, width};
 use crate::ui::theme::{Theme, Tone};
 
 /// Below the mark of a criterion.
 const INDENT: &str = "  ";
+/// The columns of a sign with its space.
+const MARK: usize = 2;
 const NOTHING_TO_OPEN: &str = "Nothing to open.";
 const LOOK_YOURSELF: &str = "Only you can say whether this is met, so look at it yourself.";
 
@@ -39,18 +41,26 @@ pub fn works<'a>(subject: &Subject<'a>) -> Vec<&'a WorkView> {
     works
 }
 
-/// All rows about a criterion begin with this name.
+/// The parts of its row in the list and of what is known about it.
+fn parts(work: WorkId, criterion: &CriterionId) -> [String; 2] {
+    let row = format!("criterion {} {}", work.0, criterion.0);
+    [row, part(work, criterion)]
+}
+
+/// All rows about a criterion below the list have this name.
 fn part(work: WorkId, criterion: &CriterionId) -> String {
     format!("proof {} {}", work.0, criterion.0)
 }
 
-pub fn draw(doc: &mut Doc, subject: &Subject, looks: &Looks, context: &Context) {
+/// One row for each criterion, and what couldn't be read.
+pub fn draw_list(doc: &mut Doc, subject: &Subject, looks: &Looks, context: &Context) {
     let works = works(subject);
     for work in &works {
         doc.gap();
         doc.part(format!("proofs {}", work.id.0));
         let page = looks.proofs(work.id);
-        doc.heading("Proof", &page.map(summary).unwrap_or_default());
+        let summary = page.map(summary).unwrap_or_default();
+        doc.heading("Acceptance criteria", &summary);
         if works.len() > 1 {
             doc.note(&clean(&work.repo));
         }
@@ -59,7 +69,34 @@ pub fn draw(doc: &mut Doc, subject: &Subject, looks: &Looks, context: &Context) 
             doc.wrapped(Span::raw(""), &text, style);
         }
         if let Some(page) = page {
-            draw_page(doc, work.id, page);
+            draw_rows(doc, work.id, page);
+        }
+    }
+}
+
+/// What is known about each criterion, what needs a look first.
+pub fn draw(doc: &mut Doc, subject: &Subject, looks: &Looks) {
+    let works = works(subject);
+    for work in &works {
+        let page = looks.proofs(work.id);
+        let criteria = page.and_then(|page| page.criteria.as_deref());
+        let Some(criteria) = criteria.filter(|all| !all.is_empty()) else {
+            continue;
+        };
+        doc.gap();
+        doc.part(format!("details {}", work.id.0));
+        doc.heading("Proof", "");
+        if works.len() > 1 {
+            doc.note(&clean(&work.repo));
+        }
+        let mut sorted: Vec<&SeenProof> = criteria.iter().collect();
+        sorted.sort_by_key(|proof| proof.rank());
+        for (index, proof) in sorted.into_iter().enumerate() {
+            if index > 0 {
+                doc.gap();
+            }
+            doc.part(part(work.id, &proof.criterion));
+            draw_proof(doc, proof);
         }
     }
 }
@@ -76,12 +113,11 @@ fn summary(page: &ProofPage) -> String {
         let commit = commit.short();
         format!(" at {commit}")
     });
-    let all = count(all.len(), "criterion", "criteria");
     let at = at.unwrap_or_default();
-    format!("{holds} of {all} {has} a proof{at}")
+    format!("{holds} of {} {has} a proof{at}", all.len())
 }
 
-fn draw_page(doc: &mut Doc, work: WorkId, page: &ProofPage) {
+fn draw_rows(doc: &mut Doc, work: WorkId, page: &ProofPage) {
     let warning = doc.theme.warning();
     for text in &page.unread {
         doc.wrapped(
@@ -96,15 +132,54 @@ fn draw_page(doc: &mut Doc, work: WorkId, page: &ProofPage) {
     if criteria.is_empty() {
         doc.prose_note("The story has no acceptance criteria, so there is nothing to prove.");
     }
-    let mut sorted: Vec<&SeenProof> = criteria.iter().collect();
-    sorted.sort_by_key(|proof| proof.rank());
-    for (index, proof) in sorted.into_iter().enumerate() {
-        if index > 0 {
-            doc.gap();
+    let theme = doc.theme;
+    let rows: Vec<_> = criteria
+        .iter()
+        .map(|proof| (proof, clean(&proof.text), in_short(proof)))
+        .collect();
+    let widest = |all: &mut dyn Iterator<Item = usize>| all.max().unwrap_or(0);
+    let behind = widest(&mut rows.iter().map(|(_, _, short)| width(short)));
+    let behind = behind.min(doc.width / 3);
+    let room = doc.width.saturating_sub(MARK + GAP.len() + behind);
+    let texts = widest(&mut rows.iter().map(|(_, text, _)| width(text))).min(room);
+    for (proof, text, short) in rows {
+        let [row, details] = parts(work, &proof.criterion);
+        doc.part(row);
+        let style = if proof.holds() && !proof.needs_look() {
+            theme.dim()
+        } else {
+            theme.word(sign(proof).1)
+        };
+        doc.line(vec![
+            mark(proof, theme),
+            Span::raw(pad(&fit(&text, texts), texts)),
+            Span::raw(GAP),
+            Span::styled(fit(&short, behind), style),
+        ]);
+        if proof.opens.is_none() {
+            doc.link(vec![(MARK..MARK + texts, Link::Part(details))]);
         }
-        doc.part(part(work, &proof.criterion));
-        draw_proof(doc, proof);
     }
+}
+
+/// What shows it, or why nothing does, in a few words. The rest is below.
+fn in_short(proof: &SeenProof) -> String {
+    let target = match &proof.target {
+        Some(Target::Test { name, .. }) => format!("test \"{}\"", clean(name)),
+        Some(Target::Change { .. }) => "the change".into(),
+        Some(Target::Check { name }) => format!("check \"{}\"", clean(name)),
+        None => "a test".into(),
+    };
+    let text = match &proof.state {
+        ProofState::Holds { .. } if proof.is_disputed() => "disputed",
+        ProofState::Holds { .. } if proof.needs_look() => "needs a look",
+        ProofState::Holds { .. } => return target,
+        ProofState::Old => "for an older commit",
+        ProofState::Missing(Why::NotMet) => "not met",
+        ProofState::Missing(Why::Failed) => "failed",
+        ProofState::Missing(_) => "not proven",
+    };
+    text.into()
 }
 
 /// Never only a color.
@@ -294,12 +369,6 @@ fn name(target: &Target, line: Option<u32>) -> String {
     }
 }
 
-fn capital(text: &str) -> String {
-    let mut letters = text.chars();
-    let first = letters.next().map(|first| first.to_ascii_uppercase());
-    first.into_iter().chain(letters).collect()
-}
-
 impl Detail {
     /// The proof under the cursor, if it opens.
     pub(super) fn proof_at_cursor(&self, s: &Snapshot) -> Option<Proven> {
@@ -310,7 +379,8 @@ impl Detail {
         let works = works(&Subject::find(&self.item, s)?);
         works.into_iter().find_map(|work| {
             let mut proofs = self.looks.proofs(work.id)?.criteria.iter().flatten();
-            let proof = proofs.find(|proof| part(work.id, &proof.criterion) == row.part)?;
+            let proof =
+                proofs.find(|proof| parts(work.id, &proof.criterion).contains(&row.part))?;
             proof.opens.is_some().then(|| Proven {
                 work: work.id,
                 proof: proof.clone(),
