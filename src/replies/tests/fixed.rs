@@ -28,9 +28,19 @@ fn changes(files: Vec<FileChange>) -> Changes {
 
 /// The question about the first of these threads.
 fn ask(threads: Vec<Thread>, files: Vec<FileChange>) -> Result<FixedQuestion, NoFixedQuestion> {
-    let id = threads[0].id.clone();
+    let asked = AskedThread::new(&threads[0]);
+    ask_after(&asked, threads, files)
+}
+
+/// The same if the agent got the thread like this.
+fn ask_after(
+    asked: &AskedThread,
+    threads: Vec<Thread>,
+    files: Vec<FileChange>,
+) -> Result<FixedQuestion, NoFixedQuestion> {
     let changes = changes(files);
-    with(&talk(threads), |about| fixed_question(about, &id, &changes))
+    let talk = talk(threads);
+    with(&talk, |about| fixed_question(about, asked, &changes))
 }
 
 fn question_about(files: Vec<FileChange>) -> FixedQuestion {
@@ -44,6 +54,20 @@ fn answer(kind: &str, words: &str) -> Value {
 fn read(kind: &str, words: &str) -> Result<FixedReply, BadReplies> {
     let asked = question_about(vec![file("src/pay.rs", "check();")]).asked;
     read_fixed(&answer(kind, words), &asked)
+}
+
+fn reply_of(said: FixedReply) -> String {
+    match said.what {
+        OfFix::Reply(words) => words,
+        OfFix::Decide(why) => panic!("no reply: {why}"),
+    }
+}
+
+fn decision_of(said: FixedReply) -> String {
+    match said.what {
+        OfFix::Decide(why) => why,
+        OfFix::Reply(words) => panic!("no decision: {words}"),
+    }
 }
 
 #[test]
@@ -80,22 +104,52 @@ fn a_reply_is_written_from_the_lines_of_the_fix() {
 fn a_reply_after_a_fix_stays_with_its_thread() {
     let said = read("reply", " An empty card is refused now. ").expect("a reply");
 
-    let what = Proposed::Reply("An empty card is refused now.".into());
-    assert_eq!(said.proposal.what, what);
     let thread = asked("a", ANNA, "What if it is empty?");
-    assert!(said.proposal.fits(&thread));
+    assert!(said.asked.fits(&thread));
     let mut edited = thread;
-    edited.remarks[0].edited = Some(Timestamp::now());
-    assert!(!said.proposal.fits(&edited));
+    edited.remarks[0].edited = Some(Timestamp::UNIX_EPOCH);
+    assert!(!said.asked.fits(&edited));
+    assert_eq!(reply_of(said), "An empty card is refused now.");
+}
+
+/// The fix is not about the new remark, so the reply can't be either.
+#[test]
+fn nobody_is_asked_for_a_reply_once_somebody_has_written_more() {
+    let before = AskedThread::new(&asked("a", ANNA, "Rename this"));
+    let mut later = asked("a", ANNA, "Rename this");
+    later.remarks.push(remark("a-2", ANNA, "Never mind"));
+
+    let question = ask_after(&before, vec![later], vec![file("a.rs", "x")]);
+
+    assert_eq!(question.err(), Some(NoFixedQuestion::Changed));
+}
+
+#[test]
+fn an_ai_hears_that_other_comments_below_the_pull_request_are_missing() {
+    let threads = vec![
+        below("b", ANNA, "And the same in the tests."),
+        below("a", ANNA, "Rename pay to charge."),
+    ];
+    let question = ask(threads, vec![file("a.rs", "x")]).expect("a question");
+    let left_out = &question.job.data["thread"]["left_out"];
+    assert_eq!(*left_out, json!(["other comments below the pull request"]));
+}
+
+/// The reply goes to everybody who can read the pull request.
+#[test]
+fn an_ai_gets_no_names_of_homes_for_a_reply() {
+    let threads = vec![asked("a", ANNA, "It is in /home/simple/app")];
+    let question = ask(threads, vec![file("a.rs", "x")]).expect("a question");
+    let remark = &question.job.data["thread"]["remarks"][0]["text"];
+    assert_eq!(*remark, "It is in ~/app");
 }
 
 #[test]
 fn a_fix_that_does_not_settle_the_comment_stays_with_the_user() {
     let said = read("decide", "The fix only handles one of both cases.").expect("an answer");
-    let what = Proposed::Decide("The fix only handles one of both cases.".into());
-    assert_eq!(said.proposal.what, what);
+    assert_eq!(decision_of(said), "The fix only handles one of both cases.");
     let empty = read("reply", " \u{200b} ").expect("an answer");
-    assert!(matches!(empty.proposal.what, Proposed::Decide(_)));
+    assert!(!decision_of(empty).is_empty());
 }
 
 /// There is nothing left to change, and somebody waits.
@@ -107,21 +161,18 @@ fn only_a_reply_or_a_decision_can_follow_a_fix() {
     }
     for kind in ["change", "nothing", "approve"] {
         assert!(job.shape.check(&answer(kind, "Words")).is_err(), "{kind}");
-        assert_eq!(read(kind, "Words"), Err(BadReplies), "{kind}");
+        assert_eq!(read(kind, "Words").err(), Some(BadReplies), "{kind}");
     }
     let asked = question_about(vec![file("a.rs", "x")]).asked;
     let more = json!({"kind": "reply", "words": "Yes", "verdict": "approve"});
     for bad in [more, json!(["reply", "Yes"]), Value::Null] {
-        assert_eq!(read_fixed(&bad, &asked), Err(BadReplies), "{bad}");
+        assert_eq!(read_fixed(&bad, &asked).err(), Some(BadReplies), "{bad}");
     }
 }
 
 #[test]
 fn a_reply_after_a_fix_calls_nobody() {
-    let said = read("reply", "Done, @anna\n/merge").expect("a reply");
-    let Proposed::Reply(text) = said.proposal.what else {
-        panic!("a reply");
-    };
+    let text = reply_of(read("reply", "Done, @anna\n/merge").expect("a reply"));
     assert!(
         !text.contains("@anna") && !text.contains("\n/merge"),
         "{text}"
@@ -194,8 +245,9 @@ fn what_is_missing_of_the_comment_is_said_too() {
 
     let mut talk = talk(vec![asked("a", ANNA, "Why?")]);
     talk.is_cut = true;
-    let (id, fix) = (talk.threads[0].id.clone(), changes(vec![file("a.rs", "x")]));
-    let question = with(&talk, |about| fixed_question(about, &id, &fix));
+    let asked = AskedThread::new(&talk.threads[0]);
+    let fix = changes(vec![file("a.rs", "x")]);
+    let question = with(&talk, |about| fixed_question(about, &asked, &fix));
     let data = question.expect("a question").job.data;
     assert_eq!(data["left_out"], json!(["some comments"]));
 }

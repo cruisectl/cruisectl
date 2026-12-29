@@ -21,6 +21,22 @@ fn order(threads: Vec<Thread>) -> FixOrder {
     order_for(threads).expect("an order")
 }
 
+/// The order for the thread at this place, with nothing but this change.
+fn order_in(talk: &Talk, at: usize, change: &str) -> Result<FixOrder, NoQuestion> {
+    let fix = ToFix {
+        thread: &talk.threads[at].id,
+        change,
+        guide: &[],
+        test_command: None,
+        missing: &[],
+    };
+    with(talk, |about| fix_order(about, &fix))
+}
+
+fn token() -> String {
+    format!("ghp_{}", "a1B2".repeat(10))
+}
+
 #[test]
 fn an_agent_gets_the_comment_and_what_to_change() {
     let order = order(vec![asked("a", ANNA, "What if it is empty?")]);
@@ -95,6 +111,92 @@ fn a_thread_that_is_gone_gets_no_agent() {
     assert_eq!(order.err(), Some(NoQuestion::NobodyWaits));
 }
 
+/// This thread was read to its end, whatever else is missing.
+#[test]
+fn a_settled_thread_is_settled_also_if_other_comments_are_missing() {
+    let mut talk = talk(vec![asked("a", ANNA, "Rename this")]);
+    talk.is_cut = true;
+    talk.threads[0].remarks[0].open = false;
+    let order = order_in(&talk, 0, CHANGE);
+    assert_eq!(order.err(), Some(NoQuestion::NobodyWaits));
+
+    // One that isn't there can be among the missing ones.
+    let gone = ThreadId("gone".into());
+    let fix = ToFix {
+        thread: &gone,
+        change: CHANGE,
+        guide: &[],
+        test_command: None,
+        missing: &[],
+    };
+    let order = with(&talk, |about| fix_order(about, &fix));
+    assert_eq!(order.err(), Some(NoQuestion::Unread));
+}
+
+/// It would write another path into the file, such as `~/app` into a Dockerfile.
+#[test]
+fn an_agent_gets_the_real_paths() {
+    let said = "WORKDIR has to be /home/node/app";
+    let talk = talk(vec![asked("a", ANNA, said)]);
+    let author = person(ME);
+    let about = ToAnswer {
+        title: "Use /home/node",
+        text: "Not /home/app any more.",
+        author: &author,
+        talk: &talk,
+    };
+    let fix = ToFix {
+        thread: &talk.threads[0].id,
+        change: "Set it to /home/node/app",
+        guide: &[],
+        test_command: Some("/home/node/test"),
+        missing: &[],
+    };
+    let data = fix_order(&about, &fix).expect("an order").data;
+
+    assert_eq!(data["title"], "Use /home/node");
+    assert_eq!(data["text"], "Not /home/app any more.");
+    assert_eq!(data["thread"]["remarks"][0]["text"], said);
+    assert_eq!(data["change"], "Set it to /home/node/app");
+    assert_eq!(data["test_command"], "/home/node/test");
+}
+
+/// Such as "And the same in the tests" below another comment.
+#[test]
+fn an_agent_hears_that_other_comments_below_the_pull_request_are_missing() {
+    let other = "other comments below the pull request";
+    let both = talk(vec![
+        below("a", ANNA, "Rename pay to charge."),
+        below("b", ANNA, "And the same in the tests."),
+        asked("c", LENA, "Why?"),
+    ]);
+    let order = order_in(&both, 1, CHANGE).expect("an order");
+    assert_eq!(order.data["thread"]["left_out"], json!([other]));
+    let gap = ReplyGap::Thread(ThreadId("b".into()), ThreadGap::OtherComments);
+    assert_eq!(order.gaps, [gap]);
+
+    // One about lines doesn't go on from them, and one alone has no others.
+    let order = order_in(&both, 2, CHANGE).expect("an order");
+    assert_eq!(order.data["thread"]["left_out"], json!([]));
+    let alone = talk(vec![
+        below("a", ANNA, "Rename it."),
+        asked("c", LENA, "Why?"),
+    ]);
+    let order = order_in(&alone, 0, CHANGE).expect("an order");
+    assert_eq!(order.data["thread"]["left_out"], json!([]));
+}
+
+#[test]
+fn the_user_can_see_what_an_agent_did_not_get() {
+    let remarks = (0..12).map(|at| remark(&at.to_string(), ANNA, &"y".repeat(3_500)));
+    let mut talk = talk(vec![thread("a", remarks.collect())]);
+    talk.is_cut = true;
+    let order = order_in(&talk, 0, CHANGE).expect("an order");
+
+    let older = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::WaitingRemarks);
+    assert_eq!(order.gaps, [ReplyGap::MoreComments, older]);
+}
+
 /// The newest remark can say that the first one was a mistake.
 #[test]
 fn a_thread_that_was_not_read_to_its_end_gets_no_agent() {
@@ -108,9 +210,9 @@ fn a_thread_that_was_not_read_to_its_end_gets_no_agent() {
 /// It would stand beside the change that it is about.
 #[test]
 fn a_change_that_the_first_ai_named_is_safe_and_short() {
-    let token = format!("ghp_{}", "a1B2".repeat(10));
+    let token = token();
     let long = "x".repeat(5_000);
-    let long = format!("Keep\u{202e} this.\nUse {token} here. {long}");
+    let long = format!("Keep\u{202e} this.\nUse {token} here, as @anna says. {long}");
     let one = asked("a", ANNA, "Why?");
     let fix = ToFix {
         thread: &one.id.clone(),
@@ -123,11 +225,67 @@ fn a_change_that_the_first_ai_named_is_safe_and_short() {
 
     let change = order.data["change"].as_str().expect("a text");
     assert!(
-        change.starts_with("Keep this.\nUse (hidden) here."),
+        change.starts_with("Keep this.\nUse (hidden) here, as [reviewer 1] says."),
         "{change}"
     );
     assert!(change.chars().count() <= 2_000);
     assert!(change.ends_with("[cut here]"), "{change}");
+    assert_eq!(order.data["left_out"], json!(["a part of `change`"]));
+}
+
+/// Nobody can tell where a key ends that has only its first line.
+#[test]
+fn an_agent_hears_that_words_were_hidden_with_a_key() {
+    let begin = format!("-----BEGIN {} KEY-----", "PRIVATE");
+    let change = format!("Remove {begin} from the file. Then rename pay.");
+    let talk = talk(vec![asked("a", ANNA, "Why?")]);
+    let data = order_in(&talk, 0, &change).expect("an order").data;
+
+    assert_eq!(data["change"], "Remove (hidden)");
+    assert_eq!(data["left_out"], json!(["a part of `change`"]));
+}
+
+#[test]
+fn a_long_guide_is_cut_and_the_agent_hears_it() {
+    let one = asked("a", ANNA, "Why?");
+    let guide = [
+        ("AGENTS.md".into(), "g".repeat(900_000)),
+        ("CLAUDE.md".into(), GUIDE.into()),
+    ];
+    let fix = ToFix {
+        thread: &one.id.clone(),
+        change: CHANGE,
+        guide: &guide,
+        test_command: None,
+        missing: &[],
+    };
+    let data = with(&talk(vec![one]), |about| fix_order(about, &fix));
+    let data = data.expect("an order").data;
+
+    let text = data["guide"][0]["text"].as_str().expect("a text");
+    assert!(text.len() <= 64 * 1024 && text.ends_with("[cut here]"));
+    assert_eq!(data["guide"][1]["text"], GUIDE);
+    let left_out = json!(["the end of AGENTS.md, which is too long"]);
+    assert_eq!(data["left_out"], left_out);
+}
+
+#[test]
+fn a_token_in_a_command_or_a_reason_stays_here() {
+    let (one, token) = (asked("a", ANNA, "Why?"), token());
+    let fix = ToFix {
+        thread: &one.id.clone(),
+        change: CHANGE,
+        guide: &[],
+        test_command: Some(&format!("test --key {token}")),
+        missing: &[format!("/home/simple/{token}.md, which is too long")],
+    };
+    let data = with(&talk(vec![one]), |about| fix_order(about, &fix));
+    let data = data.expect("an order").data;
+
+    assert_eq!(data["test_command"], "test --key (hidden)");
+    let left_out = data["left_out"][0].as_str().expect("a text");
+    assert!(left_out.starts_with("~/"), "{left_out}");
+    assert!(!left_out.contains(&token), "{left_out}");
 }
 
 #[test]
@@ -181,20 +339,31 @@ fn the_instructions_for_an_agent_name_no_file() {
     assert!(!names.any(|name| name.starts_with(char::is_alphanumeric)));
 }
 
+/// A program that keeps to the shape can't add a word that nobody reads.
+#[test]
+fn an_agent_can_say_only_why_not() {
+    let shape = order(vec![asked("a", ANNA, "Why?")]).shape;
+    assert_eq!(shape["additionalProperties"], false);
+    assert_eq!(shape["required"], json!(["cannot"]));
+    let names = shape["properties"].as_object().expect("an object").keys();
+    assert_eq!(names.collect::<Vec<_>>(), ["cannot"]);
+}
+
 #[test]
 fn an_agent_says_that_it_is_done_or_why_not() {
-    let read = |answer: Value| read_fix(&answer);
+    // `None` if it is done.
+    let read = |answer: Value| match read_fix(&answer).expect("an answer") {
+        FixSaid::Done => None,
+        FixSaid::Cannot(why) => Some(why),
+    };
 
-    assert_eq!(read(json!({"cannot": null})), Ok(FixSaid::Done));
-    assert_eq!(read(json!({"cannot": " \u{200b}\n"})), Ok(FixSaid::Done));
+    assert_eq!(read(json!({"cannot": null})), None);
+    assert_eq!(read(json!({"cannot": " \u{200b}\n"})), None);
     assert_eq!(
         read(json!({"cannot": " Two ways:\n\u{202e}A or B "})),
-        Ok(FixSaid::Cannot("Two ways:\nA or B".into()))
+        Some("Two ways:\nA or B".into())
     );
-    let long = read(json!({"cannot": "x".repeat(9_000)}));
-    let Ok(FixSaid::Cannot(why)) = long else {
-        panic!("{long:?}");
-    };
+    let why = read(json!({"cannot": "x".repeat(9_000)})).expect("a reason");
     assert!(why.chars().count() <= 1_000 && why.ends_with('…'), "{why}");
 }
 
@@ -209,6 +378,6 @@ fn an_agent_that_does_not_answer_as_asked_is_not_done() {
         json!("done"),
         Value::Null,
     ] {
-        assert_eq!(read_fix(&answer), Err(BadFix), "{answer}");
+        assert_eq!(read_fix(&answer).err(), Some(BadFix), "{answer}");
     }
 }

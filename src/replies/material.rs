@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::{Asked, NoQuestion, ToAnswer};
 use crate::ai::{length, start};
 use crate::clean::{clean, clean_draft};
-use crate::domain::pr_text::{all_without_secrets, code_without_secrets};
+use crate::domain::pr_text::{all_code_without_secrets, all_without_secrets, code_without_secrets};
 use crate::domain::replies::{AskedThread, ReplyGap, ThreadGap};
 use crate::domain::{Person, Remark, Row, RowKind, Thread, ThreadId, ThreadKind};
 use crate::git::{have_key, is_private};
@@ -39,6 +39,20 @@ pub(super) struct Material<'a> {
     /// Those that the AI gets. Their numbers begin at 1.
     pub threads: Vec<Shown<'a>>,
     pub gaps: Vec<ReplyGap>,
+    /// Whether somebody can wait in what we couldn't read.
+    is_unread: bool,
+}
+
+/// What the material is for.
+#[derive(Clone, Copy)]
+enum For<'t> {
+    /// Drafts for all threads.
+    Drafts,
+    /// The reply in one thread.
+    Reply(&'t ThreadId),
+    /// The files that change for one thread. The path of a home stays as it is, since with
+    /// another one the files would be wrong.
+    Files(&'t ThreadId),
 }
 
 pub(super) struct Shown<'a> {
@@ -57,29 +71,42 @@ struct ShownRemark {
 
 impl<'a> Material<'a> {
     pub fn new(about: &ToAnswer<'a>) -> Self {
-        Self::of(about, |_| true)
+        Self::of(about, For::Drafts)
     }
 
     /// The same with only this thread, if somebody waits in it.
     pub fn of_thread(about: &ToAnswer<'a>, id: &ThreadId) -> Self {
-        Self::of(about, |thread| thread.id == *id)
+        Self::of(about, For::Reply(id))
     }
 
-    fn of(about: &ToAnswer<'a>, is_meant: impl Fn(&Thread) -> bool) -> Self {
+    /// The same for whoever changes the files.
+    pub fn for_files(about: &ToAnswer<'a>, id: &ThreadId) -> Self {
+        Self::of(about, For::Files(id))
+    }
+
+    fn of(about: &ToAnswer<'a>, what: For) -> Self {
+        let only = match what {
+            For::Drafts => None,
+            For::Reply(id) | For::Files(id) => Some(id),
+        };
+        let is_meant = |thread: &Thread| only.is_none_or(|id| thread.id == *id);
         let mut gaps = Vec::new();
-        let people = People::new(about);
+        let people = People::new(about, matches!(what, For::Files(_)));
         let (title, is_title_cut) = people.safe_start(clean(about.title), TITLE);
         let (text, is_text_cut) = people.safe_start(clean_draft(about.text), TEXT);
         gaps.extend(is_title_cut.then_some(ReplyGap::Title));
         gaps.extend(is_text_cut.then_some(ReplyGap::Text));
         gaps.extend(about.talk.is_cut.then_some(ReplyGap::MoreComments));
-        let is_silent_below = |thread: &Thread| {
+        let is_other_below = |thread: &Thread| {
             let has_words = thread.remarks.iter().any(Remark::has_words);
-            thread.kind != ThreadKind::Lines && has_words && !people.is_waiting_in(thread)
+            let is_sent = is_meant(thread) && people.is_waiting_in(thread);
+            thread.kind != ThreadKind::Lines && has_words && !is_sent
         };
-        let are_others_below = about.talk.threads.iter().any(is_silent_below);
+        let are_others_below = about.talk.threads.iter().any(is_other_below);
         let mut threads = Vec::new();
         let mut room = ALL;
+        let is_there = only.is_some() && about.talk.threads.iter().any(is_meant);
+        let mut is_unread = about.talk.is_cut && !is_there;
         for thread in about.talk.threads.iter().filter(|one| is_meant(one)) {
             let can_wait_unread = thread.unread > 0 && !thread.is_resolved;
             if !people.is_waiting_in(thread) && !can_wait_unread {
@@ -89,6 +116,7 @@ impl<'a> Material<'a> {
             // They are the newest ones, and may have settled everything.
             if thread.unread > 0 {
                 gaps.push(gap(ThreadGap::NewestUnread));
+                is_unread = true;
                 continue;
             }
             let mut shown = Shown::new(thread, &people);
@@ -110,16 +138,13 @@ impl<'a> Material<'a> {
             text,
             threads,
             gaps,
+            is_unread,
         }
     }
 
     /// Why there is nothing to ask, if it has no threads.
     pub fn no_question(&self) -> NoQuestion {
-        let is_unread = |gap: &ReplyGap| match gap {
-            ReplyGap::Title | ReplyGap::Text => false,
-            ReplyGap::MoreComments | ReplyGap::Thread(..) => true,
-        };
-        if self.gaps.iter().any(is_unread) {
+        if self.is_unread {
             NoQuestion::Unread
         } else {
             NoQuestion::NobodyWaits
@@ -147,9 +172,10 @@ impl<'a> Material<'a> {
         json!({"title": self.title, "text": self.text, "thread": shown.data()})
     }
 
-    /// The start of another text about these comments, without secrets and names.
-    pub fn safe_start(&self, text: String, most: usize) -> String {
-        self.people.safe_start(text, most).0
+    /// The start of another text about these comments, without secrets and names, and whether
+    /// any of it is missing.
+    pub fn safe_start(&self, text: String, most: usize) -> (String, bool) {
+        self.people.safe_start(text, most)
     }
 
     pub fn asked(self) -> Asked {
@@ -289,13 +315,16 @@ struct People<'a> {
     author: &'a Person,
     /// In the order in which they first said something.
     reviewers: Vec<&'a Person>,
+    /// Whether the path of a home stays in a text.
+    keeps_homes: bool,
 }
 
 impl<'a> People<'a> {
-    fn new(about: &ToAnswer<'a>) -> Self {
+    fn new(about: &ToAnswer<'a>, keeps_homes: bool) -> Self {
         let mut people = Self {
             author: about.author,
             reviewers: Vec::new(),
+            keeps_homes,
         };
         for one in about.talk.threads.iter().flat_map(|thread| &thread.remarks) {
             let is_known = people
@@ -330,7 +359,11 @@ impl<'a> People<'a> {
 
     /// The text without secrets and names, and whether other words were hidden with a secret.
     fn safe(&self, text: String) -> (String, bool) {
-        let (texts, has_more) = all_without_secrets(&[text]);
+        let (texts, has_more) = if self.keeps_homes {
+            all_code_without_secrets(&[text])
+        } else {
+            all_without_secrets(&[text])
+        };
         (self.unnamed(&texts.concat()), has_more)
     }
 
@@ -463,7 +496,7 @@ fn lines(rows: &[Row]) -> (Vec<String>, bool) {
 
 /// The text, or its start with a mark if it is longer than `most` characters, and whether
 /// it is.
-fn cut(text: &str, most: usize) -> (String, bool) {
+pub(super) fn cut(text: &str, most: usize) -> (String, bool) {
     if start(text, most).is_none() {
         return (text.into(), false);
     }
