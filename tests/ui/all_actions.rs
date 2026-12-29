@@ -32,7 +32,7 @@ use super::works_support::{id, one, open_work, queue, red_page, works_in};
 
 const SPACE: KeyCode = KeyCode::Char(' ');
 /// Room for every entry at once.
-const HIGH: (u16, u16) = (80, 230);
+const HIGH: (u16, u16) = (80, 240);
 const CHANGED: &str = "This has changed, so nothing was done.";
 const NOT_NOW: &str = "Not possible now";
 

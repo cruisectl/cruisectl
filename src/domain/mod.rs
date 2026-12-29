@@ -96,8 +96,8 @@ pub use ai_story::{
 };
 pub use attention::{
     Call, Caller, CallsNow, Cause, Failures, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason,
-    WorkItem, WorkList, WorkReason, calls, is_done, is_mergeable, is_unstarted, newest_sessions,
-    still_calls, work_list,
+    WorkItem, WorkList, WorkReason, asks_to_clarify, calls, is_done, is_mergeable, is_unstarted,
+    newest_sessions, still_calls, work_list,
 };
 pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
 pub use cleanliness::{

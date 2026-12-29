@@ -10,7 +10,7 @@ use super::pager::Pager;
 use super::reading::Reading;
 use super::shorten::{LEAST, Long, fit_line, fit_with};
 use super::subject::Subject;
-use super::{Context, Detail, Tab, View, agent, search, words};
+use super::{Context, Detail, PageKeys, Tab, View, agent, search, words};
 use crate::domain::Run;
 use crate::ui::Cmd;
 use crate::ui::hits::{Hits, Pane, Target};
@@ -25,8 +25,9 @@ const TO_SWITCH: &str = " to switch";
 const MAX_STATE: usize = 3;
 
 impl Detail {
-    /// `switch` are the keys that lead from one pull request to another.
-    pub fn draw(&self, frame: &mut Frame, area: Rect, view: &View, switch: &[(String, Cmd)]) {
+    pub(in crate::ui) fn draw(&self, frame: &mut Frame, area: Rect, view: &View, keys: PageKeys) {
+        let PageKeys { switch, steps } = keys;
+        self.steps.replace(steps);
         let Some(subject) = Subject::find(&self.item, view.snapshot) else {
             return;
         };
@@ -46,7 +47,7 @@ impl Detail {
         let keys = keys.join(BETWEEN_KEYS);
         let pinned = self.pinned(&subject, &context, &keys);
         if let (Some(line), Some(row)) = (pinned.first(), area.rows().nth(head.len())) {
-            place_switch(view.hits, row, line, switch);
+            place_switch(view.hits, row, line, &switch);
         }
         head.extend(pinned);
         let height = u16::try_from(head.len()).unwrap_or(area.height);
