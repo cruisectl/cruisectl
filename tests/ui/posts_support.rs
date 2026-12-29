@@ -117,6 +117,16 @@ pub fn kept(ui: &mut Ui, ask: u64) {
     );
 }
 
+/// Closes a form with `Esc`. In a comment with a text, the first one only ends typing.
+pub fn close(ui: &mut Ui) -> Vec<Effect> {
+    let effects = ui.key(ESC);
+    if !ui.shows("NAVIGATION") {
+        return effects;
+    }
+    assert_eq!(effects, [], "nothing goes to the engine before the end");
+    ui.key(ESC)
+}
+
 /// The request to throw a comment away. What wasn't saved yet is saved before.
 pub fn dropped(effects: &[Effect]) -> (u64, PostRequest) {
     let is_drop = |effect: &&Effect| match effect {
