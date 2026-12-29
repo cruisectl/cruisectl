@@ -479,7 +479,7 @@ fn two_closed() -> (Ui, u64, u64) {
     time.id = uuid::Uuid::from_u128(98);
     posts::answer(&mut ui, page, PostAnswer::Page(Box::new(time)));
     ui.keys("1h");
-    let (second, _) = posts::asked(&posts::close(&mut ui));
+    let (second, _) = posts::asked(&ui.key(ESC));
     (ui, first, second)
 }
 
