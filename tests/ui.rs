@@ -39,6 +39,7 @@ mod ui {
     mod detail_tabs;
     mod dragging;
     mod dragging_care;
+    mod dragging_marks;
     mod edit_replaced;
     mod edit_story;
     mod edit_texts;
