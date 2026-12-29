@@ -231,8 +231,8 @@ fn a_question_about_the_trial_shows_it_first() {
         let mut ui = open_work(one(|x| x.hold = Some(Hold::Needs(need))), page(|_| {}));
         ui.size = (80, 120);
         let (_, trial) = ui.place_of("Last trial of the app");
-        let (_, facts) = ui.place_of("Work folder");
-        assert_eq!(trial < facts, is_first, "{}", ui.text());
+        let (_, steps) = ui.place_of("Steps");
+        assert_eq!(trial < steps, is_first, "{}", ui.text());
     }
 }
 
