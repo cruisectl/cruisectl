@@ -113,7 +113,7 @@ fn full() -> Work {
             is_retitled: false,
             lost: 0,
             more: 1,
-            tokens_before: 7,
+            tokens_before: 0,
             rounds: 0,
             is_round_due: false,
         },
