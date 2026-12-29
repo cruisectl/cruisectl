@@ -10,7 +10,7 @@ use super::refusal::Refusal;
 use super::watch::Limit;
 use super::{AgentPlace, Runner};
 use crate::ai::Program;
-use crate::pty::{AgentHome, Network, Tail};
+use crate::pty::{Access, AgentHome, Network, Tail};
 
 /// It answers at once, unless the computer has a lot to do.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -47,7 +47,7 @@ impl Runner {
         home: Option<AgentHome>,
         stop: &CancellationToken,
     ) -> Result<Answer, Refusal> {
-        let limits = place.limits(home, false, Network::default());
+        let limits = place.limits(home, Access::Read, Network::default());
         let arguments = question.iter().map(OsString::from).collect();
         let launch = self.launch(program.command(), arguments, place, limits);
         let piped = self.start(move || Ok((launch, Vec::new()))).await?;
