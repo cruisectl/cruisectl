@@ -1,5 +1,6 @@
 //! What the user can start for a story, and all that the agent would be told.
 
+use super::super::settings::copilot_effort;
 use super::Live;
 use super::order::RepoOrder;
 use super::prepare::preparing;
@@ -18,7 +19,7 @@ use crate::engine::hosting::Host;
 use crate::engine::hosting::branches::{UntoldInBranch, branch_of};
 use crate::engine::hosting::requests::{
     agent_of, asks_copilot, folders_of, is_missing, may_work, missing_for, missing_of, model_for,
-    named_agent, repos_of,
+    named_agent, repos_of, stays_here,
 };
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
@@ -91,6 +92,10 @@ impl Engine {
         }
         if let Some(first) = repos.first_mut() {
             first.why_first = found.why_first;
+        }
+        for repo in &mut repos {
+            // Also one whose folder is missing.
+            repo.asks_copilot &= !stays_here(&config, key);
         }
         let limits = config.of_loop;
         let by_itself = ByItself {
@@ -268,7 +273,7 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
         passed_over: None,
         why_first: None,
         has_tests: true,
-        asks_copilot: asks_copilot(config, name, story),
+        asks_copilot: copilot_effort(config, name).is_some(),
         prepare: Preparing::default(),
         has_servers: true,
         idea: None,
