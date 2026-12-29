@@ -85,6 +85,8 @@ pub enum ReportCmd {
     Client,
     /// Shows everything again.
     Full,
+    /// Lets an AI write the page as sentences, or shows what it wrote.
+    Text,
 }
 
 /// What a typed command does with the slides for a demo.
@@ -317,6 +319,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Report(ReportCmd::Save), &["report save"], "Save the report in a file"),
     command(Cmd::Report(ReportCmd::Client), &["report client"], "Report for a client"),
     command(Cmd::Report(ReportCmd::Full), &["report full"], "Report for yourself"),
+    command(Cmd::Report(ReportCmd::Text), &["report text"], "Report as sentences"),
     command(Cmd::Slides(SlidesCmd::Open), &["demo"], "Slides for a demo"),
     command(Cmd::Slides(SlidesCmd::Save), &["demo save"], "Save the slides in a file"),
     command(Cmd::NewStory, &["new"], "Write a new story"),
@@ -516,6 +519,7 @@ mod tests {
             (":report save", Cmd::Report(ReportCmd::Save)),
             (":report client", Cmd::Report(ReportCmd::Client)),
             (":report full", Cmd::Report(ReportCmd::Full)),
+            (":report text", Cmd::Report(ReportCmd::Text)),
             (":demo", Cmd::Slides(SlidesCmd::Open)),
             (":demo save", Cmd::Slides(SlidesCmd::Save)),
             (":q", Cmd::Quit),
