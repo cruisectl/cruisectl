@@ -572,6 +572,22 @@ async fn no_reason_sends_the_user_to_the_folder_of_the_fix() {
 }
 
 #[tokio::test]
+async fn nobody_is_told_to_drop_a_work_that_is_not_there() {
+    let stage = Stage::new(says(OK), rounds_up).await;
+    let made = the_fix(stage.make().await);
+    let site = &stage.site;
+    site.write_settings("[[repos]]\npath = \"/away/pay\"\n".into());
+    let expected =
+        "Your settings have no repo shop/pay any more, or its folder is missing. Bring it back";
+
+    let stop = CancellationToken::new();
+    let tested = stage.maker.test(&fix(1), &made.tree, stop).await;
+
+    assert_eq!(tested.expect_err("no repo").why, expected);
+    assert_eq!(why(stage.make().await), expected);
+}
+
+#[tokio::test]
 async fn a_login_in_the_message_of_the_commit_makes_no_fix() {
     let mut stage = Stage::new(says(OK), rounds_up).await;
     with_login(&stage.site, &fix(1), LOGIN);
