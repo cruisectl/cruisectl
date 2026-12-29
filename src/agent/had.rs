@@ -45,10 +45,18 @@ pub(super) fn of_work(folders: &Folders, work: &WorkId) -> io::Result<LoginValue
     noted_in(&folders.of_work(work))
 }
 
-/// All that were noted for any work. An error comes with the file or folder that it is about.
-pub(super) fn of_all(folders: &Folders) -> Result<LoginValues, (PathBuf, io::Error)> {
+/// Why nobody knows all logins that agents had.
+pub(super) enum Unknown {
+    /// With the file or folder that can't be read.
+    Unreadable(PathBuf, io::Error),
+    /// There is a conversation in this folder, and nothing says which logins its agent had.
+    NotNoted(PathBuf),
+}
+
+/// All that were noted for any work.
+pub(super) fn of_all(folders: &Folders) -> Result<LoginValues, Unknown> {
     let works = folders.works();
-    let of_works = |error| (works.clone(), error);
+    let of_works = |error| Unknown::Unreadable(works.clone(), error);
     let entries = match fs::read_dir(&works) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(LoginValues::default()),
         entries => entries.map_err(of_works)?,
@@ -56,7 +64,14 @@ pub(super) fn of_all(folders: &Folders) -> Result<LoginValues, (PathBuf, io::Err
     let mut all = LoginValues::default();
     for entry in entries {
         let folder = entry.map_err(of_works)?.path();
-        let noted = noted_in(&folder).map_err(|error| (folder.join(HAD_LOGINS), error))?;
+        // A file manager can have put a file there.
+        if !fs::metadata(&folder).map_err(of_works)?.is_dir() {
+            continue;
+        }
+        let noted = noted_in(&folder).map_err(|error| match error.kind() {
+            ErrorKind::NotFound => Unknown::NotNoted(folder.clone()),
+            _ => Unknown::Unreadable(folder.join(HAD_LOGINS), error),
+        })?;
         all = all.and(noted);
     }
     Ok(all)

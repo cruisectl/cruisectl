@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 
-use super::had::{self, file_of};
+use super::had::{self, Unknown, file_of};
 use super::home::Folders;
 use super::leak::{self, LoginValues, Seen};
 use super::{AgentEnd, Runner};
@@ -45,14 +45,21 @@ impl Runner {
         let mut all = LoginValues::default();
         for program in Program::ALL {
             let folders = Folders::new(&self.data_dir, program);
-            let had = had::of_all(&folders).map_err(|(file, error)| {
-                format!(
+            let had = had::of_all(&folders).map_err(|unknown| match unknown {
+                Unknown::Unreadable(file, error) => format!(
                     "Nobody can tell whether a login is in the commits, since cruisectl can't read \
                      which logins your agents had ({}). It is in the file {}. If you can't put that \
                      right, look through the commits yourself, and push them with Git",
                     error.kind(),
                     file.display()
-                )
+                ),
+                Unknown::NotNoted(folder) => format!(
+                    "Nobody can tell whether a login is in the commits: there is a conversation \
+                     with an agent, maybe an old one, and nothing says which login that agent had. \
+                     Look through the commits yourself. If you don't need the conversation any \
+                     more, delete the folder {}, then push again",
+                    folder.display()
+                ),
             })?;
             all = all.and(had).and(those_of_now(&folders));
         }
