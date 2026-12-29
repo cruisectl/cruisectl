@@ -46,10 +46,14 @@ impl Programs for MadeUp {
             () = sleep(TIME) => {}
         }
         let answer = match job.data["note"].as_str() {
+            // Only a pull request that is to be split has a size that it should have.
+            _ if job.data.get("most_lines").is_some() => split(&job.data),
             // Only a pull request has files.
             _ if job.data["files"].is_array() => hints(&job.data),
             // And only its comments come in threads.
             _ if job.data["threads"].is_array() => replies(&job.data["threads"]),
+            // Only a report has entries, each with its story.
+            _ if job.data["stories"][0]["entries"].is_array() => report(&job.data["stories"]),
             // Only a story that is there already has a text.
             note if job.data["text"].is_string() => improved(&job.data, note),
             Some(note) => story(note),
@@ -106,6 +110,34 @@ fn improved(story: &serde_json::Value, note: Option<&str>) -> serde_json::Value 
     })
 }
 
+/// The first file goes first, so that there is something to see.
+fn split(pr: &serde_json::Value) -> serde_json::Value {
+    let list = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
+    let of = |list: Vec<serde_json::Value>, key: &str| -> Vec<serde_json::Value> {
+        list.into_iter().map(|one| one[key].clone()).collect()
+    };
+    let files = of(list(&pr["files"]), "path");
+    let criteria = of(list(&pr["story"]["criteria"]), "number");
+    let part = |title: &str, words: &str, files: &[serde_json::Value], criteria: &[_]| json!({"title": title, "words": words, "files": files, "criteria": criteria});
+    let parts = match files.split_first() {
+        Some((first, others)) if !others.is_empty() => vec![
+            part(
+                "Prepare it",
+                "Nothing uses it yet.",
+                std::slice::from_ref(first),
+                &[],
+            ),
+            part("Use it", "It needs the first part.", others, &criteria),
+        ],
+        _ => Vec::new(),
+    };
+    let why = match parts.len() {
+        0 => "It is one file, so it can stay one. The AI of the demo made this up.",
+        _ => "The first file can go alone. The AI of the demo made this up.",
+    };
+    json!({"why": why, "parts": parts})
+}
+
 /// At the first new line of two files, so that there is something to go to.
 fn hints(pr: &serde_json::Value) -> serde_json::Value {
     let list = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
@@ -159,6 +191,30 @@ fn replies(threads: &serde_json::Value) -> serde_json::Value {
         json!({"thread": thread["number"], "kind": kind, "words": words})
     });
     json!({"answers": answers.collect::<Vec<_>>()})
+}
+
+/// A sentence for each story, which only repeats its title.
+fn report(stories: &serde_json::Value) -> serde_json::Value {
+    let list = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
+    let sentences = list(stories).into_iter().enumerate().map(|(at, story)| {
+        let entries = list(&story["entries"]);
+        let title = story["title"].as_str().or_else(|| {
+            let mut titles = entries.iter().map(|entry| &entry["title"]);
+            titles.find_map(|title| title.as_str())
+        });
+        let made_up = if at == 0 {
+            " The AI of the demo made this up."
+        } else {
+            ""
+        };
+        let text = match title {
+            Some(title) => format!("I went on with this: {title}.{made_up}"),
+            None => format!("I helped others with their work.{made_up}"),
+        };
+        let numbers = entries.iter().map(|entry| entry["number"].clone());
+        json!({"text": text, "from": numbers.collect::<Vec<_>>()})
+    });
+    json!({"sentences": sentences.collect::<Vec<_>>()})
 }
 
 /// Not each story is ready, so that there is something to see.

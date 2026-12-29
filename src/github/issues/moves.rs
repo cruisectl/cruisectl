@@ -5,6 +5,8 @@
 //! what that board shows is changed. GitHub has no way to say "only if it's still where I
 //! read it", so that is read right before the change.
 
+pub(super) mod ways;
+
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -25,11 +27,11 @@ use crate::github::reader::{Hands, Reader};
 use crate::ports::{CHANGE_LIMIT, IssueClosed, PortError, StatusMove, StoryMoved};
 
 const CLOSED_STATE: &str = "CLOSED";
-const NOT_SAID: &str = "GitHub didn't say where this issue is now, so it wasn't moved.";
 const NO_FIELD: &str = "The Project has no field \"Status\" for its columns any more.";
 const NO_PROJECT: &str = "This board is from a Project that isn't in your settings.";
 /// After the reason why nobody can move a card of the Project.
-const LEFT_ALONE: &str = "So the issue wasn't moved. Sync to see what the board can show now.";
+const LEFT_ALONE: &str = "So the issue wasn't moved.";
+const SYNC: &str = "Sync to see what the board can show now.";
 const UNKNOWN_CHOICE: &str = "The Project doesn't have this column any more. Sync to see its \
                               columns.";
 const CLOSED: &str = "This issue is closed, so without a status it would count as done. Reopen it \
@@ -132,6 +134,32 @@ const PAUSE: Duration = Duration::from_secs(1);
 const LOOK_AFTER: Duration = Duration::from_secs(17);
 const _: () = assert!(LOOK_AFTER.as_secs() < CHANGE_LIMIT.as_secs());
 
+/// What the issue is read for.
+#[derive(Clone, Copy)]
+pub(super) enum Aim {
+    /// A move, so whatever ends it has to say that the issue wasn't moved.
+    Move,
+    /// A form that only asks where it could go.
+    Look,
+}
+
+impl Aim {
+    fn ends(self, reason: &str, next: &str) -> Failed {
+        Failed::Refused(match self {
+            Self::Move => format!("{reason}, so it wasn't moved. {next}"),
+            Self::Look => format!("{reason}. {next}"),
+        })
+    }
+
+    pub fn not_said(self) -> Failed {
+        let why = "GitHub didn't say where this issue is now";
+        Failed::NoAnswer(match self {
+            Self::Move => format!("{why}, so it wasn't moved."),
+            Self::Look => format!("{why}. Try again."),
+        })
+    }
+}
+
 #[derive(Deserialize)]
 struct Answer {
     node: Option<Now>,
@@ -226,7 +254,7 @@ pub(super) async fn make(
     let start = Instant::now();
     let on = hands.reader().until(start + READ);
     let not_sent = |failed: Failed| of_change(failed.before_change());
-    let field = if status::is_on_project(&change.expected) {
+    let field = if change.expected.is_on_project() {
         let field = field_of(&on, preview, project).await;
         Some(field.map_err(not_sent)?)
     } else {
@@ -297,19 +325,27 @@ async fn field_of(
     preview: &Preview,
     name: Option<&str>,
 ) -> Result<StatusField, Failed> {
-    let lost = |why: &str| Failed::Refused(format!("{why} {LEFT_ALONE}"));
+    let lost = |why: &str| Failed::Refused(format!("{why} {LEFT_ALONE} {SYNC}"));
     let Some(name) = name else {
         return Err(lost(NO_PROJECT));
     };
     let project = Project { on, preview, name };
     match project.status_field().await {
         Ok(field) => field.ok_or_else(|| lost(NO_FIELD)),
-        Err(error) if error.is_closed_to_us() => {
-            let what = format!("The Project {name} can't be read");
-            Err(lost(&about(&what, &error)))
-        }
-        Err(error) => Err(error),
+        Err(error) => Err(unreadable_project(name, error, Aim::Move)),
     }
+}
+
+/// Why nothing on the Project can be changed, if it's the login that can't read it.
+pub(super) fn unreadable_project(name: &str, error: Failed, aim: Aim) -> Failed {
+    if !error.is_closed_to_us() {
+        return error;
+    }
+    let why = about(&format!("The Project {name} can't be read"), &error);
+    Failed::Refused(match aim {
+        Aim::Move => format!("{why} {LEFT_ALONE} {SYNC}"),
+        Aim::Look => format!("{why} {SYNC}"),
+    })
 }
 
 async fn plan(
@@ -318,7 +354,22 @@ async fn plan(
     field: Option<&StatusField>,
     change: &StatusMove,
 ) -> Result<Plan, Failed> {
-    let id = &change.id.0;
+    let (now, missing) = look(on, preview, field, &change.id.0).await?;
+    let missing = missing.as_ref();
+    is_still(&change.key, &now.key(), Aim::Move)?;
+    match field {
+        Some(field) => now.on_project(field, missing, change),
+        None => now.by_itself(missing, &change.to),
+    }
+}
+
+/// Reads where the issue is.
+async fn look(
+    on: &Reader,
+    preview: &Preview,
+    field: Option<&StatusField>,
+    id: &str,
+) -> Result<(Now, Option<Missing>), Failed> {
     let asked = match field {
         Some(field) => {
             let variables = json!({"id": id, "field": field.name});
@@ -327,21 +378,17 @@ async fn plan(
         None => preview.ask(on, PLACE, json!({"id": id})).await?,
     };
     let (answer, missing) = asked.split();
-    let missing = missing.as_ref();
-    let now = answer
-        .node
-        .ok_or_else(|| why(missing, "node").unwrap_or(Failed::NotFound))?;
-    // The ID goes on to work after somebody has given the issue to another repo.
-    let key = key(&now.repository.name_with_owner, now.number);
-    if !key.0.eq_ignore_ascii_case(&change.key.0) {
-        let old = &change.key;
-        let why = format!("{old} is {key} now, so it wasn't moved. Sync to see it.");
-        return Err(Failed::Refused(why));
-    }
-    match field {
-        Some(field) => now.on_project(field, missing, change),
-        None => now.by_itself(missing, &change.to),
-    }
+    let gone = || why(missing.as_ref(), "node").unwrap_or(Failed::NotFound);
+    let now = answer.node.ok_or_else(gone)?;
+    Ok((now, missing))
+}
+
+/// The issue on the Project that makes the board.
+struct Card {
+    item: String,
+    now: Status,
+    /// Where it is without a choice.
+    without: Status,
 }
 
 impl Now {
@@ -349,17 +396,19 @@ impl Now {
         self.state == CLOSED_STATE
     }
 
-    /// The board shows only what the Project says.
-    fn on_project(
+    fn key(&self) -> StoryKey {
+        key(&self.repository.name_with_owner, self.number)
+    }
+
+    fn card(
         self,
         field: &StatusField,
         missing: Option<&Missing>,
-        change: &StatusMove,
-    ) -> Result<Plan, Failed> {
-        let not_said = || Failed::NoAnswer(NOT_SAID.into());
+        (key, aim): (&StoryKey, Aim),
+    ) -> Result<Card, Failed> {
+        let not_said = || aim.not_said();
         let mut without = status::of(None, Without::Status, &self.state, self.reason());
-        without.id = status::on_project(&without.id);
-        let is_closed = self.is_closed();
+        without.id = without.id.on_project();
         let items = self.project_items.ok_or_else(not_said)?;
         let is_whole = items.nodes.len() >= items.total_count;
         let is_whole = is_whole && items.nodes.iter().all(Option::is_some);
@@ -369,11 +418,7 @@ impl Now {
             Some((at, item))
         });
         let Some((at, item)) = ours else {
-            return Err(if is_whole {
-                gone(&change.key)
-            } else {
-                not_said()
-            });
+            return Err(if is_whole { gone(key, aim) } else { not_said() });
         };
         let path = format!("node.projectItems.nodes.{at}.choice");
         if let Some(why) = refused(missing, &path) {
@@ -385,13 +430,29 @@ impl Now {
             None => None,
         };
         let now = chosen.map_or_else(|| without.clone(), |choice| choice.shown());
+        Ok(Card {
+            item: item.id,
+            now,
+            without,
+        })
+    }
+
+    /// The board shows only what the Project says.
+    fn on_project(
+        self,
+        field: &StatusField,
+        missing: Option<&Missing>,
+        change: &StatusMove,
+    ) -> Result<Plan, Failed> {
+        let is_closed = self.is_closed();
+        let Card { item, now, without } = self.card(field, missing, (&change.key, Aim::Move))?;
         let find = |id: &StatusId| field.choices.iter().find(|choice| choice.shown().id == *id);
         let is_back = change.to.iter().any(|id| status::is_same(id, &without.id));
         let (choice, to) = match change.to.iter().find_map(find) {
             Some(choice) => (Some(choice.id().to_string()), choice.shown()),
             None if is_back => (None, without),
             None => {
-                let open = status::open_ones().map(|id| status::on_project(&id));
+                let open = status::open_ones().map(|id| id.on_project());
                 let is_for_open = change.to.iter().any(|id| open.contains(id));
                 let way = Err(if is_closed && is_for_open {
                     PortError::Refused(CLOSED.into())
@@ -407,7 +468,7 @@ impl Now {
         };
         let way = Way::Choice {
             project: field.project.clone(),
-            item: item.id,
+            item,
             field: field.id.clone(),
             choice,
             to,
@@ -419,7 +480,8 @@ impl Now {
         })
     }
 
-    fn by_itself(self, missing: Option<&Missing>, to: &[StatusId]) -> Result<Plan, Failed> {
+    /// The status of the issue itself.
+    fn own(&self, missing: Option<&Missing>) -> Result<(Status, Without), Failed> {
         for path in ["node.status", "node.repository.planningStatuses"] {
             if let Some(why) = refused(missing, path) {
                 return Err(why);
@@ -428,6 +490,32 @@ impl Now {
         let statuses = self.repository.planning_statuses.as_ref();
         let without = statuses.map_or(Without::Preview, |_| Without::Status);
         let now = status::of(self.status.as_ref(), without, &self.state, self.reason());
+        Ok((now, without))
+    }
+
+    /// Whether the issue can have more than open and closed.
+    fn has_statuses(&self) -> bool {
+        let statuses = self.repository.planning_statuses.as_ref();
+        statuses.is_some_and(|all| !all.nodes.is_empty())
+    }
+
+    /// All that the issue itself can have. `None` if GitHub left one out.
+    fn own_statuses(&self) -> Option<Vec<Status>> {
+        let statuses = self.repository.planning_statuses.as_ref();
+        let without = statuses.map_or(Without::Preview, |_| Without::Status);
+        let all = statuses.map_or(&[][..], |all| &all.nodes);
+        if all.is_empty() {
+            let own = ["OPEN", "CLOSED"].map(|state| status::of(None, without, state, None));
+            return Some(own.into());
+        }
+        all.iter()
+            .map(|it| it.as_ref().map(Planning::shown))
+            .collect()
+    }
+
+    fn by_itself(self, missing: Option<&Missing>, to: &[StatusId]) -> Result<Plan, Failed> {
+        let (now, without) = self.own(missing)?;
+        let statuses = self.repository.planning_statuses.as_ref();
         let statuses = statuses.iter().flat_map(|all| &all.nodes).flatten();
         let statuses: Vec<_> = statuses.collect();
         let way = self.way(&statuses, without, to);
@@ -478,9 +566,17 @@ impl Now {
     }
 }
 
-fn gone(key: &StoryKey) -> Failed {
-    let why = format!("{key} isn't in the Project any more, so it wasn't moved. Sync to see that.");
-    Failed::Refused(why)
+/// The ID of an issue goes on to work after somebody has given it to another repo.
+pub(super) fn is_still(old: &StoryKey, now: &StoryKey, aim: Aim) -> Result<(), Failed> {
+    if now.0.eq_ignore_ascii_case(&old.0) {
+        return Ok(());
+    }
+    Err(aim.ends(&format!("{old} is {now} now"), "Sync to see it."))
+}
+
+pub(super) fn gone(key: &StoryKey, aim: Aim) -> Failed {
+    let why = format!("{key} isn't in the Project any more");
+    aim.ends(&why, "Sync to see that.")
 }
 
 impl Way {
@@ -553,4 +649,4 @@ impl Way {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

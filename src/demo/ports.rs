@@ -213,6 +213,7 @@ impl Jira for Demo {
             now,
             statuses: Some(statuses),
             ways: Some(ways),
+            stuck: None,
         })
     }
 
@@ -370,6 +371,10 @@ impl GitHub for Demo {
 
     async fn look(&self, at: &Subject) -> Result<Content, PortError> {
         github::look(at, &self.github())
+    }
+
+    fn site(&self) -> Option<String> {
+        Some("https://github.com".into())
     }
 
     async fn activity(&self, time: Range<Timestamp>) -> Result<GitHubActivity, PortError> {

@@ -1,6 +1,6 @@
 //! What the open tab reads from GitHub, or from the engine about works.
 
-use super::{Detail, Prepared, Subject, Tab, proofs};
+use super::{Detail, Prepared, Subject, Tab, half_merge, proofs};
 use crate::domain::{self, Content, Run, RunState, Snapshot};
 use crate::ui::screens::looks::{Looks, deployments_of, failure_of};
 
@@ -29,8 +29,11 @@ impl Detail {
         let pr = self.shown_pr(&subject).map(|(_, pr)| pr);
         match (self.tab, pr) {
             (Tab::Overview, _) => {
-                let works = proofs::works(&subject).into_iter();
-                works.map(|work| domain::Subject::Proofs(work.id)).collect()
+                let works = proofs::works(&subject);
+                let proofs = works.iter().map(|work| domain::Subject::Proofs(work.id));
+                // Whether the tests of a work have passed.
+                let pages = works.iter().map(|work| domain::Subject::Work(work.id));
+                proofs.chain(pages).collect()
             }
             (Tab::Changes, Some(pr)) => {
                 let all = domain::Subject::Changes(pr.id.clone());
@@ -41,6 +44,7 @@ impl Detail {
                     [
                         domain::Subject::Talk(pr.clone()),
                         domain::Subject::Hints(pr.clone()),
+                        domain::Subject::Split(pr.clone()),
                     ]
                 });
                 let all = [all].into_iter().chain(self.wants_since());
@@ -56,8 +60,13 @@ impl Detail {
                 [talk].into_iter().chain(answers).collect()
             }
             (Tab::Agent, _) => {
-                let works = subject.works.iter();
-                works.map(|work| domain::Subject::Work(work.id)).collect()
+                let pages = subject.works.iter();
+                let pages = pages.map(|work| domain::Subject::Work(work.id));
+                let merges = subject.works.iter();
+                let merges = merges.filter_map(|work| half_merge::place(work, s));
+                pages
+                    .chain(merges.map(domain::Subject::HalfMerge))
+                    .collect()
             }
             (Tab::Checks, Some(pr)) => of_runs(subject.runs_of(pr).0),
             (Tab::Checks, None) => of_runs(subject.run.into_iter().collect()),
@@ -82,7 +91,10 @@ impl Detail {
         let is_beside = matches!(
             self.looks.awaited(),
             Some(
-                domain::Subject::Talk(_) | domain::Subject::Hints(_) | domain::Subject::Replies(_)
+                domain::Subject::Talk(_)
+                    | domain::Subject::Hints(_)
+                    | domain::Subject::Split(_)
+                    | domain::Subject::Replies(_)
             )
         );
         let head = |looks: &Looks| {

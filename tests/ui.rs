@@ -54,6 +54,7 @@ mod ui {
     mod going_on;
     mod guide;
     mod guide_support;
+    mod half_merge;
     mod handing_over;
     mod held_keys;
     mod help;
@@ -99,6 +100,7 @@ mod ui {
     mod prepared_answers;
     mod prompt;
     mod proofs;
+    mod proposed_split;
     mod pull_requests;
     mod put_aside;
     mod put_aside_deeds;
@@ -112,6 +114,7 @@ mod ui {
     mod refreshing;
     mod report;
     mod report_hours;
+    mod report_text;
     mod repos;
     mod repos_runs;
     mod reviewing;
@@ -150,6 +153,7 @@ mod ui {
     mod starting_gaps;
     mod starting_setup;
     mod starting_suggested;
+    mod story_page;
     mod sub_tasks;
     mod support;
     mod telling_sessions;
@@ -169,6 +173,7 @@ mod ui {
     mod unsaved;
     mod way_back;
     mod wheel;
+    mod whose_turn;
     mod why;
     mod work;
     mod work_answers;

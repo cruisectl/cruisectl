@@ -14,9 +14,10 @@ use crate::domain::{
 };
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
+use crate::engine::hosting::branches::{UntoldInBranch, branch_of};
 use crate::engine::hosting::requests::{
-    agent_of, branch_of, folders_of, is_for, is_missing, may_work, missing_for, model_of,
-    named_agent, repo_for, repos_of,
+    agent_of, folders_of, is_for, is_missing, may_work, missing_for, model_of, named_agent,
+    repo_for, repos_of,
 };
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
@@ -65,9 +66,13 @@ impl Engine {
                 repos.extend(offer_of_missing(&config, name, key));
                 continue;
             };
-            let hides = hide.contains(name);
-            let branch = self.branch_for(Some(live), account, &story, repo, hides);
+            let untold = host.untold(&config, name, hide.contains(name));
+            let branch = self.branch_for(Some(live), account, &story, repo, untold);
             let offered = offer_of_repo(&config, repo, name, branch.await);
+            let offered = AgentRepo {
+                since_main: since_main(live, name, &offered.branch).await,
+                ..offered
+            };
             repos.push(AgentRepo {
                 prepare: preparing(Some(live), repo).await,
                 ..offered
@@ -78,7 +83,10 @@ impl Engine {
             hours: limits.hours,
             dollars: limits.dollars,
         };
-        self.offer_in(account, key, repos, Some(by_itself)).await
+        let to_allow = live.questions(&config, &repos).await;
+        let mut offer = self.offer_in(account, key, repos, Some(by_itself)).await?;
+        offer.shown.to_allow = to_allow;
+        Ok(offer)
     }
 
     /// With the story as Jira has it now.
@@ -104,17 +112,16 @@ impl Engine {
         account: Option<&JiraAccount>,
         story: &Story,
         repo: &RepoConfig,
-        hides_title: bool,
+        untold: UntoldInBranch<'_>,
     ) -> Branch {
         let name = repo.github.as_deref().unwrap_or_default();
         let kept = match live {
             Some(live) => self.kept_branch(live, account, &story.key, name).await,
             None => None,
         };
-        let new = branch_of(name, &repo.branch, story, hides_title);
-        // Nobody can tell whether the title is in it: it could be an older one.
+        let new = branch_of(name, &repo.branch, story, untold);
         let not_alone = match &kept {
-            Some(Ok(kept)) if hides_title && new.as_ref() != Ok(kept) => Some(tells_title(kept)),
+            Some(Ok(kept)) => untold.why_not(kept, name, &story.key, &new),
             _ => None,
         };
         Branch {
@@ -187,6 +194,7 @@ fn offer_of(
             by_itself,
             local: Vec::new(),
             notes: Vec::new(),
+            to_allow: Vec::new(),
         },
         story,
     })
@@ -215,6 +223,22 @@ fn repos<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, Option<&'a Repo
         .collect()
 }
 
+/// What the user should know about a branch from earlier, see [`LiveFolders::since_main`].
+///
+/// [`LiveFolders::since_main`]: crate::engine::hosting::folders::LiveFolders::since_main
+async fn since_main(live: &Live, repo: &str, branch: &Result<String, String>) -> Option<String> {
+    let branch = branch.as_ref().ok()?;
+    live.folders
+        .since_main(repo, branch)
+        .await
+        .unwrap_or_else(|failure| {
+            let why = failure.why;
+            Some(format!(
+                "Nobody could find out whether the branch lacks newer commits: {why}."
+            ))
+        })
+}
+
 /// Nobody can say what is set there, so nothing can start.
 fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<AgentRepo> {
     let why = format!("{}.", is_missing(missing_for(config, name, story)?));
@@ -227,6 +251,7 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
     Some(AgentRepo {
         name: name.into(),
         branch: Err(why),
+        since_main: None,
         agents,
         passed_over: None,
         has_tests: true,
@@ -253,6 +278,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
     AgentRepo {
         name: name.into(),
         branch: branch.name,
+        since_main: None,
         passed_over,
         agents,
         has_tests: repo.test.is_some(),
@@ -279,16 +305,6 @@ fn passed_over(config: &Config, name: &str, agents: &[AgentKind]) -> Option<Stri
         named.name,
         clean(name)
     ))
-}
-
-/// An agent that works by itself pushes its branch, and everybody can read the name then.
-fn tells_title(branch: &str) -> String {
-    format!(
-        "The last agent worked on the branch {}, which can have the title of the story in its \
-         name, and everybody may be able to see this repo. Go on in a terminal, or set \
-         public_story = true in all folders of the repo.",
-        clean(branch)
-    )
 }
 
 /// What the settings say of this agent there now.

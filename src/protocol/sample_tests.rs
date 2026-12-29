@@ -16,6 +16,7 @@ use super::*;
 use crate::domain::noticed::{NoticedId, NoticedPart};
 use crate::domain::put_aside::AsideKind;
 use crate::domain::replies::{Proposed, PutReplyAway};
+use crate::domain::report::{Detail, PageToTell, StoryToTell, ToldPage, ToldSentence};
 use crate::domain::samples::*;
 use crate::domain::*;
 
@@ -54,6 +55,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::Stays(_)
             | StoryAnswer::AiEnded(_)
             | StoryAnswer::Ideas(_)
+            | StoryAnswer::Told(_)
             | StoryAnswer::Improved { .. }
             | StoryAnswer::NotSent { .. }
             | StoryAnswer::Done(_)
@@ -132,6 +134,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
         | AiRequest::Split { .. }
+        | AiRequest::Report { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
@@ -303,7 +306,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 17] {
+fn ai_requests() -> [AiRequest; 18] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -362,6 +365,11 @@ fn ai_requests() -> [AiRequest; 17] {
             head: sha(),
             agreed: Some(target()),
         },
+        AiRequest::Report {
+            id,
+            page: Box::new(page_to_tell()),
+            agreed: Some(target()),
+        },
         AiRequest::PutAway(Box::new(PutAway {
             pr: pr_id(),
             head: Sha("c0ffee".into()),
@@ -386,6 +394,20 @@ fn ai_requests() -> [AiRequest; 17] {
             confirmed: true,
         },
     ]
+}
+
+fn page_to_tell() -> PageToTell {
+    let facts = report().facts;
+    PageToTell {
+        detail: Detail::ForClient,
+        stories: vec![StoryToTell {
+            story: facts.stories.into_iter().next(),
+            items: facts.items,
+        }],
+        named: vec![key()],
+        sure: vec![key()],
+        is_unsure: true,
+    }
 }
 
 fn story_requests() -> Vec<StoryRequest> {
@@ -510,7 +532,7 @@ fn story_form() -> StoryForm {
     }
 }
 
-fn story_answers() -> [StoryAnswer; 17] {
+fn story_answers() -> [StoryAnswer; 18] {
     let id = Uuid::from_u128(1);
     let page = StoryPage {
         id,
@@ -540,6 +562,14 @@ fn story_answers() -> [StoryAnswer; 17] {
             page: Box::new(page.clone()),
             replaced: Some(notice()),
         },
+        StoryAnswer::Told(ToldPage {
+            by: "Claude Code".into(),
+            sentences: vec![ToldSentence {
+                text: "Customers can pay by card.".into(),
+                from: vec![1],
+            }],
+            left_out: 1,
+        }),
         StoryAnswer::Improved {
             question: "Save this in Jira?".into(),
             page: Box::new(page.clone()),
@@ -892,7 +922,6 @@ fn a_changed_format_needs_a_new_sample() {
         at: Subject::Talk(pr_id()),
         answer,
     });
-    let seen: Vec<_> = seen.collect();
     let now = json!({
         // One line for each message that kept its shape but means something else
         // now. Other versions must not mistake it for the old one.
@@ -933,11 +962,12 @@ fn a_changed_format_needs_a_new_sample() {
         "to_ui": [
             json!(ToUi::Snapshot(Box::new(snapshot()))),
             json!(ToUi::Synced(snapshot().ages())),
+            json!(ToUi::Running(running())),
             json!(outcomes()),
             json!(undo_offers()),
             json!(news().collect::<Vec<_>>()),
             json!(answers),
-            json!(seen),
+            json!(seen.collect::<Vec<_>>()),
             json!(answers_to_put_back()),
             json!(answers_to_delete_aside()),
             json!(answers_to_end_merge()),

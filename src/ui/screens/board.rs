@@ -17,7 +17,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::dragging::{Drags, Held};
-use super::words::{CLEAR_FILTER, before_jira, denied, no_stories, notice};
+use super::words::{CLEAR_FILTER, before_jira, denied, no_active_sprint, no_stories, notice};
 use super::{Screen, View, Way};
 use crate::domain::{Action, ItemRef, Right, Snapshot, StoryKey};
 use crate::ui::Cmd;
@@ -232,16 +232,39 @@ impl BoardScreen {
             }
         }
         if s.board.has_sprints() && !s.sprints.iter().any(|sprint| sprint.active) {
-            return Some(
-                "No active sprint. Start one with :sprint start, or open :backlog.".into(),
-            );
+            return Some(no_active_sprint(s.service).into());
         }
         if board.columns.is_empty() {
             return Some("This board has no columns.".into());
         }
-        let nothing = !self.filter.is_empty() && board.has_no_cards();
-        nothing.then(|| format!("Nothing matches \"{}\".", self.filter))
+        if !board.has_no_cards() {
+            return None;
+        }
+        if self.filter.is_empty() {
+            return empty_sprint(s);
+        }
+        Some(format!("Nothing matches \"{}\".", self.filter))
     }
+}
+
+/// What to say if all that is left to do is outside of the sprint. Empty columns alone would
+/// look as if there was nothing.
+fn empty_sprint(s: &Snapshot) -> Option<String> {
+    let mut active = s.sprints.iter().filter(|sprint| sprint.active);
+    let sprint = active.next()?;
+    if s.stories.is_empty() {
+        return None;
+    }
+    let has_several = active.next().is_some();
+    let name = clean(&sprint.name);
+    // It can look empty only because something wasn't read.
+    let what = match (s.has_trouble(), has_several) {
+        (true, true) => "Nothing to show of the active sprints".into(),
+        (true, false) => format!("Nothing to show of {name}"),
+        (false, true) => "Each active sprint is empty".into(),
+        (false, false) => format!("{name} is empty"),
+    };
+    Some(format!("{what}. Everything else is in :backlog."))
 }
 
 fn has_nothing(s: &Snapshot) -> bool {

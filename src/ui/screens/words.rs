@@ -76,6 +76,7 @@ pub fn link_text(pr: &Pr) -> String {
         (Link::Unread, None) => "None found, but GitHub didn't tell what it closes".into(),
         (_, None) => "None that it names".into(),
         (Link::Manual, Some(key)) => format!("{key}, linked by you"),
+        (Link::Own, Some(key)) => format!("{key}, handed to an agent"),
         (Link::Closes, Some(key)) => format!("{key}, which it closes"),
         (Link::Branch, Some(key)) => format!("{key}, named in the branch"),
         (Link::Title, Some(key)) => format!("{key}, named in the title"),
@@ -379,6 +380,14 @@ pub fn not_loaded(what: &str, s: &Snapshot) -> Option<String> {
 
 pub const NO_SPRINTS: &str = "This board has no sprints.";
 
+/// Why there is no active sprint to show.
+pub fn no_active_sprint(service: StoryService) -> &'static str {
+    match service {
+        StoryService::Jira => "No active sprint. Start one with :sprint start, or open :backlog.",
+        StoryService::GitHub => "No sprint of the Project runs today. Its issues are in :backlog.",
+    }
+}
+
 /// If the column of an issue doesn't say it.
 pub const CLOSED_ISSUE: &str = "closed on GitHub";
 
@@ -442,7 +451,7 @@ pub fn misses(problem: &str, service: &str) -> bool {
 
 /// Why Jira would refuse a change of these stories, if that's for sure.
 pub fn denied(s: &Snapshot, right: Right, stories: &[StoryKey]) -> Option<String> {
-    if s.service == StoryService::GitHub && right != Right::Move {
+    if right != Right::Move && !s.can_plan() {
         return Some(IssueGap::Plan.why().into());
     }
     if stories.iter().any(|key| off_the_board(key).is_some()) {
