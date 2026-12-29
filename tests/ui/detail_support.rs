@@ -190,17 +190,25 @@ pub fn cursor(ui: &Ui) -> String {
     marked.unwrap_or_else(|| panic!("no cursor in\n{}", ui.text()))
 }
 
-/// The texts drawn reversed in the line with the names of the tabs.
+/// What is open, from its key on. Alone in the window, it has the way back before it. On a
+/// list, this is the first row of that.
+pub fn title_of_page(ui: &Ui) -> String {
+    match ui.lines()[0].split_once(" / ") {
+        Some((_, title)) => format!(" {title}"),
+        None => body(ui)[0].clone(),
+    }
+}
+
+/// The name in brackets in the line with the tabs.
 pub fn open_tab(ui: &Ui) -> String {
-    let buffer = ui.buffer();
-    let y = 3;
-    let cells = (0..buffer.area.width).map(|x| &buffer[(x, y)]);
-    let reversed = cells.filter(|cell| {
-        let modifier = cell.modifier;
-        modifier.contains(ratatui::style::Modifier::REVERSED)
+    let names = ui.lines().into_iter().filter_map(|line| {
+        let (_, after) = line.split_once('[')?;
+        let name = after.split_once(']')?.0;
+        // The names of the screens have no number before them.
+        name.starts_with(char::is_numeric).then(|| name.to_string())
     });
-    let text: String = reversed.map(ratatui::buffer::Cell::symbol).collect();
-    text.trim().to_string()
+    let name = names.into_iter().next();
+    name.unwrap_or_else(|| panic!("no open tab in\n{}", ui.text()))
 }
 
 /// A tab in a window high enough for all of it.

@@ -13,12 +13,12 @@ use super::header::{self, MUTED};
 use super::pane_frame::HELD;
 use super::{App, Engine, Note};
 use crate::cli::report_command;
-use crate::domain::{BoardKind, ItemRef, StoryService, work_list};
+use crate::domain::{BoardKind, ItemRef, StoryService, WorkItem, work_list};
 use crate::ui::forms::SEND;
 use crate::ui::hits::Target;
 use crate::ui::key::display;
 use crate::ui::pane::Pane;
-use crate::ui::screens::detail::Tab;
+use crate::ui::screens::detail::{Detail, PageEdges, PagePlaces, Tab, home};
 use crate::ui::screens::{GITHUB, is_about_connection, misses};
 use crate::ui::screens::{Page, View};
 use crate::ui::text::{clean, fit, width, wrap};
@@ -184,7 +184,11 @@ impl App {
             theme: self.theme,
             hits: &self.hits,
         });
-        self.draw_header(frame, tabs, view.as_ref());
+        let page = self.detail.as_ref().zip(view.as_ref());
+        let page = page.filter(|_| self.help.is_none() && !self.panes.is_shown);
+        if page.is_none() {
+            self.draw_header(frame, tabs, view.as_ref());
+        }
         // What a drop would do is only known once the rest is drawn.
         let is_dragging = self.is_dragging_story() || self.panes.is_dragging();
         let columns = usize::from(bottom.width);
@@ -207,12 +211,29 @@ impl App {
             height: body.height - extra,
             ..body
         };
-        if self.has_panes_in_view() {
+        // Below its tabs, an open story has the line that the screens have above them.
+        let below_line = Rect {
+            y: body.y + 1,
+            height: body.height - 1,
+            ..body
+        };
+        let content = if page.is_some() { below_line } else { body };
+        if let Some((detail, view)) = page {
+            let line = Rect { y: body.y, ..rule };
+            self.draw_line(frame, line);
+            let inner = |row: Rect| row.inner(Margin::new(1, 0));
+            let places = PagePlaces {
+                title: inner(tabs),
+                tabs: inner(rule),
+                text: content,
+            };
+            let around = self.around_page(detail, view);
+            detail.draw_parts(frame, &places, view, (self.page_keys(true), &around));
+        } else if self.has_panes_in_view() {
             // Their programs would draw everything anew in another size.
             self.draw_panes(frame, wide, view.as_ref());
         } else {
-            let line = "─".repeat(usize::from(rule.width));
-            frame.render_widget(Line::styled(line, self.theme.line()), rule);
+            self.draw_line(frame, rule);
             self.draw_body(frame, body, view.as_ref());
         }
         // A screen may offer other keys in a window of another size.
@@ -233,7 +254,7 @@ impl App {
             self.hits.add(window, Target::Nothing);
             self.hide_cursor(frame);
             let body = dialog.area(window, body, bottom).map_or(body, |area| {
-                self.make_room(frame, body, area);
+                self.make_room(frame, content, area);
                 area
             });
             self.hits.forget_chosen();
@@ -281,6 +302,37 @@ impl App {
                 buffer[(x, y)] = buffer[(x, y + by)].clone();
             }
         }
+    }
+
+    fn draw_line(&self, frame: &mut Frame, row: Rect) {
+        let line = "─".repeat(usize::from(row.width));
+        frame.render_widget(Line::styled(line, self.theme.line()), row);
+    }
+
+    /// The way back from the open story, and what else needs the user.
+    fn around_page(&self, detail: &Detail, view: &View) -> PageEdges {
+        let stories = self.way.stories.iter().rev();
+        let mut before = stories.filter(|story| story.is_there(view.snapshot));
+        let page = self.pages.get(self.open);
+        let screen = || {
+            let page = page?;
+            Some((self.name_of_page(page), Target::Cmd(Cmd::Show(page.id))))
+        };
+        let story = before.next();
+        let story = story.map(|story| (story.name(), Target::Cmd(Cmd::Back)));
+        let way_back = story.or_else(screen);
+        let is_other = |need: &&WorkItem| !detail.is_about(&home(&need.item, view.snapshot));
+        let others = view.work.needs_you.iter().filter(is_other).count();
+        header::around_page(view, way_back, others)
+    }
+
+    fn name_of_page(&self, page: &Page) -> String {
+        let name = match page.id {
+            // Then it lists all stories in order.
+            ScreenId::Backlog if self.board() == BoardKind::Columns => "Stories",
+            _ => page.name,
+        };
+        name.into()
     }
 
     /// The names of the screens and the sprint.
@@ -372,9 +424,6 @@ impl App {
         if let Some(help) = &self.help {
             return help.draw(frame, area, self.theme, &self.hits);
         }
-        if let (Some(detail), Some(view)) = (&self.detail, view) {
-            return detail.draw(frame, area, view, self.page_keys(true));
-        }
         self.draw_page(frame, area, view);
     }
 
@@ -390,11 +439,7 @@ impl App {
     /// The names of the screens, with how much needs the user there. Returns their width.
     fn draw_tabs(&self, frame: &mut Frame, area: Rect, view: Option<&View>) -> usize {
         let tab = |(index, page): (usize, &Page)| {
-            let name = match page.id {
-                // Then it lists all stories in order.
-                ScreenId::Backlog if self.board() == BoardKind::Columns => "Stories",
-                _ => page.name,
-            };
+            let name = self.name_of_page(page);
             let is_open = index == self.open;
             let style = if is_open {
                 self.theme.tab()

@@ -60,6 +60,7 @@ use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 use doc::Doc;
 use facts::Facts;
+pub(in crate::ui) use frame::{PageEdges, PageMark, PagePlaces};
 pub(in crate::ui) use need_round::NeedRound;
 use pager::Pager;
 use picking::Picked;
@@ -179,6 +180,11 @@ impl Detail {
     /// The item and the open tab.
     pub fn scene(&self) -> (ItemRef, Tab) {
         (self.item.clone(), self.tab)
+    }
+
+    /// Whether the data still has it.
+    pub fn is_there(&self, snapshot: &Snapshot) -> bool {
+        Subject::find(&self.item, snapshot).is_some()
     }
 
     pub fn is_about(&self, item: &ItemRef) -> bool {

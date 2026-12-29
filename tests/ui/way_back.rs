@@ -5,7 +5,7 @@ use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
 
 use super::clicks::without;
-use super::detail_support::{body, open_tab, show};
+use super::detail_support::{open_tab, show, title_of_page};
 use super::lists::{cursor_row, open};
 use super::reading::{answer, at, key, paragraph, whole};
 use super::support::*;
@@ -59,7 +59,7 @@ pub fn follow(ui: &mut Ui, number: u32) {
 }
 
 fn is_open(ui: &Ui, number: u32) -> bool {
-    body(ui)[0].starts_with(&format!(" PAY-{number} "))
+    title_of_page(ui).starts_with(&format!(" PAY-{number} "))
 }
 
 fn is_list(ui: &Ui) -> bool {
