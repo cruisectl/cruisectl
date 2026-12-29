@@ -489,6 +489,7 @@ async fn a_note_that_github_has_leaves_the_folder_too() {
     w.t.engine.settle(&doubt.id, doubt.at, true).await;
 
     assert_eq!(everywhere(&w), []);
+    w.t.engine.saved().await;
     assert_eq!(everywhere(&restarted(w).await), []);
 }
 
