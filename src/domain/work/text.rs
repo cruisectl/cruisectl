@@ -193,13 +193,7 @@ fn question(need: &Need) -> String {
                  go on. {OTHER_REVIEWER}"
             )
         }
-        Need::GaveUp(words) => {
-            let words = quoted(words);
-            format!(
-                "The agent gave up and says: {words}. Answer it, or go on once it is settled. \
-                 You can also take over or drop the work."
-            )
-        }
+        Need::GaveUp(words) => gave_up(words),
         Need::NoTidyUp(why) => no_tidy_up(why),
         Need::RoundsUsed(open) => {
             let open = points(open);
@@ -261,6 +255,14 @@ fn question(need: &Need) -> String {
         Need::LinesLost { files, .. } => lines_lost(files),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+fn gave_up(words: &str) -> String {
+    let words = quoted(words);
+    format!(
+        "The agent gave up and says: {words}. Answer it, or go on once it is settled. You can \
+         also take over or drop the work."
+    )
 }
 
 fn disputed(points: usize) -> String {
