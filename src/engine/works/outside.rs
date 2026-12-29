@@ -425,8 +425,9 @@ pub enum Reading {
     /// The writer was only asked about the words of the pull request. With the new ones, if it
     /// has any.
     Reworded(Built, Option<Note>),
-    /// It has found no other words for these, and may say why.
-    NoWords(Vec<Open>, Option<String>),
+    /// It has found no other words for these that would arrive, and may say why. With the new ones
+    /// to keep, if it has any.
+    NoWords(Vec<Open>, Option<String>, Option<Note>),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
@@ -529,7 +530,7 @@ pub trait Script: Judge {
     ) -> Reading;
 
     /// What to keep of the words of an agent that has changed files.
-    fn notes(&self, _: &StepRecord, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
+    async fn notes(&self, _: WorkId, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
         Vec::new()
     }
 

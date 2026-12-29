@@ -108,6 +108,10 @@ impl GitFolders {
         }
     }
 
+    async fn tools_for(&self, repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+        tools_of(repo, self.home.clone()).await
+    }
+
     async fn clean_up_at(&self, now: Timestamp) {
         self.temps.delete_old().await;
         self.linked.clean_up(now).await;
@@ -148,7 +152,7 @@ impl GitFolders {
         let Some(command) = &repo.test else {
             return Ok(Cut::Done(Ran::default()));
         };
-        let tools = tools_of(repo).await?;
+        let tools = self.tools_for(repo).await?;
         let variables = variables(folders, folder, repo).await?;
         let place = place(repo, tools, variables, git, temp);
         let begun = (folders, folder);
@@ -324,7 +328,7 @@ impl Folders for GitFolders {
         let git = folders.prepare_unattended(&folder).await.map_err(failed)?;
         // Only now: Git can take minutes, and the user may take something out meanwhile.
         let (_, repo) = self.linked.settings_of(work).await?;
-        let tools = tools_of(&repo).await?;
+        let tools = self.tools_for(&repo).await?;
         let variables = variables(&folders, &folder, &repo).await?;
         let temp = self.temps.create().await?;
         Ok(AgentPlace {
@@ -406,7 +410,7 @@ impl Folders for GitFolders {
             return Ok(Cut::Done(Tested { tree, run: None }));
         }
         // A missing one is said before the copy, which can take minutes.
-        tools_of(&repo).await?;
+        self.tools_for(&repo).await?;
         let temps = self.temps.several().await?;
         let tested = self.test_copy(work, &temps, stop).await;
         self.temps.delete_all(&temps).await;
@@ -625,9 +629,11 @@ fn names_of(folder: &Path) -> Vec<String> {
 
 /// The folders with programs that the user has named. Without one of them the tests could
 /// only fail, and an agent would try to repair that in the code.
-pub(super) async fn tools_of(repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+pub(super) async fn tools_of(
+    repo: &RepoConfig,
+    home: Option<PathBuf>,
+) -> Result<Vec<PathBuf>, Failure> {
     let tools = repo.tools.clone();
-    let home = std::env::home_dir();
     let find = move || {
         let found = tools
             .iter()

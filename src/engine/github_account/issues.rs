@@ -17,15 +17,15 @@ use crate::config::IssuesConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
     BoardId, Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory,
-    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, Status, StoryChange,
-    StoryDetails, StoryForm, StoryKey,
+    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, StoryChange, StoryDetails,
+    StoryForm, StoryKey,
 };
 use crate::engine::settings_file::Look;
 use crate::github::Issues;
 use crate::ports::{
     AccountNow, Ask, Current, Fetched, Jira, LostPost, NewPost, NewSprint, NotPosted, OpenPost,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays,
-    Unplanned,
+    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryMoved,
+    StoryWays, Unplanned,
 };
 
 /// The issues of one connection. They stay until the settings name others, since they know
@@ -138,7 +138,7 @@ impl Jira for GitHubStories {
             .await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         self.call(async |issues| issues.move_story(change).await)
             .await
     }

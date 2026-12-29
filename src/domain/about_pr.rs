@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::replies::Replies;
-use super::{PrId, ReviewHints, Sha};
+use super::{PrId, ProposedSplit, ReviewHints, Sha};
 
 /// The last that it said. It is only on this computer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,3 +24,5 @@ pub struct AboutPr<T> {
 pub type KnownHints = AboutPr<ReviewHints>;
 /// For the author.
 pub type KnownReplies = AboutPr<Replies>;
+/// For the author of a change that is too big.
+pub type KnownSplit = AboutPr<ProposedSplit>;

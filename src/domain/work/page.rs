@@ -157,6 +157,12 @@ pub struct SeenPlan {
     pub is_old: bool,
 }
 
+/// Stands in [`SeenTests::blocked`] if a program may have missed one, as a short sentence
+/// without a full stop. Nobody knows for sure: without IPv6, a server at `::1` fails with the
+/// same words.
+pub const CLOSED_SOCKETS: &str = "If it was about a Unix socket: the sandbox has none here, see \
+    \"Unix sockets\" in the docs of cruisectl";
+
 /// The last run of our own tests, or of a setup.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeenTests {

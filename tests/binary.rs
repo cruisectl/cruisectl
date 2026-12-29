@@ -22,6 +22,8 @@ mod late_answers;
 mod models;
 #[path = "binary/no_network.rs"]
 mod no_network;
+#[path = "binary/own_sockets.rs"]
+mod own_sockets;
 #[path = "binary/report_dialog.rs"]
 mod report_dialog;
 #[path = "binary/restart.rs"]

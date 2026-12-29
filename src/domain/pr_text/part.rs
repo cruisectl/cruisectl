@@ -6,7 +6,7 @@
 use pulldown_cmark::{Event, Parser, Tag};
 use sha2::{Digest, Sha256};
 
-use crate::domain::PartHash;
+use crate::domain::{PartHash, TextAround};
 
 const START: &str =
     "<!-- cruisectl:start If you change this part, cruisectl stops updating it. -->";
@@ -83,6 +83,40 @@ pub fn replace_part(text: &str, part: &str) -> Result<String, PartMissing> {
     let part = without_marks(part);
     let (before, after) = (&text[..start], &text[end..]);
     within_limit(format!("{before}\n\n{}\n\n{after}", part.trim()))
+}
+
+/// The description with another part of ours, and with the new words around it if everything
+/// there is still as we wrote it. If those are too long, the old ones stay.
+pub fn describe_anew(
+    text: &str,
+    part: &str,
+    around: Option<&TextAround>,
+) -> Result<String, PartMissing> {
+    with_around(text, part, around).map_or_else(|| replace_part(text, part), Ok)
+}
+
+/// Whether [`describe_anew`] would change something around our part.
+pub fn is_around_old(text: &str, part: &str, around: Option<&TextAround>) -> bool {
+    with_around(text, part, around).is_some()
+}
+
+/// `None` if the words around our part stay as they are.
+fn with_around(text: &str, part: &str, around: Option<&TextAround>) -> Option<String> {
+    let is_ours = |around: &&TextAround| hash_around(text).as_ref() == Some(&around.was);
+    let anew = add_part(&around.filter(is_ours)?.text, part);
+    anew.ok()
+        .filter(|anew| hash_around(anew) != hash_around(text))
+}
+
+/// The hash of everything around our part, and of where that stands. `None` if nobody can tell
+/// where it is.
+pub fn hash_around(text: &str) -> Option<PartHash> {
+    replace_part(text, "").ok().map(|rest| part_hash(&rest))
+}
+
+/// The hash that [`hash_around`] gives for this text once our part stands next to it.
+pub fn hash_beside(text: &str) -> Option<PartHash> {
+    hash_around(&add_part(text, "").ok()?)
 }
 
 fn within_limit(text: String) -> Result<String, PartMissing> {

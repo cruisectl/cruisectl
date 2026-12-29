@@ -20,7 +20,7 @@ use crate::agent::{AgentPlace, Logins};
 use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel};
 use crate::config::edit::save_setup;
-use crate::config::{Config, Prepare};
+use crate::config::{Config, Prepare, RepoConfig};
 use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
 use crate::domain::repo_check::BranchRules;
@@ -31,7 +31,7 @@ use crate::domain::{
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{
-    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening,
+    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening, tools_of,
 };
 use crate::engine::hosting::live::{Live, NewSetup, SaveSetup};
 use crate::engine::hosting::{AgentLogins, Host};
@@ -295,6 +295,10 @@ impl LiveFolders for Fake {
         self.note("told");
         self.now().lost = None;
         Ok(())
+    }
+
+    async fn tools(&self, repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+        tools_of(repo, None).await
     }
 
     async fn look(&self, _: &WorkPlace) -> Result<Look, Failure> {

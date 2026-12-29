@@ -22,8 +22,9 @@
 //! **An agent has a network of its own**, with only the hosts that its [`Network`]
 //! names. No server of this computer or of the local network is in it, except for one
 //! port if that is named. A host on the list can still receive all that the agent can
-//! read. It can't make Unix sockets either, so it reaches none of those: no
-//! keyring, desktop, `ssh-agent` or Docker. Programs that need one of their own
+//! read. It reaches no Unix socket of this computer either: no keyring, desktop,
+//! `ssh-agent` or Docker. It can have some of its own where the kernel tells them
+//! apart, since Linux 7.1. Before, it can make none, and programs that need one
 //! don't work in there.
 //!
 //! **Git runs programs that its settings and hooks name**, so agent and user
@@ -50,6 +51,7 @@ mod leftovers;
 mod memory;
 mod network;
 mod output;
+mod own_sockets;
 mod piped;
 mod places;
 mod program;
@@ -69,13 +71,18 @@ use std::io;
 use std::path::PathBuf;
 
 pub use child::{Running, WriteError, stop_all};
-pub(crate) use filter::filter as socket_filter;
+pub(crate) use filter::socket_filter;
 pub(crate) use helper::watch_exit;
 pub use home::{AgentHome, HomeLock};
 pub use leftovers::clear_leftovers;
 pub use network::{FIRST_LOCAL_PORT, LocalModel, Network, PROXY_PORT, is_host, open_network};
 #[cfg(test)]
 pub(crate) use network::{Internet, tests as network_tests};
+#[cfg(test)]
+pub(crate) use own_sockets::COMMAND as OWN_SOCKETS;
+#[cfg(test)]
+pub(crate) use own_sockets::are_possible as own_sockets_are_possible;
+pub use own_sockets::with_own_sockets;
 #[cfg(test)]
 pub(crate) use piped::start_piped_with;
 pub use piped::{Piped, start_piped};

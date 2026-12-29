@@ -268,6 +268,15 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (repo, number, kind, id)
     );
 ",
+    // How an AI would split a pull request. The same goes for it.
+    "
+    CREATE TABLE proposed_splits (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number)
+    );
+",
 ];
 
 #[derive(Debug, Error)]
