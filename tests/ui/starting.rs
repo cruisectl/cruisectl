@@ -3,7 +3,7 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    Preparing, Reviewer,
+    Preparing, RepoChecks, Reviewer,
 };
 use cruisectl::domain::{Session, SessionState, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
@@ -59,7 +59,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 passed_over: None,
                 has_tests: true,
                 asks_copilot: false,
-                plans_checks: true,
+                checks: RepoChecks::Planned,
                 prepare: Preparing::default(),
                 has_servers: true,
                 idea: None,
@@ -71,7 +71,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 passed_over: None,
                 has_tests: false,
                 asks_copilot: true,
-                plans_checks: true,
+                checks: RepoChecks::Planned,
                 prepare: Preparing::default(),
                 has_servers: true,
                 idea: None,

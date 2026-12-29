@@ -19,7 +19,9 @@ pub(in crate::ui) use self::told::Told;
 use super::post::Area;
 use crate::clean::in_one_line;
 use crate::domain::work::{CLOSED_SOCKETS, HandOver, OwnWords, SeenTests, TestsEnd};
-use crate::domain::{Action, AgentKind, AgentOffer, AgentRepo, AgentStart, Snapshot, Story};
+use crate::domain::{
+    Action, AgentKind, AgentOffer, AgentRepo, AgentStart, RepoChecks, Snapshot, Story,
+};
 use crate::ui::text::fit;
 
 const UNKNOWN_LOGIN: &str = "It isn't known yet who is logged in to GitHub, and it would act there \
@@ -448,7 +450,8 @@ impl AgentSheet {
     }
 
     fn plans_as_set(&self) -> bool {
-        self.repo().is_none_or(|repo| repo.plans_checks)
+        self.repo()
+            .is_none_or(|repo| repo.checks == RepoChecks::Planned)
     }
 
     /// The place of the way in which it works: in a terminal, by itself as the settings say,

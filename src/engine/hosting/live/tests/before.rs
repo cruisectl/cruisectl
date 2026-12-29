@@ -14,7 +14,7 @@ use crate::domain::samples::account_on_github;
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentNote, AgentRepo, AgentRequest, AgentStart, Alone, BoardId, ByItself,
-    JiraAccount, LocalNote, Price, Reviewer,
+    JiraAccount, LocalNote, Price, RepoChecks, Reviewer,
 };
 use crate::engine::hosting::folders::NotOpen;
 use crate::ports::AccountNow;
@@ -599,8 +599,8 @@ agents = [\"claude: opus\", \"opencode\"]
     assert_eq!(has_tests, [true, false]);
     let copilot: Vec<_> = offer.repos.iter().map(|repo| repo.asks_copilot).collect();
     assert_eq!(copilot, [true, false]);
-    let checks: Vec<_> = offer.repos.iter().map(|repo| repo.plans_checks).collect();
-    assert_eq!(checks, [false, true]);
+    let checks: Vec<_> = offer.repos.iter().map(|repo| repo.checks).collect();
+    assert_eq!(checks, [RepoChecks::LeftOut, RepoChecks::Planned]);
     let of = |repo: &str, agent: &str| {
         let repo = offer.repo(repo).expect("a repo");
         repo.agent(agent).expect("an agent").by_itself.clone()

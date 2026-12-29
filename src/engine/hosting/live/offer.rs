@@ -1,6 +1,6 @@
 //! What the user can start for a story, and all that the agent would be told.
 
-use super::super::settings::{copilot_effort, plans_checks};
+use super::super::settings::{copilot_effort, repo_checks};
 use super::Live;
 use super::prepare::preparing;
 use crate::agent::live::{Brief, INSTRUCTIONS, LiveError};
@@ -231,7 +231,7 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
         passed_over: None,
         has_tests: true,
         asks_copilot: copilot_effort(config, name).is_some(),
-        plans_checks: plans_checks(config, name),
+        checks: repo_checks(config, name),
         prepare: Preparing::default(),
         has_servers: true,
         idea: None,
@@ -258,7 +258,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
         agents,
         has_tests: repo.test.is_some(),
         asks_copilot: copilot_effort(config, name).is_some(),
-        plans_checks: plans_checks(config, name),
+        checks: repo_checks(config, name),
         prepare: Preparing::default(),
         has_servers: !repo.network.hosts.is_empty(),
         idea: None,

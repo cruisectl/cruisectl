@@ -93,7 +93,7 @@ fn checks_are_planned_unless_all_folders_of_the_repo_say_no() {
     let (no, yes) = ("plan_checks = false", "plan_checks = true");
     let plans = |folders: &[String]| {
         let config = config(&folders.concat());
-        plans_checks(&config, "Shop/Pay")
+        repo_checks(&config, "Shop/Pay") == RepoChecks::Planned
     };
     assert!(!plans(&[repo("pay", no)]));
     assert!(!plans(&[repo("pay", no), repo("again", no)]));

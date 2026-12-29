@@ -64,7 +64,7 @@ pub(super) mod tests {
     use crate::agent::live::{LiveJob, NotOpened, Opened};
     use crate::ai::Program;
     use crate::ai::local::LocalModel;
-    use crate::domain::{AgentKind, AgentRepo, Alone, Reviewer, StoryKey};
+    use crate::domain::{AgentKind, AgentRepo, Alone, RepoChecks, Reviewer, StoryKey};
 
     pub struct Nothing;
 
@@ -107,7 +107,7 @@ pub(super) mod tests {
             passed_over: None,
             has_tests: true,
             asks_copilot: false,
-            plans_checks: true,
+            checks: RepoChecks::Planned,
             prepare: crate::domain::Preparing::default(),
             has_servers: true,
             idea: None,

@@ -6,8 +6,8 @@ use super::reviewer::reviewer_of;
 use crate::ai::Program;
 use crate::blocking::Repeated;
 use crate::config::Config;
-use crate::domain::Effort;
 use crate::domain::work::{LoopLimits, LoopRules};
+use crate::domain::{Effort, RepoChecks};
 use crate::engine::create::{DISK_LIMIT, on_disk};
 use crate::engine::github_account::with_names;
 use crate::engine::text::SLOW_DISK;
@@ -111,11 +111,17 @@ pub(super) fn copilot_effort(config: &Config, repo: &str) -> Option<Effort> {
 
 /// Whether agents settle how the criteria of a story get checked before they build it. All
 /// folders of the repo have to say no. A folder that is missing could be the one that doesn't.
-pub(super) fn plans_checks(config: &Config, repo: &str) -> bool {
+pub(super) fn repo_checks(config: &Config, repo: &str) -> RepoChecks {
     let is_it = |name: &str| name.eq_ignore_ascii_case(repo);
     let mut of_repo = config.repos.iter();
     let is_any_missing = config.missing_repos.iter().any(|of| is_it(&of.github));
-    is_any_missing || of_repo.any(|of| of.plan_checks && of.github.as_deref().is_some_and(is_it))
+    let mut does_one =
+        || of_repo.any(|of| of.plan_checks && of.github.as_deref().is_some_and(is_it));
+    if is_any_missing || does_one() {
+        RepoChecks::Planned
+    } else {
+        RepoChecks::LeftOut
+    }
 }
 
 /// Without those that nobody can tell yet. The user is asked once a review begins.
