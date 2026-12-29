@@ -7,6 +7,8 @@ use super::{Detail, Tab};
 use crate::domain::{ChangeBody, ChangeKind, FileChange, FileWish, PrId, Row, RowKind, Snapshot};
 
 const NOT_READ: &str = "The changes aren't here yet. Try again in a moment.";
+const IN_FOLDER: &str = "Only files of a pull request open here. Open this one in its folder.";
+const NO_FOLDER: &str = "There is no work folder, so there is no file to open.";
 const NO_FILE: &str = "Go to a file or a line first.";
 const ODD_PATH: &str = "This file has signs in its name that can't be shown, so it can't be opened \
                         from here.";
@@ -14,7 +16,7 @@ const DELETED: &str = "The pull request deletes this file, so there is nothing t
 
 impl Detail {
     pub fn shows_changes_of(&self, pr: &PrId) -> bool {
-        self.tab == Tab::Changes && self.pr.as_ref() == Some(pr)
+        self.tab == Tab::Changes && self.pr() == Some(pr)
     }
 
     /// What the key for editing means in the changes, or why it does nothing there. `None`
@@ -24,7 +26,11 @@ impl Detail {
             return None;
         }
         let subject = Subject::find(&self.item, s)?;
-        let pr = self.pr.clone()?;
+        let Some(pr) = self.pr().cloned() else {
+            let folder = self.looks.folder(self.folder_in_front()?);
+            let is_gone = folder.is_some_and(|found| found.is_none());
+            return Some(Err(if is_gone { NO_FOLDER } else { IN_FOLDER }));
+        };
         let shown = self.shown_changes();
         let Some(changes) = shown.as_ref().and_then(Shown::changes) else {
             return Some(Err(NOT_READ));

@@ -100,6 +100,7 @@ fn full() -> Work {
             is_red: false,
             merges: 1,
             reviews: 1,
+            trials: 0,
             is_merged: true,
             is_retitled: false,
             lost: 0,
@@ -120,6 +121,7 @@ fn beside() -> Beside {
         words: None,
         are_words_lost: false,
         only_here: false,
+        skips_checks: false,
         known_secrets: Vec::new(),
         earlier: Vec::new(),
         prices: vec![
@@ -507,12 +509,35 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_conflicts,
         is_about_story,
         is_about_tidying,
+        is_not_settled,
+        is_about_trials,
     ];
     kinds.iter().any(|is_one| is_one(hold))
 }
 
 fn is_about_tidying(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NoTidyUp(_)))
+}
+
+fn is_about_trials(hold: &Hold) -> bool {
+    *hold == Hold::Needs(Need::TrialsUsed)
+}
+
+/// Its app was tried as often as it may be.
+fn with_trials() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_trials),
+            tried: Some(sha()),
+            counts: Counts {
+                trials: 3,
+                ..Counts::default()
+            },
+            ..queued(145)
+        },
+        beside: Beside::default(),
+    }
 }
 
 /// GitHub never said whether there are conflicts.
@@ -524,6 +549,33 @@ fn without_word_on_conflicts() -> SavedWork {
             ..queued(131)
         },
         beside: Beside::default(),
+    }
+}
+
+fn is_not_settled(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::ChecksNotSettled { .. }))
+}
+
+/// An agent failed at the planned checks.
+fn without_settled_checks() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Agree),
+            hold: holds().into_iter().find(is_not_settled),
+            ..queued(134)
+        },
+        beside: Beside::default(),
+    }
+}
+
+/// Its checks were never planned.
+fn without_checks() -> SavedWork {
+    SavedWork {
+        work: queued(135),
+        beside: Beside {
+            skips_checks: true,
+            ..Beside::default()
+        },
     }
 }
 
@@ -733,7 +785,9 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         ..saved
     });
-    works.chain(newest_works()).chain(tidy_ups()).collect()
+    let works = works.chain(newest_works()).chain(tidy_ups());
+    let last = [without_settled_checks(), without_checks(), with_trials()];
+    works.chain(last).collect()
 }
 
 fn newest_works() -> [SavedWork; 5] {
@@ -845,6 +899,24 @@ fn without() -> (Step, Yield) {
     (Step::Commit, without)
 }
 
+fn tidied() -> [(Step, Yield); 3] {
+    [
+        (
+            Step::Plan,
+            Yield::NothingToTidy("Each file is short".into()),
+        ),
+        (Step::Inspect, Yield::TooMuchTidied),
+        (
+            Step::Inspect,
+            Yield::NoTidyUp("a test is changed: a.rs".into()),
+        ),
+    ]
+}
+
+fn tried() -> [(Step, Yield); 2] {
+    [Yield::Tried, Yield::NothingToTry].map(|result| (Step::Try, result))
+}
+
 /// The beginning and the end of each kind of step.
 pub fn step_lines() -> Vec<StepLine> {
     let tree = || Tree("t1".into());
@@ -920,17 +992,7 @@ pub fn step_lines() -> Vec<StepLine> {
     let later = ended_checks().into_iter().chain(copilot_ends());
     let later = later.chain([told_fix()]).chain(ends_about_checks());
     let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
-    let later = later.chain([
-        (
-            Step::Plan,
-            Yield::NothingToTidy("Each file is short".into()),
-        ),
-        (Step::Inspect, Yield::TooMuchTidied),
-        (
-            Step::Inspect,
-            Yield::NoTidyUp("a test is changed: a.rs".into()),
-        ),
-    ]);
+    let later = later.chain(tidied()).chain(tried());
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
@@ -1086,7 +1148,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 15] = [
+const PARTS: [&str; 16] = [
     "me",
     "earlier",
     "account",
@@ -1100,6 +1162,7 @@ const PARTS: [&str; 15] = [
     "kind",
     "words",
     "only_here",
+    "skips_checks",
     "known_secrets",
     "own_task",
 ];
@@ -1125,6 +1188,8 @@ fn lose(beside: &mut Beside, part: &str) {
         }
         // Nobody may break a promise that they can't read.
         "only_here" => beside.only_here = true,
+        // Then the checks are planned.
+        "skips_checks" => beside.skips_checks = none.skips_checks,
         // Then it asks once more.
         "known_secrets" => beside.known_secrets = none.known_secrets,
         _ => panic!("there is no {part}"),
@@ -1140,6 +1205,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
+    saved.beside.skips_checks = true;
     saved.beside.known_secrets = vec![".env.test".into()];
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
