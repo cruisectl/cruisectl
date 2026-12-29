@@ -162,6 +162,45 @@ fn could_know(snapshot: &Snapshot, item: &ItemRef) -> bool {
     }
 }
 
+/// The stories in the panes without the focus. The open story isn't among them.
+impl Panes {
+    pub(super) fn other_stories_mut(&mut self) -> impl Iterator<Item = &mut Detail> {
+        let others = self.stories.values_mut();
+        others.map(|shelved| &mut shelved.detail)
+    }
+
+    pub(super) fn other_stories_in_view(&self) -> impl Iterator<Item = &Detail> {
+        let visible = self.visible();
+        let others = self.stories.iter();
+        let others = others.filter(move |(pane, _)| visible.contains(pane));
+        others.map(|(_, shelved)| &shelved.detail)
+    }
+
+    pub(super) fn other_stories_in_view_mut(&mut self) -> impl Iterator<Item = &mut Detail> {
+        let visible = self.visible();
+        let others = self.stories.iter_mut();
+        let others = others.filter(move |(pane, _)| visible.contains(pane));
+        others.map(|(_, shelved)| &mut shelved.detail)
+    }
+
+    /// Each with the stories that led to it.
+    pub(super) fn other_stories_and_ways_mut(&mut self) -> impl Iterator<Item = &mut Detail> {
+        let others = self.stories.values_mut();
+        others.flat_map(|shelved| shelved.way.iter_mut().chain([&mut shelved.detail]))
+    }
+
+    /// Nobody will answer a story out of view any more, so it asks again once it shows.
+    pub(super) fn lose_hidden_questions(&mut self) {
+        let visible = self.visible();
+        let stories = self.stories.iter_mut();
+        let hidden = stories.filter(|(pane, _)| !visible.contains(pane));
+        let readings = hidden.filter_map(|(_, shelved)| shelved.detail.reading_mut());
+        for reading in readings.filter(|reading| reading.is_waiting()) {
+            reading.forget_question();
+        }
+    }
+}
+
 impl Panes {
     /// For a pane that waits for its item.
     pub(super) fn why_waits(&self, pane: PaneId, snapshot: Option<&Snapshot>) -> String {
