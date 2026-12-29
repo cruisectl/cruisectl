@@ -63,7 +63,7 @@ After `g`, the last line shows where the next key leads, and you can click it. `
 
 `Tab` and `Shift+Tab` go along the names in the first lines and start again at the other end: the screens above a list, the tabs above an open story. `gt` and `gT` do the same, and a number names the place: `3gt` opens the third one. In a story, `h` and `l` go to the tab beside too, and the digit alone is enough. In the Changes, Review and Checks tabs of a story with several pull requests, `h` and `l` go from one pull request to the other instead, and in the Changes tab through the work folders of its agents too.
 
-`Ctrl+o` goes one step back, as `Esc` does, but leaves a filter, a selection or a search on. `Alt+Right` goes forward again, step by step, to the stories, screens and terminals that you came back from, and a story opens where you were reading. A number says how many steps. Once you open something else, there is nothing to go forward to.
+`Ctrl+o` goes one step back, as `Esc` does, but leaves a filter, a selection or a search on. `Alt+Right` goes forward again, step by step, to the stories, screens and terminals that you came back from, and a story opens where you were reading. The help and pages such as a log don't open again. A number says how many steps. Once you open something else, there is nothing to go forward to.
 
 Many terminals send the same for `Ctrl+i` and `Tab`. There, `Alt+Right` goes forward. If you press `Ctrl+i` or `Tab` right after `Ctrl+o`, the last line tells you so, and nothing else happens until you press it again. In forms, `Ctrl+i` is always `Tab`.
 
@@ -91,7 +91,7 @@ On a pull request, `a` approves the code, `x` asks for changes and `p` sends it 
 
 In a story, `Enter` also opens the link in the selected row, and `Esc` then goes back to the story before.
 
-On a failed run in the Checks tab, `Enter` shows why it failed, with the lines of the log around the message. `Enter` again shows the whole log of the step, where `/` searches. Of a run that isn't over yet, you see the steps that are done. On a run that has begun and didn't fail, `Enter` lists its jobs, and `Enter` on a job shows its log.
+On a failed run in the Checks tab, `Enter` shows why it failed, with the lines of the log around the message. `Enter` again shows the whole log of the step, where `/` searches. Of a run that isn't over yet, you see the steps that are done. On a run that has begun and didn't fail, `Enter` lists its jobs, and `Enter` on a job shows its log. On these pages, and on those of a proof, of saved work and of a merge that waits, the same keys move and search as everywhere, and `Space`, `:`, `?` and `g` with a letter work too. Keys for the story behind the page say that you have to close it first, with `Esc`.
 
 If cruisectl finds the names of the failed tests in the log, it also says in which other runs the same tests failed. It compares only with runs whose failure it has read since the engine started, so "in none of them" doesn't mean that a test never failed before.
 
@@ -143,7 +143,7 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:settings` | Open your settings file in your editor |
 | `:vs` | Split the pane side by side |
 | `:sp` | Split the pane above and below |
-| `:q` or `:quit` | Close the help, the pane or the story on top. If nothing is open, close cruisectl |
+| `:q` or `:quit` | Close what is on top: the help, a page such as a log, the pane or the story. If nothing is open, close cruisectl |
 | `:qa` | Close cruisectl, whatever is open; the engine keeps running |
 | `:shutdown` | Stop the engine |
 

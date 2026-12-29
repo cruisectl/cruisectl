@@ -329,6 +329,9 @@ impl App {
     }
 
     pub(super) fn set_filter(&mut self, text: &str) {
+        if let Some(top) = &mut self.on_top {
+            return top.set_search(text);
+        }
         if let Some(pane) = self.panes.open_mut() {
             return pane.set_search(text);
         }

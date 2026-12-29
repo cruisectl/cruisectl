@@ -91,7 +91,7 @@ impl App {
     /// program. The user has just asked for these. Other questions wait while a program
     /// gets the keys, so they don't count here, even if one is open.
     fn keys_go_elsewhere(&self) -> bool {
-        self.help.is_some()
+        self.is_covered()
             || self.prompt.is_some()
             || self.dialogs.front().is_some_and(Dialog::is_about_paste)
     }
