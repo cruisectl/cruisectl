@@ -267,7 +267,7 @@ fn a_new_note_goes_along_with_its_line_if_the_agent_goes_on() {
     let (mut ui, effects) = form(Some(was.clone()));
     ui.keys("Newer.");
     ui.ctrl('s');
-    assert!(ui.shows("Wait until your notes are here."), "{}", ui.text());
+    assert!(ui.shows("Wait until the changes are here"), "{}", ui.text());
 
     let now = with_lines_above(3);
     tell(&mut ui, looks(&effects), Some(now.clone()));
