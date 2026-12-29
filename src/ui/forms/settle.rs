@@ -346,10 +346,7 @@ impl SettleForm {
                 texts
             }
             Known::Dispute(point, dispute) => {
-                let agents = Agents {
-                    writer: self.writer.clone(),
-                    reviewer: dispute.by.clone(),
-                };
+                let agents = Agents::about(point, dispute, self.writer.as_ref());
                 let of = match self.point() {
                     Point::Words(_) => of_wrong_words,
                     _ => of_point,

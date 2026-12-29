@@ -305,6 +305,11 @@ impl Open {
         }
     }
 
+    /// Whether the app has shown it, and not a look at the code.
+    pub fn is_of_trial(&self) -> bool {
+        matches!(self, Self::Finding(id) if id.is_of_trial())
+    }
+
     /// Whether an agent can say of it that nothing has to be done. A check, a conflict or the
     /// word of the user is there whatever it says.
     pub(super) fn can_be_rejected(&self) -> bool {
