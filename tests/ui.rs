@@ -94,7 +94,6 @@ mod ui {
     mod on_screen;
     mod opening;
     mod other_keys;
-    mod own_keys;
     mod page_head;
     mod pauses;
     mod pipelines;
@@ -165,6 +164,7 @@ mod ui {
     mod sub_tasks;
     mod support;
     mod tab_bar;
+    mod taken_keys;
     mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;
