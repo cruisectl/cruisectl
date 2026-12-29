@@ -229,7 +229,8 @@ fn tried(trial: AppTrial) -> String {
         AppTrial::NotStarted(count) => {
             let ends = count.ends(TRIER);
             return format!(
-                "Nobody could try the running app, because it didn't start. That is {ends}"
+                "Nobody could try the running app, because it didn't start or wasn't ready. That \
+                 is {ends}"
             );
         }
         AppTrial::Tried(count) => count,
@@ -391,8 +392,8 @@ mod tests {
         });
         assert_eq!(
             line_of(broken),
-            "* Nobody could try the running app, because it didn't start. That is 1 point: \
-             1 rejected by the person who started it."
+            "* Nobody could try the running app, because it didn't start or wasn't ready. That is \
+             1 point: 1 rejected by the person who started it."
         );
         assert_eq!(
             line_of(tried(0, 0, 0)),

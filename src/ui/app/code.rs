@@ -63,7 +63,10 @@ impl App {
             return Vec::new();
         }
         // The key can repeat while it is held down.
-        let is_same = |opening: &Opening| matches!(&opening.what, Sought::Code { wish: known, .. } if *known == wish);
+        let is_same = |opening: &Opening| match &opening.what {
+            Sought::Code { wish: known, .. } => *known == wish,
+            Sought::Picture { .. } => false,
+        };
         if self.opening.as_ref().is_some_and(is_same) {
             return Vec::new();
         }

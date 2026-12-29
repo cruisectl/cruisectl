@@ -166,7 +166,7 @@ async fn a_picture_is_found_by_its_name() {
     let path = stage.works.picture(id, &name).await.expect("a path");
     assert!(Path::new(&path).is_absolute());
     assert_eq!(std::fs::read(&path).expect("a picture"), png());
-    let gone = "This picture isn't there any more, so nothing was opened.";
+    let gone = "This picture can't be opened.";
     for odd in ["total.png", "../total.png"] {
         assert_eq!(stage.works.picture(id, odd).await, Err(gone.into()));
     }
@@ -183,13 +183,15 @@ async fn saved_words_are_safe_to_show_too() {
     stage.until_phase(id, Phase::Clean).await;
     stage.damage(
         "UPDATE findings SET json = json_set(json, '$.json.checked[0]', 'a' || char(27) || 'b', \
-         '$.json.seen.changed', json_array('c' || char(27) || 'd.rs')) \
+         '$.json.seen.changed', json_array('c' || char(27) || 'd.rs'), \
+         '$.json.seen.more_changed', 4) \
          WHERE json_type(json, '$.json.seen') = 'object'",
     );
     let trial = seen(&stage, id).await;
     assert!(!trial.checked[0].contains('\u{1b}'), "{:?}", trial.checked);
-    let changed = trial.about.expect("how it was tried").changed;
-    let changed = changed.expect("the files");
+    let about = trial.about.expect("how it was tried");
+    assert_eq!(about.more_changed, 4);
+    let changed = about.changed.expect("the files");
     assert_eq!(changed.len(), 1);
     assert!(!changed[0].contains('\u{1b}'), "{changed:?}");
 }
@@ -302,13 +304,14 @@ async fn the_pull_request_counts_all_that_limits_a_trial() {
         ));
     };
     set("'$.json.left_out.high', 1, '$.json.left_out.low', 2, \
-         '$.json.seen.has_browser', json('false'), '$.json.seen.changed', json_array('a', 'b')");
+         '$.json.seen.has_browser', json('false'), '$.json.seen.changed', json_array('a', 'b'), \
+         '$.json.seen.more_changed', 3");
     let tried = stage.words().trial_for_text(&saved, &head).await;
     let AppTrial::Tried(count) = tried else {
         panic!("{tried:?}");
     };
     assert!(count.had_no_browser);
-    assert_eq!(count.changed, Some(2));
+    assert_eq!(count.changed, Some(5));
     // The work doesn't know them, so nobody can have repaired them.
     assert_eq!((count.findings.found, count.findings.open), (3, 3));
 
@@ -356,6 +359,8 @@ async fn a_question_about_the_app_says_how_to_see_it() {
     assert_eq!(trial.steps, ["Open /pay", "Press Pay twice"]);
     assert_eq!(trial.output.as_deref(), Some("2 payments"));
     assert_eq!(trial.checked, ["Paid with a card"]);
+    assert!(trial.about.is_some_and(|about| about.has_started));
+    assert!(!trial.has_picture);
     // The review has seen other things.
     assert_ne!(dispute.checked, trial.checked);
 }
@@ -374,14 +379,18 @@ async fn a_question_about_the_app_is_safe_to_show() {
     let odd = "'b' || char(27) || '[31mc'";
     stage.damage(&format!(
         "UPDATE findings SET json = json_set(json, '$.json.by', {odd}, '$.json.checked[0]', {odd}, \
-         '$.json.findings[0].steps[0]', {odd}, '$.json.findings[0].output', {odd}) \
+         '$.json.findings[0].steps[0]', {odd}, '$.json.findings[0].output', {odd}, \
+         '$.json.findings[0].picture', 'total.png', '$.json.seen.changed', json_array({odd})) \
          WHERE json_type(json, '$.json.seen') = 'object'"
     ));
 
     let trial = question(&stage, id).await.0.trial.expect("how it was seen");
     let texts = [&trial.steps[0], &trial.checked[0]];
     let others = [&trial.output, &trial.by].map(|text| text.as_ref().expect("a text"));
-    for text in texts.into_iter().chain(others) {
+    assert!(trial.has_picture);
+    let changed = trial.about.and_then(|about| about.changed);
+    let changed = changed.expect("the files");
+    for text in texts.into_iter().chain(others).chain(&changed) {
         assert!(!text.contains('\u{1b}'), "{text:?}");
         assert!(text.contains('b') && text.contains('c'), "{text:?}");
     }

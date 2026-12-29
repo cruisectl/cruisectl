@@ -2,8 +2,8 @@
 
 use cruisectl::domain::trial::TrialOutcome;
 use cruisectl::domain::work::{
-    AboutTrial, FindingNow, Hold, Need, SeenCriterion, SeenFinding, SeenTrial, Step, WorkId,
-    WorkPage,
+    AboutTrial, FindingId, FindingNow, Hold, Need, Open, SeenCriterion, SeenFinding, SeenTrial,
+    Step, WorkId, WorkPage,
 };
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -45,6 +45,7 @@ fn trial() -> SeenTrial {
             has_started: true,
             has_browser: true,
             changed: Some(Vec::new()),
+            more_changed: 0,
             lost_pictures: 0,
         }),
         criteria: vec![
@@ -144,7 +145,10 @@ fn an_old_trial_says_so() {
 #[test]
 fn an_app_that_nobody_could_try_says_so() {
     let ui = about(|about| about.has_started = false);
-    assert_says(&ui, "The app didn't start, so no agent has tried anything.");
+    assert_says(
+        &ui,
+        "The app didn't start or wasn't ready, so no agent has tried anything.",
+    );
 
     let ui = open(|trial| {
         for one in &mut trial.criteria {
@@ -157,18 +161,25 @@ fn an_app_that_nobody_could_try_says_so() {
 #[test]
 fn what_makes_a_trial_weaker_is_named() {
     let ui = about(|about| about.has_browser = false);
-    assert_says(&ui, "It had no browser, so it has seen no page.");
+    assert_says(&ui, "The agent had no browser, so it has seen no page.");
     let ui = about(|about| about.changed = Some(vec!["src/tax.rs".into(), "a.rs".into()]));
     assert_says(
         &ui,
-        "These files of the commit were changed meanwhile, so it may have tried something \
+        "These files of the commit were changed meanwhile, so the agent may have tried something \
          else: src/tax.rs, a.rs",
     );
+    assert!(!words(&ui).contains("a.rs and"), "{}", ui.text());
+    // Without it, a list that was cut would look whole.
+    let ui = about(|about| {
+        about.changed = Some(vec!["src/tax.rs".into(), "a.rs".into()]);
+        about.more_changed = 3;
+    });
+    assert_says(&ui, "src/tax.rs, a.rs and 3 more");
     let ui = about(|about| about.changed = None);
     let nobody = "Nobody knows whether files of the commit were changed meanwhile.";
     assert_says(&ui, nobody);
     let ui = about(|about| about.lost_pictures = 2);
-    assert_says(&ui, "2 pictures that it names could not be kept.");
+    assert_says(&ui, "2 pictures that the agent names could not be kept.");
     let ui = open(|trial| trial.about = None);
     assert_says(&ui, "It isn't known any more how the app was tried.");
 }
@@ -208,7 +219,15 @@ fn a_question_about_the_trial_shows_it_first() {
         step: Step::Try,
         why: "The app has ended".into(),
     };
-    for (need, is_first) in [(failed, true), (Need::TestsRed, false)] {
+    let disputed = |id: &str| Need::Disputed(vec![Open::Finding(FindingId(id.into()))]);
+    let needs = [
+        (failed, true),
+        (Need::TrialsUsed, true),
+        (disputed("trial/1"), true),
+        (disputed("f1"), false),
+        (Need::TestsRed, false),
+    ];
+    for (need, is_first) in needs {
         let mut ui = open_work(one(|x| x.hold = Some(Hold::Needs(need))), page(|_| {}));
         ui.size = (80, 120);
         let (_, trial) = ui.place_of("Last trial of the app");
@@ -304,7 +323,7 @@ fn a_picture_that_is_gone_says_so() {
     let mut ui = with_cursor_at_picture();
     let effects = ui.keys("o");
     let ask = wish(&ui, &effects);
-    let gone = "This picture isn't there any more, so nothing was opened.";
+    let gone = "This picture can't be opened.";
     answer(&mut ui, ask, Err(gone));
     assert_eq!(shown(&mut ui), Vec::<String>::new());
     assert_eq!(ui.bottom(), format!(" {gone}"));

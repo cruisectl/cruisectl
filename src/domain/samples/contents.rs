@@ -693,12 +693,7 @@ fn seen_trial() -> SeenTrial {
         commit: "1a2b3c4".into(),
         is_old: true,
         at: Some(at(2)),
-        about: Some(AboutTrial {
-            has_started: true,
-            has_browser: true,
-            changed: Some(vec!["src/pay.rs".into()]),
-            lost_pictures: 1,
-        }),
+        about: Some(about_trial()),
         criteria: outcomes.map(criterion).into(),
         findings: states.map(finding).into(),
         gone: 1,
@@ -1004,4 +999,14 @@ fn inputs() -> Vec<Input> {
         default: Some(given()),
     };
     kinds.map(input).into()
+}
+
+pub fn about_trial() -> AboutTrial {
+    AboutTrial {
+        has_started: true,
+        has_browser: true,
+        changed: Some(vec!["src/pay.rs".into()]),
+        more_changed: 2,
+        lost_pictures: 1,
+    }
 }

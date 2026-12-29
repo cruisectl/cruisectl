@@ -41,6 +41,8 @@ pub struct AboutTrial {
     /// The files of the commit that the app or the agent has written to meanwhile. `None` if
     /// nobody could look.
     pub changed: Option<Vec<String>>,
+    /// How many more there are than `changed` names.
+    pub more_changed: usize,
     /// Pictures that the agent has named, but that weren't kept.
     pub lost_pictures: usize,
 }

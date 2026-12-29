@@ -1,5 +1,6 @@
 //! What a work can ask the user to settle, with every variant.
 
+use super::contents::about_trial;
 use super::works::lost_file;
 use super::{refused_notes, sha};
 use crate::domain::RemarkId;
@@ -12,8 +13,8 @@ use crate::domain::weakened::{
     ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakKind, Weakened,
 };
 use crate::domain::work::{
-    Answerer, AskedChange, AskedLoss, AskedPoint, AskedTrial, Dispute, Echo, FindingId, LossNow,
-    LostChange, LostPlace, LostSeal, LostWhat, Open, PersonsAnswer, PersonsAnswers, Unsettled,
+    Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, FindingId, LossNow, LostChange,
+    LostPlace, LostSeal, LostWhat, Open, PersonsAnswer, PersonsAnswers, PointTrial, Unsettled,
     WeakId,
 };
 
@@ -239,11 +240,13 @@ fn asked_points() -> Vec<AskedPoint> {
     points.chain([lost]).collect()
 }
 
-fn asked_trial() -> AskedTrial {
-    AskedTrial {
+fn asked_trial() -> PointTrial {
+    PointTrial {
         by: Some("opencode".into()),
         steps: vec!["Open /pay".into()],
         output: Some("0 yen".into()),
+        has_picture: true,
         checked: vec!["Paid in yen".into()],
+        about: Some(about_trial()),
     }
 }

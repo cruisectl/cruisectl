@@ -10,6 +10,7 @@ use crate::clean::clean_lines;
 use crate::domain::BAR;
 use crate::domain::trial::TrialOutcome;
 use crate::domain::work::{FindingNow, SeenCriterion, SeenFinding, SeenTrial, WorkId};
+use crate::ui::screens::words::limits_of_trial;
 use crate::ui::signs;
 use crate::ui::text::{clean, width};
 use crate::ui::theme::Tone;
@@ -68,39 +69,12 @@ fn draw_doubts(doc: &mut Doc, trial: &SeenTrial) {
         let text = format!("It tried commit {commit}, and there is a newer one.");
         warn(doc, &text);
     }
-    let Some(about) = &trial.about else {
-        warn(doc, "It isn't known any more how the app was tried.");
-        return;
-    };
-    if !about.has_started {
-        warn(doc, "The app didn't start, so no agent has tried anything.");
-        return;
-    }
-    if trial.is_all_untried() {
+    let has_started = trial.about.as_ref().is_some_and(|about| about.has_started);
+    if has_started && trial.is_all_untried() {
         warn(doc, "It could try none of the acceptance criteria.");
     }
-    if !about.has_browser {
-        warn(doc, "It had no browser, so it has seen no page.");
-    }
-    match &about.changed {
-        None => warn(
-            doc,
-            "Nobody knows whether files of the commit were changed meanwhile.",
-        ),
-        Some(files) if !files.is_empty() => {
-            let files: Vec<String> = files.iter().map(|file| clean(file)).collect();
-            let text = format!(
-                "These files of the commit were changed meanwhile, so it may have tried something \
-                 else: {}",
-                files.join(", ")
-            );
-            warn(doc, &text);
-        }
-        Some(_) => {}
-    }
-    if about.lost_pictures > 0 {
-        let pictures = count(about.lost_pictures, "picture", "pictures");
-        warn(doc, &format!("{pictures} that it names could not be kept."));
+    for limit in limits_of_trial(trial.about.as_ref()) {
+        warn(doc, &limit);
     }
 }
 

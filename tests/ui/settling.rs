@@ -13,9 +13,9 @@ use cruisectl::domain::weakened::{
     Weakened,
 };
 use cruisectl::domain::work::{
-    Answerer, AskedChange, AskedPoint, AskedTrial, Dispute, Echo, FindingId, Hold, Need, Open,
-    PersonsAnswer, PersonsAnswers, Phase, Step, ToSettle, Unsettled, UserWish, WorkPage,
-    WorkRequest,
+    AboutTrial, Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Hold, Need, Open,
+    PersonsAnswer, PersonsAnswers, Phase, PointTrial, Step, ToSettle, Unsettled, UserWish,
+    WorkPage, WorkRequest,
 };
 use cruisectl::domain::{Content, RemarkId, Sha, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToUi};
@@ -1939,11 +1939,19 @@ fn a_reason_that_waits_is_not_sent_for_another_check() {
 fn point_of_the_app() -> AskedPoint {
     let mut asked = point("trial/1", "It is paid twice");
     asked.finding.as_mut().expect("a finding").place = None;
-    asked.trial = Some(AskedTrial {
+    asked.trial = Some(PointTrial {
         by: Some("codex".into()),
         steps: vec!["Open /pay".into(), "Press Pay twice".into()],
         output: Some("2 payments\n    of 5 euros".into()),
+        has_picture: false,
         checked: vec!["Paid with a card".into()],
+        about: Some(AboutTrial {
+            has_started: true,
+            has_browser: true,
+            changed: Some(Vec::new()),
+            more_changed: 0,
+            lost_pictures: 0,
+        }),
     });
     asked
 }
@@ -2012,4 +2020,46 @@ fn a_lost_point_says_which_agent_has_found_it() {
             "{text}"
         );
     }
+}
+
+/// Otherwise the user could side with an agent that has tried something else.
+#[test]
+fn a_question_about_the_app_says_what_limits_the_trial() {
+    let ask = |change: fn(&mut PointTrial)| {
+        let mut asked = point_of_the_app();
+        change(asked.trial.as_mut().expect("a trial"));
+        let text = all_of(dispute_page(dispute(vec![asked])));
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let picture = "There is a picture of it. You can open it on the Agent tab.";
+    let no_browser = "The agent had no browser, so it has seen no page.";
+    let changed = "may have tried something else: src/tax.rs and 2 more";
+    let unknown = "It isn't known any more how the app was tried.";
+    let all = [picture, no_browser, changed, unknown];
+    let asked = [
+        ask(|trial| trial.has_picture = true),
+        ask(|trial| trial.about.as_mut().expect("a look").has_browser = false),
+        ask(|trial| {
+            let about = trial.about.as_mut().expect("a look");
+            (about.changed, about.more_changed) = (Some(vec!["src/tax.rs".into()]), 2);
+        }),
+        ask(|trial| trial.about = None),
+    ];
+    for (number, text) in asked.iter().enumerate() {
+        for (other, limit) in all.iter().enumerate() {
+            assert_eq!(text.contains(limit), number == other, "{limit}\n{text}");
+        }
+    }
+}
+
+/// No agent has seen an app that doesn't start.
+#[test]
+fn a_question_about_an_app_that_did_not_start_names_no_agent_that_tried_it() {
+    let mut asked = point_of_the_app();
+    let trial = asked.trial.as_mut().expect("a trial");
+    trial.about.as_mut().expect("a look").has_started = false;
+    let text = all_of(dispute_page(dispute(vec![asked])));
+    assert!(text.contains("cruisectl has found this"), "{text}");
+    assert!(text.contains("so no agent has tried anything"), "{text}");
+    assert!(!text.contains("The agent that tried the app"), "{text}");
 }

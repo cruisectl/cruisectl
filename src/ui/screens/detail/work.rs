@@ -14,8 +14,8 @@ use super::words::{NO_MEMORY_LIMIT, POINT, age, count, duration, price, work_mar
 use crate::clean::in_one_line;
 use crate::domain::half_merge::MergeAt;
 use crate::domain::work::{
-    AgentNow, CopilotPart, Hold, HowEnded, Need, PastStep, Phase, RunNotes, SeenPlan, SeenTests,
-    SeenTrial, Spent, Step, TestsEnd, Tried, WorkId, WorkPage, WorkView,
+    AgentNow, CopilotPart, Hold, HowEnded, Need, Open, PastStep, Phase, RunNotes, SeenPlan,
+    SeenTests, SeenTrial, Spent, Step, TestsEnd, Tried, WorkId, WorkPage, WorkView,
 };
 use crate::domain::{BAR, Subject, grouped};
 use crate::ui::screens::looks::Looks;
@@ -80,8 +80,7 @@ pub fn draw(
         doc.part(format!("{name} setup"));
         draw_setup(doc, setup, context);
     }
-    let is_about_trial =
-        asks_about(work, Step::Try) || matches!(work.hold, Some(Hold::Needs(Need::TrialsUsed)));
+    let is_about_trial = asks_about(work, Step::Try) || asks_about_app(work);
     let trial = page.and_then(|page| page.trial.as_ref());
     let draw_trial = |doc: &mut Doc, trial: &SeenTrial| {
         doc.part(format!("{name} trial"));
@@ -217,6 +216,15 @@ fn asks_about(work: &WorkView, about: Step) -> bool {
             Need::StepFailed { step, .. } | Need::StepLimit { step, .. } => *step == about,
             _ => false,
         },
+        _ => false,
+    }
+}
+
+/// Whether another trial, or what the last one has found, waits for the user.
+fn asks_about_app(work: &WorkView) -> bool {
+    match &work.hold {
+        Some(Hold::Needs(Need::TrialsUsed)) => true,
+        Some(Hold::Needs(Need::Disputed(points))) => points.iter().any(Open::is_of_trial),
         _ => false,
     }
 }

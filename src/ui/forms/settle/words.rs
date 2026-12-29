@@ -11,11 +11,11 @@ use crate::domain::weakened::{
     ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, Weakened,
 };
 use crate::domain::work::{
-    Answerer, AskedPoint, AskedTrial, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers,
+    Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers, PointTrial,
     RefusedNote,
 };
 use crate::domain::{BAR, named as named_person};
-use crate::ui::screens::words::count;
+use crate::ui::screens::words::{count, limits_of_trial};
 use crate::ui::text::{chop, clean, wrap};
 
 /// One paragraph or one line, before it is known how wide it can be.
@@ -59,7 +59,11 @@ impl Agents {
     /// Two agents can be the same program, so each has its part beside its name.
     pub fn about(asked: &AskedPoint, dispute: &Dispute, writer: Option<&String>) -> Self {
         let trial = asked.trial.as_ref();
-        let finder = if is_of_trial(asked) {
+        let about = trial.and_then(|trial| trial.about.as_ref());
+        let finder = if about.is_some_and(|about| !about.has_started) {
+            // No agent is needed to see that an app doesn't start.
+            "cruisectl".into()
+        } else if asked.point.is_of_trial() {
             named(TRIER, trial.and_then(|trial| trial.by.as_ref()))
         } else {
             named("The reviewer", dispute.by.as_ref())
@@ -69,11 +73,6 @@ impl Agents {
             finder,
         }
     }
-}
-
-/// Whether the app has shown it. The review says nothing about it then.
-fn is_of_trial(asked: &AskedPoint) -> bool {
-    matches!(&asked.point, Open::Finding(id) if id.is_of_trial())
 }
 
 fn named(part: &str, name: Option<&String>) -> String {
@@ -397,7 +396,7 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
         texts.extend(of_reply(finding, agents));
     }
     texts.extend(of_answer(asked));
-    if is_of_trial(asked) {
+    if asked.point.is_of_trial() {
         let checked = asked.trial.iter();
         texts.extend(checked.flat_map(|trial| of_checked("tried", &trial.checked, agents)));
     // It says nothing about a comment that it wasn't given.
@@ -481,7 +480,7 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
 }
 
 /// How to see it in the app.
-fn of_seen(trial: &AskedTrial) -> Vec<Text> {
+fn of_seen(trial: &PointTrial) -> Vec<Text> {
     let mut texts = Vec::new();
     if !trial.steps.is_empty() {
         texts.extend([Text::Gap, ours("This is how to see it in the app:")]);
@@ -491,6 +490,13 @@ fn of_seen(trial: &AskedTrial) -> Vec<Text> {
     if let Some(output) = &trial.output {
         texts.extend([Text::Gap, ours("The app showed this:")]);
         texts.extend(code(output));
+    }
+    if trial.has_picture {
+        let text = "There is a picture of it. You can open it on the Agent tab.";
+        texts.extend([Text::Gap, ours(text)]);
+    }
+    for limit in limits_of_trial(trial.about.as_ref()) {
+        texts.extend([Text::Gap, ours(limit)]);
     }
     texts
 }

@@ -103,8 +103,8 @@ impl Browser {
         }
     }
 
-    /// Opens an address from [`address`], or a picture by its whole path, and waits until that is done, which can
-    /// be as long as the browser runs. No shell sees the address.
+    /// Opens an address from [`address`], or a picture by its whole path, and waits until that is
+    /// done, which can be as long as the browser runs. No shell sees the address.
     pub fn open(&self, address: &str) -> io::Result<()> {
         let missing = || io::Error::from(io::ErrorKind::NotFound);
         run(self.program.as_deref().ok_or_else(missing)?, address)

@@ -14,13 +14,13 @@ use crate::domain::pr_text::{AppTrial, TrialCount, count_of};
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, Said};
 use crate::domain::trial::{TrialFinding, TrialOutcome};
 use crate::domain::work::{
-    AboutTrial, AskedTrial, FindingId, FindingNow, SeenCriterion, SeenFinding, SeenTrial, StepEnd,
+    AboutTrial, FindingId, FindingNow, PointTrial, SeenCriterion, SeenFinding, SeenTrial, StepEnd,
     Work, WorkId, Yield,
 };
 use crate::store::{Loaded, Note, NoteKind, SavedWork, StepLine, StepPart, StepResult};
 
 const NO_TRIAL: &str = "What the last trial of the app has shown can't be read any more.";
-const NO_PICTURE: &str = "This picture isn't there any more, so nothing was opened.";
+const NO_PICTURE: &str = "This picture can't be opened.";
 
 impl Works {
     /// Where a picture of a trial is on this computer. An error is for the user.
@@ -83,14 +83,16 @@ pub(super) fn seen_trial(
 
 impl Trial {
     /// How it has seen this finding. `None` if it isn't one of its own.
-    pub(super) fn asked(&self, id: &FindingId) -> Option<AskedTrial> {
+    pub(super) fn asked(&self, id: &FindingId) -> Option<PointTrial> {
         let mut all = self.answer.findings.iter();
         let one = all.find(|one| one.finding.id == *id)?;
-        Some(AskedTrial {
+        Some(PointTrial {
             by: self.by.as_deref().map(clean),
             steps: one.steps.iter().map(safe).collect(),
             output: one.output.as_ref().map(safe),
+            has_picture: one.picture.is_some(),
             checked: self.answer.checked.iter().map(safe).collect(),
+            about: self.seen.as_ref().map(about),
         })
     }
 }
@@ -122,6 +124,7 @@ fn about(seen: &Seen) -> AboutTrial {
         has_started: seen.has_started,
         has_browser: seen.has_browser,
         changed: changed.map(|files| files.iter().map(|file| clean(file)).collect()),
+        more_changed: seen.more_changed,
         lost_pictures: seen.lost_pictures,
     }
 }
@@ -190,12 +193,13 @@ fn count(trial: &Trial, findings: &[TrialFinding]) -> AppTrial {
         let all = trial.answer.criteria.iter();
         all.filter(|one| one.outcome == outcome).count()
     };
+    let changed = seen.changed.as_ref();
     AppTrial::Tried(TrialCount {
         works: of(TrialOutcome::Works),
         fails: of(TrialOutcome::Fails),
         untried: of(TrialOutcome::NotTried),
         had_no_browser: !seen.has_browser,
-        changed: seen.changed.as_ref().map(Vec::len),
+        changed: changed.map(|files| files.len() + seen.more_changed),
         findings: count,
     })
 }

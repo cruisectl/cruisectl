@@ -145,8 +145,8 @@ pub use rules::{
 pub use running::{Act, AgentNow, Deed, Running};
 pub use seen_trial::{AboutTrial, FindingNow, SeenCriterion, SeenFinding, SeenTrial};
 pub use settle::{
-    Answerer, AskedChange, AskedLoss, AskedPoint, AskedTrial, Dispute, Echo, LossNow,
-    PersonsAnswer, PersonsAnswers, ToSettle, Unsettled,
+    Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, LossNow, PersonsAnswer,
+    PersonsAnswers, PointTrial, ToSettle, Unsettled,
 };
 pub use stage::{PrNeeds, StageFacts, StagePr, StageResult, StageState, WorkStage};
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
