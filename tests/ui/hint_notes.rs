@@ -71,6 +71,7 @@ fn saved(effects: &[Effect]) -> (Option<LineRemark>, Option<LineRemark>) {
             head: at,
             was,
             now,
+            ..
         } => {
             assert_eq!((of, at), (pr_id(88).into(), head()));
             (was.map(|note| *note), now.map(|note| *note))

@@ -27,8 +27,8 @@ use crate::domain::fixtures::key;
 use crate::domain::repo_check::BranchRules;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, Linked, OpenWork, Pr,
-    PrId, Preparing, RepoRoot, Session, Sha, Snapshot, StoryDetails, StoryKey, Subject,
+    AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, OpenWork, Pr, PrId,
+    Preparing, RepoRoot, Session, Sha, Snapshot, Subject,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{
@@ -48,6 +48,9 @@ use crate::protocol::ActionOutcome;
 use crate::pty::{self, Launch, Limits, Network};
 use crate::store::{SavedSession, Store};
 use crate::terminal::{Colors, Size};
+
+// For the story that others are linked to.
+use crate::domain::{Linked, StoryDetails, StoryKey};
 
 /// Far more than anything here takes.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -694,12 +697,16 @@ impl Stage {
 
     /// The next engine is there, on the same database.
     pub async fn next_engine(&mut self) {
+        self.next_without_agents().await;
+        self.begin();
+    }
+
+    pub async fn next_without_agents(&mut self) {
         if let Some(works) = self.works.take() {
             works.abort();
         }
         self.engine = engine(&self.dir, &self.fake);
         self.engine.sync().await;
-        self.begin();
     }
 
     /// As the last engine left them, which is closed.

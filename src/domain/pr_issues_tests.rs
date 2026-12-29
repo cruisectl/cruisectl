@@ -199,3 +199,18 @@ fn many_numbers_in_a_branch_end_soon() {
     let branch = format!("a.b{}", "_1".repeat(100_000));
     assert!(found(&branch).len() <= 20);
 }
+
+#[test]
+fn a_story_is_named_in_its_branch() {
+    for (story, branch, is_named) in [
+        ("PAY-151", "PAY-151-rate-limit", true),
+        ("PAY-151", "feat/pay-151", true),
+        ("PAY-15", "PAY-151-rate-limit", false),
+        ("PAY-151", "PREPAY-151", false),
+        ("shop/pay#12", "12-round-totals", true),
+        ("shop/pay#12", "PAY-12-round", false),
+    ] {
+        let story = StoryKey(story.into());
+        assert_eq!(story.is_named_in(branch, PAY), is_named, "{story} {branch}");
+    }
+}

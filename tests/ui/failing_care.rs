@@ -206,7 +206,7 @@ fn a_log_without_its_start_says_so_while_it_grows() {
             log.before = None;
         }
     });
-    ui.keys("g");
+    ui.keys("gg");
     assert_shows(
         &ui,
         &["Only the end of the log is here", "The job still runs."],
@@ -263,7 +263,7 @@ fn searching() -> Ui {
         log.lines = numbered(30);
         log.lines[4].text = "a needle".into();
     });
-    ui.keys("g/");
+    ui.keys("gg/");
     ui
 }
 

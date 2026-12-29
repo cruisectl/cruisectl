@@ -456,6 +456,8 @@ async fn an_order_in_the_story_never_becomes_an_instruction() {
     }
     assert!(usual.instructions.contains("You can only read"));
     assert!(usual.instructions.contains("doesn't count"));
+    let sparing = "Search the code for names before you open files";
+    assert!(usual.instructions.contains(sparing));
 }
 
 #[tokio::test(start_paused = true)]

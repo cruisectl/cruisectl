@@ -16,7 +16,7 @@ use super::carry_out::{Task, failed, other_agent, run_notes};
 use super::drive::Outcome;
 use super::outside::{Book, Failure, Guide, NoJob};
 use super::shelf::Hub;
-use super::words::{Briefing, LOOK, Means, Words, in_dollars, limits_of, unread};
+use super::words::{Briefing, LOOK, Means, READ_LITTLE, Words, in_dollars, limits_of, unread};
 use crate::agent::live::telling_sentences;
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits};
 use crate::clean::clean;
@@ -192,7 +192,7 @@ impl Judge for Words {
                 choice: means.choice,
                 conversation,
                 rights: Rights::Read,
-                instructions: format!("{}\n\n{IN_THE_FOLDER}", job.instructions),
+                instructions: format!("{}\n\n{IN_THE_FOLDER} {READ_LITTLE}", job.instructions),
                 data: job.data,
                 shape,
                 limits,

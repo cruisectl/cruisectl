@@ -31,6 +31,23 @@ impl PrIssues {
     }
 }
 
+impl StoryKey {
+    /// Whether a branch of this repo has the name of this story in it.
+    pub fn is_named_in(&self, branch: &str, repo: &str) -> bool {
+        if self.issue().is_some() {
+            let mut all = issues_in_branch(branch, repo).into_iter();
+            return all.any(|(key, _)| key.0.eq_ignore_ascii_case(&self.0));
+        }
+        let (branch, name) = (branch.to_lowercase(), self.in_branch(repo).to_lowercase());
+        let is_end = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+        let mut places = branch.match_indices(&name);
+        places.any(|(at, name)| {
+            is_end(branch[..at].chars().next_back())
+                && is_end(branch[at + name.len()..].chars().next())
+        })
+    }
+}
+
 /// The issues that a branch of this repo names, in the order in which they count. A number
 /// alone can mean anything, so that is only a [`Link::Number`]. It still comes before a word
 /// such as `issue-7`, since our own names begin with it and go on with the title.

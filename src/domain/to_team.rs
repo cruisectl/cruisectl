@@ -5,7 +5,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use super::pr_text::left_out;
-use super::proof::{ProofPage, ProofState, SeenCheck, SeenProof, SeenWay, Why};
+use super::proof::{Fit, ProofPage, ProofState, SeenCheck, SeenProof, SeenWay, Why};
 use super::quote::without_quotes;
 use super::size::HowBig;
 use super::work::{LeftOut, Open};
@@ -74,6 +74,8 @@ pub enum OpenCheck {
     Look,
     /// The proof is another kind of check, or another run.
     OtherProof,
+    /// Whoever named the proof didn't know this check.
+    NotCompared,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -259,6 +261,10 @@ impl OpenCheck {
                 way: SeenWay::Look { .. },
                 ..
             }) => Some(Self::Look),
+            Some(SeenCheck::Planned {
+                fit: Some(Fit::NotCompared),
+                ..
+            }) => Some(Self::NotCompared),
             Some(check) if check.needs_look() => Some(Self::OtherProof),
             _ => None,
         }
@@ -296,6 +302,9 @@ impl Unproven {
                     None => "the proof is disputed",
                     Some(OpenCheck::Look) => "you have to look at it yourself",
                     Some(OpenCheck::OtherProof) => "the proof isn't the check that was planned",
+                    Some(OpenCheck::NotCompared) => {
+                        "the reviewing agent hasn't compared the proof with the planned check"
+                    }
                 });
             }
             ProofState::Old => "the review was for an older commit",
