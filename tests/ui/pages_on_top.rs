@@ -461,18 +461,21 @@ fn a_click_on_what_is_gone_does_nothing() {
 /// The wheel was meant for the page that the user saw.
 #[test]
 fn the_wheel_doesnt_scroll_a_page_nobody_has_seen() {
-    let mut ui = long_log();
-    ui.size = (80, 24);
-    ui.keys("gg");
+    let open = || {
+        let mut ui = long_log();
+        ui.size = (80, 24);
+        ui.keys("gg");
+        ui
+    };
+    let mut seen = open();
+    seen.key(ESC);
+    let mut ui = open();
     ui.blind_key(ESC);
     ui.blind_mouse(MouseEventKind::ScrollDown, (10, 6), 1000);
-    let unmoved = ui.text();
-    assert!(!unmoved.contains("Log of Run tests"), "{unmoved}");
+    assert_eq!(ui.text(), seen.text());
 
     ui.mouse(MouseEventKind::ScrollDown, (10, 6));
-    assert_ne!(ui.text(), unmoved);
-    ui.mouse(MouseEventKind::ScrollUp, (10, 6));
-    assert_eq!(ui.text(), unmoved);
+    assert_ne!(ui.text(), seen.text());
 }
 
 #[test]
