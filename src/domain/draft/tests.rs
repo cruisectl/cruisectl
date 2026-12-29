@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::given::MOST_GIVEN;
 use crate::domain::samples::{at, folder_notes, given_draft, pr, pr_id, review_draft};
 use crate::domain::{ChangeKind, PrState};
 
@@ -391,8 +392,15 @@ fn notes_that_move_keep_all_that_is_there() {
 
     let count = |draft: &ReviewDraft| (draft.lines.len(), draft.lost.len(), draft.given.len());
     // About the same files, their lines are the same as well.
+    let given_at = |time, count| {
+        let given = given_draft().given.into_iter().cycle().take(count);
+        given.map(move |given| GivenNote {
+            at: at(time),
+            ..given
+        })
+    };
     let there = || ReviewDraft {
-        given: given_draft().given,
+        given: given_at(5, 2).collect(),
         ..review_draft()
     };
     let same = on_folder().moved_onto(pr_id(), Some(there()));
@@ -417,4 +425,13 @@ fn notes_that_move_keep_all_that_is_there() {
     };
     let moved = on_folder().moved_onto(pr_id(), Some(only_given));
     assert_eq!((count(&moved), moved.head), ((2, 1, 4), on_folder().head));
+
+    // The oldest go first.
+    let many = ReviewDraft {
+        given: given_at(5, MOST_GIVEN).collect(),
+        ..there()
+    };
+    let moved = on_folder().moved_onto(pr_id(), Some(many));
+    assert_eq!(moved.given.len(), MOST_GIVEN);
+    assert_eq!(moved.given.last(), on_folder().given.last());
 }
