@@ -222,23 +222,7 @@ impl App {
             ..body
         };
         if let Some((detail, view)) = page {
-            let line = Rect {
-                y: rule.y + lowered,
-                ..rule
-            };
-            self.draw_line(frame, line);
-            let tab_names = Rect {
-                height: lowered,
-                ..rule
-            };
-            let inner = |row: Rect| row.inner(Margin::new(1, 0));
-            let places = PagePlaces {
-                title: inner(tabs),
-                tabs: inner(tab_names),
-                text: content,
-            };
-            let around = self.around_page(detail, view);
-            detail.draw_parts(frame, &places, view, (self.page_keys(true), &around));
+            self.draw_open_story(frame, [tabs, rule, content], detail, view);
         } else if self.has_panes_in_view() {
             // Their programs would draw everything anew in another size.
             self.draw_panes(frame, wide, view.as_ref());
@@ -257,27 +241,62 @@ impl App {
         let is_free = words.is_empty();
         self.draw_bottom(frame, bottom, words);
         if let Some(dialog) = dialog {
-            let behind = self.dialogs.iter().skip(1);
-            behind.clone().for_each(Dialog::step_back);
-            let waiting = behind.filter(|dialog| dialog.is_question()).count();
-            // Only its own keys work, so nothing else can be clicked either.
-            self.hits.add(window, Target::Nothing);
-            self.hide_cursor(frame);
-            let body = dialog.area(window, body, bottom).map_or(body, |area| {
-                self.make_room(frame, content, area);
-                area
-            });
-            self.hits.forget_chosen();
-            match (dialog, view.as_ref()) {
-                (Dialog::Form(form), Some(view)) => form.draw(frame, body, view),
-                _ => dialog.draw(frame, body, self.theme, now, waiting, &self.hits),
-            }
+            self.draw_dialog(frame, dialog, [body, content, bottom], (view.as_ref(), now));
             let can_send = is_free && self.hits.has(&Target::Key(SEND));
             if let Some(advice) = self.how_to_send.filter(|_| can_send) {
                 frame.render_widget(advice, bottom);
             }
         }
         self.remember_frame();
+    }
+
+    /// An open story alone in the window, with its title in the place of the names of the
+    /// screens. Its tabs stand above the line, if there is a row for them.
+    fn draw_open_story(&self, frame: &mut Frame, rows: [Rect; 3], detail: &Detail, view: &View) {
+        let [title, below, text] = rows;
+        let line = Rect {
+            y: text.y - 1,
+            ..below
+        };
+        self.draw_line(frame, line);
+        let tabs = Rect {
+            height: line.y - below.y,
+            ..below
+        };
+        let inner = |row: Rect| row.inner(Margin::new(1, 0));
+        let places = PagePlaces {
+            title: inner(title),
+            tabs: inner(tabs),
+            text,
+        };
+        let around = self.around_page(detail, view);
+        detail.draw_parts(frame, &places, view, (self.page_keys(true), &around));
+    }
+
+    /// `content` is what can move up, so that the dialog doesn't cover what it is about.
+    fn draw_dialog(
+        &self,
+        frame: &mut Frame,
+        dialog: &Dialog,
+        [body, content, bottom]: [Rect; 3],
+        (view, now): (Option<&View>, Timestamp),
+    ) {
+        let window = frame.area();
+        let behind = self.dialogs.iter().skip(1);
+        behind.clone().for_each(Dialog::step_back);
+        let waiting = behind.filter(|dialog| dialog.is_question()).count();
+        // Only its own keys work, so nothing else can be clicked either.
+        self.hits.add(window, Target::Nothing);
+        self.hide_cursor(frame);
+        let body = dialog.area(window, body, bottom).map_or(body, |area| {
+            self.make_room(frame, content, area);
+            area
+        });
+        self.hits.forget_chosen();
+        match (dialog, view) {
+            (Dialog::Form(form), Some(view)) => form.draw(frame, body, view),
+            _ => dialog.draw(frame, body, self.theme, now, waiting, &self.hits),
+        }
     }
 
     /// Takes the sign of the cursor away, because the keys go to something else.
