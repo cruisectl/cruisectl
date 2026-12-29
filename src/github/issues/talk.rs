@@ -479,11 +479,11 @@ async fn one(on: &Reader, key: &StoryKey, id: &str) -> Result<Option<Comment>, F
     Ok(Some(comment))
 }
 
-fn place(key: &StoryKey) -> Result<(&str, &str, u32), Failed> {
+pub(super) fn place(key: &StoryKey) -> Result<(&str, &str, u32), Failed> {
     parts(key).ok_or_else(|| Failed::Refused(NO_KEY.into()))
 }
 
-fn no_issue(missing: Option<&Missing>) -> Failed {
+pub(super) fn no_issue(missing: Option<&Missing>) -> Failed {
     let why = denied(missing, "repository.issue").into_iter().next();
     why.map_or_else(unreadable, |denied| denied.why.clone())
 }

@@ -85,6 +85,8 @@ pub enum ReportCmd {
     Client,
     /// Shows everything again.
     Full,
+    /// Lets an AI write the page as sentences, or shows what it wrote.
+    Text,
 }
 
 /// What a typed command does with the slides for a demo.
@@ -170,6 +172,8 @@ pub enum Cmd {
     Improve,
     /// Let an AI say what to look at in the changes of a pull request.
     Hints,
+    /// Let an AI say how the changes of a pull request could become several ones.
+    ProposeSplit,
     /// Let an AI prepare answers to the comments in the user's own pull request.
     PrepareAnswers,
     Redraw,
@@ -317,6 +321,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Report(ReportCmd::Save), &["report save"], "Save the report in a file"),
     command(Cmd::Report(ReportCmd::Client), &["report client"], "Report for a client"),
     command(Cmd::Report(ReportCmd::Full), &["report full"], "Report for yourself"),
+    command(Cmd::Report(ReportCmd::Text), &["report text"], "Report as sentences"),
     command(Cmd::Slides(SlidesCmd::Open), &["demo"], "Slides for a demo"),
     command(Cmd::Slides(SlidesCmd::Save), &["demo save"], "Save the slides in a file"),
     command(Cmd::NewStory, &["new"], "Write a new story"),
@@ -325,6 +330,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::AskAi, &["ai"], "Let an AI write new stories"),
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
     command(Cmd::Hints, &["hints"], "AI hints for a pull request"),
+    command(Cmd::ProposeSplit, &["split"], "How to split a pull request"),
     command(Cmd::PrepareAnswers, &["answers"], "Let an AI draft answers"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
@@ -516,6 +522,7 @@ mod tests {
             (":report save", Cmd::Report(ReportCmd::Save)),
             (":report client", Cmd::Report(ReportCmd::Client)),
             (":report full", Cmd::Report(ReportCmd::Full)),
+            (":report text", Cmd::Report(ReportCmd::Text)),
             (":demo", Cmd::Slides(SlidesCmd::Open)),
             (":demo save", Cmd::Slides(SlidesCmd::Save)),
             (":q", Cmd::Quit),
@@ -638,7 +645,6 @@ mod tests {
             ":reply",
             ":retry",
             ":spent",
-            ":split",
             ":sprint state",
             ":shelve",
             ":reader",
@@ -669,7 +675,7 @@ mod tests {
         assert_eq!(complete("  :  b "), ["backlog", "board"]);
         assert_eq!(
             complete(":s"),
-            ["saved", "shell", "shutdown", "sprint", "sync"]
+            ["saved", "shell", "shutdown", "split", "sprint", "sync"]
         );
         assert_eq!(
             complete(":sprint"),
@@ -714,6 +720,7 @@ mod tests {
                 "saved",
                 "shell",
                 "shutdown",
+                "split",
                 "sprint",
                 "sync",
                 "unsent",

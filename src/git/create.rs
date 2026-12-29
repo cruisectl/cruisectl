@@ -187,6 +187,11 @@ impl WorkFolders {
         created: &Created,
     ) -> Result<(), GitError> {
         let folder = &created.folder;
+        let here = WorkFolder {
+            branch: folder.branch.clone(),
+            path: temp.path.clone(),
+        };
+        self.take_over_lost(&here).await?;
         self.replace_agent(&folder.branch, &temp.path, &folder.path)
             .await
     }
