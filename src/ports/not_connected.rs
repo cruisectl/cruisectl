@@ -3,12 +3,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::{
-    Agents, Ask, Fetched, Jira, NewSprint, PortError, Ports, RankMove, Refusal, SprintMove,
-    SprintStart, StatusMove, StoryMoved, StoryWays, Unplanned,
+    Agents, Ask, Fetched, Jira, LostStory, NewSprint, PortError, Ports, RankMove, Refusal,
+    SprintMove, SprintStart, StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 use crate::domain::{
     Created, Denied, IssueId, NewStory, Session, SprintContents, SprintFacts, StoryDetails,
@@ -72,12 +71,7 @@ impl Jira for NotConnected {
         Self::refuse("Jira")
     }
 
-    async fn find_created(
-        &self,
-        _: &str,
-        _: &[Uuid],
-        _: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
+    async fn find_created(&self, _: &LostStory) -> Result<Option<(Uuid, Created)>, PortError> {
         Self::refuse("Jira")
     }
 

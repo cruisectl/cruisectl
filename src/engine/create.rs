@@ -34,7 +34,7 @@ use super::sync::{Feed, fetch};
 use super::text::{ACCOUNT_CHANGED, STOPPING, not_opened, try_again};
 use super::trouble::Source;
 use crate::domain::{
-    JiraAccount, KnownDraft, KnownText, StoryAnswer, StoryForm, StoryPage, StoryRequest,
+    IssueGap, JiraAccount, KnownDraft, KnownText, StoryAnswer, StoryForm, StoryPage, StoryRequest,
     StoryService,
 };
 use crate::ports::{Jira, PortError};
@@ -130,6 +130,13 @@ impl Engine {
             return StoryAnswer::Failed(NO_DRAFTS.into());
         }
         let is_step = is_step(&request);
+        let is_new = matches!(
+            request,
+            StoryRequest::Start { .. } | StoryRequest::FromNoticed { .. }
+        );
+        if is_new && self.lock().service() == StoryService::GitHub {
+            return StoryAnswer::Failed(IssueGap::Create.why().into());
+        }
         let result = match request {
             StoryRequest::Start { sprint } => self.start_story(&account, sprint).await,
             StoryRequest::FromNoticed { noticed } => {

@@ -29,9 +29,9 @@ use crate::domain::{
 };
 use crate::jira::{JiraCloud, Limit, Memory, Web, Writer, connect_over, secret_forms};
 use crate::ports::{
-    AccountNow, Ask, Current, Fetched, Jira, LostPost, NewPost, NewSprint, NotPosted, OpenPost,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryMoved,
-    StoryWays, Unplanned,
+    AccountNow, Ask, Current, Fetched, Jira, LostPost, LostStory, NewPost, NewSprint, NotPosted,
+    OpenPost, PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove,
+    StoryMoved, StoryWays, Unplanned,
 };
 use crate::secrets::jira::{JiraToken, token_for};
 use crate::secrets::{Hidden, Reading, Secret, SecretStore, or_variable};
@@ -379,14 +379,8 @@ impl Jira for Login {
         self.change(async |jira| jira.relate(id, to).await).await
     }
 
-    async fn find_created(
-        &self,
-        project: &str,
-        marks: &[Uuid],
-        since: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
-        self.read(async |jira| jira.find_created(project, marks, since).await)
-            .await
+    async fn find_created(&self, lost: &LostStory) -> Result<Option<(Uuid, Created)>, PortError> {
+        self.read(async |jira| jira.find_created(lost).await).await
     }
 
     async fn take_back(&self, key: &StoryKey, mark: Uuid, is_sure: bool) -> Result<(), PortError> {
@@ -553,13 +547,8 @@ impl Jira for Account {
         self.login_now().relate(id, to).await
     }
 
-    async fn find_created(
-        &self,
-        project: &str,
-        marks: &[Uuid],
-        since: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
-        self.login_now().find_created(project, marks, since).await
+    async fn find_created(&self, lost: &LostStory) -> Result<Option<(Uuid, Created)>, PortError> {
+        self.login_now().find_created(lost).await
     }
 
     async fn take_back(&self, key: &StoryKey, mark: Uuid, is_sure: bool) -> Result<(), PortError> {

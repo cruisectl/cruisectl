@@ -12,7 +12,7 @@ use super::desk::{Entry, Search, at_stage};
 use super::send::gone;
 use super::{Account, Engine, GONE};
 use crate::domain::{Created, StoryAnswer};
-use crate::ports::PortError;
+use crate::ports::{LostStory, PortError};
 use crate::story_draft::{Draft, DraftStage, SEARCH_DELAY};
 
 /// When to look after the answer got lost. Most stories show up soon, but only
@@ -199,11 +199,15 @@ impl Engine {
         let Some(since) = draft.first_sent_at() else {
             return Ok(None);
         };
-        let (project, marks) = (draft.project.clone(), draft.marks());
-        self.ask_jira(account, async move |jira| {
-            jira.find_created(&project, &marks, since).await
-        })
-        .await
+        let lost = LostStory {
+            project: draft.project.clone(),
+            marks: draft.marks(),
+            title: draft.title.trim().into(),
+            text: draft.sent_text(),
+            since,
+        };
+        self.ask_jira(account, async move |jira| jira.find_created(&lost).await)
+            .await
     }
 
     pub(super) async fn look_again(

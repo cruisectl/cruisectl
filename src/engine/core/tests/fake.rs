@@ -23,9 +23,9 @@ use crate::domain::{
 use crate::engine::call::Call;
 use crate::ports::{
     AboutRepo, Agents, Ask, Fetched, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, Jira,
-    JiraData, LostPost, MergedPrs, Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place,
-    PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove,
-    StoryMoved, StoryWays, Unplanned,
+    JiraData, LostPost, LostStory, MergedPrs, Moving, NewPost, NewSprint, NotPosted, OpenPost,
+    Part, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove, SprintStart,
+    StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
 /// The statuses of the demo.
@@ -188,6 +188,8 @@ pub struct Fake {
     agents: Mutex<Reply>,
     creations: Mutex<Reply>,
     searches: Mutex<Reply>,
+    /// What the last search for a new story was about.
+    pub looked_for: Mutex<Option<LostStory>>,
     estimates: Mutex<Reply>,
     links: Mutex<Reply>,
     deletions: Mutex<Reply>,
@@ -289,6 +291,7 @@ impl Fake {
             agents: Mutex::default(),
             creations: Mutex::default(),
             searches: Mutex::default(),
+            looked_for: Mutex::default(),
             estimates: Mutex::default(),
             links: Mutex::default(),
             deletions: Mutex::default(),
@@ -908,17 +911,13 @@ impl Jira for Fake {
         answer(&self.links, ()).await
     }
 
-    async fn find_created(
-        &self,
-        project: &str,
-        marks: &[Uuid],
-        since: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
+    async fn find_created(&self, lost: &LostStory) -> Result<Option<(Uuid, Created)>, PortError> {
         self.note("find".into());
+        *self.looked_for.lock().expect("lock") = Some(lost.clone());
         let found = if self.hides_new.load(SeqCst) {
             None
         } else {
-            self.world.jira.find_created(project, marks, since).await?
+            self.world.jira.find_created(lost).await?
         };
         answer(&self.searches, found).await
     }

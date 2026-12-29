@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::*;
 use crate::domain::{Choice, FormKind, NewStory, StoryForm};
 use crate::jira::fake::create::field;
+use crate::ports::LostStory;
 
 const CREATE: &str = "/rest/api/3/issue";
 const KINDS: &str = "/rest/api/3/issue/createmeta/PAY/issuetypes";
@@ -22,6 +23,16 @@ fn story() -> NewStory {
         fields: BTreeMap::new(),
         estimate: None,
         mark: Uuid::from_u128(7),
+    }
+}
+
+fn lost(marks: &[Uuid], since: Timestamp) -> LostStory {
+    LostStory {
+        project: "PAY".into(),
+        marks: marks.into(),
+        title: story().title,
+        text: story().text,
+        since,
     }
 }
 
@@ -158,10 +169,11 @@ async fn a_story_is_created_with_its_mark_and_can_be_found_by_it() {
     let mark = json!([{"key": "cruisectl.draft", "value": {"id": story.mark}}]);
     assert_eq!(body["properties"], mark);
 
-    let marks = [Uuid::from_u128(1), story.mark];
-    let found = reader.jira.find_created("PAY", &marks, since).await;
+    let lost = lost(&[Uuid::from_u128(1), story.mark], since);
+    let found = reader.jira.find_created(&lost).await;
     assert_eq!(found, Ok(Some((story.mark, created))));
-    let other = reader.jira.find_created("PAY", &marks[..1], since).await;
+    let marks = lost.marks[..1].to_vec();
+    let other = reader.jira.find_created(&LostStory { marks, ..lost }).await;
     assert_eq!(other, Ok(None));
 }
 
@@ -180,10 +192,8 @@ async fn the_search_goes_back_to_the_first_try_and_reads_all_pages() {
     // The query is relative, since only Jira knows its time zone.
     let hours_ago = |hours| Timestamp::now() - SignedDuration::from_hours(hours);
     let find = async |since| {
-        reader
-            .jira
-            .find_created("PAY", &[story().mark], since)
-            .await
+        let lost = lost(&[story().mark], since);
+        reader.jira.find_created(&lost).await
     };
 
     let found = find(hours_ago(3)).await.expect("an answer");

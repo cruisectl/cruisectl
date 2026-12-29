@@ -27,8 +27,8 @@ use crate::domain::{
     StoryKey,
 };
 use crate::ports::{
-    Ask, Fetched, Jira, JiraData, LostPost, NewPost, NewSprint, NotPosted, OpenPost, Part,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryMoved,
+    Ask, Fetched, Jira, JiraData, LostPost, LostStory, NewPost, NewSprint, NotPosted, OpenPost,
+    Part, PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryMoved,
     StoryWays, Unplanned,
 };
 
@@ -176,13 +176,8 @@ impl Jira for JiraCloud {
         self.writer(Limit::start()).relate(id, to).await
     }
 
-    async fn find_created(
-        &self,
-        project: &str,
-        marks: &[Uuid],
-        since: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
-        create::find(&self.client, project, marks, since).await
+    async fn find_created(&self, lost: &LostStory) -> Result<Option<(Uuid, Created)>, PortError> {
+        create::find(&self.client, &lost.project, &lost.marks, lost.since).await
     }
 
     async fn open_story(&self, key: &StoryKey) -> Result<OpenStory, PortError> {

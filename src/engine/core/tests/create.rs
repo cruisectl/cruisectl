@@ -209,6 +209,24 @@ async fn the_next_start_finds_a_story_whose_answer_got_lost() {
     assert_eq!(story.expect("the story").sprint, Some(43));
 }
 
+/// GitHub keeps no marks, so only what was sent can tell whether an issue is ours.
+#[tokio::test(start_paused = true)]
+async fn the_search_knows_what_was_sent() {
+    let w = writer().await;
+    w.t.fake.on_create(lost(1));
+    let mut page = w.written(None).await;
+    page.input.title = format!(" {TITLE} ");
+    page.input.text = "One <!-- a hint --> two".into();
+    w.send(&page).await;
+    wait_ms(60_000).await;
+
+    let looked_for = w.t.fake.looked_for.lock().expect("lock").clone();
+    let looked_for = looked_for.expect("a search");
+    let sent = w.t.fake.sent_text();
+    assert!(!sent.contains("hint"), "{sent}");
+    assert_eq!((&*looked_for.title, looked_for.text), (TITLE, sent));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_story_for_the_active_sprint_or_with_problems_asks_first() {
     let w = writer().await;

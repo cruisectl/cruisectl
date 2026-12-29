@@ -23,6 +23,7 @@ mod about_repo;
 mod error;
 mod github;
 mod hands;
+mod lost_story;
 mod not_connected;
 mod place;
 mod post;
@@ -35,6 +36,7 @@ pub use github::{
     GitHubItem, GitHubPart, MergedPr, MergedPrs, PrTexts, RunId, Sent, other_login,
 };
 pub use hands::{FewHands, LoopDeed, LoopHands};
+pub use lost_story::LostStory;
 use not_connected::NotConnected;
 pub use not_connected::not_connected;
 pub use place::Place;
@@ -345,15 +347,10 @@ pub trait Jira: Send + Sync {
         Err(cannot_link())
     }
 
-    /// Looks for a story of ours with one of these marks, among those created
-    /// `since` then. Jira's search lags behind, so `None` proves nothing for the
+    /// Looks for a story of ours with one of its marks, among those created since the
+    /// first try. A service without marks goes by its title and its text. Jira's search lags behind, so `None` proves nothing for the
     /// first minutes.
-    async fn find_created(
-        &self,
-        _project: &str,
-        _marks: &[Uuid],
-        _since: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
+    async fn find_created(&self, _lost: &LostStory) -> Result<Option<(Uuid, Created)>, PortError> {
         Err(cannot_create())
     }
 
