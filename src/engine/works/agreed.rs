@@ -348,10 +348,6 @@ pub(super) async fn with_check(
     else {
         return Ok(None);
     };
-    // Nobody will read it any more.
-    if work.phase.is_over() {
-        return Ok(None);
-    }
     let kept = Kept::of(&book.notes(NoteKind::Proof, work.id).await?);
     let list = kept.list().map(|list| list.for_story(criteria));
     let list = list.and_then(|list| list.decided(criterion, way.clone()));
