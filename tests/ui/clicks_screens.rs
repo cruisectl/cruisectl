@@ -254,7 +254,7 @@ fn a_click_below_the_cards_goes_to_the_column() {
     assert!(!ui.shows("❯"), "an empty column has no card\n{}", ui.text());
 }
 
-fn many_columns() -> Snapshot {
+pub fn many_columns() -> Snapshot {
     let mut data = snapshot();
     let more = (1..=9).map(|n| Column {
         name: format!("Extra {n}"),

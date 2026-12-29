@@ -110,8 +110,8 @@ pub fn of_change(change: &WeakChange, folder: Option<&str>) -> Vec<Text> {
     if !change.is_whole() {
         let place = folder.map_or(".".into(), |folder| format!(": {}", clean_code(folder)));
         let text = format!(
-            "Not all of it is shown here, but a yes counts for all of it. Look at the changes in \
-             the work folder first{place}"
+            "Not all of it is shown here, but what you decide counts for all of it. Look at \
+             the changes in the work folder first{place}"
         );
         texts.extend([Text::Gap, ours(text)]);
     }

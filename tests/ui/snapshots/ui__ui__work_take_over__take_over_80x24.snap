@@ -20,9 +20,9 @@ expression: ui.text()
    Add commits there if you like, but don't amend, rebase or remove those that
    are there.
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Not now                                                                    n
+   Take over                                                                  y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now

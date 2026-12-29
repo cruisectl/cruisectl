@@ -26,6 +26,12 @@ pub(super) struct Column<'a> {
 }
 
 impl Column<'_> {
+    /// How many of the cards stand before this story, once it is here.
+    pub fn row_for(&self, story: &Story) -> usize {
+        let is_before = |card: &&&Story| place(card) < place(story);
+        self.cards.iter().filter(is_before).count()
+    }
+
     pub fn is_over(&self) -> bool {
         let most = self.limits.most;
         most.is_some_and(|most| self.counted > to_size(most))
@@ -36,6 +42,11 @@ impl Column<'_> {
         let least = self.limits.least;
         least.filter(|least| self.counted < to_size(*least))
     }
+}
+
+/// What the cards of a column are sorted by.
+fn place(story: &Story) -> (u32, &StoryKey) {
+    (story.rank, &story.key)
 }
 
 fn to_size(limit: u32) -> usize {
@@ -57,7 +68,7 @@ impl<'a> Board<'a> {
             }
         };
         let mut stories: Vec<&Story> = s.stories.iter().filter(is_here).collect();
-        stories.sort_by_key(|story| (story.rank, &story.key));
+        stories.sort_by(|one, other| place(one).cmp(&place(other)));
 
         let filter = Filter::new(filter, &s.me);
         let column = |name, target, limits: Limits, stories: Vec<&'a Story>| {

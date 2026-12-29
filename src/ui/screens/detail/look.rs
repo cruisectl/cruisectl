@@ -50,6 +50,10 @@ impl Detail {
                 let all = [all].into_iter().chain(self.wants_since());
                 all.chain(said.into_iter().flatten()).collect()
             }
+            (Tab::Changes, None) => {
+                let folder = self.folder_in_front().map(domain::Subject::FolderChanges);
+                folder.into_iter().collect()
+            }
             (Tab::Review, Some(pr)) => {
                 let me = s.github_me.as_ref();
                 let is_mine = me.is_some_and(|me| me.id == pr.author.id);
@@ -120,8 +124,17 @@ impl Detail {
     /// What to tell the user about the changes in front, once: they may have been
     /// elsewhere when new commits came.
     pub fn news(&mut self) -> Option<String> {
-        let pr = self.pr.as_ref().filter(|_| self.tab == Tab::Changes)?;
-        let is_new = self.moved.remove(pr);
+        let arrived = self.arrived.take();
+        // Whoever has gone elsewhere in the meantime sees something else.
+        let arrived = arrived.filter(|pr| self.tab == Tab::Changes && self.pr() == Some(pr));
+        if let Some(pr) = arrived {
+            let number = pr.number;
+            return Some(format!(
+                "#{number} is there now. These are its changes, no longer those of the work folder."
+            ));
+        }
+        let pr = self.pr().filter(|_| self.tab == Tab::Changes)?.clone();
+        let is_new = self.moved.remove(&pr);
         is_new.then(|| format!("#{} has new commits. These are its changes now.", pr.number))
     }
 }

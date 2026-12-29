@@ -29,8 +29,10 @@ use super::proof::{CriterionId, Proposal};
 use super::weakened::FilePair;
 use super::work::FindingId;
 use crate::clean::{clean, cut_after};
+pub(super) use carry::{Now, Word, seen_again};
 pub(super) use findings::object;
 pub use findings::{NoReview, read_review, shape};
+pub(super) use places::hash;
 
 /// More new findings than this are only counted. Those that matter come first.
 pub const MOST_FINDINGS: usize = 50;
@@ -269,7 +271,7 @@ impl Said {
     }
 
     /// All of the text in one line.
-    fn whole(text: &str) -> String {
+    pub(in crate::domain) fn whole(text: &str) -> String {
         let text = clean(text);
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }

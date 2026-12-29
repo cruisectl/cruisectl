@@ -30,6 +30,12 @@ pub struct FileChange {
 }
 
 impl FileChange {
+    /// Whether anybody has counted its lines.
+    pub fn has_sizes(&self) -> bool {
+        let is_unread = matches!(self.body, ChangeBody::TooLarge | ChangeBody::Unreadable);
+        !is_unread || self.added > 0 || self.removed > 0
+    }
+
     /// How many of its lines have hidden characters, added or not.
     pub fn lines_with_hidden(&self) -> usize {
         let ChangeBody::Rows(hunks) = &self.body else {

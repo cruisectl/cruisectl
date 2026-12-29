@@ -14,6 +14,11 @@ pub fn random_facts(random: Rng, world: &World, work: &Work) -> Facts {
     if world.reviewed != work.pushed {
         facts.findings = None;
     }
+    let findings = (world.tried == work.pushed).then(Vec::new);
+    facts.trial = world.has_app.then_some(TrialFacts {
+        findings,
+        wants_another: false,
+    });
     facts.copilot = world.copilot(work);
     if random.bool() {
         return facts;
@@ -69,6 +74,15 @@ pub fn random_facts(random: Rng, world: &World, work: &Work) -> Facts {
     }
     if pick(12) {
         facts.findings = None;
+    }
+    if let Some(trial) = &mut facts.trial {
+        if pick(8) && trial.findings.is_some() {
+            trial.findings = Some(vec![FindingId("trial/f".into())]);
+        }
+        trial.wants_another = pick(12);
+        if pick(12) {
+            trial.findings = None;
+        }
     }
     if pick(12) {
         facts.weakened = vec![WeakId("late".into())];
