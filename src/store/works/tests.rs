@@ -744,6 +744,18 @@ fn without_enough_memory() -> SavedWork {
     }
 }
 
+/// One whose repo starts no checks.
+fn without_any_check() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            unchecked: Some(Sha("a1".into())),
+            ..queued(136)
+        },
+        beside: Beside::default(),
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -841,6 +853,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         without_settled_checks(),
         without_checks(),
         with_trials(),
+        without_any_check(),
         without_enough_memory(),
         with_lost_end(),
         with_trial_secrets(),
