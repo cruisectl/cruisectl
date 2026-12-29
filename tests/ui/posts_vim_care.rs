@@ -183,7 +183,7 @@ fn keys_that_dont_work_here_take_their_letter_along() {
     let text = "One two\nthree four";
     for keys in [
         "mx", "'a", "`a", "\"a", "@a", "qa", "zt", "[p", "]p", ">ip", ">>", "<ap", "==", "gUiw",
-        "guu", "g~iw", "gqip", "viw", "vfx", "Vd", "v2w", "d'a", "2>>",
+        "guu", "g~iw", "gqip", "vi(", "vfx", "Vd", "v2w", "d'a", "2>>",
     ] {
         let mut ui = with_text(text);
         press(&mut ui, "\u{1b}gg0");
@@ -240,27 +240,27 @@ fn a_search_is_typed_in_the_last_line_and_changes_nothing() {
 #[test]
 fn f_and_t_go_to_a_letter_in_the_line() {
     assert_places(
-        "One two (three)\nfour five",
+        "One two (bee)\nfour five",
         &[
-            ("fe", "On|e two (three)\nfour five"),
-            ("2fe", "One two (thr|ee)\nfour five"),
-            ("9fe", "|One two (three)\nfour five"),
-            ("te", "O|ne two (three)\nfour five"),
-            ("2te", "One two (th|ree)\nfour five"),
-            ("f ", "One| two (three)\nfour five"),
-            ("ff", "|One two (three)\nfour five"),
-            ("$Fe", "One two (thre|e)\nfour five"),
-            ("$2Fe", "One two (thr|ee)\nfour five"),
-            ("$Te", "One two (three|)\nfour five"),
-            ("dfe", "| two (three)\nfour five"),
-            ("dte", "|e two (three)\nfour five"),
+            ("fe", "On|e two (bee)\nfour five"),
+            ("2fe", "One two (b|ee)\nfour five"),
+            ("9fe", "|One two (bee)\nfour five"),
+            ("te", "O|ne two (bee)\nfour five"),
+            ("2te", "One two (|bee)\nfour five"),
+            ("f ", "One| two (bee)\nfour five"),
+            ("ff", "|One two (bee)\nfour five"),
+            ("$Fe", "One two (be|e)\nfour five"),
+            ("$2Fe", "One two (b|ee)\nfour five"),
+            ("$Te", "One two (bee|)\nfour five"),
+            ("dfe", "| two (bee)\nfour five"),
+            ("dte", "|e two (bee)\nfour five"),
             ("d2fe", "|e)\nfour five"),
-            ("$dFe", "One two (thre|)\nfour five"),
-            ("$dTe", "One two (three|)\nfour five"),
-            ("cfeX\u{1b}", "|X two (three)\nfour five"),
-            ("ctwX\u{1b}", "|Xwo (three)\nfour five"),
+            ("$dFe", "One two (be|)\nfour five"),
+            ("$dTe", "One two (bee|)\nfour five"),
+            ("cfeX\u{1b}", "|X two (bee)\nfour five"),
+            ("ctwX\u{1b}", "|Xwo (bee)\nfour five"),
             // There is no such letter, so typing doesn't begin.
-            ("cfz", "|One two (three)\nfour five"),
+            ("cfz", "|One two (bee)\nfour five"),
         ],
     );
     assert_eq!(place_after("Zoë 漢字 da", "f字x"), "Zoë 漢| da");

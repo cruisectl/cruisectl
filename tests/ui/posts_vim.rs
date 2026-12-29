@@ -251,35 +251,35 @@ fn typing_begins_where_the_key_says() {
 
 #[test]
 fn deleting_takes_what_the_move_goes_over() {
-    let text = "One two, three\nfour\nfive";
+    let text = "One two, six\nfour\nfive";
     for (keys, expected) in [
-        ("x", "|ne two, three\nfour\nfive"),
-        ("3x", "| two, three\nfour\nfive"),
+        ("x", "|ne two, six\nfour\nfive"),
+        ("3x", "| two, six\nfour\nfive"),
         ("99x", "|\nfour\nfive"),
-        ("wX", "One|two, three\nfour\nfive"),
-        ("dw", "|two, three\nfour\nfive"),
-        ("d2w", "|, three\nfour\nfive"),
-        ("2dw", "|, three\nfour\nfive"),
-        ("de", "| two, three\nfour\nfive"),
-        ("wdb", "|two, three\nfour\nfive"),
-        ("wd0", "|two, three\nfour\nfive"),
+        ("wX", "One|two, six\nfour\nfive"),
+        ("dw", "|two, six\nfour\nfive"),
+        ("d2w", "|, six\nfour\nfive"),
+        ("2dw", "|, six\nfour\nfive"),
+        ("de", "| two, six\nfour\nfive"),
+        ("wdb", "|two, six\nfour\nfive"),
+        ("wd0", "|two, six\nfour\nfive"),
         ("wD", "One| \nfour\nfive"),
         ("wd$", "One| \nfour\nfive"),
-        ("wdiw", "One |, three\nfour\nfive"),
-        ("daw", "|two, three\nfour\nfive"),
+        ("wdiw", "One |, six\nfour\nfive"),
+        ("daw", "|two, six\nfour\nfive"),
         // The line behind the last word stays.
-        ("$dw", "One two, thr|e\nfour\nfive"),
+        ("$dw", "One two, s|i\nfour\nfive"),
         ("dd", "|four\nfive"),
         ("2dd", "|five"),
         ("d2d", "|five"),
         ("dj", "|five"),
-        ("Gdd", "One two, three\n|four"),
-        ("Gdk", "|One two, three"),
+        ("Gdd", "One two, six\n|four"),
+        ("Gdk", "|One two, six"),
         ("jdgg", "|five"),
-        ("jdG", "|One two, three"),
+        ("jdG", "|One two, six"),
         ("dG", "|"),
         // There is no such line.
-        ("Gdj", "One two, three\nfour\n|five"),
+        ("Gdj", "One two, six\nfour\n|five"),
     ] {
         assert_eq!(place_after(text, keys), expected, "{keys}");
     }
@@ -305,17 +305,17 @@ fn changing_deletes_and_begins_to_type() {
 
 #[test]
 fn what_was_deleted_or_copied_can_be_put_elsewhere() {
-    let text = "One two\nthree";
+    let text = "One two\nsix";
     for (keys, expected) in [
-        ("ddp", "three\n|One two"),
-        ("jddP", "|three\nOne two"),
-        ("yyp", "One two\n|One two\nthree"),
-        ("Y2p", "One two\n|One two\nOne two\nthree"),
-        ("yjGp", "One two\nthree\n|One two\nthree"),
-        ("dwwp", "two\ntOne| hree"),
-        ("yw$p", "One twoOne| \nthree"),
-        ("xp", "n|Oe two\nthree"),
-        ("ywP", "One| One two\nthree"),
+        ("ddp", "six\n|One two"),
+        ("jddP", "|six\nOne two"),
+        ("yyp", "One two\n|One two\nsix"),
+        ("Y2p", "One two\n|One two\nOne two\nsix"),
+        ("yjGp", "One two\nsix\n|One two\nsix"),
+        ("dwwp", "two\nsOne| ix"),
+        ("yw$p", "One twoOne| \nsix"),
+        ("xp", "n|Oe two\nsix"),
+        ("ywP", "One| One two\nsix"),
     ] {
         assert_eq!(place_after(text, keys), expected, "{keys}");
     }
@@ -362,7 +362,7 @@ fn nothing_gets_lost() {
 
 #[test]
 fn one_letter_can_be_replaced() {
-    assert_eq!(place_after("One\ntwo", "rA"), "|Ane\ntwo");
+    assert_eq!(place_after("On\ntwo", "rI"), "|In\ntwo");
     assert_eq!(place_after("One\ntwo", "2rA"), "A|Ae\ntwo");
     assert_eq!(place_after("One\ntwo", "9rA"), "|One\ntwo");
 }
