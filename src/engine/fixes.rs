@@ -1,10 +1,13 @@
 //! Fixes that an agent makes for a comment of a colleague. They stay on this computer until the
 //! user takes one over.
 
+mod make;
+
 use std::sync::Arc;
 
 use async_trait::async_trait;
 
+pub use self::make::{Comment, Fix, FixMaker, FixMeans, FixRules, How, Made, NoFix, Ran, ToMake};
 use super::works::{Failure, Folders, Start};
 use crate::domain::Sha;
 use crate::domain::work::{WorkId, WorkPlace};

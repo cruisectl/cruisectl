@@ -7,10 +7,10 @@ use super::*;
 use crate::engine::fixes::FixFolders;
 use crate::git::stops::{run_until, watch};
 
-const PR: &str = "feat/PAY-142-rounding";
+pub(super) const PR: &str = "feat/PAY-142-rounding";
 
 /// The fix with this number, for a comment on the branch [`PR`].
-fn fix(number: u128) -> WorkPlace {
+pub(super) fn fix(number: u128) -> WorkPlace {
     WorkPlace {
         id: WorkId(Uuid::from_u128(number)),
         branch: PR.into(),
@@ -20,12 +20,17 @@ fn fix(number: u128) -> WorkPlace {
 
 /// Somebody pushes this file to the branch of the pull request.
 fn pr_moves(site: &Site, text: &str) -> Sha {
+    pr_moves_with(site, "round.rs", text)
+}
+
+/// The same with another file.
+pub(super) fn pr_moves_with(site: &Site, name: &str, text: &str) -> Sha {
     let git = |words: &[&str]| site.world.git_in("repo", words);
     if site.on_github(PR).is_none() {
         git(&["branch", PR]);
     }
     git(&["checkout", "--quiet", PR]);
-    site.world.write("repo/round.rs", text);
+    site.world.write(&format!("repo/{name}"), text);
     git(&["add", "."]);
     git(&["commit", "--quiet", "-m", "Round"]);
     git(&["push", "--quiet", "origin", PR]);
@@ -34,12 +39,17 @@ fn pr_moves(site: &Site, text: &str) -> Sha {
 }
 
 async fn site() -> (Site, Sha) {
-    let site = Site::new().await;
+    site_with("").await
+}
+
+/// With this in the settings of the repo.
+pub(super) async fn site_with(more: &str) -> (Site, Sha) {
+    let site = Site::with(more).await;
     let head = pr_moves(&site, "round();\n");
     (site, head)
 }
 
-async fn folder(folders: &GitFolders, fix: &WorkPlace) -> PathBuf {
+pub(super) async fn folder(folders: &GitFolders, fix: &WorkPlace) -> PathBuf {
     let path = folders.of_fix(&fix.id).path(fix).await.expect("a look");
     path.expect("a folder")
 }
@@ -58,7 +68,7 @@ async fn commit(folders: &GitFolders, fix: &WorkPlace, head: &Sha) -> Result<Opt
 }
 
 /// Everything below `fixes` in the data folder.
-fn left(site: &Site) -> Vec<String> {
+pub(super) fn left(site: &Site) -> Vec<String> {
     let names = fs::read_dir(site.world.path("works/fixes")).into_iter();
     let names = names.flatten().flatten().map(|entry| entry.file_name());
     let mut names: Vec<_> = names

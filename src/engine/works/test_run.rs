@@ -81,7 +81,7 @@ fn nowhere() -> Tree {
 
 /// For the question to the user, who sees the output below it. `left` is what else is wrong
 /// in the folder since then, and `to_know` is in whole sentences.
-pub(super) fn why_not_set_up(
+pub(in crate::engine) fn why_not_set_up(
     run: &TestRun,
     left: Option<String>,
     to_know: Option<String>,

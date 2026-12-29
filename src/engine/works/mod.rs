@@ -59,6 +59,7 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 pub use self::book::{StoreBook, number_of_save};
+pub(super) use self::carry_out::run_notes;
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
@@ -74,6 +75,7 @@ pub(super) use self::settle::make_safe;
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
 pub use self::test_run::seen_now;
+pub(super) use self::test_run::why_not_set_up;
 pub(super) use self::texts::NO_KIND;
 pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::tidy_up::tidy_up_task;
