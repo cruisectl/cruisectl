@@ -7,7 +7,7 @@
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use super::{Hold, Phase, StepRecord, Work};
+use super::{Hold, Phase, StepRecord, Work, Yield};
 use crate::domain::checks::quoted;
 use crate::domain::{CopilotReview, Gap, Sha, is_copilot};
 
@@ -258,6 +258,16 @@ impl Copilot {
             head: head.cloned(),
             off: self.off,
             ..Self::default()
+        }
+    }
+
+    /// What the step that asks for a review gave. `None` if that doesn't belong to it.
+    pub(super) fn learn(self, record: &StepRecord, result: &Yield) -> Option<Self> {
+        match result {
+            Yield::Nothing => Some(self.was_there(record)),
+            Yield::CopilotAsked => Some(self.was_asked(record)),
+            Yield::CopilotRefused { why, refusal } => Some(self.was_refused(record, why, *refusal)),
+            _ => None,
         }
     }
 

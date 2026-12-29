@@ -45,7 +45,8 @@ impl App {
                 self.ask_about_form(Question::story(&text, Yes::Agree));
             }
             (StoryAnswer::NeedsConfirmation(text), _) if is_awaited => {
-                self.ask_about_form(Question::story(&text, Yes::Confirm));
+                let edits = asked.edits.is_some();
+                self.ask_about_form(Question::story(&text, Yes::Confirm { edits }));
             }
             (StoryAnswer::NeedsConfirmation(text), What::Anyway(id)) => {
                 self.ask_later(Question::story(&text, Yes::CreateAnyway(id)));
@@ -156,7 +157,10 @@ impl App {
             if replaced.is_some() && self.is_foreign(asked) {
                 self.messages.fail(NOT_HERE);
             } else if let Some(notice) = replaced {
-                let text = format!("{}\nGo on with what isn't saved yet?", notice.text);
+                let text = format!(
+                    "{}\nWhat isn't saved yet is still in the form.",
+                    notice.text
+                );
                 let question =
                     Question::story(&text, Yes::GoOn).with_notice(ToShow::Replaced(notice.id));
                 self.ask_about_form(question);
