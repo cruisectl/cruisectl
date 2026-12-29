@@ -8,7 +8,7 @@
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 use super::code::{fenced, span};
-use super::confidential::{without_homes, without_secrets, without_tokens};
+use super::confidential::{without_homes, without_shown_secrets, without_tokens};
 use super::part::without_marks;
 use super::private::{Private, shows_key};
 use super::quiet::quiet;
@@ -55,7 +55,8 @@ pub(super) fn said_whole(text: &str, most: usize, private: &Private<'_>) -> Said
         let end = text[..end].rfind(char::is_whitespace);
         &text[..end.unwrap_or_default()]
     });
-    let text = clean_lines(&without_secrets(&private.without_folders(text)).replace('\t', "    "));
+    let text =
+        clean_lines(&without_shown_secrets(&private.without_folders(text)).replace('\t', "    "));
     let options = Options::ENABLE_TASKLISTS | Options::ENABLE_TABLES;
     for event in Parser::new_ext(&text, options) {
         writer.take(event);
