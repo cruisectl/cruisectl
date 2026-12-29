@@ -10,6 +10,7 @@ mod claim;
 mod desk;
 mod finish;
 mod found;
+mod guide;
 mod keep;
 mod known;
 mod noticed;
@@ -21,7 +22,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use uuid::Uuid;
 
-pub(super) use self::ai::Wanted;
+pub(super) use self::ai::{Wanted, are_all_local};
 use self::claim::Claimed;
 pub(super) use self::claim::Typed;
 pub(super) use self::desk::{DISK_LIMIT, on_disk};
@@ -140,6 +141,7 @@ impl Engine {
             StoryRequest::FromNoticed { noticed } => {
                 self.start_from_noticed(&account, &noticed).await
             }
+            StoryRequest::ForGuide { repo } => self.start_for_guide(&account, &repo).await,
             StoryRequest::Kind {
                 id,
                 typing,
@@ -211,11 +213,7 @@ impl Engine {
         draft.sprint = sprint;
         draft.account.clone_from(account);
         let draft = naming_fields(&draft, &form);
-        let entry = Entry {
-            is_public: Some(form.is_public),
-            people: people(&form),
-            ..Entry::new(draft.clone(), Some(template.text))
-        };
+        let entry = begun(draft.clone(), &form, Some(template.text));
         let page = page(&draft, form, notes, false);
         self.lock().new_stories.open.push(entry);
         Ok(StoryAnswer::Page(Box::new(page)))
@@ -635,6 +633,15 @@ fn lacks_type(form: &StoryForm, kind: &str) -> String {
     let (project, kind) = (one_line(&form.project), one_line(kind));
     let now = one_line(&form.kind);
     format!("{project} has no type {kind}, so the type is {now} now.")
+}
+
+/// A story that begins with this form.
+fn begun(draft: Draft, form: &StoryForm, template: Option<String>) -> Entry {
+    Entry {
+        is_public: Some(form.is_public),
+        people: people(form),
+        ..Entry::new(draft, template)
+    }
 }
 
 /// Everybody who can be picked in this form.

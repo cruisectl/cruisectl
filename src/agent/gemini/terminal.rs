@@ -53,7 +53,8 @@ pub(super) fn environment(folder: &str, mode: Mode) -> Vec<(&'static str, OsStri
         // Nothing in the work folder may give orders, such as settings with programs to start,
         // or a `GEMINI.md` that an agent has left for the one that reviews its work.
         all.push(("GEMINI_RESTRICTED_MODE", "true".into()));
-        if rights == Rights::Read {
+        // One that builds has no use for more.
+        if rights != Rights::Write {
             all.push(("RIPGREP_CONFIG_PATH", format!("{folder}/{SEARCH}").into()));
         }
     }

@@ -59,6 +59,8 @@ struct Shop {
     refusal: Option<&'static str>,
     /// How many labels GitHub counts but doesn't give.
     hidden_labels: usize,
+    /// How many of the newest versions GitHub names without their text.
+    hidden_versions: usize,
 }
 
 impl Default for Shop {
@@ -90,6 +92,7 @@ impl Default for Shop {
             refuses: Vec::new(),
             refusal: Some("FORBIDDEN"),
             hidden_labels: 0,
+            hidden_versions: 0,
         }
     }
 }
@@ -130,7 +133,9 @@ impl Shop {
         );
         let edits = self.edits.iter().rev().take(10);
         let edits: Vec<_> = edits
-            .map(|(who, text)| {
+            .enumerate()
+            .map(|(at, (who, text))| {
+                let text = (at >= self.hidden_versions).then_some(text);
                 json!({"diff": text, "editor": {"login": who, "databaseId": number_of(who)}})
             })
             .collect();
@@ -148,7 +153,7 @@ impl Shop {
             "assignees": self.people(),
             "userContentEdits": {"totalCount": self.edits.len(), "nodes": edits},
         });
-        if asked["hasEstimate"] == true {
+        if !asked["estimate"].is_null() {
             assert_eq!(asked["estimate"], "Points");
             let other =
                 json!({"id": "PVTI_0", "project": {"id": "PVT_1"}, "points": {"number": 9.0}});
@@ -912,6 +917,20 @@ async fn a_text_of_somebody_else_at_the_same_moment_is_shown() {
     assert_eq!((saved.replaced, saved.is_unchecked), (Vec::new(), false));
 }
 
+/// Somebody can delete a version. That is no empty text.
+#[tokio::test(start_paused = true)]
+async fn a_version_without_its_text_is_not_called_empty() {
+    let w = World::new(Shop {
+        before_change: Some(|shop| shop.write("lena", "Their text")),
+        hidden_versions: 2,
+        ..Shop::default()
+    })
+    .await;
+    let change = w.change(&[(TEXT, json!("My text\n"))]).await;
+    let saved = w.saved(&change).await;
+    assert_eq!((saved.replaced, saved.is_unchecked), (Vec::new(), true));
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_unknown_history_is_not_called_fine() {
     let denied = |shop: &mut Shop| {
@@ -988,6 +1007,124 @@ async fn a_lost_answer_can_hide_a_text_of_somebody_else() {
     change.mark = None;
     let landed = w.issues.find_change(&change).await.expect("a look");
     assert!(landed.is_unchecked);
+}
+
+/// Otherwise the change would stay unclear for good, and nobody could throw it away.
+#[tokio::test(start_paused = true)]
+async fn a_lost_answer_is_looked_up_wherever_the_issue_is_now() {
+    let w = World::new(Shop::default()).await;
+    let change = [(TITLE, json!("Mine")), (ESTIMATE, json!(5.0))];
+    let change = w.change(&change).await;
+    w.edit(|shop| shop.is_lost = true);
+    w.issues.edit_story(&change).await.expect_err("no answer");
+
+    // GitHub leads from the old name of a repo to the new one.
+    w.edit(|shop| shop.repo = "shop/payments");
+    let landed = w.issues.find_change(&change).await.expect("a look");
+    assert_eq!(landed.there, [ESTIMATE, TITLE]);
+
+    // Nobody can say any more what the estimate was, but the title is there.
+    w.edit(|shop| shop.is_on_project = false);
+    let landed = w.issues.find_change(&change).await.expect("a look");
+    assert_eq!(
+        (landed.there, landed.missing),
+        (vec![TITLE.into()], vec![ESTIMATE.into()])
+    );
+    assert_eq!(landed.now.get(ESTIMATE), None);
+
+    w.edit(|shop| shop.id = "I_99");
+    let error = w
+        .issues
+        .find_change(&change)
+        .await
+        .expect_err("another one");
+    let why = error.to_string();
+    assert!(why.contains("another issue"), "{why}");
+    assert!(!why.contains("sent"), "{why}");
+}
+
+/// Our own change is there, whatever else the issue has.
+#[tokio::test(start_paused = true)]
+async fn a_label_of_somebody_else_does_not_hide_ours() {
+    let w = World::new(Shop::default()).await;
+    let ours = json!(["bug", "good first issue", "tax"]);
+    let change = w.change(&[(LABELS, ours)]).await;
+    w.edit(|shop| shop.is_lost = true);
+    w.issues.edit_story(&change).await.expect_err("no answer");
+    w.edit(|shop| shop.labels.push("theirs".into()));
+    let landed = w.issues.find_change(&change).await.expect("a look");
+    assert_eq!(landed.there, [LABELS]);
+}
+
+/// GitHub refuses each question that names a field of Projects, if the login has no right for
+/// them, whether it needs that field or not.
+#[tokio::test(start_paused = true)]
+async fn without_an_estimate_nothing_names_projects() {
+    let w = World::with(Shop::default(), false).await;
+    let mut change = w
+        .change(&[(TITLE, json!("Mine")), (TEXT, json!("Mine\n"))])
+        .await;
+    change.mark = w.issues.history_mark(&key()).await.expect("a mark");
+    w.saved(&change).await;
+    w.issues.find_change(&change).await.expect("a look");
+    let named = |w: &World| {
+        let all = w.asked().into_iter().filter(|seen| {
+            let body = seen.json();
+            let text = body["query"].as_str().expect("a text").to_lowercase();
+            text.contains("project")
+        });
+        all.filter_map(|seen| seen.operation()).collect::<Vec<_>>()
+    };
+    assert_eq!(named(&w), [""; 0]);
+    assert!(!w.asked().is_empty());
+
+    // The Project has no such field, and only the question for its fields is about it.
+    let w = World::new(Shop {
+        fields: Vec::new(),
+        ..Shop::default()
+    })
+    .await;
+    w.open().await;
+    assert_eq!(named(&w), ["ProjectFields"]);
+}
+
+/// An undo brings all of them back.
+#[tokio::test(start_paused = true)]
+async fn several_people_come_back() {
+    let w = World::new(Shop::default()).await;
+    let mut change = w.change(&[(ASSIGNEE, person("alex"))]).await;
+    w.edit(|shop| shop.people = vec!["kim", "lena"]);
+    let conflicts = w.conflicts(&change).await;
+    change.replaces = values(&[(ASSIGNEE, conflicts[0].now.clone())]);
+    let saved = w.saved(&change).await;
+    assert_eq!(w.get(|shop| shop.people.clone()), ["alex"]);
+
+    let undo = StoryChange {
+        before: saved.now,
+        after: saved.before,
+        replaces: StoryValues::new(),
+        exact: true,
+        ..change
+    };
+    let undone = w.saved(&undo).await;
+
+    // GitHub gives them in another order.
+    assert_eq!(w.get(|shop| shop.people.clone()), ["lena", "kim"]);
+    assert_eq!(undone.differs, [""; 0]);
+}
+
+/// Everything else can still be changed.
+#[tokio::test(start_paused = true)]
+async fn an_issue_opens_without_the_list_of_people() {
+    let w = World::new(Shop::default()).await;
+    let broken = Reply::says(502, "Bad gateway");
+    w.edit(|shop| drop(shop.broken.insert("IssueForm", broken)));
+    let open = w.open().await;
+    let why = "GitHub didn't give the people who can get this issue. Open the form again later, \
+               or change it on GitHub.";
+    assert_eq!(open.locked, [(ASSIGNEE.into(), why.into())].into());
+    assert_eq!(open.notes, [why, TELLS]);
+    assert_eq!(open.shown(ASSIGNEE, &person("lena")), "lena");
 }
 
 /// After that, what was read may not be true any more.

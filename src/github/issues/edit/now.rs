@@ -25,14 +25,29 @@ const SHOWN: [&str; 2] = ["labels", "assignees"];
 const PLACES: &str = "projectItems";
 const NOT_ALL: &str = "GitHub didn't give all labels and people of this issue.";
 
-/// The questions for no new label, for one, and so on.
-static LOOKS: LazyLock<Vec<String>> = LazyLock::new(|| (0..=MOST_LABELS).map(look).collect());
+const ESTIMATES: &str = "      projectItems(first: 100, includeArchived: false) {
+        nodes {
+          id
+          project { id }
+          points: fieldValueByName(name: $estimate) {
+            ...on ProjectV2ItemFieldNumberValue { number }
+          }
+        }
+      }\n";
 
-fn look(labels: usize) -> String {
-    let mut text = String::from(
-        "query IssueToEdit(
-  $owner: String!, $name: String!, $number: Int!, $estimate: String!, $hasEstimate: Boolean!",
-    );
+/// The questions for no new label, for one, and so on, each without and with the estimate.
+static LOOKS: LazyLock<Vec<[String; 2]>> = LazyLock::new(|| {
+    let of = |labels| [false, true].map(|has_estimate| look(labels, has_estimate));
+    (0..=MOST_LABELS).map(of).collect()
+});
+
+/// A login without a right for Projects may not even name them, also not in a part that is
+/// left out by a condition.
+fn look(labels: usize, has_estimate: bool) -> String {
+    let mut text = String::from("query IssueToEdit($owner: String!, $name: String!, $number: Int!");
+    if has_estimate {
+        text += ", $estimate: String!";
+    }
     for at in 0..labels {
         let _ = write!(text, ", $label{at}: String!");
     }
@@ -49,17 +64,11 @@ fn look(labels: usize) -> String {
       userContentEdits(first: 10) {
         totalCount
         nodes { diff editor { login ...on User { databaseId } } }
-      }
-      projectItems(first: 100, includeArchived: false) @include(if: $hasEstimate) {
-        nodes {
-          id
-          project { id }
-          points: fieldValueByName(name: $estimate) {
-            ...on ProjectV2ItemFieldNumberValue { number }
-          }
-        }
-      }
-    }\n";
+      }\n";
+    if has_estimate {
+        text += ESTIMATES;
+    }
+    text += "    }\n";
     for at in 0..labels {
         let _ = writeln!(text, "    label{at}: label(name: $label{at}) {{ id name }}");
     }
@@ -221,16 +230,18 @@ pub(super) async fn read(
     wanted: &[&str],
 ) -> Result<Now, Failed> {
     let (owner, name, number) = place(key)?;
-    let question = LazyLock::force(&LOOKS).get(wanted.len()).ok_or_else(|| {
+    let questions = LazyLock::force(&LOOKS).get(wanted.len()).ok_or_else(|| {
         let why = format!("cruisectl adds at most {MOST_LABELS} labels at once.");
         Failed::Refused(why)
     })?;
+    let question = &questions[usize::from(estimate.is_some())];
     let mut variables = Map::new();
     variables.insert("owner".into(), json!(owner));
     variables.insert("name".into(), json!(name));
     variables.insert("number".into(), json!(number));
-    variables.insert("estimate".into(), json!(estimate.map_or("", |it| &it.name)));
-    variables.insert("hasEstimate".into(), json!(estimate.is_some()));
+    if let Some(field) = estimate {
+        variables.insert("estimate".into(), json!(field.name));
+    }
     for (at, label) in wanted.iter().enumerate() {
         variables.insert(format!("label{at}"), json!(label));
     }
@@ -384,15 +395,16 @@ impl Now {
         if new.iter().filter(|edit| is_ours(edit)).count() > 1 {
             return None;
         }
-        let replaced = new.get(ours + 1).map(|edit| Replaced {
+        let Some(theirs) = new.get(ours + 1) else {
+            return Some(Vec::new());
+        };
+        let editor = theirs.editor.as_ref();
+        Some(vec![Replaced {
             field: TEXT.into(),
-            who: edit
-                .editor
-                .as_ref()
-                .map_or_else(|| "Somebody".into(), |editor| clean(&editor.login)),
-            text: edit.diff.clone().unwrap_or_default(),
-        });
-        Some(replaced.into_iter().collect())
+            who: editor.map_or_else(|| "Somebody".into(), |editor| clean(&editor.login)),
+            // GitHub has none for a version that somebody deleted. That isn't an empty text.
+            text: theirs.diff.clone()?,
+        }])
     }
 }
 
