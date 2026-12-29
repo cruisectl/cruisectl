@@ -24,6 +24,7 @@ use super::sync::{Round, Sources, ask};
 use super::text::{ACCOUNT_CHANGED, REPORT, STOPPING};
 use super::undoing::Patience;
 use super::wish::Turn;
+use crate::domain::work::{Running, WorkId};
 use crate::domain::{Action, Ages, ItemRef, JiraAccount, Snapshot, StoryService};
 use crate::ports::{CHANGE_LIMIT, Ports};
 use crate::protocol::ActionOutcome;
@@ -61,6 +62,7 @@ struct Shared {
     updates: watch::Sender<Arc<Snapshot>>,
     /// When the services last answered, if that is all there is to tell.
     ages: watch::Sender<Ages>,
+    running: watch::Sender<Vec<(WorkId, Running)>>,
     /// What began to call the user, for the open windows.
     news: broadcast::Sender<WindowNews>,
     /// Wakes the callers that wait for Jira.
@@ -104,6 +106,7 @@ impl Engine {
                 state: Mutex::new(state),
                 updates,
                 ages: watch::Sender::default(),
+                running: watch::Sender::default(),
                 news: no_news_yet(),
                 stopped: watch::Sender::new(false),
                 logins: watch::Sender::new(1),
@@ -125,6 +128,11 @@ impl Engine {
     /// Tells when the services answered without news. Snapshots have their own ages.
     pub(super) fn subscribe_ages(&self) -> watch::Receiver<Ages> {
         self.shared.ages.subscribe()
+    }
+
+    /// Tells how far the steps are that run. Snapshots have it too.
+    pub(super) fn subscribe_running(&self) -> watch::Receiver<Vec<(WorkId, Running)>> {
+        self.shared.running.subscribe()
     }
 
     /// For what began to call the user. All open windows get it.
@@ -373,6 +381,23 @@ impl Engine {
             false
         });
         self.shared.ages.send_replace(ages);
+    }
+
+    /// The same for how far the steps are that run.
+    pub(super) fn publish_running(&self, running: Vec<(WorkId, Running)>) {
+        // No other snapshot may go out in between.
+        let mut state = self.lock();
+        if state.stop.is_on || *self.shared.running.borrow() == running {
+            return;
+        }
+        for work in state.works.iter_mut().flatten() {
+            work.take_running(&running);
+        }
+        self.updates().send_if_modified(|snapshot| {
+            Arc::make_mut(snapshot).take_running(&running);
+            false
+        });
+        self.shared.running.send_replace(running);
     }
 
     pub(super) fn updates(&self) -> &watch::Sender<Arc<Snapshot>> {

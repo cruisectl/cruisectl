@@ -32,7 +32,7 @@ use super::ending::micro_dollars;
 use super::program::Program;
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
-use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{Act, AgentNow, LimitKind, Spent, StepEnd, Yield};
 use command::{environment, session_of};
 #[cfg(test)]
 pub(super) use company::FORBIDDEN;
@@ -75,6 +75,8 @@ pub(crate) struct OpenCode {
     turn: Option<String>,
     turns: u64,
     ended_turns: u64,
+    /// It tells of a tool only when that has ended.
+    act: Option<Act>,
     /// The agent has said or done something, so the conversation exists.
     has_answered: bool,
     /// How the last turn ended, unless something came after it.
@@ -124,6 +126,7 @@ impl OpenCode {
             turn: None,
             turns: 0,
             ended_turns: 0,
+            act: None,
             has_answered: false,
             reason: None,
             is_unreadable: false,
@@ -227,6 +230,20 @@ impl OpenCode {
 impl Program for OpenCode {
     fn read(&mut self, line: &[u8]) -> Vec<Sign> {
         events::read(self, line)
+    }
+
+    fn now(&self) -> AgentNow {
+        let price = self.micro_dollars.filter(|_| !self.is_price_open);
+        AgentNow {
+            act: self.act,
+            turns: (self.turns > 0).then_some(self.turns),
+            tokens: self.tokens,
+            micro_dollars: if self.service.is_local() {
+                Some(0)
+            } else {
+                price
+            },
+        }
     }
 
     fn end(&self, code: Option<i32>, took: Duration) -> AgentEnd {

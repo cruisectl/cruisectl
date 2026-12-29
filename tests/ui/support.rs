@@ -127,6 +127,7 @@ pub fn showing_works(snapshot: Snapshot, works: &[(&str, Phase, Option<Hold>)]) 
         agent: Some("claude".into()),
         phase: *phase,
         step: None,
+        running: None,
         hold: hold.clone(),
         wait: None,
         since: now(),
