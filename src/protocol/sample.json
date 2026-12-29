@@ -960,6 +960,37 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "Slides": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "goal": "Cards for everybody",
+                "id": "00000000-0000-0000-0000-000000000001",
+                "stories": [
+                  "PAY-1"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "PutAway": {
                 "head": "c0ffee",
                 "is_away": true,
@@ -20652,6 +20683,27 @@
                     1
                   ],
                   "text": "Customers can pay by card."
+                }
+              ]
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
+            "Slides": {
+              "by": "Claude Code",
+              "left_out": [
+                "PAY-2"
+              ],
+              "texts": [
+                {
+                  "better": "Customers can pay by card.",
+                  "for_whom": "Shops",
+                  "key": "PAY-1",
+                  "show": "Pay with a card"
                 }
               ]
             }

@@ -85,7 +85,7 @@ impl App {
                 return self.run_on_sprints(cmd);
             }
             Cmd::Report(cmd) => return self.run_report(cmd),
-            Cmd::Slides(cmd) => self.run_slides(cmd),
+            Cmd::Slides(cmd) => return self.run_slides(cmd),
             Cmd::Quit => return self.ask_to_quit(),
             Cmd::Connect => return self.ask_to_leave(Leaving::ForSetup),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
