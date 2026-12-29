@@ -195,6 +195,19 @@ impl App {
             .collect()
     }
 
+    /// Whether the command writes something on the story.
+    fn is_for_post(&self, cmd: Cmd) -> bool {
+        match cmd {
+            // Below what was said about a pull request, a comment is for that one, and on its
+            // lines for those.
+            Cmd::Comment => !self.is_in_talk() && !self.is_in_code(),
+            // On a criterion, it is about its check.
+            Cmd::EditComment => self.may_set_check().is_none(),
+            Cmd::Answer | Cmd::LogTime => true,
+            _ => false,
+        }
+    }
+
     fn run_on_screen(&mut self, cmd: Cmd) -> Vec<Effect> {
         if self.fell_back.get() {
             return Vec::new();
@@ -209,16 +222,7 @@ impl App {
         if let Some(effects) = effects.or_else(|| self.run_on_told(cmd)) {
             return effects;
         }
-        // Below what was said about a pull request, a comment is for that one, and on its
-        // lines for those.
-        let is_post = match cmd {
-            Cmd::Comment => !self.is_in_talk() && !self.is_in_code(),
-            // On a criterion, it is about its check.
-            Cmd::EditComment => self.may_set_check().is_none(),
-            Cmd::Answer | Cmd::LogTime => true,
-            _ => false,
-        };
-        if is_post {
+        if self.is_for_post(cmd) {
             return self.write_post(cmd);
         }
         if cmd == Cmd::StartAgent {
