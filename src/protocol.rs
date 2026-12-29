@@ -16,6 +16,7 @@ pub use frame::{FrameError, MAX_FRAME, read_frame, write_frame};
 pub use terminal::{HISTORY_PAGE, Input, MAX_INPUT, Signal};
 
 use crate::cli::Service;
+use crate::domain::half_merge::{MergeAt, MergeEnd, MergeEnded};
 use crate::domain::put_aside::{AsideDeletion, AsideId, AsideMark, PutBack};
 use crate::domain::repo_check::RepoRequest;
 use crate::domain::work::{Noted, Running, WorkId, WorkRequest};
@@ -257,6 +258,13 @@ pub enum ToEngine {
         id: AsideId,
         agreed: Option<AsideMark>,
     },
+    /// Ends a merge of the main branch that waits in a work folder. Every one gets an answer
+    /// with the same number.
+    EndMerge {
+        ask: u64,
+        at: MergeAt,
+        how: MergeEnd,
+    },
     /// The user wants this file in their editor. Every wish gets an answer with the same
     /// number.
     OpenFile {
@@ -441,6 +449,11 @@ pub enum ToUi {
     DeleteAside {
         ask: u64,
         answer: Result<Box<AsideDeletion>, String>,
+    },
+    /// The error is for the user, and says so if anything was changed.
+    EndMerge {
+        ask: u64,
+        answer: Result<Box<MergeEnded>, String>,
     },
     /// Where the file is. The error is for the user.
     File {

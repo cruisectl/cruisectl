@@ -3,14 +3,14 @@
 
 use std::sync::Arc;
 
-use super::AsideFolders;
 use super::live::Claim;
 use super::shown::whole;
+use super::{AsideFolders, Host};
 use crate::clean::clean;
 use crate::domain::put_aside::{AsideDeletion, AsideId, AsideMark, PutBack};
 use crate::engine::Engine;
 
-const NO_WORKS: &str = "The database can't be read, so nobody knows whether an agent works on \
+pub(super) const NO_WORKS: &str = "The database can't be read, so nobody knows whether an agent works on \
      that branch. Nothing was changed. Try again in a moment.";
 
 /// Nobody else can begin on its branch for as long as this is there.
@@ -39,24 +39,35 @@ impl Engine {
         deletion.map_err(|why| whole(&why))
     }
 
-    /// Fails if anybody works on the branch, or if nobody knows.
     async fn alone_with(&self, id: &AsideId) -> Result<Alone, String> {
         let aside = self.aside()?;
         let host = self.host().ok_or(NO_WORKS)?;
         let branch = aside.branch_aside(id).await.map_err(|why| whole(&why))?;
-        let claim = host.claim_branch(&id.repo, &branch)?;
-        // With the claim, no work can begin there while this looks.
-        let has_work = self.has_work(&host, |work| {
-            let is_there = work.branch == branch && work.repo.eq_ignore_ascii_case(&id.repo);
-            is_there && !work.phase.is_over()
-        });
-        if has_work.await.ok_or(NO_WORKS)? {
-            return Err(has_agent(&branch));
-        }
+        let claim = self.claim_alone(&host, &id.repo, &branch).await?;
         Ok(Alone {
             aside,
             _claim: claim,
         })
+    }
+
+    /// Fails if anybody works on the branch, or if nobody knows. Nobody else can begin there for
+    /// as long as the claim is held.
+    pub(super) async fn claim_alone(
+        &self,
+        host: &Host,
+        repo: &str,
+        branch: &str,
+    ) -> Result<Option<Claim>, String> {
+        let claim = host.claim_branch(repo, branch)?;
+        // With the claim, no work can begin there while this looks.
+        let has_work = self.has_work(host, |work| {
+            let is_there = work.branch == branch && work.repo.eq_ignore_ascii_case(repo);
+            is_there && !work.phase.is_over()
+        });
+        if has_work.await.ok_or(NO_WORKS)? {
+            return Err(has_agent(branch));
+        }
+        Ok(claim)
     }
 }
 

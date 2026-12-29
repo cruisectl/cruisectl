@@ -518,7 +518,7 @@ fn story_of_work(item: ItemRef, s: &Snapshot) -> Result<ItemRef, NoWhy> {
     };
     let mut works = s.works.iter().flatten();
     let work = works.find(|work| work.id == id).ok_or(NoWhy::NoItem)?;
-    if s.is_same_site(work.account.as_ref()) {
+    if s.has_here(work) {
         Ok(ItemRef::Story(work.story.clone()))
     } else {
         Err(NoWhy::OtherSite)

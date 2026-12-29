@@ -16,7 +16,6 @@ use super::Server;
 use super::details::{Asking, write_details};
 use super::fit::write_snapshot;
 use super::looking::Looking;
-use crate::domain::put_aside::{AsideId, AsideMark};
 use crate::domain::repo_check::RepoRequest;
 use crate::domain::work::{Running, WorkId, WorkRequest};
 use crate::domain::{
@@ -226,13 +225,11 @@ impl Server {
                 Some(ToEngine::OpenFile { ask, wish }) => {
                     self.open_file(ask, *wish, place_in(&outcomes)?).await;
                 }
-                Some(ToEngine::PutBack { ask, id }) => {
-                    self.put_back(ask, id, place_in(&outcomes)?).await;
-                }
-                Some(ToEngine::DeleteAside { ask, id, agreed }) => {
-                    let place = place_in(&outcomes)?;
-                    self.delete_aside(ask, id, agreed, place).await;
-                }
+                Some(
+                    wish @ (ToEngine::PutBack { .. }
+                    | ToEngine::DeleteAside { .. }
+                    | ToEngine::EndMerge { .. }),
+                ) => self.change_folder(wish, place_in(&outcomes)?).await,
                 Some(ToEngine::Seen { pr, head }) => self.engine.has_seen(&pr, head),
                 Some(ToEngine::OnScreen(item)) => self.engine.show_client(client, item),
                 Some(ToEngine::Sync) => self.sync_now(),
@@ -287,27 +284,28 @@ impl Server {
         .await;
     }
 
-    async fn put_back(&self, ask: u64, id: AsideId, place: mpsc::OwnedPermit<ToUi>) {
+    /// Work folders, and what was put aside of them.
+    async fn change_folder(&self, wish: ToEngine, place: mpsc::OwnedPermit<ToUi>) {
         let engine = self.engine.clone();
         self.begin(async move {
-            let answer = Box::pin(engine.put_back(&id)).await.map(Box::new);
-            place.send(ToUi::PutBack { ask, answer });
-        })
-        .await;
-    }
-
-    async fn delete_aside(
-        &self,
-        ask: u64,
-        id: AsideId,
-        agreed: Option<AsideMark>,
-        place: mpsc::OwnedPermit<ToUi>,
-    ) {
-        let engine = self.engine.clone();
-        self.begin(async move {
-            let answer = Box::pin(engine.delete_aside(&id, agreed.as_ref())).await;
-            let answer = answer.map(Box::new);
-            place.send(ToUi::DeleteAside { ask, answer });
+            let answer = match wish {
+                ToEngine::PutBack { ask, id } => {
+                    let answer = Box::pin(engine.put_back(&id)).await.map(Box::new);
+                    ToUi::PutBack { ask, answer }
+                }
+                ToEngine::DeleteAside { ask, id, agreed } => {
+                    let deleting = engine.delete_aside(&id, agreed.as_ref());
+                    let answer = Box::pin(deleting).await.map(Box::new);
+                    ToUi::DeleteAside { ask, answer }
+                }
+                ToEngine::EndMerge { ask, at, how } => {
+                    let answer = Box::pin(engine.end_merge(&at, &how)).await.map(Box::new);
+                    ToUi::EndMerge { ask, answer }
+                }
+                // Nobody hands in another one.
+                _ => return,
+            };
+            place.send(answer);
         })
         .await;
     }

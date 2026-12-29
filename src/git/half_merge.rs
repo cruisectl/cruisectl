@@ -20,8 +20,9 @@ use super::fresh::SAVED;
 use super::import::drop_ref;
 use super::nested::with_ends;
 use super::repo::Commit;
+use super::since::Since;
 use super::stand_in::StandIn;
-use super::state::leads_to;
+use super::state::{check_idle, leads_to, on_branch};
 use super::status::paths_in;
 use super::tree::{Tree, tip_of, tree_of};
 use super::work_folder::{WorkFolder, WorkFolders};
@@ -34,6 +35,7 @@ const FILES: &str = "refs/agent/merge";
 const READY: &str = "ready";
 const BEGUN: &str = "begun";
 const UNDOING: &str = "undoing";
+const NO_COMMIT: &str = "-";
 
 /// A merge of main that is neither done nor undone.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,8 +55,21 @@ pub struct HalfMerge {
     pub is_over: bool,
     /// An undo has begun, so files can be missing even if the branch has all.
     pub(super) goes_back: bool,
-    /// What an undo that was cut off has kept already.
-    pub(super) kept: Option<Commit>,
+    /// What undos that were cut off have kept already, the newest last.
+    pub(super) kept: Vec<Commit>,
+    /// Commits from before the merge that such an undo no longer found on the branch.
+    pub(super) taken_back: Vec<Commit>,
+}
+
+/// What [`WorkFolders::look_at_merge`] has seen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MergeLook {
+    pub half: HalfMerge,
+    /// So many commits were made since the merge began, without those of main. An undo takes them
+    /// from the branch, or one that was cut off has done so.
+    pub commits: usize,
+    /// Why nobody can end the merge right now.
+    pub in_the_way: Option<GitError>,
 }
 
 impl HalfMerge {
@@ -75,8 +90,11 @@ impl HalfMerge {
             (false, true) => READY,
             (false, false) => BEGUN,
         };
-        let kept = self.kept.as_ref().map_or("-", Commit::as_str);
-        let facts = format!("{state} {} {} {} {kept}\0", self.ours, self.main, self.tree);
+        let (kept, taken_back) = (in_note(&self.kept), in_note(&self.taken_back));
+        let facts = format!(
+            "{state} {} {} {} {kept} {taken_back}\0",
+            self.ours, self.main, self.tree
+        );
         let text = [facts.as_bytes(), &with_ends(&self.files)].concat();
         let file = folder.data().join(NOTE);
         on_disk(move || replace(&file, text).map_err(|error| GitError::file(&file, &error))).await
@@ -90,7 +108,9 @@ impl HalfMerge {
         let mut commit = || Commit::parse(facts.next()?);
         let (ours, main) = (commit()?, commit()?);
         let tree = Tree::parse(facts.next()?)?;
-        let kept = facts.next()?;
+        let kept = from_note(facts.next()?)?;
+        // Notes of older versions end here.
+        let taken_back = from_note(facts.next().unwrap_or(NO_COMMIT))?;
         Some(Self {
             ours,
             main,
@@ -99,9 +119,36 @@ impl HalfMerge {
             is_ready: state == READY,
             is_over: false,
             goes_back: state == UNDOING,
-            kept: Commit::parse(kept),
+            kept,
+            taken_back,
         })
     }
+
+    /// Where an undo goes: back to the commit from before the merge, or if somebody has rewritten
+    /// that, to the newest one.
+    pub(super) async fn goes_to(
+        &self,
+        own: &StandIn<'_>,
+        tip: &Commit,
+    ) -> Result<Commit, GitError> {
+        let is_there = leads_to(own, &self.ours, tip).await?;
+        Ok(if is_there { &self.ours } else { tip }.clone())
+    }
+}
+
+fn in_note(commits: &[Commit]) -> String {
+    if commits.is_empty() {
+        return NO_COMMIT.into();
+    }
+    let commits: Vec<&str> = commits.iter().map(Commit::as_str).collect();
+    commits.join(",")
+}
+
+fn from_note(commits: &str) -> Option<Vec<Commit>> {
+    if commits == NO_COMMIT {
+        return Some(Vec::new());
+    }
+    commits.split(',').map(Commit::parse).collect()
 }
 
 impl WorkFolders {
@@ -111,6 +158,25 @@ impl WorkFolders {
         let _lock = self.enter(folder).await?;
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
         self.waiting(&own, folder).await
+    }
+
+    /// The same for somebody who only looks. It changes nothing and waits for nobody, since an
+    /// agent can be at work there.
+    pub async fn look_at_merge(&self, folder: &WorkFolder) -> Result<Option<MergeLook>, GitError> {
+        self.check(folder).await?;
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        let Some(half) = self.read_half(&own, folder).await? else {
+            return Ok(None);
+        };
+        let tip = tip_of(&own, folder).await?;
+        let to = half.goes_to(&own, &tip).await?;
+        let commits = Since::of(&own, &half, &to, &tip).await?.commits();
+        let in_the_way = check_free(&own, folder).await.err();
+        Ok(Some(MergeLook {
+            half,
+            commits,
+            in_the_way,
+        }))
     }
 
     /// Like [`WorkFolders::read_half`], and tidies up if nothing waits: later,
@@ -139,7 +205,10 @@ impl WorkFolders {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             text => text.map_err(|error| GitError::file(&file, &error))?,
         };
-        let broken = || GitError::file(&file, &ErrorKind::InvalidData.into());
+        let broken = || GitError::MergeNote {
+            path: file.clone(),
+            why: ErrorKind::InvalidData.to_string(),
+        };
         let half = HalfMerge::parse(&text).ok_or_else(broken)?;
         let tip = tip_of(own, folder).await?;
         let is_over = leads_to(own, &half.main, &tip).await?;
@@ -153,6 +222,15 @@ impl WorkFolders {
         }
         Ok(Some(HalfMerge { is_over, ..half }))
     }
+}
+
+/// Fails while something of the user is under way that the end of a merge would disturb.
+pub(super) async fn check_free(own: &StandIn<'_>, folder: &WorkFolder) -> Result<(), GitError> {
+    check_idle(&folder.data()).await?;
+    if on_branch(own, &folder.branch).await? {
+        return Ok(());
+    }
+    Err(GitError::OtherHead)
 }
 
 /// Drops the note of a merge that is no longer open. Old files with work in them
@@ -171,4 +249,39 @@ pub(super) async fn drop_note(own: &StandIn<'_>, folder: &WorkFolder) -> Result<
         drop_ref(own, FILES).await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(letter: &str) -> String {
+        letter.repeat(40)
+    }
+
+    fn note(end: &str) -> Option<HalfMerge> {
+        let ids = ["a", "b", "c"].map(id).join(" ");
+        HalfMerge::parse(format!("undoing {ids} {end}\0total.rs\0").as_bytes())
+    }
+
+    /// Somebody can start a new version while a merge waits.
+    #[test]
+    fn a_note_of_an_older_version_is_read_too() {
+        let commit = Commit::parse(&id("d")).expect("an ID");
+        let old = note(commit.as_str()).expect("a note");
+        assert_eq!((old.kept, old.taken_back), (vec![commit], vec![]));
+        assert_eq!(note("-").expect("a note").kept, []);
+    }
+
+    /// Or else what it names would never be shown.
+    #[test]
+    fn a_note_with_a_commit_that_nobody_can_read_is_broken() {
+        for end in [
+            "-x".to_string(),
+            format!("{},", id("d")),
+            format!("- {}x", id("d")),
+        ] {
+            assert_eq!(note(&end), None, "{end}");
+        }
+    }
 }

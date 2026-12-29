@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::half_merge::{MergeAt, WaitingMerge};
 use super::noticed::NoticedPage;
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::put_aside::{AsideId, AsideList, OnlyAside};
@@ -102,6 +103,8 @@ pub enum Subject {
     PutAside,
     /// What would be gone with one of these. It takes Git a while.
     OnlyAside(AsideId),
+    /// The merge of the main branch that waits in a work folder. The engine finds it there.
+    HalfMerge(MergeAt),
     /// What this repo of the settings lacks before agents work in it. The engine collects it.
     Repo(String),
 }
@@ -133,6 +136,8 @@ pub enum Content {
     ToTeam(Box<ToTeam>),
     PutAside(AsideList),
     OnlyAside(Box<OnlyAside>),
+    /// `None` if none waits.
+    HalfMerge(Option<WaitingMerge>),
     Repo(Box<RepoPage>),
 }
 
