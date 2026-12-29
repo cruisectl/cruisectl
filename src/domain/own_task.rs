@@ -15,7 +15,7 @@ use crate::clean::{clean, clean_draft};
 pub mod tests;
 
 /// In characters.
-const LONGEST_TITLE: usize = 200;
+const LONGEST_TITLE: usize = 250;
 /// In characters.
 const LONGEST_TEXT: usize = 10_000;
 /// In characters.

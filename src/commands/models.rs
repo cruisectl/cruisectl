@@ -5,12 +5,13 @@ use std::io::{self, Write};
 use tokio::runtime::Builder;
 
 use super::cannot_write;
-use crate::ai::local::{ENOUGH_TOKENS, grouped};
+use crate::ai::local::ENOUGH_TOKENS;
 use crate::ai::{
-    CardMemory, Environment, LlmfitError, ModelPlace, SeenCard, SeenComputer, SuitedModel,
-    SuitedModels, suited_models,
+    CardMemory, Environment, LlmfitError, ModelList, ModelPlace, SeenCard, SeenComputer,
+    SuitedModel, SuitedModels, suited_models,
 };
 use crate::columns::width;
+use crate::domain::grouped;
 
 pub(super) fn run() -> Result<(), String> {
     let runtime = Builder::new_current_thread().enable_all().build();
@@ -45,7 +46,8 @@ fn list(found: &SuitedModels) -> String {
         parts.push(table(&found.models));
         parts.push(notes(&found.models));
         parts.extend(unknown(&found.unknown));
-        let name = first.model.name;
+        parts.extend(missing(found.list));
+        let name = &first.model.name;
         parts.push(format!(
             "To let agents use {name}:\n\
              1. Download it with the newest Ollama (https://ollama.com): ollama pull {name}\n\
@@ -60,8 +62,25 @@ fn list(found: &SuitedModels) -> String {
                 .into(),
         );
         parts.extend(unknown(&found.unknown));
+        parts.extend(missing(found.list));
     }
     parts.join("\n\n") + "\n"
+}
+
+/// Whether new models can be missing.
+fn missing(list: ModelList) -> Option<String> {
+    let text = match list {
+        ModelList::Newest => return None,
+        ModelList::NotLoaded => {
+            "cruisectl couldn't load the newest list of models from GitHub, so this is the one \
+             that came with it. New models can be missing."
+        }
+        ModelList::NotUnderstood => {
+            "cruisectl doesn't understand the newest list of models on GitHub, so this is the \
+             one that came with it. Update cruisectl to see new models."
+        }
+    };
+    Some(text.into())
 }
 
 /// What the list is based on, so that the user notices a card that llmfit has missed.
@@ -129,7 +148,7 @@ fn row(found: &SuitedModel) -> [String; 5] {
         ModelPlace::Memory => "memory",
     };
     [
-        found.model.name.into(),
+        found.model.name.clone(),
         format!("{:.1} GB", found.model.gigabytes()),
         place.into(),
         format!("about {:.0}", found.speed.round()),
@@ -157,10 +176,10 @@ fn notes(models: &[SuitedModel]) -> String {
     )
 }
 
-fn unknown(names: &[&str]) -> Option<String> {
+fn unknown(names: &[String]) -> Option<String> {
     let (last, others) = names.split_last()?;
     let (names, they) = if others.is_empty() {
-        ((*last).to_string(), "it isn't in the list. Update llmfit.")
+        (last.clone(), "it isn't in the list. Update llmfit.")
     } else {
         let names = format!("{} and {last}", others.join(", "));
         (names, "they aren't in the list. Update llmfit.")
@@ -173,14 +192,15 @@ mod tests {
     use super::*;
     use crate::ai::AgentModel;
 
-    const SMALL: AgentModel = AgentModel::made_up("small:9b", 6_550_825_373, 9);
-    const BIG: AgentModel = AgentModel::made_up("quite-big:20b", 13_793_441_427, 20);
+    const SMALL: (&str, u64, u64) = ("small:9b", 6_550_825_373, 9);
+    const BIG: (&str, u64, u64) = ("quite-big:20b", 13_793_441_427, 20);
 
     fn found(card: Option<SeenCard>, models: Vec<SuitedModel>) -> SuitedModels {
         SuitedModels {
             computer: SeenComputer { memory: 31.2, card },
             models,
             unknown: Vec::new(),
+            list: ModelList::Newest,
         }
     }
 
@@ -196,9 +216,10 @@ mod tests {
         }
     }
 
-    fn suited(model: &'static AgentModel, place: ModelPlace, speed: f64) -> SuitedModel {
+    fn suited(model: (&str, u64, u64), place: ModelPlace, speed: f64) -> SuitedModel {
+        let (name, download, parameters) = model;
         SuitedModel {
-            model,
+            model: AgentModel::made_up(name, download, parameters),
             place,
             speed,
         }
@@ -207,9 +228,9 @@ mod tests {
     #[test]
     fn the_list_says_what_each_model_costs_and_how_to_get_the_first() {
         let models = vec![
-            suited(&BIG, ModelPlace::Both, 35.8),
-            suited(&SMALL, ModelPlace::Card, 26.2),
-            suited(&SMALL, ModelPlace::Memory, 2.5),
+            suited(BIG, ModelPlace::Both, 35.8),
+            suited(SMALL, ModelPlace::Card, 26.2),
+            suited(SMALL, ModelPlace::Memory, 2.5),
         ];
 
         let text = list(&found(Some(card()), models));
@@ -239,7 +260,7 @@ To let agents use quite-big:20b:
 
     #[test]
     fn a_note_that_no_model_has_is_not_explained() {
-        let models = vec![suited(&BIG, ModelPlace::Card, 71.7)];
+        let models = vec![suited(BIG, ModelPlace::Card, 71.7)];
 
         let text = list(&found(Some(card()), models));
 
@@ -307,7 +328,7 @@ To let agents use quite-big:20b:
     #[test]
     fn models_that_llmfit_does_not_know_are_not_left_out_silently() {
         let mut found = found(None, Vec::new());
-        found.unknown = vec!["new:1b", "newer:2b"];
+        found.unknown = vec!["new:1b".into(), "newer:2b".into()];
 
         let text = list(&found);
 
@@ -318,6 +339,32 @@ To let agents use quite-big:20b:
             ),
             "{text}"
         );
+    }
+
+    #[test]
+    fn a_list_that_may_lack_new_models_says_so() {
+        for (which, expected) in [
+            (
+                ModelList::NotLoaded,
+                "cruisectl couldn't load the newest list of models from GitHub, so this is \
+                 the one that came with it. New models can be missing.",
+            ),
+            (
+                ModelList::NotUnderstood,
+                "cruisectl doesn't understand the newest list of models on GitHub, so this is \
+                 the one that came with it. Update cruisectl to see new models.",
+            ),
+        ] {
+            for models in [vec![suited(BIG, ModelPlace::Card, 71.7)], Vec::new()] {
+                let mut found = found(None, models);
+                assert!(!list(&found).contains("GitHub"));
+                found.list = which;
+
+                let text = list(&found);
+
+                assert!(text.contains(expected), "{text}");
+            }
+        }
     }
 
     #[test]

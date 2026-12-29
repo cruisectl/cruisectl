@@ -56,6 +56,10 @@ impl Agent for GeminiAgent {
         Price::Untold
     }
 
+    fn receiver(&self, _: Option<&str>) -> Option<&'static str> {
+        Some("Google")
+    }
+
     fn check_model(&self, _: Option<&str>) -> Result<(), LiveError> {
         Ok(())
     }

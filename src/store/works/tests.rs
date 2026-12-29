@@ -6,7 +6,8 @@ use crate::domain::noticed::StepNoticed;
 use crate::domain::own_task::tests::own_task;
 use crate::domain::samples::*;
 use crate::domain::weakened::{
-    Agreed, ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
+    Agreed, ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakKind,
+    Weakened,
 };
 use crate::domain::work::*;
 use crate::domain::{
@@ -205,6 +206,7 @@ fn weakened() -> Vec<SeenChange> {
     let workflow = ControlFile {
         path: ".github/workflows/ci.yml".into(),
         old_path: Some(".github/workflows/old.yml".into()),
+        named_by: None,
         words: vec!["This file is in another place, or has another name.".into()],
         lines: vec![ChangedLine {
             is_new: true,
@@ -234,6 +236,40 @@ fn weakened() -> Vec<SeenChange> {
             agreed: None,
         },
     ]
+}
+
+/// Something names the files that have changed, so nobody can say that they decide what is
+/// checked.
+fn with_named_files() -> SavedWork {
+    let file = |path: &str, namer| ControlFile {
+        path: path.into(),
+        old_path: None,
+        named_by: Some(namer),
+        words: vec!["This file is new.".into()],
+        lines: Vec::new(),
+        hidden_old: 0,
+        hidden_new: 1,
+    };
+    let script = ControlFileNamer::File("ci/style.py".into());
+    let controls = Controls {
+        id: WeakId("w3".into()),
+        files: vec![
+            file("calc.py", script),
+            file("test.sh", ControlFileNamer::TestCommand),
+        ],
+        more: 0,
+    };
+    let change = WeakChange::Controls(controls);
+    SavedWork {
+        work: queued(142),
+        beside: Beside {
+            weakened: Some(vec![SeenChange {
+                change,
+                agreed: None,
+            }]),
+            ..Beside::default()
+        },
+    }
 }
 
 /// With all that is known since the handover.
@@ -271,6 +307,41 @@ fn without_story() -> SavedWork {
             ..Beside::default()
         },
     }
+}
+
+/// One that asks, since the user has a say in it, and one that was dropped instead.
+fn tidy_ups() -> [SavedWork; 2] {
+    let work = |number, phase, hold, tidying| SavedWork {
+        work: Work {
+            phase,
+            hold,
+            tidying,
+            story: without_story().work.story,
+            ..queued(number)
+        },
+        ..without_story()
+    };
+    let asks = Tidying {
+        has_say: true,
+        is_wanted: true,
+        less: TakeLess::Due,
+        may_be_on_github: true,
+        dropped_for: None,
+    };
+    let dropped = Tidying {
+        less: TakeLess::Done,
+        dropped_for: Some(no_tidy_up()),
+        ..Tidying::default()
+    };
+    let inspect = Phase::Doing(Step::Inspect);
+    [
+        work(501, inspect, Some(no_tidy_up()), asks),
+        work(502, Phase::Dropped, None, dropped),
+    ]
+}
+
+fn no_tidy_up() -> Hold {
+    Hold::Needs(Need::NoTidyUp("a test is changed: a.rs".into()))
 }
 
 fn with_known_secrets() -> SavedWork {
@@ -435,8 +506,13 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_lost,
         is_about_conflicts,
         is_about_story,
+        is_about_tidying,
     ];
     kinds.iter().any(|is_one| is_one(hold))
+}
+
+fn is_about_tidying(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::NoTidyUp(_)))
 }
 
 /// GitHub never said whether there are conflicts.
@@ -636,7 +712,7 @@ pub fn saved_works() -> Vec<SavedWork> {
     // Those of an earlier version keep their place.
     let works = works.chain(works_with_title());
     let works = works.chain(works_with_check());
-    let last = [
+    let last = vec![
         without_copilot(about_copilot),
         from_the_form(),
         with_picked_comment(),
@@ -657,13 +733,17 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         ..saved
     });
-    let later = [
+    works.chain(newest_works()).chain(tidy_ups()).collect()
+}
+
+fn newest_works() -> [SavedWork; 5] {
+    [
         never_taken(),
         with_agreed_loss(),
         without_word_on_conflicts(),
         without_story(),
-    ];
-    works.chain(later).collect()
+        with_named_files(),
+    ]
 }
 
 /// How a check can end, and a plan that needs another one.
@@ -840,6 +920,17 @@ pub fn step_lines() -> Vec<StepLine> {
     let later = ended_checks().into_iter().chain(copilot_ends());
     let later = later.chain([told_fix()]).chain(ends_about_checks());
     let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
+    let later = later.chain([
+        (
+            Step::Plan,
+            Yield::NothingToTidy("Each file is short".into()),
+        ),
+        (Step::Inspect, Yield::TooMuchTidied),
+        (
+            Step::Inspect,
+            Yield::NoTidyUp("a test is changed: a.rs".into()),
+        ),
+    ]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()

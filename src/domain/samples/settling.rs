@@ -9,7 +9,7 @@ use crate::domain::review::{
     Said, Weight,
 };
 use crate::domain::weakened::{
-    ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
+    ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakKind, Weakened,
 };
 use crate::domain::work::{
     Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, FindingId, LossNow, LostChange,
@@ -45,21 +45,28 @@ pub fn to_settle() -> Vec<Unsettled> {
         now: "fn pays()".into(),
         words: "The test \"it_pays\" is gone.".into(),
     });
+    let file = |named_by| ControlFile {
+        path: ".github/workflows/ci.yml".into(),
+        old_path: Some(".github/workflows/test.yml".into()),
+        named_by,
+        words: vec!["This file is new.".into()],
+        lines: vec![ChangedLine {
+            is_new: true,
+            number: 7,
+            below: Some(vec![part(0)]),
+            parts: vec![part(2)],
+        }],
+        hidden_old: 1,
+        hidden_new: 2,
+    };
+    let namers = [
+        None,
+        Some(ControlFileNamer::File(".github/style.py".into())),
+        Some(ControlFileNamer::TestCommand),
+    ];
     let controls = WeakChange::Controls(Controls {
         id: id("w2"),
-        files: vec![ControlFile {
-            path: ".github/workflows/ci.yml".into(),
-            old_path: Some(".github/workflows/test.yml".into()),
-            words: vec!["This file is new.".into()],
-            lines: vec![ChangedLine {
-                is_new: true,
-                number: 7,
-                below: Some(vec![part(0)]),
-                parts: vec![part(2)],
-            }],
-            hidden_old: 1,
-            hidden_new: 2,
-        }],
+        files: namers.map(file).into(),
         more: 1,
     });
     let known = [check, controls].map(|change| AskedChange {

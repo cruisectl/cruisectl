@@ -6,19 +6,19 @@ use std::sync::Arc;
 use super::HalfMerges;
 use super::put_back::NO_WORKS;
 use super::shown::whole;
-use crate::domain::half_merge::{MergeAt, MergeEnd, MergeEnded, WaitingMerge};
+use crate::domain::half_merge::{MergeAt, MergeEnd, MergeEnded, MergeFolder};
 use crate::engine::Engine;
 
 const NO_FOLDERS: &str = "The demo has no work folders.";
 
 impl Engine {
     /// Only looks, also beside an agent. An error is for the user.
-    pub(in crate::engine) async fn waiting_merge(
+    pub(in crate::engine) async fn merge_folder(
         &self,
         at: &MergeAt,
-    ) -> Result<Option<WaitingMerge>, String> {
-        let merge = self.merges()?.waiting(at).await;
-        merge.map_err(|why| whole(&why))
+    ) -> Result<Option<MergeFolder>, String> {
+        let folder = self.merges()?.look_at_merge(at).await;
+        folder.map_err(|why| whole(&why))
     }
 
     /// It goes on even if nobody waits for the answer. An error is for the user.

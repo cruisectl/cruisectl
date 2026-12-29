@@ -25,6 +25,7 @@ mod draft;
 mod edit;
 mod entries;
 mod given;
+mod grouped;
 pub mod half_merge;
 mod hint;
 mod issue_gap;
@@ -121,6 +122,7 @@ pub use edit::{
 };
 pub use entries::{Entries, valid_line, valid_row};
 pub use given::{GivenNote, LinesSince, MOST_GIVEN, notes_in_words};
+pub use grouped::grouped;
 pub use hint::{
     CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, PutAway, ReviewHints, RiskyPlace,
 };

@@ -626,6 +626,11 @@ impl GitHub for GitHubAccount {
         }
     }
 
+    fn site(&self) -> Option<String> {
+        let settings = self.login().settings().ok()?;
+        Some(format!("https://{}", settings.github.host))
+    }
+
     /// The settings are read again each time, unlike the rest of them: whoever takes an
     /// environment out has to count on it. With another login, the same name can be
     /// another repo.

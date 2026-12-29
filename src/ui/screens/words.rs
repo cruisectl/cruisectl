@@ -21,6 +21,8 @@ use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_boa
 pub const CLEAR_FILTER: &str = "Clear the filter";
 pub const CLEAR_SELECTION: &str = "Clear the selection";
 pub const CLEAR_SEARCH: &str = "Clear the search";
+/// About a run of an agent, a setup or tests.
+pub const NO_MEMORY_LIMIT: &str = "Nothing limited its memory.";
 pub const LOADING: &str = "Loading...";
 pub const NO_GITHUB_DATA: &str = "No data from GitHub yet.";
 pub const LOADING_STORY: &str = "Loading the whole story...";
@@ -378,6 +380,14 @@ pub fn not_loaded(what: &str, s: &Snapshot) -> Option<String> {
 
 pub const NO_SPRINTS: &str = "This board has no sprints.";
 
+/// Why there is no active sprint to show.
+pub fn no_active_sprint(service: StoryService) -> &'static str {
+    match service {
+        StoryService::Jira => "No active sprint. Start one with :sprint start, or open :backlog.",
+        StoryService::GitHub => "No sprint of the Project runs today. Its issues are in :backlog.",
+    }
+}
+
 /// If the column of an issue doesn't say it.
 pub const CLOSED_ISSUE: &str = "closed on GitHub";
 
@@ -441,7 +451,7 @@ pub fn misses(problem: &str, service: &str) -> bool {
 
 /// Why Jira would refuse a change of these stories, if that's for sure.
 pub fn denied(s: &Snapshot, right: Right, stories: &[StoryKey]) -> Option<String> {
-    if s.service == StoryService::GitHub && right != Right::Move {
+    if right != Right::Move && !s.can_plan() {
         return Some(IssueGap::Plan.why().into());
     }
     if stories.iter().any(|key| off_the_board(key).is_some()) {
@@ -483,6 +493,13 @@ pub fn not_connected(s: &Snapshot, service: &'static str) -> Option<String> {
     } else {
         format!("{text} Try: cruisectl --demo")
     })
+}
+
+/// As the beginning of a sentence.
+pub fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(|first| first.to_ascii_uppercase());
+    first.into_iter().chain(letters).collect()
 }
 
 #[cfg(test)]

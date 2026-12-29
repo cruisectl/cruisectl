@@ -34,6 +34,9 @@ pub struct AgentNote {
     pub agent: String,
     /// As in the settings.
     pub model: Option<String>,
+    /// Who runs the model and so gets the code, in words for the user. `None` if it should run
+    /// on this computer.
+    pub receiver: Option<String>,
     pub price: Price,
     /// Whether its conversation in a terminal can go on after it has ended.
     pub goes_on: bool,
@@ -80,6 +83,9 @@ pub struct AgentRepo {
     pub name: String,
     /// The branch for the story, or why there can't be one.
     pub branch: Result<String, String>,
+    /// What becomes of a branch from earlier if the main branch has moved on since, or that
+    /// nobody can tell whether it has.
+    pub since_main: Option<String>,
     /// Those that the settings allow there, and the form begins with the first one. It can be
     /// none.
     pub agents: Vec<AgentKind>,

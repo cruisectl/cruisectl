@@ -17,6 +17,7 @@ use crate::agent::Runner;
 use crate::config::{Config, explain};
 use crate::domain::Sha;
 use crate::domain::fixtures::key;
+use crate::domain::tidy_up::TidyChange;
 use crate::domain::weakened::{WeakChange, WeakKind};
 use crate::domain::work::{
     AgreedLoss, LeftOut, LostChange, LostFile, LostWhat, Merged, WorkId, WorkPlace,
@@ -87,7 +88,8 @@ impl Site {
 
     /// The folders as `real` makes them, but with the Git of these tests.
     pub fn folders_for(&self, runner: Arc<Runner>, read: ReadSettings) -> GitFolders {
-        GitFolders::new(&self.world.path("works"), runner, read).with_git(self.world.git.clone())
+        let folders = GitFolders::new(&self.world.path("works"), runner, read);
+        folders.of_world(&self.world)
     }
 
     pub fn read_settings(&self) -> ReadSettings {
@@ -165,6 +167,11 @@ impl Site {
         self.folders.inspect(&place(), &newest.commit).await
     }
 
+    async fn judge_tidy_up(&self) -> Result<TidyChange, Failure> {
+        let newest = self.folders.newest(&place()).await.expect("a commit");
+        self.folders.judge_tidy_up(&place(), &newest.commit).await
+    }
+
     /// Somebody changes main on GitHub.
     pub fn main_moves(&self, name: &str, text: &str) -> Sha {
         self.world.write(&format!("repo/{name}"), text);
@@ -201,6 +208,17 @@ fn reading_with(world: &World, text: impl Fn() -> String + Send + Sync + 'static
     })
 }
 
+impl GitFolders {
+    /// With its Git and its home folder. Tests can run in a place of cruisectl itself, and
+    /// then all their folders would count as such with logins.
+    fn of_world(self, world: &World) -> Self {
+        Self {
+            home: Some(world.path("home")),
+            ..self.with_git(world.git.clone())
+        }
+    }
+}
+
 fn folders(world: &World, text: &Arc<Mutex<String>>) -> GitFolders {
     folders_in(world, reading(world, text))
 }
@@ -219,7 +237,7 @@ fn folders_in(world: &World, read: ReadSettings) -> GitFolders {
         .map(|(name, value)| (text(name), text(value)));
     let data = world.path("works");
     let runner = Runner::new(&data, env.collect());
-    GitFolders::new(&data, Arc::new(runner), read).with_git(world.git.clone())
+    GitFolders::new(&data, Arc::new(runner), read).of_world(world)
 }
 
 fn place() -> WorkPlace {
@@ -1237,6 +1255,35 @@ async fn a_test_that_is_gone_is_a_weakened_check() {
     assert_eq!((more.len(), &more[..1]), (2, &weak[..]));
 }
 
+/// All commits of the branch count together, and what others did on main doesn't.
+#[tokio::test]
+async fn a_tidy_up_is_judged_by_all_that_the_branch_has_changed() {
+    let site = Site::new().await;
+    site.main_moves("tests/total.rs", TESTS);
+    let base = site.make().await;
+    let lines = |many: usize| "// a sum\n".repeat(many);
+    site.write("sums.rs", &lines(150)).await;
+    let head = site.commit(&base).await;
+    site.main_moves("other.rs", &lines(900));
+    assert_eq!(site.judge_tidy_up().await, Ok(TidyChange::Small));
+
+    site.write("more.rs", &lines(51)).await;
+    let head = site.commit(&head).await;
+    assert_eq!(site.judge_tidy_up().await, Ok(TidyChange::TooLarge));
+
+    let one = TESTS.split_inclusive("}\n").next().expect("a test");
+    site.write("tests/total.rs", one).await;
+    site.commit(&head).await;
+    let judged = site.judge_tidy_up().await.expect("a look");
+    let TidyChange::Refused(refused) = judged else {
+        panic!("a test is gone: {judged:?}");
+    };
+    assert_eq!(refused.path, "tests/total.rs");
+
+    let refused = site.folders.judge_tidy_up(&place(), &base).await;
+    assert!(!refused.expect_err("an old commit").again);
+}
+
 /// An agent can have worked for hours since the folder was made.
 #[tokio::test]
 async fn checks_that_main_got_meanwhile_count() {
@@ -1424,6 +1471,37 @@ fn the_real_place_of_programs_is_compared_with_that_of_logins() {
         let why = super::find_tool(&folder, Some(&home)).expect_err("logins");
         assert!(why.contains("can hold logins"), "{why}");
     }
+}
+
+/// The settings are compared with it too, but at another time.
+#[tokio::test]
+async fn no_agent_gets_a_folder_with_logins_as_programs() {
+    let mut site = Site::new().await;
+    let home = site.world.path("home/alex");
+    site.folders.home = Some(home.clone());
+    fs::create_dir_all(home.join(".aws")).expect("folder");
+    let more = format!("tools = [\"{}\"]", home.join(".aws").display());
+    site.write_settings(settings(&site.world, &more));
+    let (_, repo) = site
+        .folders
+        .linked
+        .settings_of(&place())
+        .await
+        .expect("read");
+
+    let why = LiveFolders::tools(&site.folders, &repo).await;
+    let why = why.expect_err("logins").why;
+    assert!(why.contains(".aws can hold logins"), "{why}");
+    let start = LiveStart::New { fresh: None };
+    let opened = LiveFolders::open(&site.folders, &place(), &start).await;
+    let Err(NotOpen::Failed(failure)) = opened else {
+        panic!("it opens");
+    };
+    assert!(
+        failure.why.contains(".aws can hold logins"),
+        "{}",
+        failure.why
+    );
 }
 
 #[tokio::test]

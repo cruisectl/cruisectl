@@ -20,7 +20,7 @@ use crate::agent::{AgentPlace, Logins};
 use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel};
 use crate::config::edit::save_setup;
-use crate::config::{Config, Prepare};
+use crate::config::{Config, Prepare, RepoConfig};
 use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
 use crate::domain::repo_check::BranchRules;
@@ -30,7 +30,9 @@ use crate::domain::{
     Preparing, RepoRoot, Session, Sha, Snapshot, Subject,
 };
 use crate::engine::Engine;
-use crate::engine::hosting::folders::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
+use crate::engine::hosting::folders::{
+    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening, tools_of,
+};
 use crate::engine::hosting::live::{Live, NewSetup, SaveSetup};
 use crate::engine::hosting::{AgentLogins, Host};
 use crate::engine::works::tests::stage::outside;
@@ -76,6 +78,7 @@ pub struct Now {
     pub script: String,
     /// The branch of the folder that an agent had before.
     pub before: Result<Option<String>, Failure>,
+    pub since_main: Result<Option<String>, Failure>,
     pub notes: Vec<String>,
     pub opens: Result<(), NotOpen>,
     /// What the agent gets there: servers with packages, and folders with programs.
@@ -134,6 +137,7 @@ impl Fake {
         let now = Now {
             script: WAITS.into(),
             before: Ok(None),
+            since_main: Ok(None),
             notes: Vec::new(),
             opens: Ok(()),
             servers: Vec::new(),
@@ -218,8 +222,16 @@ impl LiveFolders for Fake {
         self.now().before.clone()
     }
 
-    async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen> {
-        let how = fresh.map_or_else(String::new, |why| format!(" afresh: {why}"));
+    async fn since_main(&self, _: &str, _: &str) -> Result<Option<String>, Failure> {
+        self.now().since_main.clone()
+    }
+
+    async fn open(&self, work: &WorkPlace, start: &LiveStart) -> Result<Opening, NotOpen> {
+        let how = match start {
+            LiveStart::New { fresh: None } => String::new(),
+            LiveStart::New { fresh: Some(why) } => format!(" afresh: {why}"),
+            LiveStart::GoesOn => " again".into(),
+        };
         self.note(format!("open {}{how}", on(work)));
         let is_slow = self.now().opens_slowly;
         if is_slow {
@@ -283,6 +295,10 @@ impl LiveFolders for Fake {
         self.note("told");
         self.now().lost = None;
         Ok(())
+    }
+
+    async fn tools(&self, repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+        tools_of(repo, None).await
     }
 
     async fn look(&self, _: &WorkPlace) -> Result<Look, Failure> {

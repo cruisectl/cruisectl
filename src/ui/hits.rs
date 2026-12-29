@@ -18,6 +18,7 @@ use super::saving::Format;
 use super::screens::detail::Link;
 use crate::domain::noticed::NoticedId;
 use crate::domain::put_aside::AsideId;
+use crate::domain::repo_check::RepoNeed;
 use crate::domain::report::ReportOf;
 use crate::domain::slides::AgentsOnSlides;
 use crate::domain::{Action, Cause, ItemRef, Snapshot, StatusId, StoryKey};
@@ -60,6 +61,8 @@ pub enum Target {
     Row(RowId, Option<usize>),
     /// Opens this link, wherever it stands by now.
     Link(Link),
+    /// Opens the page of something that was done.
+    Deed(String),
     /// Opens this, wherever the user is.
     Item(ItemRef),
     /// Opens what a message of the engine is about, or the first list if it's about more
@@ -162,6 +165,10 @@ pub enum Spot {
     Session(Uuid),
     /// Something that was done, in the report.
     Done(RowId),
+    /// A repo of the settings, by its name.
+    Repo(String),
+    /// One of the things that a repo should have.
+    RepoPoint(RepoNeed),
     Noticed(NoticedRow),
     /// A story that has a slide or could have one.
     Slide(RowId),

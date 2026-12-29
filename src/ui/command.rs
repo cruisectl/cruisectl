@@ -23,6 +23,8 @@ pub enum ScreenId {
     Noticed,
     /// Work folders and commits of agents that were put aside.
     PutAside,
+    /// What each repo lacks before agents work in it.
+    Repos,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -83,6 +85,8 @@ pub enum ReportCmd {
     Client,
     /// Shows everything again.
     Full,
+    /// Lets an AI write the page as sentences, or shows what it wrote.
+    Text,
 }
 
 /// What a typed command does with the slides for a demo.
@@ -168,6 +172,8 @@ pub enum Cmd {
     Improve,
     /// Let an AI say what to look at in the changes of a pull request.
     Hints,
+    /// Let an AI prepare answers to the comments in the user's own pull request.
+    PrepareAnswers,
     Redraw,
     Show(ScreenId),
     Sync,
@@ -302,6 +308,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Noticed), &["noticed"], "Open what agents noticed"),
     command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the saved work"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
+    command(Cmd::Show(ScreenId::Repos), &["repos"], "What repos lack for agents"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Link, &["link"], "Link a PR to a story"),
     command(Cmd::OpenPr, &["pr"], "Open a pull request"),
@@ -312,6 +319,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Report(ReportCmd::Save), &["report save"], "Save the report in a file"),
     command(Cmd::Report(ReportCmd::Client), &["report client"], "Report for a client"),
     command(Cmd::Report(ReportCmd::Full), &["report full"], "Report for yourself"),
+    command(Cmd::Report(ReportCmd::Text), &["report text"], "Report as sentences"),
     command(Cmd::Slides(SlidesCmd::Open), &["demo"], "Slides for a demo"),
     command(Cmd::Slides(SlidesCmd::Save), &["demo save"], "Save the slides in a file"),
     command(Cmd::NewStory, &["new"], "Write a new story"),
@@ -320,6 +328,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::AskAi, &["ai"], "Let an AI write new stories"),
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
     command(Cmd::Hints, &["hints"], "AI hints for a pull request"),
+    command(Cmd::PrepareAnswers, &["answers"], "Let an AI draft answers"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
     command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call a story ready"),
@@ -484,6 +493,7 @@ mod tests {
             (":noticed", Cmd::Show(ScreenId::Noticed)),
             (":saved", Cmd::Show(ScreenId::PutAside)),
             (":log", Cmd::Show(ScreenId::Log)),
+            (":repos", Cmd::Show(ScreenId::Repos)),
             (":link", Cmd::Link),
             (":run", Cmd::StartRun),
             (":help", Cmd::Help),
@@ -509,6 +519,7 @@ mod tests {
             (":report save", Cmd::Report(ReportCmd::Save)),
             (":report client", Cmd::Report(ReportCmd::Client)),
             (":report full", Cmd::Report(ReportCmd::Full)),
+            (":report text", Cmd::Report(ReportCmd::Text)),
             (":demo", Cmd::Slides(SlidesCmd::Open)),
             (":demo save", Cmd::Slides(SlidesCmd::Save)),
             (":q", Cmd::Quit),
@@ -679,6 +690,7 @@ mod tests {
             [
                 "agents",
                 "ai",
+                "answers",
                 "backlog",
                 "board",
                 "connect",
@@ -701,6 +713,7 @@ mod tests {
                 "quit",
                 "ready",
                 "report",
+                "repos",
                 "run",
                 "saved",
                 "shell",

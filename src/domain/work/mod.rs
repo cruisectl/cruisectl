@@ -86,6 +86,7 @@ mod step;
 #[cfg(test)]
 mod tests;
 mod text;
+mod tidying;
 mod title;
 mod turn;
 mod user;
@@ -121,7 +122,8 @@ pub use order_text::{
 };
 pub use own_words::OwnWords;
 pub use page::{
-    HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd, Tried, WorkPage,
+    CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd,
+    Tried, WorkPage,
 };
 pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub(super) use points::each_once;
@@ -144,6 +146,7 @@ pub use step::{
     Yield,
 };
 
+pub use tidying::{TakeLess, Tidying};
 pub use title::refusing_title;
 pub use view::{HandOver, RunNotes, UserWish, WorkRequest, WorkView};
 pub use whole::in_few_words;

@@ -20,7 +20,7 @@ use super::outside::{
 use super::readiness::{doubts, share_of};
 use super::saying::Saying;
 use super::texts::{PrMeans, ReasonTurn};
-use super::{agree, agreed, fix, plan, review, test_run};
+use super::{agree, agreed, fix, plan, review, test_run, tidy_up};
 use crate::agent::live::{story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::Choice;
@@ -29,7 +29,7 @@ use crate::domain::Effort;
 use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, WorkId,
+    Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, TakeLess, WorkId,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::ports::{GitHub, LoopDeed};
@@ -128,10 +128,10 @@ const CHECK: &str = "- `check`: what somebody found who looked before you whethe
 const FAILED_TESTS: &str = "- `failed_tests`: how the last run of the tests failed. If `is_setup` is \
     true, the tests didn't run: this is the command that installs what they need, and it failed \
     or took too long before them. The user has chosen it, and it can run code of this repo. `blocked` \
-    names what the sandbox kept from them, such as a server. Find the reason. If it is in the \
-    code, repair it there. If it isn't, for example since a program is missing or a server is \
-    blocked, change nothing for it, and say in `cannot` what is missing. Only the user can \
-    allow or install it.\n";
+    names what the sandbox may have kept from them, such as a server or a Unix socket. Find \
+    the reason. If it is in the code, repair it there. If it isn't, for example since a program \
+    is missing or a server is blocked, change nothing for it, and say in `cannot` what is \
+    missing. Only the user can allow or install it.\n";
 const TO_UNDO: &str = "- `undo`: weakened checks that the user wants back: what happened to each, and \
     the texts before and after, if there are any. The end of a long text is cut off.\n";
 const HEADINGS: &str = "- `template_headings`: the headings in the template of this repo for pull \
@@ -400,6 +400,54 @@ fn add_new<'a>(texts: &mut Vec<String>, new: impl Iterator<Item = &'a str>) {
     }
 }
 
+/// Whether the agent only has to make its tidy-up smaller.
+fn takes_less(saved: &SavedWork) -> bool {
+    saved.work.tidying.less == TakeLess::Due
+}
+
+/// What holds for each change of the files.
+#[derive(Clone, Copy)]
+struct How<'a> {
+    undo: &'a Undo,
+    hides_key: bool,
+}
+
+/// What to do in this step, and the form of the answer.
+fn order_of(
+    saved: &SavedWork,
+    step: Step,
+    checks: plan::Checks,
+    fix: Option<&fix::Order>,
+    how: How<'_>,
+) -> (String, Value) {
+    let How { undo, hides_key } = how;
+    let is_tidy_up = saved.work.is_tidy_up();
+    let is_dropped = saved.work.asks_nobody();
+    if step == Step::Plan {
+        let order = plan::order(checks);
+        return if is_tidy_up {
+            tidy_up::plan(order, is_dropped)
+        } else {
+            order
+        };
+    }
+    let (task, shape) = match fix {
+        None if takes_less(saved) => {
+            let task = build::task_of(&tidy_up::less(), undo, hides_key);
+            (task, build::shape())
+        }
+        None => (build::task(undo, hides_key), build::shape()),
+        Some(fix) => (fix::task(fix, undo, hides_key), fix::shape()),
+    };
+    // The rules are about changing files.
+    let is_about_words = fix.is_some_and(|fix| fix.words.is_some());
+    if is_tidy_up && !is_about_words {
+        (tidy_up::change(&task, is_dropped), shape)
+    } else {
+        (task, shape)
+    }
+}
+
 /// What the writer was told, with a title that somebody else has read since. `None` if it was
 /// told nothing.
 pub(super) fn also_called(saved: &SavedWork, title: &str) -> Option<ToldStory> {
@@ -507,16 +555,17 @@ impl Words {
         let (checks, to_check) = self
             .add_criteria(&mut briefing, saved, record, &story.criteria, has_begun)
             .await?;
-        let (mut task, shape) = match &fix {
-            _ if step == Step::Plan => plan::order(checks),
-            None => (build::task(&wanted.undo, means.hides_key), build::shape()),
-            Some(fix) => {
-                fix.add_to(&mut briefing, &self.hidden);
-                (fix::task(fix, &wanted.undo, means.hides_key), fix::shape())
-            }
+        if let Some(fix) = &fix {
+            fix.add_to(&mut briefing, &self.hidden);
+        }
+        let how = How {
+            undo: &wanted.undo,
+            hides_key: means.hides_key,
         };
+        let (mut task, shape) = order_of(saved, step, checks, fix.as_ref(), how);
         // That task says it already.
-        let is_said = (fix.as_ref()).is_some_and(|fix| fix.is_left_over || fix.words.is_some());
+        let is_said = (fix.as_ref()).is_some_and(|fix| fix.is_left_over || fix.words.is_some())
+            || takes_less(saved);
         if has_begun && !is_said {
             let words = if fix.is_some() {
                 HAS_BEGUN_FIX
@@ -648,6 +697,11 @@ impl Script for Words {
         };
         match record.step {
             Step::Plan => {
+                if saved.work.is_tidy_up()
+                    && let Some(why) = tidy_up::nothing(answer)
+                {
+                    return Reading::NothingToTidy(why);
+                }
                 let asked = match given {
                     Some(Given::Checks(asked)) => Some(asked),
                     _ => None,

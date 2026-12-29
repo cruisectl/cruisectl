@@ -1,0 +1,28 @@
+---
+source: tests/ui/put_aside_deeds.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Saved work]   4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Put aside  3
+     PAY-142  feat/PAY-142-card-form  work folder  until 21 Mar  pay   3d
+              fix/refund              commits      while needed  pay   5d
+              docs/fees               commits      stays         pay  40d
+
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Put back feat/PAY-142-card-form in shop/pay?
+
+   This is about
+   /home/me/.local/share/cruisectl/trash/shop/pay/1772884800000~feat~PAY-142-ca
+   rd-form.
+   The whole work folder goes back to its place. If there is another one by
+   now, nothing changes.
+   If an agent has committed something in it, the next agent there takes that
+   over.
+
+ ❯ No                                                                         n
+   Yes                                                                        y
+
+ Up Down Move   Enter Choose   Esc No
+
+                                                                synced just now

@@ -7,6 +7,7 @@ mod models;
 mod start;
 mod typing;
 
+use std::fmt::Display;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -66,6 +67,8 @@ struct Context<'a> {
     web: &'a dyn Fn() -> Result<Web, PortError>,
     /// The way to GitHub.
     github: &'a dyn Fn(Wanted) -> Connecting,
+    /// Whether the setup has just brought the first stories, so that the UI has a tip.
+    follows_first_setup: bool,
 }
 
 impl Context<'_> {
@@ -110,7 +113,10 @@ enum Next {
     /// The demo opens.
     Demo,
     /// The UI opens with the settings of now.
-    Work,
+    Work {
+        /// Whether they had no stories to show before.
+        is_first: bool,
+    },
     /// The setup, for which the UI has closed.
     SetUp,
 }
@@ -140,6 +146,10 @@ pub fn run(cli: Cli) -> ExitCode {
     if let Some(Command::OpenNetwork { ports }) = &cli.command {
         return open_network(ports);
     }
+    if let Some(Command::OwnSockets { command }) = &cli.command {
+        let error = crate::pty::with_own_sockets(command);
+        return only_for_the_engine(&error);
+    }
     // It has to work without a home folder.
     if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(&cli)) {
         return end(bug_report::run(&profile));
@@ -150,7 +160,7 @@ pub fn run(cli: Cli) -> ExitCode {
     }
     let mut start = Start::of(cli);
     loop {
-        let next = match run_once(&start.cli) {
+        let next = match run_once(&start) {
             Ok(next) => next,
             Err(message) => return end(Err(message)),
         };
@@ -164,7 +174,8 @@ pub fn run(cli: Cli) -> ExitCode {
     }
 }
 
-fn run_once(cli: &Cli) -> Result<Next, String> {
+fn run_once(start: &Start) -> Result<Next, String> {
+    let cli = &start.cli;
     profile_of(cli)
         .and_then(|profile| Ok((Paths::for_profile(&profile)?, profile)))
         .map_err(|error| error.to_string())
@@ -191,6 +202,7 @@ fn run_once(cli: &Cli) -> Result<Next, String> {
                 env: &|name| std::env::var(name).ok(),
                 web: &Web::new,
                 github: &|wanted| Box::pin(connect_to_github(wanted)),
+                follows_first_setup: start.follows_first_setup,
             };
             let result = dispatch(cli, &mut context);
             // First, so that why it failed comes last.
@@ -204,27 +216,37 @@ struct Start {
     cli: Cli,
     /// The setup is for this profile. The demo has none that could be set up.
     own_profile: Option<String>,
+    /// Whether the first setup has just led here.
+    follows_first_setup: bool,
 }
 
 impl Start {
     fn of(cli: Cli) -> Self {
         let own_profile = cli.profile.clone();
-        Self { cli, own_profile }
+        Self {
+            cli,
+            own_profile,
+            follows_first_setup: false,
+        }
     }
 
     /// `None` if the program ends.
     fn then(self, next: Next) -> Option<Self> {
-        let (demo, profile) = match next {
+        let (demo, profile, follows_first_setup) = match next {
             Next::End | Next::SetUp => return None,
-            Next::Demo => (true, None),
-            Next::Work => (false, self.own_profile.clone()),
+            Next::Demo => (true, None, false),
+            Next::Work { is_first } => (false, self.own_profile.clone(), is_first),
         };
         let cli = Cli {
             demo,
             profile,
             command: None,
         };
-        Some(Self { cli, ..self })
+        Some(Self {
+            cli,
+            follows_first_setup,
+            ..self
+        })
     }
 
     /// Replaces this process, since the threads of the UI go on: they would take keys and
@@ -272,11 +294,13 @@ fn end(result: Result<(), String>) -> ExitCode {
 fn open_network(ports: &[u16]) -> ExitCode {
     match crate::pty::open_network(ports) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("Only the engine can use this command: {}.", error.kind());
-            ExitCode::FAILURE
-        }
+        Err(error) => only_for_the_engine(&error.kind()),
     }
+}
+
+fn only_for_the_engine(why: &dyn Display) -> ExitCode {
+    eprintln!("Only the engine can use this command: {why}.");
+    ExitCode::FAILURE
 }
 
 fn profile_of(cli: &Cli) -> Result<Profile, PathError> {
@@ -289,7 +313,12 @@ fn profile_of(cli: &Cli) -> Result<Profile, PathError> {
 
 fn dispatch(cli: &Cli, context: &mut Context) -> Result<Next, String> {
     let done = match cli.command {
-        Some(Command::OpenNetwork { .. } | Command::BugReport | Command::Models) => Ok(()),
+        Some(
+            Command::OpenNetwork { .. }
+            | Command::OwnSockets { .. }
+            | Command::BugReport
+            | Command::Models,
+        ) => Ok(()),
         Some(Command::Setup | Command::Login { .. } | Command::Logout { .. }) if cli.demo => {
             Err(DEMO_NEEDS_NOTHING.to_string())
         }

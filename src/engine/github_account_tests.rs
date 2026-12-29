@@ -993,6 +993,19 @@ async fn a_late_answer_never_makes_an_environment_quick() {
     assert_eq!(quick, [""; 0], "taken out meanwhile");
 }
 
+/// Also before anybody has logged in.
+#[tokio::test]
+async fn the_pages_are_on_the_host_of_the_settings() {
+    let world = World::new();
+    world.write("", &["shop/pay"]);
+    let site = |world: &World| world.account().site();
+    assert_eq!(site(&world).as_deref(), Some("https://github.com"));
+    world.write("host = \"example.ghe.com\"", &["shop/pay"]);
+    assert_eq!(site(&world).as_deref(), Some("https://example.ghe.com"));
+    world.write("host = 7", &["shop/pay"]);
+    assert_eq!(site(&world), None, "settings that can't be read");
+}
+
 #[tokio::test]
 async fn the_place_for_reviews_is_read_anew_and_never_guessed() {
     let world = World::new();

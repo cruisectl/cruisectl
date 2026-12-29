@@ -8,8 +8,9 @@
 //! The agent that plans proposes a check for each criterion. The one that reviews may object
 //! to each of them once, and the first one answers once: it keeps its check, and the user
 //! decides, or it gives another one. That one goes on without a question, but it isn't agreed,
-//! since the reviewer never reads it. What the user says counts more than both, and nobody asks
-//! about it again. If they say it in words, the agent that plans makes a check of them.
+//! since the reviewer only reads it with the finished change. What the user says counts more
+//! than both, and nobody asks about it again. If they say it in words, the agent that plans
+//! makes a check of them.
 
 mod answers;
 #[cfg(test)]
@@ -67,7 +68,8 @@ pub enum State {
         reason: Option<Said>,
     },
     /// The agent that plans gave this check instead of another one after an objection. The
-    /// reviewer hasn't read it, so it is not agreed. Say so where you show or use it.
+    /// reviewer hasn't read it before the build, so it is not agreed. Say so where you show or
+    /// use it.
     Changed {
         way: Way,
         /// What the reviewer had against the check before.
@@ -87,7 +89,8 @@ pub enum State {
         objection: Option<Said>,
     },
     /// What the agent that plans has made of the words of the user. The reviewer doesn't get
-    /// it, since it doesn't know these words, and nobody asks the user about it again.
+    /// it before the build, since it doesn't know these words, and nobody asks the user about it
+    /// again.
     AsTold(Way),
 }
 
@@ -205,6 +208,11 @@ impl Point {
             | State::ByUser(way)
             | State::AsTold(way) => Some(way),
         }
+    }
+
+    /// The check, if nobody has to say anything about it any more.
+    pub fn settled(&self) -> Option<&Way> {
+        self.way().filter(|_| self.left() == Left::Nothing)
     }
 
     /// The check as it stands beside the proof. The first of these targets is the shown one. The

@@ -17,6 +17,7 @@ use super::keys::is_plain;
 use super::new_story::Yes;
 use super::pasted::Texts;
 use super::posts::PostYes;
+use super::put_aside::AsideWish;
 use super::shown::{Shown, TOO_SOON};
 use super::sprints;
 use super::stopping::Unsaved;
@@ -82,6 +83,8 @@ pub(super) enum Answer {
     Leave(Leaving),
     /// Write this file in the place of the one that is there.
     ReplaceFile(Box<NewFile>),
+    /// Let an AI write the text with this ID anew, though the user has changed it.
+    WriteAnew,
     /// Go on with this login on GitHub, and send this.
     OtherLogin(Box<(Person, Errand)>),
     /// Forget the text of the open form for GitHub, and close it.
@@ -90,6 +93,8 @@ pub(super) enum Answer {
     DropWords,
     /// Tell this to a work of an agent.
     Tell(Box<WorkRequest>),
+    /// Do this with work that was put aside.
+    Aside(Box<AsideWish>),
     /// This is on GitHub. A no says that it isn't.
     Seen(Box<Doubt>),
 }

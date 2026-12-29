@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::replies::PutReplyAway;
+use super::report::PageToTell;
 use super::{PrId, PutAway, Sha, StoryKey};
 
 /// The most stories that one request may make.
@@ -121,14 +123,23 @@ pub enum AiRequest {
         head: Sha,
         agreed: Option<AiTarget>,
     },
+    /// Turns a page of the report into sentences. It has all that the program gets.
+    Report {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        page: Box<PageToTell>,
+        agreed: Option<AiTarget>,
+    },
     /// Puts a hint of [`AiRequest::Hints`] away, or brings it back. No AI hears of it.
     PutAway(Box<PutAway>),
+    /// The same for an answer of [`AiRequest::Replies`].
+    PutReplyAway(Box<PutReplyAway>),
     /// Never suggests this title again.
     Reject { title: String },
     /// Takes back [`AiRequest::Reject`].
     Restore { title: String },
     /// Stops the AI that writes this draft, or that looks for stories, checks one,
-    /// improves one or looks at a pull request under this ID. The note stays.
+    /// improves one, looks at a pull request or tells a report under this ID. The note stays.
     Stop { id: Uuid },
     /// Deletes a story that was made from this draft, if nobody changed it.
     TakeBack { id: Uuid, confirmed: bool },

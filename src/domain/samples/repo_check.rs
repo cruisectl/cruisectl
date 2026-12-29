@@ -23,7 +23,8 @@ const _: fn(RepoNeed, RepoPointState, RepoWay, RepoRequest) = |need, state, way,
         | RepoPointState::Gap
         | RepoPointState::Hint
         | RepoPointState::NotRead(_)
-        | RepoPointState::NotRun => {}
+        | RepoPointState::NotRun
+        | RepoPointState::Old => {}
     }
     match way {
         RepoWay::Setting(_) | RepoWay::NewFile(_) | RepoWay::RulesPage | RepoWay::RunTests => {}
@@ -77,6 +78,7 @@ pub fn repo_page() -> RepoPage {
     let not_read = RepoPointState::NotRead("GitHub is away.".into());
     RepoPage {
         repo: REPO.into(),
+        address: Some("https://github.com/shop/pay".into()),
         points: vec![
             RepoPoint {
                 help: None,
@@ -90,6 +92,7 @@ pub fn repo_page() -> RepoPage {
                 RepoPointState::NotRun,
                 Some(RepoWay::RunTests),
             ),
+            point(RepoNeed::MainRun, RepoPointState::Old, None),
             point(RepoNeed::RequiredChecks, not_read, None),
             point(
                 RepoNeed::Protection,
