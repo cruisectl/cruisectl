@@ -218,12 +218,13 @@ fn your_own_keys_are_shown() {
 
     ui.size = (120, 90);
     ui.keys("?");
-    let lines = ui.lines();
-    let is_there = lines.iter().any(|line| {
-        let rest = line.split_once(" gz ").map(|(_, rest)| rest.trim_start());
-        rest.is_some_and(|rest| rest.starts_with("Go to the board"))
-    });
-    assert!(is_there, "{}", ui.text());
+    let words = ui.text();
+    let words: Vec<_> = words.split_whitespace().collect();
+    assert!(
+        words.join(" ").contains("gz Go to the board"),
+        "{}",
+        ui.text()
+    );
 }
 
 #[test]

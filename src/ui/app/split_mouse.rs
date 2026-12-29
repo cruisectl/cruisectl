@@ -304,7 +304,7 @@ impl App {
     /// Everything is as before the drag. Returns whether there was one.
     pub(super) fn cancel_drag(&mut self) -> bool {
         let had_effect = self.can_cancel_drag();
-        self.put_story_back();
+        self.give_story_up();
         if let Some(Drag::Border(_, before)) = self.panes.drag.take() {
             self.panes.tabs = *before;
         }

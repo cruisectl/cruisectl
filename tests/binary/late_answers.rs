@@ -111,11 +111,11 @@ fn without_answers_an_escape_still_counts_at_once() {
     // On a busy computer, one try alone can take long.
     until("a quick Esc", || {
         ui.press("?");
-        ui.wait_for(&["Show all keys"]);
+        ui.wait_for(&["Half a page down"]);
         let start = Instant::now();
         ui.press("\x1b");
         ui.wait_until("page without help", |screen| {
-            !screen.contains("Show all keys")
+            !screen.contains("Half a page down")
         });
         start.elapsed() < Duration::from_millis(60)
     });
