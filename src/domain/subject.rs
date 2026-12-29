@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::folder_changes::{FolderChanges, FolderOwner};
 use super::half_merge::{MergeAt, MergeFolder};
 use super::noticed::NoticedPage;
 use super::proof::{CriterionId, ProofFile, ProofPage};
@@ -110,6 +111,9 @@ pub enum Subject {
     /// The merge of the main branch that waits in a work folder, and what was kept there. The
     /// engine looks into the folder.
     HalfMerge(MergeAt),
+    /// What the work folder of a story has changed, before there is a pull request. The engine
+    /// looks into it.
+    FolderChanges(FolderOwner),
     /// What this repo of the settings lacks before agents work in it. The engine collects it.
     Repo(String),
     /// The names of all repos of the settings. The engine reads them.
@@ -147,6 +151,8 @@ pub enum Content {
     OnlyAside(Box<OnlyAside>),
     /// `None` if there is no such work folder.
     HalfMerge(Option<Box<MergeFolder>>),
+    /// The same.
+    FolderChanges(Option<Box<FolderChanges>>),
     Repo(Box<RepoPage>),
     /// As the settings have them, each one once, and in their order.
     Repos(Vec<String>),
