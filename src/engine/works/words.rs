@@ -585,6 +585,9 @@ impl Words {
             };
             task = format!("{words}\n\n{task}");
         }
+        if step == Step::Plan && !conversation.is_started {
+            task = format!("{task}\n\n{READ_LITTLE}");
+        }
         if has_changed {
             task = format!("{HAS_CHANGED}\n\n{task}");
         }

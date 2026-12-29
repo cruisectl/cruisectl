@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::outside::Reading;
-use super::words::{CANNOT, READ_LITTLE, cannot, no_answer};
+use super::words::{CANNOT, cannot, no_answer};
 use super::{found_places, noticed};
 use crate::domain::agreed::checks_shape;
 use crate::domain::work::{Step, StepEnd, Yield};
@@ -62,7 +62,7 @@ fn task(checks: Checks) -> String {
         }
     };
     format!(
-        "{TASK}{checks}\n- {}\n- {}\n- {CANNOT}\n\n{READ_LITTLE}",
+        "{TASK}{checks}\n- {}\n- {}\n- {CANNOT}",
         found_places::task(Step::Plan),
         noticed::task()
     )
