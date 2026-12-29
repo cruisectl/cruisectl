@@ -165,6 +165,7 @@ pub fn spent() -> Spent {
         cached: Some(2),
         micro_dollars: Some(4),
         is_price_complete: false,
+        unpriced: Some(1),
     }
 }
 
@@ -250,6 +251,10 @@ pub fn holds() -> Vec<Hold> {
         Need::ChecksNotSettled {
             step: Step::Agree,
             why: "it isn't installed".into(),
+        },
+        Need::TokensUsed {
+            used: 31_200_000,
+            limit: 30_000_000,
         },
     ];
     let others = [

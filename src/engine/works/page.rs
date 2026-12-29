@@ -265,7 +265,6 @@ pub(super) fn how_ended(result: StepResult) -> HowEnded {
             LimitKind::Time => "it reached its time limit",
             LimitKind::Turns => "it reached its turn limit",
             LimitKind::Price => "it reached its price limit",
-            LimitKind::Tokens => "it reached its token limit",
         }),
         StepResult::Said(StepEnd::UsageLimit { .. }) => {
             failed("the usage limit of the agent was reached")

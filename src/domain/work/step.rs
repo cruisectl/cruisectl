@@ -280,7 +280,6 @@ pub enum LimitKind {
     Time,
     Turns,
     Price,
-    Tokens,
 }
 
 /// What agents have used up: of one step alone, or of a work in all.
@@ -301,6 +300,10 @@ pub struct Spent {
     /// `false` if a part of it has no known price, so that it cost more.
     #[serde(default)]
     pub is_price_complete: bool,
+    /// How many tokens the parts without a known price took. `None` for one step alone, and for
+    /// a sum from an older version. See [`Self::unpriced`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unpriced: Option<u64>,
 }
 
 /// Nothing, which costs nothing.
@@ -313,6 +316,7 @@ impl Default for Spent {
             cached: None,
             micro_dollars: None,
             is_price_complete: true,
+            unpriced: None,
         }
     }
 }
@@ -327,6 +331,7 @@ impl Spent {
         cached: None,
         micro_dollars: Some(0),
         is_price_complete: true,
+        unpriced: None,
     };
 
     /// Both together. If one is unknown, the known one counts, so the sum may
@@ -351,7 +356,15 @@ impl Spent {
             },
             micro_dollars: add(self.micro_dollars, other.micro_dollars),
             is_price_complete: self.is_price_complete && other.is_price_complete,
+            unpriced: Some(self.unpriced().saturating_add(other.unpriced())),
         }
+    }
+
+    /// The tokens of the parts whose price nobody knows. No limit in dollars holds these. In a
+    /// sum from an older version, any part can be one of them, so all count.
+    pub fn unpriced(self) -> u64 {
+        let of_all = || (!self.is_price_complete).then_some(self.tokens).flatten();
+        self.unpriced.or_else(of_all).unwrap_or(0)
     }
 }
 

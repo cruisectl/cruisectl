@@ -110,6 +110,23 @@ fn limit_reached(whose: &str, kind: LimitKind) -> String {
     format!("{whose} reached its {kind} limit. Go on for as much again, or drop the work.")
 }
 
+/// A plain "token limit" could also be one of the service.
+fn tokens_used(used: u64, limit: u64) -> String {
+    let [used, limit] = [used, limit].map(millions);
+    format!(
+        "The agents have used {used} million tokens here without telling a price, so your limit in \
+         dollars can't hold them. cruisectl stops at `million_tokens` under `[loop]` in your \
+         settings instead. Go on for {limit} million more, or drop the work."
+    )
+}
+
+fn millions(tokens: u64) -> String {
+    match (tokens / 1_000_000, tokens / 100_000 % 10) {
+        (all, 0) => all.to_string(),
+        (all, tenths) => format!("{all}.{tenths}"),
+    }
+}
+
 /// The limit for the price can't count what nobody knows, so the user has to.
 fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
     let go_on = if is_limited {
@@ -154,6 +171,7 @@ fn question(need: &Need) -> String {
         Need::Stalled(step) => stalled(*step),
         Need::StepLimit { step, kind } => limit_reached(&capital(*step), *kind),
         Need::WorkLimit(kind) => limit_reached("The work", *kind),
+        Need::TokensUsed { used, limit } => tokens_used(*used, *limit),
         Need::StepUnclear(Step::AskCopilot) => ASKED_COPILOT.into(),
         Need::StepUnclear(step) => {
             format!("It's unclear whether {step} worked. Go on to look again.")
@@ -451,7 +469,6 @@ pub(super) fn limit(kind: LimitKind) -> &'static str {
         LimitKind::Time => "time",
         LimitKind::Turns => "turn",
         LimitKind::Price => "price",
-        LimitKind::Tokens => "token",
     }
 }
 

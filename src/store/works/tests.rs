@@ -21,10 +21,11 @@ pub fn work_id(number: u128) -> WorkId {
     WorkId(Uuid::from_u128(number))
 }
 
-/// As the saved rows of earlier versions have it, which don't tell the cached tokens apart.
+/// As the saved rows of earlier versions have it, which tell no tokens apart.
 fn spent() -> Spent {
     Spent {
         cached: None,
+        unpriced: None,
         ..crate::domain::samples::spent()
     }
 }
@@ -517,8 +518,31 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_story,
         is_about_tidying,
         is_not_settled,
+        is_about_tokens,
     ];
     kinds.iter().any(|is_one| is_one(hold))
+}
+
+fn is_about_tokens(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::TokensUsed { .. }))
+}
+
+/// The user has allowed more of them before.
+fn with_used_tokens() -> SavedWork {
+    let work = queued(136);
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Build),
+            hold: holds().into_iter().find(is_about_tokens),
+            counts: Counts {
+                tokens_before: 1_200_000,
+                ..work.counts
+            },
+            spent: crate::domain::samples::spent(),
+            ..work
+        },
+        beside: Beside::default(),
+    }
 }
 
 fn is_about_tidying(hold: &Hold) -> bool {
@@ -771,7 +795,11 @@ pub fn saved_works() -> Vec<SavedWork> {
         ..saved
     });
     let works = works.chain(newest_works()).chain(tidy_ups());
-    let last = [without_settled_checks(), without_checks()];
+    let last = [
+        without_settled_checks(),
+        without_checks(),
+        with_used_tokens(),
+    ];
     works.chain(last).collect()
 }
 

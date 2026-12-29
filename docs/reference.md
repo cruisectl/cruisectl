@@ -204,10 +204,10 @@ minutes = 60 # for one step of an agent
 turns = 200 # also for one step
 hours = 4 # for all steps of a story together
 dollars = 20 # for a story, as far as the agent tells its price
-million_tokens = 30 # for a story, if a part of it has no price
+million_tokens = 30 # for the parts of a story without a price
 ```
 
-Codex and Gemini CLI don't say what they cost, so for them `million_tokens` takes the place of `dollars`. All tokens that go through a model count, also those that it reads again from a cache. They cost less, so the same number can mean very different prices. cruisectl looks at `million_tokens` between two steps, so the last step can go beyond it.
+Codex and Gemini CLI don't say what they cost, so for them `million_tokens` takes the place of `dollars`. The same is true for a step of another agent that ends before it could tell its price. What has a price only counts for `dollars`. All tokens that go through a model count, also those that it reads again from a cache. They cost less, so the same number can mean very different prices. cruisectl looks at `million_tokens` between two steps, so the last step can go beyond it. If you go on then, the agents get as many again from there.
 
 A repo can have more settings:
 

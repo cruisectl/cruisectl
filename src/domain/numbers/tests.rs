@@ -450,7 +450,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             }
             | Need::UsageLimit
             | Need::WaitedTooLong(Why::UsageLimit) => "UsageLimit",
-            Need::StepLimit { .. } | Need::WorkLimit(_) => "Limit",
+            Need::StepLimit { .. } | Need::WorkLimit(_) | Need::TokensUsed { .. } => "Limit",
             Need::Login(_) | Need::ReviewerLogin(_) => "LoginMissing",
             Need::GaveUp(_) => "GaveUp",
             Need::TestsRed => "TestsRed",

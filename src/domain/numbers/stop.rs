@@ -71,7 +71,9 @@ impl StopKind {
                     is_limited: true, ..
                 } => Self::UsageLimit,
                 Need::PriceUnknown { .. } => Self::PriceUnknown,
-                Need::StepLimit { .. } | Need::WorkLimit(_) => Self::Limit,
+                Need::StepLimit { .. } | Need::WorkLimit(_) | Need::TokensUsed { .. } => {
+                    Self::Limit
+                }
                 Need::Login(_) | Need::ReviewerLogin(_) => Self::LoginMissing,
                 Need::GaveUp(_) => Self::GaveUp,
                 Need::TestsRed => Self::TestsRed,

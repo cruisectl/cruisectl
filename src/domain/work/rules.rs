@@ -62,8 +62,7 @@ pub struct LoopRules {
     pub seconds: u64,
     /// What a work may cost, in millionths of a dollar.
     pub micro_dollars: u64,
-    /// How many tokens may go through the models for a work, as long as a part of it has no
-    /// known price.
+    /// How many tokens the parts of a work without a known price may take.
     pub tokens: u64,
 }
 

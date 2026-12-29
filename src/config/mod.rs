@@ -183,7 +183,7 @@ pub struct LoopConfig {
     /// For all steps of a story together.
     pub hours: u32,
     pub dollars: u32,
-    /// Only counts for a story where an agent doesn't tell its price.
+    /// Only for the parts of a story without a known price.
     pub million_tokens: u32,
 }
 
