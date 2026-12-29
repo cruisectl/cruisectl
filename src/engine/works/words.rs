@@ -30,8 +30,8 @@ use crate::domain::noticed::Claims;
 use crate::domain::pr_text::{Gaps, Hiding, code_without_secrets};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Conversation, Facts, FixOrder, LOST_PART, LoopRules, Open, OwnWords, Step, StepRecord,
-    TakeLess, WorkId,
+    Conversation, Facts, FixOrder, LOST_PART, LoopRules, MEMORY_RAN_OUT, Open, OwnWords, Step,
+    StepRecord, TakeLess, WorkId,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::ports::{GitHub, LoopDeed};
@@ -618,6 +618,10 @@ impl Words {
             .await?;
         if let Some(fix) = &fix {
             fix.add_to(&mut briefing, &self.hidden);
+        }
+        let last = saved.beside.last_run.as_ref();
+        if step != Step::Plan && last.is_some_and(|last| last.out_of_memory.is_some()) {
+            briefing.explain("memory_ran_out", &true.into(), MEMORY_RAN_OUT);
         }
         let how = How {
             undo: &wanted.undo,

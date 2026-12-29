@@ -46,8 +46,12 @@ pub(super) struct Group {
 /// How much memory may be taken, in bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Most {
-    /// By one agent with all its children, unless the user wants something else.
+    /// By one agent with all its children, unless the user wants something else or more is
+    /// free.
     each: u64,
+    /// By one, as long as that much is free. Half of a computer with 32 GB is too little for
+    /// one large build.
+    free: u64,
     /// By all agents together, also those of another engine.
     all: u64,
     /// What the user wants for one.
@@ -63,16 +67,21 @@ struct MostForOne {
 }
 
 impl Most {
-    /// Half of the computer's memory for one, and three quarters for all, so that
-    /// the user can still work.
+    /// Half of the computer's memory for one, or all that is free but an eighth, and three
+    /// quarters for all, so that the user can still work.
     fn of(info: &str) -> Option<Self> {
-        let mut lines = info.lines();
-        let all = lines.find_map(|line| line.strip_prefix("MemTotal:"))?;
-        let all: u64 = all.trim().strip_suffix(" kB")?.parse().ok()?;
+        let kb = |name: &str| {
+            let line = info.lines().find_map(|line| line.strip_prefix(name))?;
+            line.trim().strip_suffix(" kB")?.parse::<u64>().ok()
+        };
+        let all = kb("MemTotal:")?;
+        // An old system doesn't say it. Then the half has to do.
+        let free = kb("MemAvailable:").unwrap_or_default();
         // In whole MB, since the system rounds to its pages.
         let part = |kb: u64| kb / 1024 * 1024 * 1024;
         Some(Self {
             each: part(all / 2),
+            free: part(free.saturating_sub(all / 8)),
             all: part(all / 4 * 3),
             wanted: None,
         })
@@ -82,7 +91,8 @@ impl Most {
     /// would leave the user nothing as soon as two of them take it.
     fn for_one(self, together: bool) -> MostForOne {
         let top = if together { self.all } else { self.each };
-        let bytes = self.wanted.unwrap_or(self.each).min(top);
+        let usual = self.each.max(self.free);
+        let bytes = self.wanted.unwrap_or(usual).min(top);
         MostForOne {
             bytes,
             can_grow: bytes < top,
@@ -96,8 +106,13 @@ pub(super) fn bus(env: &[(String, String)]) -> Variables {
     env.iter().filter(is_part).cloned().collect()
 }
 
-/// A group that may take only a part of the computer's memory, `wanted` in bytes or the
-/// half. `None` if that doesn't work here. This asks systemd, so it takes a moment.
+/// How much something that starts now may take with all its children, in bytes. See [`group`].
+pub fn most_memory(env: &[(String, String)], wanted: Option<u64>) -> Option<u64> {
+    group(&bus(env), wanted).map(|group| group.counted.most)
+}
+
+/// A group that may take only a part of the computer's memory, `wanted` in bytes or what
+/// [`Most`] gives. `None` if that doesn't work here. This asks systemd, so it takes a moment.
 pub(super) fn group(bus: &[(String, String)], wanted: Option<u64>) -> Option<Group> {
     let info = fs::read_to_string("/proc/meminfo").ok()?;
     let systemd = Systemd::find(bus, NAME)?;

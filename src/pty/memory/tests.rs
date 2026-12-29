@@ -13,6 +13,7 @@ use crate::pty::tests::fake::{has_memory_limit, script, temp_dir};
 const MB: u64 = 1024 * 1024;
 const MOST: Most = Most {
     each: 64 * MB,
+    free: 0,
     all: 96 * MB,
     wanted: None,
 };
@@ -142,10 +143,17 @@ fn the_parts_of_the_memory_are_known() {
     let info = "MemFree: 1 kB\nMemTotal:       32000001 kB\n";
     let expected = Most {
         each: 15_625 * MB,
+        free: 0,
         all: 23_437 * MB,
         wanted: None,
     };
     assert_eq!(Most::of(info), Some(expected));
+    let info = format!("{info}MemAvailable:   24000000 kB\n");
+    let free = Most {
+        free: 19_531 * MB,
+        ..expected
+    };
+    assert_eq!(Most::of(&info), Some(free));
     assert_eq!(Most::of("MemFree: 1 kB"), None);
 }
 
@@ -169,6 +177,35 @@ fn the_user_can_give_one_more_or_less_but_not_everything() {
         };
         let one = Most { wanted, ..MOST }.for_one(together);
         assert_eq!(one, expected, "{wanted:?} {together}");
+    }
+}
+
+/// One large build needs more than the half. But what others have taken stays with them.
+#[test]
+fn one_gets_more_than_the_half_if_that_is_free() {
+    for (free, wanted, together, bytes, can_grow) in [
+        (80, None, true, 80, true),
+        (200, None, true, 96, false),
+        (20, None, true, 64, true),
+        // Nothing limits all of them, so two could take everything.
+        (80, None, false, 64, false),
+        (80, Some(10), true, 10, true),
+        (80, Some(90), true, 90, true),
+    ] {
+        let expected = MostForOne {
+            bytes: bytes * MB,
+            can_grow,
+        };
+        let most = Most {
+            free: free * MB,
+            wanted: wanted.map(|most: u64| most * MB),
+            ..MOST
+        };
+        assert_eq!(
+            most.for_one(together),
+            expected,
+            "{free} {wanted:?} {together}"
+        );
     }
 }
 

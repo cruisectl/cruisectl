@@ -120,7 +120,7 @@ pub use lost::{
     AgreedLoss, LOST_FILES, LeftOut, LeftWithout, LostChange, LostFile, LostId, LostInMerge,
     LostPlace, LostSeal, LostWhat, cut_to_room, loss_of,
 };
-pub use memory::OutOfMemory;
+pub use memory::{MEMORY_RAN_OUT, OutOfMemory, memory_rule};
 pub use next::next;
 pub use noted::{LONGEST_NOTED, MOST_NOTED, MOST_SEEN_NOTES, NotNoted, Noted, RefusedNote};
 pub use order_text::{

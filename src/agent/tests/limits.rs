@@ -1,7 +1,7 @@
 //! What holds whatever an agent does or says.
 
 use std::num::NonZeroU64;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use super::super::disks::Space;
@@ -208,6 +208,40 @@ async fn an_agent_that_ended_without_enough_memory_says_so() {
         more.contains("The memory ran out") && more.contains("2 GB"),
         "{more}"
     );
+}
+
+/// Its programs show it the memory of the whole computer, and say nothing about the limit.
+#[tokio::test]
+async fn an_agent_that_runs_programs_knows_how_much_memory_they_may_take() {
+    if !has_sandbox() {
+        return;
+    }
+    const GB: u64 = 1024 * 1024 * 1024;
+    let mut stage = Stage::playing("");
+    let told: Arc<Mutex<Vec<(String, Option<u64>)>>> = Arc::default();
+    let telling = Arc::clone(&told);
+    stage.runner.start = Arc::new(move |launch, input| {
+        let Limits::Agent { most_memory, .. } = &launch.limits else {
+            panic!("no agent");
+        };
+        let most = most_memory.map(NonZeroU64::get);
+        let words = String::from_utf8_lossy(&input).into_owned();
+        telling.lock().expect("told").push((words, most));
+        start_piped(launch, input)
+    });
+    for (limit, rights, is_told) in [
+        (Some(20 * GB), Rights::Write, true),
+        (Some(20 * GB), Rights::Read, false),
+        // Nothing limits it here.
+        (None, Rights::Write, false),
+    ] {
+        stage.runner.most_memory = Arc::new(move |_, _| limit);
+        stage.run(StepJob { rights, ..job() }).await;
+        let (words, most) = told.lock().expect("told").pop().expect("a start");
+        assert_eq!(words.contains("at most 20 GB of memory"), is_told);
+        // What it hears is what it gets.
+        assert_eq!(most, limit.filter(|_| is_told));
+    }
 }
 
 /// The limit of the settings reaches the sandbox.

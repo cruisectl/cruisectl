@@ -44,6 +44,26 @@ impl OutOfMemory {
     }
 }
 
+/// What an agent has to know about its memory before it starts anything. Its programs show it
+/// all of the computer's, and they don't say why the system ended one of them.
+#[must_use]
+pub fn memory_rule(most_mb: u64) -> String {
+    format!(
+        "All that you start may take at most {} of memory together, and there is no swap. `free` \
+         and other programs show the whole computer, so don't go by them. If a program is ended \
+         with signal 9 (SIGKILL) or exit code 137, it most likely hit this limit. That says \
+         nothing about the code, and the same command would most likely be ended again. So don't \
+         just repeat it: do less at once, for example with fewer jobs, without debug information, \
+         or only a part of it. If that doesn't help, say so in your answer instead of trying on.",
+        in_gb(most_mb)
+    )
+}
+
+/// What the next agent has to know if that happened to the one before it.
+pub const MEMORY_RAN_OUT: &str = "- `memory_ran_out`: while the last agent worked on this story, \
+    the system ended a program because the memory ran out. If you need the same program, don't \
+    start it in the same way again.\n";
+
 fn in_gb(mb: u64) -> String {
     match (mb / 1024, mb % 1024 * 10 / 1024) {
         (whole, 0) => format!("{whole} GB"),
@@ -54,6 +74,14 @@ fn in_gb(mb: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rule_names_the_limit() {
+        let rule = memory_rule(20_480);
+        for part in ["at most 20 GB of memory", "SIGKILL", "137", "`free`"] {
+            assert!(rule.contains(part), "{part}: {rule}");
+        }
+    }
 
     #[test]
     fn the_advice_fits_to_what_the_settings_can_change() {
