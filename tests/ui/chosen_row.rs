@@ -191,17 +191,17 @@ fn in_a_form_it_is_the_field_without_a_cursor_of_its_own() {
     walk(&mut ui, &[(Up, "❯Type")]);
 
     let mut ui = starting::form();
-    walk(&mut ui, &[(TAB, "❯Story")]);
+    walk(&mut ui, &[(TAB, "❯ Story")]);
     // The instructions have a cursor that can be seen.
     ui.key(TAB);
-    walk(&mut ui, &[(TAB, "❯It also gets the rules")]);
-    walk(&mut ui, &[(TAB, "❯Start the agent"), (TAB, "❯Repo")]);
+    walk(&mut ui, &[(TAB, "❯ It also gets the rules")]);
+    walk(&mut ui, &[(TAB, "❯ Start the agent"), (TAB, "❯ Repo")]);
 
     // A value of several rows has its name in the first one.
     let mut offer = starting::offer(starting::STORY);
     offer.repos[0].name = format!("shop/{}", "billing-".repeat(20));
     let mut ui = starting::with_form(offer);
-    walk(&mut ui, &[(Up, "❯Repo")]);
+    walk(&mut ui, &[(Up, "❯ Repo")]);
 
     let mut ui = detail(snapshot(), pr(88));
     ui.keys("p");

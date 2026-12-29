@@ -125,9 +125,6 @@ impl AgentSheet {
         let spare = room - reasons.len();
         let gap = usize::from(spare > 0);
         let height = |lines: usize| Constraint::Length(u16::try_from(lines).unwrap_or(0));
-        // The one that has the keys gets more room.
-        let share = |row| Constraint::Fill(if self.focus == row { 2 } else { 1 });
-        let is_open = !self.is_alone && self.reader().is_open();
         let [
             _,
             top,
@@ -139,23 +136,22 @@ impl AgentSheet {
             below,
             send,
             keys,
-        ] = Layout::vertical([
-            height(usize::from(spare > FOR_GAP)),
-            height(values_height),
-            height(self.branch(columns).len()),
-            height(gap),
-            height(about.len()),
-            share(Row::Told),
-            if is_open {
-                share(Row::Task)
-            } else {
-                height(self.least_of_task())
-            },
-            height(reasons.len()),
-            height(last - 1),
-            height(1),
-        ])
-        .areas(inside);
+        ] =
+            Layout::vertical([
+                height(usize::from(spare > FOR_GAP)),
+                height(values_height),
+                height(self.branch(columns).len()),
+                height(gap),
+                height(about.len()),
+                Constraint::Fill(1),
+                height(self.rows_of_task(
+                    texts + room - reasons.len() - gap - usize::from(spare > FOR_GAP),
+                )),
+                height(reasons.len()),
+                height(last - 1),
+                height(1),
+            ])
+            .areas(inside);
         let mut rows = top.rows();
         for value in &values {
             self.draw_value(frame, &mut rows, value, theme, hits);
@@ -220,6 +216,21 @@ impl AgentSheet {
             has_focus: self.focus == Row::Send,
             is_typed_beside: self.focus == Row::Send && self.is_typed_beside,
         }
+    }
+
+    /// The rows of the rules and the story, if both texts have so many. The one with the keys
+    /// gets more of them, and the other one still shows a row of its own.
+    fn rows_of_task(&self, all: usize) -> usize {
+        let least = self.least_of_task();
+        if self.is_alone || !self.reader().is_open() {
+            return least;
+        }
+        let wanted = match self.focus {
+            Row::Told => all / 3,
+            Row::Task => all * 2 / 3,
+            _ => all / 2,
+        };
+        wanted.clamp(least, all.saturating_sub(LEAST_OF_TEXT).max(least))
     }
 
     /// The rows that the rules and the story need, with their name.

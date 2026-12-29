@@ -262,7 +262,8 @@ fn the_output_and_the_next_step_are_shown() {
 
     assert_snapshot!(ui.text());
     ui.key(KeyCode::Home);
-    assert!(ui.shows("npm says 1 "), "{}", ui.text());
+    let is_first = |row: &String| row.trim() == "npm says 1";
+    assert!(ui.lines().iter().any(is_first), "{}", ui.text());
     assert!(!ui.shows("npm says 40"), "{}", ui.text());
     // The task is there again for the next start.
     ui.click("shop/billing-api");

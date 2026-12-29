@@ -4,25 +4,25 @@ expression: ui.text()
 ---
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
- ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
- │  Repo     ← shop/billing-api (1 of 2) →                                    │
- │  Agent    Claude Code                                                      │
- │  Story    ← goes from To Do to In Progress →                               │
- │  Branch   feat/PAY-155-cache-customer-lookup                               │
- │                                                                            │
- │ ❯You tell the agent:                                                       │
- │  Work on the story. Read only the tests.                                   │
- │  Don't push.                                                               │
- │  It also gets this (rows 1 to 1 of 30):                                    │
- │  Line 1 of the story                                                       │
- │ There is no login for agents yet. Run this in a terminal, then start the   │
- │ agent again:                                                               │
- │ cd                                                                         │
- │ '/home/alex/.local/share/cruisectl/profiles/default/agent-homes/claude/sig │
- │ n-in' &&                                                                   │
- │ CLAUDE_CONFIG_DIR='/home/alex/.local/share/cruisectl/profiles/default/agen │
- │ t-homes/claude/sign-in' claude auth login                                  │
- │ Ctrl+s Start   Ctrl+y Copy command   Tab Next   Ctrl+e Editor   Esc Cancel │
- └────────────────────────────────────────────────────────────────────────────┘
+ Start an agent for PAY-155
+   Repo     ← shop/billing-api (1 of 2) →
+   Agent    Claude Code
+   Story    ← goes from To Do to In Progress →
+   Branch   feat/PAY-155-cache-customer-lookup
+
+   You tell the agent:
+ ❯ Work on the story. Read only the tests.
+   Don't push.
+
+   It also gets the rules and the story (30 rows)
+   There is no login for agents yet. Run this in a terminal, then start the
+   agent again:
+   cd
+   '/home/alex/.local/share/cruisectl/profiles/default/agent-homes/claude/sign-
+   in' &&
+   CLAUDE_CONFIG_DIR='/home/alex/.local/share/cruisectl/profiles/default/agent-
+   homes/claude/sign-in' claude auth login
+   Start the agent   Ctrl+s or F2
+ Ctrl+s Start   Ctrl+y Copy command   Tab Next   Ctrl+e Editor   Esc Cancel
 
                                                                 synced just now

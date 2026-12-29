@@ -527,7 +527,7 @@ fn in_the_smallest_window_long_names_and_a_reason_leave_room_for_both_texts() {
     assert!(ui.shows("Line 1 of the story"), "{}", ui.text());
     starts(&ui.ctrl('s'));
 
-    let mut ui = long(300, 400);
+    let mut ui = long(500, 600);
     ui.size = (80, 24);
     assert!(ui.shows("Make the window larger"), "{}", ui.text());
     assert_eq!(ui.ctrl('s'), []);
