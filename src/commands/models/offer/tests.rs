@@ -310,7 +310,9 @@ fn yes_for(settings: &str) -> Try {
 
 /// What an agent of `OpenCode` would start with in this repo.
 fn model_in(settings: &str, repo: &str) -> Result<Option<String>, String> {
-    let config = Config::parse(settings, None).expect("settings");
+    let world = world(settings);
+    let home = world.temp.path();
+    let config = Config::parse(settings, Some(home)).expect("settings");
     let repo = config
         .repos
         .iter()
