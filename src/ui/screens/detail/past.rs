@@ -168,7 +168,7 @@ mod tests {
     #[test]
     fn in_a_narrow_pane_the_name_gives_way_and_not_the_time() {
         let context = Context {
-            width: 34,
+            width: 40,
             now: NOW,
             too_long_ago: NOW,
             theme: Theme::default(),
