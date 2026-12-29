@@ -17,7 +17,7 @@ use super::agreed::Planned;
 use super::answers::{Texts, older_fixes};
 use super::bots::NotKnown;
 use super::deeds::no_job;
-use super::findings::{Comment, Findings, review_note, with_checks};
+use super::findings::{Comment, Findings, review_note, with_checks, with_story};
 use super::noticed;
 use super::outside::{Assignment, Failure, NoJob, Reading};
 use super::people::Below;
@@ -33,8 +33,8 @@ use crate::domain::review::{
     read_review, shape as review_shape,
 };
 use crate::domain::weakened::{FilePair, Text};
-use crate::domain::work::{Conversation, Step, StepRecord, Work};
-use crate::domain::{PrId, Remark, RemarkId, Same, Sha, Talk, Thread};
+use crate::domain::work::{Conversation, Step, StepRecord, Work, WorkPlace};
+use crate::domain::{Fingerprint, PrId, Remark, RemarkId, Same, Sha, Talk, Thread};
 use crate::ports::PrTexts;
 use crate::secrets::Hidden;
 use crate::store::{NoteKind, SavedWork};
@@ -70,11 +70,29 @@ const EARLIER: &str = "- `earlier`: what earlier reviews have found and other AI
     each with its number. `state` says how far it is. `reason` is why the writer thinks that it is \
     wrong. `user` is what the user has decided about it, and that counts.\n";
 
-const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mistakes, cases that \
+const REPAIRS: &str = "- `repairs`: what has changed in the files since the newest review, in the \
+    form of `changes`.\n";
+
+/// What a reviewer looks for if nobody has read all of the change for this story.
+const ALL: &str = "Look for what makes the story wrong, unsafe or untrue: mistakes, cases that \
     nobody thought of, criteria that aren't met, and code or tests that only pretend, for example \
     a special case for a test. Read the code around the changes too. Leave out taste and what a \
-    linter would say.\n\
-    Ask two questions about what this change brings:\n\
+    linter would say.\n";
+/// The same if somebody has. Without it, each review would find something else in the same
+/// code, and there would be no end.
+const ONLY_REPAIRS: &str = "An earlier review has read all of `changes` as it was then, for the \
+    same story. `repairs` is what has changed since, and it is empty if nothing has. So this \
+    review is a smaller one:\n\
+    \u{20} - Look at each one in `earlier`.\n\
+    \u{20} - Look whether `repairs` is right: mistakes, cases that nobody thought of, what it \
+    breaks at another place, and code or tests that only pretend, for example a special case for \
+    a test. Read the code around it too.\n\
+    Don't search the rest of `changes` once more. It is there so that you understand `repairs` \
+    and can answer about each criterion, against its planned check as it is now, and about the \
+    description. A mistake outside of `repairs` that you come across all the same is only a \
+    finding if its `weight` is `high`. Leave out taste and what a linter would say.\n";
+
+const TASK: &str = "Ask two questions about what this change brings:\n\
     \u{20} - If older data arrives late, such as the answer to an earlier request, can it replace \
     something newer?\n\
     \u{20} - Does a default or a fallback hide that something is unknown, so that it looks empty, \
@@ -103,13 +121,18 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     important that neither of them tells, or `not_needed` if it does something that neither the \
     story nor one of its criteria needs, such as another feature, a new file with only notes, a \
     plan or a draft of the pull request, or tidying up in code that the story doesn't touch. \
-    People should be able to review it in one go, so go through all of the change for that, and name each such part once, with what it does. Tests and docs of what the \
+    People should be able to review it in one go, so go through {all} for that, and name each such part once, with what it does. Tests and docs of what the \
     story needs, and what `guide` asks for, are needed too. If such a part is also wrong or \
     unsafe, that is a finding of its own about `code`, and if it is important and neither the \
     title nor the description tells of it, one about `not_described`. `criterion` is the number of the one that isn't met \
     because of it, or `null`. `path` and `line` say where it is in the new files. `words` says what \
-    is wrong, when it happens and what follows from it. `weight` is `high` if it makes the story \
-    wrong, unsafe or untrue, and `low` for all else, also for all that is only `not_needed`. The same mistake at another place is a new \
+    is wrong, when it happens and what follows from it. `weight` is `high` only if one of these is so: a \
+    criterion isn't met, a user or a colleague would notice it once they work with this change, \
+    somebody can lose data or money, somebody can see or do what they may not, a test only \
+    pretends, or the title or the description says something untrue. Then `words` says who \
+    notices or loses what. All else is `low`: a test that could be stricter, a name, a comment, \
+    a case that can hardly happen, and all that is only `not_needed`. A `high` one is sent back \
+    to the writer and costs another round. The same mistake at another place is a new \
     finding, and so is another mistake at the same place.\n\
     - `earlier`: one entry for each one in `earlier`, by its `number`. `now` is `still_there`, \
     `gone`, or `unsure`. Look at the code itself, and don't take anybody's word for it. If the \
@@ -118,8 +141,14 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     - `checked`: what you have looked at, in a few short sentences, also if you have found \
     nothing.";
 
-fn task() -> String {
-    format!("{TASK}\n- {}", noticed::task())
+fn task(has_repairs: bool) -> String {
+    let (start, all) = if has_repairs {
+        (ONLY_REPAIRS, "`repairs`")
+    } else {
+        (ALL, "all of the change")
+    };
+    let task = TASK.replace("{all}", all);
+    format!("{start}{task}\n- {}", noticed::task())
 }
 
 pub(super) fn shape() -> Value {
@@ -135,6 +164,7 @@ pub struct Given {
     commit: Sha,
     criteria: Vec<String>,
     changes: Vec<FilePair>,
+    story: Fingerprint,
     earlier: Vec<AiFinding>,
     /// Of the comments among them.
     texts: Texts,
@@ -207,12 +237,22 @@ impl Words {
         let tests = test_run::said_about(&proof, &changed.tree);
         let planned = Planned::of(&proof, &story.criteria);
 
+        let print = Fingerprint::of_details(&story);
+        let repairs = match known.reviewed_for(&print) {
+            Some(before) => {
+                self.repairs(&place, before, &commit, &changed.files)
+                    .await?
+            }
+            None => None,
+        };
+
         let given = Given {
             by: means.choice.program.command(),
             fixed_before: known.only_fixed_before(&commit),
             earlier: known.earlier(work, &commit, comments),
             criteria: story.criteria.clone(),
             changes: changed.files,
+            story: print,
             commit,
             texts: of_comments,
             checks: planned.settled(),
@@ -227,12 +267,17 @@ impl Words {
         briefing.add_guide(guide);
         let texts = shown_texts(&texts, &self.hidden, &mut briefing);
         briefing.add("pull_request", &texts);
+        let room = MOST_OF_ALL - repairs.as_ref().map_or(0, |repairs| repairs.size);
         let (given, changes) = in_background(move || {
-            let changes = changes_of(&given.changes);
+            let changes = changes_in(&given.changes, room);
             (given, changes)
         })
         .await?;
         briefing.add_as_it_is("changes", changes.shown.into());
+        let has_repairs = repairs.is_some();
+        if let Some(repairs) = repairs {
+            briefing.explain_as_it_is("repairs", repairs.shown.into(), REPAIRS);
+        }
         briefing.left_out.extend(changes.left_out);
         match tests {
             Some(tests) => add_tests(&mut briefing, tests),
@@ -253,7 +298,7 @@ impl Words {
             let what = "some of what earlier reviews have found, which can't be read any more";
             briefing.left_out.push(what.into());
         }
-        let (instructions, data) = briefing.end(&task());
+        let (instructions, data) = briefing.end(&task(has_repairs));
         let means = self.sources.means(saved, Step::Review).await?;
         let limits = limits_of(&means, saved)?;
         // The settings can have changed since the start.
@@ -273,6 +318,26 @@ impl Words {
             story: also_called(saved, &story.title),
             given: Some(outside::Given::Review(Given { by, ..given })),
         })
+    }
+
+    /// What has changed since `before` was reviewed. `None` if nobody can tell all of it. Then
+    /// the reviewer has to read everything.
+    async fn repairs(
+        &self,
+        place: &WorkPlace,
+        before: &Sha,
+        commit: &Sha,
+        now: &[FilePair],
+    ) -> Result<Option<Changes>, Failure> {
+        if before == commit {
+            return Ok(Some(Changes::default()));
+        }
+        let Ok(before) = self.folders.changed(place, before).await else {
+            return Ok(None);
+        };
+        let repairs = changed_since(&before.files, now);
+        let repairs = in_background(move || changes_of(&repairs)).await?;
+        Ok(Some(repairs).filter(|repairs| repairs.left_out.is_empty()))
     }
 
     /// What is known about the work by now.
@@ -372,7 +437,8 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
                 &given.texts,
                 &given.fixed_before,
             );
-            Reading::Reviewed(vec![with_checks(note, &given.checks)])
+            let note = with_checks(note, &given.checks);
+            Reading::Reviewed(vec![with_story(note, &given.story)])
         }
         Err(why) => Reading::Failed(Failure {
             why,
@@ -435,12 +501,50 @@ fn earlier(finding: &AiFinding, criteria: &[String]) -> Value {
 #[derive(Default)]
 pub(super) struct Changes {
     pub shown: Vec<Value>,
+    /// In bytes, of all that is shown.
+    pub size: usize,
     pub left_out: Vec<String>,
 }
 
 pub(super) fn changes_of(files: &[FilePair]) -> Changes {
+    changes_in(files, MOST_OF_ALL)
+}
+
+/// What differs between two versions of a change, each of them compared with the main branch.
+fn changed_since(before: &[FilePair], now: &[FilePair]) -> Vec<FilePair> {
+    let is_before = |old: &FilePair, new: &FilePair| {
+        old.path == new.path || new.old_path.as_ref() == Some(&old.path)
+    };
+    let changed = now.iter().filter_map(|new| {
+        let same = before.iter().find(|old| old.path == new.path);
+        let old = same.or_else(|| before.iter().find(|old| is_before(old, new)));
+        let since = FilePair {
+            path: new.path.clone(),
+            old_path: new.old_path.clone().filter(|_| same.is_none()),
+            was: old.map_or(&new.was, |old| &old.now).clone(),
+            now: new.now.clone(),
+        };
+        (since.old_path.is_some() || since.was != since.now).then_some(since)
+    });
+    // The change has taken these back.
+    let gone = before
+        .iter()
+        .filter(|old| !now.iter().any(|new| is_before(old, new)));
+    let gone = gone.map(|old| FilePair {
+        path: old.path.clone(),
+        old_path: None,
+        was: old.now.clone(),
+        now: old.was.clone().filter(|_| old.old_path.is_none()),
+    });
+    changed
+        .chain(gone.filter(|file| file.was != file.now))
+        .collect()
+}
+
+/// `room` is in bytes.
+fn changes_in(files: &[FilePair], room: usize) -> Changes {
     let mut changes = Changes::default();
-    let (mut size, mut names, mut more) = (0, 0, 0);
+    let (mut names, mut more) = (0, 0);
     let end = Instant::now() + COMPARING;
     // No other file may take the room of one that hides files from the reviewer.
     let (first, others): (Vec<_>, Vec<_>) = files.iter().partition(|file| is_ignore_file(file));
@@ -448,8 +552,8 @@ pub(super) fn changes_of(files: &[FilePair]) -> Changes {
         let shown = shown(file, end);
         // Some signs are longer there, and a program refuses a task that is too long.
         let its = quote(&shown, str::to_owned).len();
-        if its <= MOST_OF_FILE && size + its <= MOST_OF_ALL {
-            size += its;
+        if its <= MOST_OF_FILE && changes.size + its <= room {
+            changes.size += its;
             changes.shown.push(shown);
             continue;
         }
@@ -564,6 +668,49 @@ mod tests {
         assert_eq!(lines, expected);
     }
 
+    #[test]
+    fn what_has_changed_since_a_review_is_told_apart_from_the_rest() {
+        let main = || whole("main\n");
+        let was = || whole("first\n");
+        let new = || whole("second\n");
+        let renamed = |from: &str, path: &str, was, now| FilePair {
+            old_path: Some(from.into()),
+            ..file(path, was, now)
+        };
+        let before = [
+            file("same.rs", main(), was()),
+            file("fixed.rs", main(), was()),
+            file("taken_back.rs", main(), was()),
+            file("not_new_any_more.rs", None, was()),
+            file("moved_later.rs", main(), was()),
+            renamed("a.rs", "moved_before.rs", main(), was()),
+            renamed("b.rs", "moved_back.rs", main(), was()),
+        ];
+        let now = [
+            file("same.rs", main(), was()),
+            file("fixed.rs", main(), new()),
+            file("added.rs", None, new()),
+            file("deleted.rs", main(), None),
+            renamed("moved_later.rs", "elsewhere.rs", main(), was()),
+            renamed("a.rs", "moved_before.rs", main(), new()),
+        ];
+
+        let since = changed_since(&before, &now);
+
+        let expected = [
+            file("fixed.rs", was(), new()),
+            file("added.rs", None, new()),
+            file("deleted.rs", main(), None),
+            renamed("moved_later.rs", "elsewhere.rs", was(), was()),
+            file("moved_before.rs", was(), new()),
+            file("taken_back.rs", was(), main()),
+            file("not_new_any_more.rs", was(), None),
+            file("moved_back.rs", was(), None),
+        ];
+        assert_eq!(since, expected);
+        assert_eq!(changed_since(&now, &now), []);
+    }
+
     /// The reviewer names the places of its findings by these numbers.
     #[test]
     fn a_line_that_moves_up_does_not_spoil_the_numbers() {
@@ -614,6 +761,10 @@ mod tests {
         for path in ["large.rs", "3.rs", "4.rs"] {
             assert!(named(path), "{path}");
         }
+        // Something else can need a part of the room.
+        let fewer = changes_in(&files, MOST_OF_ALL / 2);
+        assert!(!fewer.shown.is_empty() && fewer.shown.len() < changes.shown.len());
+        assert!(fewer.size <= MOST_OF_ALL / 2);
     }
 
     /// One that is left out could hide any other file.
@@ -669,7 +820,9 @@ mod tests {
         let large = whole(&"a long line of code\n".repeat(MOST_OF_FILE / 20 + 1));
         files.push(file("z/.gitignore", None, large));
 
-        let Changes { shown, left_out } = changes_of(&files);
+        let Changes {
+            shown, left_out, ..
+        } = changes_of(&files);
 
         assert!(json!(shown).to_string().len() < MOST_OF_ALL + 10_000);
         let (more, named) = left_out.split_last().expect("a line");

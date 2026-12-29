@@ -471,7 +471,11 @@ impl Folders for World {
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
         let look = |truth: &mut Truth| {
             let code = truth.plan.code.clone();
+            let is_lost = truth.plan.loses_changes;
             let folder = truth.folder(work);
+            if is_lost && newest(folder).sha != *commit {
+                return Err(missing());
+            }
             let text = |files: &str| Some(text_of(code.as_ref(), files));
             let was = Some(text_of(None, &folder.commits[0].files));
             let its = folder.commits.iter().rev().find(|one| one.sha == *commit);

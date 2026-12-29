@@ -110,7 +110,7 @@ fn limit_reached(whose: &str, kind: LimitKind) -> String {
     format!("{whose} reached its {kind} limit. Go on for as much again, or drop the work.")
 }
 
-/// The limit for the price can't count what nobody knows, so the user has to.
+/// The limit for the price can't count what the program doesn't tell, so the user has to.
 fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
     let go_on = if is_limited {
         "Go on when you can use it again"
@@ -118,8 +118,8 @@ fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
         "Go on to try again"
     };
     let text = format!(
-        "{} ended early: {why}. Nobody knows what that cost, and another try can use up all the \
-         money that is left. {go_on}, or drop the work.",
+        "{} ended early: {why}. The agent doesn't say how many dollars that cost, so no limit in \
+         dollars can count it. {go_on}, or drop the work.",
         capital(step)
     );
     if step.is_by_reviewer() {
