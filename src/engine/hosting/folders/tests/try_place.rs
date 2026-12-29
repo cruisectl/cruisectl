@@ -1,6 +1,6 @@
 //! The copy in which an agent tries the app, with an app that really starts.
 
-use super::super::try_place::{Begun, changed_since};
+use super::super::try_place::{Begun, address_in_settings, changed_since};
 use super::*;
 use crate::agent::AgentPlace;
 use crate::engine::works::{
@@ -187,7 +187,13 @@ async fn a_stop_ends_the_start_of_an_app() {
 /// Of the setup, the start and the agent together.
 #[tokio::test]
 async fn an_agent_only_begins_if_there_is_time_left() {
-    for (setup, limit) in [("true", 40), ("sleep 600", 2)] {
+    const MINE: &str = "\"try_minutes\"";
+    let told = [
+        ("true", 40, HOUR, MINE),
+        ("sleep 600", 2, HOUR, MINE),
+        ("true", 3600, Duration::from_secs(40), "[loop]"),
+    ];
+    for (setup, limit, most, setting) in told {
         let settings = starting(&format!("setup = \"{setup}\""));
         let Some((site, commit)) = site("true", &settings).await else {
             return;
@@ -204,7 +210,7 @@ async fn an_agent_only_begins_if_there_is_time_left() {
             repo: &repo,
             app: &app,
             since: Instant::now(),
-            most: HOUR,
+            most,
         };
         let stop = CancellationToken::new();
         let request = request(&commit, &[ENV]);
@@ -214,7 +220,7 @@ async fn an_agent_only_begins_if_there_is_time_left() {
         let Err(failure) = ended else {
             panic!("{}", told(ended));
         };
-        assert!(failure.why.contains("\"try_minutes\""), "{failure:?}");
+        assert!(failure.why.contains(setting), "{failure:?}");
         assert!(!failure.again);
     }
 }
@@ -343,13 +349,13 @@ async fn the_list_of_changed_files_is_short_and_safe() {
 /// Or an agent would begin that has a minute for all of it.
 #[tokio::test]
 async fn nothing_is_copied_if_the_story_has_no_time_left() {
-    let settings = starting("setup = \"touch ran.log\"");
-    let Some((site, commit)) = site("true", &settings).await else {
+    let Some((site, _)) = site("true", &starting("")).await else {
         return;
     };
+    // Nobody even looks for the commit, or this would fail for another reason.
     let request = TrialRequest {
         most: Duration::from_secs(50),
-        ..request(&commit, &[ENV])
+        ..request(&Sha("0".repeat(40)), &[ENV])
     };
     let folders: &dyn FolderHands = &site.folders;
     let stop = CancellationToken::new();
@@ -359,4 +365,23 @@ async fn nothing_is_copied_if_the_story_has_no_time_left() {
     assert!(failure.why.contains("[loop]"), "{failure:?}");
     assert!(!failure.again);
     assert_eq!(site.temps(), 0);
+}
+
+/// A number would be wrong the next time, and nobody could find it in the settings.
+#[tokio::test]
+async fn an_address_with_the_port_of_the_story_keeps_the_variable() {
+    let told = [
+        ("http://localhost:4173/a", "http://localhost:4173/a"),
+        (
+            "http://localhost:$CRUISECTL_PORT/",
+            "http://localhost:$CRUISECTL_PORT/",
+        ),
+    ];
+    for (setting, address) in told {
+        let site = Site::with(&starting(&format!("ready = \"{setting}\""))).await;
+        site.make().await;
+        let settings = site.folders.linked.settings_of(&place()).await;
+        let app = settings.expect("settings").1.app.expect("an app");
+        assert_eq!(address_in_settings(&app), address);
+    }
 }

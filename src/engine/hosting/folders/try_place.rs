@@ -206,7 +206,7 @@ impl GitFolders {
 }
 
 /// The port of a story is another one each time, so it stays the variable.
-fn address_in_settings(app: &AppSettings) -> String {
+pub(super) fn address_in_settings(app: &AppSettings) -> String {
     let Some(ready) = &app.ready else {
         return "The app".into();
     };
