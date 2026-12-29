@@ -307,7 +307,7 @@ async fn they_go_with_the_work() {
 #[tokio::test]
 async fn an_order_without_comments_stays_as_it_is() {
     let trial = Trial::new();
-    let temp = trial.temp.path();
+    let temp = trial.files.path();
     for before in [
         json!([]),
         json!([{ "text": "Why?" }]),
