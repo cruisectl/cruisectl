@@ -9,20 +9,20 @@ expression: ui.text()
 
  You have taken over. Hand it back when you are done.
 
- Story         Refund a part
- Step          building the story
+   t  Hand it back
+   S  Open a shell there
+   x  Drop it
+
+ Where it works
  Branch        feat/PAY-155
  Work folder   /home/alex/work/feat-PAY-155
 
- Last tests  27m ago
- Command       just test
- Result        ✗ failed with exit code 101
- ! It wanted to reach db.example.com
+ Story         Refund a part
+ Step          building the story
 
- │ test refund ... FAILED
- │ error: no route to host
-
- Steps  the newest first
-                                                                     1-18 of 26
+ Steps
+ ! testing              3m 2s   $0.20   30m ago
+   │ the tests failed
+                                                                     1-18 of 31
 
  Esc Back   t Hand back   S Shell there   x Drop   Space Menu   ? Keys
