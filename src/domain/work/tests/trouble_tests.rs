@@ -282,7 +282,13 @@ fn in_an_older_sum_with_a_part_without_a_price_all_tokens_count() {
 fn going_on_allows_as_many_tokens_again_from_now_on() {
     let most = LoopRules::default().tokens;
     let far = 3 * most + 5_000_000;
-    let held = planned_with(&until(queued(), Step::Plan), Some(far), None);
+    let mut priced = until(queued(), Step::Plan);
+    priced.spent = priced.spent.plus(Spent {
+        tokens: Some(7),
+        micro_dollars: Some(4),
+        ..Spent::default()
+    });
+    let held = planned_with(&priced, Some(far), None);
 
     let work = wish(&held, Wish::Go).work;
 
