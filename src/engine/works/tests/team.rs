@@ -388,6 +388,7 @@ impl StepRunner for Crew {
         place: &AgentPlace,
         job: StepJob,
         _: CancellationToken,
+        _: Tell<'_>,
     ) -> AgentEnd {
         let team = &self.team;
         let is_check = job.instructions.starts_with("Decide whether");

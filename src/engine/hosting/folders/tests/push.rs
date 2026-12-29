@@ -252,7 +252,7 @@ async fn copied_files_are_not_pushed() {
     site.world.write("repo/values.log", "VALUE=made up 4711\n");
     site.make().await;
     let stop = CancellationToken::new();
-    let readied = Folders::prepare(&site.folders, &place(), &[], stop).await;
+    let readied = FolderHands::prepare(&site.folders, &place(), &[], stop).await;
     readied.expect("a folder").how.expect("fine");
     let folder = site.folder().await;
     site.world

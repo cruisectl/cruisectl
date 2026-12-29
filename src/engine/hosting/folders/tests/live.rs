@@ -1154,7 +1154,7 @@ async fn copied_files_in_the_commits_of_an_agent_are_named() {
     site.world.write("repo/values.log", "VALUE=made up 4711\n");
     let opening = site.open().await;
     let stop = CancellationToken::new();
-    let prepared = Folders::prepare(&site.folders, &place(), &[], stop).await;
+    let prepared = FolderHands::prepare(&site.folders, &place(), &[], stop).await;
     prepared.expect("a folder").how.expect("fine");
     let agent = git_of(&opening.place);
     let git = |words: &[&str]| site.world.agent_git(&agent, words);
@@ -1179,7 +1179,7 @@ async fn the_user_hears_of_copied_files_before_they_merge_by_hand() {
     site.world.write("repo/values.log", "VALUE=made up 4711\n");
     let opening = site.open().await;
     let stop = CancellationToken::new();
-    let readied = Folders::prepare(&site.folders, &place(), &[], stop).await;
+    let readied = FolderHands::prepare(&site.folders, &place(), &[], stop).await;
     readied.expect("a folder").how.expect("fine");
     let agent = git_of(&opening.place);
     let git = |words: &[&str]| site.world.agent_git(&agent, words);

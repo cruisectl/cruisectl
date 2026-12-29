@@ -18,7 +18,7 @@ use crate::clean::{clean, cut_after};
 use crate::config::{Prepare, RepoConfig};
 use crate::domain::work::WorkPlace;
 use crate::domain::{OpenWork, Sha, ToPush};
-use crate::engine::works::{Failure, Folders, Readied};
+use crate::engine::works::{Failure, FolderHands, Readied};
 use crate::git::{
     AgentGit, Commit, Created, GitError, Had, Harmless, Imported, LostCommit, Trashed, WorkFolder,
     WorkFolders,
@@ -137,7 +137,7 @@ pub trait LiveFolders: Send + Sync {
     async fn open(&self, work: &WorkPlace, start: &LiveStart) -> Result<Opening, NotOpen>;
 
     /// Copies what the settings name into the folder and runs their setup there, see
-    /// [`Folders::prepare`]. If the user has agreed to something else, nothing of that happens.
+    /// [`FolderHands::prepare`]. If the user has agreed to something else, nothing of that happens.
     /// It can take many minutes.
     async fn prepare(
         &self,
@@ -219,7 +219,7 @@ impl LiveFolders for GitFolders {
     }
 
     async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
-        Folders::told_of_lost(self, work).await
+        FolderHands::told_of_lost(self, work).await
     }
 
     async fn tools(&self, repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
