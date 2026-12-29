@@ -71,7 +71,7 @@ impl App {
 
     /// The way out a second time goes to the program.
     pub(super) fn send_way_out(&mut self, event: KeyEvent, now: Timestamp) -> Option<Vec<Effect>> {
-        let is_free = self.help.is_none() && self.dialogs.is_empty() && !self.is_pane_dead();
+        let is_free = !self.is_covered() && self.dialogs.is_empty() && !self.is_pane_dead();
         let is_exact = self.panes.outer.has_exact_keys;
         self.panes.open()?;
         if !is_free {
@@ -138,10 +138,14 @@ impl App {
         match (cmd, session) {
             (Cmd::Stop, Some(_)) => return Some(self.ask_to_stop()),
             (Cmd::Rerun, Some(_)) => return Some(self.go_on_with(session)),
+            (Cmd::SendToTeam, Some(_)) => return Some(self.begin_push(session)),
             (Cmd::Story, Some(session)) => self.show_story(session),
             (Cmd::Stop, None) if self.has_list_of_sessions() => return Some(self.ask_to_stop()),
             (Cmd::Rerun, None) if self.has_list_of_sessions() => {
                 return Some(self.go_on_with(None));
+            }
+            (Cmd::SendToTeam, None) if self.has_list_of_sessions() => {
+                return Some(self.begin_push(None));
             }
             (Cmd::Story, None) if self.has_list_of_sessions() => self.messages.inform(NO_STORY),
             _ if is_open => return Some(self.run_in_pane(cmd)),
@@ -221,7 +225,7 @@ impl App {
         if let MouseEventKind::Down(button) = event.kind {
             self.panes.terminals().for_each(|pane| pane.let_go(button));
         }
-        let is_covered = self.help.is_some() || self.dialog().is_some() || self.too_small.get();
+        let is_covered = self.is_covered() || self.dialog().is_some() || self.too_small.get();
         let holder = self.panes.visible().into_iter().find(|pane| {
             let terminal = self.panes.terminal_in(*pane);
             terminal.is_some_and(|x| x.has_pointer(event.kind))

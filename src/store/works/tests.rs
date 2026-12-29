@@ -139,6 +139,7 @@ fn beside() -> Beside {
         weakened: None,
         check: None,
         own_task: None,
+        found_places: None,
         clean: None,
         trial_secrets: None,
     }
@@ -856,9 +857,8 @@ pub fn saved_works() -> Vec<SavedWork> {
         without_any_check(),
         without_enough_memory(),
         with_lost_end(),
-        with_trial_secrets(),
     ];
-    works.chain(last).collect()
+    works.chain(last).chain([with_trial_secrets()]).collect()
 }
 
 fn newest_works() -> [SavedWork; 5] {

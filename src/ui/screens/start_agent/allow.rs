@@ -13,6 +13,7 @@ use super::{AgentSheet, AgentWish, Row};
 use crate::clean::clean_lines;
 use crate::domain::{AgentOffer, AgentToAllow, AgentYes, RepoToAllow};
 use crate::ui::app::{Hint, place};
+use crate::ui::forms::fields::beside_margin;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::text::{clean, fit, listed, width, wrap};
 use crate::ui::theme::Theme;
@@ -127,7 +128,8 @@ impl AgentSheet {
         hits: &Hits,
         doing: Option<&str>,
     ) {
-        let columns = usize::from(inside.width);
+        let [_, inner] = beside_margin(inside);
+        let columns = usize::from(inner.width);
         let values = self.values(columns);
         let problem = self.why_not_allowed(columns);
         let of_values: usize = values.iter().map(Value::height).sum();
@@ -161,6 +163,7 @@ impl AgentSheet {
         for value in &values {
             self.draw_value(frame, &mut top, value, theme, hits);
         }
+        let [_, question] = beside_margin(question);
         frame.render_widget(Paragraph::new(texts), question);
         if self.can_allow() {
             let first = Rect {
@@ -169,11 +172,12 @@ impl AgentSheet {
             };
             frame.buffer_mut().set_style(first, theme.title());
         }
+        let below = beside_margin(below)[1];
         frame.render_widget(Paragraph::new(problem).style(theme.danger()), below);
-        self.draw_keys(frame, (inside, keys), theme, hits, doing);
+        self.draw_keys_to_allow(frame, (inside, keys), theme, hits, doing);
     }
 
-    fn draw_keys(
+    fn draw_keys_to_allow(
         &self,
         frame: &mut Frame,
         (inside, keys): (Rect, Rect),

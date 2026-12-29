@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use cruisectl::domain::{
     AgentAnswer, AgentNote, AgentOffer, AgentRequest, AgentToAllow, AgentYes, LocalNote,
     LostStories, Price, RepoToAllow, StoryKey,
@@ -134,6 +134,15 @@ fn no_answer_is_chosen_beforehand() {
     says_not(&ui, "Choose an agent first");
 }
 
+/// The text of the user isn't on the screen then, so nobody would see where it went.
+#[test]
+fn a_pasted_text_goes_nowhere_while_the_question_is_open() {
+    let mut ui = with_form(only_closed());
+    let before = ui.text();
+    assert_eq!(ui.app.on_paste("PASTED"), []);
+    assert_eq!(ui.text(), before);
+}
+
 #[test]
 fn the_question_says_who_gets_what_and_a_yes_sends_exactly_that() {
     let mut offer = only_closed();
@@ -243,6 +252,20 @@ fn one_long_press_never_allows_and_starts() {
             starts(&ui.app.on_key(ctrl_s(), later + Duration::from_secs(6)));
         }
     }
+}
+
+/// The yes goes into the settings. It could have been held since long before the question.
+#[test]
+fn a_held_key_allows_nothing() {
+    let mut ui = at_claude(only_closed());
+    ui.buffer();
+    let later = now() + Duration::from_secs(5);
+    let held = KeyEvent {
+        kind: KeyEventKind::Repeat,
+        ..ctrl_s()
+    };
+    assert_eq!(ui.app.on_key(held, later), []);
+    allows(&ui.app.on_key(ctrl_s(), later));
 }
 
 #[test]

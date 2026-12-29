@@ -11,14 +11,10 @@ use crate::domain::{Session, SessionState, Wants, notes_in_words};
 use crate::protocol::{DraftRequest, MAX_INPUT};
 use crate::terminal::shown_paste;
 use crate::ui::forms::tell_session::{self, Giving};
-use crate::ui::screens::detail::NotTold;
 use crate::ui::text::clean;
 
 const ENDED: &str = "This agent has ended. Go on with it in :agents first.";
 const ASKS: &str = "It waits for an answer in its terminal. Give that first, then try again.";
-const NO_PR: &str = "Your notes belong to a pull request, and this story has no open one.";
-const OTHER_REPO: &str = "This agent works in another repo than the open pull requests of this \
-    story, so it gets no notes on them.";
 /// Its program never says so, or it has been quiet for so long that it may have missed it.
 const MAY_ASK: &str = "cruisectl can't see whether it is asking you something now. If it is, \
     answer that before you paste this.";
@@ -29,6 +25,8 @@ const GONE: &str = "This agent isn't there any more. Your notes are still on the
 const TOO_LONG: &str = "These notes are too long for one message. Leave some out.";
 const NOT_SEEN: &str =
     "Its terminal wasn't on the screen yet, so nothing was pasted. Please try again.";
+const CHANGED: &str = "These notes were changed or given in another window meanwhile, so nothing \
+    was pasted. Press C again to see them.";
 const NO_MARKS: &str = "It would take each line for Enter now, so nothing was pasted. Try again \
     once it waits for your text.";
 const NOTHING_PASTED: &str = "Nothing was pasted. Your notes are still on the list.";
@@ -68,26 +66,24 @@ fn message(notes: &[Noted]) -> String {
 }
 
 impl App {
-    /// Whether the cursor is at an agent in a terminal, on the page of its story.
+    /// Whether the cursor is at an agent in a terminal, or its work folder is in front.
     pub(super) fn is_at_session(&self) -> bool {
         let s = self.snapshot.as_ref().filter(|_| !self.shows_no_item());
         let both = self.detail.as_ref().zip(s);
-        both.is_some_and(|(detail, s)| detail.session(s).is_some())
+        both.is_some_and(|(detail, s)| detail.session_to_tell(s).is_some())
     }
 
     pub(super) fn tell_session(&mut self) -> Vec<Effect> {
         let both = self.detail.as_ref().zip(self.snapshot.as_ref());
         let found = both.and_then(|(detail, s)| {
-            let session = detail.session(s)?;
+            let session = detail.session_to_tell(s)?;
             Some((session, detail.pr_to_tell(s, session)))
         });
         let form = match found {
             None => return Vec::new(),
-            Some((session, pr)) => match (why_not(session), pr) {
-                (Some(why), _) => Err(why),
-                (None, Err(NotTold::NoPr)) => Err(NO_PR),
-                (None, Err(NotTold::OtherRepo)) => Err(OTHER_REPO),
-                (None, Ok(pr)) => Ok(tell_session::open(session, pr, &clean(&session.story.0))),
+            Some((session, pr)) => match why_not(session) {
+                Some(why) => Err(why),
+                None => Ok(tell_session::open(session, pr, &clean(&session.story.0))),
             },
         };
         match form {
@@ -150,7 +146,10 @@ impl App {
         told: Option<&'static str>,
     ) -> Vec<Effect> {
         let id = giving.session;
+        let reviews = self.snapshot.as_ref().map(|s| &s.reviews[..]);
         let refused = self.agent(id).map_or(Some(GONE), why_not);
+        let is_same = giving.is_still_so(reviews.unwrap_or_default());
+        let refused = refused.or((!is_same).then_some(CHANGED));
         // The question has brought its pane into view, but the engine may not have answered yet.
         let pane = self.panes.of(id);
         let pane = pane.filter(|pane| pane.has_view() && !pane.awaits_view());
@@ -178,7 +177,7 @@ impl App {
         });
         self.panes.follow_typing();
         let request = DraftRequest::Give {
-            of: giving.pr.clone().into(),
+            of: giving.of.clone(),
             session: id,
             notes: giving.notes.clone(),
         };

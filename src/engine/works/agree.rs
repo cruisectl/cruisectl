@@ -10,7 +10,7 @@ use super::build::Undo;
 use super::outside::{Assignment, Given, NoJob, Reading};
 use super::plan::{FORM_OF_CHECK, newest};
 use super::words::{
-    Briefing, FACTS, HAS_CHANGED, Words, also_called, limits_of, no_answer, unread,
+    Briefing, FACTS, HAS_CHANGED, READ_LITTLE, Words, also_called, limits_of, no_answer, unread,
 };
 use crate::agent::{Rights, StepJob};
 use crate::domain::agreed::{
@@ -105,7 +105,8 @@ impl Words {
             })
         });
         briefing.add("checks", &checks.collect());
-        let (instructions, data) = briefing.end(JUDGE_TASK);
+        Self::add_places(&mut briefing, saved, record, &story);
+        let (instructions, data) = briefing.end(&format!("{JUDGE_TASK}\n\n{READ_LITTLE}"));
         // The story can take minutes. What the user has changed meanwhile counts.
         let means = self.sources.means(saved, record.step).await?;
         let limits = limits_of(&means, saved)?;

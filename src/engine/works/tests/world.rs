@@ -362,6 +362,8 @@ pub struct Truth {
     pub looks: usize,
     /// How often somebody looked for tests in the files of a commit.
     pub test_looks: usize,
+    /// The files of a commit that somebody wanted to read together.
+    pub asked_texts: Vec<Vec<String>>,
     /// How often somebody asked which commit came first.
     pub history_looks: usize,
     pub most_looks: usize,

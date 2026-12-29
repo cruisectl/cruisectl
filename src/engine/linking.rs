@@ -126,13 +126,6 @@ fn reason(place: Place) -> Link {
     }
 }
 
-fn service_of(key: &StoryKey) -> StoryService {
-    match key.issue() {
-        Some(_) => StoryService::GitHub,
-        None => StoryService::Jira,
-    }
-}
-
 /// What the user said about pull requests.
 #[derive(Default)]
 pub struct Links {
@@ -150,7 +143,7 @@ impl Links {
     /// A story of the other service can't be on this board, so what the user said there doesn't
     /// count here. It stays saved, for the way back.
     fn said_with(&self, pr: &PrId, service: StoryService) -> Option<&Option<StoryKey>> {
-        let is_here = |key: &StoryKey| service_of(key) == service;
+        let is_here = |key: &StoryKey| key.service() == service;
         let said = self.said.get(pr)?;
         said.as_ref().is_none_or(is_here).then_some(said)
     }

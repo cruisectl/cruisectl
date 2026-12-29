@@ -1,7 +1,10 @@
 //! Folding the files and the conversations of a pull request, and selecting lines.
 
 use std::collections::BTreeMap;
+use std::iter::repeat;
 use std::ops::RangeInclusive;
+
+use uuid::Uuid;
 
 use super::answers::{self, Answers};
 use super::doc::{About, Doc, Link};
@@ -15,12 +18,12 @@ use super::subject::Subject;
 use super::{Detail, Prepared, Tab, changes, words};
 use crate::domain::replies::{Proposal, Proposed, PutReplyAway};
 use crate::domain::{
-    ChangeBody, Changes, FileChange, HintLine, LineRemark, Pr, PrId, PutAway, Remark, Row, Side,
-    Snapshot, Talk, Thread, ThreadId,
+    ChangeBody, Changes, FileChange, HintLine, LineRemark, Pr, PrId, PutAway, Remark, Row, Sha,
+    Side, Snapshot, Talk, Thread, ThreadId,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
-use crate::ui::forms::review::{Seen, Wish};
+use crate::ui::forms::review::{OwnNote, Seen, Wish};
 use crate::ui::forms::text::{Said, name};
 use crate::ui::forms::{self, Wanted};
 
@@ -36,6 +39,8 @@ const FILE_IS_OLD: &str = "This file isn't among the new changes. Press {only_ne
     changes.";
 const LINE_IS_OLD: &str = "This line isn't among the new changes. Press {only_new} to see all \
     changes.";
+const ODD_NAME: &str = "This file has signs in its name that can't be shown, so it can't have a \
+    note.";
 
 /// What the user picked in the changes.
 #[derive(Default)]
@@ -495,7 +500,13 @@ impl Detail {
     /// What a review or a note here is about. `None` if no changes are in front.
     pub(super) fn seen_at_cursor(&self, s: &Snapshot) -> Option<Seen> {
         let subject = Subject::find(&self.item, s)?;
-        let changes = self.changes().filter(|_| self.tab == Tab::Changes)?;
+        if self.tab != Tab::Changes {
+            return None;
+        }
+        if let Some((head, own)) = self.own_note_at_cursor(&subject) {
+            return Some(self.seen_note(head, own));
+        }
+        let changes = self.changes().or_else(|| self.changes_in_folder())?;
         let hint = self
             .hints_here()
             .zip(self.hint_at_cursor(&subject))
@@ -504,14 +515,64 @@ impl Detail {
             Some((lines, hint)) => (lines, Some(hint)),
             None => (self.note_at_cursor(changes, &subject), None),
         };
-        let first = lines.as_ref().ok();
-        let first = first.and_then(|lines| lines.first_row(changes));
-        let named = first.and_then(|row| row.named.clone());
+        let written = lines.as_ref().ok().filter(|_| hint.is_none());
+        let own = written.and_then(|lines| {
+            let drafts = self.placed_notes(&subject).into_iter();
+            let mut notes = drafts.flat_map(|draft| draft.lines.into_iter().zip(repeat(draft.of)));
+            notes.find(|(note, _)| note.is_at(lines))
+        });
+        if let Some((note, of)) = own {
+            let is_lost = false;
+            let own = OwnNote { of, note, is_lost };
+            return Some(self.seen_note(changes.head.clone(), own));
+        }
         Some(Seen {
             head: changes.head.clone(),
+            named: self.name_of_first(&lines),
             lines,
-            named,
             hint,
+            own: None,
+        })
+    }
+
+    fn seen_note(&self, head: Sha, own: OwnNote) -> Seen {
+        let lines = Ok(LineRemark {
+            id: Uuid::nil(),
+            written_at: None,
+            body: String::new(),
+            ..own.note.clone()
+        });
+        Seen {
+            head,
+            named: self.name_of_first(&lines).filter(|_| !own.is_lost),
+            lines,
+            hint: None,
+            own: Some(own),
+        }
+    }
+
+    /// The first of these lines, if something is hidden in it.
+    fn name_of_first(&self, lines: &Result<LineRemark, &'static str>) -> Option<String> {
+        let changes = self.changes().or_else(|| self.changes_in_folder())?;
+        let first = lines.as_ref().ok()?.first_row(changes)?;
+        first.named.clone()
+    }
+
+    /// The note whose text has the cursor, with what stands for its files. Selected lines count
+    /// more.
+    fn own_note_at_cursor(&self, subject: &Subject) -> Option<(Sha, OwnNote)> {
+        if self.picked.has_selection() {
+            return None;
+        }
+        let doc = self.doc(subject);
+        let row = doc.rows.get(self.pagers[self.tab.index()].index(&doc))?;
+        let id = row.note?;
+        self.placed_notes(subject).into_iter().find_map(|draft| {
+            let lines = draft.lines.into_iter().map(|note| (note, false));
+            let mut all = lines.chain(draft.lost.into_iter().map(|note| (note, true)));
+            let (note, is_lost) = all.find(|(note, _)| note.id == id)?;
+            let of = draft.of;
+            Some((draft.head, OwnNote { of, note, is_lost }))
         })
     }
 
@@ -567,6 +628,10 @@ impl Detail {
             }
             _ => (changes.files.get(first.0).ok_or(NO_LINE)?, rows),
         };
+        // Neither GitHub nor an agent would find the file by the name that is shown.
+        if file.has_odd_path {
+            return Err(ODD_NAME);
+        }
         let note = LineRemark::about(&file.path, &rows, "").ok_or(NO_LINE)?;
         Ok(note.within(file))
     }
@@ -577,14 +642,21 @@ impl Detail {
             return Some(name_of_turn(wish.is_away));
         }
         let wanted = forms::wanted(cmd, &self.form_place(s), s)?;
+        if let Wanted::FolderNote(folder, seen) = &wanted {
+            let seen = seen.as_ref().filter(|seen| seen.lines.is_ok())?;
+            let has_place = folder.branch.is_some() || seen.own.is_some();
+            return has_place.then_some(name_of_note(seen));
+        }
         let Wanted::Review(id, wish, Some(seen)) = wanted else {
             return None;
         };
         let pr = s.prs.iter().find(|pr| pr.id == id && pr.is_open())?;
         let is_mine = s.github_me.as_ref().is_some_and(|me| me.id == pr.author.id);
         match wish {
-            Wish::Note if seen.hint.is_some_and(|hint| hint.is_for_text) => Some("Into the review"),
-            Wish::Note => seen.lines.is_ok().then_some("Note"),
+            Wish::Note if seen.hint.as_ref().is_some_and(|hint| hint.is_for_text) => {
+                Some("Into the review")
+            }
+            Wish::Note => seen.lines.is_ok().then(|| name_of_note(&seen)),
             Wish::Approve => Some(if is_mine { "Review" } else { "Approve" }),
             Wish::RequestChanges => (!is_mine).then_some("Request changes"),
             Wish::SendToTeam => None,
@@ -658,6 +730,13 @@ impl Detail {
 
     pub(super) fn changes(&self) -> Option<&Changes> {
         self.looks.changes(self.pr()?)
+    }
+}
+
+fn name_of_note(seen: &Seen) -> &'static str {
+    match seen.own {
+        Some(_) => "Change note",
+        None => "Note",
     }
 }
 

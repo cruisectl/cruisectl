@@ -102,8 +102,6 @@ impl OpenForm {
             (self.form.waits_for().into(), Style::new(), Some(close))
         } else if let Some((text, style)) = self.state(&view) {
             let again = Hint::new("Ctrl+r", "Try again", Target::Key(TRY_AGAIN));
-            let is_said = self.has_failed() && self.form.says_problem();
-            let text = if is_said { String::new() } else { text };
             (text, style, self.has_failed().then_some(again))
         } else {
             return self.form.draw(frame, body, &view);
@@ -144,6 +142,12 @@ impl OpenForm {
             return FormStep::Stay;
         }
         step(self.form.as_mut())
+    }
+
+    /// `false` if it has no fields now, so that the wheel is the same as the arrows.
+    pub fn on_wheel(&mut self, key: KeyCode) -> bool {
+        let fields = self.form.fields();
+        fields.map(|fields| fields.on_wheel(key)).is_some()
     }
 
     /// What it asks now has to be on the screen before the next key.

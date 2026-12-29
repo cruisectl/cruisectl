@@ -14,9 +14,10 @@ use tokio_util::sync::CancellationToken;
 
 use super::carry_out::{Task, failed, other_agent, run_notes};
 use super::drive::Outcome;
+use super::found_places;
 use super::outside::{Book, Failure, Guide, NoJob};
 use super::shelf::Hub;
-use super::words::{Briefing, LOOK, Means, Words, in_dollars, limits_of, unread};
+use super::words::{Briefing, LOOK, Means, READ_LITTLE, Words, in_dollars, limits_of, unread};
 use crate::agent::live::telling_sentences;
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits};
 use crate::clean::clean;
@@ -130,6 +131,9 @@ pub(super) async fn look(
         StepEnd::Failed { why, again: false } => StepEnd::Done(Yield::NotJudged(clean(why))),
         other => other.clone(),
     };
+    let folder = &agent_place.folder;
+    let story = Some(asked.story.clone());
+    let found_places = task.found_places(folder, story, &end).await;
     let step = task.record.id;
     let event = Event::Ended {
         step,
@@ -140,6 +144,7 @@ pub(super) async fn look(
         // No other step goes on with its conversation, so nobody has to know its price.
         run: Some(run_notes(step, &end)),
         checked: Some(asked.story),
+        found_places,
         ..event.into()
     }
 }
@@ -175,7 +180,7 @@ impl Judge for Words {
         if let Some(parts) = job.data["left_out"].as_array_mut() {
             parts.extend(guide.left_out.into_iter().map(Into::into));
         }
-        let shape = Some(job.shape.schema());
+        let shape = found_places::with_part(job.shape.schema(), Step::Readiness);
         // The story can take minutes. What the user has changed meanwhile counts.
         let means = self.sources.means(saved, record.step).await?;
         let limits = match share_of(&means, saved, limits_of(&means, saved)?) {
@@ -191,9 +196,14 @@ impl Judge for Words {
                 choice: means.choice,
                 conversation,
                 rights: Rights::Read,
-                instructions: format!("{}\n\n{IN_THE_FOLDER}", job.instructions),
+                instructions: format!(
+                    "{}\n\n{IN_THE_FOLDER} {READ_LITTLE}\n\nBeside the rest, your answer has \
+                    {}",
+                    job.instructions,
+                    found_places::task(Step::Readiness)
+                ),
                 data: job.data,
-                shape,
+                shape: Some(shape),
                 limits,
             },
         })))
@@ -208,7 +218,8 @@ impl Judge for Words {
     ) -> Result<ReadyAnswer, Failure> {
         let answer = end.answer.as_ref();
         let answer = answer.ok_or_else(|| again("the agent gave no answer"))?;
-        let answer = read_answer(answer).map_err(|_| again("the agent's answer can't be used"))?;
+        let answer = read_answer(&found_places::without_part(answer))
+            .map_err(|_| again("the agent's answer can't be used"))?;
         if answer.readiness == Readiness::Unknown {
             return Err(again("the agent's answer can't be used"));
         }

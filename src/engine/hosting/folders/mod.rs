@@ -7,6 +7,7 @@
 mod beside;
 mod changes;
 mod failure;
+mod finished;
 mod fix;
 mod fix_place;
 mod given_values;
@@ -18,6 +19,7 @@ mod logins;
 mod lost;
 mod main_tests;
 mod prepare;
+mod push;
 mod put_aside;
 mod quiet;
 mod reading;
@@ -43,6 +45,8 @@ pub(super) use self::beside::Beside;
 pub(in crate::engine) use self::changes::ChangedFolders;
 pub(super) use self::changes::FolderPlace;
 use self::failure::{failed, question};
+pub(super) use self::finished::REST;
+pub(in crate::engine) use self::finished::{FinishedFolders, MadeFolder};
 pub(in crate::engine) use self::half_merge::HalfMerges;
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
@@ -51,6 +55,7 @@ pub(super) use self::live::{
 };
 pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
 use self::prepare::{ended, most_memory, place, variables};
+pub(super) use self::push::{NotPushed, PushStep, SayPushStep};
 pub(in crate::engine) use self::put_aside::AsideFolders;
 use self::room::NoRoom;
 use self::since_main::RemoteWaits;
@@ -214,15 +219,8 @@ impl GitFolders {
         // The last fetch can be hours ago, and what the checks use can have changed since.
         let folders = self.linked.newest(&work.repo).await?;
         let folder = folder_of(&folders, work).await?;
-        let (_, repo) = self.linked.settings_of(work).await?;
-        let main = main_of(&folders).await?;
-        // A script that only the setup runs decides about the tests too.
-        let commands: Vec<String> = [repo.prepare.setup, repo.test]
-            .into_iter()
-            .flatten()
-            .collect();
-        let commit = commit_of(commit)?;
-        inspect::judged(&folders, &folder, &main, &commit, &commands.join("\n")).await
+        self.judged_in(work, (&folders, &folder), &commit_of(commit)?)
+            .await
     }
 }
 

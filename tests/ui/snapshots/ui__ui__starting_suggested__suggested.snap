@@ -4,25 +4,25 @@ expression: ui.text()
 ---
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
- ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
- │ ❯Repo     ← shop/billing-api (1 of 2) →                                    │
- │  Agent    Claude Code                                                      │
- │  Setup    ← none, but package-lock.json suggests: npm ci →                 │
- │  Story    ← goes from To Do to In Progress →                               │
- │  Branch   feat/PAY-155-cache-customer-lookup                               │
- │  Commits  Robin Example <12345678+robin-example@users.noreply.github.com>  │
- │                                                                            │
- │  You tell the agent:                                                       │
- │  Work on the story.                                                        │
- │  Don't push.                                                               │
- │                                                                            │
- │                                                                            │
- │  It also gets this (rows 1 to 4 of 30):                                    │
- │  Line 1 of the story                                                       │
- │  Line 2 of the story                                                       │
- │  Line 3 of the story                                                       │
- │  Line 4 of the story                                                       │
- │ Ctrl+s Start   Tab Next   → Change   Ctrl+e Editor   Esc Cancel            │
- └────────────────────────────────────────────────────────────────────────────┘
+ Start an agent for PAY-155
+
+ ❯ Repo     ← shop/billing-api (1 of 2) →
+   Agent    Claude Code
+   Setup    ← none, but package-lock.json suggests: npm ci →
+   Story    ← goes from To Do to In Progress →
+   Branch   feat/PAY-155-cache-customer-lookup
+   Commits  Robin Example <12345678+robin-example@users.noreply.github.com>
+
+   You tell the agent:
+   Work on the story.
+   Don't push.
+
+
+
+
+
+   It also gets the rules and the story (30 rows)
+   Start the agent   Ctrl+s or F2
+ Ctrl+s Start   Tab Next   → Change   Ctrl+e Editor   Esc Cancel
 
                                                                 synced just now

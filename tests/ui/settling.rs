@@ -49,7 +49,7 @@ fn weak(id: &str) -> WeakId {
     WeakId(id.into())
 }
 
-fn check(id: &str, name: &str) -> WeakChange {
+pub fn check(id: &str, name: &str) -> WeakChange {
     WeakChange::Check(Weakened {
         id: weak(id),
         kind: WeakKind::TestWeaker,
@@ -421,6 +421,23 @@ fn nobody_accepts_what_they_have_not_read_to_the_end() {
     assert!(ui.shows("step 40"), "{}", ui.text());
     assert!(!ui.shows("Read it to the end first."), "{}", ui.text());
     assert_eq!(asked_for(&ui.ctrl('s')).len(), 1);
+}
+
+/// The keys for moving are the same as everywhere.
+#[test]
+fn one_key_leads_to_the_end_of_a_long_check_and_one_back() {
+    let mut ui = weakened_page(vec![workflow(40)]);
+    let start = ui.text();
+    for (to_end, to_start) in [("G", "gg"), ("GG", "g")] {
+        ui.keys(to_end);
+        assert!(ui.shows("step 40"), "{}", ui.text());
+        ui.keys(to_start);
+        assert_eq!(ui.text(), start);
+    }
+    ui.ctrl('d');
+    assert_ne!(ui.text(), start);
+    ui.ctrl('u');
+    assert_eq!(ui.text(), start);
 }
 
 /// Who doesn't look up types on, and `x` and `y` are in many words.
@@ -1084,7 +1101,7 @@ fn a_reason_stays_with_its_check() {
     assert!(ui.shows("It was old"), "{}", ui.text());
     ui.key(ESC);
     ui.key(ESC);
-    assert!(ui.shows("Throw your answer away?"), "{}", ui.text());
+    assert!(ui.shows("Throw your text away?"), "{}", ui.text());
     ui.keys("n");
     assert!(ui.shows("Weakened check 1 of 2"), "{}", ui.text());
 }

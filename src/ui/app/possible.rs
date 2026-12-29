@@ -1,6 +1,7 @@
 //! What the user can do right now, and why the rest isn't possible.
 
 use super::hints::Hint;
+use super::on_top::goes_past;
 use super::why::NoWhy;
 use super::{App, Engine, undoing};
 use crate::domain::{PrId, Snapshot};
@@ -141,6 +142,17 @@ impl App {
     pub(super) fn offers(&self) -> Offers {
         let mut cmds = self.available_here();
         let mut names = Vec::new();
+        if let Some(top) = &self.on_top {
+            let of = |cmd: &Cmd| Some((*cmd, top.name_of(*cmd)?.to_string()));
+            let known = cmds.iter().copied().chain(top.own_cmds());
+            let known = known.chain([Cmd::Reload]);
+            let names: Vec<_> = known.filter_map(|cmd| of(&cmd)).collect();
+            return Offers {
+                cmds,
+                names_here: names.clone(),
+                names,
+            };
+        }
         let mut names_here = self.names_of_place();
         let hints: Vec<Hint> = match self.panes.open() {
             Some(pane) => self.pane_hints(pane),
@@ -210,6 +222,8 @@ impl App {
         };
         let own = restart.map(|name| (Cmd::Rerun, name)).into_iter();
         let own = own.chain(stop.map(|name| (Cmd::Stop, name)));
+        let is_agent = session.is_some_and(|id| self.agent(id).is_some());
+        let own = own.chain(is_agent.then_some((Cmd::SendToTeam, "Push the branch")));
         let own = own.chain(in_terminal.iter().copied());
         let step = self.step_at_cursor().filter(|_| in_terminal.is_empty());
         let own = own.chain(step.map(|(_, name)| (Cmd::Open, name)));
@@ -262,10 +276,13 @@ impl App {
         if let Some(gap) = self.gap(cmd) {
             return Some(gap.in_short());
         }
+        let on_page = self.on_top.as_ref().filter(|_| !goes_past(cmd));
+        let why = on_page.and_then(|top| top.why_not(cmd));
         match cmd {
             Cmd::Shutdown if self.engine == Engine::OtherVersion => return None,
             Cmd::Shutdown => return self.no_engine(),
             Cmd::Rerun if self.can_restart() => return None,
+            _ if why.is_some() => return why,
             // A slide is only here until it is in a file.
             Cmd::Select | Cmd::RankDown | Cmd::RankUp | Cmd::Edit
                 if self.is_on(ScreenId::Slides) => {}
@@ -284,6 +301,11 @@ impl App {
                 if self.panes.open().is_some() =>
             {
                 return Some(IN_TERMINAL);
+            }
+            Cmd::SendToTeam if self.current_session().is_some() => {
+                let session = self.current_session();
+                let problem = session.and_then(|id| self.why_not_push(id));
+                return problem.map(|(_, why)| why);
             }
             Cmd::Rerun if self.current_session().is_some() => {
                 let session = self.current_session();
@@ -316,6 +338,9 @@ impl App {
             return Some(NO_DATA);
         }
         let is_offered = offers.place(cmd).is_some();
+        if on_page.is_some() {
+            return None;
+        }
         if self.panes.awaits_story() && !is_offered && !is_general(cmd) {
             return Some("the story isn't here yet");
         }

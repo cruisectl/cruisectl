@@ -125,7 +125,7 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::WithoutCopilot, "without_copilot", "Go on without Copilot", "Actions", &["A"]),
     action(Cmd::Pause, "pause", "Pause an agent's work", "Actions", &["P"]),
     action(Cmd::TakeOver, "take_over", "Take over by hand", "Actions", &["t"]),
-    action(Cmd::SendToTeam, "send_to_team", "Send to the team", "Actions", &["p"]),
+    action(Cmd::SendToTeam, "send_to_team", "Send or push", "Actions", &["p"]),
     action(Cmd::Browser, "browser", "Open in the browser", "Actions", &["o"]),
     action(Cmd::Reload, "reload", "Reload the story", "Actions", &["R"]),
     action(Cmd::NewStory, "new_story", "New story", "Actions", &["w"]),
