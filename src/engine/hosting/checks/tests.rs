@@ -317,7 +317,7 @@ async fn a_new_commit_makes_it_old() {
     lab.pushed("c2");
     lab.later();
 
-    assert_eq!(lab.state(RepoNeed::MainRun).await, RepoPointState::Hint);
+    assert_eq!(lab.state(RepoNeed::MainRun).await, RepoPointState::Old);
 }
 
 #[tokio::test]
@@ -334,7 +334,7 @@ async fn other_settings_make_it_old() {
     for change in changes {
         *lab.stage.settings.lock().expect("no panic") = of_repo(change);
         let state = lab.state(RepoNeed::MainRun).await;
-        assert_eq!(state, RepoPointState::Hint, "{change}");
+        assert_eq!(state, RepoPointState::Old, "{change}");
     }
     *lab.stage.settings.lock().expect("no panic") = of_repo(TESTS);
     assert_eq!(lab.state(RepoNeed::MainRun).await, RepoPointState::Fine);
@@ -705,4 +705,89 @@ async fn while_github_is_away_nobody_is_told_to_run_the_tests_again() {
     assert!(matches!(run.state, RepoPointState::NotRead(_)), "{run:?}");
     assert_eq!(run.way, None);
     assert!(run.help.expect("help").contains("once GitHub answers"));
+}
+
+async fn names(lab: &Lab) -> Result<Vec<String>, String> {
+    match *lab.stage.engine.look_at(Subject::Repos).await? {
+        Content::Repos(names) => Ok(names),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn each_repo_of_the_settings_is_named_once() {
+    let lab = Lab::new().await;
+    let other = "[[repos]]\npath = \"~/gone\"\ngithub = \"shop/gone\"\n";
+    let again = other.replace("gone\"\ngithub", "gone-too\"\ngithub");
+    let same = "[[repos]]\npath = \"~/copy\"\ngithub = \"SHOP/billing-api\"\n";
+    std::fs::create_dir(lab.stage.dir.path().join("copy")).expect("a folder");
+    *lab.stage.settings.lock().expect("no panic") =
+        format!("{}{same}{other}{again}", of_repo(TESTS));
+
+    assert_eq!(names(&lab).await, Ok(vec![REPO.into(), "shop/gone".into()]));
+}
+
+#[tokio::test]
+async fn settings_that_cannot_be_read_are_not_settings_without_repos() {
+    let lab = Lab::new().await;
+    *lab.stage.settings.lock().expect("no panic") = "repos = 3".into();
+
+    let why = names(&lab).await.expect_err("nobody knows them");
+
+    assert!(!why.is_empty());
+}
+
+#[tokio::test]
+async fn the_page_names_the_github_of_the_settings() {
+    let lab = Lab::new().await;
+    let text = format!("[github]\nhost = \"example.ghe.com\"\n\n{}", of_repo(TESTS));
+    *lab.stage.settings.lock().expect("no panic") = text;
+    let address = lab.page().await.address;
+    assert_eq!(address, Some(format!("https://example.ghe.com/{REPO}")));
+}
+
+/// It has no settings and no sandbox, and makes both up.
+#[tokio::test]
+async fn in_the_demo_the_repos_are_made_up_and_no_tests_run() {
+    let stage = Stage::without_agents().await;
+    let Content::Repos(names) = *stage.engine.look_at(Subject::Repos).await.expect("names") else {
+        panic!("other content");
+    };
+    assert!(names.len() > 1, "{names:?}");
+    for name in names {
+        let at = Subject::Repo(name.clone());
+        assert!(stage.engine.look_at(at).await.is_ok(), "{name}");
+        let request = RepoRequest::RunTests(name.clone());
+        let why = why_not(stage.engine.ask_of_repo(request).await);
+        assert_eq!(why, NOT_IN_DEMO);
+        let again = stage.engine.ask_of_repo(RepoRequest::LookAgain(name)).await;
+        // Nobody asks GitHub about them.
+        assert_eq!(again, ActionOutcome::Done(MADE_UP.into()));
+    }
+}
+
+/// No question comes before a run.
+#[tokio::test]
+async fn whoever_starts_a_run_hears_what_is_done_with_the_settings() {
+    let started = async |more: &str| {
+        let lab = Lab::new().await;
+        *lab.stage.settings.lock().expect("no panic") = of_repo(&format!("{TESTS}{more}"));
+        match lab.run().await {
+            ActionOutcome::Done(text) => text,
+            other => panic!("{other:?}"),
+        }
+    };
+    let alone =
+        "The tests of shop/billing-api run now in the sandbox, on a copy of its main branch.";
+    assert_eq!(started("").await, alone);
+    let more = "setup = \"npm ci\"\ncopy_files = [\".env.test\", \"local.json\"]\n";
+    let text = started(more).await;
+    assert!(
+        text.starts_with("The setup and the tests of shop/billing-api"),
+        "{text}"
+    );
+    assert!(
+        text.ends_with(", with your .env.test, local.json."),
+        "{text}"
+    );
 }

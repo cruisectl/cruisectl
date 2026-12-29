@@ -212,6 +212,7 @@ impl App {
         }
         self.sent.clear();
         self.lose_works();
+        self.lose_aside_wishes();
         self.lose_deeds();
         self.undo = None;
         self.panes.lose(&mut self.messages);

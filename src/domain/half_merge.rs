@@ -2,6 +2,7 @@
 //!
 //! All texts are safe to show, unless a field says otherwise.
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::Sha;
@@ -17,10 +18,32 @@ pub struct MergeAt {
     pub branch: String,
 }
 
+/// What a look into this work folder has found.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MergeFolder {
+    pub path: String,
+    /// `None` if no merge waits.
+    pub waiting: Option<WaitingMerge>,
+    /// What was kept before something was undone or put back, the newest first. It stays after
+    /// the merge is ended, so nobody has to remember the answer to that. An error says why
+    /// nobody could read all of it.
+    pub kept: Result<FirstOf<KeptWork>, String>,
+}
+
+/// A commit with a name below `refs/agent/kept/`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptWork {
+    pub id: Sha,
+    pub title: String,
+    pub date: Option<Timestamp>,
+    /// So many more commits come with it that no branch has.
+    pub others: usize,
+    /// Somebody has taken it over since, so it isn't only here any more.
+    pub is_on_branch: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitingMerge {
-    /// Of the work folder.
-    pub path: String,
     pub stage: MergeStage,
     /// Both sides had changed these.
     pub files: FirstOf<String>,

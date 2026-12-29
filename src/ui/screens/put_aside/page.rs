@@ -18,7 +18,7 @@ use crate::domain::put_aside::{AsideCommit, AsideEntry, AsideKind, FirstOf, Only
 use crate::ui::app::{Hint, place};
 use crate::ui::forms::{Form, FormStep};
 use crate::ui::hits::Target;
-use crate::ui::text::{chop, clean, width};
+use crate::ui::text::{clean, width, wrap_path};
 use crate::ui::theme::Theme;
 
 const INDENT: &str = "  ";
@@ -28,11 +28,12 @@ const COPY: &str = "To get a file back, copy it out of this folder.";
 const NEEDS_GIT: &str = "To get one back, use Git in this folder, for example \"git show\" with \
     its number.";
 const NO_GIT: &str = "Run no Git command inside of this folder: the agent could write its \
-    settings, and Git starts programs that they name. Another clone of the repo can fetch from \
-    it.";
+    settings, and Git starts programs that they name. Press r in the list to get \
+    these commits back, or fetch them from another clone of the repo.";
 const NO_GIT_OF_AGENT: &str = "The agent has a Git folder of its own in this one, .git/agent.git. \
     Run no Git command inside of that: the agent could write its settings, and Git starts \
-    programs that they name. Another clone of the repo can fetch from it.";
+    programs that they name. Press r in the list to put back the whole folder with these \
+    commits, or fetch them from another clone of the repo.";
 
 pub fn open(entry: AsideEntry) -> Box<dyn Form> {
     Box::new(AsidePage {
@@ -248,7 +249,7 @@ fn commits(
     });
 }
 
-/// All of a name, on as many rows as it needs. A row ends behind a folder if it can.
+/// All of a name, on as many rows as it needs.
 fn whole(doc: &mut Doc, name: &str) {
     if INDENT.len() + width(name) <= doc.width {
         doc.line(vec![Span::raw(INDENT), Span::raw(name.to_owned())]);
@@ -256,13 +257,10 @@ fn whole(doc: &mut Doc, name: &str) {
     }
     let limit = doc.width.saturating_sub(REST.len()).max(1);
     let (mut lead, mut join) = (INDENT, Join::None);
-    let mut left = name;
-    while let Some(piece) = chop(left, limit).first().filter(|x| !x.is_empty()) {
-        let folder = piece.rfind('/').filter(|_| piece.len() < left.len());
-        let (row, rest) = left.split_at(folder.map_or(piece.len(), |at| at + 1));
-        let line = vec![Span::raw(lead), Span::raw(row.to_owned())];
+    for row in wrap_path(name, limit) {
+        let line = vec![Span::raw(lead), Span::raw(row)];
         doc.push(Line::from(line), lead.len(), join);
-        (lead, join, left) = (REST, Join::Direct, rest);
+        (lead, join) = (REST, Join::Direct);
     }
 }
 
