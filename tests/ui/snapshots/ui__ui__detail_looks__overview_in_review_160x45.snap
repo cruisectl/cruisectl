@@ -2,22 +2,16 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-139  Rename export columns                                                                                    In Review   DEMO   5 more need you
+[1 Overview]  2 Story   3 Agent   4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-139  Rename export columns                                                                                                                       In Review
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+❯Needs you
+ ! Answer 2 comments on #85   8m
+   5  Read the comments
 
-❯Waiting for
- You           Answer 2 comments on #85   8m
- Jonas         Review #85                 50m
- CI            Runs for #85               3m
-
- Status        In Review
- Person        Alex (you)
- Points        2
- Sprint        Sprint 42
- Readiness     Not checked yet
- Agent         None
+ Waiting for others
+ ○ Jonas         Review #85     50m
+ ● CI            Runs for #85   3m
 
  Pull request  #85 Rename export columns   open
  State         ~ Not proven
@@ -30,7 +24,13 @@ expression: ui.text()
  Reviews       ○ Jonas waiting
  Comments      2 open, 2 done
 
-
+ Facts
+ Status        In Review
+ Person        Alex (you)
+ Points        2
+ Sprint        Sprint 42
+ Readiness     Not checked yet
+ Agent         None
 
 
 

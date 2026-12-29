@@ -843,6 +843,7 @@ fn the_menu_of_a_work_offers_nothing_for_the_code() {
     let mut s = asking(asks_about_tests());
     works_in(&mut s)[0].story = StoryKey("PAY-142".into());
     let mut ui = detail(s, story(142));
+    ui.size = (80, 60);
     ui.keys("1");
     ui.right_click("Points");
     assert!(ui.shows(" the code"), "{}", ui.text());

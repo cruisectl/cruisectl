@@ -87,6 +87,7 @@ mod ui {
     mod on_screen;
     mod opening;
     mod other_keys;
+    mod page_head;
     mod pauses;
     mod pipelines;
     mod planning;
@@ -150,6 +151,7 @@ mod ui {
     mod starting_gaps;
     mod starting_setup;
     mod starting_suggested;
+    mod story_page;
     mod sub_tasks;
     mod support;
     mod telling_sessions;
@@ -169,6 +171,7 @@ mod ui {
     mod unsaved;
     mod way_back;
     mod wheel;
+    mod whose_turn;
     mod why;
     mod work;
     mod work_answers;
