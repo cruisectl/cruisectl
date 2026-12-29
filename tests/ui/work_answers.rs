@@ -35,6 +35,11 @@ fn opened(s: Snapshot) -> Ui {
     open_work(s, red_page())
 }
 
+/// An agent has asked something, and waits.
+pub fn gave_up() -> Ui {
+    opened(asking(Hold::Needs(Need::GaveUp("Which bank?".into()))))
+}
+
 fn answer(text: &str) -> UserWish {
     UserWish::SendBack(text.into())
 }

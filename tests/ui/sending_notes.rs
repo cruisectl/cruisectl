@@ -59,7 +59,7 @@ fn draft(lines: Vec<LineRemark>, lost: Vec<LineRemark>) -> ReviewDraft {
 }
 
 /// The form in which the user tells the agent what to do, with these notes on the computer.
-fn form(notes: Option<ReviewDraft>) -> Ui {
+pub fn form(notes: Option<ReviewDraft>) -> Ui {
     form_and_next(notes).0
 }
 
@@ -158,7 +158,7 @@ fn a_note_can_be_left_out_with_keys_and_mouse() {
     shows(&ui, &["[ ] src/pay.rs:11"]);
 }
 
-fn notes_of(count: u128) -> ReviewDraft {
+pub fn notes_of(count: u128) -> ReviewDraft {
     let notes = (1..=count).map(|id| note(id, &format!("Note {id}")));
     draft(notes.collect(), vec![])
 }

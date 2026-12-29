@@ -50,6 +50,7 @@ mod ui {
     mod foot;
     mod form_guards;
     mod form_rows;
+    mod form_text_rows;
     mod frame;
     mod giving_comments;
     mod go_to;

@@ -31,7 +31,7 @@ fn working() -> Snapshot {
     world(SessionState::Working)
 }
 
-fn note(id: u32, body: &str) -> LineRemark {
+pub fn note(id: u32, body: &str) -> LineRemark {
     LineRemark {
         id: uuid::Uuid::from_u128(id.into()),
         path: "src/pay.rs".into(),
@@ -49,7 +49,7 @@ fn note(id: u32, body: &str) -> LineRemark {
     }
 }
 
-fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         pr: pr_id(NUMBER),
         head: pr_in(&mut snapshot(), NUMBER).head.clone(),
@@ -82,7 +82,7 @@ fn page(s: Snapshot) -> Ui {
     ui
 }
 
-fn form(notes: ReviewDraft) -> Ui {
+pub fn form(notes: ReviewDraft) -> Ui {
     let mut ui = page(working());
     let effects = ui.keys("C");
     has_notes(&mut ui, &effects, Some(notes));
