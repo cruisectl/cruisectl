@@ -2,7 +2,7 @@
 //! way, and which criteria are proven.
 
 use cruisectl::domain::work::{Hold, Phase, SeenTests, Step, TestsEnd, Waiting, Why, WorkPage};
-use cruisectl::domain::{Cleanliness, MergeState, Pr, Snapshot, StoryKey};
+use cruisectl::domain::{Cleanliness, Flaw, MergeState, Pr, PrState, Snapshot, StoryKey, Verdict};
 use ratatui::style::Modifier;
 
 use super::detail_support::*;
@@ -30,15 +30,28 @@ fn at_work(phase: Phase, page: Option<WorkPage>) -> Ui {
     ui
 }
 
-/// The Overview of PAY-133, which an agent has built and the user has sent to the team.
-fn with_team(change: impl FnOnce(&mut Pr)) -> Ui {
-    let mut data = snapshot();
+/// An agent has built PAY-133, and its work is in this phase.
+fn built(phase: Phase) -> Snapshot {
     let work = one(|work| {
         work.story = StoryKey("PAY-133".into());
         work.pr = Some(pr_id(83));
-        work.phase = Phase::WithTeam;
+        work.phase = phase;
     });
-    data.works = work.works;
+    Snapshot {
+        works: work.works,
+        ..snapshot()
+    }
+}
+
+fn with_checked(clean: Cleanliness) -> Snapshot {
+    let mut s = built(Phase::Clean);
+    pr_in(&mut s, 83).clean = clean;
+    s
+}
+
+/// The Overview of PAY-133, which an agent has built and the user has sent to the team.
+fn with_team(change: impl FnOnce(&mut Pr)) -> Ui {
+    let mut data = built(Phase::WithTeam);
     let clean = pr_in(&mut data, 88).clean.clone();
     let pr = pr_in(&mut data, 83);
     pr.clean = clean;
@@ -187,7 +200,7 @@ fn a_narrow_pane_shows_the_whole_way_on_several_rows() {
 
 /// A command that is missing in the settings tests nothing.
 #[test]
-fn the_way_calls_only_those_tests_done_that_passed() {
+fn the_way_says_how_the_last_tests_ended() {
     let clean = |page| at_work(Phase::Clean, page);
     let mut setup = tested(TestsEnd::Passed, Some("just setup"));
     if let Some(tests) = &mut setup.tests {
@@ -197,7 +210,10 @@ fn the_way_calls_only_those_tests_done_that_passed() {
         (None, "~ Test"),
         (Some(tested(TestsEnd::Passed, None)), "~ Test"),
         (Some(setup), "~ Test"),
-        (Some(tested(TestsEnd::Code(1), Some("just test"))), "~ Test"),
+        (Some(tested(TestsEnd::NotRun, Some("just test"))), "~ Test"),
+        (Some(tested(TestsEnd::Code(1), Some("just test"))), "✗ Test"),
+        (Some(tested(TestsEnd::Signal, Some("just test"))), "✗ Test"),
+        (Some(tested(TestsEnd::TimeUp, Some("just test"))), "✗ Test"),
         (Some(tested(TestsEnd::Passed, Some("just test"))), "✓ Test"),
     ] {
         let ui = clean(page);
@@ -220,6 +236,48 @@ fn with_the_team_the_way_goes_by_the_pull_request() {
         pr.merge = MergeState::Ready;
     });
     assert_shows(&ui, &["✓ Checks  ✓ Your check  ✓ Team  ! Merge"]);
+
+    // Lena is asked for a review, and Jonas wants something else.
+    let ui = with_team(|pr| {
+        let jonas = pr.reviewers.iter_mut().find(|r| r.person.name == "Jonas");
+        jonas.expect("a reviewer").verdict = Verdict::ChangesRequested;
+        pr.clean = not_clean();
+    });
+    assert_shows(&ui, &["! Change #83 as Jonas wants"]);
+    assert_shows(&ui, &["✗ Checks  ✓ Your check  ! Team  ○ Merge"]);
+
+    // The engine hasn't noticed yet that it is over.
+    for state in [PrState::Merged(now()), PrState::Closed(now())] {
+        let ui = with_team(|pr| pr.state = state);
+        assert!(!ui.shows("Your check"), "{}", ui.text());
+    }
+}
+
+fn not_clean() -> Cleanliness {
+    Cleanliness::NotClean {
+        flaws: vec![Flaw::CheckFailed("CI".into())],
+        gaps: Vec::new(),
+    }
+}
+
+/// It was clean when the engine looked the last time.
+#[test]
+fn checks_that_failed_since_are_not_called_done() {
+    let mut s = with_checked(not_clean());
+    let ui = tab(s.clone(), story(133), "1");
+    assert_shows(&ui, &["✗ Checks  ! Your check"]);
+
+    // Another pull request of the same story says nothing about this work.
+    let clean = pr_in(&mut s, 88).clean.clone();
+    pr_in(&mut s, 83).clean = clean;
+    let other = Pr {
+        id: pr_id(99),
+        clean: not_clean(),
+        ..pr_in(&mut s, 83).clone()
+    };
+    s.prs.insert(0, other);
+    let ui = tab(s, story(133), "1");
+    assert_shows(&ui, &["✓ Checks  ! Your check"]);
 }
 
 #[test]

@@ -8,11 +8,13 @@ use ratatui::text::Span;
 use super::doc::{Doc, GAP, LABEL, Link as RowLink};
 use super::shorten::{Long, name};
 use super::subject::{NoChecks, Subject};
-use super::waiting::{Wait, waits};
+use super::waiting::{Wait, WaitGoes, Whose, waits, waits_for_pr};
 use super::words::{age, link_text, open_threads, pr_state, run_mark, verdict_mark};
 use super::{Context, PageStep, agent, proofs, readiness, work};
 use crate::domain::sprint_name::called_in_a_row;
-use crate::domain::work::{StageFacts, StageState, TestsEnd, WorkStage};
+use crate::domain::work::{
+    PrNeeds, SeenTests, StageFacts, StagePr, StageResult, StageState, TestsEnd, WorkStage,
+};
 use crate::domain::{Cleanliness, IssueParts, Link, MergeState, Pr, RunState, Story, is_mergeable};
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::{clean, pad, width};
@@ -21,6 +23,8 @@ use crate::ui::theme::{Theme, Tone};
 /// The columns of a sign with its space.
 const SIGN: usize = 2;
 const BETWEEN_STAGES: &str = "  ";
+/// Above what the user can do, but nobody waits for.
+const NEXT: &str = "Next";
 
 pub fn draw(
     doc: &mut Doc,
@@ -75,32 +79,41 @@ pub fn draw(
 fn draw_waits(doc: &mut Doc, subject: &Subject, steps: &[PageStep], context: &Context) {
     doc.part("waiting");
     let waits = waits(subject);
-    let (mine, others): (Vec<&Wait>, Vec<&Wait>) = waits.iter().partition(|wait| wait.is_mine());
+    let (others, first): (Vec<&Wait>, Vec<&Wait>) =
+        waits.iter().partition(|wait| wait.other().is_some());
     if waits.is_empty() {
-        doc.heading("Waiting for", "");
-        let text = if subject.is_done() {
-            "Nobody. This story is done."
+        let over = subject.is_done().then_some("This story is done.");
+        if steps.is_empty() {
+            doc.heading("Waiting for", "");
+            let nobody = ["Nobody."].into_iter().chain(over);
+            doc.line(vec![Span::raw(nobody.collect::<Vec<_>>().join(" "))]);
         } else {
-            "Nobody."
-        };
-        doc.line(vec![Span::raw(text)]);
+            doc.heading(NEXT, "");
+            if let Some(over) = over {
+                doc.line(vec![Span::raw(over)]);
+            }
+        }
         draw_page_steps(doc, steps);
         return;
     }
-    if !mine.is_empty() {
-        doc.heading("Needs you", "");
-        draw_wait_rows(doc, &mine, 0, context);
+    if !first.is_empty() {
+        // My work and the number at the top have these words too, so they aren't for what the
+        // user is free to do.
+        let needs_you = first.iter().any(|wait| wait.is_yours());
+        doc.heading(if needs_you { "Needs you" } else { NEXT }, "");
+        draw_wait_rows(doc, &first, 0, context);
         draw_page_steps(doc, steps);
         doc.gap();
     }
     if !others.is_empty() {
         doc.part("others");
-        let names = others.iter().map(|wait| width(&wait.who) + 2);
-        let names = names.max().unwrap_or(0).max(LABEL);
+        let names = others.iter().filter_map(|wait| wait.other());
+        let names = names.map(|name| width(name) + 2).max();
+        let names = names.unwrap_or(0).max(LABEL);
         doc.heading("Waiting for others", "");
         draw_wait_rows(doc, &others, names, context);
     }
-    if mine.is_empty() {
+    if first.is_empty() {
         draw_page_steps(doc, steps);
     }
 }
@@ -123,10 +136,12 @@ fn draw_wait_rows(doc: &mut Doc, waits: &[&Wait], names: usize, context: &Contex
     let fixed = SIGN + names + GAP.len() + widest(&mut ages.iter().map(|age| width(age)));
     let texts = texts.min(doc.width.saturating_sub(fixed));
     for (wait, since) in waits.iter().zip(ages) {
-        let (sign, tone) = match wait {
-            wait if wait.is_mine() => (signs::LOOK, Tone::Ask),
-            wait if wait.is_at_work => (signs::AT_WORK, Tone::Busy),
-            _ => (signs::WAITS, Tone::Quiet),
+        let (sign, tone) = match (&wait.whose, wait.goes) {
+            (Whose::Yours, _) => (signs::LOOK, Tone::Ask),
+            (Whose::Free, _) => (" ", Tone::Quiet),
+            (Whose::Theirs(_), WaitGoes::On) => (signs::AT_WORK, Tone::Busy),
+            (Whose::Theirs(_), WaitGoes::Quiet) => (signs::UNSURE, Tone::Quiet),
+            (Whose::Theirs(_), WaitGoes::NotYet) => (signs::WAITS, Tone::Quiet),
         };
         let since = format!("{GAP}{since}");
         let since = if is_late(wait) {
@@ -134,14 +149,10 @@ fn draw_wait_rows(doc: &mut Doc, waits: &[&Wait], names: usize, context: &Contex
         } else {
             doc.dim(since)
         };
-        let who = if names > 0 {
-            pad(&wait.who, names)
-        } else {
-            String::new()
-        };
+        let who = wait.other().map(|name| pad(name, names));
         doc.line(vec![
             Span::styled(format!("{sign} "), theme.sign(tone)),
-            Span::raw(who),
+            Span::raw(who.unwrap_or_default()),
             Span::raw(pad(&wait.what, texts)),
             since,
         ]);
@@ -174,11 +185,8 @@ fn draw_ways(doc: &mut Doc, subject: &Subject, looks: &Looks) {
             .iter()
             .find(|pr| Some(&pr.id) == work.pr.as_ref());
         let facts = StageFacts {
-            tests_passed: tests.is_some_and(|tests| {
-                tests.command.is_some() && !tests.is_setup && tests.how == TestsEnd::Passed
-            }),
-            is_clean: pr.is_some_and(|pr| matches!(pr.clean, Cleanliness::Clean(_))),
-            can_merge: pr.is_some_and(|pr| is_mergeable(pr)),
+            tests: tests.map(result_of_tests).unwrap_or_default(),
+            pr: pr.map(|pr| pr_on_the_way(subject, pr)),
         };
         let Some(way) = work.way(facts) else {
             continue;
@@ -192,6 +200,35 @@ fn draw_ways(doc: &mut Doc, subject: &Subject, looks: &Looks) {
     }
 }
 
+fn result_of_tests(tests: &SeenTests) -> StageResult {
+    if tests.command.is_none() || tests.is_setup {
+        return StageResult::Unknown;
+    }
+    match tests.how {
+        TestsEnd::Passed => StageResult::Passed,
+        TestsEnd::Code(_) | TestsEnd::Signal | TestsEnd::TimeUp => StageResult::Failed,
+        TestsEnd::NotRun => StageResult::Unknown,
+    }
+}
+
+fn pr_on_the_way(subject: &Subject, pr: &Pr) -> StagePr {
+    let clean = match &pr.clean {
+        Cleanliness::Clean(_) => StageResult::Passed,
+        Cleanliness::NotClean { .. } => StageResult::Failed,
+        Cleanliness::Unknown(_) => StageResult::Unknown,
+    };
+    let needs = if !pr.is_open() {
+        PrNeeds::Nothing
+    } else if is_mergeable(pr) {
+        PrNeeds::YourMerge
+    } else if waits_for_pr(subject, pr).iter().any(Wait::is_yours) {
+        PrNeeds::You
+    } else {
+        PrNeeds::Others
+    };
+    StagePr { clean, needs }
+}
+
 /// On as many rows as it needs.
 fn draw_way(doc: &mut Doc, way: &[(WorkStage, StageState)]) {
     let theme = doc.theme;
@@ -201,6 +238,7 @@ fn draw_way(doc: &mut Doc, way: &[(WorkStage, StageState)]) {
         let (sign, tone) = match state {
             StageState::Done => (signs::DONE, Tone::Good),
             StageState::Unsure => (signs::UNSURE, Tone::Quiet),
+            StageState::Failed => (signs::FAILED, Tone::Bad),
             StageState::AtWork => (signs::AT_WORK, Tone::Busy),
             StageState::NeedsYou => (signs::LOOK, Tone::Ask),
             StageState::Waits | StageState::NotYet => (signs::WAITS, Tone::Quiet),

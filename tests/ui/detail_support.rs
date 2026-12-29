@@ -325,19 +325,21 @@ pub fn value(ui: &Ui, label: &str) -> String {
     found.trim().to_string()
 }
 
-/// What the Overview says that this person or service has to do.
+/// What the Overview says that this person or service has to do. "Next" is what the user
+/// can do, but nobody waits for.
 pub fn turn(ui: &Ui, who: &str) -> String {
     let lines = body(ui);
     let texts = lines.iter().map(|line| line.trim_matches(['❯', ' ']));
     let (heading, start) = match who {
         "You" => ("Needs you", "! ".to_string()),
+        "Next" => ("Next", String::new()),
         _ => ("Waiting for others", format!("{who} ")),
     };
-    let mut below = texts.skip_while(|line| *line != heading);
+    let mut below = texts.skip_while(|line| *line != heading).skip(1);
     let found = below.find_map(|line| match who {
-        "You" => line.strip_prefix(&start),
+        "You" | "Next" => line.strip_prefix(&start),
         _ => line
-            .trim_start_matches(['●', '○', ' '])
+            .trim_start_matches(['●', '○', '~', ' '])
             .strip_prefix(&start),
     });
     let found = found.unwrap_or_else(|| panic!("nothing for {who} in\n{}", ui.text()));

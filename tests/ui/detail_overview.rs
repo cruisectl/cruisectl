@@ -83,8 +83,8 @@ fn the_overview_says_who_has_to_act() {
         (151, "claude", "Works on it"),
         (148, "copilot", "Works on it"),
         (157, "You", "Clarify the story"),
-        (155, "You", "Start the story"),
-        (158, "Anyone", "Take the story"),
+        (155, "Next", "Start the story"),
+        (158, "Next", "Take the story"),
     ] {
         let ui = overview(number);
         let found = turn(&ui, who);
@@ -140,7 +140,7 @@ fn a_story_with_only_merged_work_waits_to_be_moved() {
     let s = with(|s| pr_in(s, 85).state = PrState::Merged(now()));
 
     let ui = tab(s, story(139), "1");
-    assert_eq!(turn(&ui, "You"), "Move the story to Done");
+    assert_eq!(turn(&ui, "Next"), "Move the story to Done");
     assert!(value(&ui, "Pull request").ends_with("merged"));
 }
 
@@ -262,7 +262,7 @@ fn a_run_belongs_only_to_the_pull_request_it_names() {
 fn a_story_on_a_board_without_columns_can_be_started() {
     let ui = tab(with(|s| s.columns.clear()), story(155), "1");
 
-    assert_eq!(turn(&ui, "You"), "Start the story");
+    assert_eq!(turn(&ui, "Next"), "Start the story");
 }
 
 /// The overview after this change to #85, which Alex opened.

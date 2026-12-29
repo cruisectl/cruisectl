@@ -8,32 +8,52 @@ use super::words::{count, open_threads};
 use super::work::agent;
 use crate::domain::work::{Hold, Phase, WorkView};
 use crate::domain::{
-    Flaw, MergeBlock, MergeState, Person, Pr, Readiness, RunState, Session, SessionState, Verdict,
-    Wants, is_mergeable,
+    Flaw, How, MergeBlock, Person, Pr, Readiness, RunState, Session, SessionState, Verdict, Wants,
+    asks_to_clarify, is_mergeable,
 };
 use crate::ui::text::clean;
 
-const YOU: &str = "You";
+const GITHUB: &str = "GitHub";
+const CLARIFY: &str = "Clarify the story";
+
+/// Whose turn it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Whose {
+    /// Something stands still until the user has done it.
+    Yours,
+    /// Theirs, and what they are called.
+    Theirs(String),
+    /// Nobody waits for it. The user can begin with it whenever they like.
+    Free,
+}
+
+/// What is seen of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WaitGoes {
+    On,
+    /// Nobody knows whether it goes on.
+    Quiet,
+    NotYet,
+}
 
 #[derive(Debug)]
 pub struct Wait {
-    pub who: String,
+    pub whose: Whose,
     pub what: String,
     pub since: Option<Timestamp>,
     /// Whether somebody was asked for this and can be too late.
     pub is_asked: bool,
-    /// Whether something is seen to go on.
-    pub is_at_work: bool,
+    pub goes: WaitGoes,
 }
 
 impl Wait {
-    fn new(who: impl Into<String>, what: impl Into<String>, since: Option<Timestamp>) -> Self {
+    fn new(whose: Whose, what: impl Into<String>, since: Option<Timestamp>) -> Self {
         Self {
-            who: who.into(),
+            whose,
             what: what.into(),
             since,
             is_asked: false,
-            is_at_work: false,
+            goes: WaitGoes::NotYet,
         }
     }
 
@@ -44,73 +64,114 @@ impl Wait {
         }
     }
 
-    fn at_work(self, is_at_work: bool) -> Self {
-        Self { is_at_work, ..self }
+    fn that_goes(self, goes: WaitGoes) -> Self {
+        Self { goes, ..self }
     }
 
-    pub fn is_mine(&self) -> bool {
-        self.who == YOU
+    fn going_on(self, goes_on: bool) -> Self {
+        let goes = if goes_on {
+            WaitGoes::On
+        } else {
+            WaitGoes::NotYet
+        };
+        self.that_goes(goes)
+    }
+
+    pub fn is_yours(&self) -> bool {
+        self.whose == Whose::Yours
+    }
+
+    /// Whoever else has to act.
+    pub fn other(&self) -> Option<&str> {
+        match &self.whose {
+            Whose::Theirs(name) => Some(name),
+            Whose::Yours | Whose::Free => None,
+        }
     }
 }
 
 /// What everybody has to do, starting with you.
 pub fn waits(subject: &Subject) -> Vec<Wait> {
-    if subject.is_done() {
-        return Vec::new();
-    }
     let works = subject.works.iter();
     let mut waits: Vec<Wait> = works.filter_map(|work| wait_for_work(work)).collect();
-    waits.extend(subject.newest_session().map(wait_for_agent));
-    for pr in subject.prs.iter().filter(|pr| pr.is_open()) {
-        waits.extend(wait_for_author(subject, pr));
-        waits.extend(waits_for_reviewers(subject, pr));
-        waits.extend(waits_for_runs(subject, pr));
+    // Of a done story, only a work that nobody has ended counts.
+    if !subject.is_done() {
+        waits.extend(subject.newest_session().and_then(wait_for_agent));
+        for pr in subject.prs.iter().filter(|pr| pr.is_open()) {
+            waits.extend(waits_for_pr(subject, pr));
+        }
+        if let Some(story) = subject.story
+            && asks_to_clarify(subject.snapshot, story)
+        {
+            waits.push(Wait::new(Whose::Yours, CLARIFY, None));
+        }
+        if waits.is_empty() {
+            waits.extend(next_step(subject));
+        }
     }
-    if waits.is_empty() {
-        waits.extend(next_step(subject));
+    waits.sort_by_key(|wait| !wait.is_yours());
+    waits
+}
+
+pub fn waits_for_pr(subject: &Subject, pr: &Pr) -> Vec<Wait> {
+    let mut waits = waits_for_author(subject, pr);
+    waits.extend(waits_for_reviewers(subject, pr));
+    waits.extend(waits_for_runs(subject, pr));
+    if pr.merge.blocks().contains(&MergeBlock::InQueue) {
+        let what = format!("Merges #{} when its turn comes", pr.id.number);
+        waits.push(Wait::new(Whose::Theirs(GITHUB.into()), what, None));
     }
-    waits.sort_by_key(|wait| !wait.is_mine());
     waits
 }
 
 /// Of a pull request that the team has, the rest of the page says who has to do what.
 fn wait_for_work(work: &WorkView) -> Option<Wait> {
     let agent = short(&agent(work));
-    let (who, what) = match (work.phase, &work.hold) {
+    let theirs = || Whose::Theirs(agent.clone());
+    let (whose, what) = match (work.phase, &work.hold) {
         (Phase::Merged | Phase::Dropped, _) => return None,
-        (_, Some(Hold::Paused)) => (YOU.into(), format!("Let {agent} go on")),
-        (_, Some(Hold::TakenOver)) => (YOU.into(), "Build it, you have taken over".into()),
-        (_, Some(_)) => (YOU.into(), format!("Answer {agent}")),
-        _ if work.trouble.is_some() => (YOU.into(), format!("Help {agent}, it is stuck")),
-        (Phase::Clean, None) => (YOU.into(), "Send it to the team".into()),
+        (_, Some(Hold::Paused)) => (Whose::Yours, format!("Let {agent} go on")),
+        (_, Some(Hold::TakenOver)) => (Whose::Yours, "Build it, you have taken over".into()),
+        (_, Some(_)) => (Whose::Yours, format!("Answer {agent}")),
+        _ if work.trouble.is_some() => (Whose::Yours, format!("Help {agent}, it is stuck")),
+        (Phase::Clean, None) => (Whose::Yours, "Send it to the team".into()),
         (Phase::WithTeam, None) => return None,
-        (Phase::Queued, None) => (agent, "Waits to begin".into()),
-        (Phase::Checking, None) => (agent, "Waits for GitHub".into()),
-        (Phase::Doing(_), None) if work.wait.is_some() => (agent, "Waits".into()),
-        (Phase::Doing(step), None) => (agent, step.to_string()),
+        (Phase::Queued, None) => (theirs(), "Waits to begin".into()),
+        (Phase::Checking, None) => (theirs(), "Waits for GitHub".into()),
+        (Phase::Doing(_), None) if work.wait.is_some() => (theirs(), "Waits".into()),
+        (Phase::Doing(step), None) => (theirs(), step.to_string()),
     };
     let goes_on = matches!(work.phase, Phase::Doing(_)) && work.wait.is_none();
-    Some(Wait::new(who, what, Some(work.since)).at_work(goes_on))
+    Some(Wait::new(whose, what, Some(work.since)).going_on(goes_on))
 }
 
-fn wait_for_agent(session: &Session) -> Wait {
+/// `None` if the user has stopped it, and so knows about it.
+fn wait_for_agent(session: &Session) -> Option<Wait> {
     let agent = short(&session.agent);
-    let (who, what) = match &session.state {
-        SessionState::Working => (agent.clone(), "Works on it".into()),
+    let theirs = || Whose::Theirs(agent.clone());
+    let (whose, what, goes) = match &session.state {
+        SessionState::Working => (theirs(), "Works on it".into(), WaitGoes::On),
         // It may wait for something, but doesn't tell.
-        SessionState::Running { .. } => (agent.clone(), "Runs".into()),
-        SessionState::Waiting(why) => (YOU.into(), wish(why.wants, &agent)),
+        SessionState::Running { quiet_since: None } => (theirs(), "Runs".into(), WaitGoes::On),
+        SessionState::Running { .. } => (theirs(), "Is quiet".into(), WaitGoes::Quiet),
         SessionState::Limited(limit) if limit.goes_on => {
-            (agent.clone(), "Waits for its usage limit".into())
+            let what = "Waits for its usage limit".into();
+            (theirs(), what, WaitGoes::NotYet)
         }
-        SessionState::Limited(_) => (YOU.into(), format!("Go on with {agent} after its limit")),
-        SessionState::Failed(_) => (YOU.into(), format!("Help {agent}, it failed")),
-        SessionState::Stalled => (YOU.into(), format!("Help {agent}, it stalled")),
-        SessionState::Finished => (YOU.into(), format!("Check what {agent} did")),
-        SessionState::Ended(_) => (YOU.into(), format!("Check on {agent}, it ended")),
+        SessionState::Ended(How::Stopped) => return None,
+        state => {
+            let what = match state {
+                SessionState::Waiting(why) => wish(why.wants, &agent),
+                SessionState::Limited(_) => format!("Go on with {agent} after its limit"),
+                SessionState::Failed(_) => format!("Help {agent}, it failed"),
+                SessionState::Stalled => format!("Help {agent}, it stalled"),
+                SessionState::Finished => format!("Check what {agent} did"),
+                _ => format!("Check on {agent}, it ended"),
+            };
+            (Whose::Yours, what, WaitGoes::NotYet)
+        }
     };
-    let is_working = matches!(session.state, SessionState::Working);
-    Wait::new(who, what, Some(session.since)).at_work(is_working)
+    Some(Wait::new(whose, what, Some(session.since)).that_goes(goes))
 }
 
 fn wish(wants: Wants, agent: &str) -> String {
@@ -127,8 +188,8 @@ fn wish(wants: Wants, agent: &str) -> String {
 ///
 /// While an agent works on the pull request, only comments and nothing else is
 /// left to its author.
-fn wait_for_author(subject: &Subject, pr: &Pr) -> Vec<Wait> {
-    let author = name(subject, &pr.author);
+fn waits_for_author(subject: &Subject, pr: &Pr) -> Vec<Wait> {
+    let author = turn_of(subject, &pr.author);
     let number = pr.id.number;
     let wait = |what: String, since| Wait::new(author.clone(), what, Some(since));
     let mut waits = Vec::new();
@@ -165,9 +226,11 @@ fn wait_for_author(subject: &Subject, pr: &Pr) -> Vec<Wait> {
     }
     for review in &pr.reviewers {
         if review.verdict == Verdict::ChangesRequested {
-            let reviewer = name(subject, &review.person);
-            let want = if reviewer == YOU { "want" } else { "wants" };
-            let what = format!("Change #{number} as {reviewer} {want}");
+            let wish = match turn_of(subject, &review.person) {
+                Whose::Theirs(reviewer) => format!("{reviewer} wants"),
+                Whose::Yours | Whose::Free => "You want".into(),
+            };
+            let what = format!("Change #{number} as {wish}");
             waits.push(wait(what, pr.updated));
         }
     }
@@ -192,10 +255,7 @@ fn wait_for_author(subject: &Subject, pr: &Pr) -> Vec<Wait> {
 /// What else the author has to do before the merge, as far as nobody was asked to.
 fn hurdles(pr: &Pr) -> Vec<String> {
     let number = pr.id.number;
-    let by = match &pr.merge {
-        MergeState::Blocked { by, .. } => &by[..],
-        MergeState::Ready | MergeState::Unknown(_) => &[],
-    };
+    let by = pr.merge.blocks();
     let is_blocked = |block| by.contains(&block);
     let lacks_approval = is_blocked(MergeBlock::ReviewMissing)
         || is_blocked(MergeBlock::CodeOwnerMissing)
@@ -231,12 +291,12 @@ fn waits_for_reviewers(subject: &Subject, pr: &Pr) -> Vec<Wait> {
         .filter(|r| r.verdict == Verdict::Waiting);
     let wait = |review: &crate::domain::Review| {
         let what = format!("Review #{}", pr.id.number);
-        let who = if review.is_team {
-            short(&review.name())
+        let whose = if review.is_team {
+            Whose::Theirs(short(&review.name()))
         } else {
-            name(subject, &review.person)
+            turn_of(subject, &review.person)
         };
-        Wait::new(who, what, review.asked).asked()
+        Wait::new(whose, what, review.asked).asked()
     };
     waiting.map(wait).collect()
 }
@@ -244,17 +304,21 @@ fn waits_for_reviewers(subject: &Subject, pr: &Pr) -> Vec<Wait> {
 fn waits_for_runs(subject: &Subject, pr: &Pr) -> Vec<Wait> {
     let wait = |run: Progress| {
         let workflow = run.workflow;
-        let (who, what) = match run.state {
-            RunState::Running => (workflow, format!("Runs for #{}", pr.id.number)),
-            RunState::Queued => (workflow, format!("Waits to start for #{}", pr.id.number)),
-            RunState::WaitingForApproval => (YOU.into(), format!("Approve {workflow}")),
+        let number = pr.id.number;
+        let (whose, what) = match run.state {
+            RunState::Running => (Whose::Theirs(workflow), format!("Runs for #{number}")),
+            RunState::Queued => {
+                let what = format!("Waits to start for #{number}");
+                (Whose::Theirs(workflow), what)
+            }
+            RunState::WaitingForApproval => (Whose::Yours, format!("Approve {workflow}")),
             RunState::ActionRequired | RunState::Other => {
-                (YOU.into(), format!("Look at {workflow} on GitHub"))
+                (Whose::Yours, format!("Look at {workflow} on GitHub"))
             }
             _ => return None,
         };
         let is_running = run.state == RunState::Running;
-        Some(Wait::new(who, what, run.at).at_work(is_running))
+        Some(Wait::new(whose, what, run.at).going_on(is_running))
     };
     let runs = all_runs(subject, pr).into_iter();
     runs.filter_map(wait).collect()
@@ -318,34 +382,44 @@ fn weight(state: RunState) -> u8 {
     }
 }
 
-/// The next step where nothing is going on.
+/// The next step where nothing is going on, so nobody waits for it.
 fn next_step(subject: &Subject) -> Option<Wait> {
+    let free = |person: &Person| match turn_of(subject, person) {
+        Whose::Yours => Whose::Free,
+        theirs => theirs,
+    };
     let Some(story) = subject.story else {
         let pr = subject.prs.iter().find(|pr| pr.is_open())?;
         let what = format!("Go on with #{}", pr.id.number);
-        return Some(Wait::new(name(subject, &pr.author), what, None));
+        return Some(Wait::new(free(&pr.author), what, None));
     };
-    let mut prs = subject.prs.iter();
-    let all_merged = prs.clone().any(|pr| pr.is_merged()) && !prs.any(|pr| pr.is_open());
+    let has_open = subject.prs.iter().any(|pr| pr.is_open());
+    let mut over = subject.prs.iter().filter(|_| !has_open);
+    let is_merged = over.clone().any(|pr| pr.is_merged());
+    let closed = over.next().filter(|_| !is_merged);
     let done = subject.snapshot.done_column();
     let done = done.and_then(|at| subject.snapshot.columns.get(at));
-    let what = match (&story.readiness, done) {
-        (_, Some(done)) if all_merged => format!("Move the story to {}", clean(&done.name)),
-        (Readiness::Unclear(_), _) if subject.is_unstarted() => "Clarify the story".into(),
-        (Readiness::TooBig(_), _) if subject.is_unstarted() => "Split the story".into(),
+    let is_unclear = matches!(story.readiness, Readiness::Unclear(_)) && subject.is_unstarted();
+    let what = match (&story.readiness, done, closed) {
+        (_, Some(done), _) if is_merged => format!("Move the story to {}", clean(&done.name)),
+        (.., Some(pr)) => {
+            let number = pr.id.number;
+            format!("Go on with the story, #{number} was closed without a merge")
+        }
+        _ if is_unclear => CLARIFY.into(),
+        (Readiness::TooBig(_), ..) if subject.is_unstarted() => "Split the story".into(),
         _ if story.assignee.is_none() => "Take the story".into(),
         _ if subject.is_unstarted() => "Start the story".into(),
         _ => "Go on with the story".into(),
     };
-    let who = story.assignee.as_ref();
-    let who = who.map_or("Anyone".into(), |person| name(subject, person));
-    Some(Wait::new(who, what, None))
+    let whose = story.assignee.as_ref().map_or(Whose::Free, free);
+    Some(Wait::new(whose, what, None))
 }
 
-fn name(subject: &Subject, person: &Person) -> String {
+fn turn_of(subject: &Subject, person: &Person) -> Whose {
     if subject.is_me(person) {
-        YOU.into()
+        Whose::Yours
     } else {
-        short(&person.name)
+        Whose::Theirs(short(&person.name))
     }
 }

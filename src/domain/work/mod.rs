@@ -139,7 +139,7 @@ pub use settle::{
     Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, LossNow, PersonsAnswer,
     PersonsAnswers, ToSettle, Unsettled,
 };
-pub use stage::{StageFacts, StageState, WorkStage};
+pub use stage::{PrNeeds, StageFacts, StagePr, StageResult, StageState, WorkStage};
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{
     Before, Conversation, LimitKind, Merged, PriceBefore, Spent, Step, StepEnd, StepRecord, Tree,
