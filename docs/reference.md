@@ -126,6 +126,7 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:report text` | Let an AI [turn the open page into sentences](guide.md#a-report-as-text), show them, or stop that |
 | `:demo` | Slides about what was finished in the sprint. `:demo 2026-12-01 2026-12-14` takes other days |
 | `:demo save` | Save the slides in a file. `:demo save demo.pptx` makes a PowerPoint file, `:demo save demo.md` a text |
+| `:demo text` | Let an AI [write what is on the slides](guide.md#slides-for-a-demo), or stop that |
 | `:connect` | Close cruisectl and open [the setup](setup.md) of Jira, repos, GitHub and agents; the engine keeps running |
 | `:sync` | Get new data now |
 | `:mute` | Get no notifications and sounds until you type it again |
