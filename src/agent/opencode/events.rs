@@ -10,6 +10,7 @@ use super::{NAME, OpenCode};
 use crate::agent::Sign;
 use crate::agent::ending::micro_dollars;
 use crate::agent::lines::MOST_LINE;
+use crate::agent::used::{UsedTokens, sum};
 use crate::agent::words::{MOST_WORDS, Words, identifier, name};
 use crate::domain::work::{Act, Deed, LimitKind};
 
@@ -94,10 +95,10 @@ fn end_turn(program: &mut OpenCode, part: &Value) -> Sign {
     let is_last = reason == "stop";
     program.reason = Some(reason.into());
     let tokens = tokens(&part["tokens"]);
-    program.tokens = add(program.tokens, tokens);
+    program.tokens = sum(program.tokens, tokens);
     let price = part["cost"].as_f64().and_then(micro_dollars);
     // It says zero if it doesn't know the price of the model.
-    let price = price.filter(|price| *price > 0 || tokens == Some(0));
+    let price = price.filter(|price| *price > 0 || tokens.is_some_and(|used| used.all == 0));
     program.is_price_open |= price.is_none();
     program.micro_dollars = add(program.micro_dollars, price);
     let most = program.most_micro_dollars;
@@ -114,7 +115,7 @@ fn add(sum: Option<u64>, more: Option<u64>) -> Option<u64> {
 }
 
 /// All that went through the model.
-pub(super) fn tokens(tokens: &Value) -> Option<u64> {
+pub(super) fn tokens(tokens: &Value) -> Option<UsedTokens> {
     let cache = &tokens["cache"];
     let counts = [
         &tokens["input"],
@@ -124,7 +125,9 @@ pub(super) fn tokens(tokens: &Value) -> Option<u64> {
         &cache["write"],
     ];
     let counts = counts.into_iter().filter_map(Value::as_u64);
-    counts.reduce(u64::saturating_add)
+    let all = counts.reduce(u64::saturating_add)?;
+    let cached = cache["read"].as_u64();
+    Some(UsedTokens { all, cached })
 }
 
 fn say(program: &mut OpenCode, part: &Value) -> Sign {

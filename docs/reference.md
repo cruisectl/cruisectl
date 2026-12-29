@@ -333,7 +333,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 | `r` | Check the story again while cruisectl asks whether it is ready, or have an agent try again that failed at the planned checks, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
 | `A` | Go on without Copilot in this story, after a question |
 | `p` | Send the pull request to the team, also from `:queue` |
-| `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. Your notes on lines go along. `PgDn` and `PgUp` move a long question. An agent in a terminal [gets only your notes](guide.md#an-agent-for-a-story), also from the Changes tab beside its work folder |
+| `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. Your notes on lines go along. `PgDn` and `PgUp` move a long question. An agent in a terminal [gets only your notes](guide.md#an-agent-for-a-story). It also works in the Changes tab, beside the work folder of the agent |
 | `P` | Pause the work, also before it has begun. A step that runs is cut short, and `a` lets the work go on |
 | `t` | Take over by hand, or hand the work back, each after a question |
 | `S` | Open a shell in the work folder that you have taken over, on the Agent tab |
@@ -387,7 +387,7 @@ When a pull request is clean, `p` [sends it to the team](guide.md#from-a-branch-
 
 Instead of sending it, press `C` on the Agent tab and write what should change. That also works when people can read the pull request already: then cruisectl offers to make the pull request a draft again and to move the story back to the column of the work, each with a question of its own.
 
-Your notes on lines of the pull request go along with that text, or without one. Write them in the Changes tab with `c`, as for a review. `C` then lists them: `Shift+Tab` goes to the list, and `Space` or a click leaves one out or takes it along. The agent gets each with its file, its lines, their code and the commit that you read. A note that went along is off your list, those that you left out stay, and none of them gets to GitHub. If the code has changed since you wrote a note and cruisectl can't find its lines any more, the list says so, and the note only goes along if you choose it. The agent can have 30 notes at once, with 40,000 characters in all.
+Your notes on lines of the pull request go along with that text, or without one. As long as there is no pull request, these are your notes on lines in the work folder, and the agent can have them as soon as it has built something. Write them in the Changes tab with `c`, as for a review. `C` then lists them: `Shift+Tab` goes to the list, and `Space` or a click leaves one out or takes it along. The agent gets each with its file, its lines, their code and, on a pull request, the commit that you read. A note that went along is off your list, those that you left out stay, and none of them gets to GitHub. If the code has changed since you wrote a note and cruisectl can't find its lines any more, the list says so, and the note only goes along if you choose it. The agent can have 30 notes at once, with 40,000 characters in all.
 
 The agent has to answer each note, and the Agent tab shows what became of the newest 30: in which commit it changed something and what it says about that, or why it did nothing. That it changed something is only what it says. Its answers are only for you, and none of them gets to GitHub. If it did nothing about a note, or gave no clear answer about it, cruisectl asks you once the rest is pushed: on the Agent tab, `a` opens a page with these notes, one after the other. `x` has a note done all the same, and `a` leaves it, without a reason. Both ask for a `y` first, because the agent never comes back to a note that you leave. The work goes on once you have decided all of them, and until then it doesn't wait for the checks on GitHub.
 
@@ -429,6 +429,7 @@ For Gemini CLI:
 - Agents have a login of their own, and it has to be an [API key of Google](https://aistudio.google.com/apikey). An account of Google doesn't work. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["gemini"]`, Gemini CLI picks one for each question. `agents = ["gemini: gemini-2.5-pro"]` avoids that.
 - Gemini CLI doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails.
+- Gemini CLI tells its tokens only at the end of a step. If a step is cut off, cruisectl counts them from the file of the conversation, which an agent could change.
 - In steps that only read, it can list, search and read files, but not run commands.
 - It gets no settings, hooks, skills or MCP servers, neither yours nor those of the repo. A `GEMINI.md` that an agent has changed doesn't count: each step gets the one of the main branch. If the work folder has a file `.gemini/.env`, no agent starts, because Gemini CLI could take its variables from there.
 - cruisectl can't tell when a limit of the service ends, so it asks you how to go on.
@@ -464,6 +465,8 @@ The time of the setup and the start counts for the story, like that of the agent
 - For pages, the agent needs a browser in the sandbox: Chromium in `/usr`, or the folder of one in `tools`, also if it lies in `/opt`. Without one, it only sends requests, and says so.
 
 What doesn't work goes to the first agent, with the steps that show it. It has to fix that or say why it is wrong, and the next trial looks at it again. If the two don't agree, you decide on the same page as for a review. An app that doesn't start or never gets ready is such a finding too, and no agent is needed for that. If the setup fails, or the time is over before the agent could begin, cruisectl asks you.
+
+If a mistake can be seen, the agent can add a picture of it. cruisectl keeps up to 20 for each trial, in its data folder and only as PNG files of up to 5 MB, and leaves out everything in them that isn't part of the picture. The first agent gets a copy with the steps, so its service can get the picture too. It is told not to put it into the repo, and cruisectl refuses a commit or a push with such a file. It can't recognize one that the agent has changed, for example cut or packed. All pictures are deleted together with the work, and the work stays in the list until that has worked.
 
 A criterion that nobody could try, for example because it needs a server on the internet, counts as not tried. That doesn't stop the work.
 

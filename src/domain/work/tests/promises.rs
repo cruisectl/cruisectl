@@ -28,15 +28,20 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
         "stopped after its end: {}",
         context()
     );
-    // Nobody looks before the user has had their say.
+    // Nobody looks before the user has had their say. A split work that is paused still names the
+    // part it waits for, but nobody ever looks for the end of that.
     let is_new = after.wait != before.wait || after.hold != before.hold;
-    let is_both = after.hold.is_some() && after.wait.is_some();
+    let is_for_part = matches!(after.wait.map(|wait| wait.why), Some(Why::Part { .. }));
+    let is_paused_split = is_for_part && after.hold == Some(Hold::Paused);
+    let is_both = after.hold.is_some() && after.wait.is_some() && !is_paused_split;
     assert!(!is_new || !is_both, "waits while held: {}", context());
     assert_round_has_a_fix(before, next);
     assert_agent_is_counted(before, event, after);
     assert_facts_are_heeded(before, event, next);
     assert_ready_waits(next);
+    assert_first_push_waits(next);
     assert_stands_still(before, next);
+    assert_waits_for_parts(before, event, next);
     assert_time_is_quiet(before, event, after);
     assert_tidies_quietly(before, event, after);
     if let Some(Order::Do(record) | Order::LookUp(record)) = &next.order {
@@ -120,6 +125,27 @@ fn assert_stands_still(before: &Work, next: &Next) {
     assert!(before.is_sending || !after.is_pushing(), "{after:?}");
 }
 
+/// What the parts are taken from stays as it is.
+fn assert_waits_for_parts(before: &Work, event: &Event, next: &Next) {
+    let after = &next.work;
+    if after.is_split() {
+        assert_eq!(next.order, None, "{event:?} of {before:?}");
+        assert!(!after.is_sending && after.step.is_none(), "{after:?}");
+        let mut wait = after.wait.iter();
+        assert!(
+            wait.all(|wait| matches!(wait.why, Why::Part { .. })),
+            "{after:?}"
+        );
+        assert_eq!(after.pushed, before.pushed);
+    }
+    let is_end = matches!(
+        event,
+        Event::PartEnded { .. } | Event::User(Wish::Go | Wish::Drop)
+    );
+    let is_over = after.phase.is_over();
+    assert!(!before.is_split() || after.is_split() || is_end || is_over);
+}
+
 fn assert_time_is_quiet(before: &Work, event: &Event, after: &Work) {
     // The engine ended before the next step had begun, and that step may ask.
     let is_between =
@@ -162,6 +188,15 @@ fn assert_facts_are_heeded(before: &Work, event: &Event, next: &Next) {
     }
     if before.phase != Phase::WithTeam && after.phase == Phase::WithTeam {
         assert_eq!(before.left_over(), None, "left behind: {before:?}");
+    }
+}
+
+/// What the user wants before others can see it doesn't come after that.
+fn assert_first_push_waits(next: &Next) {
+    if let Some(Order::Do(record)) = &next.order {
+        let work = &next.work;
+        let waits = work.pushed.is_none() && work.open.iter().any(|open| open.order().is_some());
+        assert!(record.step != Step::Push || !waits, "a push: {work:?}");
     }
 }
 

@@ -4,12 +4,13 @@
 //! at the end, so nothing that one agent sets up counts for the next. Only a step keeps its
 //! conversation, for the next one in it.
 
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use uuid::Uuid;
 
 use super::key;
+use super::meter::{self, Place};
 use super::settings::{self, Mode, RULES, SEARCH};
 use crate::agent::copy::{delete, digest};
 use crate::agent::had;
@@ -45,8 +46,8 @@ pub(super) struct StepHome {
     _lock: HomeLock,
     /// What tells the key from another one.
     used: String,
-    /// Where the conversation of a step is kept.
-    own: Option<PathBuf>,
+    /// Where the conversation of a step is kept, and its ID.
+    own: Option<(PathBuf, Uuid)>,
 }
 
 impl StepHome {
@@ -61,7 +62,28 @@ impl StepHome {
 
     /// The next step begins a new conversation then.
     pub fn forget(&self) {
-        self.own.as_deref().map(delete);
+        if let Some((own, _)) = &self.own {
+            delete(own);
+        }
+    }
+
+    /// The place of the conversation, and its file once there is one.
+    pub fn conversation(&self) -> Option<Place> {
+        let (own, conversation) = self.own.as_ref()?;
+        Some((own.clone(), find(own, *conversation)))
+    }
+
+    /// The same for the others of this work.
+    pub fn other_conversations(&self) -> Vec<Place> {
+        let own = self.own.as_ref().map(|(own, _)| own);
+        let all = own.and_then(|own| fs::read_dir(own.parent()?).ok());
+        let others = all.into_iter().flatten().filter_map(|entry| {
+            let place = entry.ok()?.path();
+            let conversation = place.file_name()?.to_str()?.parse().ok()?;
+            let file = find(&place, conversation);
+            (Some(&place) != own).then_some((place, file))
+        });
+        others.collect()
     }
 }
 
@@ -86,7 +108,7 @@ pub(super) fn open(
             had::note(&folders, &work, &values)?;
             let own = folders.own(&work, conversation.id);
             begin_or_go_on(&own, conversation)?;
-            Some(own)
+            Some((own, conversation.id))
         }
         None => None,
     };
@@ -116,10 +138,14 @@ fn begin_or_go_on(own: &Path, conversation: Conversation) -> Result<(), HomeErro
             None => Err(HomeError::Lost),
         };
     }
+    // The step that began it before can have ended together with cruisectl.
+    let owed = meter::owed(own, find(own, conversation.id).as_deref());
+    let owed = owed.ok().flatten();
     if own.symlink_metadata().is_ok() {
         delete_folder(own)?;
     }
     create_private_dir(&own.join(KEPT))?;
+    meter::begin(own, owed)?;
     Ok(())
 }
 
@@ -155,7 +181,7 @@ fn fill(
         files::create(&step.folder.join(name), &text)?;
     }
     let mut home = home_in(&step.folder, steps::HOME, SETTINGS, lock)?;
-    if let Some(own) = &step.own {
+    if let Some((own, _)) = &step.own {
         make_folder(&home.folder.join(KEPT))?;
         home.own.push((KEPT, own.join(KEPT)));
     }
