@@ -30,6 +30,7 @@ pub fn both() -> AgentOffer {
         by_itself: Some(ByItself {
             hours: 4,
             dollars: 20,
+            million_tokens: 30,
         }),
         ..offer(STORY)
     }
@@ -1079,36 +1080,21 @@ const NO_WAY_BACK: &str = "Once it has ended, its conversation can't go on.";
 /// Nobody may believe in a limit that doesn't hold.
 #[test]
 fn a_limit_in_dollars_is_only_named_as_far_as_it_holds() {
-    let of_codex = "Codex doesn't say what it costs, so that doesn't count.";
-    let some = "What OpenCode costs only counts if it knows the price.";
+    let of_codex = "Codex doesn't say what it costs, so tokens count too.";
+    let some = "OpenCode only knows some prices. Without one, tokens count too.";
     let none = "Codex doesn't say what it costs, so there is no limit in dollars.";
+    let (dollars, both) = (
+        "after 4 hours or $20 of work",
+        "after 4 hours, $20 or 30 million tokens of work",
+    );
+    let tokens = "after 4 hours or 30 million tokens of work";
     for (writer, reviewer, limit, texts) in [
-        (CODEX, CODEX, "after 4 hours of work", vec![none]),
-        (
-            CODEX,
-            CLAUDE,
-            "after 4 hours or $20 of work",
-            vec![of_codex],
-        ),
-        (
-            CLAUDE,
-            CODEX,
-            "after 4 hours or $20 of work",
-            vec![of_codex],
-        ),
-        (
-            CLAUDE,
-            OPEN_CODE,
-            "after 4 hours or $20 of work",
-            vec![some],
-        ),
-        (
-            CODEX,
-            OPEN_CODE,
-            "after 4 hours or $20 of work",
-            vec![of_codex, some],
-        ),
-        (CLAUDE, CLAUDE, "after 4 hours or $20 of work", vec![]),
+        (CODEX, CODEX, tokens, vec![none]),
+        (CODEX, CLAUDE, both, vec![of_codex]),
+        (CLAUDE, CODEX, both, vec![of_codex]),
+        (CLAUDE, OPEN_CODE, both, vec![some]),
+        (CODEX, OPEN_CODE, both, vec![of_codex, some]),
+        (CLAUDE, CLAUDE, dollars, vec![]),
     ] {
         for size in [(80, 24), (160, 45)] {
             let mut ui = by_itself(with_notes(writer, reviewer));

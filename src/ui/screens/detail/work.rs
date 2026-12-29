@@ -413,6 +413,7 @@ fn so_far(agent: &AgentNow) -> Vec<String> {
         micro_dollars: agent.micro_dollars,
         // Whoever counts the tokens would tell the price too, if there was one.
         is_price_complete: agent.tokens.is_none() || agent.micro_dollars.is_some(),
+        unpriced: None,
     };
     let tokens = tokens(&counted, "tokens");
     let first = turns(&counted).into_iter().chain(tokens);

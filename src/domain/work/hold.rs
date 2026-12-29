@@ -131,6 +131,12 @@ pub enum Need {
     NoChange,
     /// The whole work reached its limit.
     WorkLimit(LimitKind),
+    /// Too many tokens went through models whose price nobody tells.
+    TokensUsed {
+        /// So many in the whole work.
+        used: u64,
+        limit: u64,
+    },
     RoundsUsed(Vec<Open>),
     NoProgress {
         sign: Standstill,

@@ -18,6 +18,7 @@ fn the_loop_has_limits_without_any_setting() {
         turns: 200,
         hours: 4,
         dollars: 20,
+        million_tokens: 30,
     };
     assert_eq!(parse("").expect("loads").of_loop, usual);
     assert_eq!(of_loop(""), usual);
@@ -25,7 +26,8 @@ fn the_loop_has_limits_without_any_setting() {
 
 #[test]
 fn each_limit_of_the_loop_can_be_set() {
-    let all = "agents = 1\nwaiting_prs = 3\nminutes = 30\nturns = 50\nhours = 2\ndollars = 5";
+    let all = "agents = 1\nwaiting_prs = 3\nminutes = 30\nturns = 50\nhours = 2\ndollars = 5\n\
+               million_tokens = 6";
     let expected = LoopConfig {
         agents: 1,
         waiting_prs: 3,
@@ -33,6 +35,7 @@ fn each_limit_of_the_loop_can_be_set() {
         turns: 50,
         hours: 2,
         dollars: 5,
+        million_tokens: 6,
     };
     assert_eq!(of_loop(all), expected);
 }
@@ -68,6 +71,10 @@ fn a_limit_of_the_loop_has_to_make_sense() {
         (
             "dollars = 2.5",
             "\"dollars\" must be a whole number from 1 to 10000.",
+        ),
+        (
+            "million_tokens = 0",
+            "\"million_tokens\" must be a whole number from 1 to 10000.",
         ),
         (
             "dollar = 2",

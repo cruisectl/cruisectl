@@ -81,7 +81,7 @@ impl Turn<'_> {
             return Some(Need::TrialsUsed);
         }
         let limit = work.limit_reached(self.rules);
-        limit.filter(|_| step.needs_agent()).map(Need::WorkLimit)
+        limit.filter(|_| step.needs_agent())
     }
 
     /// The next step of an agent that had to wait. It asks nothing, as `Start`

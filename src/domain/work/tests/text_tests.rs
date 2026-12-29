@@ -7,6 +7,17 @@ use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
 use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Sha, samples};
 
+/// A "token limit" alone could be one of the service.
+#[test]
+fn a_question_about_tokens_says_whose_limit_it_is() {
+    let text = |used, limit| Need::TokensUsed { used, limit }.to_string();
+    let expected = "The agents have used 95.3 million tokens here without telling a price, so your \
+        limit in dollars can't hold them. cruisectl stops at `million_tokens` under `[loop]` in \
+        your settings instead. Go on for 30 million more, or drop the work.";
+    assert_eq!(text(95_390_000, 30_000_000), expected);
+    assert!(text(6_000_000, 6_000_000).contains("used 6 million tokens"));
+}
+
 /// Without that, it looks like any other failure, and nobody sees what going on can cost.
 #[test]
 fn a_question_about_an_unknown_price_says_so() {

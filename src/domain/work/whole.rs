@@ -114,6 +114,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::TestsRed
         | Need::NoChange
         | Need::WorkLimit(_)
+        | Need::TokensUsed { .. }
         | Need::RerunsUsed { .. }
         | Need::MergesUsed
         | Need::ReviewsUsed

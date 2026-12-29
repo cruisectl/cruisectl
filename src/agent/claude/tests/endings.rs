@@ -18,6 +18,7 @@ fn a_clean_result_is_done() {
         cached: Some(800),
         micro_dollars: Some(153_400),
         is_price_complete: true,
+        unpriced: None,
     };
     assert_eq!(end.spent, spent);
     assert_eq!(end.conversation_micro_dollars, Some(153_400));
