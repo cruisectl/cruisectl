@@ -274,33 +274,33 @@ fn the_form_says_what_is_left_out_without_planned_checks() {
     assert!(!words(&ui).contains("agree first"), "{}", ui.text());
 }
 
-/// It is no reason to ask for a larger window.
+/// It is no reason to ask for a larger window. A long branch takes the room here.
 #[test]
 fn a_small_window_leaves_out_what_the_choice_means() {
-    let mut planned = by_itself(both());
-    let mut without = by_itself(both());
-    without.click(BY_ITSELF);
     let (mut told, mut silent) = (0, 0);
-    for rows in 16..40 {
-        planned.size = (80, rows);
-        without.size = (80, rows);
-        let starts = without.shows("Ctrl+s");
-        assert_eq!(
-            starts,
-            planned.shows("Ctrl+s"),
-            "{rows}: {}",
-            without.text()
-        );
-        if starts {
-            assert!(without.shows(NO_CHECKS), "{rows}: {}", without.text());
+    for length in (0..900).step_by(60) {
+        let mut offer = both();
+        offer.repos[0].branch = Ok(format!("feat/{}", "x".repeat(length)));
+        let mut planned = with_form(offer);
+        planned.size = (80, 60);
+        planned.click(LIVE);
+        planned.size = (80, 24);
+        let does_start = planned.shows("Ctrl+s");
+
+        let mut without = planned;
+        without.size = (80, 60);
+        without.click(BY_ITSELF);
+        without.size = (80, 24);
+        let text = without.text();
+        assert_eq!(without.shows("Ctrl+s"), does_start, "{length}: {text}");
+        if does_start {
+            assert!(without.shows(NO_CHECKS), "{length}: {text}");
             let is_told = words(&without).contains(WITHOUT);
             told += usize::from(is_told);
             silent += usize::from(!is_told);
         }
     }
     assert!(told > 0 && silent > 0, "{told} {silent}");
-    without.size = (80, 24);
-    assert!(without.shows(NO_CHECKS), "{}", without.text());
 }
 
 /// So the settings only decide what comes first.
