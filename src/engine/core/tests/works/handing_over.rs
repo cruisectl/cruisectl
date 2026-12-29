@@ -109,6 +109,64 @@ async fn a_work_remembers_that_its_code_stays_on_this_computer() {
     }
 }
 
+/// The handover of an issue of `shop/web` whose code is in the usual repo. The settings allow
+/// only this model on this computer there, and these agents for the issue.
+async fn hand_over_issue(of_issue: &str, asks_copilot: bool) -> (Office, ActionOutcome) {
+    let office = Office::open(Plan::default()).await;
+    let here = "ollama/qwen3:8b";
+    let agents = format!("[\"opencode: {here}\"]");
+    let of_code = of_repo("copilot_review = \"lite\"").replace("[\"claude\"]", &agents);
+    let web = "[[repos]]\npath = \"~/web\"\ngithub = \"shop/web\"";
+    let settings = format!("{of_code}{web}\nagents = {of_issue}\n");
+    *office.settings.lock().expect("no panic") = Ok(settings);
+    let issue = "shop/web#12";
+    office.t.engine.change(|state| {
+        let mut stories = state.board.stories.iter();
+        let other = stories.find(|story| story.key == key(STORY));
+        let other = other.expect("the story").clone();
+        let key = key(issue);
+        state.board.stories.push(Story { key, ..other });
+    });
+    let order = HandOver {
+        agent: Some("opencode".into()),
+        model: Some(here.into()),
+        reviewer: Reviewer {
+            id: "opencode".into(),
+            name: "OpenCode".into(),
+            model: Some(here.into()),
+        },
+        asks_copilot,
+        ..office.handing_over_of(issue)
+    };
+    let request = WorkRequest::Start(Box::new(order));
+    let outcome = office.t.engine.work(request).await;
+    (office, outcome)
+}
+
+/// Its own repo can be stricter than the one with the code.
+#[tokio::test(start_paused = true)]
+async fn an_issue_is_handed_over_only_to_an_agent_that_its_own_repo_allows() {
+    let (office, refused) = hand_over_issue("[\"claude\"]", true).await;
+    let why = "This story is an issue of shop/web, and your settings don't allow opencode: \
+               ollama/qwen3:8b there. Add it to \"agents\" of that repo too, or choose another \
+               agent.";
+    assert_eq!(refused, ActionOutcome::Failed(why.into()));
+    assert!(office.works().is_empty());
+}
+
+/// The user hears it for the repo of the issue, so it has to hold wherever the code is.
+#[tokio::test(start_paused = true)]
+async fn a_work_for_an_issue_that_stays_here_remembers_that() {
+    for (of_issue, stays) in [("[]", false), ("[\"opencode: ollama/*\"]", true)] {
+        let (office, outcome) = hand_over_issue(of_issue, !stays).await;
+        assert_eq!(outcome, done("shop/web#12 is handed to opencode."));
+        let book: StoreBook = office.t.engine.book();
+        let works = book.works().await.expect("works").items;
+        assert_eq!(works[0].beside.only_here, stays, "{of_issue}");
+        assert_eq!(office.works()[0].copilot.is_none(), stays, "{of_issue}");
+    }
+}
+
 /// The form never sends so many.
 #[tokio::test(start_paused = true)]
 async fn nothing_begins_with_words_that_are_too_long() {

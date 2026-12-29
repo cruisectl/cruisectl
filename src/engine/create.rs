@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-pub(super) use self::ai::Wanted;
+pub(super) use self::ai::{Wanted, issues_stay_here, why_no_issue};
 use self::claim::Claimed;
 pub(super) use self::claim::Typed;
 pub(super) use self::desk::{DISK_LIMIT, on_disk};

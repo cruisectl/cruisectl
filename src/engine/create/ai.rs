@@ -46,6 +46,7 @@ use crate::story_draft::Draft;
 use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
 use self::replies::ForAuthor;
+pub(in crate::engine) use self::rules::{issues_stay_here, why_no_issue};
 use self::split::ForSplit;
 pub(super) use self::suggest::Look;
 

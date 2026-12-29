@@ -10,14 +10,14 @@ use tokio::time::sleep;
 use super::ReadSettings;
 use super::criteria::Criteria;
 use super::folders::repo_in;
-use super::requests::{agent_of, model_of, program_of};
+use super::requests::{agent_of, model_for, model_of, program_of, stays_here};
 use super::reviewer::reviewer_of;
 use super::settings::{Reader, copilot_effort};
 use crate::agent::local_model;
 use crate::ai::{Choice, Program};
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
-use crate::domain::work::{Step, WorkId};
+use crate::domain::work::{LoopRules, Step, WorkId};
 use crate::domain::{JiraAccount, OwnTaskKind, StoryDetails, Unread};
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
@@ -174,22 +174,25 @@ impl Sources for Now {
             ..question(&why)
         })?;
         let name = &saved.work.repo;
-        let repo = repo_in(&config, name, &saved.work.story)?;
+        let story = &saved.work.story;
+        let repo = repo_in(&config, name, story)?;
         let Some(agent) = &saved.beside.agent else {
             return Err(question(
                 "Nobody knows which agent has this work. Drop it, and hand the story over again",
             ));
         };
         let agent = match step {
-            step if step.is_by_reviewer() => reviewer_of(&config, repo, agent),
+            step if step.is_by_reviewer() => reviewer_of(&config, repo, Some(story), agent),
             _ => agent_of(&config, repo, Some(agent)),
         };
         let agent = agent.map_err(|why| question(&why))?;
         let program = program_of(&agent).map_err(|why| question(&why))?;
-        let model = model_of(&config, repo, &agent).map_err(|why| question(&why))?;
+        let model = model_for(&config, repo, Some(story), &agent);
+        let model = model.map_err(|why| question(&why))?;
         if saved.beside.only_here && local_model(&agent, model.as_deref()).is_none() {
             return Err(question(&not_here(program, model.as_deref())));
         }
+        let rules = settings.rules_for(saved);
         Ok(Means {
             choice: Choice {
                 program,
@@ -198,7 +201,10 @@ impl Sources for Now {
                 services: Vec::new(),
                 variables: Vec::new(),
             },
-            rules: settings.rules_for(saved),
+            rules: LoopRules {
+                copilot: rules.copilot && !stays_here(&config, story),
+                ..rules
+            },
             turns: config.of_loop.turns,
             test: repo.test.clone(),
             hides_key: hides_key(&config, name),
@@ -216,12 +222,13 @@ impl Sources for Now {
         let agent = saved.beside.agent.as_deref();
         // It only names the model, and the step that asked for one has seen it work.
         let model = agent.and_then(|agent| model_of(&config, repo, agent).ok().flatten());
+        let is_only_here = saved.beside.only_here || stays_here(&config, &saved.work.story);
         Ok(PrMeans {
             pattern: repo.pr_title.clone(),
             template: repo.pr_template.clone(),
             public_story: tells_everybody(&config, name),
             hides_key: hides_key(&config, name),
-            copilot: copilot_effort(&config, name).filter(|_| !saved.beside.only_here),
+            copilot: copilot_effort(&config, name).filter(|_| !is_only_here),
             model,
         })
     }

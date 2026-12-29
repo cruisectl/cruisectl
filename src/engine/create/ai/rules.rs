@@ -1,7 +1,10 @@
 //! What the user's settings say about AI, read anew for each request.
 
+use std::slice;
+
 use crate::ai::Program;
 use crate::ai::local::is_of_cloud;
+use crate::clean::clean;
 use crate::config::{AgentEntry, AiStories, Config};
 use crate::domain::{StoryKey, is_github_repo};
 use crate::engine::create::desk::{Desk, on_disk};
@@ -179,6 +182,41 @@ impl Rules {
         }
         rules
     }
+}
+
+/// Why an agent that works in another repo may not get an issue of this one, if that is so.
+pub(in crate::engine) fn why_no_issue(
+    config: &Config,
+    repo: &str,
+    agent: &AgentEntry,
+) -> Option<String> {
+    let limits = RepoLimits::of(config, repo);
+    let is_here = are_all_local(slice::from_ref(agent));
+    if limits.allow(agent) && (is_here || !limits.is_local()) {
+        return None;
+    }
+    let shown = match &agent.model {
+        Some(model) => format!("{}: {}", agent.name, model),
+        None => agent.name.clone(),
+    };
+    let (shown, repo) = (clean(&shown), clean(repo));
+    Some(if limits.is_guess {
+        format!(
+            "Your settings don't say which repo is {repo}, so its issues may only go to an \
+             agent that every repo allows. {shown} isn't one. {}",
+            how_to_name(&repo)
+        )
+    } else {
+        format!(
+            "This story is an issue of {repo}, and your settings don't allow {shown} there. Add \
+             it to \"agents\" of that repo too, or choose another agent."
+        )
+    })
+}
+
+/// Whether issues of this repo may only go to models on this computer.
+pub(in crate::engine) fn issues_stay_here(config: &Config, repo: &str) -> bool {
+    RepoLimits::of(config, repo).is_local()
 }
 
 /// What `agents` of the repos say about the issues of a repo.

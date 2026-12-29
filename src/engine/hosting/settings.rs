@@ -120,7 +120,9 @@ fn reviewers_of(config: &Config) -> Vec<Reviewer> {
             continue;
         }
         for writer in Program::ALL.map(Program::command) {
-            let found = reviewer_of(config, repo, writer).ok();
+            // For an issue of another repo it can be somebody else. This only says whose usage
+            // limit a review waits for, and the step itself looks again.
+            let found = reviewer_of(config, repo, None, writer).ok();
             all.extend(found.map(|program| Reviewer {
                 repo: name.clone(),
                 writer: writer.into(),

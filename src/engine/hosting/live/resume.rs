@@ -56,7 +56,7 @@ impl Engine {
         };
         // As for a new agent, what counts is what the settings say now.
         let (config, _) = host.settings.read(false).await?;
-        let known = agent_now(&config, &place.repo, &agent).zip(program(&agent));
+        let known = agent_now(&config, &place.repo, &place.story, &agent).zip(program(&agent));
         let (agent, program) = known.ok_or_else(|| {
             format!(
                 "Your settings don't name {} for {} any more, so it can't go on. Add it to \
