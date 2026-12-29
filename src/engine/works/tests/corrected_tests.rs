@@ -215,6 +215,7 @@ async fn only_what_the_user_really_sends_back_after_it_was_clean_counts() {
     let (stage, id) = office_in(plan(), turns).await;
     // Before it is clean, that is part of building it.
     stage.until_step(id, Step::Review).await;
+    stage.wish(id, Wish::Pause).await;
     stage.wish(id, Wish::SendBack("Also for Visa".into())).await;
     stage.until_step(id, Step::Fix).await;
     stage.until_phase(id, Phase::Clean).await;
@@ -250,7 +251,10 @@ async fn what_an_agent_had_written_when_the_user_took_over_leaves_it_open() {
     let (stage, id) = clean(turns).await;
     stage.wish(id, Wish::SendBack("Also for Visa".into())).await;
     stage.until_step(id, Step::Fix).await;
-    sleep(SHORT).await;
+    // Until the agent is at work, after the one that has reviewed it.
+    while stage.team.as_ref().expect("a team").jobs().len() < 2 {
+        sleep(SHORT).await;
+    }
     let write = |truth: &mut Truth| {
         let folder = truth.folders.get_mut(BRANCH).expect("a folder");
         folder.files.push_str("+half");
