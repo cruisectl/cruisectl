@@ -60,7 +60,9 @@ impl Engine {
         if found.repos.is_empty() {
             return Err(NO_REPOS.into());
         }
-        let names: Vec<&str> = found.repos.iter().map(|(name, _)| *name).collect();
+        // Nothing starts in a repo whose folder is missing, so nobody asks GitHub about it.
+        let there = found.repos.iter().filter(|(_, repo)| repo.is_some());
+        let names: Vec<&str> = there.map(|(name, _)| *name).collect();
         let hide = self.hide_stories(&config, &names).await;
         let mut repos = Vec::new();
         for (name, repo) in found.repos {

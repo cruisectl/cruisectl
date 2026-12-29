@@ -56,17 +56,18 @@ impl<'a> RepoOrder<'a> {
     }
 }
 
-/// First those for the project of the story. One whose only folder is missing is there if the
-/// title is about its guide.
+/// First those for the project of the story. A repo whose only folder is missing keeps its
+/// place, or the form would begin with another one that can have other limits.
 fn as_in_settings<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, Option<&'a RepoConfig>)> {
-    let there = config.repos.iter();
-    let there = there.filter_map(|repo| repo.github.as_deref());
-    let missing = config.missing_repos.iter().map(|repo| &*repo.github);
-    let missing = missing.filter(|name| GuideStory::is_title_for(&story.title, name));
     let mut found: Vec<&str> = Vec::new();
-    for name in there.chain(missing) {
-        if !found.iter().any(|known| known.eq_ignore_ascii_case(name)) {
-            found.push(name);
+    for at in 0..=config.repos.len() {
+        let missing = config.missing_repos.iter().filter(|repo| repo.before == at);
+        let missing = missing.map(|repo| &*repo.github);
+        let there = config.repos.get(at).and_then(|repo| repo.github.as_deref());
+        for name in missing.chain(there) {
+            if !found.iter().any(|known| known.eq_ignore_ascii_case(name)) {
+                found.push(name);
+            }
         }
     }
     found.sort_by_key(|name| !belongs(config, name, story));

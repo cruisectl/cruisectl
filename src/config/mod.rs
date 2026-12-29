@@ -194,6 +194,8 @@ pub struct MissingRepo {
     /// The folder, as the user wrote it.
     pub folder: String,
     pub github: String,
+    /// How many of [`Config::repos`] stand before it in the settings.
+    pub before: usize,
     pub jira_projects: Vec<String>,
     pub agents: Vec<AgentEntry>,
     pub agent: Option<String>,

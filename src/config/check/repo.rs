@@ -47,14 +47,18 @@ impl Checker<'_> {
         let mut repos = Vec::new();
         for item in items {
             match item.get_ref() {
-                DeValue::Table(table) => repos.extend(self.repo(table, item.span().start)),
+                DeValue::Table(table) => {
+                    let before = repos.len();
+                    repos.extend(self.repo(table, item.span().start, before));
+                }
                 _ => self.report(item.span().start, LIST_MESSAGE),
             }
         }
         repos
     }
 
-    fn repo(&mut self, table: &DeTable<'_>, at: usize) -> Option<RepoConfig> {
+    /// `before` is as in [`MissingRepo::before`].
+    fn repo(&mut self, table: &DeTable<'_>, at: usize, before: usize) -> Option<RepoConfig> {
         self.unknown_fields(table, &FIELDS);
         let written = self.required(table, "path", at);
         let path = written.as_ref();
@@ -79,6 +83,7 @@ impl Checker<'_> {
             self.missing_repos.push(MissingRepo {
                 folder,
                 github: github.clone(),
+                before,
                 jira_projects: projects.clone(),
                 agents: agents.clone(),
                 agent: agent.clone(),

@@ -218,8 +218,6 @@ async fn if_the_folder_of_the_repo_is_missing_the_form_says_so() {
     let missing = "\n[[repos]]\npath = \"~/away\"\ngithub = \"shop/web\"\nagents = [\"claude\"]\n";
     let settings = settings("\"claude\"", "\"claude\"") + missing;
     let stage = stage(settings).await;
-    assert_eq!(stage.look().await.repos.len(), 2);
-
     stage.call_story(&GuideStory::of("shop/web").title);
     let offer = stage.look().await;
 
@@ -237,6 +235,58 @@ async fn if_the_folder_of_the_repo_is_missing_the_form_says_so() {
 
     *stage.settings.lock().expect("no panic") = missing.into();
     assert_eq!(stage.look().await.repos[0].why_not(), Some(why));
+}
+
+/// The other one can allow models that this one doesn't, and only the user may choose it.
+#[tokio::test]
+async fn the_form_does_not_pass_over_the_usual_repo_if_its_folder_is_missing() {
+    let why = "The folder ~/away of shop/billing-api is missing. Connect its disk, or correct the \
+               path in your settings.";
+    let of_pay =
+        settings("\"opencode: ollama/small\"", "\"claude\"").replace("~/billing", "~/away");
+    // Without a repo for the project, the first one is the usual one.
+    for settings in [of_pay.clone(), of_pay.replace("PAY", "OPS")] {
+        let stage = stage(settings).await;
+        let offer = stage.look().await;
+        assert_eq!(first(&offer), usual(None));
+        assert_eq!(offer.repos[0].why_not(), Some(why));
+        assert_eq!(offer.repos[1].name, API);
+        assert_eq!(offer.repos[1].why_not(), None, "the user can choose it");
+    }
+
+    let stage = stage(of_pay).await;
+    stage.call_story(&GuideStory::of(API).title);
+    let limit = "The title names shop/api. Your settings allow only models on this computer for \
+                 shop/billing-api, but not for shop/api.";
+    let offer = stage.look().await;
+    assert_eq!(first(&offer), usual(Some(limit)));
+    assert_eq!(offer.repos[0].why_not(), Some(why));
+}
+
+#[tokio::test]
+async fn a_repo_with_a_missing_folder_keeps_its_place() {
+    let away = |name: &str, project: &str| {
+        format!(
+            "\n[[repos]]\npath = \"~/{name}\"\ngithub = \"shop/{name}\"\njira_projects = [\"{project}\"]\n"
+        )
+    };
+    let settings = [
+        away("one", "OPS"),
+        settings("\"claude\"", "\"claude\""),
+        away("two", "OPS"),
+        away("three", "PAY"),
+    ];
+    let stage = stage(settings.concat()).await;
+    let offer = stage.look().await;
+    let names: Vec<_> = offer.repos.iter().map(|repo| &*repo.name).collect();
+    let wanted = [
+        "shop/billing-api",
+        "shop/three",
+        "shop/one",
+        "shop/api",
+        "shop/two",
+    ];
+    assert_eq!(names, wanted);
 }
 
 #[tokio::test]
