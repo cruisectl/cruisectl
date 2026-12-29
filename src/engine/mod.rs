@@ -31,6 +31,7 @@ mod marks;
 mod muting;
 mod noticed;
 mod notify;
+mod numbers;
 mod open_file;
 mod order;
 mod own_thread;

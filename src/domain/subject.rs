@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::folder_changes::{FolderChanges, FolderOwner};
 use super::half_merge::{MergeAt, MergeFolder};
 use super::noticed::NoticedPage;
+use super::numbers::{Filter, NumbersPage};
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::put_aside::{AsideId, AsideList, OnlyAside};
 use super::repo_check::RepoPage;
@@ -99,6 +100,8 @@ pub enum Subject {
     /// What agents noticed outside of their stories, and the user hasn't put away. The engine
     /// has this.
     Noticed,
+    /// How well agents get on by themselves. The engine has this too.
+    Numbers(Filter),
     /// What slides about these days can show. The engine asks Jira and GitHub.
     Slides(ReportOf),
     /// What the user has to know before this draft goes to the team. GitHub knows whom it
@@ -145,6 +148,7 @@ pub enum Content {
     ToReview(ToReview),
     Report(Box<Report>),
     Noticed(Box<NoticedPage>),
+    Numbers(Box<NumbersPage>),
     Slides(Box<DemoMaterial>),
     ToTeam(Box<ToTeam>),
     PutAside(AsideList),

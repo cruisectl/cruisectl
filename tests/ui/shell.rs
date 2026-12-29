@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use cruisectl::domain::work::{Hold, Phase};
+use cruisectl::domain::work::{AgentNow, Hold, Phase, Running, Step, WorkView};
 use cruisectl::domain::{SessionState, Shell, Snapshot};
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect};
@@ -11,7 +11,7 @@ use cruisectl::ui::keymap::KeyMap;
 
 use super::lists::receive;
 use super::support::*;
-use super::works_support::question;
+use super::works_support::{question, works_in};
 
 #[test]
 fn every_screen_opens_with_its_command() {
@@ -201,7 +201,7 @@ fn shutdown_asks_if_works_can_not_be_seen() {
 /// They go on by themselves after the next start, which has to be known before.
 #[test]
 fn shutdown_names_the_stories_that_agents_go_on_with_later() {
-    let mut ui = Ui::showing(with_works(quiet_snapshot()));
+    let mut ui = Ui::showing(at_work(with_works(quiet_snapshot())));
 
     assert_eq!(ui.command(":shutdown"), []);
     let expected = "Agents work on PAY-151, PAY-155. They stop now and go on after the next start.";
@@ -210,10 +210,52 @@ fn shutdown_names_the_stories_that_agents_go_on_with_later() {
     assert_eq!(ui.keys("y"), [Effect::Send(ToEngine::Shutdown)]);
 
     // With sessions, which don't go on.
-    let mut ui = Ui::showing(with_works(real_snapshot()));
+    let mut ui = Ui::showing(at_work(with_works(real_snapshot())));
     ui.command(":shutdown");
     assert!(ui.shows("2 sessions are running and will end"));
     assert!(ui.shows("Agents work on PAY-151, PAY-155."));
+}
+
+/// With a step that runs in each of its works.
+fn at_work(mut snapshot: Snapshot) -> Snapshot {
+    for work in works_in(&mut snapshot) {
+        begin(work, Step::Build);
+    }
+    snapshot
+}
+
+fn begin(work: &mut WorkView, step: Step) {
+    work.step = Some(step);
+    work.running = Some(Running {
+        step,
+        began: now(),
+        limit: None,
+        heard: None,
+        agent: AgentNow::default(),
+    });
+}
+
+/// The words are the same as those of `cruisectl stop`.
+#[test]
+fn shutdown_tells_stories_whose_step_it_cuts_short_from_those_that_wait() {
+    let works = [
+        ("PAY-151", Phase::Doing(Step::Build), None),
+        ("PAY-152", Phase::Checking, None),
+        ("PAY-155", Phase::Doing(Step::Test), None),
+        ("PAY-157", Phase::Queued, None),
+        ("PAY-159", Phase::Checking, None),
+    ];
+    let mut snapshot = showing_works(quiet_snapshot(), &works);
+    begin(&mut works_in(&mut snapshot)[0], Step::Build);
+    begin(&mut works_in(&mut snapshot)[2], Step::Test);
+    let mut ui = Ui::showing(snapshot);
+
+    assert_eq!(ui.command(":shutdown"), []);
+
+    let expected = "Agents work on PAY-151, PAY-155. They stop now and go on after the next start. \
+        PAY-152, PAY-159 are waiting and go on after the next start. \
+        PAY-157 waits to begin and will do so by itself after the next start.";
+    assert!(question(&ui).contains(expected), "{}", ui.text());
 }
 
 /// They begin by themselves too.
@@ -227,7 +269,11 @@ fn shutdown_names_the_stories_that_wait_to_begin() {
     ];
     let mut ui = Ui::showing(showing_works(quiet_snapshot(), &works));
     assert_eq!(ui.command(":shutdown"), []);
-    assert!(ui.shows("Agents work on PAY-151."), "{}", ui.text());
+    assert!(
+        question(&ui).contains("PAY-151 is waiting and goes on after the next start."),
+        "{}",
+        ui.text()
+    );
     assert!(ui.shows("PAY-157 waits to begin"), "{}", ui.text());
     assert!(!ui.shows("PAY-158 wait"), "{}", ui.text());
 
@@ -243,7 +289,11 @@ fn shutdown_names_the_stories_that_wait_to_begin() {
     }
     let mut ui = Ui::showing(snapshot);
     assert_eq!(ui.command(":shutdown"), []);
-    assert!(ui.shows("Agents work on PAY-151."), "{}", ui.text());
+    assert!(
+        question(&ui).contains("PAY-151 is waiting and goes on after the next start."),
+        "{}",
+        ui.text()
+    );
 
     let mut ui = Ui::showing(showing_works(quiet_snapshot(), &works[2..]));
     assert_eq!(ui.command(":shutdown"), [Effect::Send(ToEngine::Shutdown)]);
