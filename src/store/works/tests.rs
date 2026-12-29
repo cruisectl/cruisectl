@@ -46,6 +46,7 @@ fn record(number: u128, step: Step) -> StepRecord {
         is_stopped: true,
         is_counted: true,
         is_gone: true,
+        is_lost: false,
         why: Some("no".into()),
     }
 }
@@ -613,6 +614,22 @@ fn without_checks() -> SavedWork {
     }
 }
 
+/// The user has paused it when nobody could tell any more how its push went.
+fn with_lost_end() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Push),
+            hold: Some(Hold::Paused),
+            step: Some(StepRecord {
+                is_lost: true,
+                ..record(22, Step::Push)
+            }),
+            ..queued(137)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_notes(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotesRefused(_)))
 }
@@ -727,6 +744,20 @@ fn never_taken() -> SavedWork {
     }
 }
 
+/// The last run of its agent had too little of it.
+fn without_enough_memory() -> SavedWork {
+    SavedWork {
+        work: queued(132),
+        beside: Beside {
+            last_run: Some(RunNotes {
+                out_of_memory: Some(own_memory_full()),
+                ..run_notes()
+            }),
+            ..Beside::default()
+        },
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -824,6 +855,8 @@ pub fn saved_works() -> Vec<SavedWork> {
         without_settled_checks(),
         without_checks(),
         with_trials(),
+        without_enough_memory(),
+        with_lost_end(),
         with_used_tokens(),
     ];
     works.chain(last).collect()

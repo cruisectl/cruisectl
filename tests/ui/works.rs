@@ -1,8 +1,9 @@
 //! What an agent does with a story by itself, in the tab Agent.
 
 use cruisectl::domain::work::{
-    Act, AgentNow, Change, Deed, Hold, HowEnded, LeftOver, Need, Open, OrderId, PastStep, Phase,
-    Running, SeenTests, Spent, Standstill, Step, TestsEnd, Tried, Waiting, Why, WorkPage,
+    Act, AgentNow, Change, Deed, Hold, HowEnded, LeftOver, Need, Open, OrderId, OutOfMemory,
+    PastStep, Phase, Running, SeenTests, Spent, Standstill, Step, TestsEnd, Tried, Waiting, Why,
+    WorkPage, WorkView,
 };
 use cruisectl::domain::{BoardId, JiraAccount, PrId, Snapshot, StoryKey, Subject};
 use cruisectl::protocol::ToUi;
@@ -222,10 +223,10 @@ fn the_last_tests_open_at_what_failed() {
     let ui = page_with_rows(60, Some(50));
 
     let order = [
+        "Steps",
         "50 lines came before this.",
         "row <50>",
         "row <59>",
-        "Steps",
         "Plan",
         "Start of the last tests  50 lines",
         "row <0>",
@@ -303,6 +304,10 @@ fn every_end_of_the_tests_has_words() {
         (TestsEnd::Signal, "✗ were ended from outside"),
         (TestsEnd::TimeUp, "✗ took too long"),
         (TestsEnd::NotRun, "! didn't start"),
+        (
+            TestsEnd::OutOfMemory(OutOfMemory::Shared),
+            "! ran out of memory",
+        ),
     ];
     for (how, text) in cases {
         let mut page = red_page();
@@ -406,7 +411,7 @@ fn an_end_that_nobody_knows_is_not_called_fine() {
     assert!(ui.shows("12 earlier steps"), "{}", ui.text());
 
     // Nothing runs any more.
-    let ui = open_work(one(|x| x.hold = Some(Hold::Paused)), page);
+    let ui = open_work(one(|x| x.hold = Some(asks_about_tests())), page);
     assert!(ui.shows("~ building the story"), "{}", ui.text());
     assert!(!ui.shows("● building"), "{}", ui.text());
 }
@@ -510,6 +515,10 @@ fn it_says_what_the_agent_wanted_and_was_not_allowed_to() {
             notes.left_out = vec!["HTTPS_PROXY".into()];
             notes.about_login = Some("Log in for agents again.".into());
             notes.is_memory_open = true;
+            notes.out_of_memory = Some(OutOfMemory::Own {
+                most_mb: 16 * 1024,
+                can_grow: true,
+            });
         }));
     });
     let ui = open_work(s, WorkPage::default());
@@ -521,9 +530,25 @@ fn it_says_what_the_agent_wanted_and_was_not_allowed_to() {
         "HTTPS_PROXY",
         "Log in for agents again.",
         "Nothing limited its memory",
+        "! The memory ran out while it worked. The agent with all that it starts may take 16 GB",
     ] {
         assert!(words(&ui).contains(text), "{text}\n{}", ui.text());
     }
+}
+
+/// Also if the agent said nothing about its last run.
+#[test]
+fn it_says_that_the_memory_of_the_agent_ran_out() {
+    let s = one(|x| {
+        x.last_run = Some(notes(|notes| {
+            notes.words = String::new();
+            notes.out_of_memory = Some(OutOfMemory::Shared);
+        }));
+    });
+    let ui = open_work(s, WorkPage::default());
+
+    let text = "The memory ran out while it worked. Too much ran at the same time";
+    assert!(words(&ui).contains(text), "{}", ui.text());
 }
 
 #[test]
@@ -840,6 +865,55 @@ fn a_try_that_runs_is_not_told_as_if_it_was_over() {
     assert!(ui.shows("It was about a conflict."), "{}", ui.text());
 }
 
+/// A user who stopped a step knows how it ended.
+#[test]
+fn a_step_that_the_user_has_stopped_says_so() {
+    let text_of = |steps: &[PastStep], hold, step, was_stopped| {
+        let mut page = red_page();
+        page.steps.extend_from_slice(steps);
+        let change = |x: &mut WorkView| {
+            (x.hold, x.step) = (hold, step);
+            x.was_stopped = was_stopped;
+        };
+        words(&open_work(one(change), page))
+    };
+    let open = past(4, Step::Build, None);
+    let text = |hold, step| text_of(std::slice::from_ref(&open), hold, step, true);
+    let unseen = "Nobody has seen how it ended.";
+    let paused = text(Some(Hold::Paused), None);
+    assert!(paused.contains("You paused it."), "{paused}");
+    assert!(!paused.contains(unseen), "{paused}");
+    let taken = text(Some(Hold::TakenOver), None);
+    assert!(
+        taken.contains("It was stopped when you took over."),
+        "{taken}"
+    );
+    assert!(!taken.contains(unseen), "{taken}");
+
+    // Its program is still coming to an end.
+    let ends = text(Some(Hold::Paused), Some(Step::Build));
+    assert!(!ends.contains("You paused it."), "{ends}");
+    assert!(text(None, None).contains(unseen));
+
+    // Nobody knew how it ended when the user came.
+    for hold in [Hold::Paused, Hold::TakenOver] {
+        let doubt = text_of(std::slice::from_ref(&open), Some(hold), None, false);
+        assert!(doubt.contains(unseen), "{doubt}");
+        assert!(!doubt.contains("You paused it."), "{doubt}");
+        assert!(!doubt.contains("when you took over"), "{doubt}");
+    }
+    // The user has stopped only the newest one.
+    let two = [open, past(5, Step::Build, None)];
+    for (hold, why) in [
+        (Hold::Paused, "You paused it."),
+        (Hold::TakenOver, "when you took over"),
+    ] {
+        let text = text_of(&two, Some(hold), None, true);
+        assert_eq!(text.matches(why).count(), 1, "{text}");
+        assert_eq!(text.matches(unseen).count(), 1, "{text}");
+    }
+}
+
 #[test]
 fn what_a_try_was_about_reads_as_one_sentence() {
     let mut page = red_page();
@@ -1020,12 +1094,12 @@ fn tokens_from_a_cache_are_told_apart() {
         words(&open_work(one(|x| x.spent = spent), WorkPage::default()))
     };
     let known = used(Some(80_000));
-    let expected = "10,000 new tokens counted 80,000 more from a cache price unknown";
+    let expected = "10,000 new tokens counted, 80,000 more from a cache, price unknown";
     assert!(known.contains(expected), "{known}");
     for cached in [None, Some(0), Some(90_001)] {
         let whole = used(cached);
         assert!(
-            whole.contains("90,000 tokens counted price unknown"),
+            whole.contains("90,000 tokens counted, price unknown"),
             "{whole}"
         );
     }
@@ -1135,4 +1209,15 @@ fn the_page_follows_a_step_that_runs() {
     ui.app.on_message(ToUi::Running(Vec::new()));
     let page = words(&ui);
     assert!(!page.contains("Runs for"), "{page}");
+}
+
+/// Its parts stand below each other, and what belongs to one stands further in.
+#[test]
+fn a_list_that_an_agent_answers_keeps_its_order() {
+    let words = "criteria:\n- answer: met\n  proof:\n    kind: test";
+    let run = notes(|x| x.words = words.into());
+    let ui = open_work(one(|x| x.last_run = Some(run)), WorkPage::default());
+    for line in ["│ - answer: met", "│   proof:", "│     kind: test"] {
+        assert!(ui.shows(line), "{}", ui.text());
+    }
 }

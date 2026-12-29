@@ -374,6 +374,25 @@ impl Work {
         self.hold == Some(Hold::TakenOver) && self.step.as_ref().is_some_and(may_be)
     }
 
+    /// Whether the user has stopped the step that is still open while its program ran.
+    pub fn was_stopped(&self) -> bool {
+        self.is_held_by_user() && self.step.as_ref().is_some_and(|record| !record.is_lost)
+    }
+
+    /// Whether the user has stopped all that ran for it.
+    pub(super) fn is_held_by_user(&self) -> bool {
+        matches!(self.hold, Some(Hold::Paused | Hold::TakenOver))
+    }
+
+    /// Nobody hears any more how the step that is still open went. Only a look can tell.
+    pub(super) fn with_lost_end(self) -> Self {
+        let step = self.step.map(|record| StepRecord {
+            is_lost: true,
+            ..record
+        });
+        Self { step, ..self }
+    }
+
     /// The files with the marks of a conflict that the user has to solve while they have the
     /// folder.
     pub fn conflict_for_user(&self) -> Vec<String> {

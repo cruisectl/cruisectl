@@ -227,6 +227,15 @@ fn a_reader_gives_its_answer() {
 
     assert_eq!(end.end, StepEnd::Done(Yield::Nothing));
     assert_eq!(end.answer, Some(json!({"steps": ["a"]})));
+    assert_eq!(end.words, "steps:\n- a");
+}
+
+/// Whoever was asked for no form may have a reason to write JSON.
+#[test]
+fn the_words_of_a_writer_stay_as_they_are() {
+    let (_, end) = read(&writer(), &saying(&["{\"steps\": [\"a\"]}"]), Some(0));
+
+    assert_eq!(end.words, "{\"steps\": [\"a\"]}");
 }
 
 #[test]

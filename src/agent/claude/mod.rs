@@ -232,6 +232,7 @@ impl Program for Claude {
             blocked: Vec::new(),
             about_login: None,
             is_memory_open: false,
+            out_of_memory: None,
         }
     }
 

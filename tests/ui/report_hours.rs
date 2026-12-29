@@ -118,7 +118,7 @@ fn the_day_of_the_page_is_filled_in() {
     ui.key(ESC);
 
     // With all days on the page, the row has the day.
-    ui.key(TAB);
+    ui.keys("d");
     enter(&mut ui, "In Review", form());
     assert_shows(&ui, &["2026-03-08 13:00"]);
 }
@@ -516,7 +516,7 @@ fn a_day_outside_of_the_report_is_said() {
     ui.keys("n");
 
     // All days of the report don't have it either.
-    ui.key(TAB);
+    ui.keys("d");
     let file = saved(&mut ui);
     ui.app.on_saved(file, Ok(SavedFile::Done));
     assert!(!quits(&mut ui));
@@ -526,7 +526,7 @@ fn a_day_outside_of_the_report_is_said() {
 fn all_days_in_a_file_have_the_hours_too() {
     let mut ui = showing(facts());
     keep(&mut ui, "2h");
-    ui.key(TAB);
+    ui.keys("d");
     let file = saved(&mut ui);
     assert!(file.text.contains("2h"), "{}", file.text);
     ui.app.on_saved(file, Ok(SavedFile::Done));

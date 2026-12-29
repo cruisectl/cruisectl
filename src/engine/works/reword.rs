@@ -153,9 +153,9 @@ impl Order {
             return;
         };
         let texts = shown_texts(&words.texts, hidden, briefing);
-        briefing.explain("pull_request", texts, TEXTS);
+        briefing.explain("pull_request", &texts, TEXTS);
         if let Some(changes) = &words.changes {
-            briefing.explain("changes", changes.shown.clone().into(), CHANGES);
+            briefing.explain_as_it_is("changes", changes.shown.clone().into(), CHANGES);
             briefing.left_out.extend(changes.left_out.iter().cloned());
         }
     }

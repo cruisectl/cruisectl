@@ -422,6 +422,10 @@ pub struct StepRecord {
     /// agent keeps its slot.
     #[serde(default)]
     pub is_gone: bool,
+    /// Its program ended, or the engine did, before anybody heard how it went. A pause that comes
+    /// later doesn't change that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_lost: bool,
     /// What was said when it failed, until a look shows whether it did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,

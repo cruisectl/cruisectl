@@ -30,6 +30,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use icu_normalizer::ComposingNormalizerBorrowed;
 
@@ -60,6 +61,8 @@ pub struct Config {
     pub repos: Vec<RepoConfig>,
     /// Those that are left out of `repos` because their folder is missing.
     pub missing_repos: Vec<MissingRepo>,
+    /// Those of them that have no name on GitHub in the settings.
+    pub missing_folders: Vec<MissingFolder>,
     pub ai: AiConfig,
     pub of_loop: LoopConfig,
     /// Whether cruisectl reacts to clicks.
@@ -144,6 +147,11 @@ pub struct RepoConfig {
     /// the system. The home folder is hidden from them.
     pub tools: Vec<PathBuf>,
     pub prepare: Prepare,
+    /// How an agent that tries out the app can start it. Without it, nobody tries it.
+    pub app: Option<AppSettings>,
+    /// How much memory an agent that works by itself, a setup or a run of the tests may take here, in
+    /// GB. Without it, that is half of the computer's.
+    pub memory_gb: Option<u32>,
     /// How often an agent tidies up here without being asked, and what it looks for. `None`
     /// is off. Each time costs usage, so only the user switches it on.
     pub tidy_ups: Option<TidyUps>,
@@ -168,6 +176,30 @@ impl Default for Prepare {
             files: Vec::new(),
         }
     }
+}
+
+/// The variable with the port that a story has for itself.
+pub const PORT_OF_STORY: &str = "CRUISECTL_PORT";
+
+/// How the app of a repo starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppSettings {
+    /// A command that goes on for as long as the app runs.
+    pub start: String,
+    /// It is ready once this answers. A program in the terminal has none.
+    pub ready: Option<AppAddress>,
+    /// For all of it: the setup, the start and the agent that tries it.
+    pub limit: Duration,
+}
+
+/// An address of the app at `localhost`. In the sandbox, that is a computer of its own, so
+/// nothing else can answer there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppAddress {
+    /// `None` is the one that the story has for itself, in `CRUISECTL_PORT`.
+    pub port: Option<u16>,
+    /// From the first `/` on, and never empty.
+    pub path: String,
 }
 
 /// The limits for agents that work by themselves.
@@ -207,6 +239,8 @@ pub struct MissingRepo {
     /// The folder, as the user wrote it.
     pub folder: String,
     pub github: String,
+    /// How many of [`Config::repos`] stand before it in the settings.
+    pub before: usize,
     pub jira_projects: Vec<String>,
     pub agents: Vec<AgentEntry>,
     pub agent: Option<String>,
@@ -214,6 +248,17 @@ pub struct MissingRepo {
     pub review_column: Option<String>,
     pub most_lines: Option<u32>,
     pub story_key: bool,
+}
+
+/// Only the folder could say which repo it has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingFolder {
+    /// As the user wrote it.
+    pub folder: String,
+    /// As in [`MissingRepo::before`].
+    pub before: usize,
+    pub jira_projects: Vec<String>,
+    pub agents: Vec<AgentEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -244,6 +289,7 @@ impl Default for Config {
             github: GitHubConfig::default(),
             repos: Vec::new(),
             missing_repos: Vec::new(),
+            missing_folders: Vec::new(),
             ai: AiConfig::default(),
             of_loop: LoopConfig::default(),
             mouse: true,
