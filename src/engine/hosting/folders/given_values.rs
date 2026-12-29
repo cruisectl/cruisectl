@@ -11,6 +11,9 @@ use crate::secrets::Secret;
 /// In characters. Shorter values are words like "test", and hiding them would hide the rest of
 /// a sentence too.
 const SHORTEST: usize = 6;
+/// The same if the name says that it is a secret, such as that of a PIN. Words like "root" still
+/// need the length of the others.
+const SHORTEST_NAMED: usize = 4;
 /// In characters, of a part of an address. Those with a secret are long.
 const SHORTEST_PART: usize = 10;
 /// What a name ends with if its value is a secret.
@@ -113,9 +116,31 @@ fn add_text(name: &str, text: &str, found: &mut Vec<String>) {
             return;
         }
     }
-    if text.chars().count() >= SHORTEST && (is_secret || !is_harmless(text)) {
+    add_parts(text, found);
+    if is_secret && is_long_secret(text) || is_long(text) && !is_harmless(text) {
         found.push(text.into());
     }
+}
+
+/// The secrets of a text such as `host=db password=…` or `Server=db;Password=…`, with which
+/// programs find a database.
+fn add_parts(text: &str, found: &mut Vec<String>) {
+    let parts = text.split(|sign: char| sign == ';' || sign.is_whitespace());
+    for (name, value) in parts.filter_map(|part| part.split_once('=')) {
+        let value = value.trim_matches(['"', '\'']);
+        if says_secret(name, value) && is_long_secret(value) {
+            found.push(value.into());
+        }
+    }
+}
+
+fn is_long(value: &str) -> bool {
+    value.chars().count() >= SHORTEST
+}
+
+/// For one whose name says what it is.
+fn is_long_secret(value: &str) -> bool {
+    is_long(value) || value.chars().count() >= SHORTEST_NAMED && !is_word(value)
 }
 
 /// Whether the name says that its value is one, whatever that looks like. In
@@ -124,8 +149,10 @@ fn says_secret(name: &str, value: &str) -> bool {
     let name = name.trim().trim_matches(['"', '\'']).to_lowercase();
     let mut words = name.split(|sign: char| !sign.is_alphanumeric());
     let is_one = |word: &str| {
-        let word = word.strip_suffix('s').unwrap_or(word);
-        SECRET_ENDS.iter().any(|end| word.ends_with(end)) || SECRET_WORDS.contains(&word)
+        let of_several = word.strip_suffix('s').unwrap_or(word);
+        [word, of_several].iter().any(|word| {
+            SECRET_ENDS.iter().any(|end| word.ends_with(end)) || SECRET_WORDS.contains(word)
+        })
     };
     let is_same = !value.is_empty() && name.contains(&value.to_lowercase());
     words.any(is_one) && !is_same
@@ -137,8 +164,11 @@ fn is_harmless(value: &str) -> bool {
     let is_number = value
         .chars()
         .all(|sign| sign.is_ascii_digit() || sign == '.');
-    let is_word = value.chars().all(|sign| sign.is_ascii_lowercase());
-    is_place || is_number || is_word
+    is_place || is_number || is_word(value)
+}
+
+fn is_word(value: &str) -> bool {
+    value.chars().all(|sign| sign.is_ascii_lowercase())
 }
 
 /// The password of an address, and what looks like one in its path. `rest` follows `://`.
@@ -146,7 +176,7 @@ fn add_address(rest: &str, found: &mut Vec<String>) {
     let rest = match login_in(rest) {
         Some((login, rest)) => {
             let word = login.split_once(':').map_or(login, |(_, word)| word);
-            if word.chars().count() >= SHORTEST {
+            if is_long_secret(word) {
                 found.push(word.into());
             }
             rest
@@ -158,8 +188,7 @@ fn add_address(rest: &str, found: &mut Vec<String>) {
         found.push(part.into());
     }
     for (name, value) in query.split('&').filter_map(|one| one.split_once('=')) {
-        let is_long = value.chars().count() >= SHORTEST;
-        if is_long && (says_secret(name, value) || is_random(value)) {
+        if says_secret(name, value) && is_long_secret(value) || is_random(value) {
             found.push(value.into());
         }
     }
