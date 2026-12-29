@@ -94,7 +94,7 @@ impl ChangedFolders for Beside<GitFolders> {
     }
 }
 
-fn changes_of(now: ChangesNow) -> Changes {
+pub(super) fn changes_of(now: ChangesNow) -> Changes {
     let end = Instant::now() + LONGEST_COMPARE;
     let mut room = RowRoom::default();
     let is_cut = now.changes.len() > MOST_FILES;

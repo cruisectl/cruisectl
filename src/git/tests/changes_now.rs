@@ -153,8 +153,12 @@ async fn another_repo_in_the_folder_is_named_and_stays_closed() {
         .world
         .git_in(&repo, &["config", "core.fsmonitor", &script]);
     story.write("vendor/lib/a.rs", "a\n");
+    let ignored = || fs::read(story.path(".git/info/exclude")).ok();
+    let before = ignored();
 
     let looked = look(&story, &story.start).await;
+
+    assert_eq!(ignored(), before, "it only looks");
 
     assert_eq!(now(&looked), []);
     assert_eq!(looked.left_out.len(), 1, "{looked:?}");

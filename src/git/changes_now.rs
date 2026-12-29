@@ -5,7 +5,6 @@ use std::path::PathBuf;
 
 use super::compare::{FilePair, pairs, parted};
 use super::error::GitError;
-use super::nested::guard;
 use super::repo::Commit;
 use super::stand_in::StandIn;
 use super::state::on_branch;
@@ -30,7 +29,7 @@ impl WorkFolders {
     /// committed that or not. What came from main doesn't count, also not while a merge of it
     /// waits.
     ///
-    /// An agent may be running: it takes nothing over from it, and waits for nobody. It reads
+    /// An agent may be running: it changes nothing in the folder and waits for nobody. It reads
     /// every file that Git knows, so in a very large repo it takes a while. Files that Git
     /// ignores aren't there, also if the agent has committed them.
     pub async fn changes_now(
@@ -40,8 +39,6 @@ impl WorkFolders {
     ) -> Result<ChangesNow, GitError> {
         self.check(folder).await?;
         let own = StandIn::of_folder(&self.store, &folder.path).await?;
-        // An agent can have made a repo in there, and Git must not go into that.
-        guard(folder, &own, true).await?;
         if !on_branch(&own, &folder.branch).await? {
             return Err(GitError::OtherHead);
         }

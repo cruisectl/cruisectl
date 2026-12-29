@@ -4,8 +4,10 @@ use std::os::unix::fs::PermissionsExt;
 
 use super::*;
 use crate::domain::folder_changes::FolderChanges;
-use crate::domain::{ChangeBody, ChangeKind, FileChange, RowKind};
+use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, RowKind};
+use crate::engine::hosting::folders::changes::changes_of;
 use crate::engine::hosting::folders::{ChangedFolders, FolderPlace};
+use crate::git::{ChangesNow, Commit, FileKind, FilePair, FileSide, Text, Tree};
 
 fn on(branch: &str) -> FolderPlace {
     FolderPlace::Branch(branch.into())
@@ -147,8 +149,11 @@ async fn a_file_that_looks_like_a_key_is_named_without_its_lines() {
 async fn the_folder_is_found_by_its_branch_and_by_its_path() {
     let site = Site::new().await;
     let look = async |at| site.folders.changes_in("shop/pay", &at).await;
-    assert_eq!(look(on(BRANCH)).await, Ok(None), "nothing was linked yet");
+    assert_eq!(look(on(BRANCH)).await, Ok(None));
+    let store = site.world.path("works/git/stores/shop/pay");
+    assert!(!store.exists(), "nothing is loaded only for a look");
     site.make().await;
+    assert!(store.exists());
     site.write("new.rs", "new\n").await;
     let changes = site.changes().await;
 
@@ -193,4 +198,85 @@ async fn a_look_changes_nothing_in_the_folder() {
     assert_eq!(newest.commit, base);
     site.write("new.rs", "newer\n").await;
     assert_ne!(site.changes().await.changes.head, first.changes.head);
+}
+
+fn commit_id() -> Commit {
+    Commit::parse(&"ab".repeat(20)).expect("a commit")
+}
+
+fn side(path: &str, text: Text) -> FileSide {
+    FileSide {
+        path: path.into(),
+        kind: FileKind::Plain,
+        id: String::new(),
+        text,
+    }
+}
+
+/// Files that are new, with these texts.
+fn all_new(texts: impl IntoIterator<Item = String>) -> Changes {
+    let pair = |(at, text)| FilePair {
+        was: None,
+        now: Some(side(&format!("{at}.rs"), Text::Whole(text))),
+    };
+    changes_of(ChangesNow {
+        from: commit_id(),
+        files: Tree::parse(commit_id().as_str()).expect("a tree"),
+        changes: texts.into_iter().enumerate().map(pair).collect(),
+        left_out: Vec::new(),
+    })
+}
+
+#[test]
+fn too_many_files_are_cut_and_it_says_so() {
+    let changes = all_new(vec![String::new(); 3000]);
+    assert_eq!((changes.files.len(), changes.is_cut), (3000, false));
+
+    let changes = all_new(vec![String::new(); 3001]);
+
+    assert_eq!((changes.files.len(), changes.is_cut), (3000, true));
+}
+
+#[test]
+fn files_that_are_too_long_together_come_without_lines_but_with_their_numbers() {
+    let long = "line\n".repeat(15_000);
+    let texts = [&long, &long, &long, &long, "short\n"];
+
+    let changes = all_new(texts.map(ToString::to_string));
+
+    let has_rows = |file: &FileChange| matches!(file.body, ChangeBody::Rows(_));
+    let files = changes.files.iter();
+    let seen: Vec<_> = files.map(|file| (file.added, has_rows(file))).collect();
+    let expected = [
+        (15_000, true),
+        (15_000, true),
+        (15_000, true),
+        (15_000, false),
+        (1, true),
+    ];
+    assert_eq!(seen, expected);
+}
+
+#[test]
+fn another_repo_in_the_files_shows_its_commits() {
+    let at = |id: &str| FileSide {
+        kind: FileKind::Submodule,
+        id: id.into(),
+        ..side("vendor", Text::NotRead)
+    };
+    let changes = changes_of(ChangesNow {
+        from: commit_id(),
+        files: Tree::parse(commit_id().as_str()).expect("a tree"),
+        changes: vec![FilePair {
+            was: Some(at("1a")),
+            now: Some(at("2b")),
+        }],
+        left_out: Vec::new(),
+    });
+
+    let expected = [
+        (RowKind::Removed, Some(1), None, "Subproject commit 1a"),
+        (RowKind::Added, None, Some(1), "Subproject commit 2b"),
+    ];
+    assert_eq!(rows(&changes.files[0]), expected);
 }
