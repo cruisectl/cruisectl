@@ -6,11 +6,13 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::follow::{Cut, follow};
+use super::memory::out_of_memory;
 use super::passed::without_codes;
 use super::watch::Limit;
 use super::words::readable;
 use super::{AgentPlace, Runner};
 use crate::config::{AppSettings, PORT_OF_STORY};
+use crate::domain::work::OutOfMemory;
 use crate::pty::{Access, Tail};
 
 const SCRIPT: &str = include_str!("app.sh");
@@ -42,6 +44,9 @@ pub enum AppStart {
         why: String,
         log: AppLog,
     },
+    /// It didn't get ready, and the system ended something of it because the memory ran out.
+    /// So nobody knows how the app is.
+    OutOfMemory(OutOfMemory),
     Stopped,
 }
 
@@ -118,6 +123,14 @@ impl Runner {
         let followed = followed.await;
         if followed.is_left {
             return Err("Some processes of the app could not be ended.".into());
+        }
+        let is_ready = followed.cut.is_none() && followed.code == Some(0);
+        let is_stopped = matches!(followed.cut, Some(Cut::Stopped));
+        if !is_ready
+            && !is_stopped
+            && let Some(full) = out_of_memory(&piped).await
+        {
+            return Ok(AppStart::OutOfMemory(full));
         }
         // A terminal ends its lines like this.
         let said = output.text().replace("\r\n", "\n");

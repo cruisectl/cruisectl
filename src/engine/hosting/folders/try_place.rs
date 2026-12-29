@@ -19,7 +19,7 @@ use crate::domain::Sha;
 use crate::domain::work::WorkPlace;
 use crate::engine::create::on_disk;
 use crate::engine::works::{
-    AppPlace, BrokenApp, Cut, Failure, FileStamp, FileStamps, ReadyApp, TestRun,
+    AppPlace, BrokenApp, Cut, Failure, FileStamp, FileStamps, ReadyApp, TestRun, why_app_not_known,
 };
 use crate::git::{GitError, GivenFile, WorkFolder, WorkFolders};
 use crate::secrets::{Hidden, Secret};
@@ -153,6 +153,7 @@ impl GitFolders {
         };
         let place = match started {
             AppStart::Stopped => return Ok(Cut::Stopped),
+            AppStart::OutOfMemory(full) => return Err(question(why_app_not_known(full))),
             AppStart::Ended { code, log } => {
                 let why = match code {
                     Some(code) => format!("It ended by itself with the exit code {code}"),

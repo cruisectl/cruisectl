@@ -25,7 +25,7 @@ use super::drive::Outcome;
 use super::findings::trial_note;
 use super::outside::{self, Assignment, Cut, Failure, NoJob, Reading, TestRun};
 use super::review::{earlier, numbered};
-use super::test_run::why_not_set_up;
+use super::test_run::{why_app_not_known, why_not_set_up};
 use super::words::{Briefing, Words, also_called, limits_of, no_answer};
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, app_script};
 use crate::clean::clean;
@@ -501,13 +501,23 @@ fn not_set_up(run: &TestRun) -> Failure {
 }
 
 /// What the reviewing program says. One that isn't whole is none, and is asked for once more.
-pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -> Reading {
+pub(super) fn read(given: Option<&Given>, attempt: u8, end: &AgentEnd) -> Reading {
     let Some(given) = given else {
         return no_answer("nobody knows what the agent was asked");
     };
+    let answer = end.answer.as_ref();
     let trial = answer.map(|answer| read_trial(answer, &given.asked()));
     let why = match trial {
-        Some(Ok(trial)) => return Reading::Tried(given.note(&trial)),
+        Some(Ok(trial)) => {
+            return match end.out_of_memory {
+                // The system may have ended the app, and the agent only saw that it was gone.
+                Some(full) if trial.shows_faults() => Reading::Failed(Failure {
+                    why: why_app_not_known(full),
+                    again: false,
+                }),
+                _ => Reading::Tried(given.note(&trial)),
+            };
+        }
         Some(Err(why)) => why.to_string(),
         None => "the agent gave no answer".into(),
     };

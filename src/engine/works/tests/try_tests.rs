@@ -7,7 +7,7 @@ use super::*;
 use crate::ai::Program;
 use crate::domain::review::FindingState;
 use crate::domain::trial::{TrialAnswer, TrialOutcome};
-use crate::domain::work::FindingId;
+use crate::domain::work::{FindingId, OutOfMemory};
 
 /// The agent has tried the only criterion, and says this.
 fn tries(outcome: &str, findings: &Value, earlier: &Value) -> Turn {
@@ -283,6 +283,41 @@ async fn a_secret_of_the_app_is_in_no_answer() {
     let kept: Vec<String> = kept.iter().map(|note| note.json.to_string()).collect();
     assert!(kept.iter().any(|note| note.contains("password=")));
     assert!(!kept.iter().any(|note| note.contains(APP_WORD)));
+}
+
+/// The system ended the app, and the agent only saw that it was gone.
+#[tokio::test(start_paused = true)]
+async fn a_fault_without_enough_memory_is_a_question_and_no_finding() {
+    let full = OutOfMemory::Own {
+        most_mb: 16 * 1024,
+        can_grow: true,
+    };
+    let plan = Plan {
+        agents_out_of_memory: Some(full),
+        ..with_app(AppPlan::Starts)
+    };
+    let turns = [
+        finds_nothing(),
+        shows("It is gone.", "refused"),
+        all_works(),
+    ];
+    let (stage, id) = office(plan, turns).await;
+
+    let hold = stage.until_held(id).await;
+
+    let Hold::Needs(Need::StepFailed { step, why }) = hold else {
+        panic!("{hold:?}");
+    };
+    assert_eq!(step, Step::Try);
+    assert!(why.contains("the memory ran out"), "{why}");
+    assert!(why.contains("\"memory_gb\""), "{why}");
+    assert_eq!(trials(&stage).len(), 1);
+
+    // What works is known all the same.
+    stage.wish(id, Wish::Go).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let (trial, _) = trial(&stage, id);
+    assert_eq!(trial.criteria[0].outcome, TrialOutcome::Works);
 }
 
 #[tokio::test(start_paused = true)]

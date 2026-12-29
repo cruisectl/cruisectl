@@ -759,7 +759,7 @@ impl Script for Words {
                 Some(Given::Try(given)) => Some(given),
                 _ => None,
             };
-            return try_app::read(given, record.attempt, end.answer.as_ref());
+            return try_app::read(given, record.attempt, end);
         }
         if matches!(record.step, Step::Agree | Step::Reply) {
             return agree::read(record, given, end.answer.as_ref());
