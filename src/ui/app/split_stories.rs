@@ -50,15 +50,6 @@ impl App {
         }
     }
 
-    /// For a pane that waits for its item.
-    pub(super) fn why_waits(&self, pane: PaneId) -> String {
-        let why = match (self.panes.tabs.shows(pane), &self.snapshot) {
-            (Some(Shows::Item(item)), Some(s)) => why_missing(item, s),
-            _ => None,
-        };
-        why.unwrap_or_else(|| LOADING.into())
-    }
-
     pub(super) fn put_story_away(&mut self) {
         if !self.panes.is_shown {
             return;
@@ -172,6 +163,15 @@ fn could_know(snapshot: &Snapshot, item: &ItemRef) -> bool {
 }
 
 impl Panes {
+    /// For a pane that waits for its item.
+    pub(super) fn why_waits(&self, pane: PaneId, snapshot: Option<&Snapshot>) -> String {
+        let why = match (self.tabs.shows(pane), snapshot) {
+            (Some(Shows::Item(item)), Some(s)) => why_missing(item, s),
+            _ => None,
+        };
+        why.unwrap_or_else(|| LOADING.into())
+    }
+
     /// Whether the pane with the focus waits for its story from the last time.
     pub(super) fn awaits_story(&self) -> bool {
         self.is_shown && self.awaited.contains(&self.focused())

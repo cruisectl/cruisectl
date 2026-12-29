@@ -24,7 +24,7 @@ fn after_an_empty_token_only_the_token_is_asked_again() {
 #[test]
 fn what_is_no_site_is_neither_shown_nor_looked_up() {
     let world = known();
-    let answers = format!("pasted-token\npasted-token.example.com\n{ANSWERS}");
+    let answers = ANSWERS.replacen("1\n", "1\npasted-token\npasted-token.example.com\n", 1);
 
     let outcome = world.run(&["setup"], &answers);
 

@@ -37,6 +37,8 @@ pub(super) struct LoginTries {
     pub github: GitHubConfig,
     /// Whether the user has answered here how to log in.
     pub is_answered: bool,
+    /// Whether the stories are issues, perhaps in a Project, which needs one more right.
+    pub has_issues: bool,
     /// What was chosen or tried last. The arrow comes back to it, as one more `Enter` than
     /// needed must not choose the other one.
     last: Option<TokenFrom>,
@@ -58,6 +60,7 @@ impl LoginTries {
         Self {
             github: github.clone(),
             is_answered: false,
+            has_issues: false,
             last: None,
             has_looked: false,
             wrong_tokens: 0,
@@ -186,8 +189,13 @@ impl LoginTries {
                 return Ok(None);
             }
         }
+        let project = if self.has_issues {
+            ", and project if you use a Project,"
+        } else {
+            ""
+        };
         let about = format!(
-            "Make a classic token with the scopes repo and read:org at \
+            "Make a classic token with the scopes repo and read:org{project} at \
              https://{}/settings/tokens and paste it here. It is tested first, and then kept in \
              the keyring of your system, never in a file.",
             self.github.host
