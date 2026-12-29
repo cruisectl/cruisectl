@@ -11444,6 +11444,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
