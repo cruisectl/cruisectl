@@ -16,6 +16,7 @@ use crate::domain::{
     AgentAnswer, AgentNote, AgentRepo, AgentRequest, AgentStart, Alone, BoardId, ByItself,
     JiraAccount, LocalNote, Price, Reviewer,
 };
+use crate::engine::hosting::branches::UntoldInBranch;
 use crate::engine::hosting::folders::NotOpen;
 use crate::ports::AccountNow;
 use crate::protocol::ActionOutcome;
@@ -92,6 +93,23 @@ async fn offered(settings: &str) -> AgentRepo {
 
 fn ids(repo: &AgentRepo) -> Vec<&str> {
     repo.agents.iter().map(|agent| &*agent.id).collect()
+}
+
+#[tokio::test]
+async fn the_form_says_if_a_branch_from_earlier_lacks_something_or_nobody_knows() {
+    let stage = Stage::new().await;
+    assert_eq!(stage.look().await.repos[0].since_main, None);
+    let told = "The branch lacks 1 newer commit of main.";
+    stage.fake.now().since_main = Ok(Some(told.into()));
+    assert_eq!(
+        stage.look().await.repos[0].since_main.as_deref(),
+        Some(told)
+    );
+    stage.fake.now().since_main = Err(failure("The disk is slow"));
+    let repo = stage.look().await.repos.remove(0);
+    let unknown = "Nobody could find out whether the branch lacks newer commits: The disk is slow.";
+    assert_eq!(repo.since_main.as_deref(), Some(unknown));
+    assert_eq!(repo.why_not(), None, "it can start all the same");
 }
 
 const TWO: &str = "agents = [\"opencode: anthropic/claude-x\", \"claude\"]\n";
@@ -255,7 +273,11 @@ async fn the_branch_for_an_issue_names_its_repo_only_in_another_one() {
     ];
     for (issue, expected) in cases {
         let (story, repo) = (story(issue), &config.repos[0]);
-        let branch = stage.engine.branch_for(None, None, &story, repo, false);
+        let told = UntoldInBranch {
+            title: false,
+            key: None,
+        };
+        let branch = stage.engine.branch_for(None, None, &story, repo, told);
         assert_eq!(branch.await.name.as_deref(), Ok(expected), "{issue}");
     }
 }
@@ -814,6 +836,7 @@ async fn an_offer_says_what_is_known_about_models_on_this_computer() {
         tokens: Some(4_096),
         own_tokens: None,
         tokens_now: None,
+        parameters: None,
     };
     let away = LocalError::Elsewhere {
         name: "away".into(),

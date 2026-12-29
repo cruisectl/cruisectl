@@ -30,6 +30,7 @@ mod stuck_tests;
 mod support;
 mod team_tests;
 mod text_tests;
+mod tidy_up_tests;
 mod title_tests;
 mod trouble_tests;
 mod type_tests;

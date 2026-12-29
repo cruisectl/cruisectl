@@ -142,7 +142,12 @@ pub fn tell_page(ui: &mut Ui, page: Result<WorkPage, &str>) {
 
 /// The same, for a page that is read at this time.
 pub fn tell_page_at(ui: &mut Ui, time: Timestamp, page: Result<WorkPage, &str>) {
-    let (ask, at) = ui.looks_for(time).expect("a question about a work");
+    let (mut ask, mut at) = ui.looks_for(time).expect("a question about a work");
+    if matches!(at, Subject::HalfMerge(_)) {
+        let answer = Ok(Box::new(Content::HalfMerge(None)));
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+        (ask, at) = ui.looks_for(time).expect("a question about a work");
+    }
     assert!(matches!(at, Subject::Work(_)), "{at:?}");
     let answer = page.map(|page| Box::new(Content::Work(Box::new(page))));
     let answer = answer.map_err(String::from);

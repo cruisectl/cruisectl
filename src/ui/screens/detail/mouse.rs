@@ -27,6 +27,17 @@ impl Detail {
         true
     }
 
+    /// Goes to the start of a part of the open tab.
+    pub fn go_to_part(&mut self, part: &str, s: &Snapshot) {
+        let Some(subject) = Subject::find(&self.item, s) else {
+            return;
+        };
+        let doc = self.doc(&subject);
+        if let Some(index) = doc.start(part) {
+            self.pagers[self.tab.index()].jump(&doc, index);
+        }
+    }
+
     /// Scrolls so many lines down, or up if negative.
     pub fn wheel(&mut self, lines: isize, s: &Snapshot) {
         if let Some(subject) = Subject::find(&self.item, s) {
@@ -58,6 +69,7 @@ impl Detail {
             seen: self.seen_at_cursor(s).map(Box::new),
             said: self.said_at_cursor(s).map(Box::new),
             proof: self.proof_at_cursor(s).map(Box::new),
+            merge: self.merge_at_cursor(s).map(Box::new),
         }
     }
 

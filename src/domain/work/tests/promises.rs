@@ -28,6 +28,7 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     assert_stands_still(before, next);
     assert_waits_for_parts(before, event, next);
     assert_time_is_quiet(before, event, after);
+    assert_tidies_quietly(before, event, after);
     if let Some(Order::Do(record) | Order::LookUp(record)) = &next.order {
         assert_eq!(after.step.as_ref(), Some(record), "{}", context());
         // The user has to know when their folder is free.
@@ -69,6 +70,27 @@ fn assert_round_has_a_fix(before: &Work, next: &Next) {
     let is_fix = matches!(&next.order, Some(Order::Do(record)) if record.step == Step::Fix);
     let rounds = next.work.counts.rounds - before.counts.rounds;
     assert!(rounds <= u32::from(is_fix), "no fix: {next:?}");
+}
+
+/// Nobody hears questions about a tidy-up that they haven't seen, and nothing goes away that
+/// the user had a say in.
+fn assert_tidies_quietly(before: &Work, event: &Event, after: &Work) {
+    if after.asks_nobody() {
+        let is_question = |hold: &Hold| match hold {
+            Hold::Paused | Hold::TakenOver | Hold::AskPush | Hold::Needs(Need::NotReadable(_)) => {
+                false
+            }
+            Hold::Weakened(_) | Hold::Needs(_) => true,
+        };
+        assert!(!after.hold.as_ref().is_some_and(is_question), "{after:?}");
+    }
+    let is_new = after.phase == Phase::Dropped && before.phase != Phase::Dropped;
+    let is_wanted = *event == Event::User(Wish::Drop) || before.phase == Phase::WithTeam;
+    if is_new && !is_wanted {
+        let is_unseen = before.is_tidy_up() && before.pushed.is_none();
+        let is_ours = is_unseen && !before.tidying.has_say;
+        assert!(is_ours, "{event:?} {before:?}");
+    }
 }
 
 /// While the team gets it, nothing begins.

@@ -178,6 +178,7 @@ fn question(need: &Need) -> String {
                  You can also take over or drop the work."
             )
         }
+        Need::NoTidyUp(why) => no_tidy_up(why),
         Need::RoundsUsed(open) => {
             let open = points(open);
             format!(
@@ -254,6 +255,14 @@ fn part_gone(number: u8, of: u8) -> String {
     format!(
         "cruisectl no longer has part {number} of {of}, so it doesn't know whether that was \
          merged. Go on to keep its files in this pull request, or drop the work."
+    )
+}
+
+fn no_tidy_up(why: &str) -> String {
+    let why = quoted(why);
+    format!(
+        "This is more than tidying up: {why}. Go on to keep it all the same, tell the agent what \
+         to change, or drop the work."
     )
 }
 

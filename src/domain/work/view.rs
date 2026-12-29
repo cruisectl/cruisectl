@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::part::{is_waiting, waits_for_work};
 use super::{
     CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OwnWords, Part, PartOf,
-    Phase, Picked, Spent, Step, Waiting, WeakId, WorkId,
+    Phase, Picked, Running, Spent, Step, Waiting, WeakId, WorkId,
 };
 use crate::domain::noticed::NoticedPutAway;
 use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, SetupAnswer, StoryKey};
@@ -32,6 +32,9 @@ pub struct WorkView {
     /// The step that runs or is being looked up. While the user has the work, also one whose
     /// program may still be in the work folder.
     pub step: Option<Step>,
+    /// How far that is, as far as anybody knows. It changes all the time, so there is a message
+    /// of its own for it.
+    pub running: Option<Running>,
     pub hold: Option<Hold>,
     pub wait: Option<Waiting>,
     /// Since when the phase or the hold is as it is.
@@ -76,6 +79,14 @@ impl fmt::Debug for WorkView {
 }
 
 impl WorkView {
+    /// Takes what is known of its step from this list. Whatever isn't there doesn't run. The
+    /// list can already have the next step, or still the last one.
+    pub fn take_running(&mut self, running: &[(WorkId, Running)]) {
+        let mut its = running.iter().filter(|(id, _)| *id == self.id);
+        let its = its.find(|(_, running)| Some(running.step) == self.step);
+        self.running = its.map(|(_, running)| *running);
+    }
+
     /// Whether it goes on by itself, now or once something else has come to its end.
     pub fn is_under_way(&self) -> bool {
         self.goes_on_later() && self.trouble.is_none()

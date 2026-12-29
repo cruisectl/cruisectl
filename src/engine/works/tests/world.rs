@@ -4,6 +4,7 @@
 use super::*;
 use crate::ai::Program;
 use crate::domain::Remark;
+use crate::domain::tidy_up::TidyChange;
 use crate::ports::NamedTemplate;
 
 /// How long each call takes.
@@ -96,6 +97,8 @@ pub struct Plan {
     pub model: Option<String>,
     /// Agents go on until somebody stops them.
     pub is_endless: bool,
+    /// Each agent tells something ten times in a second.
+    pub is_chatty: bool,
     /// The main branch merges without a conflict.
     pub merges_cleanly: bool,
     /// The solution of a conflict has to have this.
@@ -161,6 +164,8 @@ pub struct Plan {
     pub bad_read: Option<PortError>,
     /// The ID of a check that the agent weakened. See [`weak_change`].
     pub weakened: Option<String>,
+    /// What becomes of the next looks at a tidy-up, the last one first. The others are small.
+    pub tidied: Vec<TidyChange>,
     /// The files below `.github` that every pull request changes.
     pub changed_checks: Vec<String>,
     /// Somebody has given all pull requests another target.
@@ -271,6 +276,8 @@ pub struct Truth {
     pub known_secrets: Vec<String>,
     /// What this computer knows of the comments.
     pub answers: HashMap<RemarkId, OwnAnswer>,
+    /// How often somebody has looked at the size of a tidy-up.
+    pub judged_tidy_ups: usize,
     /// Each change of them that the works have made, in its order.
     pub answered: Vec<(RemarkId, Option<OwnAnswer>)>,
     /// The comments that the works have read, in their order.
@@ -316,6 +323,8 @@ pub struct Truth {
 pub struct World {
     truth: Mutex<Truth>,
     began: Instant,
+    /// How much the clock went on alone, in seconds.
+    slept: AtomicI64,
     /// How many points were passed, and at which one everything stands still.
     points: Mutex<(usize, Option<usize>)>,
     pub died: Notify,
@@ -340,6 +349,7 @@ impl World {
         Self {
             truth: Mutex::new(truth),
             began: Instant::now(),
+            slept: AtomicI64::new(0),
             points: Mutex::new((0, None)),
             died: Notify::new(),
         }
@@ -351,7 +361,13 @@ impl World {
 
     pub fn time(&self) -> Timestamp {
         let passed = SignedDuration::try_from(self.began.elapsed()).expect("a short time");
-        fixtures::at(1_000_000) + passed
+        let slept = SignedDuration::from_secs(self.slept.load(Ordering::Relaxed));
+        fixtures::at(1_000_000) + passed + slept
+    }
+
+    /// The clock goes on, but nothing else does, as while the computer sleeps.
+    pub fn sleeps(&self, seconds: i64) {
+        self.slept.fetch_add(seconds, Ordering::Relaxed);
     }
 
     pub fn count_agent(&self) -> Counted<'_> {

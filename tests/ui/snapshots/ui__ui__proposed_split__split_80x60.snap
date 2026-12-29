@@ -1,0 +1,64 @@
+---
+source: tests/ui/proposed_split.rs
+expression: ui.text()
+---
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ PAY-142  Retry failed webhooks                                     In Progress
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
+ #88 Retry failed webhooks   draft
+
+ Hints from Claude Code  2h ago, only you see this
+ It got only the changed lines and those around them. It can be wrong and miss
+ things.
+   │ Failed webhooks are sent again.
+
+ Criteria of the story, as the AI sees them
+   Seems done      src/webhook/retry.rs
+     │ Failed webhooks are sent again
+     │ Why: The loop tries again.
+   Seems missing
+     │ An alert names the shop
+     │ Why: It has only an id.
+   Can't tell
+     │ It works for old hooks
+
+ Where to look closely
+   src/webhook/retry.rs:45
+     │ Nobody hears when the alert fails.
+   tests/webhook_retry.rs
+     │ It tests one failure only.
+   src/webhook/retry.rs, but it isn't clear where
+     │ The waiting time could be too long.
+   The texts of the pull request or its story
+     │ The title promises more.
+ 1 more hint was about a file that it didn't get, so it isn't here.
+
+ It didn't get these, so look at them yourself:
+   config/shared.toml (looks like a key or a login)
+
+❯How Claude Code would split this  2h ago, only you see this
+ It got only the changed lines and those around them. Nobody has checked that
+ each part works without the later ones.
+   │ The loop can go before its settings.
+
+   1. │ Send failed webhooks again
+      9 to 16 changed lines in 2 files
+      │ Why Send failed webhooks again stands here.
+      │ Criterion: Failed webhooks are sent again
+      src/webhook/retry.rs (9 lines)
+      tests/webhook_retry.rs (7 lines, also in another part)
+
+   2. │ Read the waiting time
+      1 to 8 changed lines in 2 files
+      │ Why Read the waiting time stands here.
+      tests/webhook_retry.rs (7 lines, also in another part)
+      config/shared.toml (1 line)
+
+ In none of the parts: 2 files
+   docs/webhooks.md (30 lines)
+   assets/logo.png (nobody counted its lines)
+                                                                    1-50 of 101
+
+ p Send to the team   Esc Back   a Review   o Browser   Space Menu   ? Keys

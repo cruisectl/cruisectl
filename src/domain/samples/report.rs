@@ -136,6 +136,13 @@ pub fn report() -> Report {
             seconds: 60,
         }],
         unread: unread(),
+        names: vec![PrNames {
+            pr: pr_id(),
+            commits: vec![sha()],
+            keys: vec![key()],
+            sure: Vec::new(),
+            is_whole: true,
+        }],
     };
     Report {
         period: days.expect("two days"),

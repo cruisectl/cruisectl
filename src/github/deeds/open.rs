@@ -272,6 +272,7 @@ pub(in crate::github) async fn plan(
         title: tidy(&title),
         body: clean_draft(&body),
         existing: existing.map(|pr| id(repo, pr.number)).max(),
+        hides_key: false,
     })
 }
 

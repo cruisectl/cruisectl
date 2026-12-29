@@ -271,6 +271,7 @@ async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
         pattern: Some("{key} {title}".into()),
         template: Some("docs/pr.md".into()),
         public_story: true,
+        hides_key: false,
         copilot: None,
         model: Some("opus".into()),
     };
@@ -284,6 +285,26 @@ async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
     for (other, tells) in [(second, true), (silent, false), (away, false)] {
         let both = of(&format!("{repo}{other}")).await.expect("means");
         assert_eq!(both.public_story, tells, "{other}");
+    }
+}
+
+/// Also one that is missing right now, whose settings can still be read.
+#[tokio::test(start_paused = true)]
+async fn one_folder_of_a_repo_is_enough_to_leave_out_the_keys() {
+    let work = saved(None);
+    let of =
+        async |settings: &str| in_settings(settings, true, async |now| now.pr(&work).await).await;
+    let (tells, hides) = (of_repo(""), of_repo("story_key = false"));
+    let of_second = |repo: &str, folder: &str| repo.replace("~/billing", folder);
+    for (settings, expected) in [
+        (tells.clone(), false),
+        (hides.clone(), true),
+        (format!("{tells}{}", of_second(&hides, "~/billing-2")), true),
+        (format!("{tells}{}", of_second(&hides, "~/away")), true),
+        (format!("{tells}{}", of_second(&tells, "~/away")), false),
+    ] {
+        let means = of(&settings).await.expect("means");
+        assert_eq!(means.hides_key, expected, "{settings}");
     }
 }
 

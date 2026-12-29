@@ -752,6 +752,199 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "Report": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "id": "00000000-0000-0000-0000-000000000001",
+                "page": {
+                  "detail": "ForClient",
+                  "is_unsure": true,
+                  "named": [
+                    "PAY-1"
+                  ],
+                  "stories": [
+                    {
+                      "items": [
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Moved": {
+                              "Status": "Done"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": "Me"
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Moved": {
+                              "Column": {
+                                "name": "Done",
+                                "statuses": [
+                                  "Closed"
+                                ]
+                              }
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": {
+                            "Agent": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Committed": {
+                              "repo": "shop/pay",
+                              "sha": "a1b2c3",
+                              "title": "Add card form"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": {
+                            "With": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Opened": {
+                              "pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              },
+                              "title": "Add card form"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": "Me"
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Merged": {
+                              "pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              },
+                              "title": "Add card form"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": {
+                            "Agent": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Reviewed": {
+                              "pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              },
+                              "title": "Add card form",
+                              "verdict": "Approved"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": {
+                            "With": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Answered": "Story"
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": "Me"
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Answered": {
+                              "Pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              }
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": {
+                            "Agent": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Deployed": {
+                              "environments": [
+                                "production"
+                              ],
+                              "repo": "shop/pay",
+                              "run": 7
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": {
+                            "With": "claude"
+                          }
+                        }
+                      ],
+                      "story": {
+                        "key": "PAY-1",
+                        "link": "https://example.com/2",
+                        "title": "Pay by card"
+                      }
+                    }
+                  ],
+                  "sure": [
+                    "PAY-1"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "PutAway": {
                 "head": "c0ffee",
                 "is_away": true,
@@ -3792,6 +3985,49 @@
           "ask": 1,
           "request": {
             "OpenWork": "00000000-0000-0000-0000-000000000000"
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Allow": {
+              "agent": "opencode",
+              "model": "ollama/qwen3:8b",
+              "seen": {
+                "agents": [
+                  {
+                    "id": "opencode",
+                    "loses": [
+                      {
+                        "program": "Claude Code",
+                        "projects": [
+                          "PAY"
+                        ]
+                      }
+                    ],
+                    "model": "ollama/qwen3:8b",
+                    "name": "OpenCode",
+                    "why_not": "It isn't installed."
+                  }
+                ],
+                "folders": [
+                  "~/pay"
+                ],
+                "repo": "shop/pay"
+              },
+              "story": "PAY-1"
+            }
           },
           "size": {
             "columns": 80,
@@ -7157,6 +7393,39 @@
             },
             "base": "main",
             "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": []
+            },
+            "draft": true,
+            "had_conflict": false,
+            "head": "a1b2c3",
+            "id": {
+              "number": 24,
+              "repo": "shop/pay"
+            },
+            "link": "Own",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": "PAY-1",
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
             "checks": [
               {
                 "app": 15368,
@@ -8967,6 +9236,20 @@
             "puts_back": true,
             "repo": "shop/pay",
             "round": 2,
+            "running": {
+              "agent": {
+                "act": {
+                  "Does": "Read"
+                },
+                "micro_dollars": 25000,
+                "tokens": 1200,
+                "turns": 3
+              },
+              "began": "1970-01-01T00:00:01Z",
+              "heard": "1970-01-01T00:00:02Z",
+              "limit": 3600,
+              "step": "Build"
+            },
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": false,
@@ -9046,6 +9329,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9091,6 +9375,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9132,6 +9417,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9171,6 +9457,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9205,6 +9492,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9246,6 +9534,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9287,6 +9576,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9328,6 +9618,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9367,6 +9658,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9405,6 +9697,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9453,6 +9746,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9498,6 +9792,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9547,6 +9842,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9593,6 +9889,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9629,6 +9926,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9674,6 +9972,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9719,6 +10018,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9764,6 +10064,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9805,6 +10106,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9841,6 +10143,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9886,6 +10189,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9965,6 +10269,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10047,6 +10352,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10092,6 +10398,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10128,6 +10435,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10171,6 +10479,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10250,6 +10559,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10378,6 +10688,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10419,6 +10730,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10460,6 +10772,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10503,6 +10816,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10548,6 +10862,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10597,6 +10912,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10674,6 +10990,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10712,6 +11029,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10759,6 +11077,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10804,6 +11123,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10856,6 +11176,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10899,6 +11220,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10937,6 +11259,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10990,6 +11313,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11033,6 +11357,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11084,6 +11409,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11138,6 +11464,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11226,6 +11553,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11271,6 +11599,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11301,10 +11630,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "PartDropped": {
-                  "number": 1,
-                  "of": 3
-                }
+                "NoTidyUp": "a dependency is changed: Cargo.toml"
               }
             },
             "id": "00000000-0000-0000-0000-000000000030",
@@ -11319,6 +11645,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11349,7 +11676,7 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "PartGone": {
+                "PartDropped": {
                   "number": 1,
                   "of": 3
                 }
@@ -11367,6 +11694,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11395,11 +11723,9 @@
             "has_begun": true,
             "hold": {
               "Needs": {
-                "WaitedTooLong": {
-                  "Part": {
-                    "number": 1,
-                    "of": 3
-                  }
+                "PartGone": {
+                  "number": 1,
+                  "of": 3
                 }
               }
             },
@@ -11415,6 +11741,51 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": null,
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WaitedTooLong": {
+                  "Part": {
+                    "number": 1,
+                    "of": 3
+                  }
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000033",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11466,6 +11837,240 @@
           ]
         ]
       }
+    },
+    {
+      "Running": [
+        [
+          "00000000-0000-0000-0000-000000000001",
+          {
+            "agent": {
+              "act": {
+                "Does": "Read"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000002",
+          {
+            "agent": {
+              "act": {
+                "Did": "Read"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000003",
+          {
+            "agent": {
+              "act": {
+                "Does": "Search"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000004",
+          {
+            "agent": {
+              "act": {
+                "Did": "Search"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000005",
+          {
+            "agent": {
+              "act": {
+                "Does": "Change"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000006",
+          {
+            "agent": {
+              "act": {
+                "Did": "Change"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000007",
+          {
+            "agent": {
+              "act": {
+                "Does": "Run"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000008",
+          {
+            "agent": {
+              "act": {
+                "Did": "Run"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000009",
+          {
+            "agent": {
+              "act": {
+                "Does": "Other"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-00000000000a",
+          {
+            "agent": {
+              "act": {
+                "Did": "Other"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-00000000000b",
+          {
+            "agent": {
+              "act": "Thinks",
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-00000000000c",
+          {
+            "agent": {
+              "act": "ThinksOrDoes",
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-00000000000d",
+          {
+            "agent": {
+              "act": "Waits",
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-00000000000e",
+          {
+            "agent": {
+              "act": null,
+              "micro_dollars": null,
+              "tokens": null,
+              "turns": null
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": null,
+            "limit": null,
+            "step": "Build"
+          }
+        ]
+      ]
     },
     [
       {
@@ -13001,6 +13606,7 @@
                   "repo": "shop/pay"
                 },
                 "head": "a1b2c3",
+                "hides_key": true,
                 "title": "Add card form"
               }
             }
@@ -17388,6 +17994,24 @@
         "Look": {
           "answer": {
             "Ok": {
+              "ToReview": {
+                "OnlyOpenOrClosed": "PAY-1"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
               "Report": {
                 "facts": {
                   "agent_time": [
@@ -17569,6 +18193,22 @@
                       "who": {
                         "With": "claude"
                       }
+                    }
+                  ],
+                  "names": [
+                    {
+                      "commits": [
+                        "a1b2c3"
+                      ],
+                      "is_whole": true,
+                      "keys": [
+                        "PAY-1"
+                      ],
+                      "pr": {
+                        "number": 12,
+                        "repo": "shop/pay"
+                      },
+                      "sure": []
                     }
                   ],
                   "stories": [
@@ -19275,6 +19915,25 @@
       {
         "NewStory": {
           "answer": {
+            "Told": {
+              "by": "Claude Code",
+              "left_out": 1,
+              "sentences": [
+                {
+                  "from": [
+                    1
+                  ],
+                  "text": "Customers can pay by card."
+                }
+              ]
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
             "Improved": {
               "page": {
                 "edit": {
@@ -20148,7 +20807,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [
@@ -20182,7 +20842,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [],
@@ -20209,12 +20870,37 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 }
               ],
               "story": "PAY-1",
               "task": "# Rules",
-              "title": "Pay by card"
+              "title": "Pay by card",
+              "to_allow": [
+                {
+                  "agents": [
+                    {
+                      "id": "opencode",
+                      "loses": [
+                        {
+                          "program": "Claude Code",
+                          "projects": [
+                            "PAY"
+                          ]
+                        }
+                      ],
+                      "model": "ollama/qwen3:8b",
+                      "name": "OpenCode",
+                      "why_not": "It isn't installed."
+                    }
+                  ],
+                  "folders": [
+                    "~/pay"
+                  ],
+                  "repo": "shop/pay"
+                }
+              ]
             }
           },
           "ask": 1
@@ -20307,7 +20993,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [
@@ -20341,7 +21028,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [],
@@ -20368,12 +21056,37 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 }
               ],
               "story": "PAY-1",
               "task": "# Rules",
-              "title": "Pay by card"
+              "title": "Pay by card",
+              "to_allow": [
+                {
+                  "agents": [
+                    {
+                      "id": "opencode",
+                      "loses": [
+                        {
+                          "program": "Claude Code",
+                          "projects": [
+                            "PAY"
+                          ]
+                        }
+                      ],
+                      "model": "ollama/qwen3:8b",
+                      "name": "OpenCode",
+                      "why_not": "It isn't installed."
+                    }
+                  ],
+                  "folders": [
+                    "~/pay"
+                  ],
+                  "repo": "shop/pay"
+                }
+              ]
             }
           },
           "ask": 1

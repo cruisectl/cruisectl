@@ -11,7 +11,8 @@ fn check_that_the_sample_has_all_variants() {
             | AgentRequest::Start(_)
             | AgentRequest::Resume(_)
             | AgentRequest::ResumeAfterSetup { .. }
-            | AgentRequest::OpenWork(_) => {}
+            | AgentRequest::OpenWork(_)
+            | AgentRequest::Allow(_) => {}
         }
         match answer {
             AgentAnswer::Offer(_)
@@ -38,6 +39,23 @@ fn preparing() -> Preparing {
     }
 }
 
+fn to_allow() -> RepoToAllow {
+    RepoToAllow {
+        repo: "shop/pay".into(),
+        folders: vec!["~/pay".into()],
+        agents: vec![AgentToAllow {
+            id: "opencode".into(),
+            name: "OpenCode".into(),
+            model: Some("ollama/qwen3:8b".into()),
+            why_not: Some("It isn't installed.".into()),
+            loses: vec![LostStories {
+                program: "Claude Code".into(),
+                projects: vec!["PAY".into()],
+            }],
+        }],
+    }
+}
+
 fn offer() -> AgentOffer {
     let agent = |id: &str, model: Option<&str>, why_not: Option<&str>| AgentKind {
         id: id.into(),
@@ -60,6 +78,7 @@ fn offer() -> AgentOffer {
         name: "shop/pay".into(),
         branch,
         agents,
+        since_main: Some("The branch lacks 2 newer commits of main.".into()),
         passed_over: Some("Codex can't start there.".into()),
         has_tests: true,
         asks_copilot: true,
@@ -113,6 +132,7 @@ fn offer() -> AgentOffer {
                 needs: Some("It needs a key.".into()),
             })
             .into(),
+        to_allow: vec![to_allow()],
     }
 }
 
@@ -139,6 +159,12 @@ pub fn to_engine() -> Vec<ToEngine> {
             minutes: 15,
         },
         AgentRequest::OpenWork(Uuid::nil()),
+        AgentRequest::Allow(Box::new(AgentYes {
+            story: key(),
+            seen: to_allow(),
+            agent: "opencode".into(),
+            model: Some("ollama/qwen3:8b".into()),
+        })),
     ];
     let ask = |request| ToEngine::Agent {
         ask: 1,
