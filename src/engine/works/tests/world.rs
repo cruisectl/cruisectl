@@ -159,6 +159,8 @@ pub struct Plan {
     pub failed_jobs: usize,
     /// Git can't read the commits.
     pub has_no_commits: bool,
+    /// Git can't tell the changes of a commit any more once there is a newer one.
+    pub loses_changes: bool,
     /// Git hangs for a minute when somebody looks for one of these files in a commit.
     pub slow_files: Vec<String>,
     /// Nobody can look where the work folder is, and it takes so long to find that out.
@@ -360,6 +362,8 @@ pub struct Truth {
     pub looks: usize,
     /// How often somebody looked for tests in the files of a commit.
     pub test_looks: usize,
+    /// The files of a commit that somebody wanted to read together.
+    pub asked_texts: Vec<Vec<String>>,
     /// How often somebody asked which commit came first.
     pub history_looks: usize,
     pub most_looks: usize,

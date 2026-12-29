@@ -13,6 +13,7 @@ pub const AT_WORK: AgentNow = AgentNow {
     act: Some(Act::Does(Deed::Run)),
     turns: Some(2),
     tokens: None,
+    cached: None,
     micro_dollars: None,
 };
 
@@ -201,6 +202,7 @@ impl Script for World {
                 turns: 1,
                 dollars: None,
             },
+            beside: Vec::new(),
         };
         Ok(Assignment {
             job,

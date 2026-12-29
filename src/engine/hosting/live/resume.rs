@@ -109,6 +109,8 @@ impl Engine {
                 harmless: Harmless::AsCopied,
             },
             answer: None,
+            // It has read them long ago.
+            beside: Vec::new(),
         };
         self.launch(host, live, account, ready, screen).await
     }

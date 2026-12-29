@@ -312,7 +312,7 @@ pub(super) fn noted(noted: &Noted, texts: &Texts) -> Value {
     if !note.code.is_empty() {
         data["code"] = texts.start(&note.code, LONGEST_CODE).0.into();
     }
-    if let Some(commit) = &noted.commit {
+    if let Some(commit) = noted.commit.as_ref().and_then(Sha::commit) {
         data["commit"] = texts.line(&commit.0).into();
     }
     if noted.may_not_fit {

@@ -18,6 +18,7 @@ use crate::agent::{
     AgentEnd, AgentPlace, LoginValues, OR_DROP_IT, StepJob, StepRunner, TestEnd, TestStop,
 };
 use crate::domain::agreed;
+use crate::domain::found_places::FoundPlace;
 use crate::domain::noticed::{Claims, StepNoticed};
 use crate::domain::numbers::{Corrected, WorkRecord};
 use crate::domain::pr_text::Places;
@@ -321,6 +322,14 @@ pub trait Folders: Send + Sync {
         path: &str,
     ) -> Result<Option<Text>, Failure>;
 
+    /// The same for several files, in their order, with one look at the commit.
+    async fn texts_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        paths: &[String],
+    ) -> Result<Vec<Option<Text>>, Failure>;
+
     /// Whether `new`, a commit of the work, comes after `old`. `false` for one that the
     /// repo doesn't have, since our own ones are all there.
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure>;
@@ -592,6 +601,12 @@ pub trait Script: Judge {
     /// The agent has worked in `folder`. `None` without an answer.
     fn noticed(&self, _folder: &Path, _: &AgentEnd) -> Option<Claims> {
         None
+    }
+
+    /// Where the agent of this step has found what the story is about, before anybody has looked
+    /// whether the commit has that. The agent has worked in `folder`.
+    fn found_places(&self, _: Step, _folder: &Path, _: &AgentEnd) -> Vec<FoundPlace> {
+        Vec::new()
     }
 
     /// What to remember if the story has changed since an agent has read it last. Nobody

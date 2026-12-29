@@ -1,13 +1,15 @@
 //! What all forms have in common: where the keys go, and a last row that sends it. Some
 //! terminals keep `Ctrl+s` for themselves.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, MouseEventKind};
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, ToEngine};
 use cruisectl::ui::app::Effect;
 
 use super::detail_support::*;
+use super::pull_requests;
 use super::reviewing;
+use super::reviewing_team;
 use super::support::*;
 
 pub const SEND_ROW: &str = "Ctrl+s or F2";
@@ -165,4 +167,77 @@ fn a_text_alone_has_the_row_too() {
     assert_eq!(chosen(&ui), [format!(" ❯ Save   {SEND_ROW}")]);
     let (_, request) = reviewing::asks(&ui.key(ENTER));
     assert!(matches!(request, DraftRequest::Note { .. }), "{request:?}");
+}
+
+/// Whoever reads on with it doesn't look where the keys go, and the next `Enter` would send it.
+#[test]
+fn the_wheel_never_moves_the_keys_to_another_row() {
+    // With a rebase there is no text that would hold them up.
+    let rebased = || {
+        let mut ui = merging(|_| {});
+        ui.click("Rebase");
+        ui
+    };
+    let on_code = |key| {
+        let mut ui = reviewing::changes(snapshot());
+        reviewing::form(&mut ui, key, None);
+        ui
+    };
+    let all: [&dyn Fn() -> Ui; 6] = [
+        &|| merging(|_| {}),
+        &rebased,
+        &|| reviewing_team::form(85),
+        // A note, and a review.
+        &|| on_code("c"),
+        &|| on_code("a"),
+        // One row, so that the cursor in it has nowhere to go either.
+        &|| pull_requests::texts(|plan| plan.body = "Why".into()),
+    ];
+    for open in all {
+        let mut ui = open();
+        for _ in 0..5 {
+            let row = chosen(&ui);
+            for way in [MouseEventKind::ScrollDown, MouseEventKind::ScrollUp] {
+                assert_eq!(ui.mouse(way, (20, 8)), []);
+                assert_eq!(chosen(&ui), row, "{way:?}\n{}", ui.text());
+            }
+            ui.key(KeyCode::Tab);
+        }
+    }
+}
+
+#[test]
+fn the_wheel_scrolls_a_long_text() {
+    let mut ui = merging(|_| {});
+    ui.key(KeyCode::Tab);
+    ui.key(KeyCode::Tab);
+    ui.app.on_paste(&"One more\n".repeat(40));
+    ui.keys("The end");
+    ui.mouse(MouseEventKind::ScrollUp, (20, 12));
+    assert_eq!(chosen(&ui), [" ❯ One more"]);
+    ui.mouse(MouseEventKind::ScrollDown, (20, 12));
+    assert_eq!(chosen(&ui), [" ❯ The end"]);
+
+    // Also while the keys are elsewhere.
+    ui.key(KeyCode::Tab);
+    for _ in 0..12 {
+        ui.mouse(MouseEventKind::ScrollUp, (20, 12));
+    }
+    assert!(!ui.shows("The end"), "{}", ui.text());
+    assert!(chosen(&ui)[0].contains(SEND_ROW), "{}", ui.text());
+}
+
+/// Nobody can change what is on its way, so it shouldn't look as if.
+#[test]
+fn the_wheel_waits_while_a_form_is_on_its_way() {
+    let mut ui = merging(|_| {});
+    ui.key(KeyCode::Tab);
+    ui.key(KeyCode::Tab);
+    ui.app.on_paste(&"One more\n".repeat(40));
+    assert!(is_deed(&ui.ctrl('s')), "{}", ui.text());
+    let before = ui.text();
+    for _ in 0..12 {
+        ui.mouse(MouseEventKind::ScrollUp, (20, 12));
+    }
+    assert_eq!(ui.text(), before);
 }

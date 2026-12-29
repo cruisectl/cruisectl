@@ -409,18 +409,14 @@ fn so_far(agent: &AgentNow) -> Vec<String> {
         seconds: 0,
         turns: agent.turns,
         tokens: agent.tokens,
+        cached: agent.cached,
         micro_dollars: agent.micro_dollars,
         // Whoever counts the tokens would tell the price too, if there was one.
         is_price_complete: agent.tokens.is_none() || agent.micro_dollars.is_some(),
     };
-    let turns = turns(&counted);
-    let tokens = agent
-        .tokens
-        .map(|tokens| format!("{} tokens", grouped(tokens)));
-    let counted: Vec<_> = [turns, tokens, price(&counted)]
-        .into_iter()
-        .flatten()
-        .collect();
+    let tokens = tokens(&counted, "tokens");
+    let first = turns(&counted).into_iter().chain(tokens);
+    let counted: Vec<_> = first.chain(price(&counted)).collect();
     let later = match (counted.is_empty(), agent.tokens.or(agent.micro_dollars)) {
         (true, _) => Some(ALL_LATER),
         (false, None) => Some(LATER),
@@ -443,10 +439,27 @@ fn minutes(minutes: u64) -> String {
 /// speaks of those that somebody did.
 fn used(spent: &Spent) -> Vec<String> {
     let time = (spent.seconds > 0).then(|| time(spent));
-    let tokens = spent.tokens.filter(|_| !spent.is_price_complete);
-    let tokens = tokens.map(|tokens| format!("{} tokens counted", grouped(tokens)));
-    let all = [time, turns(spent), tokens, price(spent)];
-    all.into_iter().flatten().collect()
+    let tokens = if spent.is_price_complete {
+        Vec::new()
+    } else {
+        tokens(spent, "tokens counted")
+    };
+    let first = time.into_iter().chain(turns(spent));
+    first.chain(tokens).chain(price(spent)).collect()
+}
+
+/// Those from a cache cost far less, so one number for all would frighten without a reason.
+fn tokens(spent: &Spent, name: &str) -> Vec<String> {
+    let Some(all) = spent.tokens else {
+        return Vec::new();
+    };
+    match spent.cached.map(|cached| (cached, all.checked_sub(cached))) {
+        Some((cached, Some(new))) if cached > 0 => vec![
+            format!("{} new {name}", grouped(new)),
+            format!("{} more from a cache", grouped(cached)),
+        ],
+        _ => vec![format!("{} {name}", grouped(all))],
+    }
 }
 
 fn turns(spent: &Spent) -> Option<String> {

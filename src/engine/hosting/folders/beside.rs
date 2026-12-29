@@ -297,6 +297,17 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
+    async fn texts_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        paths: &[String],
+    ) -> Result<Vec<Option<Text>>, Failure> {
+        let (work, commit, paths) = (work.clone(), commit.clone(), paths.to_vec());
+        self.run(|inner| async move { inner.texts_at(&work, &commit, &paths).await })
+            .await
+    }
+
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
         let (work, old, new) = (work.clone(), old.clone(), new.clone());
         self.run(|inner| async move { inner.is_before(&work, &old, &new).await })

@@ -34,6 +34,7 @@ pub(crate) fn job() -> StepJob {
             turns: 200,
             dollars: None,
         },
+        beside: Vec::new(),
     }
 }
 

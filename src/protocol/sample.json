@@ -9548,6 +9548,7 @@
                 "act": {
                   "Does": "Read"
                 },
+                "cached": 1000,
                 "micro_dollars": 25000,
                 "tokens": 1200,
                 "turns": 3
@@ -9559,6 +9560,7 @@
             },
             "since": "1970-01-01T00:00:01Z",
             "spent": {
+              "cached": 2,
               "is_price_complete": false,
               "micro_dollars": 4,
               "seconds": 9,
@@ -12145,6 +12147,7 @@
               "act": {
                 "Does": "Read"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12162,6 +12165,7 @@
               "act": {
                 "Did": "Read"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12179,6 +12183,7 @@
               "act": {
                 "Does": "Search"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12196,6 +12201,7 @@
               "act": {
                 "Did": "Search"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12213,6 +12219,7 @@
               "act": {
                 "Does": "Change"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12230,6 +12237,7 @@
               "act": {
                 "Did": "Change"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12247,6 +12255,7 @@
               "act": {
                 "Does": "Run"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12264,6 +12273,7 @@
               "act": {
                 "Did": "Run"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12281,6 +12291,7 @@
               "act": {
                 "Does": "Other"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12298,6 +12309,7 @@
               "act": {
                 "Did": "Other"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12313,6 +12325,7 @@
           {
             "agent": {
               "act": "Thinks",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12328,6 +12341,7 @@
           {
             "agent": {
               "act": "ThinksOrDoes",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12343,6 +12357,7 @@
           {
             "agent": {
               "act": "Waits",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -15040,6 +15055,7 @@
                       "at": "1970-01-01T00:00:02Z",
                       "how": "Done",
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
@@ -15059,6 +15075,7 @@
                         "Found": "the tests failed"
                       },
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
@@ -15078,6 +15095,7 @@
                         "Failed": "The disk is full"
                       },
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
@@ -15095,6 +15113,7 @@
                       "at": "1970-01-01T00:00:02Z",
                       "how": "Unknown",
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,

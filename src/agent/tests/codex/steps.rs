@@ -485,6 +485,7 @@ async fn what_codex_has_used_up_is_told_during_a_long_command() {
     let counted = AgentNow {
         turns: Some(3),
         tokens: Some(35),
+        cached: Some(0),
         ..runs
     };
     // The program itself was silent, so it is no sign of life.

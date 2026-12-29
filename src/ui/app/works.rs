@@ -64,11 +64,14 @@ const NOTHING_TO_TAKE: &str = "Nothing is here that you could pause or take over
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
 const NOT_BEGUN: &str = "The agent hasn't begun yet. You can answer once it asks something.";
+const NOT_BUILT: &str = "The agent hasn't built anything yet. Once it has, it can get your notes.";
+const PAUSE_FIRST: &str = "The agent is at work. Pause it on the Agent tab, then it can get your \
+    notes.";
 /// The list has no room for all that an answer is about.
-const OPEN_FIRST: &str = "Open it with Enter first. There is all that you answer to.";
+const OPEN_FIRST: &str = "Open it with {open} first. There is all that you answer to.";
 /// The same for what a work has left behind.
 const OPEN_TO_FORGET: &str =
-    "Open it with Enter first. There is what it has left behind, and where.";
+    "Open it with {open} first. There is what it has left behind, and where.";
 const STILL_ENDS: &str = "Its last step is still ending. Try again in a moment.";
 const STILL_READS: &str = "Its page isn't there yet. Try again in a moment.";
 const GONE: &str = "This work isn't there any more.";
@@ -141,6 +144,18 @@ impl App {
         work.map(|work| (work, snapshot))
     }
 
+    /// The same for this command. Beside the changes of its work folder, the agent can get the
+    /// user's notes on them too.
+    pub(super) fn work_for(&self, cmd: Cmd) -> Option<(&WorkView, &Snapshot)> {
+        let of_folder = || {
+            let snapshot = self.snapshot.as_ref().filter(|_| !self.shows_no_item())?;
+            let work = self.detail.as_ref()?.work_of_folder(snapshot)?;
+            Some((work, snapshot))
+        };
+        let folder = (cmd == Cmd::Answer).then(of_folder).flatten();
+        folder.or_else(|| self.work_at_cursor())
+    }
+
     /// The pull request of the work under the cursor.
     pub(super) fn pr_of_work(&self) -> Option<&PrId> {
         self.work_at_cursor()?.0.pr.as_ref()
@@ -154,7 +169,7 @@ impl App {
 
     /// Whether the key is for the work under the cursor and for nothing else there.
     pub(super) fn is_for_work(&self, cmd: Cmd) -> bool {
-        let Some((work, _)) = self.work_at_cursor() else {
+        let Some((work, _)) = self.work_for(cmd) else {
             return false;
         };
         match cmd {
@@ -173,11 +188,12 @@ impl App {
 
     /// What the key does with the work under the cursor, for a hint.
     pub(super) fn name_on_work(&self, cmd: Cmd) -> Option<&'static str> {
-        let (work, _) = self.work_at_cursor()?;
+        let (work, _) = self.work_for(cmd)?;
         match cmd {
             Cmd::SendToTeam => Some("Send to the team"),
             Cmd::Approve if work.asks_to_settle() => Some("Decide"),
             Cmd::Approve => Some("Go on"),
+            Cmd::Answer if self.work_at_cursor().is_none() => Some("Give notes"),
             Cmd::Answer if work.hold.is_some() => Some("Answer"),
             Cmd::Answer => Some("Send back"),
             Cmd::Rerun if work.can_check_again() => Some("Check again"),
@@ -203,8 +219,9 @@ impl App {
             return None;
         }
         let is_list = self.detail.is_none();
-        let (work, snapshot) = self.work_at_cursor()?;
+        let (work, snapshot) = self.work_for(cmd)?;
         let refused = match cmd {
+            Cmd::Answer if self.work_at_cursor().is_none() => why_no_notes(work),
             Cmd::Approve if work.hold == Some(Hold::Paused) => why_not_go(work),
             Cmd::Approve if work.asks_to_settle() => is_list.then(|| OPEN_FIRST.into()),
             Cmd::Approve => why_not_go(work).or(is_list.then(|| OPEN_FIRST.into())),
@@ -279,7 +296,8 @@ impl App {
             _ if work.phase.is_over() => match self.ask_to_forget(work, snapshot) {
                 Ok(question) => question,
                 Err(why) => {
-                    self.ask_to_wait(why);
+                    let why = self.with_keys(why.into());
+                    self.ask_to_wait(&why);
                     return Some(Vec::new());
                 }
             },
@@ -573,7 +591,7 @@ impl App {
                 Ok(question) => self.dialogs[index] = Dialog::Question(question),
                 Err(why) => {
                     self.dialogs.remove(index);
-                    self.messages.inform(why);
+                    self.inform_with_keys(why);
                 }
             }
         }
@@ -839,6 +857,18 @@ fn why_not_copilot(
         _ => otherwise,
     };
     Some(why.into())
+}
+
+/// The same beside the changes of its work folder, where the user has notes on them.
+fn why_no_notes(work: &WorkView) -> Option<String> {
+    let why = if work.phase.is_before_build() && work.hold != Some(Hold::TakenOver) {
+        NOT_BUILT
+    } else if !work.can_be_told() && work.can_pause() {
+        PAUSE_FIRST
+    } else {
+        return why_not_told(work);
+    };
+    Some(or_trouble(work, why))
 }
 
 fn why_not_told(work: &WorkView) -> Option<String> {

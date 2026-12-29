@@ -21,6 +21,14 @@ pub fn work_id(number: u128) -> WorkId {
     WorkId(Uuid::from_u128(number))
 }
 
+/// As the saved rows of earlier versions have it, which don't tell the cached tokens apart.
+fn spent() -> Spent {
+    Spent {
+        cached: None,
+        ..crate::domain::samples::spent()
+    }
+}
+
 fn record(number: u128, step: Step) -> StepRecord {
     StepRecord {
         id: Uuid::from_u128(number),
@@ -139,6 +147,7 @@ fn beside() -> Beside {
         weakened: None,
         check: None,
         own_task: None,
+        found_places: None,
         clean: None,
         trial_secrets: None,
     }
@@ -1063,16 +1072,24 @@ pub fn step_lines() -> Vec<StepLine> {
     let later = later.chain([told_fix()]).chain(ends_about_checks());
     let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
     let later = later.chain(tidied()).chain(tried());
+    let tidied = Yield::NoTidyUp("a test is changed: a.rs".into());
+    // All others are from versions that don't tell the cached tokens apart.
+    let with_cached = (
+        done(Step::Inspect, tidied),
+        Some(crate::domain::samples::spent()),
+    );
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
         .chain(later)
+        .zip([None, Some(spent())].into_iter().cycle())
+        .chain([with_cached])
         .zip(1..)
-        .flat_map(|((step, result), number)| {
+        .flat_map(|(((step, result), spent), number)| {
             let began = record(number, step);
             let ended = StepPart::Ended {
                 result,
-                spent: (number % 2 == 0).then(spent),
+                spent,
                 at: at(8),
             };
             let id = began.id;
