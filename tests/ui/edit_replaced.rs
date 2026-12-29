@@ -59,6 +59,22 @@ fn edits(effects: &[Effect], name: &str) -> bool {
     requests(effects).contains(&&StoryRequest::Edit { key })
 }
 
+/// `n` also goes to the next match of a search, and `Esc` goes back several steps.
+#[test]
+fn keys_pressed_on_and_on_do_not_close_a_text_unread() {
+    for no in [KeyCode::Char('n'), ESC] {
+        let (mut ui, ask) = sent();
+        ui.key(ESC);
+        ui.key(ESC);
+        answer(&mut ui, ask, replaced("Theirs"));
+        for at in [200, 450, 700, 1099] {
+            assert_eq!(ui.key_after(at, no), [], "{no} after {at} ms");
+            assert!(ui.shows("Theirs"), "{no} after {at} ms\n{}", ui.text());
+        }
+        assert!(is_shown(&ui.key_after(1499, no)), "{}", ui.text());
+    }
+}
+
 /// The number of an undo on its way.
 fn undo_on_its_way(ui: &mut Ui) -> u64 {
     ui.app.on_message(can_undo(0, "the edit of PAY-139"));
@@ -84,7 +100,7 @@ fn a_no_right_after_it_came_closes_nothing() {
             let too_soon = format!("! That key came too soon. Press {name} again.");
             assert!(ui.shows(&too_soon), "{}", ui.text());
             assert!(ui.shows("│ Theirs"), "{}", ui.text());
-            assert!(is_shown(&ui.key_after(400, no)));
+            assert!(is_shown(&ui.key_after(799, no)));
             assert!(!ui.shows("│ Theirs"), "{}", ui.text());
         }
     }

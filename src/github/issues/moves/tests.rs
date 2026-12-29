@@ -11,7 +11,7 @@ use crate::github::fake::{Data, Fake, Reply, Seen};
 use crate::github::issues::Issues;
 use crate::github::issues::tests::{all_statuses, planning, questions, with};
 use crate::github::tests::start;
-use crate::ports::{Jira, PortError, StatusMove};
+use crate::ports::{CHANGE_LIMIT, IssueClosed, Jira, PortError, StatusMove};
 
 /// What GitHub has. Its answers and changes follow from that.
 struct Shop {
@@ -39,6 +39,13 @@ struct Shop {
     lost: Option<Reply>,
     /// How long each question takes.
     takes: Duration,
+    /// When an open choice opens the issue again, if the Project shares its statuses.
+    opens_after: Option<Duration>,
+    opens_at: Option<Instant>,
+    /// Whether a change of the Project says nothing about the issue.
+    is_silent: bool,
+    /// The answer to the look after a change.
+    broken_look: Option<Reply>,
 }
 
 impl Default for Shop {
@@ -60,6 +67,10 @@ impl Default for Shop {
             refusal: None,
             lost: None,
             takes: Duration::ZERO,
+            opens_after: None,
+            opens_at: None,
+            is_silent: false,
+            broken_look: None,
         }
     }
 }
@@ -141,6 +152,18 @@ impl Shop {
         self.lost.clone().unwrap_or(answer)
     }
 
+    fn open_in_time(&mut self) {
+        self.is_open |= self.opens_at.is_some_and(|at| at <= Instant::now());
+    }
+
+    fn state_after(&mut self, asked: &Value) -> Reply {
+        assert_eq!(asked["id"], "I_12");
+        self.open_in_time();
+        let state = self.issue()["state"].take();
+        let answer = Reply::graph(&json!({"node": {"state": state}}), &[]);
+        self.broken_look.clone().unwrap_or(answer)
+    }
+
     fn set_status(&mut self, asked: &Value) -> Reply {
         assert_eq!(asked["issue"], "I_12");
         self.change(|shop| {
@@ -184,7 +207,12 @@ impl Shop {
         self.change(|shop| {
             let all = [("O1", "Todo"), ("O2", "In progress"), ("O3", "Done")];
             shop.choice = all.into_iter().find(|(known, _)| *known == id);
-            json!({"projectV2Item": {"id": "PVTI_PVT_7"}})
+            let opens_after = shop.opens_after.filter(|_| id != "O3");
+            shop.opens_at = opens_after.map(|after| Instant::now() + after);
+            shop.open_in_time();
+            let state = shop.issue()["state"].take();
+            let content = (!shop.is_silent).then(|| json!({"state": state}));
+            json!({"projectV2Item": {"id": "PVTI_PVT_7", "content": content}})
         })
     }
 }
@@ -230,14 +258,16 @@ impl World {
                 shop.place(asked, question).after(shop.takes)
             })
             .answers_text("WhereOnProject", move |asked, question| {
-                all.2.lock().expect("lock").place(asked, question)
+                let shop = all.2.lock().expect("lock");
+                shop.place(asked, question).after(shop.takes)
             });
-        let changes: [(&str, Change); 5] = [
+        let changes: [(&str, Change); 6] = [
             ("SetStatus", Shop::set_status),
             ("Close", Shop::close),
             ("Reopen", Shop::reopen),
             ("Choose", Shop::choose),
             ("Clear", Shop::choose),
+            ("StateAfter", Shop::state_after),
         ];
         for (name, change) in changes {
             let shop = shop.clone();
@@ -272,7 +302,7 @@ impl World {
             fields: Vec::new(),
         };
         let now = self.issues.move_story(&change).await?;
-        let Status { id, name } = now;
+        let Status { id, name } = now.status;
         Ok((id.0, name))
     }
 
@@ -295,7 +325,8 @@ impl World {
     fn changes(&self) -> Vec<String> {
         let all = questions(&self.fake);
         let mut names: Vec<_> = all.iter().filter_map(Seen::operation).collect();
-        names.retain(|name| !["ProjectFields", "WhereIs", "WhereOnProject"].contains(&&**name));
+        let looks = ["ProjectFields", "WhereIs", "WhereOnProject", "StateAfter"];
+        names.retain(|name| !looks.contains(&&**name));
         names
     }
 }
@@ -824,4 +855,144 @@ async fn a_move_that_waited_for_long_is_not_sent() {
     for result in late {
         assert!(matches!(result, Err(PortError::NotSent(_))), "{result:?}");
     }
+}
+
+/// Whether GitHub has the issue closed after it moved from one of these to the other.
+async fn closed_after(world: &World, from: &str, to: &str) -> IssueClosed {
+    let change = StatusMove {
+        id: IssueId("I_12".into()),
+        key: StoryKey("shop/pay#12".into()),
+        expected: StatusId(from.into()),
+        to: vec![StatusId(to.into())],
+        via: None,
+        fields: Vec::new(),
+    };
+    let moved = world.issues.move_story(&change).await;
+    moved.expect("moved").closed
+}
+
+/// A closed issue whose card stands in the last column of the Project.
+async fn done_on_project(shop: Shop) -> World {
+    let shop = Shop {
+        is_open: false,
+        reason: Some("COMPLETED"),
+        ..shop
+    };
+    World::on_project(Some(("O3", "Done")), shop).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_on_a_project_leaves_a_closed_issue_closed() {
+    let world = done_on_project(Shop::default()).await;
+
+    let moved = closed_after(&world, "project:O3", "project:O2").await;
+    let stayed = closed_after(&world, "project:O2", "project:O2").await;
+
+    assert_eq!([moved, stayed], [IssueClosed::Yes; 2]);
+}
+
+/// GitHub: "choosing an open status reopens a closed one", with its answer or a moment later.
+#[tokio::test(start_paused = true)]
+async fn a_project_that_shares_its_statuses_opens_the_issue_again() {
+    for milliseconds in [0, 900] {
+        let world = done_on_project(Shop {
+            opens_after: Some(Duration::from_millis(milliseconds)),
+            ..Shop::default()
+        })
+        .await;
+
+        let closed = closed_after(&world, "project:O3", "project:O2").await;
+
+        assert_eq!(closed, IssueClosed::No, "{milliseconds}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_look_after_a_move_is_no_failed_move() {
+    let broken = [
+        Reply::text(500, ""),
+        Reply::graph(&json!({"node": null}), &[]),
+        Reply::json(200, &json!({})).after(Duration::from_secs(60)),
+    ];
+    for broken_look in broken {
+        let world = done_on_project(Shop {
+            broken_look: Some(broken_look),
+            ..Shop::default()
+        })
+        .await;
+        let start = Instant::now();
+
+        let closed = closed_after(&world, "project:O3", "project:O2").await;
+
+        assert_eq!(closed, IssueClosed::Perhaps);
+        assert_eq!(world.changes(), ["Choose"]);
+        assert!(start.elapsed() < CHANGE_LIMIT, "the engine still waits");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_that_says_nothing_about_its_issue_is_asked() {
+    let silent = || Shop {
+        is_silent: true,
+        ..Shop::default()
+    };
+    let world = done_on_project(silent()).await;
+    let closed = closed_after(&world, "project:O3", "project:O2").await;
+    assert_eq!(closed, IssueClosed::Yes);
+
+    let world = World::on_project(Some(("O1", "Todo")), silent()).await;
+    let closed = closed_after(&world, "project:O1", "project:O2").await;
+    assert_eq!(closed, IssueClosed::No);
+}
+
+/// The move is made, and with a look the engine would stop waiting for it.
+#[tokio::test(start_paused = true)]
+async fn after_a_slow_move_there_is_no_time_to_look() {
+    let item = json!({"id": "PVTI_PVT_7", "content": {"state": "CLOSED"}});
+    let made = Reply::json(200, &json!({"data": {"made": {"projectV2Item": item}}}));
+    let world = done_on_project(Shop {
+        takes: Duration::from_secs(7),
+        lost: Some(made.after(Duration::from_millis(12_300))),
+        ..Shop::default()
+    })
+    .await;
+    let start = Instant::now();
+
+    let closed = closed_after(&world, "project:O3", "project:O2").await;
+
+    assert_eq!(closed, IssueClosed::Perhaps);
+    assert!(start.elapsed() < CHANGE_LIMIT, "{:?}", start.elapsed());
+}
+
+/// Only one that is still closed can be opened a moment later.
+#[tokio::test(start_paused = true)]
+async fn a_move_after_which_the_issue_is_open_needs_no_look() {
+    let open = World::on_project(Some(("O1", "Todo")), Shop::default()).await;
+    let opened = done_on_project(Shop {
+        opens_after: Some(Duration::ZERO),
+        ..Shop::default()
+    })
+    .await;
+    for (world, from) in [(open, "project:O1"), (opened, "project:O3")] {
+        let closed = closed_after(&world, from, "project:O2").await;
+
+        assert_eq!(closed, IssueClosed::No);
+        let asked = questions(&world.fake);
+        let mut asked = asked.iter().filter_map(Seen::operation);
+        assert!(asked.all(|name| *name != *"StateAfter"), "{from}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_says_whether_it_closed_or_opened_the_issue() {
+    let world = World::new(Shop {
+        statuses: None,
+        ..Shop::default()
+    })
+    .await;
+
+    let closed = closed_after(&world, "open", "closed").await;
+    let opened = closed_after(&world, "closed", "open").await;
+
+    assert_eq!([closed, opened], [IssueClosed::Yes, IssueClosed::No]);
 }

@@ -255,7 +255,8 @@ impl Setup {
             via: None,
             fields: Vec::new(),
         };
-        self.fake.world.jira.move_story(&change).await
+        let moved = self.fake.world.jira.move_story(&change).await?;
+        Ok(moved.status)
     }
 }
 

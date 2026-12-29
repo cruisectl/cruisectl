@@ -157,10 +157,10 @@ async fn a_company_managed_backlog_is_a_status() {
 
     let there = to_status(3, "9", &["1"]);
     let there = reader.jira.move_story(&there).await;
-    assert_eq!(there, Ok(named_status("1", "To Do")));
+    assert_eq!(there, Ok(StoryMoved::to(named_status("1", "To Do"))));
     let back = to_status(3, "1", &["9"]);
     let back = reader.jira.move_story(&back).await;
-    assert_eq!(back, Ok(named_status("9", "Backlog")));
+    assert_eq!(back, Ok(StoryMoved::to(named_status("9", "Backlog"))));
 
     let text = "This board has no sprints, so stories can't be planned here.";
     for to in [BOARD, None, Some(2)] {

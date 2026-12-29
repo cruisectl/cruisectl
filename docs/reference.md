@@ -253,8 +253,8 @@ Then cruisectl pushes the branch and opens a pull request, always as a draft and
 - If you have opened one for the branch already, cruisectl takes that one and only adds its own part below your words. If it was closed, or is of somebody else, cruisectl asks. If the repo allows no drafts, cruisectl opens none and asks.
 - The title is the one of the story in the form that you set or that the repo uses. For `{type}`, the type of the story on your board counts, or the one that it had when you handed it over if it has left the board. The commits have the same. If GitHub can't be reached when something is committed, the commit tells nothing about the story, as in a public repo.
 - If a check refuses this title, cruisectl changes it once, for example from "Pay by card" to "feat: pay by card", and no agent hears of it. It knows such a check by its name, such as "PR title", or by its first error if that quotes the whole title. cruisectl leaves the title as it is and asks you if the check refuses the new one too, if it failed for another reason or ran out of time, if you have set `pr_title`, if somebody else has changed the title, or if the pull request is ready for review by then.
-- The template of the repo comes first. The agent writes something below its headings, but ticks no boxes. Where it has written something, the hints of the template go, such as `<!-- What changes? -->`. A comment that may be for a tool stays. A paragraph with which an agent program signs its work is left out, unless it is the answer to a question of the template about AI. Below it is the part of cruisectl: who wrote the change, whether the tests passed, which weakened checks you have accepted and why, what shows that each acceptance criterion is met, what the second agent has found and what became of it, with your reason if you left a finding, and what the first agent says about the change. Secrets that cruisectl knows, your home folder and the work folder are taken out.
-- cruisectl only updates its own part, between two marks that you see when you edit the description. If somebody changes that part or deletes it, it stays as it is.
+- The template of the repo comes first. The agent writes something below its headings, but ticks no boxes. Where it has written something, the hints of the template go, such as `<!-- What changes? -->`. A comment that may be for a tool stays. A paragraph with which an agent program signs its work is left out, unless it is the answer to a question of the template about AI. After a repair, cruisectl puts the agent's new words there, unless somebody has changed anything outside of cruisectl's part, such as a box: then all of that stays as it is. If the agent has newer words for it, the part of cruisectl says that the text around it can be about an older commit. Once somebody has put the old text back, new words go in there again. Below it is the part of cruisectl: who wrote the change, whether the tests passed, which weakened checks you have accepted and why, what shows that each acceptance criterion is met, what the second agent has found and what became of it, with your reason if you left a finding, and what the first agent says about the change. Secrets that cruisectl knows, your home folder and the work folder are taken out.
+- The part of cruisectl stands between two marks that you see when you edit the description. If somebody changes that part or deletes it, cruisectl changes nothing in the description any more.
 
 If everybody can see the repo, or GitHub doesn't say, the story stays private: its texts and its address are in no title, text, commit or name of a branch. The title is one of the agent then, in the form that you set but without the key. Only the key of the story is in the name of the branch and in the part of cruisectl. cruisectl takes the title, the criteria, the sentences of the description, the titles of subtasks and linked stories and the address out of what the first agent says, also if they are hidden in the signs of Markdown. What you have told the agent yourself is treated the same way. It also looks for their parts, for example without a label such as `AC1:` in front, so a few usual words can be missing in the text. Only titles of subtasks and linked stories such as "Unit tests", with two short words, stay. If somebody could still read them there, or six words of the story in a row, it leaves the words of the agent out. It can't notice if the agent tells the story in other words. Of the second agent, only the places of its findings and what became of them are shown, without its words and without the reasons that anybody gave. The criteria have only their numbers, and a test, a line or a check is only named if it shows that the criterion is met. If you want colleagues to read about the story, set `public_story` in all folders of the repo.
 
@@ -471,7 +471,7 @@ The port is one that no other story of this profile has, but cruisectl doesn't l
 
 ## What agents and tests can reach
 
-An agent, and the tests that it runs, get a network of their own. Your other programs, your local network and the rest of the internet are not in it. An agent reaches only the service of its AI, or its model on this computer, and tests reach only the servers that they start themselves. If something else was needed, cruisectl names it. With Codex, that is always `raw.githubusercontent.com`: it looks for news there at each start, and works without them.
+An agent, and the tests that it runs, get a network of their own. Your other programs, your local network and the rest of the internet are not in it. An agent reaches only the service of its AI, or its model on this computer, and tests reach only the servers that they start themselves. If those listen at a Unix socket, that needs Linux 7.1 or newer, see [Unix sockets](#unix-sockets). If something else was needed, cruisectl names it. With Codex, that is always `raw.githubusercontent.com`: it looks for news there at each start, and works without them.
 
 You can allow more for each repo:
 
@@ -494,6 +494,18 @@ Codex doesn't write or check stories either (`:ai`, `:improve` and `:ready`) if 
 
 A company can also set this in its account at Claude. Claude Code gets that only when it starts, so cruisectl can't look at it first. Hooks and rules from there count for agents, also if they allow more. The sandbox holds in any case.
 
+### Unix sockets
+
+Some tests start a server that listens at a file instead of a port, such as a database. Agents and tests can only do that with **Linux 7.1 or newer** (`uname -r` shows yours). From then on, Linux itself can keep the sockets of your other programs out of their reach, such as those of Docker, your keyring and your SSH keys. On an older Linux, they can't use any, and a test that needs one fails with "Address family not supported by protocol". When cruisectl runs the tests and they fail with these words, it says that a socket may be the reason. An agent that runs them itself sees only the words. If it works by itself, cruisectl has told it that they say nothing about the code. In a terminal, tell it yourself. If you can't update Linux, let the tests use a port, or leave out those that need a socket.
+
+If your Linux is new enough and cruisectl still says so, there are three other reasons:
+
+- **Landlock is off.** This part of Linux keeps the sockets apart, and most distributions switch it on. Look for `landlock` in `/sys/kernel/security/lsm`.
+- **cruisectl itself can't start in the sandbox,** because it needs files that aren't shown there. That happens with the Nix package on another distribution. The log of the engine then has the line "a sandbox got no Unix sockets" with the reason.
+- **It was about something else.** A test that wants the address `::1` on a computer without IPv6 fails with the same words.
+
+The other way round, a program of yours can reach a socket that an agent made in its work folder. The agent can also delete a socket of yours there and put its own in that place, and then your program talks to the agent. So keep no sockets of your own in its work folder.
+
 ## Saved work
 
 `:saved` lists what cruisectl has put aside, so that no work gets lost:
@@ -508,7 +520,9 @@ A story stands in front if cruisectl knows it from its own work or from the name
 
 At the top stands what cruisectl could not read, with the reason. There may be work in it too.
 
-The list only shows. To get something back from a work folder, copy it out of the folder that is named there. Don't do that with commits of an agent, and run no Git command inside of such a folder: the agent could write its settings, and Git starts programs that they name. [Get them from the work folder of the story instead](guide.md#an-agent-for-a-story), or from another clone of the repo if that folder is gone.
+`Enter` shows each commit and each file by its name, up to 200 of a kind. It says how many more there are. `/` searches these names, but not those that aren't listed.
+
+To get a file back from a work folder, copy it out of the folder that is named there. For a commit of your own, use Git in that folder. Don't do either with commits of an agent, and run no Git command inside of the agent's own Git folder, which is `.git/agent.git` in a work folder: the agent could write its settings, and Git starts programs that they name. [Get them from the work folder of the story instead](guide.md#an-agent-for-a-story), or from another clone of the repo if that folder is gone.
 
 ## Report a problem
 
@@ -538,7 +552,7 @@ Stop the engine before you update cruisectl, with `cruisectl stop`. The new vers
 
 If you forget it, the engine of the version before goes on. The new version offers to restart it as soon as nothing runs in it: no session, no shell, no agent, no AI and no change on its way. If it can't see that, it says how to stop the engine yourself. If the two versions can't talk to each other, it can't see what agents do there, so it asks at once: `Enter` keeps the engine and quits, `y` restarts it. Agents that work by themselves go on after the restart, sessions and shells end.
 
-If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v16`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
+If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v17`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
 
 An older cruisectl doesn't open a newer database. It says so and, if there is a copy that it can open, shows the command that puts the copy in place. By hand, it goes like this:
 
@@ -551,7 +565,7 @@ An older cruisectl doesn't open a newer database. It says so and, if there is a 
    mv -i cruisectl.db-wal cruisectl.db.newer-wal
    mv -i cruisectl.db-shm cruisectl.db.newer-shm
    mv -i cruisectl.db cruisectl.db.newer
-   mv -i cruisectl.db.before-v16 cruisectl.db
+   mv -i cruisectl.db.before-v17 cruisectl.db
    ```
 
    The files with `-wal` and `-shm` belong to the newer database and must not stay beside the copy. If they aren't there, leave out their lines. With `--profile`, the folder has the name of your profile instead of `default`.

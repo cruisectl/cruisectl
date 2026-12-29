@@ -1,7 +1,9 @@
 //! One request to Jira, with what we expect to find there, and its answer.
 
-use crate::domain::{Spot, Status, Story, StoryKey, ranked};
-use crate::ports::{Jira, Moving, Place, RankMove, Refusal, SprintMove, StatusMove, Unplanned};
+use crate::domain::{Spot, Story, StoryKey, ranked};
+use crate::ports::{
+    Jira, Moving, Place, RankMove, Refusal, SprintMove, StatusMove, StoryMoved, Unplanned,
+};
 
 use super::board::{Step, find};
 
@@ -17,8 +19,8 @@ pub enum Call {
 /// What Jira did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
-    /// The story has this status now.
-    Moved(Status),
+    /// What the story is like now.
+    Moved(StoryMoved),
     Ranked,
     /// All stories moved except these.
     Planned(Vec<Refusal>),

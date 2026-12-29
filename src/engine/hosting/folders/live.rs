@@ -10,10 +10,10 @@ use tokio_util::sync::CancellationToken;
 use super::beside::Beside;
 use super::failure::without_work;
 use super::prepare::variables;
-use super::{GitFolders, failed, is_folder_quiet, main_of, question, sha, tools_of};
+use super::{GitFolders, failed, is_folder_quiet, main_of, question, sha};
 use crate::agent::AgentPlace;
 use crate::clean::{clean, cut_after};
-use crate::config::Prepare;
+use crate::config::{Prepare, RepoConfig};
 use crate::domain::work::WorkPlace;
 use crate::domain::{OpenWork, Sha};
 use crate::engine::works::{Failure, Folders, Readied};
@@ -135,6 +135,9 @@ pub trait LiveFolders: Send + Sync {
     /// The user knows now which changes are gone, see [`Readied::lost`].
     async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure>;
 
+    /// The folders with programs that an agent of this repo gets now.
+    async fn tools(&self, repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure>;
+
     /// Keeps the user's Git away from what the agent may have put there, and looks what is
     /// checked out. To be called every few seconds.
     async fn look(&self, work: &WorkPlace) -> Result<Look, Failure>;
@@ -186,6 +189,10 @@ impl LiveFolders for GitFolders {
 
     async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
         Folders::told_of_lost(self, work).await
+    }
+
+    async fn tools(&self, repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+        self.tools_for(repo).await
     }
 
     async fn look(&self, work: &WorkPlace) -> Result<Look, Failure> {
@@ -292,7 +299,7 @@ impl GitFolders {
     ) -> Result<Opening, NotOpen> {
         // Before anything is made for it.
         let (_, repo) = self.linked.settings_of(work).await?;
-        let tools = tools_of(&repo).await?;
+        let tools = self.tools_for(&repo).await?;
         let folders = self.linked.folders(&work.repo).await?;
         let found = folders.find(&work.branch).await.map_err(failed)?;
         let (folders, folder, news) = if let Some(folder) = found {
@@ -588,6 +595,13 @@ impl LiveFolders for Beside<GitFolders> {
     async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
         let work = work.clone();
         self.run(|inner| async move { LiveFolders::told_of_lost(&*inner, &work).await })
+            .await
+            .map_err(without_work)
+    }
+
+    async fn tools(&self, repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+        let repo = repo.clone();
+        self.run(|inner| async move { inner.tools_for(&repo).await })
             .await
             .map_err(without_work)
     }

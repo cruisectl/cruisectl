@@ -320,6 +320,14 @@ impl Snapshot {
         self.columns.iter().position(has_it)
     }
 
+    /// Whether GitHub has closed this issue and its column doesn't say so. Only the last
+    /// one does.
+    pub fn hides_closed(&self, story: &Story) -> bool {
+        let is_closed = story.on_github.as_ref().is_some_and(|x| x.is_closed);
+        let column = self.column_of(story);
+        is_closed && (column.is_none() || column != self.done_column())
+    }
+
     /// The first column of the board that has a status.
     pub fn first_column(&self) -> Option<usize> {
         let mut columns = self.columns.iter().enumerate();

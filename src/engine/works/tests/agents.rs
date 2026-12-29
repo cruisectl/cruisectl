@@ -274,6 +274,7 @@ impl Script for World {
                 ]
                 .join("\n"),
                 was: PartHash(None),
+                around: None,
             },
             Step::Rerun { run, attempt } => LoopDeed::Rerun {
                 repo: work.repo.clone(),
