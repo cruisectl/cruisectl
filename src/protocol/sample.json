@@ -3282,6 +3282,7 @@
           "request": {
             "Note": {
               "head": "a1b2c3",
+              "is_lost": false,
               "now": {
                 "body": "Why twice?",
                 "code": "pay();",
@@ -3308,6 +3309,7 @@
           "request": {
             "Note": {
               "head": "a1b2c3",
+              "is_lost": false,
               "now": null,
               "of": {
                 "number": 12,

@@ -114,6 +114,7 @@ fn saved(effects: &[Effect]) -> (u64, Option<LineRemark>, Option<LineRemark>) {
                 head: at,
                 was,
                 now,
+                ..
             },
         ) => {
             assert_eq!((of, at), (pr_id(HERS).into(), head()));

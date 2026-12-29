@@ -13,7 +13,7 @@ use super::{Context, Detail, Tab, changes};
 use crate::clean::show_hidden;
 use crate::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, WhyLeftOut};
 use crate::domain::put_aside::FirstOf;
-use crate::domain::{self, Changes, NotesOf, PrId, ReviewDraft};
+use crate::domain::{self, Changes, NotedBranch, NotesOf, PrId, ReviewDraft};
 use crate::ui::forms::review::SeenFolder;
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::clean;
@@ -101,8 +101,17 @@ impl Detail {
                 None => Vec::new(),
             },
             Some(ChangesOf::Folder(owner)) => match self.looks.folder(owner) {
-                Some(Some(found)) => placed(NotesOf::Folder(found.noted_branch()), &found.changes),
-                Some(None) => without_folder(subject, owner, all),
+                Some(Some(found)) => {
+                    let branch = found.noted_branch();
+                    let others = without_folder((subject, owner), Some(&branch), all);
+                    let mut mine = placed(NotesOf::Folder(branch), &found.changes);
+                    mine.extend(others.into_iter().map(|(_, draft)| draft));
+                    mine
+                }
+                Some(None) => {
+                    let mine = without_folder((subject, owner), None, all).into_iter();
+                    mine.map(|(_, draft)| draft).collect()
+                }
                 None => Vec::new(),
             },
             None => Vec::new(),
@@ -215,21 +224,23 @@ fn is_same_folder(subject: &Subject, one: Option<&ChangesOf>, other: Option<&Cha
     }
 }
 
-/// Notes on a work folder that isn't there any more, all of them without a line.
+/// Notes on branches of a work folder that it isn't on any more, all of them without a line.
 fn without_folder(
-    subject: &Subject,
-    owner: FolderOwner,
+    (subject, owner): (&Subject, FolderOwner),
+    now: Option<&NotedBranch>,
     drafts: &[ReviewDraft],
-) -> Vec<ReviewDraft> {
-    let is_its = |draft: &&ReviewDraft| match &draft.of {
-        NotesOf::Pr(_) => false,
-        NotesOf::Folder(branch) => subject.has_branch(owner, branch),
-    };
-    let mine = drafts.iter().filter(is_its).cloned();
-    let lost = mine.map(|mut draft| {
+) -> Vec<(NotedBranch, ReviewDraft)> {
+    let mine = drafts.iter().filter_map(|draft| match &draft.of {
+        NotesOf::Folder(branch) if now != Some(branch) => {
+            let is_its = subject.has_branch(owner, branch);
+            is_its.then(|| (branch.clone(), draft.clone()))
+        }
+        _ => None,
+    });
+    let lost = mine.map(|(branch, mut draft)| {
         let lines = std::mem::take(&mut draft.lines);
         draft.lost.splice(0..0, lines);
-        draft
+        (branch, draft)
     });
     lost.collect()
 }
@@ -258,8 +269,8 @@ pub(super) fn draw(
     match found {
         None => {
             doc.prose_note(&format!("{no_pr} {NO_FOLDER}"));
-            let drafts = without_folder(subject, owner, reader.drafts).into_iter();
-            let lost: Vec<_> = drafts.flat_map(|draft| draft.lost).collect();
+            let drafts = without_folder((subject, owner), None, reader.drafts).into_iter();
+            let lost: Vec<_> = drafts.flat_map(|(_, draft)| draft.lost).collect();
             doc.gap();
             changes::draw_lost(doc, &lost, WITHOUT_FOLDER);
         }
@@ -276,6 +287,12 @@ pub(super) fn draw(
     doc.gap();
     draw_state(doc, state);
     if let Some(found) = found {
+        let others = without_folder((subject, owner), Some(&found.noted_branch()), reader.drafts);
+        for (branch, draft) in others {
+            let branch = in_words(branch.branch());
+            let what = format!("These notes of yours are about the branch {branch}.");
+            changes::draw_lost(doc, &draft.lost, &what);
+        }
         draw_found(doc, found, reader, context);
     }
 }

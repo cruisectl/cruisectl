@@ -52,6 +52,7 @@ async fn change(
         head: head(office),
         was: was.map(Box::new),
         now: now.map(Box::new),
+        is_lost: false,
     };
     let draft = office.t.engine.draft(request).await.expect("saves");
     draft.map_or_else(Vec::new, |draft| draft.lines)
