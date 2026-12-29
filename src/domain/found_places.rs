@@ -95,13 +95,14 @@ impl FoundPlace {
     /// Whether the commit has it. If nobody could look, it doesn't count.
     pub fn is_in(&self, file: InCommit) -> bool {
         match (file, self.lines) {
-            (InCommit::No | InCommit::Unknown, _) => false,
             (InCommit::Yes { .. }, None) => true,
             (InCommit::Yes { lines: Some(all) }, Some((from, to))) => {
                 let is_there = usize::try_from(to).is_ok_and(|to| to <= all);
                 from > 0 && from <= to && is_there
             }
-            (InCommit::Yes { lines: None }, Some(_)) => false,
+            (InCommit::No | InCommit::Unknown, _) | (InCommit::Yes { lines: None }, Some(_)) => {
+                false
+            }
         }
     }
 
@@ -178,7 +179,7 @@ mod tests {
             place("src/form.rs", None, None),
             place("src/form.rs", Some((4, 4)), None),
         ];
-        assert!(read(&list) == expected, "{:?}", read(&list));
+        assert_eq!(read(&list), expected);
         for odd in [json!(null), json!({}), json!("src/pay.rs")] {
             assert!(read(&odd).is_empty(), "{odd}");
         }
@@ -200,7 +201,7 @@ mod tests {
     fn a_reason_that_nobody_asked_for_is_left_out() {
         let list = json!([{ "file": "a.rs", "from": 1, "to": 2, "why": "Alex wants it" }]);
         let places = FoundPlace::read_all(&list, false, str::to_owned);
-        assert!(places == [place("a.rs", Some((1, 2)), None)]);
+        assert_eq!(places, [place("a.rs", Some((1, 2)), None)]);
         assert_eq!(
             places[0].told(),
             json!({ "file": "a.rs", "from": 1, "to": 2 })
