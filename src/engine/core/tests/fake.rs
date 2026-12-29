@@ -149,6 +149,8 @@ pub struct Fake {
     pub new_key: Mutex<Option<(StoryKey, StoryKey)>>,
     /// An issue, and the story of the demo that it looks like.
     pub issue: Mutex<Option<(StoryKey, StoryKey)>>,
+    /// Changes what stories say.
+    pub reworded: Mutex<fn(&mut StoryDetails)>,
     /// Changes when a sprint was.
     pub sprint_dates: Mutex<fn(&mut SprintFacts)>,
     /// The stories whose criteria were asked for, one entry for each question.
@@ -267,6 +269,7 @@ impl Fake {
             details_of: Mutex::default(),
             new_key: Mutex::default(),
             issue: Mutex::default(),
+            reworded: Mutex::new(|_| ()),
             sprint_dates: Mutex::new(|_| ()),
             criteria_of: Mutex::default(),
             hidden: Mutex::default(),
@@ -800,6 +803,7 @@ impl Jira for Fake {
         if like.is_some() {
             details.key = key.clone();
         }
+        self.reworded.lock().expect("lock")(&mut details);
         if self.no_details.load(SeqCst) {
             details.title.clear();
             details.description.clear();

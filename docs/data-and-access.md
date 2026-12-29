@@ -142,7 +142,7 @@ cruisectl also looks in these texts for tokens, keys and logins in forms that it
 
 Before an AI program looks at a pull request, suggests how to split it or prepares answers to its comments, cruisectl asks you as well, separately for each of the three:
 
-- Only a program that `agents` allows in every folder of the repo may do it. It also has to be allowed for the projects of all issues that the pull request names. An issue in a repo that your settings don't know counts only if it is the issue of the pull request, since the AI gets no text of the others. Until cruisectl has read your board for the first time, it can't tell which one that is, so all of them count.
+- Only a program that `agents` allows in every folder of the repo may do it. It also has to be allowed for the projects of all issues that the pull request names, and of those that the texts name which the AI gets with it: the issue of the pull request, the comments and the lines of code. An issue in a repo that your settings don't know counts only if it is the issue of the pull request, since the AI gets no text of the others. Until cruisectl has read your board for the first time, it can't tell which one that is, so all of them count.
 - Your yes counts for all repos that let this program see their code. As for issues, cruisectl asks each time if Ollama doesn't say where a model runs, and before it uses another program than your first one.
 - cruisectl leaves out files that look like a key or a login and hides what looks like a token, but it doesn't recognize every password.
 - In these comments, and in the title and the text of the pull request beside them, cruisectl replaces your login and those of colleagues who have commented, after an `@`. Other names stay.

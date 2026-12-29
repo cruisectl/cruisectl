@@ -17,13 +17,14 @@ use super::rules::NamedProjects;
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
-use crate::ai::{Answer, Choice, Job};
+use crate::ai::{Answer, Choice, Job, for_each_text};
 use crate::domain::{AboutPr, AiTarget, PrId, Sha, StoryAnswer, StoryKey};
 use crate::engine::linking::NamedByPr;
 use crate::engine::report::MOST_KEYS;
 use crate::engine::said::KeptSaid;
 use crate::engine::state::State;
 use crate::engine::text::Label;
+use crate::github::every_story_in;
 use crate::store::{LostWork, SavedSaid, SavedWork, Store};
 
 const NO_AI: &str = "No AI can look at pull requests here. Look at it yourself.";
@@ -114,6 +115,31 @@ pub(super) struct Asked<T> {
     print: String,
 }
 
+/// The fields of a question that have code or the names of files.
+const CODE: [&str; 3] = ["lines", "path", "old_path"];
+
+impl<T> Question<T> {
+    /// What the pull request names, and what the texts name that the AI would get.
+    fn all_named(&self, repo: &str) -> (NamedProjects, Vec<StoryKey>) {
+        let mut projects = NamedProjects::of(&self.named);
+        let mut in_texts = Vec::new();
+        // The text of its story can mean an issue beside that one.
+        let mut own = vec![repo.to_owned()];
+        own.extend(projects.of_story.iter().cloned());
+        for_each_text(&self.asked.job.data, &mut |field, text| {
+            // A number alone is mostly a color there.
+            let own = if CODE.contains(&field) { &[][..] } else { &own };
+            in_texts.extend(every_story_in(text, own));
+        });
+        let of_texts = in_texts.iter().filter_map(StoryKey::project);
+        let of_texts: BTreeSet<&str> = of_texts.collect();
+        projects
+            .mentioned
+            .extend(of_texts.into_iter().map(String::from));
+        (projects, [self.named.keys.clone(), in_texts].concat())
+    }
+}
+
 type Read<T> = Box<dyn FnOnce(&Value) -> Result<T, String> + Send>;
 type Renew<T> = Box<dyn Fn(&mut T) + Send>;
 
@@ -180,11 +206,10 @@ impl Engine {
         let read = || self.known_or_question(account, &logins, wish);
         // The questions hide them.
         let none = ShownSecrets::default();
-        let choose = async |named: &NamedByPr| {
-            let projects = NamedProjects::of(named);
+        let choose = async |(projects, keys): (NamedProjects, Vec<StoryKey>)| {
             let mut rules = desk.rules_for_code(&pr.repo, projects).await?;
             if rules.stays_here.is_none() {
-                rules.stays_here = self.promise(account, &[pr], &named.keys).await?;
+                rules.stays_here = self.promise(account, &[pr], &keys).await?;
             }
             ai.choose(account, (&pr.repo, W::PURPOSE), &rules, agreed, &none)
                 .await
@@ -194,7 +219,9 @@ impl Engine {
             First::Ask(question) => question,
         };
         // Whoever has to say yes first doesn't wait for the questions before this one.
-        if let Chosen::Ask(first) = unless_stopped(cancel, choose(&question.named)).await? {
+        if let Chosen::Ask(first) =
+            unless_stopped(cancel, choose(question.all_named(&pr.repo))).await?
+        {
             return Ok(needs_yes(first));
         }
         drop(question);
@@ -206,7 +233,7 @@ impl Engine {
             First::Known(answer) => return Ok(answer),
             First::Ask(question) => question,
         };
-        let choice = match unless_stopped(cancel, choose(&question.named)).await? {
+        let choice = match unless_stopped(cancel, choose(question.all_named(&pr.repo))).await? {
             Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => return Ok(needs_yes(first)),
         };

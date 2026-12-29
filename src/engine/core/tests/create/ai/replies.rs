@@ -258,6 +258,28 @@ async fn comments_go_to_no_ai_service_after_a_promise() {
     }
 }
 
+/// The AI gets the comments and the text beside them.
+#[tokio::test(start_paused = true)]
+async fn each_issue_in_the_comments_counts() {
+    for (text, comment) in [
+        ("As in `shop/ops#4`", COMMENT),
+        ("", "As in **shop/ops**#4?"),
+    ] {
+        let a = commented().await;
+        a.has_text(text);
+        a.w.t.fake.tell_talk(Ok(talk(vec![remark("1", comment)])));
+        a.hands_over("shop/ops#4", |saved| {
+            saved.work.pr = None;
+            saved.beside.only_here = true;
+        });
+
+        let why = failed(a.prepares().await);
+
+        assert!(why.contains("When you handed over shop/ops#4"), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
 /// The pull request names this issue of a repo that no entry in the settings names, and one
 /// of them allows only models on this computer.
 async fn author_beside_a_local_repo(issue: &StoryKey, link: Link) -> Author {

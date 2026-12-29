@@ -10,8 +10,8 @@ use crate::cli::Service;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::samples::account_on_github;
 use crate::domain::{
-    BoardId, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId,
-    PrIssues, PrState, PutAway, ReviewHints, Sha, StoryKey, Subject,
+    BoardId, ChangeBody, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints,
+    Link, PrId, PrIssues, PrState, PutAway, ReviewHints, Sha, StoryDetails, StoryKey, Subject,
 };
 use crate::engine::core::tests::database;
 use crate::engine::core::tests::github::{of_demo, tell};
@@ -263,6 +263,112 @@ async fn a_repo_that_allows_no_agent_sends_nothing() {
             "{why} with {settings}"
         );
         assert!(a.sent().is_empty(), "{settings}");
+    }
+}
+
+fn only_here(saved: &mut SavedWork) {
+    saved.beside.only_here = true;
+    saved.work.pr = None;
+}
+
+/// However it is written, and however many others stand before it.
+#[tokio::test(start_paused = true)]
+async fn each_issue_in_the_texts_of_a_pull_request_counts() {
+    let many: String = (1..=150).map(|n| format!("shop/web#{n} ")).collect();
+    let ops = |agents: &str| {
+        let folder = "path = \"/ops\"\njira_projects = [\"OPS\"]";
+        let claude = repo("/nowhere", "\"claude\"");
+        format!("{claude}[[repos]]\n{folder}\nagents = [{agents}]\n")
+    };
+    for text in [
+        "As in shop/ops#4",
+        "As in `shop/ops#4`",
+        "As in **shop/ops**#4",
+        "See https://acme.ghe.com/shop/ops/issues/4",
+        &format!("{many}shop/ops#4"),
+        "As in `OPS\u{2011}1`",
+    ] {
+        let a = reviewer_with(&ops("\"codex\"")).await;
+        a.agree_to("Hints");
+        a.has_text(text);
+        a.hands_over("shop/ops#4", only_here);
+
+        let why = failed(a.asks().await);
+
+        let is_told = why.contains("When you handed over shop/ops#4")
+            || why.contains("may also read stories of OPS");
+        assert!(is_told, "{text}: {why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+/// The AI gets its texts too.
+#[tokio::test(start_paused = true)]
+async fn each_issue_in_the_story_of_a_pull_request_counts() {
+    let names: [fn(&mut StoryDetails); 2] = [
+        |story| story.title = "As in shop/ops#4".into(),
+        |story| story.criteria = vec!["Works as in shop/ops#4".into()],
+    ];
+    for name in names {
+        let a = reviewer().await;
+        *a.w.t.fake.reworded.lock().expect("lock") = name;
+        a.hands_over("shop/ops#4", only_here);
+
+        let why = failed(a.asks().await);
+
+        assert!(why.contains("When you handed over shop/ops#4"), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+/// It can be in another repo than the pull request.
+#[tokio::test(start_paused = true)]
+async fn a_number_in_the_story_means_an_issue_beside_it() {
+    let a = reviewer().await;
+    a.turns(|pr| {
+        (pr.branch, pr.title) = ("feat/refresh".into(), "Token refresh".into());
+        pr.also.clear();
+        pr.issues.named = vec![(issue("shop/web#1"), Link::Closes)];
+    })
+    .await;
+    a.w.t
+        .engine
+        .change(|state| state.board.stories[0].key = issue("shop/web#1"));
+    *a.w.t.fake.issue.lock().expect("lock") = Some((issue("shop/web#1"), issue(STORY)));
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title = "As in #4".into();
+    a.hands_over("shop/web#4", only_here);
+
+    let why = failed(a.asks().await);
+
+    assert!(why.contains("When you handed over shop/web#4"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+/// In code, a number alone is mostly a color.
+#[tokio::test(start_paused = true)]
+async fn in_a_line_of_code_only_a_whole_name_means_an_issue() {
+    let handed = format!("{REPO}#444");
+    for (line, is_sent) in [("color: #444;", true), (&*format!("// {handed}"), false)] {
+        let a = reviewer().await;
+        a.ai.say(Ok(answer()));
+        a.hands_over(&handed, only_here);
+        let mut changes = a.changes().await;
+        let ChangeBody::Rows(hunks) = &mut changes.files[0].body else {
+            panic!("lines")
+        };
+        hunks[0].lines[0].text = line.into();
+        a.w.t.fake.tell_changes(changes);
+
+        let answer = a.asks().await;
+
+        if is_sent {
+            assert_eq!(answer, done(LOOKED));
+            assert!(a.sent()[0].to_string().contains(line));
+        } else {
+            let why = failed(answer);
+            assert!(why.contains("When you handed over"), "{why}");
+        }
+        assert_eq!(a.sent().is_empty(), !is_sent);
     }
 }
 
