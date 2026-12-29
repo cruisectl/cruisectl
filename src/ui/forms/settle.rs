@@ -792,6 +792,7 @@ impl Form for SettleForm {
             title: &self.title(),
             about: &[],
             problem: self.notice(),
+            send: None,
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);

@@ -19,7 +19,7 @@ fn head() -> Sha {
 }
 
 /// Her changes, with the cursor on the first added line.
-fn changes(s: Snapshot) -> Ui {
+pub fn changes(s: Snapshot) -> Ui {
     let mut ui = tab(s, pr(HERS), "4");
     ui.size = (100, 40);
     ui.keys("]c");
@@ -96,7 +96,7 @@ pub fn answers(ui: &mut Ui, ask: u64, draft: Option<ReviewDraft>) -> Vec<Effect>
 }
 
 /// The form after this key, with these notes on the computer.
-fn form(ui: &mut Ui, key: &str, notes: Option<ReviewDraft>) -> Vec<Effect> {
+pub fn form(ui: &mut Ui, key: &str, notes: Option<ReviewDraft>) -> Vec<Effect> {
     let effects = ui.keys(key);
     let (ask, request) = asks(&effects);
     assert_eq!(request, DraftRequest::Read(pr_id(HERS)));
@@ -617,7 +617,7 @@ fn on_the_checks_no_key_is_about_the_code() {
             let effects = ui.keys(key);
             let is_draft = |effect: &Effect| matches!(effect, Effect::Send(ToEngine::Draft { .. }));
             assert!(!effects.iter().any(is_draft), "{effects:?}");
-            assert!(!ui.shows("Verdict >"), "{}", ui.text());
+            assert!(!ui.shows("Verdict   ["), "{}", ui.text());
         }
     }
 }
@@ -642,6 +642,6 @@ fn the_list_of_a_right_click_has_all_of_it() {
     );
     let effects = ui.click("Approve the code");
     assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(HERS)));
-    shows(&ui, &["Verdict >"]);
+    shows(&ui, &["Verdict   ["]);
     ui.key(KeyCode::Esc);
 }

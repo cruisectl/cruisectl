@@ -353,6 +353,7 @@ impl Form for NewForm {
             title: &self.title(),
             about: &self.about(),
             problem: self.problem.as_deref(),
+            send: None,
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);

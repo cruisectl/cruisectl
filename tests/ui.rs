@@ -48,6 +48,7 @@ mod ui {
     mod first_tab;
     mod first_tip;
     mod foot;
+    mod form_rows;
     mod frame;
     mod giving_comments;
     mod go_to;

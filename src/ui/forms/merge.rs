@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::fields::{EDIT, Fields, SEND};
+use super::fields::{EDIT, Fields};
 use super::start::page::{Page, draw_long_trouble, hint};
 use super::{After, Form, FormStep, Opened};
 use crate::domain::{
@@ -12,7 +12,6 @@ use crate::domain::{
     Snapshot, StoryKey, Subject, in_quotes,
 };
 use crate::ui::app::hints::Hint;
-use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::text::clean;
 
@@ -191,7 +190,7 @@ impl MergeForm {
     fn show(&mut self, place: usize) {
         self.shown = place;
         let Some(way) = self.ways.get(place).filter(|_| !self.has_queue()) else {
-            self.fields = Fields::default();
+            self.fields = Fields::default().and_send();
             return;
         };
         let names = self.ways.iter().map(|way| name_of(way.method)).collect();
@@ -201,7 +200,8 @@ impl MergeForm {
             MergeMethod::Merge | MergeMethod::Squash => {
                 fields.line(TITLE, &way.title).long(TEXT, &way.body)
             }
-        };
+        }
+        .and_send();
     }
 
     fn about(&self) -> Vec<String> {
@@ -259,14 +259,21 @@ impl MergeForm {
         about
     }
 
-    fn hints(&self) -> Vec<Hint> {
-        let what = if self.has_queue() {
+    fn can_send(&self) -> bool {
+        self.plan.is_some() && self.refusal().is_none()
+    }
+
+    fn verb(&self) -> &'static str {
+        if self.has_queue() {
             "Into the queue"
         } else {
             "Merge"
-        };
-        let can_send = self.plan.is_some() && self.refusal().is_none();
-        let send = can_send.then(|| Hint::new("Ctrl+s", what, Target::Key(SEND)));
+        }
+    }
+
+    fn hints(&self) -> Vec<Hint> {
+        let can_send = self.can_send();
+        let send = can_send.then(|| self.fields.send_hint(self.verb()));
         let fields = self.fields.hints().into_iter().filter(|_| can_send);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         send.into_iter().chain(fields).chain([close]).collect()
@@ -363,6 +370,10 @@ impl Form for MergeForm {
             title: &format!("Merge {} {}", self.pr, self.name),
             about: &self.about(),
             problem: self.problem.or_else(|| self.refusal()),
+            send: self
+                .fields
+                .send_row(self.verb())
+                .filter(|_| self.can_send()),
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
@@ -373,11 +384,15 @@ impl Form for MergeForm {
         }
     }
 
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.fields.sends(key)
+    }
+
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         self.problem = None;
         if key.code == KeyCode::Esc {
             return FormStep::Close;
-        } else if key == SEND {
+        } else if self.fields.sends(key) {
             return self.send();
         } else if let Some(text) = self.fields.to_edit().filter(|_| key == EDIT) {
             return FormStep::Edit(text);

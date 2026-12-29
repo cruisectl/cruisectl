@@ -94,6 +94,7 @@ impl Form for AgainForm {
             title: &self.title,
             about: &self.about,
             problem: None,
+            send: None,
             hints: &hints,
         };
         let list = page.draw(frame, area, view);

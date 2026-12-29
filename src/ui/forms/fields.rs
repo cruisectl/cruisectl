@@ -1,8 +1,10 @@
-//! Several fields one below the other, of which one has the keys.
+//! Several fields one below the other, of which one has the keys, or the last row, which sends
+//! them.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
-use ratatui::layout::{Position, Rect};
+use ratatui::layout::{Constraint, Layout, Position, Rect};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use crate::ui::app::hints::Hint;
@@ -10,15 +12,22 @@ use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::screens::post::Area;
 use crate::ui::screens::prompt::input::Input;
+use crate::ui::signs;
 use crate::ui::text::{clean, fit, pad, width};
 
 /// Before the number of a row of a long text, in what a click names. No line of text can
 /// look like that. The name of a short text stands between two of them.
 const ROW: char = '\n';
-const GAP: &str = " > ";
+const GAP: &str = "   ";
+/// Before each row, for the sign of the cursor.
+const MARGIN: u16 = 2;
 /// Stands in an empty text.
 const MARKDOWN: &str = "Markdown.";
+/// Stands in an empty line without the keys, so that nobody takes it for one that is missing.
+const EMPTY: &str = "empty";
 
+/// The app takes `F2` for the first one.
+const SEND_KEYS: &str = "Ctrl+s or F2";
 pub const SEND: KeyEvent = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
 pub const EDIT: KeyEvent = KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL);
 
@@ -40,7 +49,10 @@ struct Field {
 #[derive(Debug, Default)]
 pub struct Fields {
     all: Vec<Field>,
+    /// The place of the one with the keys. Behind them all it is the row that sends them, if
+    /// there is one.
     focus: usize,
+    has_send: bool,
 }
 
 impl Fields {
@@ -61,7 +73,48 @@ impl Fields {
         self.with(name, Value::Text(Area::new(text.into())))
     }
 
+    /// The last one is a row that sends them, for terminals that keep `Ctrl+s` for themselves.
+    #[must_use]
+    pub fn and_send(self) -> Self {
+        // Without a field, nothing has the keys at first. An Enter too many would send it.
+        let focus = self.focus.max(usize::from(self.all.is_empty()));
+        Self {
+            has_send: true,
+            focus,
+            ..self
+        }
+    }
+
+    pub fn is_at_send(&self) -> bool {
+        self.has_send && self.focus == self.all.len()
+    }
+
+    /// Whether this key sends them.
+    pub fn sends(&self, key: KeyEvent) -> bool {
+        let is_enter = key.code == KeyCode::Enter && key.modifiers.is_empty();
+        key == SEND || (is_enter && self.is_at_send())
+    }
+
+    /// The hint for that. `what` is the verb that the last row has too.
+    pub fn send_hint(&self, what: &'static str) -> Hint {
+        let key = if self.is_at_send() { "Enter" } else { "Ctrl+s" };
+        Hint::new(key, what, Target::Key(SEND))
+    }
+
+    pub fn send_row(&self, what: &'static str) -> Option<SendRow> {
+        self.has_send.then(|| SendRow {
+            what,
+            has_focus: self.is_at_send(),
+        })
+    }
+
+    fn stops(&self) -> usize {
+        self.all.len() + usize::from(self.has_send)
+    }
+
     fn with(mut self, name: &'static str, value: Value) -> Self {
+        // It may come while the keys are on the last row, and they stay there.
+        self.focus += usize::from(self.is_at_send());
         self.all.push(Field { name, value });
         self
     }
@@ -141,8 +194,13 @@ impl Fields {
     }
 
     pub fn on_key(&mut self, key: KeyEvent) {
-        let count = self.all.len().max(1);
+        let count = self.stops().max(1);
         let Some(field) = self.all.get_mut(self.focus) else {
+            match key.code {
+                KeyCode::Tab => self.focus = 0,
+                KeyCode::BackTab | KeyCode::Up => self.focus = self.focus.saturating_sub(1),
+                _ => {}
+            }
             return;
         };
         match (key.code, &mut field.value) {
@@ -219,7 +277,7 @@ impl Fields {
         );
         let hints = [
             (
-                self.all.len() > 1,
+                self.stops() > 1 || self.focus >= self.stops(),
                 Hint::new("Tab", "Next", Target::key(KeyCode::Tab)),
             ),
             (
@@ -227,7 +285,7 @@ impl Fields {
                 Hint::new("\u{2192}", "Change", Target::key(KeyCode::Right)),
             ),
             (
-                self.to_edit().is_some(),
+                self.to_edit().is_some() && !self.is_at_send(),
                 Hint::new("Ctrl+e", "Editor", Target::Key(EDIT)),
             ),
         ];
@@ -239,7 +297,8 @@ impl Fields {
         let is_long = |field: &&Field| matches!(field.value, Value::Text(_));
         let names = self.all.iter().filter(|field| !is_long(field));
         let names = names.map(|field| width(field.name)).max().unwrap_or(0);
-        let mut rows = area.rows();
+        let [margin, area] = beside_margin(area);
+        let mut rows = area.rows().zip(margin.rows());
         for (place, field) in self.all.iter().enumerate() {
             let has_focus = place == self.focus;
             let style = if has_focus {
@@ -250,30 +309,74 @@ impl Fields {
             let name = Span::styled(format!("{}{GAP}", pad(field.name, names)), style);
             match &field.value {
                 Value::Line(input) => {
-                    let Some(row) = rows.next() else { return };
+                    let Some((row, sign)) = rows.next() else {
+                        return;
+                    };
+                    draw_sign(frame, sign, has_focus, view);
                     draw_line(frame, row, (field.name, name), input, has_focus, view);
                 }
                 Value::Choice(options, at) => {
-                    let Some(row) = rows.next() else { return };
+                    let Some((row, sign)) = rows.next() else {
+                        return;
+                    };
                     draw_choice(frame, row, name, (field.name, options, *at), view);
-                    if has_focus {
-                        view.hits.choose(row);
-                    }
+                    draw_sign(frame, sign, has_focus, view);
                 }
                 Value::Text(text) => {
                     // A blank row stands above it if there is anything else.
                     let above = u16::from(place > 0);
                     let used = u16::try_from(place).unwrap_or(0) + above;
-                    let left = Rect {
+                    let below = |area: Rect| Rect {
                         y: area.y + used.min(area.height),
                         height: area.height.saturating_sub(used),
                         ..area
                     };
-                    draw_text(frame, left, text, has_focus, view);
+                    let row = draw_text(frame, below(area), text, has_focus, view);
+                    let sign = below(margin).rows().nth(row.unwrap_or(0));
+                    draw_sign(frame, sign.unwrap_or_default(), row.is_some(), view);
                     return;
                 }
             }
         }
+    }
+}
+
+/// The row below the fields that sends them.
+#[derive(Debug, Clone, Copy)]
+pub struct SendRow {
+    /// The verb.
+    pub what: &'static str,
+    pub has_focus: bool,
+}
+
+impl SendRow {
+    pub fn draw(self, frame: &mut Frame, row: Rect, view: &View) {
+        let [sign, row] = beside_margin(row);
+        draw_sign(frame, sign, self.has_focus, view);
+        let style = if self.has_focus {
+            view.theme.here()
+        } else {
+            Style::new()
+        };
+        let what = Span::styled(self.what, style);
+        let keys = Span::styled(format!("{GAP}{SEND_KEYS}"), view.theme.dim());
+        let line = Line::from(vec![what, keys]);
+        view.hits
+            .add_row(row, [(line.width(), Some(Target::Key(SEND)))]);
+        frame.render_widget(line, row);
+    }
+}
+
+/// The column for the sign of the cursor, and the rest.
+fn beside_margin(area: Rect) -> [Rect; 2] {
+    Layout::horizontal([Constraint::Length(MARGIN), Constraint::Fill(1)]).areas(area)
+}
+
+fn draw_sign(frame: &mut Frame, area: Rect, has_focus: bool, view: &View) {
+    if has_focus && !area.is_empty() {
+        let row = Rect { height: 1, ..area };
+        frame.render_widget(Span::styled(signs::CURSOR, view.theme.here()), row);
+        view.hits.choose(row);
     }
 }
 
@@ -299,7 +402,12 @@ fn draw_line(
     let limit = usize::from(row.width).saturating_sub(used + 1);
     let (before, after) = input.visible(limit);
     let column = to_u16(used + width(before));
-    let line = Line::from(vec![name, Span::raw(format!("{before}{after}"))]);
+    let value = if input.text().is_empty() && !has_focus {
+        Span::styled(EMPTY, view.theme.dim())
+    } else {
+        Span::raw(format!("{before}{after}"))
+    };
+    let line = Line::from(vec![name, value]);
     frame.render_widget(line, row);
     if has_focus {
         frame.set_cursor_position(Position::new(row.x + column, row.y));
@@ -343,9 +451,16 @@ fn draw_choice(
     view.hits.add_row(row, parts);
 }
 
-fn draw_text(frame: &mut Frame, area: Rect, text: &Area, has_focus: bool, view: &View) {
+/// Returns the row in which the cursor is, if it has the keys.
+fn draw_text(
+    frame: &mut Frame,
+    area: Rect,
+    text: &Area,
+    has_focus: bool,
+    view: &View,
+) -> Option<usize> {
     if area.is_empty() {
-        return;
+        return None;
     }
     // The cursor behind the last letter needs a column too.
     let columns = usize::from(area.width).saturating_sub(1);
@@ -364,12 +479,13 @@ fn draw_text(frame: &mut Frame, area: Rect, text: &Area, has_focus: bool, view: 
         frame.render_widget(Line::raw(text.shown(&rows[at])), row);
         view.hits.add(row, row_at(at));
     }
-    if has_focus {
+    has_focus.then(|| {
         let place = text.place();
-        let y = area.y + to_u16(place.row.saturating_sub(visible.start));
+        let row = place.row.saturating_sub(visible.start);
         let x = (area.x + to_u16(place.column)).min(area.right().saturating_sub(1));
-        frame.set_cursor_position(Position::new(x, y));
-    }
+        frame.set_cursor_position(Position::new(x, area.y + to_u16(row)));
+        row
+    })
 }
 
 fn to_u16(number: usize) -> u16 {

@@ -14,7 +14,7 @@ use crate::domain::{
     is_copilot, is_done, left_alone,
 };
 use crate::ui::app::hints::Hint;
-use crate::ui::forms::fields::{Fields, SEND};
+use crate::ui::forms::fields::Fields;
 use crate::ui::forms::merge::doubts;
 use crate::ui::forms::start::page::{Page, hint};
 use crate::ui::forms::{After, Form, FormStep, Opened};
@@ -25,6 +25,7 @@ use crate::ui::text::{clean, width, wrap};
 const PEOPLE: &str = "Reviewers";
 const COPILOT: &str = "Copilot";
 const STORY: &str = "Story";
+const VERB: &str = "Send";
 const MOVE: usize = 0;
 const STORY_CHOICES: [&str; 2] = ["Move to review", "Leave it"];
 const EFFORTS: [(Option<Effort>, &str); 4] = [
@@ -127,7 +128,8 @@ impl TeamForm {
         let people = last.as_ref().map_or("", |(people, _)| people);
         let fields = Fields::default()
             .line(PEOPLE, people)
-            .choice(COPILOT, copilot, 0);
+            .choice(COPILOT, copilot, 0)
+            .and_send();
         let mut form = Self {
             pr: pr.id.clone(),
             name: in_quotes(&pr.title),
@@ -332,7 +334,7 @@ impl TeamForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let send = Hint::new("Ctrl+s", "Send", Target::Key(SEND));
+        let send = self.fields.send_hint(VERB);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints().into_iter();
         [send].into_iter().chain(fields).chain([close]).collect()
@@ -408,6 +410,7 @@ impl Form for TeamForm {
             title: &format!("Send {} {} to the team", self.pr, self.name),
             about: &self.about(),
             problem: self.problem.as_deref(),
+            send: self.fields.send_row(VERB),
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
@@ -447,11 +450,15 @@ impl Form for TeamForm {
         }
     }
 
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.fields.sends(key)
+    }
+
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         self.problem = None;
         if key.code == KeyCode::Esc {
             return FormStep::Close;
-        } else if key == SEND {
+        } else if self.fields.sends(key) {
             return self.send();
         }
         self.fields.on_key(key);

@@ -329,6 +329,7 @@ impl Form for DeployForm {
             title: &self.title,
             about: &about,
             problem: self.problem.as_deref(),
+            send: None,
             hints: &[],
         };
         let columns = usize::from(area.width);

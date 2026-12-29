@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::fields::{EDIT, Fields, SEND};
+use super::fields::{EDIT, Fields};
 use super::start::list::{Entry, List};
 use super::start::page::{Page, draw_long_trouble, hint};
 use super::{Form, FormStep, NO_REPO, Opened};
@@ -13,7 +13,6 @@ use crate::domain::{
     Content, Deed, NewPr, Pr, Repo, Snapshot, StoryKey, Subject, in_quotes, issues_in_branch,
 };
 use crate::ui::app::hints::Hint;
-use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::text::clean;
 
@@ -22,6 +21,7 @@ const TITLE: &str = "Title";
 const INTO: &str = "Into";
 const STATE: &str = "State";
 const TEXT: &str = "Text";
+const VERB: &str = "Open";
 /// The first one is safer, because nobody gets a message then.
 const STATES: [&str; 2] = ["Draft", "Ready for review"];
 
@@ -234,6 +234,7 @@ impl OpenPrForm {
                 .line(INTO, base)
                 .choice(STATE, STATES.into(), usize::from(!draft))
                 .long(TEXT, body)
+                .and_send()
         };
         // The first title can come from the only commit of the branch, which an agent in a
         // terminal wrote, and the text too.
@@ -294,7 +295,7 @@ impl OpenPrForm {
 
     fn hints(&self) -> Vec<Hint> {
         let next = hint("Enter", "Next", KeyCode::Enter);
-        let send = Hint::new("Ctrl+s", "Open", Target::Key(SEND));
+        let send = self.fields.send_hint(VERB);
         let is_first = self.step != Step::Branch || !self.has_choice;
         let close = hint(
             "Esc",
@@ -323,6 +324,7 @@ impl Form for OpenPrForm {
             title: "Open a pull request",
             about: &self.about(),
             problem: self.problem.as_deref().or(refusal.as_deref()),
+            send: self.fields.send_row(VERB),
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
@@ -336,6 +338,10 @@ impl Form for OpenPrForm {
         }
     }
 
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.fields.sends(key)
+    }
+
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         self.problem = None;
         if key.code == KeyCode::Esc {
@@ -344,7 +350,7 @@ impl Form for OpenPrForm {
         match self.step {
             Step::Repo | Step::Branch if key.code == KeyCode::Enter => return self.go_on(),
             Step::Repo => self.repos.on_key(key),
-            Step::Texts if key == SEND => return self.send(),
+            Step::Texts if self.fields.sends(key) => return self.send(),
             Step::Branch | Step::Texts => {
                 if let Some(text) = self.fields.to_edit().filter(|_| key == EDIT) {
                     return FormStep::Edit(text);

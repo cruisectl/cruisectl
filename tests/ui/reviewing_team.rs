@@ -173,10 +173,10 @@ fn what_is_ready_needs_somebody_to_ask() {
 fn a_click_on_a_known_name_adds_it_and_another_takes_it_out() {
     let mut ui = form(DRAFT);
     ui.click("Lena");
-    assert!(ui.shows("Reviewers > Lena"), "{}", ui.text());
+    assert!(ui.shows("Reviewers   Lena"), "{}", ui.text());
     let (column, row) = ui.places_of("Lena").pop().expect("a name");
     ui.mouse(LEFT, (column, row));
-    assert!(!ui.shows("Reviewers > Lena"), "{}", ui.text());
+    assert!(!ui.shows("Reviewers   Lena"), "{}", ui.text());
 }
 
 #[test]
@@ -408,7 +408,7 @@ fn a_key_for_a_choice_that_went_away_chooses_nothing_else() {
 
     assert!(ui.shows("[No]"), "{}", ui.text());
     ui.keys("mia");
-    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
+    assert!(ui.shows("Reviewers   mia"), "{}", ui.text());
 }
 
 #[test]
@@ -536,7 +536,7 @@ fn a_draft_starts_with_the_reviewers_of_the_last_pull_request() {
     let trip = trip(&data, DRAFT);
     tell(&mut ui, now(), goes(trip));
     tell_team(&mut ui, now(), ToTeam::default());
-    assert!(ui.shows("Reviewers > mia, shop/payments,"), "{}", ui.text());
+    assert!(ui.shows("Reviewers   mia, shop/payments,"), "{}", ui.text());
     assert!(ui.shows("The reviewers are those of #85."), "{}", ui.text());
     let errand = sent(&ui.ctrl('s')).1;
     assert_eq!(errand.then, Some(ask(DRAFT, &["mia", "shop/payments"])));
@@ -544,7 +544,7 @@ fn a_draft_starts_with_the_reviewers_of_the_last_pull_request() {
     // What the user writes comes after them.
     let mut ui = open(data.clone(), DRAFT);
     ui.keys("lena");
-    assert!(ui.shows("> mia, shop/payments, lena"), "{}", ui.text());
+    assert!(ui.shows("   mia, shop/payments, lena"), "{}", ui.text());
     assert!(!ui.shows("The reviewers are those"), "{}", ui.text());
 
     // Somebody is asked already, it was no draft any more, or it isn't theirs.
@@ -585,7 +585,7 @@ fn only_the_last_own_pull_request_of_the_repo_counts() {
     });
     let mut ui = detail(data, pr(DRAFT));
     ui.keys("p");
-    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
+    assert!(ui.shows("Reviewers   mia"), "{}", ui.text());
 }
 
 /// The loop asks Copilot before the work is clean, and users answer comments themselves.
@@ -608,7 +608,7 @@ fn whoever_was_not_asked_by_the_user_leaves_the_reviewers_of_the_last_one() {
     });
     let mut ui = detail(data, pr(DRAFT));
     ui.keys("p");
-    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
+    assert!(ui.shows("Reviewers   mia"), "{}", ui.text());
 }
 
 #[test]

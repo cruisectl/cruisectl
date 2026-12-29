@@ -10,8 +10,8 @@ expression: ui.text()
  Names of people or teams, such as lena or shop/payments, with commas between
  them. A review by Copilot can cost money, so it has a question of its own.
 
- Reviewers > lena, @shop/payments lena
- Copilot   > [No]    Lite     Balanced     Max
+ ❯ Reviewers   lena, @shop/payments lena
+   Copilot     [No]    Lite     Balanced     Max
  PAY-142 is in "In Review" already.
 
  Known here: Jonas  Lena
@@ -22,7 +22,7 @@ expression: ui.text()
 
 
 
-
+   Send   Ctrl+s or F2
  Ctrl+s Send   Tab Next   Esc Cancel
 
                                                                 synced just now

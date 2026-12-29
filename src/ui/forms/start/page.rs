@@ -7,6 +7,7 @@ use ratatui::text::{Line, Text};
 
 use crate::domain::Subject;
 use crate::ui::app::hints::{Hint, place};
+use crate::ui::forms::fields::SendRow;
 use crate::ui::hits::{Pane, Target};
 use crate::ui::screens::View;
 use crate::ui::text::{fit, width, wrap};
@@ -22,6 +23,8 @@ pub struct Page<'a> {
     pub about: &'a [String],
     /// Why it doesn't go on.
     pub problem: Option<&'a str>,
+    /// The row that sends it, if it can be sent and has one.
+    pub send: Option<SendRow>,
     pub hints: &'a [Hint],
 }
 
@@ -36,8 +39,9 @@ impl Page<'_> {
             .collect()
     }
 
-    /// The title, the texts, a gap, the part for the step itself, the problem and the keys.
-    fn parts(&self, area: Rect) -> [Rect; 6] {
+    /// The title, the texts, a gap, the part for the step itself, the problem, the row that
+    /// sends it and the keys.
+    fn parts(&self, area: Rect) -> [Rect; 7] {
         let row = Constraint::Length(1);
         let about_rows = u16::try_from(self.about(area.width).len()).unwrap_or(u16::MAX);
         let rows = [
@@ -46,6 +50,7 @@ impl Page<'_> {
             row,
             Constraint::Fill(1),
             row,
+            Constraint::Length(u16::from(self.send.is_some())),
             row,
         ];
         Layout::vertical(rows).areas(area)
@@ -60,7 +65,7 @@ impl Page<'_> {
     pub fn draw(&self, frame: &mut Frame, area: Rect, view: &View) -> Rect {
         view.hits.add(area, Target::Pane(Pane::Dialog));
         let columns = usize::from(area.width);
-        let [title, text, _, inside, problem, keys] = self.parts(area);
+        let [title, text, _, inside, problem, send, keys] = self.parts(area);
         let about = self.about(area.width).into_iter();
         let about: Vec<Line> = about
             .map(|row| Line::styled(row, view.theme.dim()))
@@ -75,6 +80,9 @@ impl Page<'_> {
                 Line::styled(fit(why, columns), view.theme.warning()),
                 problem,
             );
+        }
+        if let Some(row) = self.send {
+            row.draw(frame, send, view);
         }
         let line: Line = self
             .hints

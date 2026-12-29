@@ -9,7 +9,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
-use super::fields::{EDIT, Fields, SEND, one_row};
+use super::fields::{EDIT, Fields, one_row};
 use super::start::page::{Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::pr_text::span;
@@ -23,6 +23,7 @@ use crate::ui::screens::View;
 
 const VERDICT: &str = "Verdict";
 const TEXT: &str = "Text";
+const VERB: &str = "Send";
 const NAMES: [(ReviewKind, &str); 3] = [
     (ReviewKind::Approve, "Approve"),
     (ReviewKind::RequestChanges, "Request changes"),
@@ -251,7 +252,7 @@ impl ReviewForm {
             head: head.clone(),
             is_mine,
             kinds: kinds.into_iter().map(|(kind, _)| kind).collect(),
-            fields: fields.long(TEXT, "").at(TEXT),
+            fields: fields.long(TEXT, "").at(TEXT).and_send(),
             notes: Notes::Asked,
             in_text: Vec::new(),
             is_old: false,
@@ -355,7 +356,7 @@ impl ReviewForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let send = Hint::new("Ctrl+s", "Send", Target::Key(SEND));
+        let send = self.fields.send_hint(VERB);
         let take = Hint::new("Ctrl+t", "Notes into the text", Target::Key(TAKE));
         let take = (!self.lost().is_empty()).then_some(take);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
@@ -436,6 +437,7 @@ impl Form for ReviewForm {
             title: &format!("Review {} {}", self.pr, self.name),
             about: &self.about(),
             problem: self.problem.or(self.is_old.then_some(NEW_COMMITS)),
+            send: self.fields.send_row(VERB),
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
@@ -449,11 +451,15 @@ impl Form for ReviewForm {
         self.fields.draw(frame, fields, view);
     }
 
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.fields.sends(key)
+    }
+
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         self.problem = None;
         if key.code == KeyCode::Esc {
             return FormStep::Close;
-        } else if key == SEND {
+        } else if self.fields.sends(key) {
             return self.send();
         } else if key == TAKE {
             self.take_lost();

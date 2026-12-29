@@ -259,6 +259,7 @@ impl Form for AnswerForm {
             title: &self.title,
             about: &about,
             problem: self.problem,
+            send: None,
             hints: &self.hints(),
         };
         let area = page.draw(frame, area, view);
