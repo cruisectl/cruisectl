@@ -1,6 +1,6 @@
 //! The tab of the agent, from what needs the user down to where it works.
 
-use cruisectl::domain::work::{Hold, Need, Phase, Running, Step, UserWish, WorkRequest};
+use cruisectl::domain::work::{AgentNow, Hold, Need, Phase, Running, Step, UserWish, WorkRequest};
 use cruisectl::domain::{Cleanliness, ReadyAnswer, Snapshot, StoryKey};
 use jiff::SignedDuration;
 
@@ -232,7 +232,7 @@ fn an_agent_at_work_says_first_what_it_does_now() {
             began: ago(52),
             limit: Some(2 * 60 * 60),
             heard: Some(ago(3)),
-            agent: Default::default(),
+            agent: AgentNow::default(),
         });
     });
     let ui = open_work(s, red_page());
