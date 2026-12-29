@@ -12374,28 +12374,16 @@
       "beside": {
         "account": null,
         "agent": null,
-        "last_run": {
-          "about_login": "Log in again",
-          "blocked": [
-            "example.com was not allowed"
-          ],
-          "is_memory_open": true,
-          "left_out": [
-            "HTTPS_PROXY"
-          ],
-          "out_of_memory": {
-            "Own": {
-              "can_grow": true,
-              "most_mb": 16000
-            }
-          },
-          "refused": [
-            "git push"
-          ],
-          "step": "00000000-0000-0000-0000-000000000014",
-          "words": "I built the form."
-        },
+        "last_run": null,
         "me": null,
+        "own_task": {
+          "criteria": [
+            "Only one of them is left",
+            "It behaves as before"
+          ],
+          "text": "Both files add up the lines.\n\nKeep the one in src/sum.rs.",
+          "title": "Put the two sums together"
+        },
         "prices": [],
         "sent": null,
         "told": null
@@ -12403,7 +12391,7 @@
       "work": {
         "base": null,
         "begun": [],
-        "branch": "feat/pay-132",
+        "branch": "feat/pay-500",
         "carried_out": [],
         "conversation": null,
         "copilot": {
@@ -12421,11 +12409,11 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
+          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
           "reviews": 0,
-          "rounds": 0,
           "steps": 0
         },
         "described": null,
@@ -12442,7 +12430,7 @@
         },
         "head": null,
         "hold": null,
-        "id": "00000000-0000-0000-0000-000000000084",
+        "id": "00000000-0000-0000-0000-0000000001f4",
         "is_finishing": false,
         "is_ready": false,
         "next_order": 1,
@@ -12466,7 +12454,7 @@
           "turns": null
         },
         "step": null,
-        "story": "PAY-1",
+        "story": "tidy:0000000a",
         "title_checks": [],
         "wait": null,
         "waited": [],

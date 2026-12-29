@@ -11,6 +11,7 @@ mod log;
 mod older;
 mod replies;
 mod same_note;
+mod split;
 mod stops;
 mod suggest;
 pub mod support;

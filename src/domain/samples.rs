@@ -16,6 +16,7 @@ mod replies;
 mod repo_check;
 mod report;
 mod settling;
+mod split;
 mod works;
 
 pub use contents::*;
@@ -25,6 +26,7 @@ pub use hints::*;
 pub use replies::*;
 pub use repo_check::*;
 pub use report::*;
+pub use split::*;
 pub use works::*;
 
 /// Fails to compile when a variant is added. Then add it below, and also to the

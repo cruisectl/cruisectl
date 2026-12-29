@@ -19,7 +19,7 @@ const MOST_NOTES: usize = 10;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NoticedPart {
     pub notes: Vec<NoticedId>,
-    /// Those that the agents worked on, each once.
+    /// Those that the agents worked on, each once. A work without a story has none.
     pub stories: Vec<StoryKey>,
 }
 
@@ -40,8 +40,11 @@ impl NoticedStory {
         let (notes, others) = notes.split_at(notes.len().min(MOST_NOTES));
         let first = notes.first()?;
         let mut stories: Vec<StoryKey> = Vec::new();
+        let mut has_other_code = false;
         for note in notes {
-            if !stories.contains(&note.from.story) {
+            if note.from.story.own_task().is_some() {
+                has_other_code = true;
+            } else if !stories.contains(&note.from.story) {
                 stories.push(note.from.story.clone());
             }
         }
@@ -49,10 +52,19 @@ impl NoticedStory {
             1 => "An agent noticed this while it worked",
             _ => "Agents noticed this while they worked",
         };
+        let mut on: Vec<String> = stories.iter().map(name).collect();
+        if has_other_code {
+            let code = if on.is_empty() {
+                "the code"
+            } else {
+                "other code"
+            };
+            on.push(code.into());
+        }
         let entries: Vec<String> = notes.iter().map(entry).collect();
         Some(Self {
             title: for_others(first.what.as_str()),
-            text: format!("{who} on {}:\n\n{}", named(&stories), entries.join("\n")),
+            text: format!("{who} on {}:\n\n{}", listed(&on), entries.join("\n")),
             part: NoticedPart {
                 notes: notes.iter().map(Noticed::id).collect(),
                 stories,
@@ -64,8 +76,16 @@ impl NoticedStory {
 
 /// Such as `PAY-1, PAY-2 and PAY-3`.
 pub fn named(stories: &[StoryKey]) -> String {
-    let keys: Vec<_> = stories.iter().map(|key| clean(&key.0)).collect();
-    match &keys[..] {
+    let names: Vec<_> = stories.iter().map(name).collect();
+    listed(&names)
+}
+
+fn name(story: &StoryKey) -> String {
+    clean(&story.0)
+}
+
+fn listed(names: &[String]) -> String {
+    match names {
         [] => String::new(),
         [one] => one.clone(),
         [others @ .., last] => format!("{} and {last}", others.join(", ")),

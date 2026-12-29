@@ -1,8 +1,8 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_replies, noticed_page, own_memory_full,
-    place, pr_id, repo_page, report, settling, sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_replies, known_split, noticed_page,
+    own_memory_full, place, pr_id, repo_page, report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::proof::{
     CheckBy, CiJob, CriterionId, Fit, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen,
@@ -39,6 +39,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Proof(..)
         | Subject::Hints(_)
         | Subject::Replies(_)
+        | Subject::Split(_)
         | Subject::ToReview { .. }
         | Subject::Repo(_)
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
@@ -67,6 +68,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Proof(_)
         | Content::Hints(_)
         | Content::Replies(_)
+        | Content::Split(_)
         | Content::ToReview(_)
         | Content::Report(_)
         | Content::Repo(_)
@@ -182,6 +184,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Proof(WorkId(Uuid::from_u128(1)), CriterionId::of("Visa works")),
         Subject::Hints(pr_id()),
         Subject::Replies(pr_id()),
+        Subject::Split(pr_id()),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
@@ -245,6 +248,7 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(hints_with_lines()))].map(Content::Hints))
     .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
+    .chain([None, Some(Box::new(known_split()))].map(Content::Split))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])

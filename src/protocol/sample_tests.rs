@@ -130,6 +130,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Improve { .. }
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
+        | AiRequest::Split { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
         | AiRequest::Reject { .. }
@@ -300,7 +301,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 15] {
+fn ai_requests() -> [AiRequest; 16] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -351,6 +352,12 @@ fn ai_requests() -> [AiRequest; 15] {
         AiRequest::Replies {
             id,
             pr: pr_id(),
+            agreed: Some(target()),
+        },
+        AiRequest::Split {
+            id,
+            pr: pr_id(),
+            head: sha(),
             agreed: Some(target()),
         },
         AiRequest::PutAway(Box::new(PutAway {

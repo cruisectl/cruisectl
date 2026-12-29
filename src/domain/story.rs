@@ -22,7 +22,8 @@ impl fmt::Display for IssueId {
     }
 }
 
-/// The Jira key, such as `PAY-129`, or an issue on GitHub, such as `shop/pay#12`.
+/// The Jira key, such as `PAY-129`, or an issue on GitHub, such as `shop/pay#12`. A work without a
+/// story has one that looks like neither, see [`StoryKey::own_task`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct StoryKey(pub String);
 
@@ -58,7 +59,11 @@ impl StoryKey {
     /// stories have the same, and that of an issue doesn't look like a key of Jira.
     pub fn in_branch(&self, repo: &str) -> String {
         let Some((home, number)) = self.issue() else {
-            return self.0.clone();
+            // Git allows no colon, and with a hyphen some programs would read `TIDY-3`.
+            return match self.own_task() {
+                Some(_) => self.0.replace(':', "."),
+                None => self.0.clone(),
+            };
         };
         if home.eq_ignore_ascii_case(repo) {
             return number.to_string();
