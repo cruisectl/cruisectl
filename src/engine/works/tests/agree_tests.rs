@@ -10,6 +10,7 @@ use super::agreed_tests::{
     until_built,
 };
 use super::folders::COPY;
+use super::readiness_tests::text;
 use super::story_tests::failed_check;
 use super::*;
 use crate::ai::Program;
@@ -1095,6 +1096,29 @@ async fn whoever_judges_the_checks_hears_where_the_code_is() {
     };
     assert!(plan.instructions.contains("`places`"));
     assert!(reply.data.get("places").is_none());
+}
+
+/// They were found for another text. Nor does anybody hear of a list that has nothing in it.
+#[tokio::test(start_paused = true)]
+async fn places_of_a_changed_story_are_not_handed_on() {
+    let place = json!({ "file": "src/pay.rs", "from": 1, "to": 1, "why": "x" });
+    for has_changed in [false, true] {
+        let turns = [plans().finding(json!([place])), Turn::builds("+form")];
+        let (stage, team, id) = office_with([], turns).await;
+        stage.until_step(id, Step::Plan).await;
+        sleep(LONG / 2).await;
+        if has_changed {
+            team.change_story(|story| story.description = text("Somebody pays."));
+        }
+        until_built(&stage, id).await;
+
+        // Its conversation is a new one, so it would get them.
+        let judge = &team.judge_jobs()[0];
+        assert!(!judge.conversation.is_started);
+        assert_eq!(judge.data.get("places").is_some(), !has_changed);
+        let words = "another agent has found for this";
+        assert_eq!(judge.instructions.contains(words), !has_changed);
+    }
 }
 
 /// Each look at a commit lists all of its files.

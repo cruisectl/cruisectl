@@ -81,7 +81,7 @@ async fn once_more(stage: &Stage, old: WorkId, branch: usize) -> WorkId {
     stage.works.add(handed_over(branch)).await.expect("add")
 }
 
-fn text(text: &str) -> Vec<Block> {
+pub(super) fn text(text: &str) -> Vec<Block> {
     vec![Block::Paragraph(vec![Span {
         text: text.into(),
         ..Span::default()
@@ -1227,25 +1227,4 @@ async fn whoever_judges_a_plan_without_places_gets_the_earlier_ones() {
 
         assert_eq!(team.judge_jobs()[0].data["places"], json!([known]));
     }
-}
-
-/// They were found for another text. Nor does anybody hear of a list that has nothing in it.
-#[tokio::test(start_paused = true)]
-async fn places_of_a_changed_story_are_not_handed_on() {
-    let places = json!([place("src/pay.rs", 1, 1, "x")]);
-    let ready = Turn::judges("ready", "", &[]).finding(places);
-    let (stage, id) = office([ready], 2).await;
-    stage.until_held(id).await;
-    team(&stage).change_story(|story| story.description = text("Somebody pays."));
-
-    stage.wish(id, Wish::SendBack("Only Visa".into())).await;
-    assert_eq!(stage.until_held(id).await, planned());
-
-    let jobs = team(&stage).jobs();
-    assert_eq!(jobs.len(), 2);
-    assert!(jobs[0].data.get("places").is_some());
-    assert!(jobs[1].data.get("places").is_none(), "{}", jobs[1].data);
-    let words = "another agent has found for this";
-    assert!(jobs[0].instructions.contains(words));
-    assert!(!jobs[1].instructions.contains(words));
 }
