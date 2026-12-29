@@ -99,7 +99,13 @@ impl App {
                 self.panes.follow_typing();
             }
             // Their forms take the keys, so there has to be something to look at.
-            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_) | Cmd::Hints
+            Cmd::Link
+            | Cmd::Merge
+            | Cmd::OpenPr
+            | Cmd::StartRun
+            | Cmd::Ready(_)
+            | Cmd::Hints
+            | Cmd::PrepareAnswers
                 if self.shows_no_item() =>
             {
                 self.messages.inform(NOT_HERE);
@@ -297,7 +303,8 @@ impl App {
     /// `None` if the command is about nothing that only one list has.
     fn run_on_list(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let effects = self.run_on_noticed(cmd);
-        effects.or_else(|| self.run_on_put_aside(cmd))
+        let effects = effects.or_else(|| self.run_on_put_aside(cmd));
+        effects.or_else(|| self.run_on_repos(cmd))
     }
 
     /// What an AI says about a story or a pull request, or has said. `None` if the command is for
@@ -306,7 +313,8 @@ impl App {
         match cmd {
             Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
             Cmd::Hints => Some(self.run_hints()),
-            _ => self.turn_hint(cmd),
+            Cmd::PrepareAnswers => Some(self.run_answers()),
+            _ => self.turn_hint(cmd).or_else(|| self.turn_answer(cmd)),
         }
     }
 

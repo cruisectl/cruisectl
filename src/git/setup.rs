@@ -317,6 +317,13 @@ impl WorkFolders {
         Ok(lost.into_iter().map(PathBuf::from).collect())
     }
 
+    /// Whether the user should still hear what a setup did here: changes are gone since, or
+    /// nobody has looked yet what one that was cut off has left. It changes nothing.
+    pub async fn has_news_of_setup(&self, folder: &WorkFolder) -> Result<bool, GitError> {
+        let notes = load(folder).await?;
+        Ok(notes.is_open() || !notes.lost.is_empty())
+    }
+
     /// Folders that came with a setup, such as those with installed packages.
     pub(super) async fn made_by_setup(folder: &WorkFolder) -> Result<Vec<PathBuf>, GitError> {
         let made = load(folder).await?.made;

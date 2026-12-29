@@ -12,7 +12,7 @@ use reqwest::{Method, Request, Url};
 use serde_json::{Value, json};
 use tokio::time::timeout;
 
-use super::local_answer::{Object, Running, Shown};
+use super::local_answer::{Info, Object, Running, Shown};
 use crate::clean::clean_start;
 use crate::domain::grouped;
 use crate::http::web::{Failure, Reply, Web};
@@ -45,6 +45,8 @@ pub struct LocalModel {
     /// How many it has now, if it runs. Another program can have asked for that many, and
     /// Ollama loads the model again with fewer for somebody who doesn't ask.
     pub tokens_now: Option<u64>,
+    /// How big it is, if Ollama says so.
+    pub parameters: Option<u64>,
 }
 
 /// What the user should know before an agent uses a model.
@@ -65,6 +67,8 @@ pub enum Weakness {
     },
     /// Nobody knows how much it will keep in mind.
     Unknown,
+    /// Nothing else is wrong, but it often needs help.
+    Small,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -106,7 +110,7 @@ impl LocalModel {
         match self.known_tokens() {
             _ if !self.has_tools => Some(Weakness::NoTools),
             Some(tokens) if is_too_few(tokens) => Some(Weakness::Forgets { tokens }),
-            Some(_) if self.tokens.is_some() => None,
+            Some(_) if self.tokens.is_some() => self.is_small().then_some(Weakness::Small),
             _ => Some(Weakness::Unknown),
         }
     }
@@ -130,6 +134,11 @@ impl LocalModel {
                 format!("{name} keeps only {} tokens in mind.", grouped(tokens))
             }
             Weakness::Unknown => format!("Ollama can't say how much {name} keeps in mind."),
+            Weakness::Small => {
+                // In one row, since the agent and its reviewer can both be small.
+                let what = format!("{name} is small, so it often needs your help.");
+                return Some(what.into());
+            }
         };
         let how = if self.own_tokens.is_some() {
             format!("raise num_ctx in {name}")
@@ -140,6 +149,11 @@ impl LocalModel {
             what,
             advice: Some(format!("Agents need about {enough} tokens: {how}.")),
         })
+    }
+
+    fn is_small(&self) -> bool {
+        self.parameters
+            .is_some_and(|count| is_small(count / 1_000_000_000))
     }
 
     /// How many tokens it keeps in mind, as far as anybody knows. It can be fewer.
@@ -323,16 +337,18 @@ fn read(port: u16, name: &str, shown: Result<Reply, Failure>) -> Result<LocalMod
     let has_file = format.is_some_and(|format| format.text().is_some() && !format.is_nothing());
     let abilities = about.capabilities.filter(|_| has_file);
     let abilities = abilities.ok_or_else(unclear)?.0;
+    let info = about.model_info.as_ref();
     Ok(LocalModel {
         name: name.into(),
         has_tools: abilities
             .iter()
             .any(|ability| ability.text() == Some("tools")),
-        most_tokens: about.model_info.and_then(|info| info.most_tokens()),
+        most_tokens: info.and_then(Info::most_tokens),
         // An older Ollama doesn't say what it gives the model, but what the model sets.
         tokens: about.serving_context_length.count().or(own_tokens),
         own_tokens,
         tokens_now: None,
+        parameters: info.and_then(Info::parameters),
     })
 }
 

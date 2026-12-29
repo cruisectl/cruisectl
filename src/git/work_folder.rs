@@ -1,6 +1,7 @@
 //! The work folders of a repo and where they are.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -272,9 +273,13 @@ pub(super) fn is_shared(repo: &Repo, branch: &str) -> bool {
 }
 
 pub(super) fn check(path: &Path) -> Result<(), GitError> {
-    if fs::symlink_metadata(path).is_err() {
-        return Err(GitError::Missing(path.to_path_buf()));
-    }
+    match fs::symlink_metadata(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return Err(GitError::Missing(path.to_path_buf()));
+        }
+        // Whoever can't look there doesn't know whether it is gone.
+        looked => looked.map_err(|error| GitError::file(path, &error))?,
+    };
     let data = Place::open(path).and_then(|place| place.below(Path::new(".git")));
     // Someone could have changed how branches are stored. We would see none.
     let is_ours = data.is_ok_and(|data| !data.has(Path::new("reftable")));
