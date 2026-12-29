@@ -421,6 +421,27 @@ fn only_the_agent_of_this_folder_can_change_it() {
     }
 }
 
+#[test]
+fn only_the_work_of_this_folder_can_change_it() {
+    let mut s = one(|work| work.has_begun = true);
+    let works = works_in(&mut s);
+    let mut other = works[0].clone();
+    other.id = id(7);
+    other.repo = OTHER_REPO.into();
+    other.phase = Phase::Dropped;
+    works.push(other);
+    let content = || look_in_demo(&Subject::FolderChanges(owner())).expect("the demo has it");
+    let mut ui = detail(s, story(155));
+    ui.keys("4");
+    tell(&mut ui, 0, Ok(content()));
+    assert!(ui.shows("can change at any time"), "{}", ui.text());
+
+    ui.keys("l");
+    tell(&mut ui, 0, Ok(content()));
+    assert!(ui.shows(OTHER_REPO) && ui.shows(INSIDE), "{}", ui.text());
+    assert!(!ui.shows("can change at any time"), "{}", ui.text());
+}
+
 /// Both were read already.
 #[test]
 fn each_folder_shows_its_own_files() {
@@ -593,6 +614,16 @@ fn a_new_pull_request_takes_its_place() {
     assert!(row_of(&ui, "❯") < row_of(&ui, "▾ "), "{}", ui.text());
 }
 
+/// Whoever has gone to another tab in the meantime doesn't see its changes.
+#[test]
+fn a_new_pull_request_is_not_told_on_another_tab() {
+    let mut ui = changes();
+    show(&mut ui, with_pr(snapshot(), PrState::Open));
+    ui.keys("1");
+    ui.looks_for(now());
+    assert!(!ui.shows("is there now"), "{}", ui.text());
+}
+
 /// It has all that its agent does.
 #[test]
 fn an_open_pull_request_stands_for_the_folder_of_its_repo_only() {
@@ -616,13 +647,15 @@ fn an_open_pull_request_stands_for_the_folder_of_its_repo_only() {
     assert_eq!(at, Subject::FolderChanges(other));
 
     // What the keys do is about what is in front, not about the pull request behind it.
-    let effects = ui.keys("c");
-    assert_eq!(effects, []);
-    assert!(
-        ui.bottom().contains("needs a pull request"),
-        "{}",
-        ui.text()
-    );
+    for (key, why) in [
+        ("c", "A note on a line needs a pull request"),
+        ("e", "Only files of a pull request open here"),
+        ("d", "Only the changes of a pull request"),
+    ] {
+        let effects = ui.keys(key);
+        assert_eq!(effects, [], "{key}");
+        assert!(ui.bottom().contains(why), "{key}\n{}", ui.text());
+    }
     // The other tabs still have it.
     ui.keys("5");
     assert!(ui.shows("#88 ") && !ui.shows("of 2"), "{}", ui.text());
