@@ -512,8 +512,10 @@ async fn the_pictures_of_all_works_are_known_too() {
     assert!(!known().have(b"of nobody at all"));
 
     // Whoever can't look into one of them must not say that nothing is in there.
-    fs::write(trial.pictures.folder_of(WorkId(Uuid::nil())), "").expect("write");
-    assert!(trial.pictures.of_all().is_err());
+    let stray = trial.pictures.folder_of(WorkId(Uuid::nil()));
+    fs::write(&stray, "").expect("write");
+    let place = trial.pictures.of_all().err().map(|(place, _)| place);
+    assert_eq!(place, Some(stray));
 }
 
 /// An empty one would be in every commit, and nothing could be pushed any more.

@@ -2,7 +2,6 @@
 //!
 //! The two calls that commit and push ask by themselves, so no step can forget it.
 
-use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -12,7 +11,7 @@ use crate::agent::{LoginValues, OR_DROP_IT};
 use crate::clean::clean;
 use crate::domain::work::{Tree, WorkId, WorkPlace};
 use crate::engine::create::on_disk;
-use crate::engine::works::{Failure, KnownPictures, Pictures};
+use crate::engine::works::{Failure, KnownPictures};
 use crate::git::{Commit, Held, IsIn, WorkFolder, WorkFolders};
 
 /// How much of the ID of a commit is told.
@@ -54,7 +53,8 @@ impl GitFolders {
 
     /// The same for a push that the user asks for. Several agents can have worked on the
     /// branch, also some that nobody remembers, so all logins count that any of them had, and
-    /// the pictures of all works.
+    /// all pictures that are still there. A picture goes with its work, but the branch stays:
+    /// from then on, nobody finds a copy of it there.
     pub(super) async fn check_all_commits(
         &self,
         folders: &WorkFolders,
@@ -66,7 +66,7 @@ impl GitFolders {
         let read = read.map_err(|why| question(without_stop(&why)))?;
         let private = Private {
             logins: read.map_err(question)?,
-            pictures: self.read_pictures(Pictures::of_all).await?,
+            pictures: self.all_pictures().await?,
             has_picture: Arc::default(),
         };
         let looked = folders.search_commits(folder, commit, private.is_in());
@@ -98,27 +98,35 @@ impl GitFolders {
 
     async fn private(&self, work: &WorkPlace) -> Result<Private, Failure> {
         let logins = self.read_logins(work).await?;
-        let id = work.id;
-        Ok(Private {
-            logins,
-            pictures: self.read_pictures(move |all| all.of(id)).await?,
-            has_picture: Arc::default(),
-        })
-    }
-
-    async fn read_pictures(
-        &self,
-        read: impl FnOnce(&Pictures) -> io::Result<KnownPictures> + Send + 'static,
-    ) -> Result<KnownPictures, Failure> {
-        let pictures = self.pictures.clone();
-        let known = on_disk(move || read(&pictures)).await;
+        let (pictures, id) = (self.pictures.clone(), work.id);
+        let known = on_disk(move || pictures.of(id)).await;
         let known = known.and_then(|known| known.map_err(|error| error.to_string()));
-        known.map_err(|why| Failure {
+        let pictures = known.map_err(|why| Failure {
             why: format!(
                 "Nobody could check whether a picture of a trial would go to GitHub: {}",
                 without_stop(&why)
             ),
             again: true,
+        })?;
+        Ok(Private {
+            logins,
+            pictures,
+            has_picture: Arc::default(),
+        })
+    }
+
+    async fn all_pictures(&self) -> Result<KnownPictures, Failure> {
+        let pictures = self.pictures.clone();
+        let known = on_disk(move || pictures.of_all()).await;
+        let known = known.map_err(|why| question(without_stop(&why)))?;
+        known.map_err(|(place, error)| {
+            question(format!(
+                "Nobody can tell whether a picture of a trial of the app is in the commits, since \
+                 cruisectl can't read {} ({}). If you can't put that right, look through the \
+                 commits yourself, and push them with Git",
+                clean(&place.to_string_lossy()),
+                error.kind()
+            ))
         })
     }
 

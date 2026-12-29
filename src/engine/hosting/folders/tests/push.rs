@@ -310,13 +310,22 @@ async fn nothing_is_pushed_if_nobody_can_look_at_the_pictures() {
     site.make().await;
     site.write("new.rs", "harmless").await;
     let head = site.commit_by_hand("feat: add it").await;
-    site.world.write("works/trials", "no folder");
+    // What a file manager leaves there, for example.
+    let stray = site.world.path("works/trials/.directory");
+    fs::create_dir_all(stray.parent().expect("a folder")).expect("folder");
+    fs::write(&stray, "").expect("write");
 
     for why in [
         why(site.look_at_push().await),
         why_not(site.folders.push_seen(&place(), &head, &[]).await),
     ] {
-        assert!(why.contains("a picture of a trial"), "{why}");
+        let expected = format!(
+            "Nobody can tell whether a picture of a trial of the app is in the commits, since \
+             cruisectl can't read {} (not a directory). If you can't put that right, look through \
+             the commits yourself, and push them with Git",
+            stray.display()
+        );
+        assert_eq!(why, expected);
     }
     assert_eq!(site.on_github(BRANCH), None);
 }

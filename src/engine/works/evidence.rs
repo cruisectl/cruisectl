@@ -144,12 +144,16 @@ impl Pictures {
         KnownPictures::in_folder(&self.folder_of(work))
     }
 
-    /// Those of all works, for a branch on which some that nobody remembers can have worked.
-    /// It blocks.
-    pub fn of_all(&self) -> io::Result<KnownPictures> {
+    /// Those of all works that nobody has deleted yet, for a branch on which agents of several
+    /// can have worked. It blocks. An error comes with the place that can't be read.
+    pub fn of_all(&self) -> Result<KnownPictures, (PathBuf, io::Error)> {
+        let folders = all_in(&self.root).map_err(|error| (self.root.clone(), error))?;
         let mut all = KnownPictures::default();
-        for folder in all_in(&self.root)? {
-            all.0.extend(KnownPictures::in_folder(&folder)?.0);
+        for folder in folders {
+            match KnownPictures::in_folder(&folder) {
+                Ok(known) => all.0.extend(known.0),
+                Err(error) => return Err((folder, error)),
+            }
         }
         Ok(all)
     }
