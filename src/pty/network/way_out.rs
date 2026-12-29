@@ -125,13 +125,12 @@ impl WayOut {
         self.writer.take()
     }
 
-    /// Where the sandbox opens this program, and the real standard input. The path
-    /// of the first still works if the file was replaced by a newer one.
-    pub fn paths(&self) -> [PathBuf; 2] {
-        let of_us = PathBuf::from(format!("/proc/{}", std::process::id()));
-        let input = self.input.as_ref();
-        let input = input.map(|input| of_us.join("fd").join(input.as_raw_fd().to_string()));
-        [of_us.join("exe"), input.unwrap_or_default()]
+    /// Where the sandbox opens the real standard input. `-` is the terminal.
+    pub fn input(&self) -> PathBuf {
+        let path = |input: &PipeReader| {
+            format!("/proc/{}/fd/{}", std::process::id(), input.as_raw_fd()).into()
+        };
+        self.input.as_ref().map_or_else(|| "-".into(), path)
     }
 
     /// The command that makes the sockets.
