@@ -227,7 +227,12 @@ impl Planned {
     }
 
     /// The check of this criterion. The targets are those of [`Point::beside`].
-    pub(super) fn beside(&self, criterion: &CriterionId, targets: &[&Target]) -> Option<SeenCheck> {
+    pub(super) fn beside(
+        &self,
+        saved: &SavedWork,
+        criterion: &CriterionId,
+        targets: &[&Target],
+    ) -> Option<SeenCheck> {
         let Self::List(list) = self else {
             return None;
         };
@@ -235,7 +240,7 @@ impl Planned {
         let point = points.find(|point| point.id() == *criterion)?;
         let check = point.beside(targets);
         let is_left = matches!(check, SeenCheck::Missing | SeenCheck::Open);
-        (!is_left || !is_small(list)).then_some(check)
+        (!is_left || !is_left_out(saved, list)).then_some(check)
     }
 }
 

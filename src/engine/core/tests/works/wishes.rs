@@ -3,6 +3,8 @@
 use jiff::SignedDuration;
 
 use super::*;
+use crate::domain::agreed::Way;
+use crate::domain::proof::CriterionId;
 use crate::domain::work::{Change, FindingId, LostFile, LostId, Need, Open, Picked, Step};
 use crate::domain::{Content, RemarkId, Subject};
 use crate::store::{NoteKind, StepPart};
@@ -563,4 +565,19 @@ async fn a_picked_comment_counts_unless_the_work_asks_something_new() {
     let now = office.works()[0].since;
     let given = office.tell_about(id, now, picks("Two")).await;
     assert_eq!(given, done("The agent gets this comment."));
+}
+
+/// It is no answer to a question, so it doesn't matter when the user has looked.
+#[tokio::test(start_paused = true)]
+async fn a_check_of_the_user_gets_to_the_work() {
+    let office = Office::open(Plan::default()).await;
+    let id = office.begin().await;
+    let set = UserWish::SetCheck {
+        criterion: CriterionId::of("Nobody wants this"),
+        way: Way::look("The form").expect("a check"),
+    };
+    let gone = "The story doesn't have this criterion any more, so nothing was changed. Look at \
+                the story again.";
+    let outcome = office.tell_about(id, Timestamp::UNIX_EPOCH, set).await;
+    assert_eq!(outcome, failed(gone));
 }

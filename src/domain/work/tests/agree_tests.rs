@@ -2,8 +2,9 @@
 
 use super::support::*;
 use crate::domain::agreed::{
-    Agreed, Left, accepted, read_checks, read_objections, read_replies, unanswered,
+    Agreed, Left, Way, accepted, read_checks, read_objections, read_replies, unanswered,
 };
+use crate::domain::proof::CriterionId;
 use crate::domain::work::*;
 use serde_json::{Value, json};
 
@@ -336,4 +337,27 @@ fn after_a_step_that_settled_nothing_the_user_goes_on_or_has_it_done_again() {
     }
     let other = asked(ChecksLeft::Unread);
     assert_eq!(wish(&other, Wish::CheckAgain).work, other);
+}
+
+/// Once nothing is open any more, nobody has to say so.
+#[test]
+fn the_question_ends_with_the_last_check_that_the_user_sets() {
+    let open = Agreed::of(&[VISA.into(), LOG.into()]);
+    let open = open.clone().with(&unanswered(&open, Left::Check));
+    let asking = asked(ChecksLeft::Decision(open.clone()));
+    let way = || Way::look("The form").expect("a check");
+    let set = |criterion| Wish::SetCheck {
+        criterion: CriterionId::of(criterion),
+        way: way(),
+    };
+
+    let next = wish(&asking, set(VISA));
+    let one = open.decided(&CriterionId::of(VISA), way()).expect("a list");
+    assert_eq!(need(&next.work), &Need::ChecksOpen(one));
+    let next = wish(&next.work, set(LOG));
+    assert_eq!(phase(&next), Phase::Doing(Step::Build));
+
+    assert_eq!(wish(&asking, set("Yen work")).work, asking);
+    let paused = wish(&judging(), Wish::Pause).work;
+    assert_eq!(wish(&paused, set(VISA)).work, paused);
 }
