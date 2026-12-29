@@ -4,8 +4,11 @@ use serde_json::{Value, json};
 
 use super::super::super::background::runtime;
 use super::super::super::tests::{Outcome, World};
+use super::super::go_on;
 use super::*;
 use crate::ai::ModelPlace;
+use crate::config::Config;
+use crate::engine::model_of;
 use crate::http::fake::{Fake, Reply, Seen, Service};
 use crate::http::web::Web;
 
@@ -67,6 +70,21 @@ impl Try {
 
 /// `change` can give the made-up Ollama other answers.
 fn try_with(world: &World, typed: &str, change: impl FnOnce(&Fake<Ollama>)) -> Try {
+    try_as(world, "", typed, change)
+}
+
+/// With these options for the profile.
+fn try_as(world: &World, flags: &str, typed: &str, change: impl FnOnce(&Fake<Ollama>)) -> Try {
+    do_with(world, flags, typed, change, offer)
+}
+
+fn do_with(
+    world: &World,
+    flags: &str,
+    typed: &str,
+    change: impl FnOnce(&Fake<Ollama>),
+    work: impl FnOnce(&mut Context, &Runtime, &LocalOllama, &[SuitedModel]) -> Result<(), String>,
+) -> Try {
     let runtime = runtime().expect("a runtime");
     let fake = runtime.block_on(async { Fake::<Ollama>::start() });
     fake.hold(Ollama::default());
@@ -76,8 +94,8 @@ fn try_with(world: &World, typed: &str, change: impl FnOnce(&Fake<Ollama>)) -> T
         suited("quite-big:20b", 13_793_441_427),
         suited("small:9b", 6_550_825_373),
     ];
-    let outcome = world.with(String::new(), typed, |context| {
-        offer(context, &runtime, &ollama, &models)
+    let outcome = world.with(flags.into(), typed, |context| {
+        work(context, &runtime, &ollama, &models)
     });
     let seen = fake.seen();
     Try {
@@ -160,6 +178,33 @@ fn nothing_is_downloaded_without_a_yes() {
     }
 }
 
+/// Such as in `echo 1 | cruisectl models`, where nobody can have read the question.
+#[test]
+fn only_somebody_at_a_terminal_is_asked_and_not_in_the_demo() {
+    let world = world(REPO);
+    let asked = |is_typed, is_shown, is_demo| {
+        let done = do_with(
+            &world,
+            "",
+            "1\ny\n1\n",
+            |_| {},
+            |context, runtime, ollama, models| {
+                (context.interactive, context.has_screen) = (is_typed, is_shown);
+                go_on(context, runtime, ollama, models, is_demo)
+            },
+        );
+        if done.asked.is_empty() {
+            assert_eq!(done.outcome.output, by_hand("quite-big:20b") + "\n");
+        }
+        done.was_downloaded()
+    };
+
+    assert!(asked(true, true, false));
+    assert!(!asked(false, true, false));
+    assert!(!asked(true, false, false));
+    assert!(!asked(true, true, true));
+}
+
 #[test]
 fn a_number_that_is_not_in_the_list_is_asked_for_again() {
     let output = try_it(REPO, "3\n\n").outcome.output;
@@ -211,8 +256,9 @@ fn a_download_that_fails_allows_nothing() {
         fake.on("POST", HOST, "/api/pull", full);
     });
 
-    let expected = "Ollama couldn't download quite-big:20b: disk is full";
-    assert_eq!(done.outcome.result, Err(expected.into()));
+    let error = done.outcome.result.expect_err("no download");
+    let expected = "Ollama couldn't download quite-big:20b: disk is full\n";
+    assert!(error.starts_with(expected), "{error}");
     // So that the reason gets a line of its own.
     assert!(done.outcome.output.ends_with('\n'));
     assert_eq!(done.settings, REPO);
@@ -227,7 +273,12 @@ fn a_model_that_turns_out_not_to_suit_agents_is_not_allowed() {
     });
 
     let error = done.outcome.result.expect_err("it can't work as an agent");
-    assert!(error.contains("can't use tools"), "{error}");
+    // It isn't in the settings yet.
+    assert_eq!(
+        error,
+        "quite-big:20b can't use tools, so it can't work as an agent. To choose another model, \
+         run: cruisectl models"
+    );
     assert_eq!(done.settings, REPO);
 }
 
@@ -250,11 +301,32 @@ fn a_model_that_forgets_says_what_helps_and_can_be_allowed() {
     assert!(done.settings.contains("ollama/quite-big:20b"));
 }
 
+const MODEL: &str = "opencode: ollama/quite-big:20b";
+
+/// Downloads the first model and says yes for the first repo that it is asked about.
+fn yes_for(settings: &str) -> Try {
+    try_it(settings, "1\ny\n1\n")
+}
+
+/// What an agent of `OpenCode` would start with in this repo.
+fn model_in(settings: &str, repo: &str) -> Result<Option<String>, String> {
+    let config = Config::parse(settings, None).expect("settings");
+    let repo = config
+        .repos
+        .iter()
+        .find(|one| one.github.as_deref() == Some(repo));
+    model_of(&config, repo.expect("the repo"), "opencode")
+}
+
+fn with_agents(repo: &str, agents: &str) -> String {
+    format!("{repo}agents = [{agents}]\n")
+}
+
 #[test]
 fn only_repos_that_do_not_allow_the_model_yet_are_asked_about() {
-    let allows = format!("{REPO}agents = [\"opencode: ollama/*\"]\n");
-    let one_left = try_it(&format!("{allows}\n{OTHER_REPO}"), "1\ny\n1\n");
-    let none_left = try_it(&allows, "1\ny\n");
+    let allows = with_agents(REPO, &format!("\"{MODEL}\""));
+    let one_left = yes_for(&format!("{allows}\n{OTHER_REPO}"));
+    let none_left = yes_for(&allows);
 
     let output = &one_left.outcome.output;
     assert!(output.contains("1. shop/pay, ~/pay\n"), "{output}");
@@ -265,6 +337,134 @@ fn only_repos_that_do_not_allow_the_model_yet_are_asked_about() {
         "{output}"
     );
     assert_eq!(none_left.settings, allows);
+}
+
+/// With two of them, no agent of `OpenCode` could start there any more.
+#[test]
+fn a_repo_with_another_model_of_opencode_is_left_alone() {
+    for other in ["ollama/small:9b", "anthropic/claude-sonnet-5"] {
+        let has_other = with_agents(REPO, &format!("\"claude\", \"opencode: {other}\""));
+        let settings = format!("{has_other}\n{OTHER_REPO}");
+
+        let done = yes_for(&settings);
+
+        let output = &done.outcome.output;
+        let expected = format!(
+            "shop/web has another model for OpenCode: {other}. A repo can have only one. To \
+             change it, put \"{MODEL}\" in its place in your settings.\n"
+        );
+        assert!(output.contains(&expected), "{output}");
+        assert!(output.contains("1. shop/pay, ~/pay\n"), "{output}");
+        assert!(done.settings.starts_with(&has_other), "{}", done.settings);
+        let still = model_in(&settings, "shop/web");
+        assert_eq!(still, Ok(Some(other.into())));
+        assert_eq!(model_in(&done.settings, "shop/web"), still);
+        let new = Ok(Some("ollama/quite-big:20b".into()));
+        assert_eq!(model_in(&done.settings, "shop/pay"), new);
+    }
+}
+
+/// An agent needs the yes of each folder.
+#[test]
+fn a_repo_that_allows_the_model_in_only_one_folder_is_asked_about() {
+    let allows = with_agents(REPO, &format!("\"{MODEL}\""));
+    let settings = format!("{allows}\n{}", OTHER_REPO.replace("shop/pay", "shop/web"));
+
+    let done = yes_for(&settings);
+
+    let output = &done.outcome.output;
+    assert!(output.contains("1. shop/web, ~/web, ~/pay\n"), "{output}");
+    assert_eq!(done.settings.matches(MODEL).count(), 2);
+    let model = model_in(&done.settings, "shop/web");
+    assert_eq!(model, Ok(Some("ollama/quite-big:20b".into())));
+}
+
+#[test]
+fn a_repo_that_allows_the_model_without_its_name_says_what_is_missing() {
+    for loose in ["\"opencode: ollama/*\"", "\"opencode\""] {
+        let settings = with_agents(REPO, loose);
+
+        let done = yes_for(&settings);
+
+        let output = &done.outcome.output;
+        let expected = format!(
+            "shop/web allows quite-big:20b, but agents need the full name of one model. Add \
+             \"{MODEL}\" to its agents in your settings.\n"
+        );
+        assert!(output.ends_with(&expected), "{output}");
+        assert_eq!(done.settings, settings);
+        // The advice is right.
+        let advised = with_agents(REPO, &format!("{loose}, \"{MODEL}\""));
+        let model = model_in(&advised, "shop/web");
+        assert_eq!(model, Ok(Some("ollama/quite-big:20b".into())));
+    }
+}
+
+#[test]
+fn a_model_that_would_become_the_reviewer_says_so() {
+    let about = |agents: &str, more: &str| {
+        let settings = with_agents(REPO, agents) + more;
+        yes_for(&settings).outcome.output
+    };
+    let says = |who: &str, keep: &str| {
+        format!(
+            "In shop/web, quite-big:20b would then also review what {who} builds. To keep the \
+             reviewer, add this to the repo in your settings: reviewer = \"{keep}\"\n"
+        )
+    };
+
+    let alone = about("\"claude\"", "");
+    assert!(alone.contains(&says("Claude Code", "claude")), "{alone}");
+    let two = about("\"claude\", \"codex\"", "");
+    assert!(two.contains(&says("Claude Code", "codex")), "{two}");
+    let without_claude = about("\"codex\", \"gemini\"", "");
+    let expected = says("Codex and Gemini CLI", "gemini").replace("builds", "build");
+    assert!(without_claude.contains(&expected), "{without_claude}");
+
+    // Copilot reviews on GitHub, beside this one.
+    let copilot = about("\"claude\"", "reviewer = \"copilot\"\n");
+    assert!(copilot.contains("would then also review"), "{copilot}");
+    for (agents, more) in [("\"claude\"", "reviewer = \"claude\"\n"), ("", "")] {
+        let output = about(agents, more);
+        assert!(!output.contains("review"), "{output}");
+    }
+}
+
+/// So that nobody waits for a download in vain.
+#[test]
+fn a_mistake_in_the_settings_is_named_before_the_download() {
+    let done = try_it("mouse = 3\n", "1\ny\n1\n");
+
+    assert!(!done.was_downloaded());
+    let error = done.outcome.result.expect_err("a mistake");
+    assert!(error.contains("mouse"), "{error}");
+    assert_eq!(done.outcome.output, "");
+}
+
+#[test]
+fn a_single_repo_needs_no_list_of_numbers() {
+    let output = yes_for(REPO).outcome.output;
+
+    let expected = "Type 1 to let agents with quite-big:20b work on it, or press Enter for none: ";
+    assert!(output.contains(expected), "{output}");
+    assert!(!output.contains("1 2"), "{output}");
+}
+
+#[test]
+fn the_commands_in_the_texts_keep_the_profile() {
+    let old = Reply::json(200, &json!({"version": "0.17.0"}));
+    let mut world = world(REPO);
+    world.programs = Vec::new();
+    let flags = " --profile work";
+    let done = try_as(&world, flags, "1\n", |fake| {
+        fake.on("GET", HOST, "/api/version", old);
+    });
+
+    let output = &done.outcome.output;
+    assert!(
+        output.contains("\"cruisectl models --profile work\""),
+        "{output}"
+    );
 }
 
 #[test]

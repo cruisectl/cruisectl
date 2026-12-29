@@ -90,3 +90,23 @@ impl AgentEntry {
         self.name == program.name && self.model.as_ref().is_none_or(is_model)
     }
 }
+
+/// The models that these folders of a repo name in full for this agent, and that each of them
+/// allows. An agent that needs a model starts only if this is a single one.
+pub fn models_for_all<'a>(folders: &[&'a [AgentEntry]], agent: &str) -> Vec<&'a str> {
+    let is_allowed = |model: &str| {
+        let entry = AgentEntry {
+            name: agent.into(),
+            model: Some(model.into()),
+        };
+        let mut folders = folders.iter();
+        folders.all(|agents| agents.iter().any(|one| one.allows(&entry)))
+    };
+    let named = folders.iter().flat_map(|agents| *agents);
+    let named = named.filter(|entry| entry.name == agent);
+    let mut named: Vec<&str> = named.filter_map(|entry| entry.model.as_deref()).collect();
+    named.sort_unstable();
+    named.dedup();
+    named.retain(|model| !model.ends_with('*') && is_allowed(model));
+    named
+}

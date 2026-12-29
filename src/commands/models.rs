@@ -2,6 +2,8 @@
 
 mod offer;
 
+use tokio::runtime::Runtime;
+
 use super::background::runtime;
 use super::{Context, say};
 use crate::ai::local::ENOUGH_TOKENS;
@@ -17,15 +19,26 @@ pub(super) fn run(context: &mut Context, is_demo: bool) -> Result<(), String> {
     let found = runtime.block_on(suited_models(&context.programs));
     let found = found.map_err(|error| without_list(&error))?;
     say(context, &list(&found))?;
-    let Some(first) = found.models.first() else {
+    let ollama = LocalOllama::new().map_err(|error| error.to_string())?;
+    go_on(context, &runtime, &ollama, &found.models, is_demo)
+}
+
+/// What comes after the list.
+fn go_on(
+    context: &mut Context,
+    runtime: &Runtime,
+    ollama: &LocalOllama,
+    models: &[SuitedModel],
+    is_demo: bool,
+) -> Result<(), String> {
+    let Some(first) = models.first() else {
         return Ok(());
     };
     // The demo has no settings.
     if is_demo || !context.interactive || !context.has_screen {
         return say(context, &by_hand(&first.model.name));
     }
-    let ollama = LocalOllama::new().map_err(|error| error.to_string())?;
-    offer::offer(context, &runtime, &ollama, &found.models)
+    offer::offer(context, runtime, ollama, models)
 }
 
 /// What the user does who gets a model without us.

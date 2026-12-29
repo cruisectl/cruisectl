@@ -52,7 +52,10 @@ pub enum PullError {
     #[error(transparent)]
     Local(#[from] LocalError),
     /// The reason is in the words of Ollama.
-    #[error("Ollama couldn't download {name}: {why}")]
+    #[error(
+        "Ollama couldn't download {name}: {why}\nOnce that is solved, try again: the download \
+         goes on where it stopped."
+    )]
     Refused { name: String, why: String },
     #[error(
         "Ollama stopped before it had all of {0}. Look if it still runs, then try again: the \
@@ -166,7 +169,7 @@ impl Pull {
     fn read(&mut self, line: &[u8], size: u64) -> Option<PullStep> {
         let Object(said) = serde_json::from_slice::<Object<Said>>(line).ok()?;
         if let Some(why) = said.error.text() {
-            self.error = Some(clean_start(why, MOST_REASON));
+            self.error = Some(clean_start(&only_hosts(why), MOST_REASON));
             return None;
         }
         self.is_done = said.status.text() == Some("success");
@@ -187,4 +190,22 @@ impl Pull {
             total: sum(|(_, total)| *total).max(size),
         })
     }
+}
+
+/// Leaves only the name of the server of each address. The rest is long, and can be signed so
+/// that whoever has it gets the file.
+fn only_hosts(text: &str) -> String {
+    const START: &str = "://";
+    let is_end = |c: char| c.is_whitespace() || "\"'<>".contains(c);
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some(at) = rest.find(START) {
+        let (before, address) = rest.split_at(at + START.len());
+        let end = address.find(is_end).unwrap_or(address.len());
+        let (address, after) = address.split_at(end);
+        let host = address.find(['/', '?', '#']).unwrap_or(address.len());
+        out.push_str(before);
+        out.push_str(&address[..host]);
+        rest = after;
+    }
+    out + rest
 }

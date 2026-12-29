@@ -15,7 +15,7 @@ use super::sources::tells_everybody;
 use crate::agent::agent_programs;
 use crate::ai::Program;
 use crate::clean::clean;
-use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
+use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig, models_for_all};
 use crate::domain::review::{Decision, Said};
 use crate::domain::work::{
     HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest,
@@ -504,31 +504,24 @@ pub(super) fn program_of(agent: &str) -> Result<Program, String> {
 
 /// The model for an agent that may work there, or `None` for the usual one of the
 /// program, which one with providers doesn't have. Every folder of the repo has to allow it.
-pub(in crate::engine) fn model_of(
+pub(crate) fn model_of(
     config: &Config,
     repo: &RepoConfig,
     agent: &str,
 ) -> Result<Option<String>, String> {
     let name = repo.github.as_deref().unwrap_or_default();
     let folders = folders_of(config, name);
-    let allows = |model: Option<&str>| {
-        let entry = AgentEntry {
-            name: agent.into(),
-            model: model.map(Into::into),
-        };
-        let mut folders = folders.iter();
-        folders.all(|(_, agents)| agents.iter().any(|one| one.allows(&entry)))
+    let folders: Vec<_> = folders.iter().map(|(_, agents)| *agents).collect();
+    let usual = AgentEntry {
+        name: agent.into(),
+        model: None,
     };
+    let allows_usual = |agents: &&[AgentEntry]| agents.iter().any(|one| one.allows(&usual));
     let needs_model = Program::named(agent).is_some_and(Program::has_providers);
-    if !needs_model && allows(None) {
+    if !needs_model && folders.iter().all(allows_usual) {
         return Ok(None);
     }
-    let named = folders.iter().flat_map(|(_, agents)| *agents);
-    let named = named.filter(|entry| entry.name == agent);
-    let mut named: Vec<&str> = named.filter_map(|entry| entry.model.as_deref()).collect();
-    named.sort_unstable();
-    named.dedup();
-    named.retain(|model| !model.ends_with('*') && allows(Some(model)));
+    let named = models_for_all(&folders, agent);
     match named[..] {
         [only] => Ok(Some(only.into())),
         _ => {

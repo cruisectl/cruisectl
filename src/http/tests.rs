@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue, RETRY_AFTER};
 use reqwest::{Method, Request, Url};
+use tokio::time::timeout;
 
 use super::address::address;
 use super::fake::{Fake, Reply, Seen, Service};
@@ -269,6 +270,19 @@ async fn an_answer_in_lines_may_take_hours_as_long_as_it_is_not_quiet_for_too_lo
     assert_eq!(patient.0, Ok(()));
     assert_eq!(patient.1, ["one", "two", "", "three"]);
     assert_eq!(hasty, (Err(Failure::TooLate), Vec::new()));
+}
+
+/// Such as an Ollama that hangs halfway through a download.
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_falls_silent_in_the_middle_is_given_up() {
+    let stuck = Reply::text(200, "one\ntwo\nthr").stuck();
+    let patience = Duration::from_secs(3 * 60 * 60);
+
+    let result = timeout(patience, lines_of(stuck, Duration::from_secs(60))).await;
+
+    let (result, lines) = result.expect("it doesn't wait forever");
+    assert_eq!(result, Err(Failure::TooLate));
+    assert_eq!(lines, ["one"]);
 }
 
 #[tokio::test(start_paused = true)]

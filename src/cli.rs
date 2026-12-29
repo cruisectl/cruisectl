@@ -85,7 +85,7 @@ pub enum Command {
     },
     /// Log out of a service
     Logout { service: Service },
-    /// List models of Ollama for agents that suit this computer. Needs llmfit
+    /// List models for agents that suit this computer, and download one. Needs llmfit
     Models,
     /// Show a report about a problem. Nothing is sent without you
     BugReport,

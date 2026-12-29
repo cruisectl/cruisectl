@@ -389,6 +389,8 @@ cruisectl models
 - The speeds are estimates, and real ones can be much lower. In our only trial, qwen3.5:9b wrote 27 tokens a second on an RTX 3080, while the list says 87. If a part of the model has to stay in the computer's memory, cruisectl calculates how much that slows it down. The form before the start of an agent asks Ollama itself what the model can do.
 - To download a model, type its number. cruisectl says its size again and asks you before Ollama starts, then shows how far it is. `Ctrl+C` stops the download. If you try again within an hour or while Ollama runs, it goes on where it stopped.
 - After the download, cruisectl asks Ollama whether the model can use tools and how much it keeps in mind, and warns you if that is too little. Then you choose the repos on GitHub whose code agents with this model may see. This adds the model to `agents` of these repos in your settings.
+- A repo can have only one model for OpenCode. If it has another one, cruisectl leaves it alone and says what to change.
+- If a repo has another agent but names no `reviewer`, OpenCode with this model can become the one that reviews what the other agent built. cruisectl says so before you choose, and how to keep the reviewer.
 - If Ollama doesn't run, or outside of a terminal, nothing is downloaded, and below the list are the steps to do it by hand.
 - Integrated graphics count only if Ollama uses them by default, such as those of a Ryzen AI Max. With others, or if llmfit can't tell the memory of a card, only the computer's memory counts.
 - Install the newest [Ollama](https://ollama.com) before you download a model. New models need it.

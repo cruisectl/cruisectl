@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 
 use icu_normalizer::ComposingNormalizerBorrowed;
 
-pub use ai::{AiConfig, AiProject, AiStories};
+pub use ai::{AiConfig, AiProject, AiStories, models_for_all};
 pub use check::repo::AGENTS;
 pub use check::tools::{HOLDS_LOGINS, holds_logins};
 pub use github::{GitHubConfig, TokenFrom};
