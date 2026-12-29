@@ -18,6 +18,8 @@ pub(super) enum Reach {
     With,
     /// Up to there, but not over the end of the last line.
     Words,
+    /// Up to there, which is the end of a line.
+    ToEnd,
     /// Whole lines.
     Lines,
 }
@@ -185,8 +187,9 @@ pub(super) fn before_line_break(text: &str, from: usize, to: usize) -> usize {
     text[blank..to].find('\n').map_or(to, |end| blank + end)
 }
 
-/// What `iw` and `aw` mean: the word around this place, and with `aw` the space beside it.
-pub(super) fn whole_word(text: &str, at: usize, key: &str) -> Option<Range<usize>> {
+/// What `iw` and `aw` mean: the word around this place, and with `aw` the space beside it. With
+/// a number also what follows, but not further than the line.
+pub(super) fn whole_words(text: &str, at: usize, key: &str, count: usize) -> Option<Range<usize>> {
     let (with_space, is_big) = match key {
         "iw" => (false, false),
         "iW" => (false, true),
@@ -195,22 +198,110 @@ pub(super) fn whole_word(text: &str, at: usize, key: &str) -> Option<Range<usize
         _ => return None,
     };
     let line = line(text, at);
-    let Some(here) = letter(text, at).filter(|_| at < line.end) else {
+    let kind_at = |at| {
+        let letter = letter(text, at).filter(|_| at < line.end);
+        letter.map(|letter| kind(letter, is_big))
+    };
+    let run = |at| {
+        let end = kind_at(at).map(|kind| end_of_kind(text, at, kind, is_big));
+        end.map_or(at, |end| end.min(line.end))
+    };
+    let Some(here) = kind_at(at) else {
         return Some(at..at);
     };
-    let of = kind(here, is_big);
-    let mut start = start_of_kind(text, at, of, is_big).max(line.start);
-    let mut end = end_of_kind(text, at, of, is_big).min(line.end);
-    if with_space {
-        let behind = letter(text, end).filter(|_| end < line.end);
-        match behind.map(|letter| kind(letter, is_big)) {
-            Some(behind) if of == Kind::Blank || behind == Kind::Blank => {
-                end = end_of_kind(text, end, behind, is_big).min(line.end);
-            }
-            _ => start = start_of_kind(text, start, Kind::Blank, is_big).max(line.start),
+    let start = start_of_kind(text, at, here, is_big).max(line.start);
+    if !with_space {
+        return Some(start..(0..count).fold(at, |end, _| run(end)));
+    }
+    let mut end = at;
+    let mut has_space = here == Kind::Blank;
+    for _ in 0..count {
+        end = run(end);
+        if here == Kind::Blank {
+            end = run(end);
+        } else {
+            has_space = kind_at(end) == Some(Kind::Blank);
+            end = if has_space { run(end) } else { end };
         }
     }
+    let start = if has_space {
+        start
+    } else {
+        start_of_kind(text, start, Kind::Blank, is_big).max(line.start)
+    };
     Some(start..end)
+}
+
+/// Whether this is `f`, `F`, `t` or `T` with a letter.
+pub(super) fn is_find(key: &str) -> bool {
+    key.len() > 1 && key.starts_with(['f', 'F', 't', 'T'])
+}
+
+/// Where such a key leads. `None` if the line has no such letter in this direction.
+pub(super) fn find(text: &str, from: usize, key: &str, count: usize) -> Option<Move> {
+    let mut letters = key.chars();
+    let sign = letters.next()?;
+    let wanted = letters.as_str();
+    let line = line(text, from);
+    let is_it = |(at, letter): (usize, &str)| (letter == wanted).then_some(at);
+    let nth = count.saturating_sub(1);
+    let there = if sign.is_lowercase() {
+        let start = right(text, from);
+        let behind = text[start..line.end].grapheme_indices(true);
+        behind.filter_map(is_it).nth(nth).map(|at| start + at)
+    } else {
+        let before = text[line.start..from].grapheme_indices(true).rev();
+        before.filter_map(is_it).nth(nth).map(|at| line.start + at)
+    };
+    there.map(|at| match sign {
+        'f' => Move {
+            to: at,
+            reach: Reach::With,
+        },
+        't' => Move {
+            to: previous(text, at),
+            reach: Reach::With,
+        },
+        'F' => Move {
+            to: at,
+            reach: Reach::Before,
+        },
+        _ => Move {
+            to: next(text, at),
+            reach: Reach::Before,
+        },
+    })
+}
+
+fn is_blank(text: &str) -> bool {
+    text.trim().is_empty()
+}
+
+/// Up to the start of a line means up to the end of the one before, so that the two don't
+/// become one. The error is whole lines, if nothing stands before the start.
+pub(super) fn without_last_break(
+    text: &str,
+    start: usize,
+    end: usize,
+) -> Result<Range<usize>, Range<usize>> {
+    let first = line(text, start);
+    let is_over_lines = end > first.end && line(text, end).start == end;
+    if !is_over_lines {
+        return Ok(start..end);
+    }
+    if is_blank(&text[first.start..start]) {
+        return Err(first.start..end - 1);
+    }
+    Ok(start..end - 1)
+}
+
+/// Whether these letters are all that several lines have.
+pub(super) fn are_whole_lines(text: &str, letters: &Range<usize>) -> bool {
+    let first = line(text, letters.start);
+    let last = line(text, letters.end);
+    letters.end > first.end
+        && is_blank(&text[first.start..letters.start])
+        && is_blank(&text[letters.end..last.end])
 }
 
 /// The next empty line in this direction, or the end of the text.
@@ -258,7 +349,7 @@ pub(super) fn go(text: &str, from: usize, key: &str, times: Option<usize>) -> Op
         "^" => (first_letter(text, line.start), Reach::Before),
         "$" => (
             self::line(text, lines_below(text, from, count - 1)).end,
-            Reach::Before,
+            Reach::ToEnd,
         ),
         // As in Vim, the number is the line to go to.
         "gg" => (nth_line(text, count), Reach::Lines),

@@ -7,20 +7,20 @@ use cruisectl::terminal::CursorShape;
 use super::posts_support::*;
 use super::support::*;
 
-const REDO: char = '\u{12}';
+pub const REDO: char = '\u{12}';
 const CTRL_D: char = '\u{4}';
 const CTRL_U: char = '\u{15}';
 const KEPT: &str = "The draft is kept. :wq or Ctrl+s sends it.";
-const LEAVE: char = '\u{1b}';
+pub const LEAVE: char = '\u{1b}';
 
-fn with_text(text: &str) -> Ui {
+pub fn with_text(text: &str) -> Ui {
     let mut page = page(PostKind::Comment);
     page.input.text = text.into();
     form_with(page)
 }
 
 /// Control characters stand for the key with Ctrl, except for Enter.
-fn press(ui: &mut Ui, keys: &str) {
+pub fn press(ui: &mut Ui, keys: &str) {
     for key in keys.chars() {
         match key {
             LEAVE => ui.key(ESC),
@@ -31,12 +31,12 @@ fn press(ui: &mut Ui, keys: &str) {
     }
 }
 
-fn text_of(ui: &mut Ui) -> String {
+pub fn text_of(ui: &mut Ui) -> String {
     typed(&ui.ctrl('s')).input.text
 }
 
 /// What the text is after these keys, pressed on its first letter.
-fn text_after(text: &str, keys: &str) -> String {
+pub fn text_after(text: &str, keys: &str) -> String {
     let mut ui = with_text(text);
     press(&mut ui, "\u{1b}gg0");
     press(&mut ui, keys);
@@ -44,18 +44,18 @@ fn text_after(text: &str, keys: &str) -> String {
 }
 
 /// The same with a `|` before the letter that the cursor is on.
-fn place_after(text: &str, keys: &str) -> String {
+pub fn place_after(text: &str, keys: &str) -> String {
     text_after(text, &format!("{keys}i|"))
 }
 
 #[track_caller]
-fn assert_places(text: &str, places: &[(&str, &str)]) {
+pub fn assert_places(text: &str, places: &[(&str, &str)]) {
     for (keys, expected) in places {
         assert_eq!(place_after(text, keys), *expected, "{keys:?}");
     }
 }
 
-fn is_open(ui: &Ui) -> bool {
+pub fn is_open(ui: &Ui) -> bool {
     ui.shows("Who sees it")
 }
 
@@ -111,7 +111,7 @@ fn a_letter_without_a_meaning_says_how_to_type() {
     let mut ui = with_text("One");
     ui.key(ESC);
     let says = "You aren't typing. Press i to type, or u to take back the last change.";
-    for key in ["m", "q", "gx", "dm"] {
+    for key in ["Q", "+", "gx", "dm"] {
         ui.keys(key);
         assert!(ui.shows(says), "{key}: {}", ui.text());
         ui.keys("h");
@@ -491,7 +491,7 @@ fn a_pasted_text_goes_in_and_can_be_taken_back() {
     ui.key(ESC);
     ui.buffer();
     ui.app.on_paste("dd ZZ ");
-    assert!(ui.shows("Ondd ZZ e"), "{}", ui.text());
+    assert!(ui.shows("Onedd ZZ "), "{}", ui.text());
     ui.keys("u");
     assert_eq!(text_of(&mut ui), "One");
 }

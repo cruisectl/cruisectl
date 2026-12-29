@@ -48,6 +48,7 @@ const NOT_KEPT: &str = "The engine isn't running, so the last words aren't saved
 const ON_ITS_WAY: &str = "This is still on its way to Jira. See :unsent.";
 /// What to do about a text that only the engine's memory has.
 const TRY_AGAIN: &str = "Not saved. Open it in :unsent to try again";
+const BRING_BACK: &str = "u takes back the last change, and Ctrl+r brings back what u took.";
 const STAYS: &str = "Nothing was thrown away.";
 const NO_STORY: &str = "Only stories can be commented so far. Open one, or go to one in a list.";
 const NO_COMMENT: &str = "Go to a comment in the text of the story first.";
@@ -320,6 +321,16 @@ impl App {
         })
     }
 
+    /// Whether `Ctrl+c` ends typing in the comment in front, as in Vim.
+    pub(super) fn has_comment_use_for_ctrl_c(&self) -> bool {
+        let Some(Dialog::Post(posting)) = self.dialogs.front() else {
+            return false;
+        };
+        let is_free = self.prompt.is_none() && posting.waits_for.is_none();
+        let sheet = posting.sheet.as_ref().filter(|_| is_free);
+        sheet.is_some_and(PostSheet::has_use_for_ctrl_c)
+    }
+
     fn close_posting(&mut self) {
         self.dialogs
             .retain(|dialog| !matches!(dialog, Dialog::Post(_)));
@@ -368,7 +379,7 @@ impl App {
             PostWish::Save => return self.save_post(),
             PostWish::Send => return self.send_post(None),
             PostWish::OnlyHere => return self.keep_hours_here(),
-            PostWish::Close => return self.leave_post(),
+            PostWish::Close => return self.close_post(),
             PostWish::Drop => {
                 let question = self.question_to_take_out();
                 if question.is_none() && self.is_post_empty() {
@@ -423,6 +434,27 @@ impl App {
             }
         }
         vec![effect]
+    }
+
+    /// Closes the form, but doesn't save nothing over the words that were there.
+    fn close_post(&mut self) -> Vec<Effect> {
+        let sheet = self.posting().and_then(|posting| posting.sheet.as_ref());
+        let is_emptied = sheet.is_some_and(PostSheet::is_emptied);
+        let is_comment = sheet.is_some_and(|sheet| sheet.page().kind != PostKind::Time);
+        if self.engine != Engine::Connected || !is_comment {
+            return self.leave_post();
+        }
+        if self.is_post_empty() && !is_emptied {
+            return self.throw_post_away();
+        }
+        let is_typed = self.posting().is_some_and(|posting| posting.is_typed);
+        if is_emptied && is_typed {
+            let text = self.emptied_post_question();
+            let question = Question::post(&text, PostYes::ThrowAway).after_no(BRING_BACK);
+            self.dialogs.push_front(question.into());
+            return Vec::new();
+        }
+        self.leave_post()
     }
 
     /// Closes the form. What was typed stays as a draft.

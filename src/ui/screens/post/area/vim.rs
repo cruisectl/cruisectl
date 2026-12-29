@@ -21,6 +21,14 @@ const TOO_LONG: &str = "That would be too long.";
 const NOTHING_CUT: &str = "Nothing is deleted or copied yet.";
 const NOTHING_TO_UNDO: &str = "There is nothing to undo.";
 const NOTHING_TO_REDO: &str = "There is nothing to redo.";
+const NO_SELECTING: &str = "There is no selecting here. d, c and y take a move, such as dw.";
+
+/// They do nothing here, but in Vim a move follows them. Its keys must not do anything by
+/// themselves either.
+const UNKNOWN_DEEDS: [&str; 11] = [
+    "gu", "gU", "g~", "gq", "gw", ">", "<", "=", "!", SELECT, "V",
+];
+const SELECT: &str = "v";
 
 /// What a key means to the form around the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,8 +38,10 @@ pub(in crate::ui) enum VimWish {
     Say(&'static str),
     /// The key has no meaning.
     Unknown,
-    /// A `:`, behind which a command follows.
-    Command,
+    /// The last change was taken back.
+    Undone,
+    /// A `:`, `/` or `?`, behind which more is typed.
+    Line(char),
     /// `ZZ`
     Send,
     /// `ZQ`
@@ -80,6 +90,8 @@ enum Deed {
 enum Typed<'a> {
     /// More has to follow.
     Unfinished,
+    /// A command that only Vim has, and whether more has to follow.
+    OnlyInVim { why: VimWish, goes_on: bool },
     Whole {
         deed: Option<Deed>,
         times: Option<usize>,
@@ -108,6 +120,18 @@ impl Vim {
 /// `2d3w` is a deed with `w`, six times.
 fn taken_apart(keys: &str) -> Typed<'_> {
     let (before, rest) = number(keys);
+    if let Some(name) = UNKNOWN_DEEDS.iter().find(|name| rest.starts_with(**name)) {
+        let (_, key) = number(&rest[name.len()..]);
+        let is_selecting = name.eq_ignore_ascii_case(SELECT);
+        return Typed::OnlyInVim {
+            why: if is_selecting {
+                VimWish::Say(NO_SELECTING)
+            } else {
+                VimWish::Unknown
+            },
+            goes_on: matches!(key, "" | "g" | "i" | "a") || awaits_letter(key),
+        };
+    }
     let deed = match rest.chars().next() {
         Some('d') => Some(Deed::Delete),
         Some('c') => Some(Deed::Change),
@@ -119,7 +143,7 @@ fn taken_apart(keys: &str) -> Typed<'_> {
         None => (None, rest),
     };
     let goes_on = match key {
-        "" | "g" => true,
+        "" | "g" | "f" | "F" | "t" | "T" => true,
         "i" | "a" => deed.is_some(),
         "r" | "Z" => deed.is_none(),
         _ => false,
@@ -127,11 +151,33 @@ fn taken_apart(keys: &str) -> Typed<'_> {
     if goes_on {
         return Typed::Unfinished;
     }
+    let is_only_in_vim = match deed {
+        Some(_) => key.starts_with(['\'', '`', '[', ']']),
+        None => key.starts_with(ONLY_IN_VIM),
+    };
+    if is_only_in_vim {
+        return Typed::OnlyInVim {
+            why: VimWish::Unknown,
+            goes_on: awaits_letter(key),
+        };
+    }
     let times = match (before, behind) {
         (None, None) => None,
         (one, other) => Some((one.unwrap_or(1) * other.unwrap_or(1)).min(MOST_TIMES)),
     };
     Typed::Whole { deed, times, key }
+}
+
+/// These keys of Vim take a letter with them, which must not do anything by itself.
+const ONLY_IN_VIM: [char; 9] = ['m', '\'', '`', '"', '@', 'q', 'z', '[', ']'];
+
+/// Whether the next key is a letter that belongs to this one, whatever it means alone.
+fn awaits_letter(key: &str) -> bool {
+    let mut letters = key.chars();
+    let last = letters.next_back();
+    let is_alone = letters.next().is_none();
+    let takes_one = |c| matches!(c, 'r' | 'f' | 'F' | 't' | 'T') || ONLY_IN_VIM.contains(&c);
+    is_alone && last.is_some_and(takes_one)
 }
 
 /// The number at the start. A `0` there is a key of its own.
@@ -170,6 +216,17 @@ impl Area {
         &self.vim.keys
     }
 
+    /// Whether there was a text at some time.
+    pub fn had_text(&self) -> bool {
+        let vim = &self.vim;
+        !vim.undos.is_empty() || !vim.redos.is_empty() || !vim.typed_from.text.is_empty()
+    }
+
+    /// Forgets the start of a command.
+    pub fn forget_keys(&mut self) {
+        self.vim.keys.clear();
+    }
+
     /// From now on, letters are commands.
     pub fn end_typing(&mut self) {
         let from = std::mem::take(&mut self.vim.typed_from);
@@ -194,6 +251,10 @@ impl Area {
 
     /// Puts another text in the place of this one. That can be undone.
     pub fn replace_all(&mut self, text: String) {
+        if !self.is_navigating() {
+            let from = std::mem::take(&mut self.vim.typed_from);
+            self.note_change(from);
+        }
         let before = self.version();
         self.cursor = text.len();
         self.text = text;
@@ -205,12 +266,17 @@ impl Area {
         }
     }
 
-    /// Puts in what the user pasted while letters are commands.
+    /// Puts in what the user pasted while letters are commands. As in Vim, it goes behind the
+    /// letter that the cursor is on, except in the first column.
     pub fn paste(&mut self, text: &str) {
         let before = self.version();
         self.vim.keys.clear();
+        if self.cursor > moves::line(&self.text, self.cursor).start {
+            self.cursor = moves::right(&self.text, self.cursor);
+        }
         self.insert(text);
         self.note_change(before);
+        self.cursor = moves::left(&self.text, self.cursor);
         self.stay_on_letter();
     }
 
@@ -266,15 +332,21 @@ impl Area {
             self.vim.keys.clear();
             return self.redo();
         }
-        // Behind an `r`, each key is the new letter.
+        // Behind an `r` or an `f`, only a letter counts, and no key that does the same as one.
+        let takes_letter = self.takes_letter();
         let letter = match event.code {
-            KeyCode::Char(c) if self.vim.keys.ends_with('r') => typed_character(c, event.modifiers),
+            KeyCode::Char(c) if takes_letter => typed_character(c, event.modifiers),
+            _ if takes_letter => None,
             _ => letter_for(event),
         };
         let Some(letter) = letter else {
             self.vim.keys.clear();
             return VimWish::Unknown;
         };
+        if matches!(letter, ':' | '/' | '?') && !takes_letter {
+            self.vim.keys.clear();
+            return VimWish::Line(letter);
+        }
         self.vim.keys.push(letter);
         let keys = std::mem::take(&mut self.vim.keys);
         match taken_apart(&keys) {
@@ -283,6 +355,12 @@ impl Area {
                 self.vim.column = column;
                 VimWish::Nothing
             }
+            Typed::OnlyInVim { why, goes_on } => {
+                if goes_on {
+                    self.vim.keys = keys;
+                }
+                why
+            }
             Typed::Whole {
                 deed: Some(deed),
                 times,
@@ -290,6 +368,16 @@ impl Area {
             } => self.on_part(deed, times, key),
             Typed::Whole { times, key, .. } => self.on_whole(times, key, column),
         }
+    }
+
+    /// Whether the command so far ends with a key that takes the next letter as it is.
+    fn takes_letter(&self) -> bool {
+        let keys = &self.vim.keys;
+        let before = keys.chars().next_back().map_or(0, char::len_utf8);
+        let (start, last) = keys.split_at(keys.len() - before);
+        let is_first = start.chars().all(|c| c.is_ascii_digit());
+        // A deed takes them only for `f` and `t`: `dr` is nothing.
+        awaits_letter(last) && (is_first || last != "r")
     }
 
     /// How far the keys go that turn pages.
@@ -324,8 +412,8 @@ impl Area {
         let rows = isize::try_from(count).unwrap_or(1);
         let line = moves::line(&self.text, self.cursor);
         match key {
-            "j" => self.go_rows(rows, column),
-            "k" => self.go_rows(-rows, column),
+            "j" | "gj" => self.go_rows(rows, column),
+            "k" | "gk" => self.go_rows(-rows, column),
             "i" => self.begin_typing(),
             "a" => self.type_at(moves::right(&self.text, self.cursor)),
             "I" => self.type_at(moves::first_letter(&self.text, line.start)),
@@ -341,12 +429,15 @@ impl Area {
             "Y" => return self.on_part(Deed::Copy, times, "y"),
             "p" | "P" => return self.put(count, key == "p"),
             "u" => return self.undo(count),
-            ":" => return VimWish::Command,
             "ZZ" => return VimWish::Send,
             "ZQ" => return VimWish::Drop,
             _ => {
                 if let Some(new) = key.strip_prefix('r') {
                     self.replace_letters(count, new);
+                } else if moves::is_find(key) {
+                    if let Some(there) = moves::find(&self.text, self.cursor, key, count) {
+                        self.cursor = there.to;
+                    }
                 } else if let Some(there) = moves::go(&self.text, self.cursor, key, times) {
                     self.cursor = there.to;
                     self.stay_on_letter();
@@ -413,8 +504,8 @@ impl Area {
     fn part(&self, deed: Deed, times: Option<usize>, key: &str) -> Result<Option<Part>, VimWish> {
         let (text, from) = (&self.text, self.cursor);
         let count = times.unwrap_or(1);
-        if let Some(word) = moves::whole_word(text, from, key) {
-            return Ok(Some(Part::Letters(word)));
+        if let Some(words) = moves::whole_words(text, from, key, count) {
+            return Ok(Some(Part::Letters(words)));
         }
         match key {
             "j" => {
@@ -430,7 +521,12 @@ impl Area {
             _ => {}
         }
         let is_on_word = !moves::is_blank_at(text, from);
+        let found = moves::find(text, from, key, count);
+        if moves::is_find(key) && found.is_none() {
+            return Ok(None);
+        }
         let there = match key {
+            _ if moves::is_find(key) => found,
             // It leaves the space behind the word, as it does in Vim.
             "w" | "W" if deed == Deed::Change && is_on_word => {
                 Some(moves::end_of_words(text, from, count, key == "W"))
@@ -441,9 +537,17 @@ impl Area {
         let letters = match reach {
             Reach::Lines => return Ok(Some(self.lines(from.min(to), from.max(to)))),
             Reach::With => from.min(to)..moves::next(text, from.max(to)),
-            Reach::Before => from.min(to)..from.max(to),
+            Reach::Before => match moves::without_last_break(text, from.min(to), from.max(to)) {
+                Ok(letters) => letters,
+                Err(lines) => return Ok(Some(Part::Lines(lines))),
+            },
+            Reach::ToEnd => from.min(to)..from.max(to),
             Reach::Words => from..moves::before_line_break(text, from, to),
         };
+        // As in Vim, whole lines are deleted without leaving an empty one.
+        if deed == Deed::Delete && moves::are_whole_lines(text, &letters) {
+            return Ok(Some(self.lines(letters.start, letters.end)));
+        }
         Ok(Some(Part::Letters(letters)))
     }
 
@@ -534,14 +638,14 @@ impl Area {
                 return if step == 0 {
                     VimWish::Say(NOTHING_TO_UNDO)
                 } else {
-                    VimWish::Nothing
+                    VimWish::Undone
                 };
             };
             let now = self.version();
             self.vim.redos.push(now);
             self.go_to_version(version);
         }
-        VimWish::Nothing
+        VimWish::Undone
     }
 
     fn redo(&mut self) -> VimWish {

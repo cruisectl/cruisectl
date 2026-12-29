@@ -69,8 +69,9 @@ impl PostSheet {
     fn draw_keys(&self, frame: &mut Frame, area: Rect, theme: Theme, hits: &Hits) {
         if let Some(command) = &self.command {
             let limit = usize::from(area.width).saturating_sub(2);
-            let (before, after) = command.visible(limit);
-            frame.render_widget(Line::raw(format!(":{before}{after}")), area);
+            let (before, after) = command.text.visible(limit);
+            let line = format!("{}{before}{after}", command.sign);
+            frame.render_widget(Line::raw(line), area);
             let column = u16::try_from(1 + width(before)).unwrap_or(0);
             frame.set_cursor_position(Position::new(area.x + column, area.y));
             return;

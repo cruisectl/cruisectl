@@ -11,6 +11,7 @@ pub(in crate::ui) use self::draw::title;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
+use self::navigating::TypedLine;
 use super::prompt::input::Input;
 use crate::domain::{Audience, Person, PostInput, PostKind, PostPage};
 
@@ -59,8 +60,7 @@ pub(in crate::ui) struct PostSheet {
     ignored: Option<usize>,
     /// Why the last thing didn't work.
     pub problem: Option<String>,
-    /// What is typed behind a `:`.
-    command: Option<Input>,
+    command: Option<TypedLine>,
     /// What the last key did, until the next one.
     told: Option<&'static str>,
     /// Whether the engine is away, so that nothing can be saved.
@@ -129,8 +129,14 @@ impl PostSheet {
 
     pub fn on_key(&mut self, event: KeyEvent) -> PostWish {
         self.told = None;
+        if let Some(wish) = self.on_quick_esc(event) {
+            return wish;
+        }
         if event.modifiers == KeyModifiers::CONTROL {
             match event.code {
+                KeyCode::Char('c') if self.has_use_for_ctrl_c() => {
+                    return self.on_key(KeyEvent::from(KeyCode::Esc));
+                }
                 KeyCode::Char('s') => return PostWish::Send,
                 KeyCode::Char('o') if self.has_report => return PostWish::OnlyHere,
                 KeyCode::Char('e') => return PostWish::Edit,
@@ -258,7 +264,7 @@ impl PostSheet {
     pub fn on_paste(&mut self, text: &str) -> PostWish {
         self.told = None;
         if let Some(command) = &mut self.command {
-            command.insert(text);
+            command.text.insert(text);
             return PostWish::Nothing;
         }
         self.change(|sheet| match sheet.focus {
