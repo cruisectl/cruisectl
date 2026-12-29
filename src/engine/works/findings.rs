@@ -1183,7 +1183,7 @@ mod tests {
     /// The user is asked again, but not about something that isn't there any more.
     #[test]
     fn a_decision_about_a_trial_that_can_not_be_read_is_asked_for_again() {
-        let gone = FindingState::Gone { on: sha() };
+        let gone = FindingState::Gone { fixed: None };
         for (state, is_asked) in [(FindingState::Open, true), (gone, false)] {
             let odd = note(TRIED, json!("odd"));
             let notes = vec![trial(&tried(finding(TRIED, state)), &[]), odd];

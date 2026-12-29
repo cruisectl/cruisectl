@@ -229,7 +229,7 @@ async fn an_app_that_had_too_little_time_is_no_finding() {
         &known,
         CancellationToken::new(),
     );
-    let ended = timeout(Duration::from_secs(30), start).await;
+    let ended = tokio::time::timeout(Duration::from_secs(30), start).await;
     let Err(failure) = ended.expect("the end of the time") else {
         panic!("this isn't about the app");
     };
