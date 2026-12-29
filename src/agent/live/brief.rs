@@ -256,9 +256,11 @@ fn linked(story: &Linked, hiding: &Hiding) -> Value {
     let safe = |text: &str| lines(&hiding.safe(text));
     let mut told = json!({
         "key": story.key.0,
-        "title": safe(&story.title),
         "status": safe(&story.status),
     });
+    if !story.title.is_empty() {
+        told["title"] = safe(&story.title);
+    }
     if let Some(how) = story.how() {
         told["relation"] = safe(&how);
     }
@@ -278,6 +280,7 @@ fn left_out(story: &StoryDetails, hiding: &Hiding) -> Vec<Value> {
         1 => all.push("1 comment".into()),
         count => all.push(format!("{count} comments").into()),
     }
+    all.extend(story.untold_titles().map(Value::from));
     if !story.attachments.is_empty() {
         let names = story.attachments.iter().map(|one| one.name.as_str());
         let names = names.collect::<Vec<_>>().join(", ");

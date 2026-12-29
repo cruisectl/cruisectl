@@ -65,6 +65,7 @@ use crate::domain::{
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
+use crate::ui::forms::answer::noted_folder;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 use doc::Doc;
@@ -488,8 +489,11 @@ impl Detail {
         }
     }
 
-    /// Whether the agent in a terminal can get the user's notes here.
+    /// Whether the user has notes for the agent that is shown, and it can have them now.
     fn gives_notes(&self, s: &Snapshot) -> bool {
+        if let Some(work) = self.work_of_folder(s) {
+            return work.can_be_told() && noted_folder(work, s).is_some();
+        }
         self.session_to_tell(s).is_some_and(|session| {
             let has_pr = || self.pr_to_tell(s, session).is_some();
             !session.state.is_over() && (has_pr() || has_folder_notes(s, session))
@@ -652,6 +656,14 @@ impl Detail {
         let part = self.row(s).map(|row| row.part).unwrap_or_default();
         let is_at = |session: &&&Session| part == format!("session {}", session.id);
         sessions.iter().find(is_at).or(sessions.last()).copied()
+    }
+
+    /// The work whose folder is in front, with what its agent has changed there so far.
+    pub(in crate::ui) fn work_of_folder<'a>(&self, s: &'a Snapshot) -> Option<&'a WorkView> {
+        let FolderOwner::Work(id) = self.folder_in_front()? else {
+            return None;
+        };
+        s.works.iter().flatten().find(|work| work.id == id)
     }
 
     /// The agent in a terminal that gets the user's notes here: also the one whose work folder

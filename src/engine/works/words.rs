@@ -32,13 +32,16 @@ use crate::domain::pr_text::{Gaps, Hiding, code_without_secrets};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
     Conversation, Facts, FixOrder, LOST_PART, LoopRules, Open, OwnWords, Step, StepRecord,
-    TakeLess, WorkId,
+    TakeLess, WorkId, notes_order,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
+use crate::engine::create::projects_beside;
 use crate::ports::{GitHub, LoopDeed};
 use crate::secrets::Hidden;
 use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
 
+const OTHER_LIMITS: &str =
+    "Your settings changed while this step was prepared, so no agent has started";
 const NOT_YET: &str = "This version of cruisectl can't do that yet";
 /// How long nothing may move before an agent counts as stalled.
 const QUIET: Duration = Duration::from_secs(10 * 60);
@@ -55,6 +58,10 @@ const MOST_QUESTION: usize = 4_000;
 pub trait Sources: Send + Sync {
     /// The story as it is now.
     async fn story(&self, saved: &SavedWork) -> Result<Box<StoryDetails>, Failure>;
+
+    /// Whether the agents of this work may still get titles of stories in these projects and
+    /// repos.
+    async fn may_tell(&self, saved: &SavedWork, projects: &[String]) -> Result<bool, Failure>;
 
     /// What the settings say now about this step.
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure>;
@@ -220,6 +227,8 @@ impl Wanted {
             match open {
                 Open::Wish { text, .. } => wanted.orders.push(text.clone()),
                 Open::Undo { .. } => {}
+                // They have an order of their own. Nobody can write one before a plan.
+                Open::Noted { .. } if step != Step::Plan => {}
                 // The order of a fix tells them.
                 _ if step == Step::Fix => {}
                 Open::Check { .. }
@@ -480,9 +489,11 @@ pub(super) const READ_LITTLE: &str = "Search the code for names before you open 
 
 /// What holds for each change of the files.
 #[derive(Clone, Copy)]
-struct How<'a> {
-    undo: &'a Undo,
-    hides_key: bool,
+pub(super) struct How<'a> {
+    pub undo: &'a Undo,
+    /// The user's notes on lines, if nothing is on GitHub yet.
+    pub notes: &'a FixOrder,
+    pub hides_key: bool,
 }
 
 /// What to do in this step, and the form of the answer.
@@ -493,7 +504,6 @@ fn order_of(
     fix: Option<&fix::Order>,
     how: How<'_>,
 ) -> (String, Value) {
-    let How { undo, hides_key } = how;
     let is_tidy_up = saved.work.is_tidy_up();
     let is_dropped = saved.work.asks_nobody();
     if step == Step::Plan {
@@ -505,12 +515,9 @@ fn order_of(
         };
     }
     let (task, shape) = match fix {
-        None if takes_less(saved) => {
-            let task = build::task_of(&tidy_up::less(), undo, hides_key);
-            (task, build::shape())
-        }
-        None => (build::task(undo, hides_key), build::shape()),
-        Some(fix) => (fix::task(fix, undo, hides_key), fix::shape()),
+        None if takes_less(saved) => build::order_of(&tidy_up::less(), how),
+        None => build::order(how),
+        Some(fix) => (fix::task(fix, how.undo, how.hides_key), fix::shape()),
     };
     // The rules are about changing files.
     let is_about_words = fix.is_some_and(|fix| fix.words.is_some());
@@ -632,11 +639,16 @@ impl Words {
         let (checks, to_check) = self
             .add_criteria(&mut briefing, saved, record, &story.criteria, has_begun)
             .await?;
+        // The order of a fix has them already.
+        let notes: &[Open] = if fix.is_some() { &[] } else { open };
+        let notes = notes_order(notes, &|text| self.hidden.redact(text));
+        briefing.add_order(&notes);
         if let Some(fix) = &fix {
             fix.add_to(&mut briefing, &self.hidden);
         }
         let how = How {
             undo: &wanted.undo,
+            notes: &notes,
             hides_key: means.hides_key,
         };
         let (mut task, shape) = order_of(saved, step, checks, fix.as_ref(), how);
@@ -671,6 +683,7 @@ impl Words {
                 data,
                 shape: Some(shape),
                 limits,
+                beside: projects_beside(&saved.work.story, &story),
             },
             story: Some(told),
             given: fix
@@ -744,6 +757,13 @@ impl Script for Words {
         if means.choice.program != job.choice.program {
             return Err(NoJob::OtherAgent);
         }
+        // Another try reads the story again, and leaves out what isn't allowed any more.
+        if !self.sources.may_tell(saved, &job.beside).await? {
+            return Err(NoJob::Failed(Failure {
+                why: OTHER_LIMITS.into(),
+                again: true,
+            }));
+        }
         let limits = limits_of(&means, saved)?;
         let limits = match step {
             Step::Readiness => {
@@ -799,7 +819,7 @@ impl Script for Words {
                 };
                 agreed::read_plan(record.attempt, asked, answer)
             }
-            Step::Build => build::read(answer),
+            Step::Build => build::read(answer, &record.before.told),
             Step::Fix => {
                 let given = match given {
                     Some(Given::Fix(given)) => Some(given),

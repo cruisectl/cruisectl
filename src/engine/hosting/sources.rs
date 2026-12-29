@@ -10,7 +10,7 @@ use tokio::time::sleep;
 use super::ReadSettings;
 use super::criteria::Criteria;
 use super::folders::repo_in;
-use super::requests::{agent_of, model_for, model_of, program_of, stays_here};
+use super::requests::{agent_of, agents_of, model_for, model_of, program_of, stays_here};
 use super::reviewer::reviewer_of;
 use super::settings::{Reader, copilot_effort};
 use crate::agent::local_model;
@@ -21,6 +21,7 @@ use crate::domain::work::{Step, WorkId};
 use crate::domain::{JiraAccount, OwnTaskKind, StoryDetails, StoryKey, StoryService, Unread};
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
+use crate::engine::create::{leave_out_titles, may_read_all};
 use crate::engine::details::NoStory;
 use crate::engine::works::{Failure, Means, PrMeans, Sources, no_kind};
 use crate::store::SavedWork;
@@ -83,6 +84,22 @@ impl Now {
         Ok(story)
     }
 
+    /// Without the titles of other stories that an agent of this repo may not read.
+    async fn readable(
+        &self,
+        saved: &SavedWork,
+        mut story: Box<StoryDetails>,
+    ) -> Result<Box<StoryDetails>, Failure> {
+        let read = self.settings.read(true).await;
+        let (config, _) = read.map_err(|why| Failure {
+            again: true,
+            ..question(&why)
+        })?;
+        let agents = agents_of(&config, &saved.work.repo);
+        leave_out_titles(&config, &saved.work.story, &mut story, &agents);
+        Ok(story)
+    }
+
     /// When the story changed for the last time, as far as the board knows. Another site can
     /// have a story with the same key.
     fn updated(&self, saved: &SavedWork) -> Result<Option<Timestamp>, String> {
@@ -112,7 +129,7 @@ impl Sources for Now {
         let mut pauses = (0..PAUSES).map(|time| FIRST_PAUSE * 2_u32.pow(time));
         loop {
             let unread = match self.ask(saved).await? {
-                Ok(story) => return Ok(story),
+                Ok(story) => return self.readable(saved, story).await,
                 Err(NoStory::Unread(unread)) => unread,
                 Err(NoStory::Elsewhere(now)) => return Err(question(&elsewhere(saved, &now))),
             };
@@ -165,6 +182,16 @@ impl Sources for Now {
             again: true,
             ..question(&no_kind(&saved.work.story))
         })
+    }
+
+    async fn may_tell(&self, saved: &SavedWork, projects: &[String]) -> Result<bool, Failure> {
+        let read = self.settings.read(true).await;
+        let (config, _) = read.map_err(|why| Failure {
+            again: true,
+            ..question(&why)
+        })?;
+        let agents = agents_of(&config, &saved.work.repo);
+        Ok(may_read_all(&config, projects, &agents))
     }
 
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure> {

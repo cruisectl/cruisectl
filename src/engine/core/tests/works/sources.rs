@@ -898,3 +898,89 @@ async fn the_key_tells_whether_there_is_a_story() {
     assert_eq!(story.key, key(STORY));
     assert_ne!(story.title, own_task().title());
 }
+
+/// Its subtasks and links are of PAY.
+#[tokio::test(start_paused = true)]
+async fn an_agent_gets_no_titles_of_stories_that_it_may_not_read() {
+    let two = Two::new().await;
+    let mut saved = saved(Some(samples::account()));
+    saved.work.story = key("OPS-4");
+    *two.t.fake.issue.lock().expect("lock") = Some((key("OPS-4"), key("PAY-142")));
+    let story_with = async |settings: String| {
+        let read = move |_| Config::parse(&settings, None).map_err(|all| all[0].to_string());
+        let story = Now::new(&two.t.engine, Arc::new(read)).story(&saved).await;
+        story.map(|story| {
+            let all = story.subtasks.iter().chain(&story.links);
+            let titles = all.map(|one| one.title.is_empty()).collect::<Vec<_>>();
+            assert_eq!(titles.len(), 4);
+            titles
+        })
+    };
+    let settings = |ours: &str, theirs: &str| {
+        format!(
+            "[[repos]]\npath = \"/ops\"\ngithub = \"{REPO}\"\nagents = [{ours}]\n\
+             [[repos]]\npath = \"/pay\"\njira_projects = [\"PAY\"]\nagents = [{theirs}]\n"
+        )
+    };
+
+    let claude = "\"claude\"";
+    assert_eq!(
+        story_with(settings(claude, claude)).await,
+        Ok(vec![false; 4])
+    );
+    assert_eq!(
+        story_with(settings(claude, "\"codex\"")).await,
+        Ok(vec![true; 4])
+    );
+    // A reviewer could be the other one.
+    let both = "\"claude\", \"codex\"";
+    assert_eq!(story_with(settings(both, claude)).await, Ok(vec![true; 4]));
+    // Nobody knows who may read what.
+    let wrong = story_with("wrong".into()).await.expect_err("a mistake");
+    assert!(wrong.again, "{wrong:?}");
+}
+
+/// It was OPS-900 at the handover and is PAY-142 now, as its links are of PAY.
+#[tokio::test(start_paused = true)]
+async fn the_titles_beside_a_story_that_moved_need_the_limits_of_their_project() {
+    for (theirs, is_told) in [("claude", true), ("codex", false)] {
+        let two = Two::new().await;
+        let mut saved = saved(Some(samples::account()));
+        saved.work.story = key("OPS-900");
+        let moved = Some((key("OPS-900"), key("PAY-142")));
+        *two.t.fake.new_key.lock().expect("lock") = moved;
+        let settings = format!(
+            "[[repos]]\npath = \"/ops\"\ngithub = \"{REPO}\"\njira_projects = [\"OPS\"]\n\
+             agents = [\"claude\"]\n\
+             [[repos]]\npath = \"/pay\"\njira_projects = [\"PAY\"]\nagents = [\"{theirs}\"]\n"
+        );
+        let read = move |_| Config::parse(&settings, None).map_err(|all| all[0].to_string());
+
+        let story = Now::new(&two.t.engine, Arc::new(read)).story(&saved).await;
+
+        let story = story.expect("a story");
+        let mut all = story.links.iter().chain(&story.subtasks);
+        assert!(all.all(|one| one.title.is_empty() != is_told), "{story:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_settings_say_whether_an_agent_may_still_get_a_title() {
+    let two = Two::new().await;
+    let saved = saved(Some(samples::account()));
+    let ask = async |theirs: &str, projects: &[&str]| {
+        let settings = format!(
+            "[[repos]]\npath = \"/pay\"\ngithub = \"{REPO}\"\nagents = [\"claude\"]\n\
+             [[repos]]\npath = \"/ops\"\njira_projects = [\"OPS\"]\nagents = [\"{theirs}\"]\n"
+        );
+        let read = move |_| Config::parse(&settings, None).map_err(|all| all[0].to_string());
+        let projects: Vec<_> = projects.iter().map(|one| String::from(*one)).collect();
+        let now = Now::new(&two.t.engine, Arc::new(read));
+        now.may_tell(&saved, &projects).await
+    };
+
+    assert_eq!(ask("claude", &["OPS"]).await, Ok(true));
+    assert_eq!(ask("codex", &["OPS"]).await, Ok(false));
+    assert_eq!(ask("claude", &["OPS", "NEW"]).await, Ok(false));
+    assert_eq!(ask("codex", &[]).await, Ok(true));
+}

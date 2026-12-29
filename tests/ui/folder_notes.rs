@@ -2,6 +2,7 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::folder_changes::{FolderChanges, FolderOwner};
+use cruisectl::domain::work::{Hold, Noted, Phase, Step, UserWish, WorkRequest, WorkView};
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -11,7 +12,7 @@ use uuid::Uuid;
 use super::detail_support::*;
 use super::reviewing::{answers, asks};
 use super::support::*;
-use super::works_support::one;
+use super::works_support::{asked_once, id, one};
 
 const NEW: &str = "src/http/limit.rs";
 /// Only in the new file.
@@ -760,28 +761,151 @@ fn a_file_with_hidden_signs_in_its_name_gets_no_note() {
     assert!(ui.bottom().contains(why), "{}", ui.text());
 }
 
-/// Such an agent gets notes only on its pull request.
-#[test]
-fn beside_an_agent_that_works_by_itself_a_note_says_when_it_can_have_it() {
-    let s = one(|work| work.has_begun = true);
+/// A story that an agent builds by itself. Its branch is the one of the made-up folder.
+fn built_by(change: impl FnOnce(&mut WorkView)) -> Snapshot {
+    let found = found();
+    one(|work| {
+        work.has_begun = true;
+        work.since = ago(9);
+        (work.repo, work.branch) = (found.repo, found.branch);
+        work.phase = Phase::Doing(Step::Test);
+        work.hold = Some(Hold::Paused);
+        change(work);
+    })
+}
+
+/// The changes in its folder.
+fn in_changes(s: Snapshot) -> Ui {
     let mut ui = detail(s, story(155));
     ui.keys("4");
     ui.size = (100, 45);
     let (ask, at) = ui.looks_for(now()).expect("a look");
-    assert!(
-        matches!(at, Subject::FolderChanges(FolderOwner::Work(_))),
-        "{at:?}"
-    );
-    let answer = Ok(Box::new(Content::FolderChanges(Some(Box::new(found())))));
+    assert_eq!(at, Subject::FolderChanges(FolderOwner::Work(id(1))));
+    tell_of_work(&mut ui, ask, found());
+    ui
+}
+
+fn tell_of_work(ui: &mut Ui, ask: u64, found: FolderChanges) {
+    let answer = Ok(Box::new(Content::FolderChanges(Some(Box::new(found)))));
+    let at = Subject::FolderChanges(FolderOwner::Work(id(1)));
     ui.app.on_message(ToUi::Look { ask, at, answer });
     ui.buffer();
+}
+
+/// The look that the form wants.
+fn look_of_work(effects: &[Effect]) -> u64 {
+    let mut looks = effects.iter().filter_map(|effect| match effect {
+        Effect::Send(ToEngine::Look { ask, at, .. }) => {
+            assert_eq!(*at, Subject::FolderChanges(FolderOwner::Work(id(1))));
+            Some(*ask)
+        }
+        _ => None,
+    });
+    looks.next_back().expect("a look")
+}
+
+#[test]
+fn an_agent_that_works_by_itself_gets_notes_on_its_files() {
+    let mine = older(vec![known("Why public?")]);
+    let mut ui = in_changes(built_by(|_| {}));
     ui.click(INSIDE);
     ui.keys("c");
-    let says = "Once there is a pull request, you can give it to the agent";
-    assert!(ui.shows(says), "{}", ui.text());
-
-    let (ui, _) = form(None);
     assert!(ui.shows("until you give it to the agent"), "{}", ui.text());
+
+    let s = built_by(|_| {});
+    let reviews = vec![mine.clone()];
+    let mut ui = in_changes(Snapshot { reviews, ..s });
+    assert!(ui.shows("Give notes"), "{}", ui.text());
+    let mut effects = ui.keys("C");
+    let (ask, request) = asks(&effects);
+    assert_eq!(request, DraftRequest::Read(branch()));
+    effects.extend(answers(&mut ui, ask, Some(mine)));
+    // Until the files are here, nobody knows where its line is.
+    assert!(ui.shows("0 of 1 go along"), "{}", ui.text());
+    let moved = with_lines_above(3);
+    tell_of_work(&mut ui, look_of_work(&effects), moved.clone());
+    insta::assert_snapshot!(ui.text());
+
+    ui.keys("Also this");
+    let request = asked_once(&ui.ctrl('s')).1;
+    let note = moved_to(&moved);
+    let what = UserWish::SendNotes {
+        text: "Also this".into(),
+        notes: vec![Noted {
+            note,
+            commit: Some(moved.changes.head),
+            may_not_fit: false,
+            is_wanted: false,
+        }],
+    };
+    let (work, seen) = (id(1), ago(9));
+    assert_eq!(request, WorkRequest::Tell { work, seen, what });
+}
+
+/// The note as it is in these changes.
+fn moved_to(found: &FolderChanges) -> LineRemark {
+    let mine = older(vec![known("Why public?")]);
+    mine.moved_to(&found.changes).lines.remove(0)
+}
+
+/// Its lines say nothing about notes on the branch of the work.
+#[test]
+fn files_of_another_branch_place_no_notes() {
+    let mine = older(vec![known("Why public?")]);
+    let reviews = vec![mine.clone()];
+    let s = Snapshot {
+        reviews,
+        ..built_by(|_| {})
+    };
+    let mut ui = in_changes(s);
+    let mut effects = ui.keys("C");
+    let (ask, _) = asks(&effects);
+    effects.extend(answers(&mut ui, ask, Some(mine)));
+    let other = FolderChanges {
+        branch: "main-2".into(),
+        ..found()
+    };
+    tell_of_work(&mut ui, look_of_work(&effects), other);
+    assert!(ui.shows("0 of 1 go along"), "{}", ui.text());
+}
+
+#[test]
+fn the_user_hears_why_an_agent_can_not_have_notes_yet() {
+    type Change = fn(&mut WorkView);
+    let mine = || vec![draft(vec![known("Why public?")])];
+    let cases: [(Change, &str); 5] = [
+        (|work| work.hold = None, "Pause it on the Agent tab"),
+        (
+            |work| work.phase = Phase::Doing(Step::Plan),
+            "The agent hasn't built anything yet",
+        ),
+        (
+            // It isn't stopped for nothing.
+            |work| (work.phase, work.hold) = (Phase::Doing(Step::Plan), None),
+            "The agent hasn't built anything yet",
+        ),
+        (
+            |work| (work.phase, work.hold) = (Phase::Queued, None),
+            "The agent hasn't built anything yet",
+        ),
+        (|work| work.hold = Some(Hold::TakenOver), "You have"),
+    ];
+    for (change, why) in cases {
+        let s = built_by(change);
+        let mut ui = in_changes(Snapshot {
+            reviews: mine(),
+            ..s
+        });
+        assert!(!ui.shows("Give notes"), "{}", ui.text());
+        assert_eq!(ui.keys("C"), []);
+        assert!(ui.shows(why), "{why}:\n{}", ui.text());
+    }
+
+    // Without a note, there is nothing to offer. It can still be told something.
+    let mut ui = in_changes(built_by(|_| {}));
+    assert!(!ui.shows("Give notes"), "{}", ui.text());
+    ui.keys("C");
+    assert!(ui.shows("Say what the agent should do."), "{}", ui.text());
 }
 
 /// Its text is there from the start, so nobody has to wait until the folder was read again.
