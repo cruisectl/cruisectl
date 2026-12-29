@@ -105,6 +105,7 @@ impl Words {
             })
         });
         briefing.add("checks", checks.collect());
+        Self::add_places(&mut briefing, saved, record, &story);
         let (instructions, data) = briefing.end(&format!("{JUDGE_TASK}\n\n{READ_LITTLE}"));
         // The story can take minutes. What the user has changed meanwhile counts.
         let means = self.sources.means(saved, record.step).await?;

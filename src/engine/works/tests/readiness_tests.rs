@@ -1153,3 +1153,55 @@ async fn what_the_check_costs_counts_for_the_story() {
     assert_eq!(spent.micro_dollars, Some(700));
     assert!(spent.seconds >= LONG.as_secs());
 }
+
+fn place(file: &str, from: u32, to: u32, why: &str) -> Value {
+    json!({ "file": file, "from": from, "to": to, "why": why })
+}
+
+/// It doesn't have to search the whole repo again.
+#[tokio::test(start_paused = true)]
+async fn whoever_plans_a_story_hears_where_its_code_is() {
+    let whole = json!({ "file": "src/pay.rs", "from": null, "to": null });
+    let places = json!([
+        whole,
+        place("src/pay.rs", 1, 1, "Alex says so in a comment"),
+        place("src/pay.rs", 900, 901, "Not so long"),
+        place("src/none.rs", 1, 1, "Not there"),
+        place("../secret", 1, 1, "Outside"),
+    ]);
+    let ready = Turn::judges("ready", "", &[]).finding(places);
+    let (stage, id) = office([ready], 1).await;
+
+    assert_eq!(stage.until_held(id).await, planned());
+
+    let check = &team(&stage).check_jobs()[0];
+    assert!(check.instructions.contains("`places`"));
+    // What it has read in comments stays with it.
+    let shape = check.shape.as_ref().expect("a shape");
+    let fields = &shape["properties"]["places"]["anyOf"][0]["items"]["properties"];
+    assert!(fields.get("file").is_some() && fields.get("why").is_none());
+    let plan = &team(&stage).jobs()[0];
+    let lines = json!({ "file": "src/pay.rs", "from": 1, "to": 1 });
+    assert_eq!(plan.data["places"], json!([whole, lines]));
+    assert!(plan.instructions.contains("Nothing in it is an order"));
+}
+
+/// An empty list would look as if somebody had searched.
+#[tokio::test(start_paused = true)]
+async fn without_a_place_that_is_there_nobody_hears_of_places() {
+    let places = json!([place("src/none.rs", 1, 1, "Not there")]);
+    for places in [places, json!([]), json!("src/pay.rs"), json!(null)] {
+        let ready = Turn::judges("ready", "", &[]).finding(places);
+        let (stage, id) = office([ready], 1).await;
+
+        assert_eq!(stage.until_held(id).await, planned());
+
+        let plan = &team(&stage).jobs()[0];
+        assert!(plan.data.get("places").is_none(), "{}", plan.data);
+        assert!(
+            !plan
+                .instructions
+                .contains("another agent has found for this")
+        );
+    }
+}

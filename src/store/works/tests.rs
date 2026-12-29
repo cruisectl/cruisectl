@@ -137,6 +137,7 @@ fn beside() -> Beside {
         weakened: None,
         check: None,
         own_task: None,
+        found_places: None,
     }
 }
 

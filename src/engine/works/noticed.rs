@@ -55,19 +55,25 @@ pub(super) fn without_part(answer: &Value) -> Value {
     rest
 }
 
+/// A list in which a `file` that begins with the folder of the agent is one of the repo.
+pub(super) fn in_repo(folder: &Path, list: &Value) -> Value {
+    let mut list = list.clone();
+    for one in list.as_array_mut().into_iter().flatten() {
+        if let Some(Value::String(file)) = one.get_mut("file") {
+            let in_repo = Path::new(file.trim()).strip_prefix(folder);
+            if let Some(path) = in_repo.ok().and_then(Path::to_str) {
+                *file = path.into();
+            }
+        }
+    }
+    list
+}
+
 impl Words {
     /// See [`Script::noticed`](super::outside::Script::noticed). A path that begins with the
     /// folder of the agent is one of the repo, and no secret stays in what is saved.
     pub(super) fn noticed_in(&self, folder: &Path, answer: &Value) -> Claims {
-        let mut noticed = answer[PART].clone();
-        for one in noticed.as_array_mut().into_iter().flatten() {
-            if let Some(Value::String(file)) = one.get_mut("file") {
-                let in_repo = Path::new(file.trim()).strip_prefix(folder);
-                if let Some(path) = in_repo.ok().and_then(Path::to_str) {
-                    *file = path.into();
-                }
-            }
-        }
+        let noticed = in_repo(folder, &answer[PART]);
         Claims::read(&noticed, |text| self.hidden.redact(text))
     }
 }
@@ -91,7 +97,7 @@ impl Task {
             step: self.record.id,
             at: outside.clock.now(),
         };
-        let files = self.look_up_all(&claims).await;
+        let files = self.look_up_all(claims.paths().into_iter()).await;
         let left_out = claims.left_out;
         let noticed = claims.keep(&from, |path| {
             let file = files.iter().find(|(known, _)| known == path);
@@ -104,10 +110,13 @@ impl Task {
     }
 
     /// Those that it finds in time, and before somebody stops the work.
-    async fn look_up_all(&self, claims: &Claims) -> Vec<(String, InCommit)> {
+    pub(super) async fn look_up_all<'a>(
+        &self,
+        paths: impl Iterator<Item = &'a str> + Send,
+    ) -> Vec<(String, InCommit)> {
         let mut files = Vec::new();
         let look = async {
-            for path in claims.paths() {
+            for path in paths {
                 files.push((path.to_owned(), self.look_up(path).await));
             }
         };

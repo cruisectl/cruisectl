@@ -3,11 +3,11 @@
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
-use super::noticed;
 use super::outside::Reading;
 use super::words::{CANNOT, READ_LITTLE, cannot, no_answer};
+use super::{found_places, noticed};
 use crate::domain::agreed::checks_shape;
-use crate::domain::work::{StepEnd, Yield};
+use crate::domain::work::{Step, StepEnd, Yield};
 use crate::store::{StepLine, StepPart, StepResult};
 
 const TASK: &str = "Make a plan for this story. You can only read now, and you build it in the \
@@ -62,7 +62,8 @@ fn task(checks: Checks) -> String {
         }
     };
     format!(
-        "{TASK}{checks}\n- {}\n- {CANNOT}\n\n{READ_LITTLE}",
+        "{TASK}{checks}\n- {}\n- {}\n- {CANNOT}\n\n{READ_LITTLE}",
+        found_places::task(Step::Plan),
         noticed::task()
     )
 }
@@ -88,7 +89,7 @@ pub(super) fn shape(checks: Checks) -> Value {
         }
         Checks::Any => shape["properties"]["checks"] = json!({}),
     }
-    noticed::with_part(shape)
+    found_places::with_part(noticed::with_part(shape), Step::Plan)
 }
 
 /// Without the checks, which are read with the list that the agent got.

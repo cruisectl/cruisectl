@@ -14,6 +14,7 @@ use super::readiness::Judge;
 use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::agreed;
+use crate::domain::found_places::FoundPlace;
 use crate::domain::noticed::{Claims, StepNoticed};
 use crate::domain::numbers::WorkRecord;
 use crate::domain::pr_text::Places;
@@ -551,6 +552,12 @@ pub trait Script: Judge {
     /// The agent has worked in `folder`. `None` without an answer.
     fn noticed(&self, _folder: &Path, _: &AgentEnd) -> Option<Claims> {
         None
+    }
+
+    /// Where the agent of this step has found what the story is about, before anybody has looked
+    /// whether the commit has that. The agent has worked in `folder`.
+    fn found_places(&self, _: Step, _folder: &Path, _: &AgentEnd) -> Vec<FoundPlace> {
+        Vec::new()
     }
 
     /// What to remember if the story has changed since an agent has read it last. Nobody

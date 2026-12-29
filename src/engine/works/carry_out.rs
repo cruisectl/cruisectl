@@ -548,6 +548,13 @@ async fn let_agent(task: &Task) -> Outcome {
         notes,
         about_checks,
     } = task.result(&place, given.as_ref(), &end).await;
+    let found_places = match &story {
+        Some(story) => {
+            let print = story.print.clone();
+            task.found_places(&folder, print, &end).await
+        }
+        None => None,
+    };
     // Any other end can have come before it read the story.
     let has_answered = matches!(told, StepEnd::Done(_) | StepEnd::GaveUp(_));
     let event = Event::Ended {
@@ -571,6 +578,7 @@ async fn let_agent(task: &Task) -> Outcome {
         has_lost: false,
         new_secrets: Vec::new(),
         noticed: task.noticed(&folder, &end).await,
+        found_places,
     }
 }
 

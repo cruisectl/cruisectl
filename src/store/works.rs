@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::{Loaded, Store, StoreError};
 use super::{log, noticed, numbers};
+use crate::domain::found_places::FoundPlaces;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::numbers::WorkRecord;
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
@@ -107,6 +108,9 @@ pub struct Beside {
     /// What it is about, if that is no story. The key of the work says whether there has to be one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own_task: Option<Box<OwnTask>>,
+    /// Where agents have found what the story is about. It only saves the next ones a search.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub found_places: Option<FoundPlaces>,
 }
 
 /// What was checked before the plan, and what the user said to that.
