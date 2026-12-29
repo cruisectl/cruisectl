@@ -21,6 +21,7 @@ use tokio::sync::Mutex;
 
 use self::list::Lists;
 use self::look::{Given, Look, about};
+use self::moves::ways;
 use self::project::{Plan, Project, order};
 use self::status::Preview;
 use super::answer::Missing;
@@ -31,7 +32,7 @@ use crate::domain::report::Facts;
 use crate::domain::{IssueGap, PostKind, StoryDetails, StoryKey};
 use crate::ports::{
     Ask, Fetched, Jira, LostPost, NewPost, NotPosted, OpenPost, PortError, Posted, RankMove,
-    Refusal, SprintMove, StatusMove, StoryMoved, Unplanned,
+    Refusal, SprintMove, StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
 const NO_ACTIVITY: &str = "cruisectl can't read yet what you did in your issues. Look at them on \
@@ -175,6 +176,11 @@ impl Jira for Issues {
     async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         let hands = Hands::new(&self.client, &self.client.me().id);
         moves::make(&hands, &self.preview, self.project.as_deref(), change).await
+    }
+
+    async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
+        let reader = self.reader().for_user();
+        Ok(ways::read(&reader, &self.preview, self.project.as_deref(), key).await?)
     }
 
     async fn rank(&self, change: &RankMove) -> Result<(), PortError> {

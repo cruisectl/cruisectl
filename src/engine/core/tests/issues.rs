@@ -16,7 +16,7 @@ use crate::domain::report::Detail;
 use crate::domain::samples::account_on_github;
 use crate::domain::{
     AiRequest, BoardId, Content, IssueGap, IssueParts, LogEntry, PostAnswer, PostKind, PostRequest,
-    StatusId, StoryAnswer, StoryDetails, StoryRequest, StoryService, Subject,
+    StatusId, StoryAnswer, StoryDetails, StoryRequest, StoryService, Subject, ToReview,
 };
 use crate::engine::Desk;
 use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, list, of};
@@ -628,6 +628,213 @@ async fn an_issue_goes_to_another_column_and_back() {
     assert!(*is_open.lock().expect("lock"));
     engine.sync().await;
     assert_eq!(column_of(&engine), "Backlog");
+}
+
+/// The status of the only issue. Its repo has these, and "In review" is where the team looks.
+#[derive(Clone)]
+struct Moving {
+    now: std::sync::Arc<Mutex<&'static str>>,
+    /// What GitHub says about the repo and the login when it is asked where the issue can go.
+    has_statuses: std::sync::Arc<Mutex<bool>>,
+    may_move: std::sync::Arc<Mutex<bool>>,
+}
+
+impl Moving {
+    /// Somebody works on the issue.
+    fn new(profile: &Profile) -> Self {
+        let moving = Self {
+            now: std::sync::Arc::new(Mutex::new("S3")),
+            has_statuses: std::sync::Arc::new(Mutex::new(true)),
+            may_move: std::sync::Arc::new(Mutex::new(true)),
+        };
+        let (listed, which, at, set) = (
+            moving.clone(),
+            moving.clone(),
+            moving.clone(),
+            moving.clone(),
+        );
+        profile.both.world.fake.edit(|data| {
+            *data = std::mem::take(data)
+                .answers("Issues", move |asked| listed.list(asked))
+                .answers("WhichIssue", move |asked| {
+                    let may_move = *which.may_move.lock().expect("lock");
+                    let id = asked["number"].to_string();
+                    let issue = json!({"id": id, "viewerCanSetStatus": may_move});
+                    Reply::graph(&json!({"repository": {"issue": issue}}), &[])
+                })
+                .answers("WhereIs", move |asked| at.place(asked))
+                .answers("SetStatus", move |asked| {
+                    let to = asked["status"].as_str().expect("an ID");
+                    let known = ["S3", "S4", "S5"].into_iter().find(|id| *id == to);
+                    set.put(known.expect("a status of the repo"));
+                    let issue = json!({"state": "OPEN", "stateReason": null, "status": set.now()});
+                    Reply::graph(&json!({"made": {"issue": issue}}), &[])
+                });
+        });
+        moving
+    }
+
+    fn status(id: &str) -> Value {
+        let (name, key, state) = match id {
+            "S3" => ("In progress", "started", "OPEN"),
+            "S4" => ("In review", "started", "OPEN"),
+            _ => ("Done", "completed", "CLOSED"),
+        };
+        json!({"id": id, "name": name, "category": {"key": key, "state": state}})
+    }
+
+    fn all() -> Value {
+        let all = ["S3", "S4", "S5"].map(Self::status);
+        json!({"nodes": all})
+    }
+
+    fn put(&self, id: &'static str) {
+        *self.now.lock().expect("lock") = id;
+    }
+
+    fn now(&self) -> Value {
+        Self::status(*self.now.lock().expect("lock"))
+    }
+
+    fn list(&self, asked: &Value) -> Reply {
+        list(asked).changed(|body: &mut Value| {
+            let repo = &mut body["data"]["repository"];
+            repo["planningStatuses"] = Self::all();
+            for issue in repo["issues"]["nodes"].as_array_mut().expect("a list") {
+                issue["status"] = self.now();
+            }
+        })
+    }
+
+    fn place(&self, asked: &Value) -> Reply {
+        // The list has another ID for the only issue.
+        let number = asked["id"].as_str().and_then(|id| id.parse().ok());
+        let has_statuses = *self.has_statuses.lock().expect("lock");
+        let all = has_statuses.then(Self::all);
+        let issue = json!({
+            "number": number.unwrap_or(1_u64),
+            "state": "OPEN",
+            "stateReason": null,
+            "repository": {"nameWithOwner": "shop/pay", "planningStatuses": all},
+            "status": has_statuses.then(|| self.now()),
+        });
+        Reply::graph(&json!({"node": issue}), &[])
+    }
+}
+
+async fn where_to(engine: &Engine, key: &str) -> ToReview {
+    let at = Subject::ToReview {
+        story: StoryKey(key.into()),
+        repo: "shop/pay".into(),
+    };
+    match *engine.look_at(at).await.expect("an answer") {
+        Content::ToReview(to) => to,
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn why_it_stays(engine: &Engine) -> String {
+    match where_to(engine, "shop/pay#1").await {
+        ToReview::Stays { why, .. } => why,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_issue_waits_for_the_review_of_its_pull_request_in_its_own_column() {
+    let profile = Profile::new(ISSUES);
+    Moving::new(&profile);
+    let engine = profile.synced().await;
+
+    let to = where_to(&engine, "shop/pay#1").await;
+    let trip = to.trip().expect("a way");
+    let ids = [&trip.from, &trip.to].map(|status| status.id.0.as_str());
+    assert_eq!(ids, ["S3", "S4"]);
+    assert_eq!(trip.column.as_deref(), Some("In review"));
+
+    let ToReview::Stays { why, .. } = where_to(&engine, "shop/pay#9").await else {
+        panic!("the board doesn't show it");
+    };
+    assert!(why.ends_with("Move it on GitHub."), "{why}");
+}
+
+/// GitHub moves an issue itself once its pull request is no draft any more, and that can be
+/// between the look of the form and our move.
+#[tokio::test]
+async fn an_issue_that_github_has_moved_already_is_left_there() {
+    let me = Uuid::new_v4();
+    for (meanwhile, says) in [
+        ("S4", "shop/pay#1 is in In review already."),
+        ("S5", "shop/pay#1 was in In progress and is now in Done."),
+    ] {
+        let profile = Profile::new(ISSUES);
+        let moving = Moving::new(&profile);
+        let engine = profile.synced().await;
+        let to = where_to(&engine, "shop/pay#1").await;
+        let trip = to.trip().expect("a way");
+        moving.put(meanwhile);
+
+        let account = trip.account.as_ref();
+        let moved = engine.act_for(account, me, 0, trip.action(), true).await;
+
+        let (Done(text) | ActionOutcome::Failed(text)) = moved else {
+            panic!("{moved:?}");
+        };
+        assert!(text.contains(says), "{text}");
+        assert_eq!(*moving.now.lock().expect("lock"), meanwhile);
+        assert!(engine.undo_offer(me).is_none(), "{meanwhile}");
+    }
+}
+
+#[tokio::test]
+async fn an_issue_comes_back_from_the_review() {
+    let profile = Profile::new(ISSUES);
+    let moving = Moving::new(&profile);
+    let engine = profile.synced().await;
+    let to = where_to(&engine, "shop/pay#1").await;
+    let trip = to.trip().expect("a way");
+    let me = Uuid::new_v4();
+
+    let account = trip.account.as_ref();
+    let moved = engine.act_for(account, me, 0, trip.action(), true).await;
+    assert_eq!(moved, done("Moved shop/pay#1 to In review."));
+    assert_eq!(*moving.now.lock().expect("lock"), "S4");
+
+    let offer = engine.undo_offer(me).expect("an undo");
+    let undone = engine.act(me, 1, Action::undo(offer.change), true).await;
+    assert!(matches!(undone, Done(_)), "{undone:?}");
+    assert_eq!(*moving.now.lock().expect("lock"), "S3");
+}
+
+/// The other issues of the board can have statuses, so only the issue itself tells it.
+#[tokio::test]
+async fn an_issue_without_statuses_can_not_wait_for_a_review() {
+    let profile = Profile::new(ISSUES);
+    let moving = Moving::new(&profile);
+    let engine = profile.synced().await;
+    *moving.has_statuses.lock().expect("lock") = false;
+
+    let key = "shop/pay#1";
+    let to = where_to(&engine, key).await;
+
+    assert_eq!(to, ToReview::OnlyOpenOrClosed(StoryKey(key.into())));
+}
+
+#[tokio::test]
+async fn an_issue_that_the_login_may_not_move_stays() {
+    let profile = Profile::new(ISSUES);
+    let moving = Moving::new(&profile);
+    let engine = profile.synced().await;
+    *moving.may_move.lock().expect("lock") = false;
+
+    let why = why_it_stays(&engine).await;
+    let start = "Your login may not change the status of this issue";
+    assert!(why.starts_with(start), "{why}");
+
+    // Then nobody has to move it.
+    moving.put("S4");
+    let to = where_to(&engine, "shop/pay#1").await;
+    assert!(matches!(to, ToReview::There { .. }), "{to:?}");
 }
 
 #[tokio::test]
