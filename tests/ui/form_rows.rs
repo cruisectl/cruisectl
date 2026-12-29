@@ -7,6 +7,7 @@ use cruisectl::protocol::{DraftRequest, ToEngine};
 use cruisectl::ui::app::Effect;
 
 use super::detail_support::*;
+use super::pull_requests;
 use super::reviewing;
 use super::reviewing_team;
 use super::support::*;
@@ -177,7 +178,21 @@ fn the_wheel_never_moves_the_keys_to_another_row() {
         ui.click("Rebase");
         ui
     };
-    let all: [fn() -> Ui; 3] = [|| merging(|_| {}), rebased, || reviewing_team::form(85)];
+    let on_code = |key| {
+        let mut ui = reviewing::changes(snapshot());
+        reviewing::form(&mut ui, key, None);
+        ui
+    };
+    let all: [&dyn Fn() -> Ui; 6] = [
+        &|| merging(|_| {}),
+        &rebased,
+        &|| reviewing_team::form(85),
+        // A note, and a review.
+        &|| on_code("c"),
+        &|| on_code("a"),
+        // One row, so that the cursor in it has nowhere to go either.
+        &|| pull_requests::texts(|plan| plan.body = "Why".into()),
+    ];
     for open in all {
         let mut ui = open();
         for _ in 0..5 {

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use cruisectl::domain::{
     AgentAnswer, AgentNote, AgentOffer, AgentRequest, AgentToAllow, AgentYes, LocalNote,
     LostStories, Price, RepoToAllow, StoryKey,
@@ -252,6 +252,20 @@ fn one_long_press_never_allows_and_starts() {
             starts(&ui.app.on_key(ctrl_s(), later + Duration::from_secs(6)));
         }
     }
+}
+
+/// The yes goes into the settings. It could have been held since long before the question.
+#[test]
+fn a_held_key_allows_nothing() {
+    let mut ui = at_claude(only_closed());
+    ui.buffer();
+    let later = now() + Duration::from_secs(5);
+    let held = KeyEvent {
+        kind: KeyEventKind::Repeat,
+        ..ctrl_s()
+    };
+    assert_eq!(ui.app.on_key(held, later), []);
+    allows(&ui.app.on_key(ctrl_s(), later));
 }
 
 #[test]
