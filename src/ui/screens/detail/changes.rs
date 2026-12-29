@@ -304,12 +304,7 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
     total.extend(sizes(doc, sum(|file| file.added), sum(|file| file.removed)));
     doc.line(total);
     if changes.is_cut && !beside.is_new {
-        doc.prose_note(match beside.from {
-            ReadFrom::GitHub => {
-                "There are more files. Open the pull request in the browser to see them all."
-            }
-            ReadFrom::Folder => "There are more files. The work folder has them all.",
-        });
+        doc.prose_note(more_files(beside.from));
     }
     if files.len() > 1 {
         draw_list(doc, &files);
@@ -359,6 +354,15 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
             reader: beside.reader,
         };
         diff::draw(doc, index, file, &below);
+    }
+}
+
+fn more_files(from: ReadFrom) -> &'static str {
+    match from {
+        ReadFrom::GitHub => {
+            "There are more files. Open the pull request in the browser to see them all."
+        }
+        ReadFrom::Folder => "There are more files. The work folder has them all.",
     }
 }
 
