@@ -14,38 +14,38 @@ use crate::github::tests::start;
 use crate::ports::{CHANGE_LIMIT, IssueClosed, Jira, PortError, StatusMove};
 
 /// What GitHub has. Its answers and changes follow from that.
-struct Shop {
-    repo: &'static str,
-    is_open: bool,
-    reason: Option<&'static str>,
-    status: Option<&'static str>,
+pub(super) struct Shop {
+    pub(super) repo: &'static str,
+    pub(super) is_open: bool,
+    pub(super) reason: Option<&'static str>,
+    pub(super) status: Option<&'static str>,
     /// Those of the repo. `None` without the preview.
-    statuses: Option<Vec<Value>>,
+    pub(super) statuses: Option<Vec<Value>>,
     /// Whether GitHub doesn't even know the fields of the preview.
-    is_old: bool,
-    choice: Option<(&'static str, &'static str)>,
+    pub(super) is_old: bool,
+    pub(super) choice: Option<(&'static str, &'static str)>,
     /// The field of the Project, if it has one.
-    field: Option<&'static str>,
+    pub(super) field: Option<&'static str>,
     /// The Projects that have the issue. `null` for one that the login may not see.
-    projects: Vec<Option<&'static str>>,
-    more_projects: usize,
+    pub(super) projects: Vec<Option<&'static str>>,
+    pub(super) more_projects: usize,
     /// Errors as pairs of type and path, beside the answer to where the issue is.
-    errors: Vec<(&'static str, &'static str)>,
-    broken_project: Option<Reply>,
-    broken_issue: Option<Reply>,
+    pub(super) errors: Vec<(&'static str, &'static str)>,
+    pub(super) broken_project: Option<Reply>,
+    pub(super) broken_issue: Option<Reply>,
     /// The answer to every change, which isn't made then.
-    refusal: Option<Reply>,
+    pub(super) refusal: Option<Reply>,
     /// What each change answers after it was made.
-    lost: Option<Reply>,
+    pub(super) lost: Option<Reply>,
     /// How long each question takes.
-    takes: Duration,
+    pub(super) takes: Duration,
     /// When an open choice opens the issue again, if the Project shares its statuses.
-    opens_after: Option<Duration>,
-    opens_at: Option<Instant>,
+    pub(super) opens_after: Option<Duration>,
+    pub(super) opens_at: Option<Instant>,
     /// Whether a change of the Project says nothing about the issue.
-    is_silent: bool,
+    pub(super) is_silent: bool,
     /// The answer to the look after a change.
-    broken_look: Option<Reply>,
+    pub(super) broken_look: Option<Reply>,
 }
 
 impl Default for Shop {
@@ -217,25 +217,45 @@ impl Shop {
     }
 }
 
+/// There is no other issue.
+fn which(asked: &Value) -> Reply {
+    let issue = |issue: Value| json!({"repository": {"issue": issue}});
+    if *asked == json!({"owner": "shop", "name": "pay", "number": 12}) {
+        return Reply::graph(&issue(json!({"id": "I_12"})), &[]);
+    }
+    Reply::graph(&issue(Value::Null), &[("NOT_FOUND", "repository.issue")])
+}
+
 fn leak(value: &Value) -> &'static str {
     value.as_str().expect("a text").to_string().leak()
 }
 
+const QUESTIONS: [&str; 5] = [
+    "WhichIssue",
+    "ProjectFields",
+    "WhereIs",
+    "WhereOnProject",
+    "StateAfter",
+];
+
 type Change = fn(&mut Shop, &Value) -> Reply;
 
-struct World {
-    fake: Fake,
-    shop: Arc<Mutex<Shop>>,
-    issues: Issues,
+pub(super) struct World {
+    pub(super) fake: Fake,
+    pub(super) shop: Arc<Mutex<Shop>>,
+    pub(super) issues: Issues,
 }
 
 impl World {
-    async fn new(shop: Shop) -> Self {
+    pub(super) async fn new(shop: Shop) -> Self {
         Self::with(shop, None).await
     }
 
     /// The Project `shop/7` with the issue, which has this choice there.
-    async fn on_project(choice: Option<(&'static str, &'static str)>, shop: Shop) -> Self {
+    pub(super) async fn on_project(
+        choice: Option<(&'static str, &'static str)>,
+        shop: Shop,
+    ) -> Self {
         let shop = Shop {
             choice,
             field: Some("Status "),
@@ -245,11 +265,12 @@ impl World {
         Self::with(shop, Some("shop/7")).await
     }
 
-    async fn with(shop: Shop, project: Option<&str>) -> Self {
+    pub(super) async fn with(shop: Shop, project: Option<&str>) -> Self {
         let shop = Arc::new(Mutex::new(shop));
         let all = (shop.clone(), shop.clone(), shop.clone());
         let mut data = Data::default()
             .person("ghp_made-up-by-alex", 101, "alex")
+            .answers("WhichIssue", which)
             .answers("ProjectFields", move |_| {
                 all.0.lock().expect("lock").fields()
             })
@@ -322,11 +343,10 @@ impl World {
     }
 
     /// The names of the changes so far.
-    fn changes(&self) -> Vec<String> {
+    pub(super) fn changes(&self) -> Vec<String> {
         let all = questions(&self.fake);
         let mut names: Vec<_> = all.iter().filter_map(Seen::operation).collect();
-        let looks = ["ProjectFields", "WhereIs", "WhereOnProject", "StateAfter"];
-        names.retain(|name| !looks.contains(&&**name));
+        names.retain(|name| !QUESTIONS.contains(&&**name));
         names
     }
 }

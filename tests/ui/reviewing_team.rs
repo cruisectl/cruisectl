@@ -297,6 +297,17 @@ fn the_story_goes_along_and_the_form_says_where() {
     assert_eq!(errand.story, Some(goes(trip)));
 }
 
+/// Such a board of Jira has columns for the review too.
+#[test]
+fn a_story_of_a_board_without_sprints_goes_along() {
+    let data = Snapshot {
+        board: BoardKind::Columns,
+        ..snapshot()
+    };
+    let mut ui = form_of(data, DRAFT, goes);
+    assert!(sent(&ui.ctrl('s')).1.story.is_some());
+}
+
 #[test]
 fn a_story_that_stays_says_why_in_the_form_and_in_the_question() {
     let to = stays(trip(&snapshot(), DRAFT));

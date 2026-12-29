@@ -4,13 +4,13 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    Action, BoardId, BoardKind, IssueParts, ItemRef, JiraAccount, Person, Pr, Snapshot, StatusId,
-    StoryKey, StoryService, Subject, no_connection,
+    Action, BoardId, BoardKind, Content, IssueParts, ItemRef, JiraAccount, Person, Pr, ReviewTrip,
+    Snapshot, StatusId, StoryKey, StoryService, Subject, ToReview, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 
-use super::detail_support::{detail, pr, show};
+use super::detail_support::{detail, pr, pr_id, show};
 use super::dragging::carry;
 use super::giving_comments::{review, with_work};
 use super::kanban::kanban;
@@ -23,8 +23,6 @@ use super::works_support::queue;
 
 const NO_PLAN: &str = "Issues have an order and sprints only in a Project. Add yours to the \
                        settings, under [issues].";
-const NO_REVIEW: &str = "cruisectl can't move an issue with its pull request yet. Move it on the \
-                         board.";
 const NO_EDIT: &str = "cruisectl can't edit issues yet. Edit this one on GitHub.";
 const NO_NEW: &str = "cruisectl can't create issues yet. Create it on GitHub.";
 const NO_SPRINTS: &str = "cruisectl can't change sprints of GitHub. Change them on GitHub.";
@@ -381,16 +379,65 @@ fn no_other_key_changes_an_issue() {
     }
 }
 
-#[test]
-fn an_issue_stays_when_its_pull_request_goes_to_the_team() {
-    let data = on_github(snapshot());
-    let mut prs = data.prs.iter();
+/// The number of a draft whose issue is sure.
+fn draft_of_issue(data: &Snapshot) -> &Pr {
     let of_issue = |pr: &&Pr| pr.draft && pr.story.is_some() && pr.link.is_sure();
-    let number = prs.find(of_issue).expect("a draft").id.number;
+    data.prs.iter().find(of_issue).expect("a draft")
+}
+
+#[test]
+fn an_issue_goes_to_the_team_with_its_pull_request() {
+    let data = on_github(snapshot());
+    let draft = draft_of_issue(&data);
+    let (number, key) = (draft.id.number, draft.story.clone().expect("an issue"));
+    let trip = ReviewTrip {
+        key: key.clone(),
+        account: data.account.clone(),
+        from: status("In progress"),
+        to: status("In review"),
+        column: Some("In review".into()),
+    };
     let mut ui = detail(data, pr(number));
     ui.keys("p");
-    says(&ui, NO_REVIEW);
+    says(&ui, &format!("GitHub is asked where {key} goes."));
+    assert_eq!(ui.ctrl('s'), []);
+    says(&ui, "Wait until GitHub says where the story goes");
+
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    let repo = pr_id(number).repo;
+    assert_eq!(
+        at,
+        Subject::ToReview {
+            story: key.clone(),
+            repo
+        }
+    );
+    let to = Content::ToReview(ToReview::Goes(Box::new(trip)));
+    let answer = Ok(Box::new(to));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+
+    says(
+        &ui,
+        &format!("{key} moves from \"In progress\" to \"In review\"."),
+    );
+    says(&ui, "Move to review");
+}
+
+/// An issue that is only open or closed can't wait for a review.
+#[test]
+fn without_statuses_the_form_says_nothing_about_the_issue() {
+    let data = Snapshot {
+        board: BoardKind::Columns,
+        ..on_github(snapshot())
+    };
+    let draft = draft_of_issue(&data);
+    let (number, key) = (draft.id.number, draft.story.clone().expect("an issue"));
+    let mut ui = detail(data, pr(number));
+    ui.keys("p");
+    says(&ui, "to the team");
     assert!(!ui.shows("Move to review"), "{}", ui.text());
+    assert!(!ui.shows(&format!("where {key} goes")), "{}", ui.text());
+    assert!(!ui.shows("so the story stays"), "{}", ui.text());
 }
 
 #[test]

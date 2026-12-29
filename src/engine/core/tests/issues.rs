@@ -16,7 +16,7 @@ use crate::domain::report::Detail;
 use crate::domain::samples::account_on_github;
 use crate::domain::{
     AiRequest, BoardId, Content, IssueGap, IssueParts, LogEntry, PostAnswer, PostKind, PostRequest,
-    StatusId, StoryAnswer, StoryDetails, StoryRequest, StoryService, Subject,
+    StatusId, StoryAnswer, StoryDetails, StoryRequest, StoryService, Subject, ToReview,
 };
 use crate::engine::Desk;
 use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, list, of};
@@ -628,6 +628,73 @@ async fn an_issue_goes_to_another_column_and_back() {
     assert!(*is_open.lock().expect("lock"));
     engine.sync().await;
     assert_eq!(column_of(&engine), "Backlog");
+}
+
+/// A board of a repo with statuses, whose only issue somebody works on.
+fn with_statuses(profile: &Profile) {
+    let status = |id: &str, name: &str, key: &str, state: &str| json!({"id": id, "name": name, "category": {"key": key, "state": state}});
+    let doing = status("S3", "In progress", "started", "OPEN");
+    let all = json!({"nodes": [
+        doing,
+        status("S4", "In review", "started", "OPEN"),
+        status("S5", "Done", "completed", "CLOSED"),
+    ]});
+    let (listed, listed_doing) = (all.clone(), doing.clone());
+    profile.both.world.fake.edit(|data| {
+        *data = std::mem::take(data)
+            .answers("Issues", move |asked| {
+                list(asked).changed(|body: &mut Value| {
+                    let repo = &mut body["data"]["repository"];
+                    repo["planningStatuses"] = listed.clone();
+                    for issue in repo["issues"]["nodes"].as_array_mut().expect("a list") {
+                        issue["status"] = listed_doing.clone();
+                    }
+                })
+            })
+            .answers("WhichIssue", |asked| {
+                let id = json!({"id": asked["number"].to_string()});
+                Reply::graph(&json!({"repository": {"issue": id}}), &[])
+            })
+            .answers("WhereIs", move |asked| {
+                let id = asked["id"].as_str().expect("an ID");
+                let issue = json!({
+                    "number": id.parse::<u64>().expect("a number"),
+                    "state": "OPEN",
+                    "stateReason": null,
+                    "repository": {"nameWithOwner": "shop/pay", "planningStatuses": all},
+                    "status": doing,
+                });
+                Reply::graph(&json!({"node": issue}), &[])
+            });
+    });
+}
+
+#[tokio::test]
+async fn an_issue_waits_for_the_review_of_its_pull_request_in_its_own_column() {
+    let profile = Profile::new(ISSUES);
+    with_statuses(&profile);
+    let engine = profile.synced().await;
+    let look = async |key: &str| {
+        let at = Subject::ToReview {
+            story: StoryKey(key.into()),
+            repo: "shop/pay".into(),
+        };
+        match *engine.look_at(at).await.expect("an answer") {
+            Content::ToReview(to) => to,
+            other => panic!("{other:?}"),
+        }
+    };
+
+    let to = look("shop/pay#1").await;
+    let trip = to.trip().expect("a way");
+    let ids = [&trip.from, &trip.to].map(|status| status.id.0.as_str());
+    assert_eq!(ids, ["S3", "S4"]);
+    assert_eq!(trip.column.as_deref(), Some("In review"));
+
+    let ToReview::Stays { why, .. } = look("shop/pay#9").await else {
+        panic!("the board doesn't show it");
+    };
+    assert!(why.ends_with("Move it on GitHub."), "{why}");
 }
 
 #[tokio::test]

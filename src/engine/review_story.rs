@@ -1,5 +1,6 @@
 //! Where a story goes once its pull request is with the team.
 
+use std::slice;
 use std::time::Duration;
 
 use tokio::task::spawn_blocking;
@@ -7,7 +8,7 @@ use tokio::task::spawn_blocking;
 use super::Engine;
 use super::details::LOGIN_CHANGED;
 use super::settings_file::too_slow;
-use super::text::REPORT;
+use super::text::{REPORT, service_of};
 use crate::blocking::within;
 use crate::domain::review_column::{ReviewFacts, ReviewMove, review_move};
 use crate::domain::{ReviewTrip, Status, StoryKey, ToReview};
@@ -15,6 +16,8 @@ use crate::ports::{PortError, StoryWays};
 
 /// How long the settings may take.
 const LIMIT: Duration = Duration::from_secs(3);
+const NOT_SHOWN: &str =
+    "The board doesn't show the story, so it stays where it is. Move it in Jira.";
 
 impl Engine {
     /// Reads all of it anew each time: somebody can have moved the story, and the user can
@@ -43,12 +46,9 @@ impl Engine {
             return Err(LOGIN_CHANGED.into());
         }
         if state.board.stories.iter().all(|story| story.key != key) {
-            let why = "The board doesn't show the story, so it stays where it is. Move it \
-                       in Jira.";
-            return Ok(ToReview::Stays {
-                key,
-                why: why.into(),
-            });
+            let service = service_of(slice::from_ref(&key));
+            let why = service.says(NOT_SHOWN);
+            return Ok(ToReview::Stays { key, why });
         }
         let columns = &state.board.columns;
         let facts = ReviewFacts {

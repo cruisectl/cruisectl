@@ -5,6 +5,8 @@
 //! what that board shows is changed. GitHub has no way to say "only if it's still where I
 //! read it", so that is read right before the change.
 
+pub(super) mod ways;
+
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -323,7 +325,22 @@ async fn plan(
     field: Option<&StatusField>,
     change: &StatusMove,
 ) -> Result<Plan, Failed> {
-    let id = &change.id.0;
+    let (now, missing) = look(on, preview, field, &change.id.0).await?;
+    let missing = missing.as_ref();
+    is_still(&change.key, &now.key())?;
+    match field {
+        Some(field) => now.on_project(field, missing, change),
+        None => now.by_itself(missing, &change.to),
+    }
+}
+
+/// Reads where the issue is.
+async fn look(
+    on: &Reader,
+    preview: &Preview,
+    field: Option<&StatusField>,
+    id: &str,
+) -> Result<(Now, Option<Missing>), Failed> {
     let asked = match field {
         Some(field) => {
             let variables = json!({"id": id, "field": field.name});
@@ -332,16 +349,17 @@ async fn plan(
         None => preview.ask(on, PLACE, json!({"id": id})).await?,
     };
     let (answer, missing) = asked.split();
-    let missing = missing.as_ref();
-    let now = answer
-        .node
-        .ok_or_else(|| why(missing, "node").unwrap_or(Failed::NotFound))?;
-    let key = key(&now.repository.name_with_owner, now.number);
-    is_still(&change.key, &key)?;
-    match field {
-        Some(field) => now.on_project(field, missing, change),
-        None => now.by_itself(missing, &change.to),
-    }
+    let gone = || why(missing.as_ref(), "node").unwrap_or(Failed::NotFound);
+    let now = answer.node.ok_or_else(gone)?;
+    Ok((now, missing))
+}
+
+/// The issue on the Project that makes the board.
+struct Card {
+    item: String,
+    now: Status,
+    /// Where it is without a choice.
+    without: Status,
 }
 
 impl Now {
@@ -349,17 +367,19 @@ impl Now {
         self.state == CLOSED_STATE
     }
 
-    /// The board shows only what the Project says.
-    fn on_project(
+    fn key(&self) -> StoryKey {
+        key(&self.repository.name_with_owner, self.number)
+    }
+
+    fn card(
         self,
         field: &StatusField,
         missing: Option<&Missing>,
-        change: &StatusMove,
-    ) -> Result<Plan, Failed> {
+        key: &StoryKey,
+    ) -> Result<Card, Failed> {
         let not_said = || Failed::NoAnswer(NOT_SAID.into());
         let mut without = status::of(None, Without::Status, &self.state, self.reason());
         without.id = status::on_project(&without.id);
-        let is_closed = self.is_closed();
         let items = self.project_items.ok_or_else(not_said)?;
         let is_whole = items.nodes.len() >= items.total_count;
         let is_whole = is_whole && items.nodes.iter().all(Option::is_some);
@@ -369,11 +389,7 @@ impl Now {
             Some((at, item))
         });
         let Some((at, item)) = ours else {
-            return Err(if is_whole {
-                gone(&change.key)
-            } else {
-                not_said()
-            });
+            return Err(if is_whole { gone(key) } else { not_said() });
         };
         let path = format!("node.projectItems.nodes.{at}.choice");
         if let Some(why) = refused(missing, &path) {
@@ -385,6 +401,22 @@ impl Now {
             None => None,
         };
         let now = chosen.map_or_else(|| without.clone(), |choice| choice.shown());
+        Ok(Card {
+            item: item.id,
+            now,
+            without,
+        })
+    }
+
+    /// The board shows only what the Project says.
+    fn on_project(
+        self,
+        field: &StatusField,
+        missing: Option<&Missing>,
+        change: &StatusMove,
+    ) -> Result<Plan, Failed> {
+        let is_closed = self.is_closed();
+        let Card { item, now, without } = self.card(field, missing, &change.key)?;
         let find = |id: &StatusId| field.choices.iter().find(|choice| choice.shown().id == *id);
         let is_back = change.to.iter().any(|id| status::is_same(id, &without.id));
         let (choice, to) = match change.to.iter().find_map(find) {
@@ -407,7 +439,7 @@ impl Now {
         };
         let way = Way::Choice {
             project: field.project.clone(),
-            item: item.id,
+            item,
             field: field.id.clone(),
             choice,
             to,
@@ -419,7 +451,8 @@ impl Now {
         })
     }
 
-    fn by_itself(self, missing: Option<&Missing>, to: &[StatusId]) -> Result<Plan, Failed> {
+    /// The status of the issue itself.
+    fn own(&self, missing: Option<&Missing>) -> Result<(Status, Without), Failed> {
         for path in ["node.status", "node.repository.planningStatuses"] {
             if let Some(why) = refused(missing, path) {
                 return Err(why);
@@ -428,6 +461,26 @@ impl Now {
         let statuses = self.repository.planning_statuses.as_ref();
         let without = statuses.map_or(Without::Preview, |_| Without::Status);
         let now = status::of(self.status.as_ref(), without, &self.state, self.reason());
+        Ok((now, without))
+    }
+
+    /// All that the issue itself can have. `None` if GitHub left one out.
+    fn own_statuses(&self) -> Option<Vec<Status>> {
+        let statuses = self.repository.planning_statuses.as_ref();
+        let without = statuses.map_or(Without::Preview, |_| Without::Status);
+        let all = statuses.map_or(&[][..], |all| &all.nodes);
+        if all.is_empty() {
+            let own = ["OPEN", "CLOSED"].map(|state| status::of(None, without, state, None));
+            return Some(own.into());
+        }
+        all.iter()
+            .map(|it| it.as_ref().map(Planning::shown))
+            .collect()
+    }
+
+    fn by_itself(self, missing: Option<&Missing>, to: &[StatusId]) -> Result<Plan, Failed> {
+        let (now, without) = self.own(missing)?;
+        let statuses = self.repository.planning_statuses.as_ref();
         let statuses = statuses.iter().flat_map(|all| &all.nodes).flatten();
         let statuses: Vec<_> = statuses.collect();
         let way = self.way(&statuses, without, to);
@@ -562,4 +615,4 @@ impl Way {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
