@@ -64,7 +64,7 @@ fn app(ready: Option<AppAddress>) -> AppSettings {
     AppSettings {
         start: "just serve".into(),
         ready,
-        limit: Duration::from_mins(20),
+        limit: Duration::from_secs(20 * 60),
     }
 }
 
