@@ -1,26 +1,23 @@
 //! A merge of the main branch that waits in a work folder, on the whole screen: how far it is,
 //! what was kept, and the keys that end it.
 
-use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::style::Style;
-use ratatui::text::{Line, Span};
+use ratatui::text::Span;
 
 use super::View;
 use super::detail::doc::Doc;
 use super::detail::pager::Pager;
-use super::failure::page::Page;
+use super::failure::page::{Page, Reader};
 use super::failure::text::Text;
-use super::put_aside::page::{commit_row, day, hints, list, names};
+use super::put_aside::page::{commit_row, day, list, names};
+use super::top_page::{OwnCmd, OwnRefusal, TopPage, TopStep};
 use super::words::count;
-use crate::domain::half_merge::{
-    KeptWork, MergeAt, MergeEnd, MergeFolder, MergeStage, WaitingMerge,
-};
+use crate::domain::half_merge::{KeptWork, MergeAt, MergeEnd, MergeFolder, MergeStage};
 use crate::domain::{Content, Subject};
-use crate::ui::app::{Hint, place};
-use crate::ui::forms::{Form, FormStep, Opened};
-use crate::ui::hits::Target;
+use crate::ui::Cmd;
+use crate::ui::forms::Opened;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -28,6 +25,22 @@ const GONE: &str = "The work folder isn't there any more.";
 const NO_MERGE: &str = "No merge waits here.";
 const DROP_FIRST: &str = "Drop the work first, on the Agent tab. Its branch and its work \
     folder stay. Then you can end the merge here.";
+const IS_GONE: OwnRefusal = OwnRefusal {
+    says: GONE,
+    in_menu: "the work folder is gone",
+};
+const NOTHING_WAITS: OwnRefusal = OwnRefusal {
+    says: NO_MERGE,
+    in_menu: "no merge waits here",
+};
+const IN_THE_WAY: OwnRefusal = OwnRefusal {
+    says: "This merge can't be ended now. The page says why.",
+    in_menu: "the page says why",
+};
+const NOT_DROPPED: OwnRefusal = OwnRefusal {
+    says: "Drop the work first, with x on the Agent tab.",
+    in_menu: "drop the work first",
+};
 const WHAT_HELPS: &str = "Undo puts all files back to how they were before the merge, and keeps \
     first what would be gone. If you have sorted out the merge by hand, say so: then cruisectl \
     forgets it and changes no file.";
@@ -68,7 +81,7 @@ pub struct MergeWish {
 }
 
 pub fn open(seen: &SeenMerge) -> Opened {
-    Opened::Form(Box::new(MergePage {
+    Opened::Page(Box::new(MergePage {
         at: seen.at.clone(),
         folder: Some(seen.folder.clone()),
         is_over: seen.is_over,
@@ -101,53 +114,39 @@ struct MergePage {
 }
 
 impl MergePage {
-    fn subject(&self) -> Subject {
-        Subject::HalfMerge(self.at.clone())
-    }
-
     fn problem(&self, view: &View) -> Option<(String, Style)> {
-        let at = self.subject();
+        let at = self.looks_at();
         let has_failed = view.looks.has_failed(std::slice::from_ref(&at));
         let why = has_failed.then(|| view.looks.state(&at, view.now, view.theme));
         why.flatten()
     }
 
-    /// The merge, with its folder, if it can be ended now.
-    fn to_end(&self) -> Option<(&MergeFolder, &WaitingMerge)> {
+    /// Why the merge can't be ended now.
+    fn refusal(&self) -> Option<OwnRefusal> {
+        let Some(folder) = &self.folder else {
+            return Some(IS_GONE);
+        };
+        match &folder.waiting {
+            None => Some(NOTHING_WAITS),
+            Some(merge) if merge.in_the_way.is_some() => Some(IN_THE_WAY),
+            Some(_) => (!self.is_over).then_some(NOT_DROPPED),
+        }
+    }
+
+    fn wish(&self, how: MergeEnd) -> Option<MergeWish> {
         let folder = self.folder.as_ref()?;
         let merge = folder.waiting.as_ref()?;
-        (self.is_over && merge.in_the_way.is_none()).then_some((folder, merge))
-    }
-
-    fn hints(&self) -> Vec<Hint> {
-        let key = |letter: char, what| {
-            let code = KeyCode::Char(letter);
-            Hint::new(letter.to_string(), what, Target::key(code))
-        };
-        let own = match self.to_end() {
-            Some(_) => vec![key('u', "Undo"), key('a', "Sorted out")],
-            None => Vec::new(),
-        };
-        hints(&self.page, own)
-    }
-
-    fn end(&self, how: MergeEnd) -> FormStep {
-        let Some((folder, merge)) = self.to_end() else {
-            return FormStep::Stay;
-        };
-        FormStep::EndMerge(Box::new(MergeWish {
+        Some(MergeWish {
             at: self.at.clone(),
             path: folder.path.clone(),
             commits: merge.commits,
             how,
-        }))
+        })
     }
 }
 
-impl Form for MergePage {
+impl TopPage for MergePage {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
-        let rows = [Constraint::Fill(1), Constraint::Length(1)];
-        let [body, keys] = Layout::vertical(rows).areas(area);
         let basis = Basis {
             width: usize::from(area.width),
             theme: view.theme,
@@ -160,37 +159,19 @@ impl Form for MergePage {
             Text::of(doc)
         };
         self.page
-            .draw(frame, body, (view.hits, view.theme), (basis, make));
-
-        let hints = self.hints();
-        let line = Line::from_iter(hints.iter().flat_map(|hint| hint.draw(view.theme)));
-        frame.render_widget(line, keys);
-        place(view.hits, keys, hints.iter());
+            .draw(frame, area, (view.hits, view.theme), (basis, make));
     }
 
-    fn on_key(&mut self, key: KeyEvent) -> FormStep {
-        if self.page.on_key(key) {
-            return FormStep::Stay;
-        }
-        match key.code {
-            KeyCode::Esc => FormStep::Close,
-            KeyCode::Char('u') if key.modifiers.is_empty() => self.end(MergeEnd::Undo),
-            KeyCode::Char('a') if key.modifiers.is_empty() => self.end(MergeEnd::Forget(None)),
-            _ => FormStep::Stay,
-        }
+    fn reader(&self) -> &Reader {
+        &self.page.reader
     }
 
-    fn on_choice(&mut self, id: &str, _is_double: bool) -> FormStep {
-        self.page.on_choice(id);
-        FormStep::Stay
+    fn reader_mut(&mut self) -> &mut Reader {
+        &mut self.page.reader
     }
 
-    fn on_point(&mut self, text: &str, limit: usize, column: usize) {
-        self.page.on_point(text, limit, column);
-    }
-
-    fn on_paste(&mut self, text: &str) {
-        self.page.on_paste(text);
+    fn looks_at(&self) -> Subject {
+        Subject::HalfMerge(self.at.clone())
     }
 
     fn on_look(&mut self, content: &Content) {
@@ -199,12 +180,24 @@ impl Form for MergePage {
         }
     }
 
-    fn first_look(&self) -> Option<Subject> {
-        Some(self.subject())
-    }
-
     fn says_problem(&self) -> bool {
         true
+    }
+
+    fn own(&self) -> Vec<OwnCmd> {
+        let refusal = self.refusal();
+        let own = [(Cmd::Undo, "Undo"), (Cmd::Approve, "Sorted out")];
+        let own = own.map(|(cmd, name)| OwnCmd { cmd, name, refusal });
+        own.into()
+    }
+
+    fn on_own(&mut self, cmd: Cmd) -> TopStep {
+        let how = match cmd {
+            Cmd::Undo => MergeEnd::Undo,
+            _ => MergeEnd::Forget(None),
+        };
+        let wish = self.wish(how).map(Box::new);
+        wish.map_or(TopStep::Stay, TopStep::EndMerge)
     }
 }
 

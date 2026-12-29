@@ -387,11 +387,24 @@ fn a_second_wish_waits_for_the_first_answer() {
 fn the_question_waits_behind_what_is_open() {
     let mut ui = showing(three());
     let (ask, ..) = delete(&ui.keys("x"));
-    ui.key(KeyCode::Enter);
+    ui.keys("w");
+    assert_shows(&ui, &["New story"]);
     asks(&mut ui, ask, nothing(), mark("one"));
     assert!(!ui.shows("for good?"), "{}", ui.text());
     ui.key(KeyCode::Esc);
     assert_shows(&ui, &["for good?"]);
+}
+
+#[test]
+fn the_question_comes_over_the_page_of_a_work() {
+    let mut ui = showing(three());
+    let (ask, ..) = delete(&ui.keys("x"));
+    ui.key(KeyCode::Enter);
+    asks(&mut ui, ask, nothing(), mark("one"));
+    assert_shows(&ui, &["for good?", "A whole work folder"]);
+    ui.keys("n");
+    assert!(!ui.shows("for good?"), "{}", ui.text());
+    assert_shows(&ui, &["To get a file back"]);
 }
 
 #[test]

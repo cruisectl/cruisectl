@@ -8,11 +8,11 @@ use super::detail_support::*;
 use super::support::*;
 
 const FIRST: &str = "src/webhook/retry.rs";
-const INSIDE: &str = "for attempt in";
+pub const INSIDE: &str = "for attempt in";
 const ASKS: &str = "Why not the backoff of the client?";
 
 /// A conversation about the line with [`INSIDE`].
-fn asked() -> Thread {
+pub fn asked() -> Thread {
     let answer = wait(
         cruisectl::demo::ports(now())
             .github
@@ -70,13 +70,13 @@ fn remark(id: &str, text: &str) -> Remark {
 }
 
 /// The changes of #88 with these conversations.
-fn with_threads(all: Vec<Thread>) -> Ui {
+pub fn with_threads(all: Vec<Thread>) -> Ui {
     let change = threads(move |threads| threads.clone_from(&all));
     tab_with(snapshot(), story(142), "4", change)
 }
 
 /// The rows below the one with this text.
-fn below(ui: &Ui, text: &str) -> Vec<String> {
+pub fn below(ui: &Ui, text: &str) -> Vec<String> {
     let mut lines = body(ui).into_iter().skip_while(|line| !line.contains(text));
     lines.next();
     lines.map(|line| line.trim_end().to_owned()).collect()
@@ -164,7 +164,9 @@ fn what_nobody_waits_for_takes_one_row() {
     let ui = with_threads(vec![settled]);
 
     let below = below(&ui, INSIDE);
-    assert_eq!(below[0], format!("     Lena   resolved   {ASKS}"));
+    let start = format!("     ✓ │ Lena, 2h: {ASKS}  ");
+    assert!(below[0].starts_with(&start), "{}", ui.text());
+    assert!(below[0].ends_with("  resolved"), "{}", ui.text());
     assert!(!ui.shows("Done."), "{}", ui.text());
 }
 
@@ -177,7 +179,7 @@ fn a_comment_never_stands_below_another_line() {
 
     let lines = body(&ui);
     let row = |text: &str| lines.iter().position(|line| line.contains(text));
-    assert!(row(ASKS) < row("@@"), "{}", ui.text());
+    assert!(row(ASKS) < row("…   impl Sender"), "{}", ui.text());
     assert!(ui.shows("which isn't shown here:"), "{}", ui.text());
 }
 

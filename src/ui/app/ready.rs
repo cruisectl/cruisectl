@@ -124,6 +124,10 @@ impl App {
 
     /// What can be done about the story under the cursor. The hints have no room for it.
     pub(super) fn ready_entries(&self) -> Vec<(String, Target)> {
+        if self.on_top.is_some() {
+            // The page refuses them.
+            return Vec::new();
+        }
         let several = self.entries_for_several();
         let subject = self.subject();
         let key = self

@@ -14,6 +14,12 @@ pub fn after_restart(work: &Work) -> Next {
         // The program of the step ended with the engine.
         return Next::rest(Work { step: None, ..work });
     }
+    // Whatever the user held had been stopped before.
+    let work = if work.is_held_by_user() {
+        work
+    } else {
+        work.with_lost_end()
+    };
     match work.step.clone() {
         Some(record) if work.hold.is_none() => Turn::look(work, record),
         // The user works in the folder, so they have to know whether nobody else does.

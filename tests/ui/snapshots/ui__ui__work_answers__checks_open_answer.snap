@@ -13,7 +13,7 @@ expression: ui.text()
  │ Second agent, against it: A test can show that.
  │ Agent that builds, for it: The bank prints it.
 
- Say what the agent should do.
+ ❯ Say what the agent should do.
 
 
 
@@ -43,7 +43,7 @@ expression: ui.text()
 
 
 
-
- Ctrl+s Send   Ctrl+e Editor   Esc Cancel
+   Send   Ctrl+s or F2
+ Ctrl+s Send   Tab Next   Ctrl+e Editor   Esc Cancel
 
                                                                 synced just now

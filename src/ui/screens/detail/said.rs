@@ -3,15 +3,18 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use jiff::Timestamp;
-use ratatui::text::Span;
+use ratatui::text::{Line, Span};
 
 use super::doc::{Doc, GAP};
 use super::review::{is_settled, who};
+use super::shorten::Long;
 use super::words::{age, count};
 use crate::domain::{
-    ChangeBody, FileChange, Person, Remark, Row, RowKind, Talk, Thread, ThreadKind,
+    BAR, ChangeBody, FileChange, Person, Remark, Row, RowKind, Talk, Thread, ThreadKind,
 };
-use crate::ui::text::clean;
+use crate::ui::signs;
+use crate::ui::text::{clean, width};
+use crate::ui::theme::Tone;
 
 const INDENT: usize = 4;
 /// So many rows of a comment stand between the code. The rest is in the Review tab.
@@ -186,15 +189,20 @@ fn draw_settled(doc: &mut Doc, thread: &Thread, reader: Reader) {
     } else {
         "answered"
     };
-    let mut row = vec![
-        doc.dim(format!("{}{}", " ".repeat(INDENT), who(first, reader.me))),
-        doc.dim(format!("{GAP}{state}")),
-    ];
     let mut lines = first.to_judge().lines().map(clean);
     let line = lines.find(|line| !line.trim().is_empty());
     let text = line.unwrap_or_else(|| NO_TEXT.into());
-    row.push(doc.dim(format!("{GAP}{}", text.trim())));
-    doc.line(row);
+    let (who, when) = (who(first, reader.me), age(reader.now, first.at));
+    let sign = doc.theme.sign(Tone::Quiet);
+    let lead = vec![
+        Span::styled(format!("{}{} ", " ".repeat(INDENT), signs::DONE), sign),
+        doc.edge(BAR),
+    ];
+    let text = format!("{who}, {when}: {}", text.trim());
+    let used = Line::from(lead.clone()).width() + width(&text) + state.len();
+    let gap = doc.width.saturating_sub(used).max(GAP.len());
+    let state = doc.dim(" ".repeat(gap) + state);
+    doc.line_with(lead, Long::text(doc.dim(text)), vec![state]);
 }
 
 fn draw_open(doc: &mut Doc, thread: &Thread, reader: Reader) {

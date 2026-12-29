@@ -71,7 +71,8 @@ fn long_paths_lose_their_start_in_the_changes() {
     let other = line(&ui, "+7 -0");
     assert_eq!(column(&other, "+7"), column(&listed, "+8"));
     let headings = body(&ui).into_iter();
-    let headings = headings.filter(|line| line.ends_with("/webhook/retry.rs"));
+    let headings = headings.filter(|line| line.starts_with(" ▾ …/"));
+    let headings = headings.filter(|line| line.contains("/webhook/retry.rs   +8 -1"));
     assert_eq!(headings.count(), 1, "{}", ui.text());
 }
 
