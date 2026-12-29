@@ -2,10 +2,12 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use jiff::Timestamp;
 use tokio::sync::Notify;
+use tokio::time::timeout;
 
 use super::stage::*;
 use crate::domain::fixtures::pr;
@@ -19,6 +21,8 @@ use crate::protocol::ActionOutcome;
 
 const BRANCH: &str = "feat/PAY-155";
 const OTHER: &str = "feat/PAY-156";
+/// Far more than anything here takes.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// Has a folder for each of these branches until it goes.
 struct TwoFolders {
@@ -114,11 +118,17 @@ async fn with(folders: TwoFolders) -> (Stage, Arc<TwoFolders>) {
 
 /// These are all pull requests that the engine knows.
 fn knows(stage: &Stage, prs: Vec<Pr>) {
+    let now = stage.snapshot();
+    let data = GitHubData {
+        me: now.github_me.clone(),
+        repos: now.repos.clone(),
+        prs,
+        runs: Vec::new(),
+    };
     stage.engine.change(|state| {
-        state.github = Hub::of_saved(GitHubData {
-            prs,
-            ..GitHubData::default()
-        });
+        let me = state.github.me_now.take();
+        state.github = Hub::of_saved(data);
+        state.github.me_now = me;
     });
 }
 
@@ -144,9 +154,13 @@ async fn the_folders_of_merged_pull_requests_go_after_the_start() {
 
     stage.run().await;
 
-    while folders.went().is_empty() {
-        tokio::task::yield_now().await;
-    }
+    let has_gone = async {
+        while folders.went().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    };
+    let has_gone = timeout(PATIENCE, has_gone).await;
+    has_gone.expect("one should go");
     stage.clean_up().await;
     let head = merged(1, BRANCH).head;
     let went = folders.went.lock().expect("no panic").clone();
@@ -176,10 +190,14 @@ async fn no_folder_goes_while_an_agent_in_a_terminal_works_there() {
     stage.engine.terminals().stop(session).expect("runs");
     stage.until_put_away(session).await;
     // The note comes a moment before the end.
-    while folders.went().len() < 2 {
-        stage.clean_up().await;
-        tokio::task::yield_now().await;
-    }
+    let has_gone = async {
+        while folders.went().len() < 2 {
+            stage.clean_up().await;
+            tokio::task::yield_now().await;
+        }
+    };
+    let has_gone = timeout(PATIENCE, has_gone).await;
+    has_gone.expect("it should go after the agent");
 }
 
 #[tokio::test]

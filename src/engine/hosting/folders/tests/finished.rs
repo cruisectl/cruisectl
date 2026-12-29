@@ -286,17 +286,39 @@ async fn a_folder_in_which_a_merge_waits_or_has_left_work_stays() {
 
 /// They are only in its own Git folder until somebody takes them over.
 #[tokio::test]
-async fn a_folder_with_commits_of_an_agent_stays() {
+async fn a_folder_with_commits_of_an_agent_in_a_terminal_stays() {
     let site = Site::new().await;
     if !has_sandbox(&site.world.git) {
         return;
     }
     let head = merged_in(&site).await;
-    let agent = live::git_of(&site.folders.agent_place(&place()).await.expect("a place"));
+    let agent = live::git_of(&site.open().await.place);
     site.world.agent_work(&agent, "agent.rs");
     fs::remove_file(site.folder().await.join("agent.rs")).expect("delete");
+
     let why = site.stays(&head).await;
+
     assert!(why.contains("not at the remote"), "{why}");
+}
+
+/// Nobody ever takes those over, so they don't belong to the work. But they aren't lost.
+#[tokio::test]
+async fn commits_of_an_agent_that_works_by_itself_are_put_aside_first() {
+    let (site, head) = merged().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let place = site.folders.agent_place(&place()).await.expect("a place");
+    let commit = site.world.agent_work(&live::git_of(&place), "agent.rs");
+    fs::remove_file(site.folder().await.join("agent.rs")).expect("delete");
+
+    site.put_away_at(&head, later()).await.expect("it goes");
+
+    let list = site.folders.put_aside().await.expect("a list").entries;
+    let agent = list.iter().find(|one| one.id.kind == AsideKind::AgentGit);
+    let (first, rest) = commit.as_str().split_at(2);
+    let objects = Path::new(&agent.expect("its own").path).join("objects");
+    assert!(objects.join(first).join(rest).exists());
 }
 
 /// It would go along to the trash, and the user would work on there.
@@ -375,10 +397,13 @@ async fn each_folder_is_named_once_and_one_bad_repo_hides_no_other() {
     let (site, _) = merged().await;
     let path = site.world.path("repo").display().to_string();
     let bad = site.world.path("home").display().to_string();
+    let second = site.world.path("second").display().to_string();
+    let remote = site.world.path("shop/pay").display().to_string();
+    site.user_does(&site.world.root, &["clone", "--quiet", &remote, &second]);
     site.write_settings(format!(
         "[[repos]]\npath = \"{bad}\"\ngithub = \"shop/bad\"\n\
          [[repos]]\npath = \"{path}\"\ngithub = \"shop/pay\"\n\
-         [[repos]]\npath = \"{path}\"\ngithub = \"Shop/Pay\"\n"
+         [[repos]]\npath = \"{second}\"\ngithub = \"shop/pay\"\n"
     ));
     assert_eq!(site.folders.made().await, Ok(vec![made_folder()]));
 }

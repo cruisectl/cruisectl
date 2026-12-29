@@ -117,7 +117,8 @@ async fn check_rest(folder: &WorkFolder, now: Timestamp) -> Result<(), Failure> 
 /// Unlike the usual time, nobody can set this one, and it changes with a move too.
 fn changed_at(folder: &Path) -> io::Result<Timestamp> {
     let about = fs::symlink_metadata(folder)?;
-    Timestamp::from_second(about.ctime()).map_err(io::Error::other)
+    let part = i32::try_from(about.ctime_nsec()).unwrap_or(0);
+    Timestamp::new(about.ctime(), part).map_err(io::Error::other)
 }
 
 /// Fails if the branch has anything that the pull request didn't have, also if that is at the

@@ -7,7 +7,7 @@ use crate::engine::hosting::folders::live::{Found, LiveFolders, MERGE, NotOpen, 
 use crate::git::{AgentGit, LostCommit};
 
 impl Site {
-    async fn open(&self) -> Opening {
+    pub(super) async fn open(&self) -> Opening {
         let opening = LiveFolders::open(&self.folders, &place(), None).await;
         opening.expect("opens")
     }
