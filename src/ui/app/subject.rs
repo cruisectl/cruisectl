@@ -104,6 +104,7 @@ impl Subject {
                 | Target::SaveReport(_)
                 | Target::SaveSlides(..)
                 | Target::CopySlides(_)
+                | Target::WriteSlides { .. }
                 | Target::OpenSlides(_)
         ) {
             return true;

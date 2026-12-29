@@ -204,7 +204,7 @@ fn in_a_form_it_is_the_field_without_a_cursor_of_its_own() {
 
     let mut ui = detail(snapshot(), pr(88));
     ui.keys("p");
-    walk(&mut ui, &[(TAB, "Copilot")]);
+    walk(&mut ui, &[(TAB, "❯ Copilot")]);
 }
 
 #[test]

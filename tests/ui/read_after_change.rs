@@ -1,6 +1,9 @@
 //! What the user changed in Jira shows on the open page at once, and not only with the next
 //! regular question.
 
+use std::time::Duration;
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::*;
 use cruisectl::protocol::{ActionOutcome, ToEngine};
 
@@ -193,6 +196,22 @@ fn only_the_changed_story_is_read_again() {
 
     ui.key(ESC);
     let about = asked(&mut ui, 3).map(|(_, about)| about);
+    assert_eq!(about, Some(key(142)));
+}
+
+/// The change is saved while the user has gone back from the story.
+#[test]
+fn a_changed_story_on_the_way_forward_is_read_again() {
+    let mut ui = first(snapshot());
+    let sent = send_edit(&mut ui);
+    ui.key(ESC);
+    ui.key(ESC);
+    answer_form(&mut ui, sent, saved());
+    ui.app.on_key(
+        KeyEvent::new(KeyCode::Right, KeyModifiers::ALT),
+        now() + Duration::from_secs(1),
+    );
+    let about = asked(&mut ui, 2).map(|(_, about)| about);
     assert_eq!(about, Some(key(142)));
 }
 

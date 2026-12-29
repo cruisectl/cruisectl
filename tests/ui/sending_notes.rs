@@ -126,6 +126,55 @@ fn notes_need_no_text() {
 }
 
 #[test]
+fn a_text_with_a_login_goes_out_with_its_notes_only_after_a_yes() {
+    let mut ui = form(Some(draft(vec![note(1, "Rename it")], vec![])));
+    let text = format!("Use {}", token());
+    ui.keys(&text);
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    shows(&ui, &["Send it to the agent anyway?"]);
+    let expected = vec![as_sent(note(1, "Rename it"), Some(head()), false)];
+    assert_eq!(sent(&ui.keys("y")), wish(&text, expected));
+}
+
+/// The agent would only get the mark, and the user would wonder why it can't do it.
+#[test]
+fn a_note_with_a_login_goes_out_only_after_a_yes() {
+    let secret = format!("Send {}", token());
+    let notes = || vec![note(1, "Rename it"), note(2, &secret)];
+    let expected = || {
+        let notes = notes().into_iter();
+        let notes = notes.map(|note| as_sent(note, Some(head()), false));
+        notes.collect::<Vec<_>>()
+    };
+    let hides = "The agent gets (hidden) in its place";
+
+    let mut ui = form(Some(draft(notes(), vec![])));
+    ui.keys("Round down");
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    shows(&ui, &["Send your notes anyway?", hides]);
+    assert!(!ui.shows("goes out as it is"), "{}", ui.text());
+    insta::assert_snapshot!(ui.text());
+    assert_eq!(sent(&ui.keys("y")), wish("Round down", expected()));
+
+    // The text goes out with it, and the notes without.
+    let mut ui = form(Some(draft(notes(), vec![])));
+    ui.keys(&secret);
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    shows(
+        &ui,
+        &["Send it to the agent anyway?", "goes out as it is", hides],
+    );
+    ui.keys("n");
+    shows(&ui, &["Nothing was sent."]);
+
+    // One that stays here doesn't matter.
+    let mut ui = form(Some(draft(notes(), vec![])));
+    ui.click("[x] src/pay.rs:12");
+    let expected = expected()[..1].to_vec();
+    assert_eq!(sent(&ui.ctrl('s')), wish("", expected));
+}
+
+#[test]
 fn a_note_can_be_left_out_with_keys_and_mouse() {
     let notes = || Some(draft(vec![note(1, "Rename it"), note(2, "Why?")], vec![]));
     let first = || wish("", vec![as_sent(note(1, "Rename it"), Some(head()), false)]);

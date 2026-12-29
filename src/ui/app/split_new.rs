@@ -86,6 +86,7 @@ impl App {
         }
         let open = self.panes.pane_with(&shows).filter(|_| folder.is_none());
         if let Some(pane) = open {
+            self.way.end_way_forward();
             self.arrange(self.panes.tabs.focus_on(pane));
             self.messages.inform(OPEN_ALREADY);
             return Vec::new();
@@ -102,6 +103,7 @@ impl App {
             self.messages.inform(TOO_MANY);
             return Vec::new();
         };
+        self.way.end_way_forward();
         let was_split = self.panes.visible().len() > 1;
         self.arrange(tabs);
         self.panes.say_if_hidden(was_split, &mut self.messages);

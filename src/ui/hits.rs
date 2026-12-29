@@ -77,6 +77,10 @@ pub enum Target {
     /// Writes the slides into this file. `None` if nobody was asked about agents yet.
     SaveSlides(PathBuf, Option<AgentsOnSlides>),
     CopySlides(AgentsOnSlides),
+    /// Let an AI write the slides, also those with a text of the user or only the others.
+    WriteSlides {
+        also_own: bool,
+    },
     /// Shows the slides about this.
     OpenSlides(ReportOf),
     /// Opens a shell in this folder.

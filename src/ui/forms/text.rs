@@ -7,7 +7,7 @@ use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::text::Line;
 
 use super::posting::{OLDER, Source, ToPost, names_another};
-use super::start::page::{Page, hint};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
     Answered, Deed, FilePlace, PrId, Remark, RemarkId, RemarkKind, SeenRemark, ThreadId,
@@ -479,7 +479,9 @@ impl Form for TextForm {
         let page = Page {
             title: &self.title,
             about: &self.about,
+            least_inside: LEAST_INSIDE,
             problem: self.problem,
+            send: None,
             hints: &self.hints(),
         };
         let area = page.draw(frame, area, view);

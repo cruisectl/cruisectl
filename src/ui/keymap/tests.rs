@@ -85,7 +85,13 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("tab_5", "5", Cmd::Tab(5)),
     ("tab_6", "6", Cmd::Tab(6)),
     ("next_tab", "tab", Cmd::NextTab),
+    ("next_tab", "g t", Cmd::NextTab),
     ("previous_tab", "shift+tab", Cmd::PreviousTab),
+    ("previous_tab", "g T", Cmd::PreviousTab),
+    ("way_back", "ctrl+o", Cmd::WayBack),
+    ("way_back", "alt+left", Cmd::WayBack),
+    ("way_forward", "alt+right", Cmd::WayForward),
+    ("way_forward", "ctrl+i", Cmd::WayForward),
     ("next_need", "g n", Cmd::NextNeed),
     ("go_to_work", "g w", Cmd::Show(ScreenId::Work)),
     ("go_to_board", "g b", Cmd::Show(ScreenId::Board)),
@@ -396,9 +402,9 @@ fn a_key_that_starts_another_sequence_is_refused() {
         problems(&[("comment", &["g"])]),
         [
             r#""g" (comment) is also the start of "gg" (top)."#,
-            r#""g" (comment) is also the start of "gn" (next_need)."#,
-            r#""g" (comment) is also the start of "gw" (go_to_work)."#,
-            r#""g" (comment) is also the start of 8 other keys."#,
+            r#""g" (comment) is also the start of "gt" (next_tab)."#,
+            r#""g" (comment) is also the start of "gT" (previous_tab)."#,
+            r#""g" (comment) is also the start of 10 other keys."#,
         ]
     );
     assert_eq!(

@@ -4,7 +4,9 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 
 ## The first and the last line
 
-The first line names the screens, with the open one in brackets. The number at My work says how much needs you, and the one at Agents how many are at work. If agents build stories by themselves, Queue has the number that isn't finished. On the right is the sprint. While a story is open, the first line has the way back, the title of the story and its state instead.
+The first line names the screens, with the open one in brackets. The number at My work says how much needs you, and the one at Agents how many are at work. If agents build stories by themselves, Queue has the number that isn't finished. On the right is the sprint. While a story is open, the first line has the way back, the title of the story and its state instead, and its tabs stand below.
+
+`Tab` goes to the next screen or tab, and `Shift+Tab` to the one before. `Enter` opens what is chosen, `Esc` goes back, and `Alt+Right` goes forward again. You can also click the names. From Vim you may know `gt` and `gT`, which do the same as `Tab` and `Shift+Tab`, and `Ctrl+o`, which goes back to the page before, but not to an earlier line of the same page.
 
 The last line begins with what you most likely want to do next with the chosen item, if there is something. The other keys that work now follow; the menu has the rest. When the data is older than ten minutes, or Jira wants no requests for now, it says so on the right.
 
@@ -20,7 +22,7 @@ To go on with your own stories, type `:connect`. It closes the demo and opens [t
 
 ## New stories
 
-`w` opens a form for a new story. The description starts with the template of its work type, and `Enter` on it opens your editor: the one in `$VISUAL` or `$EDITOR`, or else `nvim`, `vim` or `vi`. `Ctrl+s` creates the story. In every form, `F2` does the same as `Ctrl+s`, which Zellij usually keeps for itself.
+`w` opens a form for a new story. The description starts with the template of its work type, and `Enter` on it opens your editor: the one in `$VISUAL` or `$EDITOR`, or else `nvim`, `vim` or `vi`. `Ctrl+s` creates the story. In every form, `F2` does the same as `Ctrl+s`, which Zellij usually keeps for itself. The forms for pull requests also have a last row that sends them: click it, or go there with `Tab` and press `Enter`.
 
 For templates of your own, name a file for each work type. The path is one in the repo, or begins with `~/` or `/`:
 
@@ -71,13 +73,13 @@ In the backlog, `M` lists the sprints and the backlog, to move the story or all 
 
 ## Columns
 
-`H` and `L` move a card to the column beside it. `m` lists the other columns that a card can go to. So it can also go past one, such as when the workflow in Jira leads from To Do straight to Done.
+`H` and `L` move a card to the column beside it. `m` lists the other columns that a card can go to. So it can also go past one, such as when the workflow in Jira leads from To Do straight to Done. `m` works in an open story, in My work and in the backlog too.
 
 ## What was done on each day
 
 `:report` shows what you and your agents did in the active sprint, day by day, or in the last 14 days if there is no sprint: stories you moved, commits, pull requests, reviews, answers, approved deployments and logged time. It asks Jira and GitHub, so it also has what you did outside of cruisectl. `:report 2026-12-01 2026-12-14` takes other days, 92 at most, and one date is enough for a single day. Of a longer sprint you see the last 92 days.
 
-`h` goes to the day before and `l` to the day after, and `Tab` shows all days together. `Enter` opens the story or the pull request, and `o` its page. A report stays as it is until you press `R`.
+`h` goes to the day before and `l` to the day after, and `d` shows all days together. `Enter` opens the story or the pull request, and `o` its page. A report stays as it is until you press `R`.
 
 If you log in to GitHub or Jira as somebody else, the report is gone and is made anew.
 
@@ -123,6 +125,10 @@ You can end the sprint before the demo. As long as the window stays open, `:demo
 `:demo save demo.pptx` makes a PowerPoint file, and `:demo save demo.md` a text in Markdown. For PowerPoint, install [Pandoc](https://pandoc.org) 2.17 or newer. If it isn't there or is too old, cruisectl says so and offers the text instead. The notes for the speaker have the links to stories and pull requests. These are the pull requests on your board, those that anybody merged in that time, and those of agents.
 
 The first slide has the goal of the sprint and the stories that are to come. If a slide has a picture, it stands beside the text. cruisectl shortens a text that is too long for a slide, or says how many more criteria or stories there are, and the notes for the speaker have all of it. The text in Markdown is shortened in the same way, so that it fits on slides too. This goes by the size of the letters that Pandoc uses, so look through the slides if your template has bigger ones.
+
+`:demo text` lets an AI write what is better now, for whom, and what to show live. It asks you before the first time and names the program and its service. The same command stops it. You choose the stories and their order, and the AI can't change that. Details, pictures and links still come from you or from the story, and where the AI wrote nothing of use, the slide stays as it was. A sentence that is too long for a title stands below the title of the story. cruisectl takes no text that has a number, a length of time, an issue or an address that the story doesn't have, or that says in the usual words that an agent built it. An AI can still get something wrong, so read the slides before others do: the list marks each "text by an AI", until you change it.
+
+If you have changed the text of a slide, cruisectl asks whether the AI may write that one too. What you change while the AI writes always stays. What the AI gets is in [Data and access](data-and-access.md#slides-for-a-demo).
 
 A PowerPoint file only gets pictures that are PNG, JPEG or GIF files. cruisectl says which ones it left out.
 

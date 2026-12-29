@@ -51,6 +51,8 @@ mod ui {
     mod first_tip;
     mod folder_changes;
     mod foot;
+    mod form_guards;
+    mod form_rows;
     mod frame;
     mod giving_comments;
     mod go_to;
@@ -162,6 +164,7 @@ mod ui {
     mod story_page;
     mod sub_tasks;
     mod support;
+    mod tab_bar;
     mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;
@@ -179,6 +182,7 @@ mod ui {
     mod unsaved;
     mod vim;
     mod way_back;
+    mod way_forward;
     mod wheel;
     mod whose_turn;
     mod why;

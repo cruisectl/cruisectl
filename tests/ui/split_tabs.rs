@@ -1,5 +1,7 @@
 //! Tabs that hold arrangements.
 
+use crossterm::event::KeyCode;
+
 use super::split_support::*;
 use super::support::*;
 
@@ -81,10 +83,12 @@ fn a_tab_closes_with_its_last_pane() {
     assert!(split.ui.shows("There is only one tab."));
 }
 
-/// In a story, the usual key is for its own tabs.
+/// The usual key is for the row at the top.
 #[test]
 fn the_tab_key_does_not_change_the_tabs_of_panes() {
     let mut split = two_tabs();
     split.key(TAB);
+    assert!(split.ui.lines()[0].contains("[Log"), "{}", split.ui.text());
+    split.key(KeyCode::BackTab);
     assert_eq!(split.titles(), ["coral"]);
 }

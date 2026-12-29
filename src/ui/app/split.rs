@@ -154,6 +154,7 @@ impl App {
     /// there goes on.
     pub(super) fn show_in_pane(&mut self, what: Shows) {
         self.follow_story();
+        self.way.end_way_forward();
         match self.panes.pane_with(&what) {
             Some(pane) if pane != self.panes.focused() => {
                 self.arrange(self.panes.tabs.focus_on(pane));
@@ -176,6 +177,7 @@ impl App {
 
     pub(super) fn put_in_pane(&mut self, what: Shows) {
         self.leave_stories();
+        self.way.end_way_forward();
         let focused = self.panes.focused();
         self.panes.forget_start(focused);
         self.arrange(self.panes.tabs.show(focused, what));

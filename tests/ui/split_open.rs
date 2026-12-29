@@ -1,6 +1,6 @@
 //! What a new pane shows, and that nothing is open twice.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::*;
 use cruisectl::protocol::{ToEngine, ToUi};
 
@@ -437,6 +437,34 @@ fn esc_closes_the_pane_of_a_program_that_has_ended() {
     split.tick();
     split.key(ESC);
     assert_eq!((split.lists(), split.titles()), (1, vec!["alpha"]));
+}
+
+#[test]
+fn a_step_back_closes_the_pane_of_a_program_that_has_ended() {
+    let mut split = list_and(&["alpha", "bravo"]);
+    let session = id("bravo");
+    split.ui.app.on_message(ToUi::SessionEnded { session });
+    split.tick();
+    split.ctrl('o');
+    assert_eq!((split.lists(), split.titles()), (1, vec!["alpha"]));
+}
+
+#[test]
+fn a_step_back_goes_to_the_open_list_and_a_step_forward_returns() {
+    let mut split = list_and(&["alpha", "bravo"]);
+    split.ctrl('o');
+    assert_eq!((split.lists(), split.titles()), (1, vec!["alpha", "bravo"]));
+    split.choose("alpha");
+    split.key(ENTER);
+    has_keys(&mut split, "alpha");
+
+    split.ctrl('o');
+    let alt = KeyEvent::new(KeyCode::Right, KeyModifiers::ALT);
+    let effects = split.ui.app.on_key(alt, now());
+    split.take(effects);
+    split.tick();
+    assert_eq!((split.lists(), split.titles()), (1, vec!["alpha", "bravo"]));
+    has_keys(&mut split, "alpha");
 }
 
 #[test]

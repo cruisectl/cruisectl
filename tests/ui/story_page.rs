@@ -1,7 +1,9 @@
 //! The start of the page of a story: what the user has to do, how far the story is on its
 //! way, and which criteria are proven.
 
-use cruisectl::domain::work::{Hold, Phase, SeenTests, Step, TestsEnd, Waiting, Why, WorkPage};
+use cruisectl::domain::work::{
+    Hold, OutOfMemory, Phase, SeenTests, Step, TestsEnd, Waiting, Why, WorkPage,
+};
 use cruisectl::domain::{Cleanliness, Flaw, MergeState, Pr, PrState, Snapshot, StoryKey, Verdict};
 use ratatui::style::Modifier;
 
@@ -146,7 +148,7 @@ fn enter_on_the_next_step_does_it_too() {
     by_key.keys("p");
     ui.key(ENTER);
 
-    assert!(ui.shows("Reviewers > "), "{}", ui.text());
+    assert!(ui.shows("Reviewers   "), "{}", ui.text());
     assert_eq!(ui.text(), by_key.text());
 }
 
@@ -212,11 +214,13 @@ fn the_way_says_how_the_last_tests_ended() {
     if let Some(tests) = &mut setup.tests {
         tests.is_setup = true;
     }
+    let no_memory = TestsEnd::OutOfMemory(OutOfMemory::Shared);
     for (page, test) in [
         (None, "~ Test"),
         (Some(tested(TestsEnd::Passed, None)), "~ Test"),
         (Some(setup), "~ Test"),
         (Some(tested(TestsEnd::NotRun, Some("just test"))), "~ Test"),
+        (Some(tested(no_memory, Some("just test"))), "~ Test"),
         (Some(tested(TestsEnd::Code(1), Some("just test"))), "✗ Test"),
         (Some(tested(TestsEnd::Signal, Some("just test"))), "✗ Test"),
         (Some(tested(TestsEnd::TimeUp, Some("just test"))), "✗ Test"),

@@ -559,7 +559,6 @@ impl App {
                 _ => Target::Cmd(row.cmd),
             },
             what: row.text,
-            is_further: false,
         });
         rows.collect()
     }
