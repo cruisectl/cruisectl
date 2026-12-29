@@ -335,7 +335,8 @@ fn the_reason_for_no_template_is_told() {
             filled,
             Filled {
                 text: String::new(),
-                state
+                state,
+                below: Vec::new(),
             }
         );
     }
@@ -344,7 +345,8 @@ fn the_reason_for_no_template_is_told() {
         filled(&long, &[]),
         Filled {
             text: String::new(),
-            state: Filling::TooLong
+            state: Filling::TooLong,
+            below: Vec::new(),
         }
     );
     assert_eq!(text(&long[1..]), long[1..]);

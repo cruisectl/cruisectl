@@ -85,6 +85,7 @@ impl Saying {
     /// name, the first ones get the new words. The same is true for a missing summary.
     #[must_use]
     pub fn with_older(mut self, old: &Self) -> Self {
+        self.summary = self.summary.or_else(|| old.summary.clone());
         let count = |sections: &[(String, String)], heading: &str| {
             let same = |(known, _): &&(String, String)| is_same_heading(known, heading);
             sections.iter().filter(same).count()
@@ -99,7 +100,6 @@ impl Saying {
         let missing: Vec<_> = old.map(|(_, section)| section.clone()).collect();
         self.sections.extend(missing);
         self.sections.truncate(MOST_SECTIONS);
-        self.summary = self.summary.or_else(|| old.summary.clone());
         self
     }
 
