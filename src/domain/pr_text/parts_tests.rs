@@ -176,6 +176,7 @@ const QUOTES: &[(&str, &str)] = &[
 fn beside<T>(line: &str, look: impl FnOnce(&Private<'_>) -> T) -> T {
     let texts = [line.to_string()];
     let story = StoryNames {
+        is_open: false,
         titles: &[],
         texts: &texts,
         site: None,

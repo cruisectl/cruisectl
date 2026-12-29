@@ -69,6 +69,7 @@ fn public(text: &str, titles: &[&str], site: Option<&str>) -> String {
 fn with<T>(titles: &[&str], site: Option<&str>, look: impl FnOnce(&Private<'_>) -> T) -> T {
     let titles: Vec<String> = titles.iter().map(ToString::to_string).collect();
     let story = StoryNames {
+        is_open: false,
         titles: &titles,
         texts: &[],
         site,
@@ -264,6 +265,7 @@ fn a_short_title_is_not_found_inside_of_a_word() {
 fn beside<T>(texts: &[&str], look: impl FnOnce(&Private<'_>) -> T) -> T {
     let texts: Vec<String> = texts.iter().map(ToString::to_string).collect();
     let story = StoryNames {
+        is_open: false,
         titles: &[],
         texts: &texts,
         site: None,

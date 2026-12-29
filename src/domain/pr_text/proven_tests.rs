@@ -345,6 +345,7 @@ fn names_that_the_story_has_too_stay_as_they_are() {
     let private = Private {
         places: &Places::default(),
         story: Some(StoryNames {
+            is_open: false,
             titles: &titles,
             texts: &texts,
             site: None,

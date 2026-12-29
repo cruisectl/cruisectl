@@ -33,7 +33,7 @@ use crate::domain::work::{
     Conversation, Facts, FixOrder, LOST_PART, LoopRules, Open, OwnWords, Step, StepRecord,
     Strangers, TakeLess, WorkId,
 };
-use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
+use crate::domain::{Fingerprint, Linked, RerunWhat, StoryDetails};
 use crate::ports::{GitHub, LoopDeed};
 use crate::secrets::Hidden;
 use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
@@ -490,7 +490,7 @@ impl Words {
 /// The issue with nothing beside it but other ones of its own repo.
 fn only_of(home: &str, story: &StoryDetails) -> StoryDetails {
     let mut story = story.clone();
-    let is_here = |other: &StoryRef| {
+    let is_here = |other: &Linked| {
         let of = other.key.issue();
         of.is_some_and(|(repo, _)| repo.eq_ignore_ascii_case(home))
     };
