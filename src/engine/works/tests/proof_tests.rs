@@ -176,7 +176,7 @@ async fn green_without_names_is_not_seen() {
 
     assert_eq!(proof.state, ProofState::Missing(Why::NotSeen));
     let doubt = proof.doubt.expect("a reason");
-    assert!(doubt.contains("doesn't name this one"), "{doubt}");
+    assert!(doubt.contains("doesn't say that this one did"), "{doubt}");
 }
 
 #[tokio::test(start_paused = true)]

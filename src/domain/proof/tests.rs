@@ -39,6 +39,7 @@ fn found(tests: &[HeadTest]) -> HeadTests {
         found: tests.to_vec(),
         unread: Vec::new(),
         confused: Vec::new(),
+        nested: Vec::new(),
     }
 }
 
@@ -106,6 +107,7 @@ fn row(kind: RowKind, old: Option<u32>, new: Option<u32>) -> Row {
         old,
         new,
         text,
+        named: None,
     }
 }
 
@@ -121,11 +123,16 @@ fn change(path: &str) -> FileChange {
     FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
         removed: 1,
-        body: ChangeBody::Rows(vec![Hunk { header, lines }]),
+        body: ChangeBody::Rows(vec![Hunk {
+            named: None,
+            header,
+            lines,
+        }]),
     }
 }
 
@@ -266,6 +273,7 @@ fn a_file_that_could_not_be_read_is_not_called_empty() {
     let unread = HeadTests {
         unread: vec![maybe_in(PAY)],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&[])
     };
     let with = |tests| ProofFacts { tests, ..facts() };
@@ -274,6 +282,7 @@ fn a_file_that_could_not_be_read_is_not_called_empty() {
     let partly = HeadTests {
         unread: vec![maybe_in(PAY)],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&[head_test(PAY, "takes_visa")])
     };
     let of_before = HeadTests {
@@ -303,6 +312,7 @@ fn a_doubt_about_another_name_says_nothing() {
         let tests = HeadTests {
             unread: vec![other(path)],
             confused: Vec::new(),
+            nested: Vec::new(),
             ..found(&[head_test(PAY, "takes_visa")])
         };
         let facts = ProofFacts {
@@ -397,6 +407,7 @@ fn a_test_of_the_same_name_elsewhere_is_no_proof() {
     let maybe = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&[head_test(PAY, "takes_visa")])
     };
     let twice = found(&[head_test(PAY, "takes_visa"), head_test(PAY, "takes_visa")]);
@@ -447,6 +458,7 @@ fn a_failure_that_may_be_of_the_test_stops_the_proof() {
     let maybe = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&namesake[..1])
     };
     let failed_in = |path| result_in(path, TestEnd::Failed);
@@ -490,6 +502,7 @@ fn a_skip_that_may_be_of_the_test_stops_the_proof() {
     let maybe = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&[one])
     };
 
@@ -520,6 +533,7 @@ fn what_is_surely_of_another_test_says_nothing() {
     let tests = HeadTests {
         unread: vec![maybe_in("src/card.zig")],
         confused: Vec::new(),
+        nested: Vec::new(),
         ..found(&[
             head_test(PAY, "takes_visa"),
             head_test("src/card.rs", "takes_visa"),
@@ -654,6 +668,7 @@ fn an_empty_line_is_no_proof() {
             ..row(RowKind::Added, None, Some(7))
         };
         let hunk = Hunk {
+            named: None,
             header: String::new(),
             lines: vec![added],
         };
@@ -682,6 +697,7 @@ fn changes_that_could_not_be_read_are_not_called_none() {
         })
     };
     let hunk = Hunk {
+        named: None,
         header: String::new(),
         lines: vec![row(RowKind::Cut, None, None)],
     };

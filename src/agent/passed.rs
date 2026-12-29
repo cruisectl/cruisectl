@@ -1,5 +1,7 @@
 //! Finds the names of the tests in what a test program writes, and how they ended.
 
+mod unittest;
+
 use std::collections::HashSet;
 
 use super::lines::MOST_LINE;
@@ -7,6 +9,7 @@ use super::words::start_of;
 use crate::clean::clean;
 use crate::domain::LogLine;
 use crate::domain::proof::{CUT, Form, TestEnd, Written, is_duration, split_time};
+pub use unittest::is_unittest_sum;
 
 /// More names than that help nobody. It is the limit for each way to end.
 const MOST: usize = 10_000;
@@ -31,6 +34,7 @@ pub(super) struct Names {
     failed: usize,
     skipped: usize,
     left_out: LeftOut,
+    unittest: unittest::Open,
 }
 
 /// What a run of pytest has left out. With `-v` and `-rs` it says so twice: first with the
@@ -56,10 +60,26 @@ impl Names {
             self.forget_repeated();
             return;
         }
-        let Some((test, left_out)) = verdict(line) else {
-            self.ran.is_cut |= is_lost(line, is_long);
+        let is_cut = is_cut(line, is_long);
+        let told = self.unittest.read(line, is_cut);
+        for (name, end) in &told.ends {
+            if let Some((test, left_out)) = written(&Said::new(Form::Unittest, name, *end)) {
+                self.keep(test, left_out);
+            }
+        }
+        if is_cut && self.unittest.lose() {
+            self.ran.is_cut = true;
+        }
+        if told.is_ours {
             return;
-        };
+        }
+        match verdict(line) {
+            Some((test, left_out)) => self.keep(test, left_out),
+            None => self.ran.is_cut |= is_lost(line, is_long),
+        }
+    }
+
+    fn keep(&mut self, test: Written, left_out: usize) {
         let known = match test.end {
             TestEnd::Passed => &mut self.passed,
             TestEnd::Failed => &mut self.failed,
@@ -98,7 +118,8 @@ impl Names {
         }
     }
 
-    pub fn ran(self) -> Ran {
+    pub fn ran(mut self) -> Ran {
+        self.ran.is_cut |= self.unittest.is_unsure();
         self.ran
     }
 }
@@ -162,7 +183,8 @@ fn ends_pytest(line: &str) -> bool {
 }
 
 /// The test that this line is about, how it ended, and how many pytest has left out. It
-/// knows Cargo, nextest, pytest, Go, Gradle, Jest, Vitest, Mocha, Node and TAP.
+/// knows Cargo, nextest, pytest, Go, Gradle, Jest, Vitest, Mocha, Node and TAP. Of unittest,
+/// one line isn't enough: see [`unittest`].
 fn verdict(line: &str) -> Option<(Written, usize)> {
     let said = cargo(line)
         .or_else(|| nextest(line))
@@ -171,6 +193,11 @@ fn verdict(line: &str) -> Option<(Written, usize)> {
         .or_else(|| mark(line))
         .or_else(|| numbered(line))
         .or_else(|| tap(line))?;
+    written(&said)
+}
+
+/// The test, safe to show, and how many pytest has left out. `None` without a name.
+fn written(said: &Said) -> Option<(Written, usize)> {
     let name = said.name.trim();
     if name.is_empty() {
         return None;
@@ -196,15 +223,18 @@ fn verdict(line: &str) -> Option<(Written, usize)> {
     Some((test, said.left_out))
 }
 
+fn is_cut(line: &str, is_long: bool) -> bool {
+    is_long || line.ends_with(LogLine::CUT)
+}
+
 /// Whether the line surely was about a test, but nobody can tell how it ended or which one
 /// is meant.
 fn is_lost(line: &str, is_long: bool) -> bool {
-    let is_cut = is_long || line.ends_with(LogLine::CUT);
     let start = start_of(line, MOST_NAME);
     let has_name = start.starts_with("test ") || start.contains("::") || start.contains(" > ");
     let mut words = without_worker(line).split([' ', '[', '(']);
     let is_part = words.any(|word| PARTS.iter().any(|(part, _)| *part == word));
-    is_cut && has_name || is_part && line.contains(".py")
+    is_cut(line, is_long) && has_name || is_part && line.contains(".py")
 }
 
 /// `test money::adds ... ok`, and with times `test money::adds ... ok <0.005s>`. What the

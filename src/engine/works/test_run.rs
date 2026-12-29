@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::outside::{TestRun, Tested};
-use crate::agent::{TestStop, names_of_passed};
+use crate::agent::{TestStop, is_unittest_sum, names_of_passed};
 use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::pr_text::TestsRun;
 use crate::domain::proof::Written;
@@ -187,6 +187,8 @@ pub(super) enum Named {
         tests: Vec<Written>,
         /// Whether these are all.
         is_whole: bool,
+        /// Whether Python's unittest ran, and only wrote a dot for each test.
+        has_dots: bool,
     },
     /// The settings name no command.
     NoCommand,
@@ -203,12 +205,24 @@ pub(super) fn named(notes: &Loaded<Note>, files: &Tree) -> Named {
             None => Named::NoCommand,
             Some(has_passed) => Named::Ran {
                 has_passed,
+                has_dots: has_dots(&kept),
                 tests: kept.tests,
                 is_whole: kept.is_whole,
             },
         },
         Ok(_) => Named::NotRun,
     }
+}
+
+/// Unittest writes one sign for each test, and says at the end how many there were.
+fn has_dots(kept: &Kept) -> bool {
+    let is_dots = |line: &str| {
+        let line = line.trim();
+        line.contains('.') && line.chars().all(|c| ".sxuFE".contains(c))
+    };
+    let mut lines = kept.output.lines();
+    // The sum is the last of the two.
+    lines.any(is_dots) && lines.any(is_unittest_sum)
 }
 
 /// The last run. An error means that nobody can read what it said.
@@ -402,6 +416,35 @@ mod tests {
         assert_eq!(state(&newer, Some(&now)), TestsRun::Unknown);
     }
 
+    #[test]
+    fn unittest_without_names_is_noticed() {
+        let has_dots = |output: &str| {
+            let mut kept = kept(Some((TestStop::Ended, 0)));
+            let note = kept.items[0].json.as_object_mut().expect("an object");
+            note.insert("output".into(), json!(output));
+            let Named::Ran { has_dots, .. } = named(&kept, &Tree("now".into())) else {
+                panic!("it ran");
+            };
+            has_dots
+        };
+        let sum = "..s\n-----\nRan 3 tests in 0.003s\n\nOK (skipped=1)";
+        assert!(has_dots(sum));
+        assert!(has_dots("paid.\n.\nRan 2 tests in 0.003s"));
+        for other in [
+            "3 passed in 0.12s",
+            "Ran all tests in 3s",
+            "Ran 3 tests.",
+            "...\nRan 3 tests.",
+            "Ran 3 tests in 0.003s\n...",
+            "test_a (a.B.test_a) ... ok\n\n-----\nRan 1 test in 0.003s",
+            // With `-v`, but each test has written something itself.
+            "test_a (a.B.test_a) ... paid\nok\n-----\nRan 1 test in 0.003s",
+            "",
+        ] {
+            assert!(!has_dots(other), "{other}");
+        }
+    }
+
     /// Notes of an older version only name those that passed, and not how they are written.
     #[test]
     fn single_tests_are_known_from_a_run_on_the_same_files() {
@@ -411,6 +454,7 @@ mod tests {
             has_passed,
             tests: vec![pays()],
             is_whole: true,
+            has_dots: false,
         };
         assert_eq!(named(&passed, &now), ran(true));
         assert_eq!(named(&passed, &before), Named::NotRun);
@@ -427,6 +471,7 @@ mod tests {
             has_passed: true,
             tests: Vec::new(),
             is_whole: false,
+            has_dots: false,
         };
         assert_eq!(named(&passed, &now), unknown);
         let said = said_about(&passed, &now).expect("it is about these files");

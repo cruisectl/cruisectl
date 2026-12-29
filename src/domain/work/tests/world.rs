@@ -399,7 +399,7 @@ impl World {
 
     /// What the user does in the folder. They change something, bring back older
     /// files, begin again from the newest commit or only look. Sometimes they
-    /// commit it themselves.
+    /// commit it themselves, and may change more after that.
     pub fn work_by_hand(&mut self, random: &mut Rng) {
         let tree = match random.u8(..9) {
             0 => self.files_of(self.head.as_ref()),
@@ -421,6 +421,19 @@ impl World {
         self.put(Some(&tree));
         if is_new && random.u8(..4) == 0 {
             self.commit(Sha(format!("by hand {}", self.hand_backs)));
+            if random.bool() {
+                self.hand_backs += 1;
+                let change = [Mark::Change(self.hand_backs)];
+                let more = self.contents.change(&self.folder, change);
+                self.put(Some(&more));
+            }
+        }
+    }
+
+    pub fn given_back(&self) -> GivenBack {
+        GivenBack {
+            files: self.folder.clone(),
+            commit: self.files_of(self.head.as_ref()),
         }
     }
 

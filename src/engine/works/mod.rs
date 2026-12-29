@@ -414,12 +414,12 @@ impl Works {
             .as_ref()
             .or(work.base.as_ref())
             .ok_or(NOTHING_CHANGED)?;
-        let tree = self.hub.outside.folders.given_back(&place, since).await;
-        let tree = tree.map_err(|failure| {
+        let back = self.hub.outside.folders.given_back(&place, since).await;
+        let back = back.map_err(|failure| {
             let why = clean(&failure.why);
             format!("{why}. You still have the work. Put that right, then hand it back again.")
         })?;
-        self.wish(id, Wish::HandBack(tree)).await
+        self.wish(id, Wish::HandBack(back)).await
     }
 
     /// Takes a work that is over off the lists, if the user saw all that it leaves behind:

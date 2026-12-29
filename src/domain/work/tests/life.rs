@@ -266,8 +266,8 @@ impl Life {
                         self.ledger.worked_by_hand(&self.work, &self.world);
                     }
                 }
-                if let Wish::HandBack(tree) = &mut wish {
-                    tree.clone_from(&self.world.folder);
+                if let Wish::HandBack(back) = &mut wish {
+                    *back = self.world.given_back();
                 }
                 Event::User(wish)
             }
@@ -395,7 +395,7 @@ impl Life {
     fn helpful_event(&mut self) -> Event {
         let work = &self.work;
         match (&work.hold, work.phase) {
-            (Some(Hold::TakenOver), _) => Event::User(Wish::HandBack(self.world.folder.clone())),
+            (Some(Hold::TakenOver), _) => Event::User(Wish::HandBack(self.world.given_back())),
             (Some(Hold::Weakened(ids)), _) => {
                 self.world.weak.clear();
                 Event::User(Wish::Accept(ids.clone()))

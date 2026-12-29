@@ -306,6 +306,12 @@ pub trait Jira: Send + Sync {
         Err(cannot_create())
     }
 
+    /// Links this story to the one with the key, as one that relates to it. If they are linked
+    /// like that already, nothing changes.
+    async fn relate(&self, _: &IssueId, _to: &StoryKey) -> Result<(), PortError> {
+        Err(cannot_link())
+    }
+
     /// Looks for a story of ours with one of these marks, among those created
     /// `since` then. Jira's search lags behind, so `None` proves nothing for the
     /// first minutes.
@@ -495,6 +501,10 @@ pub struct DemoAgent {
 
 fn cannot_create() -> PortError {
     PortError::NotSent("Stories can't be created here.".into())
+}
+
+fn cannot_link() -> PortError {
+    PortError::NotSent("Stories can't be linked here.".into())
 }
 
 fn cannot_edit() -> PortError {

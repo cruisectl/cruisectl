@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::aside::delete;
+use crate::domain::noticed::NoticedPart;
 use crate::domain::{JiraAccount, PostInput, PostKind, StoryInput, StoryKey};
 use crate::files::remove_folder_if_there;
 use crate::paths::{Paths, create_private_dir};
@@ -54,6 +55,9 @@ pub struct EditedText {
     pub edits: Option<StoryKey>,
     /// The ID of its field, `None` for the description.
     pub field: Option<String>,
+    /// What agents noticed that a new story is about.
+    #[serde(default)]
+    pub noticed: Option<NoticedPart>,
     /// All of the story, as it was before the editor started.
     pub input: StoryInput,
 }

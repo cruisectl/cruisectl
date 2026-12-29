@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::noticed::{NoticedId, NoticedPart};
 use crate::domain::put_aside::AsideKind;
 use crate::domain::samples::*;
 use crate::domain::*;
@@ -26,6 +27,7 @@ fn check_that_the_sample_has_all_variants() {
     let _ = |request: StoryRequest, answer: StoryAnswer, stage: UnsavedStage, kind: FormKind| {
         match request {
             StoryRequest::Start { .. }
+            | StoryRequest::FromNoticed { .. }
             | StoryRequest::Kind { .. }
             | StoryRequest::Open { .. }
             | StoryRequest::Edit { .. }
@@ -275,6 +277,17 @@ fn typing() -> Typing {
             version: 1,
         }],
         edits: Some(key()),
+        noticed: Some(noticed_part()),
+    }
+}
+
+fn noticed_part() -> NoticedPart {
+    NoticedPart {
+        notes: vec![NoticedId {
+            step: Uuid::from_u128(5),
+            nth: 0,
+        }],
+        stories: vec![key()],
     }
 }
 
@@ -365,6 +378,9 @@ fn story_requests() -> Vec<StoryRequest> {
     let input = input();
     let requests = [
         StoryRequest::Start { sprint: Some(1) },
+        StoryRequest::FromNoticed {
+            noticed: vec![NoticedId { step: id, nth: 1 }],
+        },
         StoryRequest::Kind {
             id,
             typing: typing(),
@@ -500,6 +516,8 @@ fn story_answers() -> [StoryAnswer; 17] {
             is_changed: true,
             may_arrive: true,
         }),
+        is_kept: true,
+        noticed: Some(noticed_part()),
     };
     let texts = || vec!["Still empty: Why.".to_string()];
     [
@@ -885,6 +903,7 @@ fn a_changed_format_needs_a_new_sample() {
                 id: 1,
                 request: Box::new(request),
             }).collect::<Vec<_>>()),
+            json!(repo_requests().map(|request| ToEngine::Repo { id: 1, request })),
             json!(drafts),
             json!(for_code()),
             json!(screens),

@@ -1050,13 +1050,9 @@ fn an_agent_can_not_write_our_question() {
     ui.keys("a");
     assert!(ui.shows("Please confirm"), "{}", ui.text());
     for text in forged {
-        assert!(
-            ui.lines()
-                .iter()
-                .any(|line| line.contains(&format!("│ │ {text}"))),
-            "{text}\n{}",
-            ui.text()
-        );
+        let rows = ui.below();
+        let is_marked = |line: &String| line.starts_with(&format!("   │ {text}"));
+        assert!(rows.iter().any(is_marked), "{text}\n{}", ui.text());
     }
     ui.keys("n");
     ui.keys("C");

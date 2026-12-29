@@ -9,6 +9,7 @@ use super::half_merge::{MergeAt, WaitingMerge};
 use super::noticed::NoticedPage;
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::put_aside::{AsideId, AsideList, OnlyAside};
+use super::repo_check::RepoPage;
 use super::report::{Report, ReportOf};
 use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
@@ -104,6 +105,8 @@ pub enum Subject {
     OnlyAside(AsideId),
     /// The merge of the main branch that waits in a work folder. The engine finds it there.
     HalfMerge(MergeAt),
+    /// What this repo of the settings lacks before agents work in it. The engine collects it.
+    Repo(String),
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -135,6 +138,7 @@ pub enum Content {
     OnlyAside(Box<OnlyAside>),
     /// `None` if none waits.
     HalfMerge(Option<WaitingMerge>),
+    Repo(Box<RepoPage>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.
