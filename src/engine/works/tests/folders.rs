@@ -229,7 +229,7 @@ impl FolderHands for World {
             covered: Vec::new(),
             reads: Vec::new(),
             tools: Vec::new(),
-            temp: "temp".into(),
+            temp: self.data.path().into(),
             network: Network::default(),
             variables: Vec::new(),
             most_memory: None,

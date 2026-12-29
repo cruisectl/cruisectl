@@ -656,6 +656,11 @@ impl Task {
             Step::Agree => outside.folders.reading_place(place).await?,
             _ => outside.folders.agent_place(place).await?,
         };
+        if record.step == Step::Fix {
+            let (work, step, temp) = (self.saved.work.id, record.id, &agent_place.temp);
+            let pictures = &outside.pictures;
+            pictures.show(work, step, temp, &mut job.data).await;
+        }
         let (mut end, model) = self.run_job(&agent_place, job).await?;
         // The user has handed the story to another program, maybe, and it isn't that one.
         if let (true, StepEnd::Failed { why, .. }) = (record.step.is_by_reviewer(), &mut end.end) {

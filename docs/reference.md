@@ -466,6 +466,8 @@ The time of the setup and the start counts for the story, like that of the agent
 
 What doesn't work goes to the first agent, with the steps that show it. It has to fix that or say why it is wrong, and the next trial looks at it again. If the two don't agree, you decide on the same page as for a review. An app that doesn't start or never gets ready is such a finding too, and no agent is needed for that. If the setup fails, or the time is over before the agent could begin, cruisectl asks you.
 
+If a mistake can be seen, the agent can add a picture of it. cruisectl keeps up to 20 for each trial, in its data folder and only as PNG files of up to 5 MB, and leaves out everything in them that isn't part of the picture. The first agent gets a copy with the steps, so its service can get the picture too. It is told not to put it into the repo, and cruisectl refuses a commit or a push with such a file. It can't recognize one that the agent has changed, for example cut or packed. All pictures are deleted together with the work, and the work stays in the list until that has worked.
+
 A criterion that nobody could try, for example because it needs a server on the internet, counts as not tried. That doesn't stop the work.
 
 ## Choose a model for your computer

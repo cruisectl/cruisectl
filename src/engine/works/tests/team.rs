@@ -1,6 +1,8 @@
 //! Agents that get the real words, and a story that somebody can change meanwhile.
 
 use std::collections::VecDeque;
+use std::fs;
+use std::path::Path;
 
 use serde_json::{Value, json};
 
@@ -40,6 +42,8 @@ pub struct Turn {
     /// The program didn't start, so no agent did anything.
     pub has_no_start: bool,
     pub form: Form,
+    /// What it leaves in the folder for its own files.
+    pub leaves: Vec<(&'static str, Vec<u8>)>,
 }
 
 impl Turn {
@@ -54,6 +58,7 @@ impl Turn {
             is_unpriced: false,
             has_no_start: false,
             form: Form::Any,
+            leaves: Vec::new(),
         }
     }
 
@@ -146,6 +151,7 @@ impl Turn {
             is_unpriced: false,
             has_no_start: false,
             form: Form::Any,
+            leaves: Vec::new(),
         }
     }
 }
@@ -448,6 +454,10 @@ impl StepRunner for Crew {
             &team.jobs
         };
         let is_new = !job.conversation.is_started;
+        for (name, file) in turn.leaves {
+            let folder = job.data["app"]["files"].as_str().expect("a folder");
+            fs::write(Path::new(folder).join(name), file).expect("write");
+        }
         jobs.lock().expect("jobs").push(job);
         let branch = place.folder.to_str().expect("a branch");
         let _user = self.world.enter(branch);
