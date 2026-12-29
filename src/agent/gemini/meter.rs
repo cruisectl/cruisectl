@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -45,7 +45,7 @@ impl Counted {
 
 /// What was used up in the conversation at this place without anybody counting it. `file` is
 /// its file, if there is one.
-pub(super) fn owed(own: &Path, file: Option<PathBuf>) -> io::Result<Option<UsedTokens>> {
+pub(super) fn owed(own: &Path, file: Option<&Path>) -> io::Result<Option<UsedTokens>> {
     let Some(counted) = Counted::read(own) else {
         return Ok(None);
     };
@@ -69,8 +69,8 @@ pub(super) struct Meter {
 
 impl Meter {
     /// Has to be made before the step. `file` is there if a conversation goes on.
-    pub fn new(own: &Path, file: Option<PathBuf>) -> io::Result<Self> {
-        let owed = owed(own, file.clone())?;
+    pub fn new(own: &Path, file: Option<&Path>) -> io::Result<Self> {
+        let owed = owed(own, file)?;
         let before = file.map(answers).transpose()?.unwrap_or_default();
         let before = before.into_keys().collect();
         Ok(Self { before, owed })
@@ -78,7 +78,7 @@ impl Meter {
 
     /// What this step has used up. `None` if the file has no answer from it. From now on, all
     /// that is in the file counts as counted.
-    pub fn end(self, own: &Path, file: Option<PathBuf>) -> io::Result<Option<UsedTokens>> {
+    pub fn end(self, own: &Path, file: Option<&Path>) -> io::Result<Option<UsedTokens>> {
         let now = file.map(answers).transpose()?.unwrap_or_default();
         let used = all(&now, |id| !self.before.contains(id));
         let counted = Counted {
@@ -101,9 +101,9 @@ fn all(answers: &HashMap<String, UsedTokens>, counts: impl Fn(&str) -> bool) -> 
 }
 
 /// It writes an answer again when a tool has ended, so the last line about it counts.
-fn answers(file: PathBuf) -> io::Result<HashMap<String, UsedTokens>> {
+fn answers(file: &Path) -> io::Result<HashMap<String, UsedTokens>> {
     let mut text = Vec::new();
-    plain::open(&file)?.take(MOST).read_to_end(&mut text)?;
+    plain::open(file)?.take(MOST).read_to_end(&mut text)?;
     let mut lines = Lines::default();
     let mut all = lines.take(&text);
     all.extend(lines.last());
@@ -123,6 +123,7 @@ fn answers(file: PathBuf) -> io::Result<HashMap<String, UsedTokens>> {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::path::PathBuf;
 
     use serde_json::json;
     use tempfile::TempDir;
@@ -156,9 +157,9 @@ mod tests {
         let old = vec![answer("a", 10)];
         let (own, file) = place(&old);
         let own = own.path();
-        let meter = || Meter::new(own, Some(file.clone())).expect("read");
+        let meter = || Meter::new(own, Some(&file)).expect("read");
         let first = meter();
-        assert_eq!(first.end(own, Some(file.clone())).expect("read"), None);
+        assert_eq!(first.end(own, Some(&file)).expect("read"), None);
         let second = meter();
 
         let user = json!({ "id": "u", "type": "user", "tokens": { "total": 7 } }).to_string();
@@ -179,7 +180,7 @@ mod tests {
             all: 50,
             cached: Some(25),
         };
-        let used = second.end(own, Some(file.clone())).expect("read");
+        let used = second.end(own, Some(&file)).expect("read");
         assert_eq!(used, Some(expected));
         assert_eq!(meter().owed, None);
     }
@@ -189,7 +190,7 @@ mod tests {
     fn what_nobody_has_counted_is_owed_until_a_step_ends() {
         let (own, file) = place(&[answer("a", 10)]);
         let own = own.path();
-        let owed_now = || total(owed(own, Some(file.clone())).expect("read"));
+        let owed_now = || total(owed(own, Some(&file)).expect("read"));
         // Nobody knows whether an older version has counted it.
         assert_eq!(owed_now(), None);
         begin(own, None).expect("write");
@@ -204,10 +205,10 @@ mod tests {
         .expect("write");
         assert_eq!(owed_now(), Some(15));
 
-        let meter = Meter::new(own, Some(file.clone())).expect("read");
+        let meter = Meter::new(own, Some(&file)).expect("read");
         assert_eq!(total(meter.owed), Some(15));
         write(&file, &[answer("a", 10), answer("b", 20)]);
-        let used = meter.end(own, Some(file.clone())).expect("read");
+        let used = meter.end(own, Some(&file)).expect("read");
         assert_eq!(total(used), Some(20));
         assert_eq!(owed_now(), None);
     }
@@ -218,14 +219,14 @@ mod tests {
         let (own, file) = place(&[answer("a", 10)]);
         let own = own.path();
         begin(own, None).expect("write");
-        let meter = Meter::new(own, Some(file.clone())).expect("read");
+        let meter = Meter::new(own, Some(&file)).expect("read");
         // Nothing can take the place of a folder.
         let counted = own.join(FILE);
         fs::remove_file(&counted).expect("remove");
         fs::create_dir(&counted).expect("a folder");
         write(&file, &[answer("a", 10), answer("b", 20)]);
-        let used = meter.end(own, Some(file.clone())).expect("read");
+        let used = meter.end(own, Some(&file)).expect("read");
         assert_eq!(total(used), Some(20));
-        assert_eq!(owed(own, Some(file)).expect("read"), None);
+        assert_eq!(owed(own, Some(&file)).expect("read"), None);
     }
 }

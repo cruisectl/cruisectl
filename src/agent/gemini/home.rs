@@ -126,7 +126,8 @@ fn begin_or_go_on(own: &Path, conversation: Conversation) -> Result<(), HomeErro
         };
     }
     // The step that began it before can have ended together with cruisectl.
-    let owed = meter::owed(own, find(own, conversation.id)).ok().flatten();
+    let owed = meter::owed(own, find(own, conversation.id).as_deref());
+    let owed = owed.ok().flatten();
     if own.symlink_metadata().is_ok() {
         delete_folder(own)?;
     }
