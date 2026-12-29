@@ -33,7 +33,7 @@ pub(super) const FRESH: Duration = Duration::from_secs(3);
 /// would know that nothing was sent.
 pub(super) const READ: Duration = Duration::from_secs(8);
 /// An answer that waited longer than this since the start isn't sent any more.
-const SEND: Duration = Duration::from_secs(14);
+pub(super) const SEND: Duration = Duration::from_secs(14);
 const _: () = assert!(READ.as_secs() + FRESH.as_secs() <= SEND.as_secs());
 /// With the second that GitHub wants between two changes.
 const _: () = assert!(SEND.as_secs() + 1 < CHANGE_LIMIT.as_secs());
@@ -415,7 +415,7 @@ async fn is_among_last(on: &Reader, lost: &LostPost) -> Result<bool, Failed> {
 }
 
 /// When this was by the clock of GitHub, or a little before.
-async fn by_github(on: &Reader, ours: Timestamp) -> Result<Timestamp, Failed> {
+pub(super) async fn by_github(on: &Reader, ours: Timestamp) -> Result<Timestamp, Failed> {
     let now = on.now().await;
     let now = now.ok_or_else(|| Failed::Refused(NO_CLOCK.into()))?;
     let passed = Timestamp::now().duration_since(ours);
@@ -454,7 +454,7 @@ fn below_link<'a>(body: &'a str, id: &str) -> Option<&'a str> {
 }
 
 /// GitHub can change how lines end, and what is around the text.
-fn text(body: &str) -> String {
+pub(super) fn text(body: &str) -> String {
     body.replace("\r\n", "\n").trim().to_string()
 }
 

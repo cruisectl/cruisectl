@@ -10,7 +10,7 @@ use super::{AgentEnd, StepJob};
 use crate::ai::Program;
 use crate::domain::work::{AgentNow, WorkId};
 use crate::git::AgentGit;
-use crate::pty::{AgentHome, Limits, Network};
+use crate::pty::{Access, AgentHome, Limits, Network};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentPlace {
@@ -29,12 +29,15 @@ pub struct AgentPlace {
     /// one in it can read.
     pub temp: PathBuf,
     /// What tests may reach: servers with packages, and a port of this computer. An
-    /// agent that may change files gets the servers as well, besides its service. It
-    /// comes from the settings of the user, never from the repo.
+    /// agent that may change files gets the servers as well, besides its service, and one
+    /// that tries out the app gets both. It comes from the settings of the user, never from
+    /// the repo.
     pub network: Network,
     /// What this story has for itself, such as a port, see
     /// [`crate::git::WorkFolders::own_variables`].
     pub variables: Vec<(String, String)>,
+    /// Nobody works there, and all of it is deleted after the step.
+    pub is_copy: bool,
 }
 
 impl AgentPlace {
@@ -49,6 +52,7 @@ impl AgentPlace {
             temp,
             network: Network::default(),
             variables: Vec::new(),
+            is_copy: false,
         }
     }
 
@@ -75,18 +79,17 @@ impl AgentPlace {
         all
     }
 
-    /// For the sandbox. Without `may_write`, only the temporary folder and the
-    /// home can be changed.
+    /// For the sandbox. The temporary folder and the home can always be changed.
     pub(crate) fn limits(
         &self,
         home: Option<AgentHome>,
-        may_write: bool,
+        access: Access,
         network: Network,
     ) -> Limits {
         Limits::Agent {
             folder: self.folder.clone(),
             git: self.git.clone(),
-            may_write,
+            access,
             covered: self.covered.clone(),
             reads: [&*self.reads, &self.tools].concat(),
             home: home.map(Box::new),
