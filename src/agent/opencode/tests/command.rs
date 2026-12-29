@@ -141,6 +141,18 @@ fn the_reader_gets_no_shell() {
 }
 
 #[test]
+fn trying_has_a_shell_and_no_edit() {
+    let job = trier();
+
+    for action in ["read", "glob", "grep", "shell", "external_directory"] {
+        assert!(may(&job, action, "x"), "{action}");
+    }
+    for action in ["edit", "webfetch", "subagent", "skill", "question"] {
+        assert!(!may(&job, action, "x"), "{action}");
+    }
+}
+
+#[test]
 fn the_writer_gets_a_shell_but_no_other_agents() {
     let job = writer();
 
@@ -301,6 +313,7 @@ fn a_conversation_keeps_its_name() {
 fn who_can_start_programs_is_told_to_end_them() {
     let system = |job| settings(&job)["agents"]["cruisectl"]["system"].to_string();
     assert!(system(writer()).contains("end every program that you have left running"));
+    assert!(system(trier()).contains("left running"));
     assert!(!system(reader()).contains("left running"));
 }
 

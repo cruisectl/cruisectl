@@ -74,6 +74,8 @@ enum How {
     Whole,
     /// Only when it stops. In a small window, what the user agrees to needs the room.
     Short,
+    /// As short, with one row less about the setup too.
+    Least,
     Nothing,
 }
 
@@ -103,7 +105,8 @@ impl AgentSheet {
         let values = self.values(columns);
         let values_height = values.iter().map(|value| value.rows.len()).sum();
         let reasons = self.reasons(columns);
-        let fixed = 1 + values_height + self.branch(columns).len();
+        let below_values = self.facts(columns);
+        let fixed = 1 + values_height + below_values.len();
         let texts = if self.is_alone { 1 } else { 2 };
         let fixed = fixed + texts * LEAST_OF_TEXT;
         let height = usize::from(inside.height);
@@ -135,7 +138,7 @@ impl AgentSheet {
         let [name_of_task, room_of_task] = of_task;
         let [
             top,
-            branch,
+            facts,
             between,
             above,
             told_name,
@@ -146,7 +149,7 @@ impl AgentSheet {
             keys,
         ] = Layout::vertical([
             height(values_height),
-            height(self.branch(columns).len()),
+            height(below_values.len()),
             height(gap),
             height(about.len()),
             height(1),
@@ -161,7 +164,7 @@ impl AgentSheet {
         for value in &values {
             self.draw_value(frame, &mut rows, value, theme, hits);
         }
-        self.draw_branch(frame, branch, theme);
+        draw_facts(frame, facts, below_values, theme);
         // It comes later than the rest, so it takes a row that is empty without it. Otherwise
         // a click could meet something else.
         if let Some(gaps) = gaps {
@@ -297,6 +300,7 @@ impl AgentSheet {
                 (How::Short, Detail::Short),
                 (How::Short, Detail::Needs),
                 (How::Short, Detail::Nothing),
+                (How::Least, Detail::Nothing),
             ]
         } else {
             // The user has read all of it before there was a reason.
@@ -325,18 +329,18 @@ impl AgentSheet {
             let mut rows = wrapped([of_agent, who, self.about_models()].concat());
             // They have agreed to the setup already, and now what it wrote needs the room.
             if !self.is_alone && !self.has_written() {
-                rows.extend(before(&self.preparing(), columns));
+                rows.extend(before(&self.preparing(), columns, how));
             }
             return rows;
         };
         let (limits, uncounted) = self.limits(limits);
-        let how = match how {
+        let about_steps = match how {
             How::Whole => Some(format!(
                 "It plans, builds, tests and commits the story step by step. It asks you before \
                  it goes on after {limits} of work, as set under [loop]. {uncounted} If others \
                  are at work, it waits. :queue shows how far it is."
             )),
-            How::Short => Some(format!(
+            How::Short | How::Least => Some(format!(
                 "It asks you before it goes on after {limits} of work. {uncounted}"
             )),
             How::Nothing => None,
@@ -344,8 +348,8 @@ impl AgentSheet {
         // It only explains the row above, so it gives way to what the user agrees to.
         let has_room = matches!(detail, Detail::Whole);
         let without = (has_room && !self.plans_checks()).then(|| WITHOUT.into());
-        let mut rows = wrapped(how.into_iter().chain(without).collect());
-        rows.extend(before(&self.preparing(), columns));
+        let mut rows = wrapped(about_steps.into_iter().chain(without).collect());
+        rows.extend(before(&self.preparing(), columns, how));
         let mut texts = Vec::new();
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
@@ -434,25 +438,26 @@ impl AgentSheet {
         ]
     }
 
-    fn draw_branch(&self, frame: &mut Frame, row: Rect, theme: Theme) {
-        for (at, (part, row)) in self
-            .branch(row.width.into())
-            .into_iter()
-            .zip(row.rows())
-            .enumerate()
-        {
-            let name = if at == 0 { "Branch" } else { "" };
-            let name = Span::styled(format!(" {}", pad(name, LABELS - 1)), theme.dim());
-            frame.render_widget(Line::from(vec![name, Span::raw(part)]), row);
-        }
-    }
-
-    /// All of its name, since the user agrees to it.
-    fn branch(&self, columns: usize) -> Vec<String> {
-        match self.repo().map(|repo| &repo.branch) {
-            Some(Ok(branch)) => wrap(&clean(branch), columns.saturating_sub(LABELS)),
-            _ => Vec::new(),
-        }
+    /// Where the work goes and whom its commits name, as rows with the name of each before its
+    /// first one. All of it, since the user agrees to it.
+    fn facts(&self, columns: usize) -> Vec<(&'static str, String)> {
+        let Some((repo, branch)) = self
+            .repo()
+            .and_then(|repo| Some((repo, repo.branch.as_ref().ok()?)))
+        else {
+            return Vec::new();
+        };
+        let who = match &repo.commits_as {
+            Ok(who) => clean(who),
+            Err(why) => clean(why),
+        };
+        let facts = [("Branch", clean(branch)), ("Commits", who)];
+        let rows = |(name, text): (&'static str, String)| {
+            let rows = wrap(&text, columns.saturating_sub(LABELS));
+            let names = std::iter::once(name).chain(std::iter::repeat(""));
+            names.zip(rows).collect::<Vec<_>>()
+        };
+        facts.into_iter().flat_map(rows).collect()
     }
 
     fn draw_name(&self, frame: &mut Frame, area: Rect, row: Row, name: &str, theme: Theme) {
@@ -611,17 +616,21 @@ fn titled(name: &str, visible: usize, [first, last, all]: [usize; 3]) -> String 
 
 /// What happens in the folder before the first agent starts, in rows. The user agrees to
 /// all of it, so nothing of it may look like something else.
-fn before(prepare: &Preparing, columns: usize) -> Vec<String> {
+fn before(prepare: &Preparing, columns: usize, how: How) -> Vec<String> {
     let mut rows = Vec::new();
     if let Some(setup) = &prepare.setup {
         let minutes = match prepare.minutes {
             1 => "1 minute".into(),
             minutes => format!("{minutes} minutes"),
         };
-        let text = format!(
-            "First, your setup runs in its folder, unless it has worked there before. It may take \
-             up to {minutes}:"
-        );
+        let text = if matches!(how, How::Least) {
+            format!("First, your setup runs in its folder, for up to {minutes}:")
+        } else {
+            format!(
+                "First, your setup runs in its folder, unless it has worked there before. It may \
+                 take up to {minutes}:"
+            )
+        };
         rows.extend(wrap(&text, columns));
         let setup = clean_code(setup);
         for line in setup.lines().filter(|line| !line.trim().is_empty()) {
@@ -710,4 +719,11 @@ fn indented(area: Rect) -> Rect {
 
 fn small(number: usize) -> u16 {
     u16::try_from(number).unwrap_or(0)
+}
+
+fn draw_facts(frame: &mut Frame, area: Rect, facts: Vec<(&str, String)>, theme: Theme) {
+    for ((name, text), row) in facts.into_iter().zip(area.rows()) {
+        let name = Span::styled(format!(" {}", pad(name, LABELS - 1)), theme.dim());
+        frame.render_widget(Line::from(vec![name, Span::raw(text)]), row);
+    }
 }

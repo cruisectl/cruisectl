@@ -41,7 +41,8 @@ mod title;
 pub use accepted::accepted;
 pub use code::{fits_as_reason, span};
 pub(crate) use confidential::{
-    all_without_secrets, code_without_secrets, shows_secret, without_names_of_homes,
+    Gaps, Hiding, all_code_without_secrets, all_without_secrets, code_without_secrets,
+    cut_before_hidden, is_changed, lines_without_keys, shows_secret, without_names_of_homes,
     without_secrets,
 };
 pub use keyless::{names_key, text_without_keys, title_without_keys};

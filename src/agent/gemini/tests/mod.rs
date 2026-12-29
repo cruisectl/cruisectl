@@ -37,6 +37,13 @@ fn reader() -> StepJob {
     }
 }
 
+fn trier() -> StepJob {
+    StepJob {
+        rights: Rights::Try,
+        ..reader()
+    }
+}
+
 fn going_on() -> StepJob {
     let mut job = writer();
     job.conversation.is_started = true;
@@ -263,6 +270,8 @@ fn a_tool_that_should_not_be_there_stops_it() {
         (writer(), "mcp_server_tool"),
         (reader(), "run_shell_command"),
         (reader(), "write_file"),
+        (trier(), "write_file"),
+        (trier(), "replace"),
     ] {
         let (signs, end) = read(&job, &using(tool, &worked), Some(0));
         let is_strange = |sign: &Sign| matches!(sign, Sign::Strange(_));
@@ -277,6 +286,8 @@ fn a_tool_that_should_not_be_there_stops_it() {
     }
     let (_, end) = read(&writer(), &using("write_file", &worked), Some(0));
     assert_eq!(end.end, StepEnd::Done(Yield::Nothing));
+    let (signs, _) = read(&trier(), &using("run_shell_command", &worked), Some(0));
+    assert!(!signs.iter().any(|sign| matches!(sign, Sign::Strange(_))));
 }
 
 /// The model can ask for any name, also for one that isn't there.
@@ -358,12 +369,16 @@ fn a_step_reaches_only_the_service_of_google() {
     let file = "/home/.gemini/ripgreprc";
     assert!(has(&call, "GEMINI_RESTRICTED_MODE", "true"));
     assert!(!has(&call, "RIPGREP_CONFIG_PATH", file));
-    let call = command(&reader(), &AgentHome::new("/home/.gemini".into()))
-        .ok()
-        .expect("a call");
-    assert!(call.input.contains("JSON Schema"));
-    assert!(has(&call, "GEMINI_RESTRICTED_MODE", "true"));
-    assert!(has(&call, "RIPGREP_CONFIG_PATH", file));
+    // The branch could name files that its search then leaves out.
+    for rights in [Rights::Read, Rights::Try] {
+        let job = StepJob { rights, ..reader() };
+        let call = command(&job, &AgentHome::new("/home/.gemini".into()))
+            .ok()
+            .expect("a call");
+        assert!(call.input.contains("JSON Schema"));
+        assert!(has(&call, "GEMINI_RESTRICTED_MODE", "true"));
+        assert!(has(&call, "RIPGREP_CONFIG_PATH", file));
+    }
 }
 
 /// Seen with the real Gemini CLI 0.74.1: `@@` in our words added the file `logo@2x.md`.

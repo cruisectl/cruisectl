@@ -127,6 +127,10 @@ pub trait LiveFolders: Send + Sync {
     /// The branch of the work folder at this path, if it is one of the repo.
     async fn branch_at(&self, repo: &str, path: &Path) -> Result<Option<String>, Failure>;
 
+    /// The name and address that commits on this branch will carry, now or once it is there. They
+    /// become as public as the repo.
+    async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure>;
+
     /// What the user should know before a new agent begins on this branch, if it is one from
     /// earlier and the main branch has moved on since. It asks the remote, but not for long.
     async fn since_main(&self, repo: &str, branch: &str) -> Result<Option<String>, Failure>;
@@ -176,6 +180,10 @@ impl LiveFolders for GitFolders {
         let all = folders.list().await.map_err(failed)?;
         let found = all.iter().find(|folder| folder.path() == path);
         Ok(found.map(|folder| folder.branch().into()))
+    }
+
+    async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        self.linked.who_commits(repo, branch).await
     }
 
     async fn since_main(&self, repo: &str, branch: &str) -> Result<Option<String>, Failure> {
@@ -609,6 +617,13 @@ impl LiveFolders for Beside<GitFolders> {
     async fn branch_at(&self, repo: &str, path: &Path) -> Result<Option<String>, Failure> {
         let (repo, path) = (repo.to_string(), path.to_path_buf());
         self.run(|inner| async move { inner.branch_at(&repo, &path).await })
+            .await
+            .map_err(without_work)
+    }
+
+    async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        let (repo, branch) = (repo.to_string(), branch.to_string());
+        self.run(|inner| async move { inner.who_commits(&repo, &branch).await })
             .await
             .map_err(without_work)
     }

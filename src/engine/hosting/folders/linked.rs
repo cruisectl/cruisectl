@@ -19,7 +19,7 @@ use crate::engine::hosting::requests::{is_missing, missing_for, repo_for, repos_
 use crate::engine::hosting::settings::Reader;
 use crate::engine::text::SLOW_DISK;
 use crate::engine::works::Failure;
-use crate::git::{Address, Git, GitError, Repo, RepoName, Store, WorkFolders};
+use crate::git::{Address, Git, GitError, Repo, RepoName, Store, TrashList, WorkFolders};
 
 /// The place of all that was ever linked, in the data folder.
 const STORES: &str = "git/stores";
@@ -161,6 +161,34 @@ impl Linked {
     pub async fn existing(&self, repo: &str) -> Result<Option<WorkFolders>, Failure> {
         let (git, path) = self.place(repo).await?;
         self.opened(git, repo, path).await
+    }
+
+    /// Whom the commits on this branch will name, also before there is a work folder for it.
+    pub async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        let (git, path) = self.place(repo).await?;
+        let looks = async {
+            if let Some(folders) = self.opened(git.clone(), repo, path.clone()).await?
+                && let Some(folder) = folders.find(branch).await.map_err(failed)?
+            {
+                return folders.who_commits(&folder).await.map_err(failed);
+            }
+            // A new one takes over what the user has set in the last one.
+            let (data, name) = (
+                self.data_dir.clone(),
+                RepoName::parse(repo).map_err(failed)?,
+            );
+            let trash = on_disk(move || TrashList::of_work_folders(&data, &name)).await;
+            let trash = trash.map_err(|why| Failure { why, again: true })?;
+            let last = trash.last_of(branch);
+            let who = git.who_commits(&path, last.as_ref()).await;
+            who.map_err(failed)
+        };
+        timeout(DISK_LIMIT, looks).await.unwrap_or_else(|_| {
+            Err(Failure {
+                why: without_stop(SLOW_DISK),
+                again: true,
+            })
+        })
     }
 
     /// Whether we have Git data of the repo, also if that is from another address.

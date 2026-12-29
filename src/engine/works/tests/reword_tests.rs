@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::fix_tests::{WRONG_WORDS, about_words};
 use super::review_tests::*;
 use super::*;
+use crate::domain::samples;
 
 const NEW: &str = "Refunds are refused for now.";
 
@@ -503,6 +504,33 @@ async fn an_agent_without_its_conversation_sees_the_change() {
     );
     // The first one knows what it did, and the change can be long.
     assert!(jobs(&stage)[3].data["changes"].is_null());
+}
+
+/// It has the files too.
+#[tokio::test(start_paused = true)]
+async fn an_agent_without_its_conversation_sees_the_change_as_it_is() {
+    let adds = format!("+with {}", samples::token()).leak();
+    let lost = Turn {
+        is_lost: true,
+        ..rewords(NEW)
+    };
+    let (builds, wrong) = (Turn::builds(adds), finds_wrong_words());
+    let turns = [
+        Turn::plans(),
+        builds,
+        wrong,
+        lost,
+        rewords(NEW),
+        says("gone"),
+    ];
+    let stage = Stage::with_team(plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let changes = jobs(&stage)[4].data["changes"].to_string();
+
+    assert!(changes.contains(&*adds), "{changes}");
 }
 
 #[tokio::test(start_paused = true)]
