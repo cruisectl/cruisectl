@@ -1,15 +1,17 @@
 //! The question whether an agent may see the code of a repo, from the form to the settings.
 
 use std::fs;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use tokio::time::sleep;
+use tokio::time::{self, sleep};
 
 use super::super::allow::{Yes, within};
 use super::stage::*;
 use crate::ai::Program;
 use crate::ai::local::LocalError;
+use crate::ai::tests::fake::wait_until;
 use crate::config::edit::Allowed;
 use crate::config::{AgentEntry, Config};
 use crate::domain::fixtures::key;
@@ -18,6 +20,7 @@ use crate::domain::{
     AgentAnswer, AgentOffer, AgentRequest, AgentToAllow, AgentYes, BoardId, IssueGap, JiraAccount,
     LostStories, RepoToAllow,
 };
+use crate::engine::create::DISK_LIMIT;
 use crate::engine::hosting::Host;
 use crate::paths::{Folders, Paths, Profile};
 use crate::ports::AccountNow;
@@ -308,11 +311,17 @@ async fn without_a_look_at_the_programs_there_is_a_form_but_no_question() {
     let before = before.concat();
     let stage = Stage::without_agents().await;
     set(&stage, &before);
-    let mut live = stage.live();
-    live.patience = Duration::from_millis(200);
+    let live = stage.live();
+    let programs = Arc::clone(&live.programs);
     stage.begin_with_live(live);
     let yes = yes(&stage.look().await, "claude");
-    stage.fake.now().installed = None;
+    // As long as one look hangs, nobody waits for another one.
+    let (owner, unlocked) = std::sync::mpsc::channel::<()>();
+    let hangs = move || {
+        let _ = unlocked.recv();
+        Vec::new()
+    };
+    assert!(programs.within(Duration::from_millis(20), hangs).is_err());
     let offer = stage.look().await;
     assert_eq!(offer.to_allow, []);
     let why = offer.repos[0].why_not();
@@ -322,6 +331,7 @@ async fn without_a_look_at_the_programs_there_is_a_form_but_no_question() {
     let why = failed(say(&stage, yes).await);
     assert!(why.contains("nothing was changed"), "{why}");
     assert_eq!(settings(&stage), before);
+    drop(owner);
 }
 
 #[tokio::test]
@@ -624,24 +634,32 @@ async fn a_yes_counts_even_if_the_new_form_can_not_be_made() {
 #[tokio::test]
 async fn a_yes_that_takes_too_long_is_not_written_later() {
     let before = entry("billing", NONE);
-    let stage = Stage::without_agents().await;
-    set(&stage, &before);
-    let short = Duration::from_millis(300);
-    let mut live = stage.live();
-    live.saving = short;
-    stage.begin_with_live(live);
+    let stage = with(&before).await;
     let agreed = yes(&stage.look().await, "claude");
-    let (tell, told) = std::sync::mpsc::channel();
+    let (begin, begun) = tokio::sync::oneshot::channel();
+    let (go_on, held) = std::sync::mpsc::channel::<()>();
     stage.fake.now().meanwhile = Some(Box::new(move || {
-        std::thread::sleep(short * 2);
-        tell.send(()).expect("the test waits");
+        begin.send(()).expect("the test waits");
+        // Without a limit in the engine, the test has to end too.
+        let _ = held.recv_timeout(Duration::from_secs(10));
     }));
-    let why = failed(say(&stage, agreed.clone()).await);
+    // The disk holds the yes for as long as it takes to give up. Only this clock moves, so it
+    // doesn't matter how fast the computer is.
+    let too_long = async {
+        let begun = time::timeout(Duration::from_secs(10), begun).await;
+        begun.expect("in time").expect("the disk begins");
+        time::pause();
+        time::advance(DISK_LIMIT + Duration::from_millis(1)).await;
+    };
+    let (answer, ()) = tokio::join!(say(&stage, agreed.clone()), too_long);
+    time::resume();
+    let why = failed(answer);
     assert!(why.contains("nothing was changed"), "{why}");
-    while told.try_recv().is_err() {
-        sleep(Duration::from_millis(10)).await;
-    }
-    sleep(short).await;
+
+    go_on.send(()).expect("the disk waits");
+    // It has the settings to itself from before this file until it is done.
+    let file = stage.dir.path().join("config.toml");
+    wait_until(|| file.exists()).await;
     assert_eq!(settings(&stage), before);
 
     // It isn't lost for good.
