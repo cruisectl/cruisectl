@@ -213,11 +213,7 @@ impl Engine {
         draft.sprint = sprint;
         draft.account.clone_from(account);
         let draft = naming_fields(&draft, &form);
-        let entry = Entry {
-            is_public: Some(form.is_public),
-            people: people(&form),
-            ..Entry::new(draft.clone(), Some(template.text))
-        };
+        let entry = begun(draft.clone(), &form, Some(template.text));
         let page = page(&draft, form, notes, false);
         self.lock().new_stories.open.push(entry);
         Ok(StoryAnswer::Page(Box::new(page)))
@@ -637,6 +633,15 @@ fn lacks_type(form: &StoryForm, kind: &str) -> String {
     let (project, kind) = (one_line(&form.project), one_line(kind));
     let now = one_line(&form.kind);
     format!("{project} has no type {kind}, so the type is {now} now.")
+}
+
+/// A story that begins with this form.
+fn begun(draft: Draft, form: &StoryForm, template: Option<String>) -> Entry {
+    Entry {
+        is_public: Some(form.is_public),
+        people: people(form),
+        ..Entry::new(draft, template)
+    }
 }
 
 /// Everybody who can be picked in this form.

@@ -164,6 +164,11 @@ impl Writer {
         opened(self.ask(StoryRequest::Start { sprint: None }).await)
     }
 
+    async fn guide_of(&self, repo: &str) -> StoryPage {
+        let request = StoryRequest::ForGuide { repo: repo.into() };
+        opened(self.ask(request).await)
+    }
+
     /// The same story in another repo.
     async fn in_repo(&self, page: &StoryPage, repo: &str) -> StoryAnswer {
         let input = StoryInput {
@@ -262,6 +267,55 @@ async fn an_issue_goes_to_the_repo_that_was_picked() {
     assert!(answer.contains(why), "{answer}");
     let sent = ["shop/web", "Round the totals", "Some are wrong."].map(String::from);
     assert_eq!(w.got(), [sent]);
+}
+
+/// It is about this repo, not about the first one of the settings.
+#[tokio::test]
+async fn the_story_for_a_guide_becomes_an_issue_of_its_repo() {
+    let w = Writer::new(TWO_REPOS).await;
+
+    let mut page = w.guide_of("Shop/Web").await;
+
+    assert_eq!(
+        (&*page.form.project, &*page.input.project),
+        ("shop/web", "shop/web")
+    );
+    assert_eq!(page.form.projects, ["shop/pay", "shop/web"]);
+    assert_eq!(page.notes, [""; 0]);
+    let question = w.send(&page, false).await;
+    assert_eq!(question, StoryAnswer::NeedsConfirmation(PUBLIC.into()));
+    assert!(w.got().is_empty());
+
+    // Its form knows by name who can't be picked in the other repo.
+    let jonas = json!({"accountId": "jonas"});
+    page.input.fields = [("assignee".to_string(), jonas)].into();
+    let moved = opened(w.in_repo(&page, "shop/pay").await);
+    let gone = "Assignee: jonas isn't in the list of shop/pay, so nobody is picked now.";
+    assert_eq!(moved.notes, [gone]);
+    assert_eq!(moved.input.text, page.input.text);
+}
+
+/// The first repo that takes issues is where every other new story begins too.
+#[tokio::test]
+async fn a_guide_for_a_repo_without_issues_is_asked_for_in_another_one() {
+    let w = Writer::new(TWO_REPOS).await;
+    let page = w.guide_of("shop/tools").await;
+    assert_eq!(page.input.project, "shop/pay");
+    assert!(
+        page.input.title.ends_with("shop/tools"),
+        "{}",
+        page.input.title
+    );
+    assert_eq!(page.notes, [""; 0]);
+
+    // The settings name this one, so the user expects it there.
+    w.set("web", json!({"hasIssuesEnabled": false}));
+    let page = w.guide_of("shop/web").await;
+    assert_eq!(page.input.project, "shop/pay");
+    let [why] = &page.notes[..] else {
+        panic!("one note: {:?}", page.notes);
+    };
+    assert!(why.contains("shop/web"), "{why}");
 }
 
 /// Somebody who can be picked in both repos stays.
