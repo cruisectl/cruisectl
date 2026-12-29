@@ -114,6 +114,7 @@ impl OwnTask {
         StoryDetails {
             key: key.clone(),
             title: self.title.clone(),
+            author: None,
             description: paragraphs.collect(),
             criteria: self.criteria.clone(),
             comments: Vec::new(),

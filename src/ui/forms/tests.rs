@@ -10,6 +10,7 @@ fn at(tab: Tab) -> Place {
         item: Some(ItemRef::Pr(pr())),
         tab: Some(tab),
         pr: Some(pr()),
+        is_folder: false,
         run: None,
         seen: None,
         said: None,
