@@ -24,8 +24,8 @@ use crate::config::JiraConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
     BoardId, Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory,
-    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, Status, StoryChange,
-    StoryDetails, StoryForm, StoryKey,
+    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, StoryChange, StoryDetails,
+    StoryForm, StoryKey,
 };
 use crate::jira::{JiraCloud, Limit, Memory, Web, Writer, connect_over, secret_forms};
 use crate::ports::{
@@ -319,18 +319,10 @@ impl Jira for Login {
         self.read(async |jira| jira.details(key, known).await).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         self.change(async |jira| jira.move_story(change).await)
             .await
-    }
-
-    /// Jira has no issues that could be closed apart from their status.
-    async fn move_and_look(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
-        let status = self.move_story(change).await?;
-        Ok(StoryMoved {
-            status,
-            is_closed: false,
-        })
+            .map(StoryMoved::to)
     }
 
     async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
@@ -514,12 +506,8 @@ impl Jira for Account {
         self.login_now().details(key, known).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         self.login_now().move_story(change).await
-    }
-
-    async fn move_and_look(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
-        self.login_now().move_and_look(change).await
     }
 
     async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {

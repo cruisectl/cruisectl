@@ -65,7 +65,7 @@ impl Call {
 
     pub async fn send(&self, jira: &dyn Jira) -> Result<Reply, Unplanned> {
         match self {
-            Self::Move(change) => Ok(Reply::Moved(jira.move_and_look(change).await?)),
+            Self::Move(change) => Ok(Reply::Moved(jira.move_story(change).await?)),
             Self::Rank(change) => {
                 jira.rank(change).await?;
                 Ok(Reply::Ranked)

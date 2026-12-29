@@ -32,7 +32,7 @@ async fn with(fields: Value) -> Reader {
 }
 
 /// Moves the story to Done with these answers.
-async fn finish(reader: &Reader, answers: &[(&str, &str)]) -> Result<Status, PortError> {
+async fn finish(reader: &Reader, answers: &[(&str, &str)]) -> Result<StoryMoved, PortError> {
     let answer = |(id, value): &(&str, &str)| FieldAnswer {
         id: (*id).into(),
         value: (*value).into(),
@@ -167,7 +167,7 @@ async fn an_answer_that_does_not_fit_is_not_sent() {
     let blank = finish(&reader, &[("resolution", "1"), ("hours", " ")]).await;
     let word = finish(&reader, &[("resolution", "1"), ("hours", "NaN")]).await;
 
-    let asked = |error: Result<Status, PortError>| error.expect_err("asks").to_string();
+    let asked = |error: Result<StoryMoved, PortError>| error.expect_err("asks").to_string();
     assert_eq!(asked(gone), "Jira needs more for this: Resolution.");
     assert_eq!(asked(blank), "Jira needs more for this: Hours.");
     assert_eq!(word, refused("Hours has to be a number, such as 2.5."));

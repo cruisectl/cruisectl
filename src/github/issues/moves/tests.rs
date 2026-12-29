@@ -272,7 +272,7 @@ impl World {
             fields: Vec::new(),
         };
         let now = self.issues.move_story(&change).await?;
-        let Status { id, name } = now;
+        let Status { id, name } = now.status;
         Ok((id.0, name))
     }
 
@@ -836,7 +836,7 @@ async fn is_closed_after(world: &World, from: &str, to: &str) -> bool {
         via: None,
         fields: Vec::new(),
     };
-    let moved = world.issues.move_and_look(&change).await;
+    let moved = world.issues.move_story(&change).await;
     moved.expect("moved").is_closed
 }
 

@@ -682,7 +682,7 @@ impl Jira for Stuck {
         Err(PortError::Offline)
     }
 
-    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, _: &StatusMove) -> Result<StoryMoved, PortError> {
         Err(PortError::Offline)
     }
 
@@ -962,14 +962,11 @@ impl Jira for Issuelike {
         self.fake.details(key, known).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
-        self.fake.move_story(change).await
-    }
-
-    async fn move_and_look(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        let moved = self.fake.move_story(change).await?;
         Ok(StoryMoved {
-            status: self.move_story(change).await?,
             is_closed: self.is_closed(),
+            ..moved
         })
     }
 
@@ -1108,7 +1105,7 @@ async fn the_accounts_pass_on_that_an_issue_is_closed() {
         via: None,
         fields: Vec::new(),
     };
-    let moved = jira.move_and_look(&change).await.expect("moved");
+    let moved = jira.move_story(&change).await.expect("moved");
 
     assert!(moved.is_closed);
 }

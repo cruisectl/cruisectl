@@ -17,8 +17,8 @@ use crate::config::IssuesConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
     BoardId, Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory,
-    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, Status, StoryChange,
-    StoryDetails, StoryForm, StoryKey,
+    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, StoryChange, StoryDetails,
+    StoryForm, StoryKey,
 };
 use crate::engine::settings_file::Look;
 use crate::github::Issues;
@@ -138,13 +138,8 @@ impl Jira for GitHubStories {
             .await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         self.call(async |issues| issues.move_story(change).await)
-            .await
-    }
-
-    async fn move_and_look(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
-        self.call(async |issues| issues.move_and_look(change).await)
             .await
     }
 
