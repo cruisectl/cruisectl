@@ -134,6 +134,15 @@ fn no_answer_is_chosen_beforehand() {
     says_not(&ui, "Choose an agent first");
 }
 
+/// The text of the user isn't on the screen then, so nobody would see where it went.
+#[test]
+fn a_pasted_text_goes_nowhere_while_the_question_is_open() {
+    let mut ui = with_form(only_closed());
+    let before = ui.text();
+    assert_eq!(ui.app.on_paste("PASTED"), []);
+    assert_eq!(ui.text(), before);
+}
+
 #[test]
 fn the_question_says_who_gets_what_and_a_yes_sends_exactly_that() {
     let mut offer = only_closed();

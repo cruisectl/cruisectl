@@ -209,3 +209,18 @@ fn the_wheel_scrolls_a_long_text() {
     assert!(!ui.shows("The end"), "{}", ui.text());
     assert!(chosen(&ui)[0].contains(SEND_ROW), "{}", ui.text());
 }
+
+/// Nobody can change what is on its way, so it shouldn't look as if.
+#[test]
+fn the_wheel_waits_while_a_form_is_on_its_way() {
+    let mut ui = merging(|_| {});
+    ui.key(KeyCode::Tab);
+    ui.key(KeyCode::Tab);
+    ui.app.on_paste(&"One more\n".repeat(40));
+    assert!(is_deed(&ui.ctrl('s')), "{}", ui.text());
+    let before = ui.text();
+    for _ in 0..12 {
+        ui.mouse(MouseEventKind::ScrollUp, (20, 12));
+    }
+    assert_eq!(ui.text(), before);
+}
