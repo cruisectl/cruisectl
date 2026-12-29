@@ -10,7 +10,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io};
@@ -18,8 +18,9 @@ use std::{fs, io};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::time::Instant;
+use uuid::Uuid;
 
-use super::app_place::{AppPlace, BrokenApp, ReadyApp};
+use super::app_place::{AppFault, AppPlace, BrokenApp, ReadyApp, TrialRequest};
 use super::carry_out::{Task, failed, other_agent, run_notes, stopped, unknown};
 use super::drive::Outcome;
 use super::evidence::Kept;
@@ -30,6 +31,7 @@ use super::test_run::why_not_set_up;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer};
 use crate::agent::live::story_data;
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, app_script};
+use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AppSettings, PORT_OF_STORY};
 use crate::domain::Sha;
@@ -39,17 +41,18 @@ use crate::domain::work::{
     Conversation, Event, LimitKind, Step, StepEnd, StepRecord, WorkPlace, Yield,
 };
 use crate::engine::create::on_disk;
+use crate::files;
+use crate::pty::is_of_system;
 use crate::secrets::Hidden;
-use crate::store::{Note, NoteKind, SavedWork};
+use crate::store::{Note, NoteKind, SavedWork, TrialSecrets};
 
-/// In the temporary folder of the step.
-const SCRIPT: &str = "app";
-/// Beside it, for what the agent makes itself.
-const FILES: &str = "files";
 /// In characters, of the question to the user.
 const LONGEST_END: usize = 300;
 /// In characters, of the log of an app that doesn't start.
 const LONGEST_LOG: usize = 1_000;
+/// A story that has less left gets no agent for this.
+const NO_TIME_OF_STORY: &str = "There was no time left for an agent to try the app: its setup and \
+    start took too long. Allow more time under [loop] in your settings";
 const NO_TIME: &str = "The agent had too little time to try the app. Raise \"try_minutes\" in your \
     settings";
 
@@ -140,6 +143,8 @@ pub(super) struct Seen {
     /// The files of the commit that somebody has written to meanwhile, the app or the agent.
     /// `None` if nobody could look.
     pub changed: Option<Vec<String>>,
+    /// How many of them have no room there.
+    pub more_changed: usize,
     /// Pictures that the agent has named, but that weren't kept.
     pub lost_pictures: usize,
 }
@@ -254,10 +259,19 @@ pub(super) async fn try_it(
     let Some(outside::Given::Try(mut given)) = given else {
         return unspent(failed(unknown("trial")));
     };
-    let known = &task.saved.beside.known_secrets;
+    let reader = reader_of(job.choice.program, job.choice.model.as_deref());
+    let request = TrialRequest {
+        commit,
+        by: job.choice.program.name(),
+        known_secrets: known_to(&reader, task.saved.beside.trial_secrets.as_ref()),
+        most: job.limits.time,
+    };
+    // The setup and the app can take longer than the agent, and all of it counts.
+    let began = Instant::now();
+    let unspent = |end| with_time(unspent(end), began.elapsed());
     let app = outside
         .folders
-        .app_place(place, &commit, known, task.stop.clone());
+        .app_place(place, &request, task.stop.clone());
     let app = match app.await {
         Ok(Cut::Stopped) => return unspent(StepEnd::Stopped),
         Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
@@ -267,54 +281,34 @@ pub(super) async fn try_it(
         }
         Ok(Cut::Done(AppPlace::AsksFirst { why, new_secrets })) => {
             return Outcome {
-                new_secrets,
+                trial_secrets: Some(TrialSecrets {
+                    reader,
+                    files: new_secrets,
+                }),
                 ..unspent(failed(Failure { why, again: false }))
             };
         }
         Ok(Cut::Done(AppPlace::NotSetUp(run))) => return unspent(failed(not_set_up(&run))),
         Ok(Cut::Done(AppPlace::DoesNotStart(app))) => {
-            given.seen.changed = Some(Vec::new());
-            // Without an answer of an agent, only a mistake of ours could make this none.
-            return match read_trial(&broken(&app, given.criteria.len()), &given.asked()) {
-                Ok(trial) => Outcome {
-                    notes: vec![(NoteKind::Finding, given.note(&trial))],
+            return match note_about(&app, given) {
+                Ok(note) => Outcome {
+                    notes: vec![(NoteKind::Finding, note)],
                     story,
                     ..unspent(StepEnd::Done(Yield::Tried))
                 },
-                Err(why) => {
-                    let why = why.to_string();
-                    unspent(failed(Failure { why, again: false }))
-                }
+                Err(failure) => unspent(failed(failure)),
             };
         }
         Ok(Cut::Done(AppPlace::Ready(app))) => *app,
     };
     let hidden = app.given.clone();
-    let end = in_app(task, app, job, &mut given).await;
-    let (end, kept) = match end {
-        Ok((end, kept)) => (without_secrets(end, &hidden), kept),
+    let ended = in_app(task, app, job, &mut given, began).await;
+    let (end, kept, before) = match ended {
+        Ok((end, kept, before)) => (without_secrets(end, &hidden), kept, before),
         Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
         Err(why) => return unspent(without_job(why)),
     };
-    let given = outside::Given::Try(given);
-    let mut notes = Vec::new();
-    let said = match &end.end {
-        StepEnd::Done(_) => {
-            let read = outside
-                .script
-                .read(&task.saved, &task.record, Some(&given), &end);
-            match read.await {
-                Reading::Tried(note) => {
-                    notes.push((NoteKind::Finding, note));
-                    StepEnd::Done(Yield::Tried)
-                }
-                Reading::Failed(failure) => failed(failure),
-                _ => failed(unknown("trial")),
-            }
-        }
-        StepEnd::Failed { .. } if task.stop.is_cancelled() => StepEnd::Stopped,
-        other => other.clone(),
-    };
+    let (said, notes) = what_it_said(task, given, &end).await;
     if notes.is_empty() {
         outside.pictures.discard(task.saved.work.id, kept).await;
     }
@@ -326,13 +320,63 @@ pub(super) async fn try_it(
         end: said,
         spent: end.spent_since(task.price),
     };
-    Outcome {
+    let outcome = Outcome {
         // No other step goes on with its conversation, so nobody has to know its price.
         run: Some(run_notes(step, &end)),
         story: story.filter(|_| has_answered),
         notes,
         ..event.into()
+    };
+    with_time(outcome, before)
+}
+
+/// How the step ends, and what is saved of the answer.
+async fn what_it_said(
+    task: &Task,
+    given: Given,
+    end: &AgentEnd,
+) -> (StepEnd, Vec<(NoteKind, Note)>) {
+    let end = match &end.end {
+        StepEnd::Done(_) => {
+            let given = outside::Given::Try(given);
+            let script = &task.hub.outside.script;
+            let read = script.read(&task.saved, &task.record, Some(&given), end);
+            match read.await {
+                Reading::Tried(note) => {
+                    let notes = vec![(NoteKind::Finding, note)];
+                    return (StepEnd::Done(Yield::Tried), notes);
+                }
+                Reading::Failed(failure) => failed(failure),
+                _ => failed(unknown("trial")),
+            }
+        }
+        StepEnd::Failed { .. } if task.stop.is_cancelled() => StepEnd::Stopped,
+        other => other.clone(),
+    };
+    (end, Vec::new())
+}
+
+/// With what passed while no agent worked.
+fn with_time(mut outcome: Outcome, passed: Duration) -> Outcome {
+    if let Event::Ended { spent, .. } = &mut outcome.event {
+        spent.seconds = spent.seconds.saturating_add(passed.as_secs());
     }
+    outcome
+}
+
+/// Another provider of the same program is another service.
+pub(crate) fn reader_of(program: Program, model: Option<&str>) -> String {
+    let provider = model.and_then(|model| model.split_once('/'));
+    match provider {
+        Some((provider, _)) => format!("{}:{provider}", program.command()),
+        None => program.command().into(),
+    }
+}
+
+/// The files that the user knows this one can read. A yes for another one doesn't count.
+fn known_to(reader: &str, heard: Option<&TrialSecrets>) -> Vec<String> {
+    let its = heard.filter(|heard| heard.reader == reader);
+    its.map(|heard| heard.files.clone()).unwrap_or_default()
 }
 
 fn without_job(why: NoJob) -> StepEnd {
@@ -343,13 +387,15 @@ fn without_job(why: NoJob) -> StepEnd {
     }
 }
 
-/// Lets the agent try the app, and gives the place back.
+/// Lets the agent try the app, and gives the place back. Also says how long it took until the
+/// agent began.
 async fn in_app(
     task: &Task,
     app: ReadyApp,
     job: StepJob,
     given: &mut Given,
-) -> Result<(AgentEnd, Kept), NoJob> {
+    began: Instant,
+) -> Result<(AgentEnd, Kept, Duration), NoJob> {
     let Outside {
         folders, pictures, ..
     } = &task.hub.outside;
@@ -357,16 +403,15 @@ async fn in_app(
     let ReadyApp {
         place,
         app: settings,
-        left,
         files,
         ..
     } = app;
     let run = async {
         let script = app_script(&settings);
-        let (temp, tools) = (place.temp.clone(), place.tools.clone());
+        let own = TrialFiles::in_folder(&place.temp);
+        let (new, tools) = (own.clone(), place.tools.clone());
         let browser = on_disk(move || {
-            fs::write(temp.join(SCRIPT), script)?;
-            fs::create_dir_all(temp.join(FILES))?;
+            new.make(&script)?;
             Ok::<_, io::Error>(browser_in(&tools))
         });
         let unusable = |why: String| Failure {
@@ -381,46 +426,89 @@ async fn in_app(
             .iter()
             .find(|(name, _)| name == PORT_OF_STORY);
         let port = port.map(|(_, port)| port.as_str());
-        let about = about_app(&settings, &place.temp, port, browser.as_deref(), left);
-        let mut ended = task.run_until(&place, with_app(job, about), end).await?;
-        let changed = folders.changed_in_app(&place, &files).await;
-        given.seen.changed = changed.ok();
+        let about = about_app(&settings, &own, port, browser.as_deref());
+        let ended = task.run_until(&place, with_app(job, about), end, began);
+        let (mut ended, before) = ended.await?;
+        if let Ok(changed) = folders.changed_in_app(&place, &files).await {
+            given.seen.changed = Some(changed.names);
+            given.seen.more_changed = changed.more;
+        }
         let mut kept = Kept::default();
         if let Some(answer) = ended.answer.take() {
-            let from = place.temp.join(FILES);
             let (work, step) = (task.saved.work.id, task.record.id);
-            kept = pictures.keep(work, step, from, &answer).await;
+            kept = pictures.keep(work, step, own.folder.clone(), &answer).await;
             let (answer, lost) = kept.put_into(answer);
             ended.answer = Some(answer);
             given.seen.lost_pictures = lost;
         }
-        Ok((ended, kept))
+        Ok((ended, kept, before))
     };
     let ended = run.await;
     folders.leave_place(&place).await;
     ended
 }
 
+/// What the agent gets in its temporary folder, by names that nobody can know before.
+///
+/// The code of the repo has run there already, and nothing holds it back from leaving a link to
+/// a file of the user in its place. So both are only made if nothing is there.
+#[derive(Clone, Debug)]
+struct TrialFiles {
+    /// With it, the agent starts the app and stops it.
+    script: PathBuf,
+    /// For what the agent makes itself.
+    folder: PathBuf,
+}
+
+impl TrialFiles {
+    fn in_folder(temp: &Path) -> Self {
+        let id = Uuid::new_v4();
+        Self {
+            script: temp.join(format!("app-{id}")),
+            folder: temp.join(format!("files-{id}")),
+        }
+    }
+
+    fn make(&self, script: &str) -> io::Result<()> {
+        files::create(&self.script, script)?;
+        fs::DirBuilder::new().mode(0o700).create(&self.folder)
+    }
+}
+
 impl Task {
-    /// With what the settings say now, but never longer than until `end`.
+    /// With what the settings say now, but never longer than until `end`, and with what has
+    /// passed since it `began`.
     async fn run_until(
         &self,
         place: &AgentPlace,
         job: StepJob,
         end: Instant,
-    ) -> Result<AgentEnd, NoJob> {
+        began: Instant,
+    ) -> Result<(AgentEnd, Duration), NoJob> {
         let outside = &self.hub.outside;
+        let reader = |job: &StepJob| reader_of(job.choice.program, job.choice.model.as_deref());
+        let asked_about = reader(&job);
         let job = tokio::select! {
             biased;
             () = self.stop.cancelled() => return Err(stopped().into()),
             job = outside.script.renew(&self.saved, Step::Try, job) => job,
         };
         let mut job = job?;
-        let left = end.saturating_duration_since(Instant::now());
-        let is_shorter = left < job.limits.time;
-        if is_shorter {
-            job.limits.time = left;
+        // The user has said yes to the files for the other one.
+        if reader(&job) != asked_about {
+            return Err(NoJob::OtherAgent);
         }
+        let before = began.elapsed();
+        let of_story = job.limits.time.saturating_sub(before);
+        if of_story.is_zero() {
+            let why = NO_TIME_OF_STORY.into();
+            return Err(Failure { why, again: false }.into());
+        }
+        let of_trial = end.saturating_duration_since(Instant::now());
+        let is_shorter = of_trial < of_story;
+        job.limits.time = of_trial.min(of_story);
+        // The answer takes some of it too.
+        job.data["app"]["minutes"] = (job.limits.time.as_secs() / 60).max(1).into();
         let program = job.choice.program;
         let id = self.saved.work.id;
         self.hub.agent_begins(id, job.limits.time.as_secs());
@@ -436,7 +524,7 @@ impl Task {
             let why = NO_TIME.into();
             ended.end = StepEnd::Failed { why, again: false };
         }
-        Ok(ended)
+        Ok((ended, before))
     }
 }
 
@@ -445,15 +533,14 @@ fn with_app(mut job: StepJob, about: Value) -> StepJob {
     job
 }
 
+/// Without `minutes`, which are only known once the agent begins.
 fn about_app(
     app: &AppSettings,
-    temp: &Path,
+    own: &TrialFiles,
     port: Option<&str>,
     browser: Option<&Path>,
-    left: Duration,
 ) -> Value {
-    let script = temp.join(SCRIPT);
-    let script = script.to_string_lossy().replace('\'', r"'\''");
+    let script = own.script.to_string_lossy().replace('\'', r"'\''");
     let command = |what: &str| format!("bash '{script}' {what}");
     let address = app.ready.as_ref().and_then(|ready| {
         let own = ready.port.map(|port| port.to_string());
@@ -468,18 +555,48 @@ fn about_app(
         "log": command("log"),
         "address": address,
         "browser": browser.map(Path::to_string_lossy),
-        "files": temp.join(FILES).to_string_lossy(),
-        // The answer takes some of it too.
-        "minutes": (left.as_secs() / 60).max(1),
+        "files": own.folder.to_string_lossy(),
     })
 }
 
-/// The answer of an agent that could only see that it doesn't start.
+/// What is saved about an app that no agent could try. Without an answer of an agent, only a
+/// mistake of ours could make this none.
+fn note_about(app: &BrokenApp, mut given: Given) -> Result<Note, Failure> {
+    given.seen.changed = Some(Vec::new());
+    let trial = read_trial(&broken(app, given.criteria.len()), &given.asked());
+    let trial = trial.map_err(|why| Failure {
+        why: why.to_string(),
+        again: false,
+    })?;
+    Ok(given.note(&trial))
+}
+
+/// The answer of an agent that could only see that it doesn't start, or never gets ready.
 fn broken(app: &BrokenApp, criteria: usize) -> Value {
-    let words = format!("The app doesn't start. {}.", app.why);
-    let criteria = (1..=criteria).map(|number| {
-        json!({ "number": number, "outcome": "not_tried", "words": "The app doesn't start." })
-    });
+    let (short, more) = match &app.fault {
+        AppFault::Ended(Some(code)) => (
+            "The app doesn't start.",
+            format!("It ended by itself with the exit code {code}."),
+        ),
+        AppFault::Ended(None) => (
+            "The app doesn't start.",
+            "It was ended by a signal.".to_owned(),
+        ),
+        AppFault::NotReady {
+            address,
+            seconds,
+            why,
+        } => (
+            "The app starts, but it isn't ready.",
+            format!(
+                "{address} has to answer without a fault, and after {seconds} seconds it still \
+                 didn't. What came back last: {why}."
+            ),
+        ),
+    };
+    let words = format!("{short} {more}");
+    let criteria = (1..=criteria)
+        .map(|number| json!({ "number": number, "outcome": "not_tried", "words": short }));
     let blocked = app.blocked.iter().map(|what| format!("{what}. "));
     let output = format!(
         "{}{}",
@@ -572,19 +689,25 @@ fn hidden_in(value: Value, hidden: &Hidden) -> Value {
     }
 }
 
-/// A browser that the sandbox shows: one of these `tools`, or of the system.
+/// A browser that works in the sandbox: one of these `tools`, or of the system.
 fn browser_in(tools: &[PathBuf]) -> Option<PathBuf> {
+    let shown: Vec<PathBuf> = tools
+        .iter()
+        .filter_map(|folder| folder.canonicalize().ok())
+        .collect();
     let own = tools
         .iter()
-        .find_map(|folder| browser_below(folder, DEEPEST));
+        .find_map(|folder| browser_below(folder, &shown, DEEPEST));
     own.or_else(|| {
         let system = ["/usr/local/bin", "/usr/bin"].map(Path::new);
-        system.into_iter().find_map(browser_at)
+        system
+            .into_iter()
+            .find_map(|folder| browser_at(folder, &shown))
     })
 }
 
-fn browser_below(folder: &Path, depth: usize) -> Option<PathBuf> {
-    if let Some(found) = browser_at(folder) {
+fn browser_below(folder: &Path, shown: &[PathBuf], depth: usize) -> Option<PathBuf> {
+    if let Some(found) = browser_at(folder, shown) {
         return Some(found);
     }
     let depth = depth.checked_sub(1)?;
@@ -594,29 +717,54 @@ fn browser_below(folder: &Path, depth: usize) -> Option<PathBuf> {
     folders.sort();
     folders
         .iter()
-        .find_map(|folder| browser_below(folder, depth))
+        .find_map(|folder| browser_below(folder, shown, depth))
 }
 
-fn browser_at(folder: &Path) -> Option<PathBuf> {
+fn browser_at(folder: &Path, shown: &[PathBuf]) -> Option<PathBuf> {
     let mut all = BROWSERS.iter().map(|name| folder.join(name));
-    all.find(|path| is_browser(path))
+    all.find(|path| is_browser(path, shown))
 }
 
-/// Ubuntu has a script in its place that starts a snap, and none runs in the sandbox. Google's
-/// lies in `/opt`, which the sandbox doesn't show.
-fn is_browser(path: &Path) -> bool {
+/// The program behind a link has to be there too, and so does what a script starts. Google's
+/// browser lies in `/opt`, for example, and Ubuntu has a script that starts a snap.
+fn is_browser(path: &Path, shown: &[PathBuf]) -> bool {
+    let is_shown =
+        |path: &Path| is_of_system(path) || shown.iter().any(|folder| path.starts_with(folder));
     let Ok(real) = path.canonicalize() else {
         return false;
     };
     let Ok(file) = real.metadata() else {
         return false;
     };
-    let is_program = file.is_file() && file.permissions().mode() & 0o111 != 0;
-    let is_shown = !real.starts_with("/opt") && !real.starts_with("/snap");
-    let starts_snap = || {
-        let is_small = file.len() < SMALLEST_BROWSER;
-        is_small
-            && fs::read(&real).is_ok_and(|text| String::from_utf8_lossy(&text).contains("/snap"))
+    if !is_program(&real) || !is_shown(&real) {
+        return false;
+    }
+    if file.len() >= SMALLEST_BROWSER {
+        return true;
+    }
+    let Ok(text) = fs::read(&real) else {
+        return false;
     };
-    is_program && is_shown && !starts_snap()
+    let text = String::from_utf8_lossy(&text);
+    let mut hidden = programs_in(&text).filter(|path| {
+        let real = path.canonicalize();
+        !is_shown(real.as_deref().unwrap_or(path))
+    });
+    hidden.next().is_none()
+}
+
+/// The paths in a script that can be of a program. A script also names files with settings, and
+/// it can go on without those.
+fn programs_in(script: &str) -> impl Iterator<Item = &Path> {
+    let is_between = |sign: char| sign.is_whitespace() || "\"'`=:;()<>|&{},$".contains(sign);
+    let words = script.split(is_between).map(Path::new);
+    words.filter(|path| {
+        let is_known = ["/opt", "/snap"].iter().any(|top| path.starts_with(top));
+        path.is_absolute() && (is_known || is_program(path))
+    })
+}
+
+fn is_program(path: &Path) -> bool {
+    let file = path.metadata();
+    file.is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
 }

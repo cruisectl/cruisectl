@@ -6,7 +6,9 @@ use crate::agent::LoginValues;
 use crate::config::AppSettings;
 use crate::domain::proof::{self, Form, Written};
 use crate::domain::tidy_up::TidyChange;
-use crate::engine::works::{AppPlace, BrokenApp, FileStamps, ReadyApp};
+use crate::engine::works::{
+    AppFault, AppPlace, BrokenApp, ChangedFiles, FileStamps, ReadyApp, TrialRequest,
+};
 use crate::secrets::{Hidden, Secret};
 use std::path::PathBuf;
 
@@ -131,14 +133,19 @@ impl World {
     async fn start_app(
         &self,
         work: &WorkPlace,
-        commit: &Sha,
-        known_secrets: &[String],
+        request: &TrialRequest,
         stop: CancellationToken,
     ) -> Result<Cut<AppPlace>, Failure> {
         let Some(app) = self.truth().plan.app else {
             return Ok(Cut::Done(AppPlace::NoCommand));
         };
-        self.truth().app_starts += 1;
+        let takes = {
+            let mut truth = self.truth();
+            truth.app_starts += 1;
+            truth.trials.push(request.clone());
+            truth.plan.app_takes
+        };
+        sleep(takes).await;
         if stop.is_cancelled() {
             return Ok(Cut::Stopped);
         }
@@ -149,11 +156,16 @@ impl World {
             ready: None,
             limit: Duration::from_secs(20 * 60),
         };
+        let is_known = !request.known_secrets.is_empty();
         Ok(Cut::Done(match app {
-            AppPlan::Starts => AppPlace::Ready(Box::new(ReadyApp {
+            AppPlan::HasSecret if !is_known => AppPlace::AsksFirst {
+                why: "This may hold secrets by now: .env.test".into(),
+                new_secrets: vec![".env.test".into()],
+            },
+            AppPlan::Starts | AppPlan::HasSecret => AppPlace::Ready(Box::new(ReadyApp {
                 place: AgentPlace {
                     temp: self.folder_of_app(),
-                    ..self.review_place(work, commit).await?
+                    ..self.review_place(work, &request.commit).await?
                 },
                 app: settings,
                 left: Duration::from_secs(15 * 60),
@@ -162,20 +174,25 @@ impl World {
             })),
             AppPlan::Ends => AppPlace::DoesNotStart(BrokenApp {
                 command: settings.start,
-                why: "It ended by itself with the exit code 7".into(),
+                fault: AppFault::Ended(Some(7)),
                 output: "no database".into(),
                 blocked: vec!["It wanted to reach db.example.com".into()],
+            }),
+            AppPlan::Hangs => AppPlace::DoesNotStart(BrokenApp {
+                command: settings.start,
+                fault: AppFault::NotReady {
+                    address: "http://localhost:3000/health".into(),
+                    seconds: 300,
+                    why: "it answers with 404".into(),
+                },
+                output: "listening".into(),
+                blocked: Vec::new(),
             }),
             AppPlan::LacksSetup => AppPlace::NotSetUp(TestRun {
                 command: "just setup".into(),
                 is_setup: true,
                 ..test_run(false, "example.com")
             }),
-            AppPlan::HasSecret if known_secrets.is_empty() => AppPlace::AsksFirst {
-                why: "This may hold secrets by now: .env.test".into(),
-                new_secrets: vec![".env.test".into()],
-            },
-            AppPlan::HasSecret => AppPlace::NoCommand,
         }))
     }
 }
@@ -234,15 +251,21 @@ impl FolderHands for World {
     async fn app_place(
         &self,
         work: &WorkPlace,
-        commit: &Sha,
-        known_secrets: &[String],
+        request: &TrialRequest,
         stop: CancellationToken,
     ) -> Result<Cut<AppPlace>, Failure> {
-        self.start_app(work, commit, known_secrets, stop).await
+        self.start_app(work, request, stop).await
     }
 
-    async fn changed_in_app(&self, _: &AgentPlace, _: &FileStamps) -> Result<Vec<String>, Failure> {
-        Ok(self.truth().plan.changed_in_app.clone())
+    async fn changed_in_app(
+        &self,
+        _: &AgentPlace,
+        _: &FileStamps,
+    ) -> Result<ChangedFiles, Failure> {
+        Ok(ChangedFiles {
+            names: self.truth().plan.changed_in_app.clone(),
+            more: 3,
+        })
     }
 
     async fn leave_place(&self, place: &AgentPlace) {

@@ -10,6 +10,7 @@ mod claim;
 mod desk;
 mod finish;
 mod found;
+mod guide;
 mod keep;
 mod known;
 mod noticed;
@@ -20,7 +21,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-pub(super) use self::ai::Wanted;
+pub(super) use self::ai::{Wanted, are_all_local};
 use self::claim::Claimed;
 pub(super) use self::claim::Typed;
 pub(super) use self::desk::{DISK_LIMIT, on_disk};
@@ -142,6 +143,7 @@ impl Engine {
             StoryRequest::FromNoticed { noticed } => {
                 self.start_from_noticed(&account, &noticed).await
             }
+            StoryRequest::ForGuide { repo } => self.start_for_guide(&account, &repo).await,
             StoryRequest::Kind {
                 id,
                 typing,

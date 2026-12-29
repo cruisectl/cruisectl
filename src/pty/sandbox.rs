@@ -71,6 +71,11 @@ pub(crate) fn find() -> Option<PathBuf> {
     paths.find(|path| path.is_file())
 }
 
+/// Whether every sandbox shows this path, which has to be one without links.
+pub fn is_of_system(path: &Path) -> bool {
+    SYSTEM.iter().any(|folder| path.starts_with(folder))
+}
+
 /// Why there is no sandbox if `find` finds none.
 pub(super) fn missing() -> String {
     if cfg!(target_os = "linux") {

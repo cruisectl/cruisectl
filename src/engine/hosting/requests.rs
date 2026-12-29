@@ -11,7 +11,7 @@ use super::Host;
 use super::branches::{UntoldInBranch, start_of_branches};
 use super::live::{SAVED, preparing};
 use super::reviewer::review_after;
-use super::settings::copilot_effort;
+use super::settings::{copilot_effort, plans_checks};
 use super::sources::{hides_key, tells_everybody};
 use crate::agent::agent_programs;
 use crate::ai::Program;
@@ -24,9 +24,9 @@ use crate::domain::work::{
 use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::text::missing;
-use crate::engine::works::{MOVED_ON, NewWork};
+use crate::engine::works::{MOVED_ON, NewWork, reader_of};
 use crate::protocol::ActionOutcome;
-use crate::store::Beside;
+use crate::store::{Beside, TrialSecrets};
 
 const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothing was changed.";
 const OTHER_ACCOUNT: &str =
@@ -157,8 +157,17 @@ impl Engine {
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }
+        let tries_app = order.prepare.tries_app;
         let files = order.prepare.files.into_iter();
         let known_secrets = files.filter(|file| file.may_be_secret);
+        let known_secrets: Vec<String> = known_secrets.map(|file| file.path).collect();
+        // The form has named both of them.
+        let second = reader_of(program_of(&reviewer.id)?, reviewer.model.as_deref());
+        let trial_secrets = tries_app.then(|| TrialSecrets {
+            reader: second,
+            files: known_secrets.clone(),
+        });
+        let skips_checks = !plans_checks(&config, &name);
         let new = NewWork {
             story: story.key,
             repo: name,
@@ -171,7 +180,9 @@ impl Engine {
                 kind: Some(story.kind),
                 words,
                 only_here: order.only_here,
-                known_secrets: known_secrets.map(|file| file.path).collect(),
+                skips_checks,
+                known_secrets,
+                trial_secrets,
                 ..Beside::default()
             },
         };

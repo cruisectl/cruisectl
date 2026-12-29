@@ -94,6 +94,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::GaveUp(text)
         | Need::NoTidyUp(text)
         | Need::NotChecked(text)
+        | Need::ChecksNotSettled { why: text, .. }
         | Need::CheckNeedsYou(text)
         | Need::CheckElsewhere { name: text, .. } => vec![text.clone()],
         Need::NotReady(answer) => about_story(answer),

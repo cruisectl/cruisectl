@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::fs;
+use std::path::Path;
 
 use serde_json::{Value, json};
 
@@ -427,10 +428,11 @@ impl StepRunner for Crew {
             &team.jobs
         };
         let is_new = !job.conversation.is_started;
-        jobs.lock().expect("jobs").push(job);
         for (name, file) in turn.leaves {
-            fs::write(place.temp.join("files").join(name), file).expect("write");
+            let folder = job.data["app"]["files"].as_str().expect("a folder");
+            fs::write(Path::new(folder).join(name), file).expect("write");
         }
+        jobs.lock().expect("jobs").push(job);
         let branch = place.folder.to_str().expect("a branch");
         let _user = self.world.enter(branch);
         sleep(LONG).await;
