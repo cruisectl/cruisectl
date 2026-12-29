@@ -212,9 +212,6 @@ impl Detail {
     }
 
     fn draw_tabs(&self, frame: &mut Frame, row: Rect, subject: &Subject, view: &View) {
-        if row.is_empty() {
-            return;
-        }
         // The names of the tabs bring their own padding, as those of the screens do.
         let row = with_margin(row);
         let tabs = subject.tabs();

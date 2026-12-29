@@ -258,3 +258,18 @@ fn the_count_never_cuts_the_title() {
     assert!(longer.contains("Retry all failed webhooks   "), "{longer}");
     assert!(longer.ends_with("In Progress   DEMO"), "{longer}");
 }
+
+/// The text moves up, so that the row the menu is about stays in view.
+#[test]
+fn a_menu_below_moves_the_text_but_not_the_tabs() {
+    let mut ui = opened(snapshot(), 142);
+    ui.keys(&"j".repeat(30));
+    let head = ui.lines()[..3].to_vec();
+    let row = cursor(&ui).replace('❯', " ");
+    let before = ui.place_of(row.trim()).1;
+    ui.right_click(row.trim());
+
+    assert!(ui.shows("Up Down Move"), "{}", ui.text());
+    assert!(ui.place_of(row.trim()).1 < before, "{}", ui.text());
+    assert_eq!(ui.lines()[..3], head, "{}", ui.text());
+}
