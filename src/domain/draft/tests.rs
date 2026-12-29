@@ -227,7 +227,11 @@ fn a_note_never_goes_to_other_code_that_reads_the_same() {
     assert_eq!(after(note.clone(), std::slice::from_ref(&second)), None);
 
     // Nobody knows about a note of an older version whether it was there only once.
-    let old = LineRemark { near: None, ..note };
+    let old = LineRemark {
+        near: None,
+        file: None,
+        ..note
+    };
     assert_eq!(after(old, &[first]), None);
 }
 

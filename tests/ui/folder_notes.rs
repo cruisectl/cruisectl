@@ -772,3 +772,17 @@ fn beside_an_agent_that_works_by_itself_a_note_says_when_it_can_have_it() {
     let (ui, _) = form(None);
     assert!(ui.shows("until you give it to the agent"), "{}", ui.text());
 }
+
+/// Its text is there from the start, so nobody has to wait until the folder was read again.
+#[test]
+fn a_note_that_is_there_can_be_deleted_at_once() {
+    let mine = older(vec![known("Why public?")]);
+    let (mut ui, effects) = form_on(&mine, "Your note: Why public?");
+    answered(&mut ui, effects, mine);
+    let (_, request) = saved(&ui.ctrl('x'));
+    let DraftRequest::Note { was, now, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!(was.expect("the note").id, known("").id);
+    assert_eq!(now, None);
+}
