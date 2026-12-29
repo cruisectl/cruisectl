@@ -154,6 +154,22 @@ fn a_refused_try_is_not_an_open_one() {
     assert_eq!(all(&late), [no]);
 }
 
+/// Another window saved the same draft while the request was on its way.
+#[test]
+fn a_refusal_counts_also_if_the_draft_was_saved_meanwhile() {
+    let home = Home::new();
+    let (one, two) = (home.store("work"), home.store("work"));
+    let ours = save(&one, &sent(&draft("a")));
+    let theirs = save(&two, &ours);
+    assert!(theirs.has_open_try());
+
+    let no = save(&one, &refused(&ours));
+
+    assert_eq!((no.id, no.marks()), (ours.id, vec![ours.mark]));
+    assert!(!no.has_open_try());
+    assert_eq!(all(&one), [no]);
+}
+
 fn time(text: &str) -> Timestamp {
     format!("2030-01-01T{text}Z").parse().expect("a time")
 }
