@@ -3,7 +3,10 @@
 use std::path::PathBuf;
 
 use crossterm::event::KeyCode;
-use cruisectl::domain::work::{Hold, Phase, Step, UserWish, WorkPage, WorkRequest, WorkView};
+use cruisectl::domain::work::{
+    CopilotPart, CopilotView, Hold, PartState, Phase, Step, UserWish, WorkPage, WorkRequest,
+    WorkView,
+};
 use cruisectl::domain::{Snapshot, StoryKey};
 use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
@@ -229,6 +232,38 @@ fn where_nothing_can_be_taken_over_the_key_says_why() {
             assert_eq!(asked_for(&ui.keys("t")), [], "{why}");
             assert!(!ui.shows("Please confirm"), "{why}\n{}", ui.text());
             assert!(ui.bottom().contains(why), "{why}\n{}", ui.text());
+        }
+    }
+}
+
+/// It asks no agent, no Copilot and nobody else before its parts are merged.
+#[test]
+fn a_split_work_says_what_it_waits_for_at_each_key() {
+    let waits = "This work was split, so it only waits until its parts are merged.";
+    let asks = "This work was split, and it asks what to do about a part.";
+    for (state, why) in [(PartState::Open, waits), (PartState::Dropped, asks)] {
+        for phase in [Phase::Checking, Phase::Doing(Step::Test)] {
+            for open in [opened, listed] {
+                let mut ui = open(work(|x| {
+                    x.phase = phase;
+                    x.copilot = Some(CopilotView {
+                        part: CopilotPart::Asks,
+                        is_question: false,
+                        can_ask: false,
+                        can_skip: false,
+                    });
+                    splits(x, state);
+                }));
+                for hint in ["Take over", "Answer"] {
+                    assert!(!hints(&ui).contains(hint), "{}", hints(&ui));
+                }
+                // Take over, answer, and Copilot with and without a review.
+                for key in ["t", "C", "r", "A"] {
+                    assert_eq!(asked_for(&ui.keys(key)), [], "{key}");
+                    assert!(!ui.shows("Please confirm"), "{key}\n{}", ui.text());
+                    assert!(ui.bottom().contains(why), "{key}: {why}\n{}", ui.text());
+                }
+            }
         }
     }
 }

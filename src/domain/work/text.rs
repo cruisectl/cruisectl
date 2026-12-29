@@ -225,6 +225,7 @@ fn question(need: &Need) -> String {
         ),
         Need::WaitedTooLong(why) => format!("{why}, for too long now. Look into it, then go on."),
         Need::PartDropped { number, of } => part_dropped(*number, *of),
+        Need::PartGone { number, of } => part_gone(*number, *of),
         Need::NotReadable(parts) => not_readable(parts),
         Need::UsageLimit => USAGE_LIMIT.into(),
         Need::NoChange => NO_CHANGE.into(),
@@ -246,6 +247,13 @@ fn part_dropped(number: u8, of: u8) -> String {
     format!(
         "Part {number} of {of} is over without a merge. Go on to keep its files in this pull \
          request, or drop the work."
+    )
+}
+
+fn part_gone(number: u8, of: u8) -> String {
+    format!(
+        "cruisectl no longer has part {number} of {of}, so it doesn't know whether that was \
+         merged. Go on to keep its files in this pull request, or drop the work."
     )
 }
 

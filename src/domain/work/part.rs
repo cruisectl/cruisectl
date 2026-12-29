@@ -32,6 +32,20 @@ impl fmt::Display for PartOf {
 pub struct Part {
     pub number: u8,
     pub state: PartState,
+    /// Its own work, once it has begun and this one has heard of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<WorkId>,
+}
+
+impl Part {
+    /// Whether that work is this part of `split`. Until `split` has heard of it, only the part
+    /// says so. After that it counts what `split` knows: an older version of cruisectl drops
+    /// what the part says.
+    fn is(&self, split: WorkId, id: WorkId, its: Option<PartOf>) -> bool {
+        let says_so = |its: PartOf| its.split == split && its.number == self.number;
+        self.work
+            .map_or_else(|| its.is_some_and(says_so), |known| known == id)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,7 +55,10 @@ pub enum PartState {
     Merged,
     /// It was dropped, and the user hasn't said yet what becomes of its files.
     Dropped,
-    /// It was dropped, and its files stay in the work that was split.
+    /// Its work isn't there any more, so nobody knows whether it was merged, and the user hasn't
+    /// said yet what becomes of its files.
+    Gone,
+    /// It ended without a merge as far as we know, and its files stay in the work that was split.
     Kept,
 }
 
@@ -49,12 +66,28 @@ pub enum PartState {
 pub enum PartEnd {
     Merged,
     Dropped,
+    /// Its work isn't there any more.
+    Gone,
 }
 
 /// Whether a work with these parts still waits for one of them.
 pub(super) fn is_waiting(parts: &[Part]) -> bool {
-    let waits = |part: &Part| matches!(part.state, PartState::Open | PartState::Dropped);
-    parts.iter().any(waits)
+    parts.iter().any(|part| !is_settled(part))
+}
+
+fn is_settled(part: &Part) -> bool {
+    matches!(part.state, PartState::Merged | PartState::Kept)
+}
+
+/// Whether the work `split` with these parts waits for the end of that one.
+pub(super) fn waits_for_work(
+    parts: &[Part],
+    split: WorkId,
+    id: WorkId,
+    its: Option<PartOf>,
+) -> bool {
+    let is_it = |part: &Part| part.state == PartState::Open && part.is(split, id, its);
+    parts.iter().any(is_it)
 }
 
 impl Work {
@@ -64,9 +97,51 @@ impl Work {
     }
 
     /// Whether it still has to hear how this part ends.
-    pub fn waits_for_part(&self, number: u8) -> bool {
+    pub(super) fn waits_for_part(&self, number: u8) -> bool {
         let is_it = |part: &Part| part.number == number && part.state == PartState::Open;
         !self.phase.is_over() && self.parts.iter().any(is_it)
+    }
+
+    /// Whether it was split, and that work is a part whose end it still has to hear.
+    pub fn waits_for(&self, other: &Self) -> bool {
+        !self.phase.is_over() && waits_for_work(&self.parts, self.id, other.id, other.part)
+    }
+
+    /// The part that may begin now. One comes after the other, since each is taken from what
+    /// those before it have left. `works` are all that there are, also those that are over: the
+    /// end of one has to be heard before anything else begins.
+    pub fn part_to_begin<'a>(&self, mut works: impl Iterator<Item = &'a Self>) -> Option<u8> {
+        let next = self.parts.iter().find(|part| !is_settled(part))?;
+        let is_new = next.state == PartState::Open && next.work.is_none();
+        let may = !self.phase.is_over() && is_new && !works.any(|work| self.waits_for(work));
+        may.then_some(next.number)
+    }
+
+    /// What it has to hear about its parts, with all works that there are.
+    pub fn news_of_parts(&self, works: &[&Self]) -> Vec<Event> {
+        let open = self.parts.iter().filter(|part| {
+            let is_open = part.state == PartState::Open;
+            is_open && !self.phase.is_over()
+        });
+        let news = open.filter_map(|part| {
+            let number = part.number;
+            let mut works = works.iter();
+            let its = works.find(|work| part.is(self.id, work.id, work.part));
+            let end = match (part.work, its) {
+                (None, its) => {
+                    let work = its?.id;
+                    return Some(Event::PartBegan { number, work });
+                }
+                (Some(_), None) => PartEnd::Gone,
+                (Some(_), Some(its)) => match its.phase {
+                    Phase::Merged => PartEnd::Merged,
+                    Phase::Dropped => PartEnd::Dropped,
+                    _ => return None,
+                },
+            };
+            Some(Event::PartEnded { number, end })
+        });
+        news.collect()
     }
 
     /// All parts, with this work as the last one.
@@ -92,8 +167,12 @@ impl Turn<'_> {
         if of < 2 || !work.can_be_split() {
             return Next::rest(work);
         }
-        let state = PartState::Open;
-        let parts = (1..of).map(|number| Part { number, state }).collect();
+        let open = |number| Part {
+            number,
+            state: PartState::Open,
+            work: None,
+        };
+        let parts = (1..of).map(open).collect();
         let work = self.enter(work, Phase::Checking);
         self.go_on_split(Work { parts, ..work })
     }
@@ -102,13 +181,23 @@ impl Turn<'_> {
     /// has now.
     pub(super) fn while_split(self, work: Work, event: &Event) -> Next {
         match event {
+            Event::PartBegan { number, work: id } => Next::rest(began(work, *number, *id)),
             Event::PartEnded { number, end } => self.part_ended(work, *number, *end),
             Event::Facts(facts) => self.facts_while_split(work, facts),
             Event::User(Wish::Drop) => self.finish(work, Phase::Dropped),
-            Event::User(Wish::Pause) if work.hold.is_none() => self.hold(work, Hold::Paused),
+            Event::User(Wish::Pause) if work.hold.is_none() => self.pause_split(work),
             Event::User(Wish::Go) => self.go_on_with_parts(work),
             _ => Next::rest(work),
         }
+    }
+
+    /// It keeps what it waits for. An older version of cruisectl can't read that and asks,
+    /// instead of going on beside the parts, of which it knows nothing.
+    fn pause_split(self, work: Work) -> Next {
+        let wait = work.wait;
+        let next = self.hold(work, Hold::Paused);
+        let work = Work { wait, ..next.work };
+        Next { work, ..next }
     }
 
     fn part_ended(self, work: Work, number: u8, end: PartEnd) -> Next {
@@ -118,13 +207,15 @@ impl Turn<'_> {
         let state = match end {
             PartEnd::Merged => PartState::Merged,
             PartEnd::Dropped => PartState::Dropped,
+            PartEnd::Gone => PartState::Gone,
         };
         let work = with_state(work, number, state);
         match (&work.hold, end) {
             // A question is stronger than a pause.
-            (None, _) | (Some(Hold::Paused), PartEnd::Dropped) => {
+            (None, _) | (Some(Hold::Paused), PartEnd::Dropped | PartEnd::Gone) => {
                 self.go_on_split(Work { hold: None, ..work })
             }
+            (Some(Hold::Paused), PartEnd::Merged) => Next::rest(self.wait_for_part(work)),
             _ => Next::rest(work),
         }
     }
@@ -145,7 +236,7 @@ impl Turn<'_> {
     fn go_on_with_parts(self, work: Work) -> Next {
         let work = match work.hold {
             None => return Next::rest(work),
-            Some(Hold::Needs(Need::PartDropped { number, .. })) => {
+            Some(Hold::Needs(Need::PartDropped { number, .. } | Need::PartGone { number, .. })) => {
                 with_state(work, number, PartState::Kept)
             }
             Some(_) => work,
@@ -153,25 +244,53 @@ impl Turn<'_> {
         self.go_on_split(Work { hold: None, ..work })
     }
 
-    /// Asks about a dropped part, waits for the next one, or goes on after the last.
+    /// Asks about a part that wasn't merged, waits for the next one, or goes on after the last.
     fn go_on_split(self, work: Work) -> Next {
         let of = work.count_parts();
-        let first = |state| work.parts.iter().find(|part| part.state == state);
-        if let Some(&Part { number, .. }) = first(PartState::Dropped) {
-            self.ask(work, Need::PartDropped { number, of })
-        } else if let Some(&Part { number, .. }) = first(PartState::Open) {
-            Next::rest(self.wait(work, Why::Part { number, of }))
+        let mut parts = work.parts.iter();
+        let need = parts.find_map(|&Part { number, state, .. }| match state {
+            PartState::Dropped => Some(Need::PartDropped { number, of }),
+            PartState::Gone => Some(Need::PartGone { number, of }),
+            _ => None,
+        });
+        if let Some(need) = need {
+            return self.ask(work, need);
+        }
+        let work = self.wait_for_part(work);
+        if work.wait.is_some() {
+            Next::rest(work)
         } else {
-            self.proceed(Work { wait: None, ..work })
+            self.proceed(work)
+        }
+    }
+
+    /// Waits for the first part that is open, and for nothing if there is none.
+    fn wait_for_part(self, work: Work) -> Work {
+        let of = work.count_parts();
+        let mut parts = work.parts.iter();
+        match parts.find(|part| part.state == PartState::Open) {
+            Some(&Part { number, .. }) => self.wait(work, Why::Part { number, of }),
+            None => Work { wait: None, ..work },
         }
     }
 }
 
+fn began(work: Work, number: u8, id: WorkId) -> Work {
+    change_part(work, number, |part| {
+        let is_new = part.state == PartState::Open && part.work.is_none();
+        let work = if is_new { Some(id) } else { part.work };
+        Part { work, ..part }
+    })
+}
+
 fn with_state(work: Work, number: u8, state: PartState) -> Work {
+    change_part(work, number, |part| Part { state, ..part })
+}
+
+fn change_part(work: Work, number: u8, change: impl Fn(Part) -> Part) -> Work {
     let parts = work.parts.iter().map(|part| {
-        let is_it = part.number == number;
-        if is_it {
-            Part { state, ..*part }
+        if part.number == number {
+            change(*part)
         } else {
             *part
         }

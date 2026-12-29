@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::part::is_waiting;
+use super::part::{is_waiting, waits_for_work};
 use super::{
     CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OwnWords, Part, PartOf,
     Phase, Picked, Spent, Step, Waiting, WeakId, WorkId,
@@ -155,6 +155,11 @@ impl WorkView {
     /// Whether it was split and waits for the other parts, so that nothing can begin.
     pub fn is_split(&self) -> bool {
         !self.phase.is_over() && is_waiting(&self.parts)
+    }
+
+    /// Whether it was split, and that work is a part whose end it still has to hear.
+    pub fn waits_for(&self, other: &Self) -> bool {
+        !self.phase.is_over() && waits_for_work(&self.parts, self.id, other.id, other.part)
     }
 
     /// Whether it takes an order from the user. While an agent is at work, it doesn't.

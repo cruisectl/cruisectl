@@ -6,7 +6,9 @@ use uuid::Uuid;
 
 use super::support::*;
 use crate::domain::fixtures::work;
-use crate::domain::work::{Hold, Phase, Step, Waiting, Why, WorkId, WorkView};
+use crate::domain::work::{
+    Hold, Part, PartOf, PartState, Phase, Step, Waiting, Why, WorkId, WorkView,
+};
 use crate::domain::{
     Cleanliness, EditStage, Flaw, Pr, Review, Session, SessionState, Sha, Snapshot, Story,
     UnsavedEdit, Verdict, samples,
@@ -293,31 +295,64 @@ fn a_long_reason_of_an_agent_becomes_a_word() {
     assert!(card.ends_with("lookup / waits"), "{card}");
 }
 
-/// The rest of a change that was split only waits.
+/// The rest of a change that was split only waits for its part, whatever that does.
 #[test]
-fn of_two_works_the_card_tells_what_the_one_at_work_does() {
-    let waits = WorkView {
-        wait: Some(Waiting {
-            why: Why::Part { number: 1, of: 2 },
-            since: now(),
-            until: None,
-        }),
+fn of_a_split_work_and_its_part_the_card_tells_about_the_part() {
+    let wait = |why| Waiting {
+        why,
+        since: now(),
+        until: None,
+    };
+    let whole = WorkView {
+        wait: Some(wait(Why::Part { number: 1, of: 2 })),
+        parts: vec![Part {
+            number: 1,
+            state: PartState::Open,
+            work: None,
+        }],
         ..work("PAY-155", Phase::Checking, 0)
     };
-    let part = WorkView {
-        id: WorkId(Uuid::from_u128(2)),
-        ..work("PAY-155", Phase::Doing(Step::Build), 1)
-    };
-    for works in [
-        vec![waits.clone(), part.clone()],
-        vec![part.clone(), waits.clone()],
+    for (phase, why, expected) in [
+        (Phase::Doing(Step::Build), None, "building the story"),
+        (
+            Phase::Checking,
+            Some(Why::ChecksRunning),
+            "The checks are running",
+        ),
+        (
+            Phase::Doing(Step::Build),
+            Some(Why::Slot),
+            "Waits for a free agent",
+        ),
+        (Phase::Queued, None, "waits to begin"),
+        (Phase::WithTeam, None, "with the team"),
     ] {
-        let snapshot = Snapshot {
-            works: Some(works),
+        let part = WorkView {
+            id: WorkId(Uuid::from_u128(2)),
+            part: Some(PartOf {
+                split: whole.id,
+                number: 1,
+                of: 2,
+            }),
+            wait: why.map(wait),
+            ..work("PAY-155", phase, 1)
+        };
+        let only = Snapshot {
+            works: Some(vec![part.clone()]),
             ..with_work(part.clone())
         };
-        let card = alone(snapshot, "PAY-155", 160);
-        assert!(card.ends_with("lookup / building the story"), "{card}");
+        let only = alone(only, "PAY-155", 160);
+        assert!(only.contains(expected), "{only}");
+        for works in [
+            vec![whole.clone(), part.clone()],
+            vec![part.clone(), whole.clone()],
+        ] {
+            let both = Snapshot {
+                works: Some(works),
+                ..with_work(part.clone())
+            };
+            assert_eq!(alone(both, "PAY-155", 160), only, "{phase:?}");
+        }
     }
 }
 

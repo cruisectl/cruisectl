@@ -53,6 +53,10 @@ const NO_COPILOT: &str =
 const COPILOT_IS_ON: &str =
     "Copilot is asked by itself after each push, so there is nothing to do.";
 const COPILOT_IS_OFF: &str = "Copilot isn't asked any more here. {rerun} has it asked again.";
+const SPLIT_WAITS: &str = "This work was split, so it only waits until its parts are merged. \
+    Until then, you can pause or drop it.";
+const SPLIT_ASKS: &str =
+    "This work was split, and it asks what to do about a part. Go on with it or drop it.";
 const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
 const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
@@ -769,8 +773,19 @@ fn why_not_taken(work: &WorkView) -> Option<String> {
     if work.can_be_taken_over() || work.can_be_handed_back() {
         return None;
     }
-    let is_over = work.phase.is_over();
-    Some(if is_over { OVER } else { NO_FOLDER_YET }.into())
+    let why = match why_split(work) {
+        _ if work.phase.is_over() => OVER,
+        Some(why) => why,
+        None => NO_FOLDER_YET,
+    };
+    Some(why.into())
+}
+
+/// A work that was split takes nothing of the user but an answer about its parts.
+fn why_split(work: &WorkView) -> Option<&'static str> {
+    let asks = matches!(work.hold, Some(Hold::Needs(_)));
+    let why = if asks { SPLIT_ASKS } else { SPLIT_WAITS };
+    work.is_split().then_some(why)
 }
 
 fn why_not_copilot(
@@ -784,7 +799,7 @@ fn why_not_copilot(
         Some(copilot) if can(copilot) => return None,
         _ if work.hold == Some(Hold::TakenOver) => WITH_USER,
         _ if work.phase == Phase::WithTeam => WITH_TEAM,
-        _ => otherwise,
+        _ => why_split(work).unwrap_or(otherwise),
     };
     Some(why.into())
 }
@@ -797,7 +812,7 @@ fn why_not_told(work: &WorkView) -> Option<String> {
         _ if work.phase.is_over() => OVER,
         Some(Hold::TakenOver) => WITH_USER,
         _ if work.waits_to_begin() => NOT_BEGUN,
-        _ => AT_WORK,
+        _ => why_split(work).unwrap_or(AT_WORK),
     };
     Some(or_trouble(work, why))
 }

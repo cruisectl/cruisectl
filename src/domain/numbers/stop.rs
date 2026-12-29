@@ -84,9 +84,10 @@ impl StopKind {
                 Need::Disputed(_) | Need::LinesLost { .. } => Self::Disputed,
                 Need::NotesRefused(_) => Self::NotesRefused,
                 Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => Self::OpenWithTeam,
-                Need::ForeignCommit | Need::PrClosed(_) | Need::PartDropped { .. } => {
-                    Self::ChangedOutside
-                }
+                Need::ForeignCommit
+                | Need::PrClosed(_)
+                | Need::PartDropped { .. }
+                | Need::PartGone { .. } => Self::ChangedOutside,
                 Need::NotReadable(_) | Need::ChecksUnread => Self::NotReadable,
             },
         }

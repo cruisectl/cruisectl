@@ -172,6 +172,11 @@ pub enum Need {
         number: u8,
         of: u8,
     },
+    /// The same if the work of the part isn't there any more, so nobody knows how it ended.
+    PartGone {
+        number: u8,
+        of: u8,
+    },
     /// The parts of the saved work that this version can't read.
     NotReadable(Vec<String>),
 }

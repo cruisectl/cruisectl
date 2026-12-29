@@ -2,8 +2,8 @@
 
 use cruisectl::domain::work::Hold;
 use cruisectl::domain::work::{
-    HowEnded, Need, PastEnd, PastStep, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step, TestsEnd,
-    WorkId, WorkPage, WorkRequest, WorkView,
+    HowEnded, Need, Part, PartState, PastEnd, PastStep, Phase, RunNotes, SeenPlan, SeenTests,
+    Spent, Step, TestsEnd, WorkId, WorkPage, WorkRequest, WorkView,
 };
 use cruisectl::domain::{Content, ReviewDraft, Snapshot, Subject};
 use cruisectl::protocol::{DraftRequest, ToEngine, ToUi};
@@ -42,6 +42,20 @@ pub fn push_failed(why: &str) -> Hold {
 
 pub fn asks_about_tests() -> Hold {
     Hold::Needs(Need::TestsRed)
+}
+
+/// This work was split, and it waits for the first part or asks about it.
+pub fn splits(x: &mut WorkView, state: PartState) {
+    let part = |number, state| Part {
+        number,
+        state,
+        work: None,
+    };
+    if state == PartState::Dropped {
+        let question = Need::PartDropped { number: 1, of: 3 };
+        x.hold = Some(Hold::Needs(question));
+    }
+    x.parts = vec![part(1, state), part(2, PartState::Open)];
 }
 
 pub fn past(number: u128, step: Step, end: Option<HowEnded>) -> PastStep {

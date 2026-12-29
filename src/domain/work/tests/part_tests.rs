@@ -93,6 +93,135 @@ fn nothing_begins_while_it_waits_for_a_part() {
     assert_eq!((restarted.order, restarted.work), (None, work));
 }
 
+/// A part with this number, in this phase.
+fn part_of(split: &Work, number: u8, phase: Phase) -> Work {
+    let its_id = u128::from(number) + 100;
+    let of = PartOf {
+        split: split.id,
+        number,
+        of: 3,
+    };
+    Work {
+        id: WorkId(uuid::Uuid::from_u128(its_id)),
+        part: Some(of),
+        phase,
+        ..queued()
+    }
+}
+
+/// Tells the work all that is new about its parts, as often as something is.
+fn after_news(work: &Work, parts: &[&Work]) -> Work {
+    let mut work = work.clone();
+    for _ in 0..5 {
+        let news = work.news_of_parts(parts);
+        let Some(event) = news.first() else {
+            return work;
+        };
+        work = send(&work, event).work;
+    }
+    panic!("there is always something new: {work:?}");
+}
+
+#[test]
+fn it_remembers_which_work_its_part_is() {
+    let split = split(3);
+    let part = part_of(&split, 1, Phase::Queued);
+    assert_eq!(split.news_of_parts(&[]), [], "it hasn't begun");
+    let of_another = Work {
+        part: part.part.map(|its| PartOf {
+            split: part.id,
+            ..its
+        }),
+        ..part.clone()
+    };
+    assert!(!split.waits_for(&of_another));
+    assert_eq!(split.news_of_parts(&[&of_another]), []);
+
+    let knows = after_news(&split, &[&part]);
+    assert_eq!(knows.parts[0].work, Some(part.id));
+    assert_eq!((waits_for(&knows), &knows.hold), (Some(PART_1), &None));
+    // Nothing takes its place, and the other part isn't touched.
+    let id = WorkId(uuid::Uuid::from_u128(7));
+    let event = Event::PartBegan {
+        number: 1,
+        work: id,
+    };
+    assert_eq!(send(&knows, &event).work, knows);
+    assert_eq!(knows.parts[1].work, None);
+    let over = ended(&split, 1, PartEnd::Merged).work;
+    assert_eq!(send(&over, &event).work, over);
+
+    let merged = part_of(&split, 1, Phase::Merged);
+    // An older version of cruisectl has dropped what the part said.
+    let silent = Work {
+        part: None,
+        ..merged.clone()
+    };
+    for part in [&merged, &silent] {
+        assert!(knows.waits_for(part));
+        let later = after_news(&knows, &[part]);
+        assert_eq!(states(&later), [PartState::Merged, PartState::Open]);
+        assert!(!later.waits_for(part));
+    }
+}
+
+/// Or it would wait for ever.
+#[test]
+fn a_part_that_is_gone_is_a_question() {
+    let of_two = split(2);
+    let split = split(3);
+    let part = part_of(&split, 1, Phase::Queued);
+    let knows = after_news(&split, &[&part]);
+    let asked = after_news(&after_news(&of_two, &[&part]), &[]);
+    assert!(asked.is_split(), "{:?}", asked.hold);
+    let paused = wish(&knows, Wish::Pause).work;
+    for work in [&knows, &paused] {
+        let asked = after_news(work, &[]);
+        assert_eq!(need(&asked), &Need::PartGone { number: 1, of: 3 });
+        assert_eq!(states(&asked), [PartState::Gone, PartState::Open]);
+        assert!(asked.is_split());
+        let on = wish(&asked, Wish::Go).work;
+        assert_eq!(states(&on), [PartState::Kept, PartState::Open]);
+        assert_eq!(waits_for(&on), Some(PART_2));
+        assert_eq!(wish(&asked, Wish::Drop).work.phase, Phase::Dropped);
+    }
+    assert_eq!(
+        Need::PartGone { number: 1, of: 3 }.to_string(),
+        "cruisectl no longer has part 1 of 3, so it doesn't know whether that was merged. Go on \
+         to keep its files in this pull request, or drop the work."
+    );
+}
+
+/// Each part is taken from what those before it have left.
+#[test]
+fn one_part_begins_after_the_other_and_only_once() {
+    let split = split(3);
+    let unheard = ended(&split, 1, PartEnd::Dropped).work;
+    assert_eq!(unheard.part_to_begin([].into_iter()), None);
+    let next = |work: &Work, parts: &[&Work]| work.part_to_begin(parts.iter().copied());
+    assert_eq!(next(&split, &[]), Some(1));
+    for phase in [Phase::Queued, Phase::Clean, Phase::Dropped, Phase::Merged] {
+        let part = part_of(&split, 1, phase);
+        assert_eq!(next(&split, &[&part]), None, "nobody has heard: {phase:?}");
+    }
+    let part = part_of(&split, 1, Phase::Queued);
+    let knows = after_news(&split, &[&part]);
+    assert_eq!(next(&knows, &[]), None);
+
+    let dropped = part_of(&split, 1, Phase::Dropped);
+    let asks = after_news(&knows, &[&dropped]);
+    assert_eq!(next(&asks, &[&dropped]), None, "the user hasn't said yet");
+    let on = wish(&asks, Wish::Go).work;
+    assert_eq!(next(&on, &[&dropped]), Some(2));
+    let over = wish(&on, Wish::Drop).work;
+    assert_eq!(next(&over, &[&dropped]), None);
+    assert_eq!(over.news_of_parts(&[&dropped]), []);
+
+    let over = wish(&knows, Wish::Drop).work;
+    assert!(knows.waits_for(&part) && !over.waits_for(&part));
+    assert_eq!(over.news_of_parts(&[&dropped]), []);
+}
+
 /// Somebody can have done that on GitHub.
 #[test]
 fn what_people_can_read_is_known_once_it_goes_on() {
@@ -123,6 +252,9 @@ fn a_dropped_part_asks_what_to_do_with_the_rest() {
         "Part 1 of 3 is over without a merge. Go on to keep its files in this pull request, or \
          drop the work."
     );
+    // A pause would take the place of the question.
+    let paused = wish(&asked, Wish::Pause);
+    assert_eq!((paused.work, paused.order), (asked.clone(), None));
     let pushy = wish(&asked, Wish::SendBack("Round down".into()));
     assert_eq!((pushy.work, pushy.order), (asked.clone(), None));
 
@@ -180,6 +312,7 @@ fn only_a_quiet_work_with_all_on_github_can_be_split() {
     let over = Part {
         number: 1,
         state: PartState::Merged,
+        work: None,
     };
     let held = |hold| Work {
         hold: Some(hold),
@@ -236,6 +369,23 @@ fn read(work: &Work, change: impl FnOnce(&mut serde_json::Value)) -> Work {
     Work::read(&work.place(), &saved.to_string())
 }
 
+/// It can't read what the work waits for, and it knows nothing of the parts.
+#[test]
+fn an_older_version_asks_about_a_split_work_even_if_it_is_paused() {
+    let work = split(3);
+    let paused = wish(&work, Wish::Pause).work;
+    let later = ended(&paused, 1, PartEnd::Merged).work;
+    for (work, number) in [(work, 1), (paused, 1), (later, 2)] {
+        let waits = Why::Part { number, of: 3 };
+        assert_eq!(work.wait.map(|wait| wait.why), Some(waits));
+        let old = read(&work, |saved| {
+            saved["wait"]["why"] = json!("FromTheFuture");
+            saved.as_object_mut().expect("a work").remove("parts");
+        });
+        assert!(matches!(need(&old), Need::NotReadable(_)));
+    }
+}
+
 #[test]
 fn an_older_version_reads_a_work_without_parts() {
     let work = clean_work();
@@ -263,8 +413,28 @@ fn parts_that_can_not_be_read_are_a_question() {
     });
     assert!(matches!(need(&odd), Need::NotReadable(_)));
     assert!(odd.waits_for_part(1));
+    assert_eq!(wish(&odd, Wish::Pause).work, odd);
     let on = wish(&odd, Wish::Go).work;
     assert!(matches!(on.wait, Some(wait) if matches!(wait.why, Why::Part { number: 1, .. })));
+}
+
+/// It is looked at from the tests on then, but nothing begins before its parts are over. As
+/// one of the works that are busy, it would take the place that its part needs.
+#[test]
+fn a_split_work_takes_no_place_among_the_agents() {
+    let work = read(&split(2), |saved| saved["pr"] = json!("odd"));
+    let work = wish(&work, Wish::Go).work;
+    assert_eq!(work.phase, Phase::Doing(Step::Test));
+    assert!(work.is_split() && work.hold.is_none());
+    let part = part_of(&work, 1, Phase::Queued);
+    let one = LoopLimits {
+        agents: 1,
+        ..LoopLimits::default()
+    };
+
+    let next = may_start(&[work, part.clone()], &[], &one, |_, _| ());
+
+    assert_eq!(next, [part.id]);
 }
 
 /// The user sees only what would do something.
@@ -291,4 +461,35 @@ fn the_view_offers_nothing_that_a_split_work_refuses() {
         ..waits
     };
     assert!(!over.is_split());
+}
+
+#[test]
+fn the_view_knows_its_part_as_the_work_does() {
+    let split = split(3);
+    let part = part_of(&split, 1, Phase::Queued);
+    let knows = after_news(&split, &[&part]);
+    let view = |work: &Work, id: &Work| WorkView {
+        id: id.id,
+        part: work.part,
+        parts: work.parts.clone(),
+        phase: work.phase,
+        ..fixtures::work("PAY-1", Phase::Checking, 1)
+    };
+    let other = part_of(&split, 2, Phase::Queued);
+    let over = wish(&knows, Wish::Drop).work;
+    let silent = Work {
+        part: None,
+        ..part.clone()
+    };
+    for (whole, part, waits) in [
+        (&split, &part, true),
+        (&split, &silent, false),
+        (&knows, &silent, true),
+        (&knows, &split, false),
+        (&other, &part, false),
+        (&over, &part, false),
+    ] {
+        assert_eq!(whole.waits_for(part), waits);
+        assert_eq!(view(whole, whole).waits_for(&view(part, part)), waits);
+    }
 }

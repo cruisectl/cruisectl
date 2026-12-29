@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::{
     FindingId, LeftOver, LostFile, LostSeal, Noted, Open, PartEnd, Picked, PrState, Spent, StepEnd,
-    StepRecord, Tree, WeakId, Why, Work, Yield,
+    StepRecord, Tree, WeakId, Why, Work, WorkId, Yield,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
@@ -33,6 +33,11 @@ pub enum Event {
     /// What GitHub and our reviewer say now.
     Facts(Box<Facts>),
     User(Wish),
+    /// A part of this work, which was split, is a work of its own now.
+    PartBegan {
+        number: u8,
+        work: WorkId,
+    },
     /// A part of this work, which was split, is over.
     PartEnded {
         number: u8,

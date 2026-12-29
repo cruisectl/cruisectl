@@ -374,7 +374,8 @@ impl Work {
 
     /// Whether it is in a step or between two, without waiting for the user.
     pub(super) fn is_under_way(&self) -> bool {
-        matches!(self.phase, Phase::Doing(_)) && self.hold.is_none()
+        // One that was split does nothing before its parts are over, whatever its phase is.
+        matches!(self.phase, Phase::Doing(_)) && self.hold.is_none() && !self.is_split()
     }
 
     /// The limit that all steps together have reached.

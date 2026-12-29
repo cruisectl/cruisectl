@@ -490,10 +490,10 @@ fn without_word_on_conflicts() -> SavedWork {
 
 /// A question about a part, or a part that takes long.
 fn is_about_part(hold: &Hold) -> bool {
-    use Need::{PartDropped, WaitedTooLong};
+    use Need::{PartDropped, PartGone, WaitedTooLong};
     matches!(
         hold,
-        Hold::Needs(PartDropped { .. } | WaitedTooLong(Why::Part { .. }))
+        Hold::Needs(PartDropped { .. } | PartGone { .. } | WaitedTooLong(Why::Part { .. }))
     )
 }
 
@@ -509,8 +509,8 @@ fn works_with_parts() -> Vec<SavedWork> {
     let part = Work {
         part: Some(PartOf {
             split: work_id(160),
-            number: 4,
-            of: 5,
+            number: 5,
+            of: 6,
         }),
         ..queued(170)
     };

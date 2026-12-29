@@ -104,6 +104,10 @@ const NO_END: &str = "Nobody can tell whether its last step has ended, so nothin
     next start of the engine looks again: close cruisectl, run cruisectl stop, and open it.";
 const HAS_BEGUN: &str =
     "This work doesn't wait to begin any more, so it has no place in the queue.";
+/// Without the work, the one that was split would never know how its part has ended.
+const NOT_HEARD: &str = "The work that was split hasn't heard yet how this part of it ended, so \
+    nothing was changed. Try again in a moment. If that doesn't help, close cruisectl, run \
+    cruisectl stop, and open it.";
 const IS_SPLIT: &str = "This work was split, so its parts go to the team first. Nothing was sent.";
 const NO_TEXT: &str = "This comment has no text.";
 const HAS_COMMENT: &str = "The agent has this comment already.";
@@ -253,8 +257,8 @@ impl Works {
     }
 
     /// Why it can't begin, for the user. A story has one work that isn't over, whatever its
-    /// branch is called. Only one that was split has another beside it: the part that it
-    /// waits for.
+    /// branch is called. Only one that was split has another beside it: the part that comes
+    /// next.
     fn why_not_beside_others(&self, new: &Work, account: Option<&JiraAccount>) -> Option<String> {
         let is_same_site = |saved: &SavedWork| match (&saved.beside.account, account) {
             (Some(its), Some(new)) => its.has_same_site(new),
@@ -276,7 +280,8 @@ impl Works {
         let part = new.part?;
         let is_wanted = |saved: &SavedWork| {
             let is_its_repo = saved.work.repo.eq_ignore_ascii_case(&new.repo);
-            is_its_repo && saved.work.waits_for_part(part.number)
+            let works = states.iter().map(|state| &state.saved.work);
+            is_its_repo && saved.work.part_to_begin(works) == Some(part.number)
         };
         let is_wanted = split.first().is_some_and(|saved| is_wanted(saved));
         (!is_wanted).then(|| {
@@ -477,6 +482,9 @@ impl Works {
         }
         if work.step.is_some() {
             return Err(NO_END.into());
+        }
+        if self.hub.waits_for(work) {
+            return Err(NOT_HEARD.into());
         }
         // The last step can end long after the work, which changes only what is left.
         if work.since != seen || work.left_over().as_ref() != left {

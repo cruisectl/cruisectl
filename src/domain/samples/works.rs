@@ -169,9 +169,13 @@ pub fn spent() -> Spent {
 
 /// One in each state.
 pub fn parts() -> Vec<Part> {
-    use PartState::{Dropped, Kept, Merged, Open};
-    let states = (1..).zip([Merged, Kept, Dropped, Open]);
-    let parts = states.map(|(number, state)| Part { number, state });
+    use PartState::{Dropped, Gone, Kept, Merged, Open};
+    let states = (1..).zip([Merged, Kept, Dropped, Gone, Open]);
+    let parts = states.map(|(number, state)| Part {
+        number,
+        state,
+        work: (state != Open).then(|| WorkId(Uuid::from_u128(number.into()))),
+    });
     parts.collect()
 }
 
@@ -254,6 +258,7 @@ pub fn holds() -> Vec<Hold> {
         Need::NotesRefused(refused_notes().iter().map(RefusedNote::point).collect()),
         Need::WaitedTooLong(Why::Conflicts),
         Need::PartDropped { number: 1, of: 3 },
+        Need::PartGone { number: 1, of: 3 },
         Need::WaitedTooLong(Why::Part { number: 1, of: 3 }),
     ];
     let others = [

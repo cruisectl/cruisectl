@@ -470,7 +470,10 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             Need::Disputed(_) | Need::LinesLost { .. } => "Disputed",
             Need::NotesRefused(_) => "NotesRefused",
             Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => "OpenWithTeam",
-            Need::ForeignCommit | Need::PrClosed(_) | Need::PartDropped { .. } => "ChangedOutside",
+            Need::ForeignCommit
+            | Need::PrClosed(_)
+            | Need::PartDropped { .. }
+            | Need::PartGone { .. } => "ChangedOutside",
             Need::NotReadable(_) | Need::ChecksUnread => "NotReadable",
         },
     };

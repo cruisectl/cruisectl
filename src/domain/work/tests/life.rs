@@ -346,11 +346,14 @@ impl Life {
 
     /// It can also be one that is over already, or that never was.
     fn end_of_part(&mut self) -> Event {
-        let ends = [PartEnd::Merged, PartEnd::Dropped];
-        Event::PartEnded {
-            number: self.random.u8(..5),
-            end: ends[self.random.usize(..2)],
+        let ends = [PartEnd::Merged, PartEnd::Dropped, PartEnd::Gone];
+        let number = self.random.u8(..5);
+        if self.random.bool() {
+            let work = WorkId(Uuid::from_u128(self.random.u128(..)));
+            return Event::PartBegan { number, work };
         }
+        let end = ends[self.random.usize(..ends.len())];
+        Event::PartEnded { number, end }
     }
 
     fn stale_event(&mut self) -> Event {

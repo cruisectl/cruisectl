@@ -175,6 +175,8 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
     let may_run = is_busy || work.may_be_in_folder();
     let step = work.step.as_ref().filter(|_| may_run);
     let conflict = work.conflict_for_user();
+    // While it is held, it waits for the user.
+    let wait = work.wait.filter(|_| work.hold.is_none());
     WorkView {
         id: work.id,
         account: beside.account,
@@ -186,7 +188,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         phase: work.phase,
         step: step.map(|record| record.step),
         hold: work.hold,
-        wait: work.wait,
+        wait,
         since: work.since,
         round: work.round,
         pr: work.pr,

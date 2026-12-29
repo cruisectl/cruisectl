@@ -121,6 +121,13 @@ impl Hub {
         self.has_changed();
     }
 
+    /// Whether a work that was split still has to hear how this one ended.
+    pub fn waits_for(&self, part: &Work) -> bool {
+        let states = self.states();
+        let mut works = states.iter().map(|state| &state.saved.work);
+        works.any(|work| work.waits_for(part))
+    }
+
     /// Its driver ends too, as nobody can send it anything any more.
     pub fn remove(&self, id: WorkId) {
         let is_other = |entry: &Entry| entry.state.saved.work.id != id;

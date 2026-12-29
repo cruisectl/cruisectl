@@ -74,7 +74,7 @@ pub(super) fn after(work: Work, event: &Event, turn: Turn<'_>) -> Next {
         Event::Facts(facts) => turn.facts(work, facts),
         Event::User(wish) => turn.user(work, wish),
         // A work that waits for its parts never comes here.
-        Event::PartEnded { .. } => Next::rest(work),
+        Event::PartBegan { .. } | Event::PartEnded { .. } => Next::rest(work),
         Event::Time => turn.time(work),
     }
 }

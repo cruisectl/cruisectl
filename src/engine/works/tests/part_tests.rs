@@ -63,13 +63,18 @@ async fn a_story_has_a_second_work_only_as_a_part() {
     };
     let of_nobody = stage.works.add(part(nobody, 1)).await;
     assert_eq!(of_nobody, Err(taken.into()));
-    for new in [part(first, 3), of_other_repo] {
+    for new in [part(first, 3), part(first, 2), of_other_repo] {
         assert_eq!(stage.works.add(new).await, Err(not_wanted.into()));
     }
     let not_wanted = not_wanted.replace("PAY-1", "PAY-2");
     assert_eq!(stage.works.add(of_other_story).await, Err(not_wanted));
 
-    let id = stage.works.add(part(first, 1)).await.expect("a part");
+    // GitHub doesn't care how the name of a repo is written.
+    let new = NewWork {
+        repo: new_work(1).repo.to_uppercase(),
+        ..part(first, 1)
+    };
+    let id = stage.works.add(new).await.expect("a part");
     assert_eq!(stage.work(id).part, part(first, 1).part);
     let twice = stage.works.add(elsewhere(part(first, 1))).await;
     assert_eq!(twice, Err(taken.into()));
@@ -124,4 +129,135 @@ async fn a_split_work_does_not_go_to_the_team() {
     let error = stage.works.stand_still(first).await;
     let expected = "This work was split, so its parts go to the team first. Nothing was sent.";
     assert_eq!(error, Err(expected.into()));
+}
+
+fn anew(new: NewWork) -> NewWork {
+    NewWork {
+        branch: format!("{}-anew", new.branch),
+        ..new
+    }
+}
+
+async fn until_known(stage: &Stage, split: WorkId, part: WorkId) {
+    let knows = |state: &WorkState| state.saved.work.parts[0].work == Some(part);
+    stage.until(split, "aware of its part", knows).await;
+}
+
+/// The rest would go on beside the second one, since it hears only of the end of the first.
+#[tokio::test(start_paused = true)]
+async fn a_part_does_not_begin_a_second_time() {
+    let (stage, first) = split(3).await;
+    let id = stage.works.add(part(first, 1)).await.expect("a part");
+    stage.wish(id, Wish::Drop).await;
+    let not_wanted = "Nobody waits for this part of PAY-1. Look at the work that was split.";
+
+    let at_once = stage.works.add(anew(part(first, 1))).await;
+    stage.until_held(first).await;
+    let while_it_asks = stage.works.add(anew(part(first, 1))).await;
+    let next = stage.works.add(part(first, 2)).await;
+    stage.wish(first, Wish::Go).await;
+    let later = stage.works.add(anew(part(first, 1))).await;
+
+    for answer in [at_once, while_it_asks, next, later] {
+        assert_eq!(answer, Err(not_wanted.into()));
+    }
+    stage
+        .works
+        .add(part(first, 2))
+        .await
+        .expect("the next part");
+}
+
+/// Its end is known only as long as it is there.
+#[tokio::test(start_paused = true)]
+async fn a_part_is_not_forgotten_before_its_end_was_heard() {
+    let (mut stage, first) = split(3).await;
+    let id = stage.works.add(part(first, 1)).await.expect("a part");
+    until_known(&stage, first, id).await;
+    // A mistake of ours ends the driver of the work that was split.
+    stage.world.truth().plan.mistake = Some(first);
+    let is_stuck = |state: &WorkState| state.trouble.is_some();
+    stage.until(first, "in trouble", is_stuck).await;
+    stage.wish(id, Wish::Drop).await;
+    stage.until_phase(id, Phase::Dropped).await;
+
+    let since = stage.work(id).since;
+    let error = stage.works.forget(id, since, None).await;
+    let error = error.expect_err("nobody has heard of it");
+    assert!(error.contains("hasn't heard yet"), "{error}");
+    sleep(Duration::from_secs(31 * 24 * 60 * 60)).await;
+    assert_eq!(stage.work(id).phase, Phase::Dropped);
+
+    stage.world.truth().plan.mistake = None;
+    stage.restart().await;
+    let asked = Hold::Needs(Need::PartDropped { number: 1, of: 3 });
+    assert_eq!(stage.until_held(first).await, asked);
+    let forgotten = stage.works.forget(id, since, None).await;
+    // The old ones are also forgotten by themselves, once nobody waits for them.
+    assert!(
+        forgotten.is_ok() || forgotten == Err(GONE.into()),
+        "{forgotten:?}"
+    );
+}
+
+/// It saves only what it knows, so the part doesn't say any more whose part it is.
+#[tokio::test(start_paused = true)]
+async fn a_part_that_an_older_version_has_saved_is_still_a_part() {
+    let (mut stage, first) = split(3).await;
+    let id = stage.works.add(part(first, 1)).await.expect("a part");
+    until_known(&stage, first, id).await;
+    stage.until_phase(id, Phase::Clean).await;
+    stage.works.close().await;
+    stage.damage(
+        "UPDATE works SET work = json_remove(work, '$.part') \
+         WHERE json_extract(work, '$.part') IS NOT NULL",
+    );
+    stage.restart().await;
+    assert_eq!(stage.work(id).part, None);
+
+    merge(&stage, id);
+
+    until_waits_for(&stage, first, 2).await;
+    assert_eq!(stage.work(first).parts[0].state, PartState::Merged);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_part_that_is_not_there_any_more_is_a_question() {
+    let (mut stage, first) = split(3).await;
+    let id = stage.works.add(part(first, 1)).await.expect("a part");
+    until_known(&stage, first, id).await;
+    stage.works.close().await;
+    stage.damage("DELETE FROM works WHERE json_extract(work, '$.part') IS NOT NULL");
+
+    stage.restart().await;
+
+    let asked = Hold::Needs(Need::PartGone { number: 1, of: 3 });
+    assert_eq!(stage.until_held(first).await, asked);
+    stage.wish(first, Wish::Go).await;
+    until_waits_for(&stage, first, 2).await;
+    stage
+        .works
+        .add(part(first, 2))
+        .await
+        .expect("the next part");
+}
+
+/// The window can say nothing about parts that it never gets.
+#[tokio::test(start_paused = true)]
+async fn the_window_gets_the_parts_and_no_wait_while_it_is_paused() {
+    let (stage, first) = split(3).await;
+    let id = stage.works.add(part(first, 1)).await.expect("a part");
+    until_known(&stage, first, id).await;
+    let view = |id| crate::engine::hosting::seen(stage.state(id), &[], false);
+
+    assert_eq!(view(first).parts, stage.work(first).parts);
+    assert_eq!(view(first).parts.len(), 2);
+    assert_eq!(view(id).part, part(first, 1).part);
+    assert!(view(first).waits_for(&view(id)));
+
+    let waits = Some(Why::Part { number: 1, of: 3 });
+    assert_eq!(view(first).wait.map(|wait| wait.why), waits);
+    stage.wish(first, Wish::Pause).await;
+    assert_eq!(why(&stage.state(first)), waits);
+    assert_eq!(view(first).wait, None);
 }
