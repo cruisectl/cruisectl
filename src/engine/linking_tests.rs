@@ -273,6 +273,17 @@ fn a_pull_request_of_a_work_belongs_to_its_story_without_naming_it() {
         linked_with_own(named, "PAY-1"),
         to(Link::Branch, "PAY-1", &[])
     );
+    // A name in the text alone leaves a doubt.
+    let guess = from_github(1, "agent/card", &["PAY-2", "PAY-1"]);
+    assert_eq!(
+        linked_with_own(guess, "PAY-1"),
+        to(Link::Own, "PAY-1", &["PAY-2"])
+    );
+    let own_first = from_github(1, "agent/card", &["PAY-1", "PAY-2"]);
+    assert_eq!(
+        linked_with_own(own_first, "PAY-1"),
+        to(Link::Own, "PAY-1", &["PAY-2"])
+    );
     // The story has left the board.
     assert_eq!(linked_with_own(silent, "PAY-9"), NOTHING);
 }

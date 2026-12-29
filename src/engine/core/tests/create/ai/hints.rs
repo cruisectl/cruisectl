@@ -1407,13 +1407,24 @@ async fn a_pull_request_of_a_work_belongs_to_its_story() {
     let known = StoryOfPr::Known(key.clone());
     let own = (known, vec![key.clone()], Link::Own, Some(key.clone()));
     assert_eq!(told(&mut state, account.clone()), own);
+    // Another board or login of the same site has the same stories.
+    let on = |board: u64, email: &str| JiraAccount {
+        site: "shop.atlassian.net".into(),
+        email: email.into(),
+        board: BoardId::Jira(board),
+    };
+    state.whose.account = Some(on(1, "alex@example.com"));
+    for its in [on(2, "alex@example.com"), on(1, "kim@example.com")] {
+        assert_eq!(told(&mut state, Some(its)), own);
+    }
     // The same key means another story there.
     let elsewhere = JiraAccount {
         site: "other.atlassian.net".into(),
-        email: "alex@example.com".into(),
-        board: BoardId::Jira(1),
+        ..on(1, "alex@example.com")
     };
     let none = (StoryOfPr::None, Vec::new(), Link::None, None);
+    assert_eq!(told(&mut state, Some(elsewhere.clone())), none);
+    state.whose.account.clone_from(&account);
     assert_eq!(told(&mut state, Some(elsewhere)), none);
 
     state.board.stories.retain(|story| story.key != key);

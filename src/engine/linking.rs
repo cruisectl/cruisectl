@@ -209,9 +209,10 @@ impl Links {
         let named = named.into_iter().map(|x| (x.key, reason(x.place)));
         let mut named: Vec<_> = named.chain(issues.named.iter().cloned()).collect();
         if let Some(own) = own.and_then(|own| stories.find(own)) {
-            // What everybody can read there is the better reason.
-            let first = named.iter().find_map(|(key, _)| stories.find(key));
-            if first != Some(own) {
+            // What everybody can read there is the better reason, if it leaves no doubt.
+            let mut found = named.iter();
+            let first = found.find_map(|(key, why)| Some((stories.find(key)?, why)));
+            if first.is_none_or(|(first, why)| first != own || !why.is_sure()) {
                 named.insert(0, (own.clone(), Link::Own));
             }
         }
@@ -264,7 +265,11 @@ impl State {
     pub fn own_story(&self, id: &PrId) -> Option<&StoryKey> {
         let mut works = self.works.iter().flatten();
         let is_its = |work: &&WorkView| work.pr.as_ref() == Some(id);
-        let work = works.find(|work| is_its(work) && work.account == self.whose.account)?;
+        let is_here = |work: &WorkView| match (&work.account, &self.whose.account) {
+            (Some(its), Some(now)) => its.has_same_site(now),
+            (its, now) => its.is_none() && now.is_none(),
+        };
+        let work = works.find(|work| is_its(work) && is_here(work))?;
         Some(&work.story)
     }
 
