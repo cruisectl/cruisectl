@@ -28,14 +28,6 @@ impl fmt::Display for IssueId {
 pub struct StoryKey(pub String);
 
 impl StoryKey {
-    /// Who has the story.
-    pub fn service(&self) -> StoryService {
-        match self.issue() {
-            Some(_) => StoryService::GitHub,
-            None => StoryService::Jira,
-        }
-    }
-
     /// For an issue on GitHub, that is its repo.
     pub fn project(&self) -> Option<&str> {
         let issue = self.issue().map(|(repo, _)| repo);
@@ -48,6 +40,13 @@ impl StoryKey {
         let is_number = number.chars().all(|c| c.is_ascii_digit());
         let is_issue = is_number && is_github_repo(repo);
         Some((repo, number.parse().ok().filter(|_| is_issue)?))
+    }
+
+    pub fn service(&self) -> StoryService {
+        match self.issue() {
+            Some(_) => StoryService::GitHub,
+            None => StoryService::Jira,
+        }
     }
 
     /// The address of its page, for as long as its site has not said so itself. `None` if a

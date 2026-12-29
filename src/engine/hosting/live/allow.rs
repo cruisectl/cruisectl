@@ -10,7 +10,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::timeout;
 
 use super::Live;
-use crate::agent::{check_model, check_program};
+use crate::agent::{check_model, check_program, receiver_of};
 use crate::ai::Program;
 use crate::clean::{clean, clean_lines};
 use crate::config::edit::Allowed;
@@ -19,7 +19,7 @@ use crate::domain::{
     AgentAnswer, AgentRepo, AgentToAllow, AgentYes, JiraAccount, LostStories, RepoToAllow,
 };
 use crate::engine::Engine;
-use crate::engine::create::on_disk;
+use crate::engine::create::{on_disk, stays_here};
 use crate::engine::github_account::with_names;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::requests::{Folder, folders_of, missing_of, repos_of};
@@ -154,10 +154,17 @@ fn question(config: &Config, repo: &str, installed: &[Program]) -> Option<RepoTo
             name: program.command().into(),
             model,
         };
+        let those = |is_it: &dyn Fn(&str) -> bool| {
+            let those = projects.iter().filter(|project| is_it(project));
+            those.cloned().collect()
+        };
+        let is_elsewhere = receiver_of(program, entry.model.as_deref()).is_some();
         AgentToAllow {
             name: program.name().into(),
             why_not: why_not(program, &entry, installed, &folders),
             loses: lost(config, &projects, &entry, installed),
+            leaves_none: those(&|project| leaves_none(config, project, &entry, installed)),
+            takes_out: those(&|project| is_elsewhere && stays_here(config, project)),
             id: entry.name,
             model: entry.model,
         }
@@ -233,28 +240,36 @@ fn projects_of(config: &Config, repo: &str) -> Vec<String> {
     projects
 }
 
-/// See [`AgentToAllow::loses`]. Without those that aren't installed, since nobody misses them.
+/// The programs that write and check stories of this project today. Without those that aren't
+/// installed, since nobody misses them.
+fn writers(config: &Config, project: &str, installed: &[Program]) -> Vec<(Program, AgentEntry)> {
+    let usual: Vec<_> = Program::usual().map(Program::command).collect();
+    let today = config.ai.allowed(project, &usual).into_iter();
+    let known = today.filter_map(|entry| Some((Program::named(&entry.name)?, entry)));
+    let writes = |(program, entry): &(Program, AgentEntry)| {
+        // Without a model that it needs, it writes none today.
+        let has_model = entry.model.is_some() || !program.has_providers();
+        has_model && installed.contains(program)
+    };
+    known.filter(writes).collect()
+}
+
+/// See [`AgentToAllow::loses`].
 fn lost(
     config: &Config,
     projects: &[String],
     agent: &AgentEntry,
     installed: &[Program],
 ) -> Vec<LostStories> {
-    let usual: Vec<_> = Program::usual().map(Program::command).collect();
     let mut lost: Vec<LostStories> = Vec::new();
     for project in projects {
-        let today = config.ai.allowed(project, &usual);
-        let stays = |program: &str| {
+        let today = writers(config, project, installed);
+        let stays = |program: Program| {
             let mut today = today.iter();
-            today.any(|entry| entry.name == program && agent.allows(entry))
+            today.any(|(other, entry)| *other == program && agent.allows(entry))
         };
-        for entry in &today {
-            let Some(program) = Program::named(&entry.name) else {
-                continue;
-            };
-            // Without a model that it needs, it writes none today.
-            let writes = entry.model.is_some() || !program.has_providers();
-            if !writes || !installed.contains(&program) || stays(&entry.name) {
+        for (program, _) in &today {
+            if stays(*program) {
                 continue;
             }
             let name = program.name();
@@ -269,6 +284,12 @@ fn lost(
         }
     }
     lost
+}
+
+/// See [`AgentToAllow::leaves_none`].
+fn leaves_none(config: &Config, project: &str, agent: &AgentEntry, installed: &[Program]) -> bool {
+    let today = writers(config, project, installed);
+    !today.is_empty() && !today.iter().any(|(_, entry)| agent.allows(entry))
 }
 
 /// All folders of the repo, for [`Yes`].

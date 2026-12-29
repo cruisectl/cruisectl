@@ -78,7 +78,7 @@ use self::shelf::Hub;
 pub use self::shelf::WorkState;
 pub use self::test_run::seen_now;
 pub(super) use self::test_run::why_not_set_up;
-pub(super) use self::texts::NO_KIND;
+pub(super) use self::texts::no_kind;
 pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::tidy_up::tidy_up_task;
 pub use self::words::{Means, Sources, Words};

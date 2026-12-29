@@ -22,7 +22,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use uuid::Uuid;
 
-pub(super) use self::ai::{Wanted, are_all_local};
+pub(super) use self::ai::{Wanted, are_all_local, stays_here};
 use self::claim::Claimed;
 pub(super) use self::claim::Typed;
 pub(super) use self::desk::{DISK_LIMIT, on_disk};

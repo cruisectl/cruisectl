@@ -12,8 +12,8 @@ expression: ui.text()
    tests/webhook_retry.rs   +7 -0
    config/shared.toml       +2 -1
 
- ▾ src/webhook/retry.rs
- @@ -38,3 +38,10 @@ impl Sender {
+ ▾ src/webhook/retry.rs                                      file 1 of 3, +8 -1
+         …   impl Sender {
    38   38       async fn deliver(&self, hook: Hook) -> Result<()> {
    39      -         self.send(&hook).await
         39 +         for attempt in 0..self.max_retries {
@@ -28,8 +28,8 @@ expression: ui.text()
         46 +         Err(Error::RetriesExhausted)
    40   47       }
 
- ▾ tests/webhook_retry.rs
- @@ -38 +38,8 @@ mod support;
+ ▾ tests/webhook_retry.rs                                    file 2 of 3, +7 -0
+         …   mod support;
    38   38   use support::{hook, sender, FlakyServer};
         39 +
         40 + #[tokio::test]
@@ -39,8 +39,8 @@ expression: ui.text()
         44 +     assert_eq!(server.calls(), 3);
         45 + }
 
- ▾ config/shared.toml
- @@ -4 +4,2 @@ [http]
+ ▾ config/shared.toml                                        file 3 of 3, +2 -1
+         …   [http]
     4      - timeout_seconds = 10
          4 + timeout_seconds = 30
          5 + max_retries = 5
