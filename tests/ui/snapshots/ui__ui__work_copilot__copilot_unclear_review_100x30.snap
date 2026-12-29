@@ -10,13 +10,13 @@ expression: ui.text()
  Copilot's review doesn't show that it has read the change. It says: "## Approval recommended".
  Read it on GitHub. You can go on without Copilot, or have it asked once more.
 
- Story         Refund a part
- Step          waiting for GitHub
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
- Copilot       asked to review each pushed commit, which can cost money
+   r  Ask Copilot
+   a  Go on
+   A  Go on without Copilot
+   C  Tell it what to do
+   t  Take over by hand
+   x  Drop it
 
- Last tests  27m ago
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? Copilot's review doesn't show that it has read the change. It says: "## Approval
    recommended". Read it on GitHub. You can go on without Copilot, or have it asked once

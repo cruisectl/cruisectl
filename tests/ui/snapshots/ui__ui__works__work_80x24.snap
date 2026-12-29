@@ -10,19 +10,19 @@ expression: ui.text()
  The tests failed 3 times in a row. Go on to run them again, and for more tries
  if they still fail, tell the agent what to try, or take over.
 
- Last tests  27m ago
- Command       just test
- Result        ✗ failed with exit code 101
+   a  Go on
+   C  Tell it what to do
+   t  Take over by hand
+   x  Drop it
+
+ Last tests  27m ago   just test
+ ✗ failed with exit code 101
  ! It wanted to reach db.example.com
 
  │ test refund ... FAILED
  │ error: no route to host
 
  Story         Refund a part
- Step          building the story
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
- Used          22m 5s   41 turns   $1.23
-                                                                     1-18 of 32
+                                                                     1-18 of 37
 
  a Go on   Esc Back   C Answer   x Drop   W Why stuck   Space Menu   ? Keys

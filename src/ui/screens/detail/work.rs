@@ -82,6 +82,12 @@ pub fn draw(
         doc.part(format!("{name} setup"));
         draw_setup(doc, setup, context);
     }
+    // Whoever has taken over needs the folder.
+    let is_users = work.can_be_handed_back();
+    if is_users {
+        doc.part(format!("{name} place"));
+        draw_place(doc, work, page);
+    }
     doc.part(format!("{name} now"));
     doc.gap();
     draw_now(doc, work, page, context);
@@ -114,8 +120,10 @@ pub fn draw(
         doc.part(format!("{name} setup"));
         draw_setup(doc, setup, context);
     }
-    doc.part(format!("{name} place"));
-    draw_place(doc, work, page);
+    if !is_users {
+        doc.part(format!("{name} place"));
+        draw_place(doc, work, page);
+    }
     let Some(page) = page else {
         return;
     };

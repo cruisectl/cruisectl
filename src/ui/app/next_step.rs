@@ -1,7 +1,7 @@
 //! What the user most likely does next with what is chosen, in the order of the signs on
 //! the board: what waits for the user comes before what they could begin.
 
-use super::App;
+use super::{App, Engine};
 use crate::domain::work::{Hold, Need, Phase, WorkView};
 use crate::domain::{
     CheckState, Cleanliness, How, ItemRef, Limit, Pr, PrId, Readiness, Review, RunIndex, RunState,
@@ -18,7 +18,8 @@ const WHAT_FAILED: &str = "See what failed";
 const REASON: &str = "See the reason";
 const GO_ON: &str = "Go on";
 const ANSWER: &str = "Answer it";
-const SEND_BACK: &str = "Send it back with an order";
+const SEND: &str = "Send to the team";
+const CHANGES: &str = "See the changes";
 
 /// Does the same as the key of its command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,7 +136,7 @@ impl App {
         let next = self.next_step();
         let changes = Suggestion {
             cmd: Cmd::Tab(4),
-            what: "See the changes",
+            what: CHANGES,
         };
         let is_final = next.is_some_and(|next| matches!(next.cmd, Cmd::SendToTeam | Cmd::Merge));
         next.into_iter()
@@ -147,18 +148,25 @@ impl App {
     fn steps_for_agent(&self) -> Vec<Suggestion> {
         let both = self.detail.as_ref().zip(self.snapshot.as_ref());
         let sole = both.and_then(|(detail, snapshot)| detail.sole_agent(snapshot));
-        let (steps, answers) = match sole {
+        let work = match sole {
             None => return Vec::new(),
-            Some(SoleAgent::Terminal) => (self.next_steps(), Vec::new()),
-            Some(SoleAgent::Work(work)) if !work.needs_user() => return Vec::new(),
-            Some(SoleAgent::Work(work)) if work.is_done() => {
-                (self.next_steps(), vec![(Cmd::Answer, SEND_BACK)])
-            }
-            Some(SoleAgent::Work(work)) => (Vec::new(), answers(work)),
+            Some(SoleAgent::Terminal) => return self.next_steps(),
+            Some(SoleAgent::Work(work)) => work,
         };
-        let answers = answers.into_iter();
+        // Without the engine, some of their keys do something else.
+        if !work.needs_user() || self.engine != Engine::Connected {
+            return Vec::new();
+        }
+        let answers = answers(work).into_iter();
         let answers = answers.filter_map(|answer| self.first_possible(&[answer]));
-        steps.into_iter().chain(answers).collect()
+        let mut steps: Vec<_> = answers.collect();
+        // The same comes first in the last line.
+        if let Some(next) = self.next_step() {
+            let at = steps.iter().position(|step| step.cmd == next.cmd);
+            let next = at.map_or(next, |at| steps.remove(at));
+            steps.insert(0, next);
+        }
+        steps
     }
 
     fn first_possible(&self, steps: &[(Cmd, &'static str)]) -> Option<Suggestion> {
@@ -218,7 +226,7 @@ fn failure() -> Matter {
 }
 
 fn send() -> Matter {
-    let send = (Cmd::SendToTeam, "Send to the team");
+    let send = (Cmd::SendToTeam, SEND);
     Matter::new("See what is finished", &[send])
 }
 
@@ -326,7 +334,7 @@ impl<'a> About<'a> {
         }
         if has(&|pr| pr.reviewers.iter().any(|x| s.waits_for_my_review(x))) {
             let verdict = (Cmd::Approve, "Give your review");
-            return Some(Matter::at(Tab::Changes, "See the changes", &[verdict]));
+            return Some(Matter::at(Tab::Changes, CHANGES, &[verdict]));
         }
         let is_discussed = |pr: &Pr| {
             let mut remarks = pr.remarks.iter().flatten();
@@ -367,7 +375,7 @@ impl<'a> About<'a> {
         Some(if self.prs.is_empty() {
             Matter::at(Tab::Agent, "See what the agent did", &[])
         } else {
-            Matter::at(Tab::Changes, "See the changes", &[])
+            Matter::at(Tab::Changes, CHANGES, &[])
         })
     }
 
@@ -476,8 +484,15 @@ impl<'a> About<'a> {
     }
 }
 
-/// All that the user can say to a work that stands still, the likeliest first.
+/// All that the user can say to a work that stands still.
 fn answers(work: &WorkView) -> Vec<(Cmd, &'static str)> {
+    if work.is_done() {
+        return vec![
+            (Cmd::SendToTeam, SEND),
+            (Cmd::Tab(4), CHANGES),
+            (Cmd::Answer, "Send it back with an order"),
+        ];
+    }
     let go_on = if work.asks_to_settle() {
         "Decide"
     } else {

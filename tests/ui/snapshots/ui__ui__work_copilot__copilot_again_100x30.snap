@@ -10,14 +10,14 @@ expression: ui.text()
  It's unclear whether Copilot was asked for a review. Look at the pull request. You can go on to
  look again, have it asked once more, or go on without it.
 
- Story         Refund a part
- Step          asking Copilot for a review
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
- Copilot       asked to review each pushed commit, which can cost money
+   r  Ask Copilot
+   a  Go on
+   A  Go on without Copilot
+   C  Tell it what to do
+   t  Take over by hand
+   x  Drop it
 
- Last tests  27m ago
- Command       just test
+ Story         Refund a part
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? It's unclear whether Copilot was asked for a review. Look at the pull request. You can
    go on to look again, have it asked once more, or go on without it.

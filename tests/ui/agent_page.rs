@@ -1,7 +1,7 @@
 //! The tab of the agent, from what needs the user down to where it works.
 
 use cruisectl::domain::work::{Hold, Need, Phase, Running, Step, UserWish, WorkRequest};
-use cruisectl::domain::{ReadyAnswer, Snapshot, StoryKey};
+use cruisectl::domain::{Cleanliness, ReadyAnswer, Snapshot, StoryKey};
 use jiff::SignedDuration;
 
 use super::detail_support::*;
@@ -53,6 +53,33 @@ fn a_question_has_its_answers_below_with_their_keys() {
             "Last tests",
         ],
     );
+}
+
+#[test]
+fn the_likeliest_answer_comes_first_as_in_the_last_line() {
+    let gave_up = Hold::Needs(Need::GaveUp("Which currency?".into()));
+    let ui = open_work(asking(gave_up), red_page());
+
+    let first = answers(&ui).first().cloned();
+    assert_eq!(
+        first.as_deref(),
+        Some("   C  Tell it what to do"),
+        "{}",
+        ui.text()
+    );
+    assert!(hints(&ui).trim().starts_with("C "), "{}", hints(&ui));
+}
+
+#[test]
+fn whoever_has_taken_over_sees_the_folder_at_once() {
+    let mut ui = open_work(asking(Hold::TakenOver), red_page());
+    ui.size = (80, 24);
+
+    assert_order(
+        &ui,
+        &["t  Hand it back", "/home/alex/work/feat-PAY-155", "Steps"],
+    );
+    assert_eq!(ui.places_of("Branch").len(), 1, "{}", ui.text());
 }
 
 #[test]
@@ -136,26 +163,28 @@ fn several_works_have_their_answers_only_in_the_last_line() {
 
 #[test]
 fn what_is_finished_can_be_sent_from_here() {
-    let s = one(|work| {
+    let mut s = one(|work| {
         work.story = StoryKey("PAY-133".into());
         work.pr = Some(pr_id(83));
         work.phase = Phase::Clean;
     });
-    let mut ui = detail(s, story(133));
-    ui.size = (80, 90);
-    ui.keys("3");
-    tell_page(&mut ui, Ok(red_page()));
+    let shown = |s: &Snapshot| {
+        let mut ui = detail(s.clone(), story(133));
+        ui.size = (80, 90);
+        ui.keys("3");
+        tell_page(&mut ui, Ok(red_page()));
+        answers(&ui)
+    };
+    let send = "   p  Send to the team";
+    let look = "   4  See the changes";
+    let back = "   C  Send it back with an order";
 
-    assert_eq!(
-        answers(&ui),
-        [
-            "   p  Send to the team",
-            "   4  See the changes",
-            "   C  Send it back with an order",
-        ],
-        "{}",
-        ui.text()
-    );
+    // The first one is the same as in the last line. Somebody has reviewed this one already.
+    assert_eq!(shown(&s), [look, send, back]);
+    let pr = pr_in(&mut s, 83);
+    pr.clean = Cleanliness::Clean(pr.head.clone());
+    pr.reviewers.clear();
+    assert_eq!(shown(&s), [send, look, back]);
 }
 
 #[test]

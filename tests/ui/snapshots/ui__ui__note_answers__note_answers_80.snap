@@ -10,6 +10,11 @@ expression: ui.text()
  The agent did nothing about 2 notes of yours. Decide each one: have it done
  all the same, or leave it. You can also tell the agent more.
 
+   a  Decide
+   C  Tell it what to do
+   t  Take over by hand
+   x  Drop it
+
  Your notes on lines
  3 earlier notes
  – src/pay.rs:12   left as it is
@@ -36,32 +41,27 @@ expression: ui.text()
 
  Story         Refund a part
  Step          building the story
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
 
- Last tests  27m ago
- Command       just test
- Result        ✗ failed with exit code 101
+ Steps
+ ! testing              3m 2s   $0.20   30m ago
+   │ the tests failed
+ ✓ building the story   3m 2s   $0.20   40m ago
+ ✓ planning             3m 2s   $0.20   50m ago
+
+ Last tests  27m ago   just test
+ ✗ failed with exit code 101
  ! It wanted to reach db.example.com
 
  │ test refund ... FAILED
  │ error: no route to host
 
- Steps  the newest first
- ! testing   30m ago   3m 2s   $0.20
-   │ the tests failed
- ✓ building the story   40m ago   3m 2s   $0.20
- ✓ planning   50m ago   3m 2s   $0.20
+ Where it works
+ Branch        feat/PAY-155
+ Work folder   /home/alex/work/feat-PAY-155
 
  Plan  47m ago
  │ 1. Add the amount.
  │ 2. Test it.
-
-
-
-
-
-
 
 
 

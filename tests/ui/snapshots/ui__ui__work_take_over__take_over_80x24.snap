@@ -9,8 +9,8 @@ expression: ui.text()
 
  Story         Refund a part
  Step          building the story
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
+
+ Steps
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? Take over PAY-155 in shop/billing-api?
    The step that runs is cut short. What it has changed so far stays in the
