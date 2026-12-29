@@ -46,7 +46,7 @@ pub fn of_loss(
         }
     };
     if !is_whole(&asked.now) {
-        let rest = "Not all of it is shown here, but a yes counts for all of it.";
+        let rest = "Not all of it is shown here, but what you decide counts for all of it.";
         let text = if matches!(&asked.now, LossNow::Lacks(change) if change.is_gone) {
             format!("{rest} Look at the file in the main branch first.")
         } else {
