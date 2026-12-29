@@ -814,6 +814,7 @@ async fn an_offer_says_what_is_known_about_models_on_this_computer() {
         tokens: Some(4_096),
         own_tokens: None,
         tokens_now: None,
+        parameters: None,
     };
     let away = LocalError::Elsewhere {
         name: "away".into(),
@@ -889,6 +890,14 @@ async fn what_an_agent_can_not_do_is_said_before_the_start() {
     let note = |agent: &str, model: Option<&str>, price, goes_on, needs: Option<&str>| AgentNote {
         agent: agent.into(),
         model: model.map(Into::into),
+        receiver: Some(
+            if agent == "claude" {
+                "Anthropic"
+            } else {
+                "OpenAI"
+            }
+            .into(),
+        ),
         price,
         goes_on,
         needs: needs.map(Into::into),

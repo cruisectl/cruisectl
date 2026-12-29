@@ -18,7 +18,7 @@ use self::suggested::SetupChoice;
 pub(in crate::ui) use self::told::Told;
 use super::post::Area;
 use crate::clean::in_one_line;
-use crate::domain::work::{HandOver, OwnWords, SeenTests, TestsEnd};
+use crate::domain::work::{CLOSED_SOCKETS, HandOver, OwnWords, SeenTests, TestsEnd};
 use crate::domain::{Action, AgentKind, AgentOffer, AgentRepo, AgentStart, Snapshot, Story};
 use crate::ui::text::fit;
 
@@ -316,6 +316,11 @@ impl AgentSheet {
         written.unwrap_or(&mut self.task)
     }
 
+    /// The name of the chosen repo.
+    pub fn repo_name(&self) -> Option<&str> {
+        self.repo().map(|repo| &*repo.name)
+    }
+
     /// How long the setup may take, if there is one.
     pub fn setup_minutes(&self) -> Option<u32> {
         let prepare = self.preparing();
@@ -602,8 +607,9 @@ fn unprepared(run: &SeenTests) -> String {
              your settings.",
         );
     }
-    if !run.blocked.is_empty() {
-        let mut blocked = run.blocked.clone();
+    let is_socket = |text: &String| text == CLOSED_SOCKETS;
+    let (sockets, mut blocked): (Vec<_>, Vec<_>) = run.blocked.iter().cloned().partition(is_socket);
+    if !blocked.is_empty() {
         let more = blocked.len().saturating_sub(MOST_BLOCKED);
         blocked.truncate(MOST_BLOCKED);
         if more > 0 {
@@ -612,8 +618,11 @@ fn unprepared(run: &SeenTests) -> String {
         text.extend([
             " It could not reach everything: ",
             &blocked.join(", "),
-            ". Add the servers that it needs to \"package_servers\" in your settings.",
+            ". If it needs a server, add it to \"package_servers\" in your settings.",
         ]);
+    }
+    for sentence in sockets {
+        text.extend([" ", &sentence, "."]);
     }
     text
 }

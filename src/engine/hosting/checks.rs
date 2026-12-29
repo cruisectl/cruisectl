@@ -37,6 +37,8 @@ const FRESH: Duration = Duration::from_secs(5 * 60);
 const FRESH_WITH_GAPS: Duration = Duration::from_secs(60);
 
 const NOT_HERE: &str = "Repos can't be checked here.";
+const NOT_IN_DEMO: &str = "In the demo, no tests run.";
+const MADE_UP: &str = "The repos of the demo are made up, so GitHub isn't asked.";
 const NO_COMMITS: &str = "This repo has no commits on GitHub yet.";
 const CLOSING: &str = "cruisectl is about to stop, so nothing ran.";
 
@@ -242,6 +244,11 @@ impl Engine {
             self.on_github(checks, &name),
             self.last_run(&name),
         );
+        let host = settings
+            .as_ref()
+            .ok()
+            .map(|(config, _)| &config.github.host);
+        let address = host.map(|host| format!("https://{host}/{name}"));
         let with = settings.as_ref().ok().zip(of.as_ref().ok());
         let with = with.map(|((config, _), of)| settings_of_run(config, of));
         let main_run = main_run(&last, with.as_deref(), &on_github.head);
@@ -261,6 +268,7 @@ impl Engine {
             Err(why) => (None, Some(why)),
         };
         Ok(RepoPage {
+            address,
             points: check(&facts),
             repo: clean(&name),
             runs: RepoRuns {
@@ -271,8 +279,32 @@ impl Engine {
         })
     }
 
+    /// The demo has no settings and no sandbox.
+    pub(in crate::engine) fn has_made_up_repos(&self) -> bool {
+        self.host().is_none() && self.lock().demo
+    }
+
+    /// Those whose folder is missing right now come at the end. Several folders can belong
+    /// to one repo.
+    pub(in crate::engine) async fn names_of_repos(&self) -> Result<Vec<String>, String> {
+        let host = self.host().ok_or(NOT_HERE)?;
+        let (config, _) = host.settings.read(false).await?;
+        let there = config.repos.iter().filter_map(|repo| repo.github.as_ref());
+        let missing = config.missing_repos.iter().map(|repo| &repo.github);
+        let mut names: Vec<String> = Vec::new();
+        for name in there.chain(missing) {
+            if !names.iter().any(|known| known.eq_ignore_ascii_case(name)) {
+                names.push(name.clone());
+            }
+        }
+        Ok(names)
+    }
+
     pub(in crate::engine) async fn ask_of_repo(&self, request: RepoRequest) -> ActionOutcome {
         let done = match request {
+            RepoRequest::RunTests(_) | RepoRequest::StopTests(_) if self.has_made_up_repos() => {
+                Err(NOT_IN_DEMO.into())
+            }
             RepoRequest::RunTests(repo) => self.run_main_tests(&repo).await,
             RepoRequest::StopTests(repo) => self.stop_main_tests(&repo),
             RepoRequest::LookAgain(repo) => self.look_at_repo_again(&repo),
@@ -281,6 +313,9 @@ impl Engine {
     }
 
     fn look_at_repo_again(&self, repo: &str) -> Result<String, String> {
+        if self.has_made_up_repos() {
+            return Ok(MADE_UP.into());
+        }
         let host = self.host().ok_or(NOT_HERE)?;
         host.checks.as_ref().ok_or(NOT_HERE)?.forget(repo);
         Ok(format!(
@@ -304,7 +339,8 @@ impl Engine {
         let host = self.host().ok_or(NOT_HERE)?;
         let checks = host.checks.as_ref().ok_or(NOT_HERE)?;
         let (config, _) = host.settings.read(true).await?;
-        if repo_of(&config, repo)??.test.is_none() {
+        let of = repo_of(&config, repo)??;
+        if of.test.is_none() {
             return Err(format!("{NO_COMMAND}."));
         }
         // Before the way to the remote, which can take minutes.
@@ -334,7 +370,7 @@ impl Engine {
             });
             checks.tasks.token()
         };
-        let text = format!("The tests of {} run now, on its main branch.", clean(&name));
+        let text = what_runs(&name, of);
         let (engine, login) = (self.clone(), *self.github_logins().borrow());
         let (of_task, at_work) = (host.clone(), self.begin_work());
         tokio::spawn(async move {
@@ -498,6 +534,22 @@ fn repo_of<'a>(config: &'a Config, repo: &str) -> Result<Result<&'a RepoConfig, 
         Some(missing) => Ok(Err(format!("{}.", is_missing(missing)))),
         None => Err(format!("Your settings have no repo {}.", clean(repo))),
     }
+}
+
+/// Nobody is asked before a run, since all of it is in the user's own settings. So the answer
+/// says what is done with them.
+fn what_runs(name: &str, of: &RepoConfig) -> String {
+    let what = match &of.prepare.setup {
+        Some(_) => "setup and the tests",
+        None => "tests",
+    };
+    let files: Vec<_> = of.prepare.files.iter().map(|file| clean(file)).collect();
+    let with = match &files[..] {
+        [] => String::new(),
+        files => format!(", with your {}", files.join(", ")),
+    };
+    let name = clean(name);
+    format!("The {what} of {name} run now in the sandbox, on a copy of its main branch{with}.")
 }
 
 /// All that can change how a run ends. It stays on this computer.

@@ -7,8 +7,10 @@ use ratatui::style::Style;
 use ratatui::text::Span;
 
 use super::Context;
+use super::answers::{self, Answers};
 use super::diff::{draw_row, number_columns};
 use super::doc::{Doc, GAP};
+use super::hints;
 use super::shorten::{Long, fit_path, name};
 use super::words::{age, count, verdict_mark};
 use crate::domain::{
@@ -40,6 +42,8 @@ pub type Folds = BTreeMap<ThreadId, bool>;
 pub struct Reader<'a> {
     pub me: Option<&'a Person>,
     pub folds: Option<&'a Folds>,
+    /// What an AI prepared for them.
+    pub answers: Option<Answers<'a>>,
 }
 
 pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Context) {
@@ -67,6 +71,7 @@ pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Co
         doc.wrapped(Span::raw(""), &state, style);
         doc.gap();
     }
+    hints::draw_problem(doc, looks, &Subject::Replies(pr.id.clone()), context);
     if let Some(posted) = looks.posted(&pr.id, reader.me) {
         draw_talk(doc, posted, reader, context);
     }
@@ -105,9 +110,17 @@ impl Standing {
 }
 
 /// What nobody waits for shows only one row until the user wants to see more.
-pub fn is_folded(thread: &Thread, folds: Option<&Folds>) -> bool {
-    let chosen = folds.and_then(|folds| folds.get(&thread.id)).copied();
-    chosen.unwrap_or(Standing::of(thread) != Standing::Open)
+pub fn is_settled(thread: &Thread) -> bool {
+    Standing::of(thread) != Standing::Open
+}
+
+impl Reader<'_> {
+    /// Whether only one row of it is shown.
+    pub fn has_folded(&self, posted: Posted, thread: &Thread) -> bool {
+        let chosen = self.folds.and_then(|folds| folds.get(&thread.id)).copied();
+        let is_left = |answers: Answers| answers.is_left(posted, thread);
+        chosen.unwrap_or_else(|| is_settled(thread) && !self.answers.is_some_and(is_left))
+    }
 }
 
 /// The name of the rows above what was said.
@@ -124,10 +137,10 @@ pub(super) fn part_of_id(id: &RemarkId) -> String {
 }
 
 /// The conversation with this part of the text, and the remark if the part is only that
-/// one's.
+/// one's. An answer of an AI is for the whole conversation.
 pub fn at_part<'a>(talk: &'a Talk, part: &str) -> Option<(&'a Thread, Option<&'a Remark>)> {
     talk.threads.iter().find_map(|thread| {
-        if part_of(thread) == part {
+        if part_of(thread) == part || answers::part(&thread.id) == part {
             return Some((thread, None));
         }
         let mut remarks = thread.remarks.iter();
@@ -146,6 +159,9 @@ fn draw_talk(doc: &mut Doc, posted: Posted, reader: &Reader, context: &Context) 
         let why = if talk.is_refused { REFUSED } else { TOO_MANY };
         doc.wrapped(Span::raw(""), why, context.theme.warning());
         doc.gap();
+    }
+    if let Some(answers) = reader.answers {
+        answers.draw(doc, posted, context);
     }
     if talk.threads.is_empty() {
         if !talk.is_cut {
@@ -167,7 +183,7 @@ fn draw_talk(doc: &mut Doc, posted: Posted, reader: &Reader, context: &Context) 
         }
         doc.heading(standing.name(), &threads.len().to_string());
         for thread in threads {
-            if is_folded(thread, reader.folds) {
+            if reader.has_folded(posted, thread) {
                 draw_folded(doc, thread, reader, context);
             } else {
                 draw_thread(doc, thread, posted, reader, context);
@@ -204,6 +220,7 @@ fn draw_folded(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
     for remark in &thread.remarks {
         doc.stands_for(part_of_remark(remark));
     }
+    doc.stands_for(answers::part(&thread.id));
 }
 
 fn draw_thread(doc: &mut Doc, thread: &Thread, posted: Posted, reader: &Reader, context: &Context) {
@@ -242,6 +259,14 @@ fn draw_thread(doc: &mut Doc, thread: &Thread, posted: Posted, reader: &Reader, 
         let is_told = remark.by_agent && posted.may_be_answered(remark, thread);
         if let Some(answer) = answer(remark, if is_told { "" } else { ONLY_HERE }) {
             doc.wrapped(Span::raw(" ".repeat(INDENT)), &answer, Style::new());
+        }
+    }
+    if let Some(answers) = reader.answers {
+        answers.draw_below(doc, posted, thread);
+        // The empty row that follows isn't one of the answer. The cursor would end up there
+        // once the answer has gone away and has fewer rows.
+        if let Some(last) = thread.remarks.last() {
+            doc.part(part_of_remark(last));
         }
     }
 }

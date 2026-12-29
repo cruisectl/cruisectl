@@ -306,12 +306,15 @@ fn missing_note(own: &ForShell) -> Option<String> {
     ))
 }
 
-/// Those of the engine, which has them from the UI that started it.
+/// Those of the engine, which has them from the UI that started it. Tests get the usual
+/// shell, since the one of the user may ask something first.
 fn environment() -> Vec<(String, String)> {
     let texts = |(name, value): (OsString, OsString)| {
         Some((name.into_string().ok()?, value.into_string().ok()?))
     };
-    std::env::vars_os().filter_map(texts).collect()
+    let is_for_all = |(name, _): &(OsString, OsString)| cfg!(not(test)) || name != "SHELL";
+    let all = std::env::vars_os().filter(is_for_all);
+    all.filter_map(texts).collect()
 }
 
 /// Whether agents have work folders inside, around or at this folder. What an agent left

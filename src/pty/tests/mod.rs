@@ -13,4 +13,5 @@ mod outside;
 mod piped;
 mod quiet;
 mod refused;
+mod sockets;
 mod talking;
