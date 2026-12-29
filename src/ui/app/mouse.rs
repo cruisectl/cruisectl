@@ -274,7 +274,7 @@ impl App {
                 Vec::new()
             }
             (Target::Choice(id), Some(Dialog::Sprint(sprint))) => {
-                if sprint.select(id) && is_double {
+                if sprint.select(id, now) && is_double {
                     return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
@@ -301,7 +301,7 @@ impl App {
                 Vec::new()
             }
             (Target::Choice(id), Some(Dialog::Choices(choices))) => {
-                if choices.select(id) && is_double {
+                if choices.select(id, now) && is_double {
                     return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
@@ -352,7 +352,7 @@ impl App {
     fn on_clicked_key(&mut self, key: KeyEvent, now: Timestamp) -> Vec<Effect> {
         match self.dialogs.front_mut() {
             Some(dialog) if !dialog.takes_answers(now) => {
-                dialog.on_early_click();
+                dialog.on_early_click(now);
                 Vec::new()
             }
             _ => self.on_dialog_key(key, now),
@@ -486,8 +486,8 @@ impl App {
         match self.dialogs.front_mut() {
             Some(Dialog::Question(question)) => question.on_wheel(key == KeyCode::Down),
             Some(Dialog::Typed(typed)) => typed.on_wheel(key),
-            Some(Dialog::Choices(choices)) => choices.on_wheel(key),
-            Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key),
+            Some(Dialog::Choices(choices)) => choices.on_wheel(key, now),
+            Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key, now),
             _ => return self.on_dialog_key(key.into(), now),
         }
         Vec::new()

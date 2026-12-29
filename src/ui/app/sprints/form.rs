@@ -275,20 +275,20 @@ impl SprintBox {
         }
     }
 
-    pub fn on_early_click(&mut self) {
+    pub fn on_early_click(&mut self, now: Timestamp) {
         if let Some(page) = self.seen_page() {
-            page.on_early_click();
+            page.on_early_click(now);
         }
     }
 
-    pub fn on_wheel(&mut self, key: KeyCode) {
+    pub fn on_wheel(&mut self, key: KeyCode, now: Timestamp) {
         if let Some(page) = self.seen_page() {
-            page.on_wheel(key);
+            page.on_wheel(key, now);
         }
     }
 
-    pub fn select(&mut self, id: &str) -> bool {
-        self.seen_page().is_some_and(|page| page.select(id))
+    pub fn select(&mut self, id: &str, now: Timestamp) -> bool {
+        self.seen_page().is_some_and(|page| page.select(id, now))
     }
 
     pub fn point(&mut self, text: &str, limit: usize, column: usize) {

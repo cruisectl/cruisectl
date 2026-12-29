@@ -196,12 +196,12 @@ impl Dialog {
     }
 
     /// Questions say why a click on one of their answers did nothing yet.
-    pub fn on_early_click(&mut self) {
+    pub fn on_early_click(&mut self, now: Timestamp) {
         match self {
-            Self::Question(question) => question.on_early_click(),
-            Self::Choices(choices) => choices.on_early_click(),
-            Self::Sprint(sprint) => sprint.on_early_click(),
-            Self::Typed(typed) => typed.on_early_click(),
+            Self::Question(question) => question.on_early_click(now),
+            Self::Choices(choices) => choices.on_early_click(now),
+            Self::Sprint(sprint) => sprint.on_early_click(now),
+            Self::Typed(typed) => typed.on_early_click(now),
             Self::Address(_)
             | Self::Menu(_)
             | Self::All(_)

@@ -151,6 +151,19 @@ fn an_early_yes_is_not_for_the_next_question() {
     assert_eq!(early(&mut ui, LEFT, place, nothing).len(), 1);
 }
 
+/// Whoever opens one thing after another in a list means no answer above it.
+#[test]
+fn clicks_on_the_list_behind_answer_no_question() {
+    let mut ui = two_on_their_way();
+    ui.app.on_message(asks(1));
+    let place = ui.place_of("Yes");
+    for at in [200, 450, 700, 1099] {
+        assert_eq!(ui.blind_mouse(LEFT, place, at), [], "after {at} ms");
+        assert!(ui.shows("! That click came too soon."), "{}", ui.text());
+    }
+    assert_eq!(ui.blind_mouse(LEFT, place, 1499).len(), 1);
+}
+
 /// Both ask the same, but the second one has just come.
 #[test]
 fn an_early_click_selects_nothing_in_the_next_dialog() {

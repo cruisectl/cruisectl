@@ -106,9 +106,9 @@ impl Page {
     pub fn takes(&mut self, event: KeyEvent, now: Timestamp, is_undo: bool) -> bool {
         let is_early = !self.shown.takes_answers(now);
         let is_list = matches!(self.entry, Entry::List(_));
-        if is_early && is_list && !matches!(event.code, KeyCode::Char('0'..='9')) {
-            // Whoever goes on with what they did before never gets to an answer. A number
-            // is meant for this list more often.
+        if is_early && (is_list || event.code == KeyCode::Enter) {
+            // Whoever goes on with what they did before never gets to an answer. Typing a
+            // text is none.
             self.shown.wait_again(now);
         }
         self.unheard = if !self.entry.knows(event) {
@@ -141,13 +141,26 @@ impl Page {
         };
     }
 
-    pub fn on_early_click(&mut self) {
+    /// For the key that leaves out an undo, and undoes one in the list behind.
+    pub fn on_early_skip(&mut self, event: KeyEvent, now: Timestamp) {
+        self.shown.wait_again(now);
+        self.unheard = Some(unheard::too_soon(event));
+    }
+
+    pub fn on_early_click(&mut self, now: Timestamp) {
+        self.shown.wait_again(now);
         self.unheard = Some(unheard::CLICK.into());
     }
 
-    /// It only moves in a list. Nobody means an answer with it.
-    pub fn on_wheel(&mut self, key: KeyCode) {
+    /// It only moves in a list. Nobody means an answer with it, but `Enter` can follow.
+    pub fn on_wheel(&mut self, key: KeyCode, now: Timestamp) {
+        let is_early = !self.shown.takes_answers(now);
         if let Entry::List(list) = &mut self.entry {
+            if is_early {
+                self.shown.wait_again(now);
+                self.unheard = Some(unheard::WHEEL.into());
+                return;
+            }
             list.on_key(key.into());
             self.unheard = None;
         }
@@ -161,8 +174,13 @@ impl Page {
         }
     }
 
-    /// Puts the cursor on the entry with this ID. `false` if there is none.
-    pub fn select(&mut self, id: &str) -> bool {
+    /// Puts the cursor on the entry with this ID. `false` if there is none, or if the click
+    /// came too soon.
+    pub fn select(&mut self, id: &str, now: Timestamp) -> bool {
+        if !self.shown.takes_answers(now) {
+            self.on_early_click(now);
+            return false;
+        }
         let is_there = match &mut self.entry {
             Entry::List(list) => list.select(id),
             Entry::Text { .. } => false,

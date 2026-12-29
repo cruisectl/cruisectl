@@ -484,8 +484,10 @@ impl Question {
                 self.why_not(event, now)
             };
             // Whoever goes on with what they did before never gets to a yes. The letter of
-            // an answer is meant for this question more often.
-            let is_letter = event.code != KeyCode::Enter && self.is_answer(event);
+            // an answer is meant for this question more often, apart from the one that also
+            // undoes.
+            let is_letter =
+                event.code != KeyCode::Enter && self.is_answer(event) && !is_plain(event, SKIP);
             if !is_letter {
                 self.shown.wait_again(now);
             }
@@ -533,7 +535,8 @@ impl Question {
         }
     }
 
-    pub fn on_early_click(&mut self) {
+    pub fn on_early_click(&mut self, now: Timestamp) {
+        self.shown.wait_again(now);
         self.unheard = Some(Unheard::TooSoon {
             why: unheard::CLICK.into(),
             needs_reading: false,
