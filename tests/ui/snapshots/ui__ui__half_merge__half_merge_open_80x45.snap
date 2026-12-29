@@ -14,36 +14,36 @@ expression: ui.text()
  Story         Refund a part
  Step          dropped
  Branch        feat/PAY-155
- Work fold┌ Please confirm ──────────────────────────────────────────┐
-          │ Count the merge in feat/PAY-155 in shop/billing-api as   │
- Last test│ sorted out?                                              │
- Command  │                                                          │
- Result   │ This is about /home/alex/work/feat-PAY-155.              │
- ! It want│                                                          │
-          │ 1 file has marks of a conflict:                          │
- │ test re│ - src/tax.rs                                             │
- │ error: │                                                          │
-          │ 1 file lacks something of the main branch, and your next │
- Steps  th│ commit would take that back:                             │
- ! testing│ - src/rate.rs (lines)                                    │
-   │ the t│                                                          │
- ✓ buildin│ 1 file isn't committed yet:                              │
- ✓ plannin│ - src/total.rs                                           │
-          │                                                          │
- Plan  47m│ After a yes, cruisectl forgets the merge and changes no  │
- │ 1. Add │ file.                                                    │
- │ 2. Test│                                                          │
-          │ y Yes   n No                                             │
-          └──────────────────────────────────────────────────────────┘
+ Work folder   /home/alex/work/feat-PAY-155
 
+ Last tests  27m ago
+ Command       just test
+ Result        ✗ failed with exit code 101
+ ! It wanted to reach db.example.com
 
+ │ test refund ... FAILED
+ │ error: no route to host
 
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Count the merge in feat/PAY-155 in shop/billing-api as sorted out?
 
+   This is about /home/alex/work/feat-PAY-155.
 
+   1 file has marks of a conflict:
+   - src/tax.rs
 
+   1 file lacks something of the main branch, and your next commit would take
+   that back:
+   - src/rate.rs (lines)
 
+   1 file isn't committed yet:
+   - src/total.rs
 
+   After a yes, cruisectl forgets the merge and changes no file.
 
+ ❯ No                                                                         n
+   Yes                                                                        y
 
+ Up Down Move   Enter Choose   Esc No
 
                                                                 synced just now

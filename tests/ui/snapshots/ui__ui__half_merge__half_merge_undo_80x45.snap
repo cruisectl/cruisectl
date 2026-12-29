@@ -18,32 +18,32 @@ expression: ui.text()
 
  Last tests  27m ago
  Command       just test
- Result   ┌ Please confirm ──────────────────────────────────────────┐
- ! It want│ Undo the merge in feat/PAY-155 in shop/billing-api?      │
-          │                                                          │
- │ test re│ This is about /home/alex/work/feat-PAY-155.              │
- │ error: │ All files go back to how they were before the merge.     │
-          │ The branch loses all that was committed since then: 2    │
- Steps  th│ commits.                                                 │
- ! testing│ What would be gone is kept first, and the Agent tab      │
-   │ the t│ shows it afterwards. Files that Git ignores, or that     │
- ✓ buildin│ look like a key, stay as they are.                       │
- ✓ plannin│                                                          │
-          │ y Yes   n No                                             │
- Plan  47m└──────────────────────────────────────────────────────────┘
+ Result        ✗ failed with exit code 101
+ ! It wanted to reach db.example.com
+
+ │ test refund ... FAILED
+ │ error: no route to host
+
+ Steps  the newest first
+ ! testing   30m ago   3m 2s   $0.20
+   │ the tests failed
+ ✓ building the story   40m ago   3m 2s   $0.20
+ ✓ planning   50m ago   3m 2s   $0.20
+
+ Plan  47m ago
  │ 1. Add the amount.
- │ 2. Test it.
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Undo the merge in feat/PAY-155 in shop/billing-api?
 
+   This is about /home/alex/work/feat-PAY-155.
+   All files go back to how they were before the merge.
+   The branch loses all that was committed since then: 2 commits.
+   What would be gone is kept first, and the Agent tab shows it afterwards.
+   Files that Git ignores, or that look like a key, stay as they are.
 
+ ❯ No                                                                         n
+   Yes                                                                        y
 
-
-
-
-
-
-
-
-
-
+ Up Down Move   Enter Choose   Esc No
 
                                                                 synced just now
