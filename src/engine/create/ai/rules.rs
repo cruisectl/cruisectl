@@ -1,6 +1,6 @@
 //! What the user's settings say about AI, read anew for each request.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::slice;
 
 use crate::ai::local::is_of_cloud;
@@ -47,6 +47,15 @@ impl NamedProjects {
             mentioned,
         }
     }
+}
+
+/// The projects whose limits count for a story: that of the key by which it was asked, and that
+/// of the key that it has now.
+pub(in crate::engine) fn projects_of(asked: &StoryKey, now: &StoryKey) -> Vec<String> {
+    let both = [asked, now].into_iter().filter_map(StoryKey::project);
+    let mut both: Vec<_> = both.map(String::from).collect();
+    both.dedup_by(|now, asked| now.eq_ignore_ascii_case(asked));
+    both
 }
 
 /// Whose limits hold for a page of the report.
@@ -96,23 +105,25 @@ impl Rules {
         rules
     }
 
-    /// For new stories of this project, with what an epic says that can be of another one.
-    fn of_ideas(config: &Config, project: &str, epic: Option<&String>) -> Self {
+    /// For stories of this project, with a text that counts for each of `others` too, such as an
+    /// epic of another project. `belongs` says in the message which text that is.
+    fn of_text(config: &Config, project: &str, (belongs, others): (&str, &[String])) -> Self {
         let mut rules = Self::of_stories(config, project);
-        let epic = epic.filter(|epic| !epic.eq_ignore_ascii_case(project));
-        let why = |epic: &str| {
+        let is_other = |other: &&String| !other.eq_ignore_ascii_case(project);
+        let others: Vec<_> = others.iter().filter(is_other).collect();
+        let why = |other: &str| {
             format!(
-                "No AI program that may read stories of {project} may also read those of {epic}, \
-                 to which the epic belongs, so nothing was sent. Look at \"agents\" of the repos \
-                 of {epic}."
+                "No AI program that may read stories of {project} may also read those of {other}, \
+                 to which {belongs}, so nothing was sent. {}",
+                where_to_look(config, other)
             )
         };
-        rules.narrow(config, (epic.into_iter(), &[]), why);
-        if let Some(epic) = epic {
+        rules.narrow(config, (others.iter().copied(), &[]), why);
+        for other in others {
             let programs = &mut rules.programs;
-            programs.retain(|(of, model)| may_read(config, epic, &[entry_of(*of, model.clone())]));
+            programs.retain(|(of, model)| may_read(config, other, &[entry_of(*of, model.clone())]));
             if rules.programs.is_empty() && rules.refusal.is_none() {
-                rules.refusal = Some(why(epic));
+                rules.refusal = Some(why(other));
             }
         }
         rules
@@ -257,20 +268,48 @@ pub(in crate::engine) fn unknown_issues_stay_here(config: &Config) -> bool {
 }
 
 /// Leaves out the titles of subtasks and linked stories that one of these programs may not read,
-/// since their project or repo can be stricter than that of the story.
+/// since their project or repo can be stricter than that of the story. `asked` is the key by
+/// which somebody chose the story, and it can have moved since.
 pub(in crate::engine) fn leave_out_titles(
     config: &Config,
+    asked: &StoryKey,
     story: &mut StoryDetails,
     programs: &[AgentEntry],
 ) {
-    let own = story.key.project().unwrap_or_default().to_string();
+    let own = projects_of(asked, &story.key);
     for other in story.subtasks.iter_mut().chain(&mut story.links) {
         let project = other.key.project().unwrap_or_default();
-        let is_own = !own.is_empty() && project.eq_ignore_ascii_case(&own);
-        if !is_own && !may_read(config, project, programs) {
+        if !is_own(&own, project) && !may_read(config, project, programs) {
             other.title.clear();
         }
     }
+}
+
+/// The projects and repos of the other stories whose titles are left, so that somebody can look
+/// again later whether a program may read them.
+pub(in crate::engine) fn projects_beside(asked: &StoryKey, story: &StoryDetails) -> Vec<String> {
+    let own = projects_of(asked, &story.key);
+    let told = story.subtasks.iter().chain(&story.links);
+    let told = told.filter(|other| !other.title.is_empty());
+    let projects = told.map(|other| other.key.project().unwrap_or_default());
+    let projects: BTreeSet<_> = projects.filter(|project| !is_own(&own, project)).collect();
+    projects.into_iter().map(String::from).collect()
+}
+
+/// Whether each of these programs may read the stories of each of these projects.
+pub(in crate::engine) fn may_read_all(
+    config: &Config,
+    projects: &[String],
+    programs: &[AgentEntry],
+) -> bool {
+    let mut projects = projects.iter();
+    projects.all(|project| may_read(config, project, programs))
+}
+
+/// Not for a story that has moved: whoever may read stories of the one project may not have to
+/// be allowed for the other one.
+fn is_own(own: &[String], project: &str) -> bool {
+    matches!(own, [own] if project.eq_ignore_ascii_case(own))
 }
 
 /// Whether each of these programs may read stories of this project, or issues of this repo. If
@@ -490,6 +529,19 @@ fn in_settings(AgentEntry { name, model }: &AgentEntry) -> String {
     }
 }
 
+/// What the user can change so that a program may read stories of this project.
+fn where_to_look(config: &Config, project: &str) -> String {
+    let is_known =
+        config.ai.agents(project).next().is_some() || !folders_of(config, project).is_empty();
+    if is_known {
+        format!("Look at \"agents\" of the repos of {project}.")
+    } else if is_github_repo(project) {
+        how_to_name(project)
+    } else {
+        format!("Your settings don't know {project}: name it in \"jira_projects\" of its repo.")
+    }
+}
+
 fn how_to_name(repo: &str) -> String {
     format!("Add {repo} under [[repos]], or write github = \"{repo}\" in its entry.")
 }
@@ -529,15 +581,30 @@ impl Desk {
         self.read(read).await
     }
 
-    /// See [`Rules::of_ideas`].
+    /// For new stories of this project, with what an epic of these projects says.
     pub(super) async fn rules_for_ideas(
         &self,
         project: &str,
-        epic: Option<&StoryKey>,
+        epic: Vec<String>,
     ) -> Result<Rules, String> {
         let project = project.to_string();
-        let epic = epic.and_then(StoryKey::project).map(String::from);
-        let read = move |config| Rules::of_ideas(&with_names(config), &project, epic.as_ref());
+        let read = move |config| {
+            Rules::of_text(&with_names(config), &project, ("the epic belongs", &epic))
+        };
+        self.read(read).await
+    }
+
+    /// For a story of the first of these projects. It has more than one if it has moved.
+    pub(super) async fn rules_for_story(&self, projects: &[String]) -> Result<Rules, String> {
+        let [project, others @ ..] = projects else {
+            return self.rules("").await;
+        };
+        if others.is_empty() {
+            return self.rules(project).await;
+        }
+        let (project, others) = (project.clone(), others.to_vec());
+        let belongs = "the story belongs by now";
+        let read = move |config| Rules::of_text(&with_names(config), &project, (belongs, &others));
         self.read(read).await
     }
 
@@ -545,14 +612,13 @@ impl Desk {
     pub(super) async fn told_to(
         &self,
         choice: &Choice,
+        asked: &StoryKey,
         story: &StoryDetails,
     ) -> Result<StoryDetails, String> {
-        let (program, mut story) = (
-            entry_of(choice.program, choice.model.clone()),
-            story.clone(),
-        );
+        let program = entry_of(choice.program, choice.model.clone());
+        let (asked, mut story) = (asked.clone(), story.clone());
         let read = move |config| {
-            leave_out_titles(&with_names(config), &mut story, &[program]);
+            leave_out_titles(&with_names(config), &asked, &mut story, &[program]);
             story
         };
         self.read(read).await

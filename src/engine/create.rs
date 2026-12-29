@@ -22,8 +22,8 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 pub(super) use self::ai::{
-    Wanted, are_all_local, issues_stay_here, leave_out_titles, unknown_issues_stay_here,
-    why_no_issue,
+    Wanted, are_all_local, issues_stay_here, leave_out_titles, may_read_all, projects_beside,
+    unknown_issues_stay_here, why_no_issue,
 };
 use self::claim::Claimed;
 pub(super) use self::claim::Typed;

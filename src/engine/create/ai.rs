@@ -47,7 +47,8 @@ use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
 use self::replies::ForAuthor;
 pub(in crate::engine) use self::rules::{
-    are_all_local, issues_stay_here, leave_out_titles, unknown_issues_stay_here, why_no_issue,
+    are_all_local, issues_stay_here, leave_out_titles, may_read_all, projects_beside,
+    unknown_issues_stay_here, why_no_issue,
 };
 use self::split::ForSplit;
 pub(super) use self::suggest::Look;

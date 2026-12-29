@@ -5,9 +5,9 @@ use serde_json::{Value, json};
 use super::*;
 use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS};
 use crate::ai::{Choice, Program};
-use crate::domain::samples;
 use crate::domain::weakened::{ControlFile, Controls};
 use crate::domain::work::OwnWords;
+use crate::domain::{Linked, StoryKey, samples};
 use crate::engine::works::words::{cannot, limits_of};
 
 /// The message of a commit for the story of the tests.
@@ -1304,4 +1304,36 @@ async fn what_the_user_wrote_reaches_the_agent_as_it_is() {
     assert_eq!(jobs[0].data["first_orders"], json!(words));
     assert_eq!(jobs[1].data["orders"], json!([words]));
     assert!(!jobs[1].instructions.contains(HIDDEN_WORDS));
+}
+
+/// Another try reads the story again.
+#[tokio::test(start_paused = true)]
+async fn an_agent_does_not_start_with_a_title_that_is_forbidden_meanwhile() {
+    let title = "Rotate the keys";
+    for forbids in [false, true] {
+        let team = Team::new([Turn::plans(), Turn::builds("+form")]);
+        team.change_story(|story| {
+            story.links = vec![Linked {
+                relation: "blocks".into(),
+                key: StoryKey("OPS-7".into()),
+                title: title.into(),
+                status: "Done".into(),
+            }];
+        });
+        team.forbids_titles.store(forbids, Ordering::Relaxed);
+        let stage = Stage::with_team(plan(), settings(), Some(team.clone()));
+        stage.start().await;
+        let id = stage.works.add(new_work(1)).await.expect("add");
+
+        stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
+
+        let jobs = [team.check_jobs(), team.jobs()].concat();
+        assert_eq!(jobs.len(), 3);
+        for job in jobs {
+            let text = job.data.to_string();
+            assert!(text.contains("OPS-7"), "{text}");
+            assert_eq!(text.contains(title), !forbids, "{text}");
+            assert_eq!(job.beside.len(), usize::from(!forbids));
+        }
+    }
 }
