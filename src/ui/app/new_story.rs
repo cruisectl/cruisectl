@@ -130,6 +130,8 @@ pub(super) enum Yes {
     GoOn,
     /// The texts of this request may go to the AI program.
     LetAi(u64),
+    /// The program may check all these stories, which costs something each time.
+    CheckStories(u64),
     /// Delete the story that was made from this draft.
     TakeBack(Uuid),
     /// Send this change of an AI, which the question shows, with the account that it's for.
@@ -519,7 +521,7 @@ impl App {
             Yes::Confirm { .. } => self.send_story(true),
             Yes::CreateAnyway(id) => self.create_anyway(id, true),
             Yes::Send(request) => self.drop_known(*request),
-            Yes::LetAi(ask) => self.on_ai_allowed(ask),
+            Yes::LetAi(ask) | Yes::CheckStories(ask) => self.on_ai_allowed(ask),
             Yes::TakeBack(id) => self.ask_back(id, true),
             Yes::EditAgain(key) => self.edit_story(&key),
             Yes::GoOn => Vec::new(),

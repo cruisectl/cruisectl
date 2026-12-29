@@ -238,6 +238,7 @@ fn asks_about_a_story(yes: &Yes) -> &'static str {
         Yes::EditAgain(_) => "Edit the story again to put something back?",
         Yes::GoOn => "What isn't saved yet is still in the form.",
         Yes::LetAi(_) => "May Claude Code write stories for PAY?",
+        Yes::CheckStories(_) => "Check 5 stories with Claude Code?",
         Yes::TakeBack(_) => "Delete PAY-170 in Jira?",
         Yes::SaveImproved(..) => "Save this in Jira?",
     }
@@ -291,6 +292,7 @@ fn each_question_about_a_story_names_its_answers() {
         Yes::EditAgain(key("PAY-142")),
         Yes::GoOn,
         Yes::LetAi(1),
+        Yes::CheckStories(1),
         Yes::TakeBack(id()),
         Yes::SaveImproved(None, Box::new(empty_page())),
     ];
@@ -326,6 +328,8 @@ fn each_question_about_a_story_names_its_answers() {
         Back to the form
     May Claude Code write stories for PAY?
         Not now | Allow it
+    Check 5 stories with Claude Code?
+        Not now | Allow the checks
     Delete PAY-170 in Jira?
         Keep it | Delete the story
     Save this in Jira?

@@ -166,6 +166,8 @@ fn of_story(yes: &Yes) -> &'static str {
         Yes::GoOn => "Go on",
         // Often for all later texts too.
         Yes::LetAi(_) => "Allow it",
+        // True for a program that is allowed already, and for one that isn't yet.
+        Yes::CheckStories(_) => "Allow the checks",
         Yes::TakeBack(_) => "Delete the story",
     }
 }
