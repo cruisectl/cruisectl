@@ -71,9 +71,10 @@ impl ChangedFolders for GitFolders {
             return Ok(None);
         };
         let main = main_of(&folders).await?;
-        let now = folders.changes_now(&folder, &main).await.map_err(failed)?;
+        let now = folders.changes_now(&folder, &main).await.map_err(failed);
         // After the files, or an agent could have got a new one meanwhile.
         let logins = self.logins_of_agents(agents).await?;
+        let now = now.map_err(|failure| without_login(failure, &logins))?;
         let from = sha(&now.from);
         let changes = spawn_blocking(move || {
             let (now, left_out) = without_logins(now, &logins);
@@ -108,6 +109,16 @@ impl ChangedFolders for Beside<GitFolders> {
             .await
             .map_err(without_work)
     }
+}
+
+/// An error can name a file, and the name can have one of these logins.
+fn without_login(failure: Failure, logins: &LoginValues) -> Failure {
+    if logins.are_in_words(&failure.why) {
+        let why = "The changes can't be read, and the name of a file or folder there has your \
+                   login for agents in it. Give it another name, then look again";
+        return question(why);
+    }
+    failure
 }
 
 /// Takes out all that has one of these logins, and says what else was left out.

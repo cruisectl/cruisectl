@@ -1,6 +1,7 @@
 //! What a story has changed so far, with the files as they are in its folder.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -298,6 +299,75 @@ async fn a_merge_in_the_middle_of_a_look_does_not_count_as_ours() {
             assert!(step > 10, "it was in the middle");
             break;
         }
+    }
+}
+
+/// Every file below it, with its text.
+fn files_below(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut folders = vec![root.to_path_buf()];
+    let mut files = BTreeMap::new();
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).expect("a folder") {
+            let entry = entry.expect("an entry");
+            let kind = entry.file_type().expect("a kind");
+            if kind.is_dir() {
+                folders.push(entry.path());
+            } else if kind.is_file() {
+                files.insert(entry.path(), fs::read(entry.path()).expect("a file"));
+            }
+        }
+    }
+    files
+}
+
+/// The branch stays where it is then. Only the note says that the files are no longer main's.
+#[tokio::test]
+async fn a_merge_undone_in_the_middle_of_a_look_deletes_no_files_of_main() {
+    let (story, _, main) = in_conflict().await;
+    let data = story.world.path("data");
+    let waiting = files_below(&data);
+    let before = look(&story, &main).await;
+    story.undo().await.expect("undo");
+    let undone = files_below(&data);
+    let after = look(&story, &main).await;
+    assert_ne!(before, after);
+    // Leaves alone what only the look has made.
+    let set_to = |from: &BTreeMap<PathBuf, Vec<u8>>, to: &BTreeMap<PathBuf, Vec<u8>>| {
+        for path in from.keys().filter(|path| !to.contains_key(*path)) {
+            fs::remove_file(path).expect("delete");
+        }
+        for (path, text) in to
+            .iter()
+            .filter(|(path, text)| from.get(*path) != Some(text))
+        {
+            fs::create_dir_all(path.parent().expect("a folder")).expect("create");
+            fs::write(path, text).expect("write");
+        }
+    };
+    set_to(&undone, &waiting);
+
+    // Every single one would take three times as long.
+    for step in (0..).step_by(3) {
+        let done = Rc::new(Cell::new(false));
+        let (is_done, from, to) = (done.clone(), waiting.clone(), undone.clone());
+        let mut steps = 0;
+        let undo = move || {
+            if steps == step {
+                set_to(&from, &to);
+                is_done.set(true);
+            }
+            steps += 1;
+        };
+        let looked = watch(undo, look(&story, &main)).await;
+        assert!(
+            looked == before || looked == after,
+            "step {step}: {looked:?}"
+        );
+        if !done.get() {
+            assert!(step > 10, "it was in the middle");
+            break;
+        }
+        set_to(&undone, &waiting);
     }
 }
 
