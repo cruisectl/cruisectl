@@ -218,7 +218,13 @@ fn your_own_keys_are_shown() {
 
     ui.size = (120, 80);
     ui.keys("?");
-    assert!(ui.shows("gz             Go to the board"), "{}", ui.text());
+    let words = ui.text();
+    let words: Vec<_> = words.split_whitespace().collect();
+    assert!(
+        words.join(" ").contains("gz Go to the board"),
+        "{}",
+        ui.text()
+    );
 }
 
 #[test]

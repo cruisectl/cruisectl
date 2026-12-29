@@ -113,7 +113,7 @@ fn a_window_without_room_quits_only_the_second_time() {
 
     let (effects, shown) = quits();
     assert_eq!(effects, []);
-    assert!(shown.contains("Type :q again to quit"), "{shown}");
+    assert!(shown.contains("Type :qa again to quit"), "{shown}");
     assert_eq!(quits().0, [Effect::Quit]);
 }
 

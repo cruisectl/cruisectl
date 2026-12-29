@@ -74,6 +74,7 @@ mod subject;
 pub mod tidy_up;
 mod to_review;
 mod to_team;
+pub mod trial;
 mod unsaved;
 mod waiting;
 pub mod work;
@@ -117,7 +118,9 @@ pub use deed::{
     PartHash, RerunWhat, StartNames, TextAround, TextRef, is_copilot, plain_login, push_first,
     question, question_about, told_to,
 };
-pub use details::{Attachment, Linked, RichComment, StoryDetails, Unread};
+pub use details::{
+    Attachment, AuthorStanding, IssueAuthor, Linked, RichComment, StoryDetails, Unread,
+};
 pub use draft::{LineRemark, Near, ReviewDraft, ReviewKind, SentNote, Side};
 pub use edit::{
     Base, Changed, Conflict, ESTIMATE, EditPart, EditStage, HistoryMark, Landed, OpenStory,

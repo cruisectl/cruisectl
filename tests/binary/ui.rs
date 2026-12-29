@@ -230,7 +230,7 @@ impl Ui {
 
     /// Returns what is on the screen afterwards.
     pub fn quit(mut self) -> String {
-        self.command(":q");
+        self.command(":qa");
         assert_eq!(self.ended(), 0);
         self.assert_normal_terminal();
         self.text()

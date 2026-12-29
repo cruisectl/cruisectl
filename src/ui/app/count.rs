@@ -10,6 +10,8 @@ use crate::ui::keymap::Press;
 
 /// Longer lists than that are left with `G`.
 const MOST: usize = 999;
+/// The same for a line that is typed as a command, which long changes can have.
+const MOST_TYPED: usize = 9_999;
 /// How long after a digit the `g` of a `gt` can still belong to it.
 const SOON: SignedDuration = SignedDuration::from_secs(1);
 
@@ -93,6 +95,19 @@ impl App {
     pub(super) fn forget_old_tab(&mut self, now: Timestamp) {
         let is_soon = |at| (SignedDuration::ZERO..=SOON).contains(&now.duration_since(at));
         self.way.chosen_tab = self.way.chosen_tab.take().filter(|(_, at)| is_soon(*at));
+    }
+
+    /// Goes to this line of what is in front, or to the last one.
+    pub(super) fn go_to_line(&mut self, line: Option<usize>) -> Vec<Effect> {
+        let Some(line) = line.filter(|line| *line <= MOST_TYPED) else {
+            return self.run(Cmd::Bottom);
+        };
+        self.count = Some(line);
+        self.run_counted(Cmd::Bottom)
+    }
+
+    pub(super) fn move_lines(&mut self, cmd: Cmd, lines: usize) -> Vec<Effect> {
+        self.repeat(cmd, lines.min(MOST_TYPED))
     }
 
     fn repeat(&mut self, cmd: Cmd, count: usize) -> Vec<Effect> {

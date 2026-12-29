@@ -422,6 +422,30 @@ async fn a_look_at_one_pull_request_notices_that_the_login_ended() {
     assert_eq!(world.logins(), 2);
 }
 
+/// Without it, nobody could ever tell what the team has corrected.
+#[tokio::test]
+async fn the_commits_of_a_pull_request_are_read() {
+    let world = World::new();
+    let commits = json!([{
+        "sha": "a1",
+        "commit": {"author": {"name": "Lena"}, "tree": {"sha": "f1"}},
+        "author": null,
+        "parents": [],
+    }]);
+    let path = "/repos/shop/pay/pulls/7/commits";
+    world.fake.on("GET", API, path, Reply::json(200, &commits));
+    let account = world.account();
+    repos(&account).await.expect("data");
+    let id = PrId {
+        repo: "shop/pay".into(),
+        number: 7,
+    };
+
+    let read = account.pr_commits(&id).await.expect("a list");
+
+    assert_eq!(read.commits.len(), 1);
+}
+
 #[tokio::test]
 async fn a_look_at_what_the_user_did_notices_it_too() {
     let world = World::new();

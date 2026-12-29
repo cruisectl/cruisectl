@@ -30,6 +30,7 @@ fn merged(number: u128, on: i64) -> WorkRecord {
         corrected: Corrected::Known {
             commits: 0,
             conversations: 0,
+            sent_back: 0,
             is_all: true,
         },
     }
@@ -333,11 +334,19 @@ fn what_the_team_had_to_correct_counts_only_after_clean() {
     let known = |commits, conversations| Corrected::Known {
         commits,
         conversations,
+        sent_back: 0,
         is_all: true,
     };
     let in_part = |commits| Corrected::Known {
         commits,
         conversations: 0,
+        sent_back: 0,
+        is_all: false,
+    };
+    let sent_back = Corrected::Known {
+        commits: 0,
+        conversations: 0,
+        sent_back: 1,
         is_all: false,
     };
     let records = [
@@ -348,8 +357,9 @@ fn what_the_team_had_to_correct_counts_only_after_clean() {
         with(5, Corrected::Unknown),
         with(6, in_part(1)),
         with(7, in_part(0)),
+        with(8, sent_back),
     ];
-    assert_eq!(all(&records).corrected, share(3, 1, 2));
+    assert_eq!(all(&records).corrected, share(4, 1, 2));
 }
 
 #[test]
@@ -455,7 +465,9 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             Need::GaveUp(_) => "GaveUp",
             Need::TestsRed => "TestsRed",
             Need::NoChange => "NothingBuilt",
-            Need::RoundsUsed(_) | Need::MergesUsed | Need::ReviewsUsed => "RoundsUsed",
+            Need::RoundsUsed(_) | Need::MergesUsed | Need::ReviewsUsed | Need::TrialsUsed => {
+                "RoundsUsed"
+            }
             Need::NoProgress { .. } => "NoProgress",
             Need::RerunsUsed { .. }
             | Need::CheckNeedsYou(_)
@@ -516,7 +528,8 @@ fn a_record_is_saved_with_these_names() {
     let saved = serde_json::to_value(&record).expect("JSON");
     assert_eq!(saved["end"]["how"], "Merged");
     assert_eq!(saved["ran"]["model"]["Named"], "opus");
-    assert_eq!(saved["corrected"]["Known"]["commits"], 0);
+    let corrected = r#"{"Known":{"commits":0,"conversations":0,"is_all":true}}"#;
+    assert_eq!(saved["corrected"].to_string(), corrected);
     let name = |model| serde_json::to_string(&model).expect("JSON");
     assert_eq!(name(Model::ByProgram), r#""ByProgram""#);
     assert_eq!(name(Model::Several), r#""Several""#);

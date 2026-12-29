@@ -58,6 +58,7 @@ pub(super) fn is_general(cmd: Cmd) -> bool {
     let is_wide = matches!(
         cmd,
         Cmd::Back
+            | Cmd::Close
             | Cmd::AskAi
             | Cmd::Shell
             | Cmd::Mute
@@ -73,6 +74,7 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
         Cmd::Show(_)
             | Cmd::Help
             | Cmd::Connect
+            | Cmd::Settings
             | Cmd::Quit
             | Cmd::WayBack
             | Cmd::WayForward
@@ -209,6 +211,8 @@ impl App {
         let own = restart.map(|name| (Cmd::Rerun, name)).into_iter();
         let own = own.chain(stop.map(|name| (Cmd::Stop, name)));
         let own = own.chain(in_terminal.iter().copied());
+        let step = self.step_at_cursor().filter(|_| in_terminal.is_empty());
+        let own = own.chain(step.map(|(_, name)| (Cmd::Open, name)));
         let look = self.look_at_work();
         let own = own.chain(look.map(|_| (Cmd::AskAi, "Stop looking for stories")));
         let is_muted = self.snapshot.as_ref().is_some_and(Snapshot::is_muted);
@@ -294,6 +298,8 @@ impl App {
             Cmd::Show(_)
             | Cmd::Help
             | Cmd::Connect
+            | Cmd::Settings
+            | Cmd::Close
             | Cmd::Quit
             | Cmd::CommandPrompt
             | Cmd::Filter
