@@ -3,10 +3,11 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::answer::{BadReplies, DECIDE, REPLY, WORDS};
+use super::answer::{BadReplies, DECIDE, REPLY, WORDS, proposed};
+use super::material::Material;
 use super::{NoQuestion, ToAnswer};
-use crate::ai::{Field, Job, Shape};
-use crate::domain::replies::{AskedThread, Proposal, ReplyGap};
+use crate::ai::{Field, Job, Shape, changed_lines};
+use crate::domain::replies::{AskedThread, Proposal, Proposed, ReplyGap};
 use crate::domain::{Changes, HintGap, ThreadId};
 
 /// All that we say to the AI. Nothing of a pull request may ever get in here.
@@ -88,8 +89,30 @@ pub fn fixed_question(
     thread: &ThreadId,
     fix: &Changes,
 ) -> Result<FixedQuestion, NoFixedQuestion> {
-    let _ = (about, thread, fix, INSTRUCTIONS, shape());
-    Err(NoFixedQuestion::NoLines)
+    let material = Material::of_thread(about, thread);
+    let Some(shown) = material.threads.first() else {
+        return Err(NoFixedQuestion::Thread(material.no_question()));
+    };
+    let fix = changed_lines(fix);
+    if fix.files.is_empty() {
+        return Err(NoFixedQuestion::NoLines);
+    }
+    let mut data = material.data_of(shown);
+    data["fix"] = fix.files.into();
+    data["left_out"] = [material.left_out(), fix.left_out].concat().into();
+    let thread = shown.asked();
+    Ok(FixedQuestion {
+        job: Job {
+            instructions: INSTRUCTIONS.into(),
+            data,
+            shape: shape(),
+        },
+        asked: AskedFixed {
+            thread,
+            gaps: material.gaps,
+            of_fix: fix.gaps,
+        },
+    })
 }
 
 fn shape() -> Shape {
@@ -110,11 +133,21 @@ fn shape() -> Shape {
 
 /// Reads a checked answer to the job of the same question.
 pub fn read_fixed(answer: &Value, asked: &AskedFixed) -> Result<FixedReply, BadReplies> {
-    let _ = (
-        Said::deserialize(answer).map(|x| (x.kind, x.words)),
-        &asked.thread,
-        &asked.gaps,
-        &asked.of_fix,
-    );
-    Err(BadReplies)
+    // A list would also be read as the fields in their order.
+    if !answer.is_object() {
+        return Err(BadReplies);
+    }
+    let said = Said::deserialize(answer).map_err(|_| BadReplies)?;
+    let what = proposed(&said.kind, &said.words).ok_or(BadReplies)?;
+    if matches!(what, Proposed::Change(_) | Proposed::Nothing) {
+        return Err(BadReplies);
+    }
+    Ok(FixedReply {
+        proposal: Proposal {
+            what,
+            asked: asked.thread.clone(),
+        },
+        gaps: asked.gaps.clone(),
+        of_fix: asked.of_fix.clone(),
+    })
 }

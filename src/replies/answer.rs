@@ -55,7 +55,7 @@ pub fn read_replies(answer: &Value, asked: &Asked) -> Result<Replies, BadReplies
     let mut found: Vec<Option<Proposed>> = vec![None; asked.threads.len()];
     let mut made_up = 0;
     for one in said.answers {
-        let what = proposed(&one).ok_or(BadReplies)?;
+        let what = proposed(&one.kind, &one.words).ok_or(BadReplies)?;
         let number: Option<usize> = one.thread.trim().parse().ok();
         let place = number.and_then(|number| found.get_mut(number.checked_sub(1)?));
         match place {
@@ -85,14 +85,14 @@ pub fn read_replies(answer: &Value, asked: &Asked) -> Result<Replies, BadReplies
 }
 
 /// `None` for a kind that we don't know.
-fn proposed(said: &SaidOne) -> Option<Proposed> {
+pub(super) fn proposed(kind: &str, said: &str) -> Option<Proposed> {
     let with = |words: Option<String>, kind: fn(String) -> Proposed| {
         words.map_or_else(|| Proposed::Decide(NO_ANSWER.into()), kind)
     };
-    let note = || short(&clean(&said.words), NOTE);
-    Some(match said.kind.as_str() {
+    let note = || short(&clean(said), NOTE);
+    Some(match kind {
         // Cut first: without its end, code is no code any more.
-        REPLY => with(short(&clean_draft(&said.words), WORDS), |text| {
+        REPLY => with(short(&clean_draft(said), WORDS), |text| {
             Proposed::Reply(sets_off_nothing(&text))
         }),
         CHANGE => with(note(), Proposed::Change),

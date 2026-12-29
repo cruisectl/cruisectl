@@ -3,6 +3,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::material::Material;
 use super::{NoQuestion, ToAnswer};
 use crate::clean::{clean_lines, cut_to};
 use crate::domain::ThreadId;
@@ -109,8 +110,23 @@ struct Said {
 /// What to tell the agent. An error if nobody waits in this thread any more, or if it wasn't
 /// read to its end.
 pub fn fix_order(about: &ToAnswer, fix: &ToFix) -> Result<FixOrder, NoQuestion> {
-    let _ = (about, fix, INSTRUCTIONS, CHANGE, shape());
-    Err(NoQuestion::NobodyWaits)
+    let material = Material::of_thread(about, fix.thread);
+    let Some(shown) = material.threads.first() else {
+        return Err(material.no_question());
+    };
+    let guide = fix.guide.iter();
+    let guide = guide.map(|(file, text)| json!({"file": file, "text": text}));
+    let mut data = material.data_of(shown);
+    data["change"] = material.safe_start(clean_lines(fix.change), CHANGE).into();
+    data["guide"] = guide.collect();
+    data["test_command"] = fix.test_command.into();
+    data["left_out"] = [material.left_out(), fix.missing.to_vec()].concat().into();
+    Ok(FixOrder {
+        instructions: INSTRUCTIONS.into(),
+        data,
+        shape: shape(),
+        asked: shown.asked(),
+    })
 }
 
 fn shape() -> Value {
@@ -123,10 +139,16 @@ fn shape() -> Value {
 }
 
 pub fn read_fix(answer: &Value) -> Result<FixSaid, BadFix> {
-    let _ = (
-        Said::deserialize(answer).map(|x| x.cannot),
-        clean_lines(""),
-        cut_to("", WHY),
-    );
-    Ok(FixSaid::Done)
+    // A list would also be read as the fields in their order.
+    if !answer.is_object() {
+        return Err(BadFix);
+    }
+    let said = Said::deserialize(answer).map_err(|_| BadFix)?;
+    let why = clean_lines(&said.cannot.unwrap_or_default());
+    let why = why.trim();
+    Ok(if why.is_empty() {
+        FixSaid::Done
+    } else {
+        FixSaid::Cannot(cut_to(why, WHY))
+    })
 }

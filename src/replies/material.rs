@@ -10,7 +10,7 @@ use crate::ai::{length, start};
 use crate::clean::{clean, clean_draft};
 use crate::domain::pr_text::{all_without_secrets, code_without_secrets};
 use crate::domain::replies::{AskedThread, ReplyGap, ThreadGap};
-use crate::domain::{Person, Remark, Row, RowKind, Thread, ThreadKind};
+use crate::domain::{Person, Remark, Row, RowKind, Thread, ThreadId, ThreadKind};
 use crate::git::{have_key, is_private};
 
 /// In characters, as they are sent: some signs take several there. GitHub takes no title
@@ -33,11 +33,12 @@ const AROUND_THREAD: usize = 400;
 const CUT: &str = "\n[cut here]";
 
 pub(super) struct Material<'a> {
+    people: People<'a>,
     title: String,
     text: String,
     /// Those that the AI gets. Their numbers begin at 1.
     pub threads: Vec<Shown<'a>>,
-    gaps: Vec<ReplyGap>,
+    pub gaps: Vec<ReplyGap>,
 }
 
 pub(super) struct Shown<'a> {
@@ -56,6 +57,15 @@ struct ShownRemark {
 
 impl<'a> Material<'a> {
     pub fn new(about: &ToAnswer<'a>) -> Self {
+        Self::of(about, |_| true)
+    }
+
+    /// The same with only this thread, if somebody waits in it.
+    pub fn of_thread(about: &ToAnswer<'a>, id: &ThreadId) -> Self {
+        Self::of(about, |thread| thread.id == *id)
+    }
+
+    fn of(about: &ToAnswer<'a>, is_meant: impl Fn(&Thread) -> bool) -> Self {
         let mut gaps = Vec::new();
         let people = People::new(about);
         let (title, is_title_cut) = people.safe_start(clean(about.title), TITLE);
@@ -70,7 +80,7 @@ impl<'a> Material<'a> {
         let are_others_below = about.talk.threads.iter().any(is_silent_below);
         let mut threads = Vec::new();
         let mut room = ALL;
-        for thread in &about.talk.threads {
+        for thread in about.talk.threads.iter().filter(|one| is_meant(one)) {
             let can_wait_unread = thread.unread > 0 && !thread.is_resolved;
             if !people.is_waiting_in(thread) && !can_wait_unread {
                 continue;
@@ -95,6 +105,7 @@ impl<'a> Material<'a> {
             threads.push(shown);
         }
         Self {
+            people,
             title,
             text,
             threads,
@@ -117,7 +128,12 @@ impl<'a> Material<'a> {
 
     pub fn data(&self) -> Value {
         let threads = self.threads.iter().zip(1..);
-        let threads: Vec<_> = threads.map(|(shown, n)| shown.data(n)).collect();
+        let threads = threads.map(|(shown, number)| {
+            let mut data = shown.data();
+            data["number"] = number.to_string().into();
+            data
+        });
+        let threads: Vec<_> = threads.collect();
         json!({
             "title": self.title,
             "text": self.text,
@@ -126,18 +142,26 @@ impl<'a> Material<'a> {
         })
     }
 
+    /// The same for one of the threads, without what is left out.
+    pub fn data_of(&self, shown: &Shown) -> Value {
+        json!({"title": self.title, "text": self.text, "thread": shown.data()})
+    }
+
+    /// The start of another text about these comments, without secrets and names.
+    pub fn safe_start(&self, text: String, most: usize) -> String {
+        self.people.safe_start(text, most).0
+    }
+
     pub fn asked(self) -> Asked {
         let threads = self.threads.iter();
         Asked {
-            threads: threads
-                .map(|shown| AskedThread::new(shown.thread))
-                .collect(),
+            threads: threads.map(Shown::asked).collect(),
             gaps: self.gaps,
         }
     }
 
     /// What is missing in a thread stands there.
-    fn left_out(&self) -> Vec<String> {
+    pub fn left_out(&self) -> Vec<String> {
         let mut words = Vec::new();
         let mut threads = 0;
         for gap in &self.gaps {
@@ -222,7 +246,12 @@ impl<'a> Shown<'a> {
         remarks.chain(lines).sum::<usize>() + path + AROUND_THREAD
     }
 
-    fn data(&self, number: usize) -> Value {
+    /// As it is now, to notice later that somebody has written since.
+    pub fn asked(&self) -> AskedThread {
+        AskedThread::new(self.thread)
+    }
+
+    fn data(&self) -> Value {
         let remarks = self
             .remarks
             .iter()
@@ -245,7 +274,6 @@ impl<'a> Shown<'a> {
             }
         });
         json!({
-            "number": number.to_string(),
             "path": self.path,
             "about": about,
             "lines": self.lines,
