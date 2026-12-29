@@ -1227,6 +1227,16 @@ mod tests {
     }
 
     #[test]
+    fn who_tried_the_app_is_no_reviewer() {
+        let work = work(&[(ours(TRIED), WHY)]);
+        let notes = vec![trial(&tried(finding(TRIED, rejected(WHY, Reply::No))), &[])];
+        let dispute = Findings::of(&loaded(notes), &work).dispute(&work, &[ours(TRIED)]);
+        assert_eq!(dispute.by, None);
+        let trial = dispute.points[0].trial.as_ref().expect("a trial");
+        assert_eq!(trial.by.as_deref(), Some("claude"));
+    }
+
+    #[test]
     fn the_criterion_of_a_trial_has_its_words() {
         let words = "Yen can be paid".to_string();
         let mut one = finding(TRIED, FindingState::Open);

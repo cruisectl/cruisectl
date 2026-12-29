@@ -2000,9 +2000,11 @@ fn a_lost_point_says_which_agent_has_found_it() {
         ("f1", "the reviewer (opencode)"),
         ("trial/1", "the agent that tried the app"),
     ] {
-        let mut asked = point(id, "");
+        let mut asked = point(id, "It forgets yen");
         asked.finding = None;
         let text = all_of(dispute_page(dispute(vec![asked])));
+        let is_review_shown = text.contains("looked at this");
+        assert_eq!(is_review_shown, id == "f1", "{text}");
         let text = text.replace(['│', '\n'], " ");
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(

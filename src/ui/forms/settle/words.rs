@@ -58,16 +58,22 @@ pub struct Agents {
 impl Agents {
     /// Two agents can be the same program, so each has its part beside its name.
     pub fn about(asked: &AskedPoint, dispute: &Dispute, writer: Option<&String>) -> Self {
-        let finder = match (&asked.trial, &asked.point) {
-            (Some(trial), _) => named(TRIER, trial.by.as_ref()),
-            (None, Open::Finding(id)) if id.is_of_trial() => TRIER.into(),
-            _ => named("The reviewer", dispute.by.as_ref()),
+        let trial = asked.trial.as_ref();
+        let finder = if is_of_trial(asked) {
+            named(TRIER, trial.and_then(|trial| trial.by.as_ref()))
+        } else {
+            named("The reviewer", dispute.by.as_ref())
         };
         Self {
             writer: named("The writer", writer),
             finder,
         }
     }
+}
+
+/// Whether the app has shown it. The review says nothing about it then.
+fn is_of_trial(asked: &AskedPoint) -> bool {
+    matches!(&asked.point, Open::Finding(id) if id.is_of_trial())
 }
 
 fn named(part: &str, name: Option<&String>) -> String {
@@ -391,9 +397,10 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
         texts.extend(of_reply(finding, agents));
     }
     texts.extend(of_answer(asked));
+    if is_of_trial(asked) {
+        let checked = asked.trial.iter();
+        texts.extend(checked.flat_map(|trial| of_checked("tried", &trial.checked, agents)));
     // It says nothing about a comment that it wasn't given.
-    if let Some(trial) = &asked.trial {
-        texts.extend(of_checked("tried", &trial.checked, agents));
     } else if !is_answered(asked) {
         texts.extend(of_review(dispute, agents));
     }
