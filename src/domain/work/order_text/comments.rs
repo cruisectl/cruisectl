@@ -7,8 +7,9 @@ use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, AiFinding, Decision, LONGEST_COMMENT, PlaceFound, ReviewAnswer,
 };
+use crate::domain::trial::TrialFinding;
 use crate::domain::work::{FindingId, Noted, Open, Picked};
-use crate::domain::{Remark, RemarkId, Side, TalkAnswers};
+use crate::domain::{Remark, RemarkId, Sha, Side, TalkAnswers};
 
 /// In characters. A longer one is hardly about one thing.
 const LONGEST: usize = LONGEST_COMMENT;
@@ -68,11 +69,47 @@ pub(super) fn finding(
     known: &PointFacts,
     texts: &Texts,
 ) -> Result<Comment, NotTold> {
+    if id.is_of_trial() {
+        return tried(id, known, texts);
+    }
     let (finding, review) = open_finding(id, known)?;
     if needs_code(finding) {
         Ok(told_finding(finding, review, known, texts))
     } else {
         Err(NotTold::Description)
+    }
+}
+
+/// What the app has shown when an agent tried it.
+fn tried(id: &FindingId, known: &PointFacts, texts: &Texts) -> Result<Comment, NotTold> {
+    let trial = known.trial.filter(|trial| trial.commit == *known.head);
+    let trial = trial.ok_or(NotTold::NotRead)?;
+    let mut all = trial.findings.iter();
+    let one = all.find(|one| one.finding.id == *id);
+    let one = one.ok_or(NotTold::NotRead)?;
+    if one.finding.starts_round() {
+        let data = of_trial(one, &trial.commit, known, texts);
+        Ok(Comment::new(rank_of(&one.finding), data))
+    } else {
+        Err(NotTold::Settled)
+    }
+}
+
+fn of_trial(one: &TrialFinding, tried: &Sha, known: &PointFacts, texts: &Texts) -> Value {
+    let mut data = of_finding(&one.finding, tried, known, texts);
+    let steps = one.steps.iter().map(|step| texts.line(step.as_str()));
+    data["steps"] = steps.collect::<Vec<_>>().into();
+    if let Some(output) = &one.output {
+        data["output"] = texts.line(output.as_str()).into();
+    }
+    data
+}
+
+fn rank_of(finding: &AiFinding) -> Rank {
+    if finding.decision == Some(Decision::Wants) {
+        Rank::Wanted
+    } else {
+        Rank::Finding
     }
 }
 
@@ -97,12 +134,8 @@ fn told_finding(
     known: &PointFacts,
     texts: &Texts,
 ) -> Comment {
-    let rank = if finding.decision == Some(Decision::Wants) {
-        Rank::Wanted
-    } else {
-        Rank::Finding
-    };
-    Comment::new(rank, of_finding(finding, review, known, texts))
+    let data = of_finding(finding, &review.commit, known, texts);
+    Comment::new(rank_of(finding), data)
 }
 
 /// The open findings among these points that only other words can settle, and the small ones
@@ -127,6 +160,21 @@ pub(super) fn about_words(
     all
 }
 
+/// The small ones of the newest trial.
+pub(super) fn small_of_trial(known: &PointFacts, texts: &Texts) -> Vec<(Open, Comment)> {
+    let trial = known.trial.filter(|trial| trial.commit == *known.head);
+    let Some(trial) = trial else {
+        return Vec::new();
+    };
+    let small = trial.findings.iter().filter(|one| is_small(&one.finding));
+    let told = small.map(|one| {
+        let data = of_trial(one, &trial.commit, known, texts);
+        let point = Open::Finding(one.finding.id.clone());
+        (point, Comment::new(Rank::Small, data))
+    });
+    told.collect()
+}
+
 /// The small findings of the newest review that `is_meant` takes.
 pub(super) fn small(
     known: &PointFacts,
@@ -141,7 +189,7 @@ pub(super) fn small(
     let small = (review.findings.iter()).filter(|one| is_small(one) && is_meant(one));
     let small = small.filter(may_go);
     let told = small.map(|one| {
-        let data = of_finding(one, review, known, texts);
+        let data = of_finding(one, &review.commit, known, texts);
         let rank = if one.about == About::NotNeeded {
             Rank::Needless
         } else {
@@ -153,12 +201,7 @@ pub(super) fn small(
     told.collect()
 }
 
-fn of_finding(
-    finding: &AiFinding,
-    review: &ReviewAnswer,
-    known: &PointFacts,
-    texts: &Texts,
-) -> Value {
+fn of_finding(finding: &AiFinding, looked_at: &Sha, known: &PointFacts, texts: &Texts) -> Value {
     let mut data = json!({ "text": texts.line(finding.words.as_str()) });
     if finding.about == About::NotNeeded {
         data["not_needed"] = true.into();
@@ -178,7 +221,7 @@ fn of_finding(
             PlaceFound::Unread => Some("Nobody could look whether the file has this line"),
         };
         // The newest review was unsure about it, so the place is an older one.
-        let is_old = finding.seen != review.commit;
+        let is_old = finding.seen != *looked_at;
         let notes: Vec<_> = note
             .into_iter()
             .chain(is_old.then_some(OLD_PLACE))

@@ -82,6 +82,8 @@ More than one agent sees the code: one plans, builds and repairs, and another on
 - **To review the plan:** if the issue has several criteria, the reviewer gets the issue, the plan and the planned checks before anything is built.
 - **To review the pull request:** the title, the text and the changes of the pull request, the result of the tests, what earlier reviews and AIs have found, and why the agent or you rejected some of it. If checks were planned for the criteria, it gets these too, with what it had against an earlier one. Such a check can have words of yours in it, if an agent made it of your answer.
 
+- **To try the app:** if your settings have a [`start`](reference.md#let-an-agent-try-the-app) for the repo, the issue, its criteria, and what earlier trials have shown, with why the agent or you rejected some of it. The app runs beside this agent with your `copy_files`, so the agent can read them and all that the app shows.
+
 cruisectl hides the logins that it knows in these texts, but not every secret.
 
 ## What is sent to whom
@@ -132,7 +134,7 @@ In your [settings](reference.md#what-agents-and-tests-can-reach):
 
 - `agents` names the programs that may see the code of a repo, and their model, such as `["claude: opus"]`. Claude Code, Codex and Gemini CLI also work without a model there, OpenCode doesn't. Each repo has its own entry. A repo without one gets no agent.
 - `tools` and `package_servers` are empty unless you fill them. Name only folders without secrets, and only servers you trust.
-- `copy_files` names files that Git ignores and that the tests of a repo need, such as `.env.test`. cruisectl copies these files into the work folder before an agent starts in a terminal or begins to build by itself, and to where the tests of the second one run. If you run the tests of a repo from `:repos`, they are copied for that run too. It is empty unless you fill it. Agents can read what is in these files, so name none with a login that matters. cruisectl never commits or pushes them, but an agent in a terminal could commit one. Once it has ended, its entry in `:agents` warns you, so look there before you push. Both only work [as far as cruisectl can recognize the files](reference.md#prepare-a-repo).
+- `copy_files` names files that Git ignores and that the tests of a repo need, such as `.env.test`. cruisectl copies these files into the work folder before an agent starts in a terminal or begins to build by itself, and to where the tests of the second one run. If your settings have a `start`, they are also copied to where an agent [tries the app](reference.md#let-an-agent-try-the-app), and that one can be of another service. If you run the tests of a repo from `:repos`, they are copied for that run too. It is empty unless you fill it. Agents can read what is in these files, so name none with a login that matters. cruisectl never commits or pushes them, but an agent in a terminal could commit one. Once it has ended, its entry in `:agents` warns you, so look there before you push. Both only work [as far as cruisectl can recognize the files](reference.md#prepare-a-repo).
 - `programs = []` under `[ai]` turns off the programs that write and check issues, look at pull requests, suggest how to split them, prepare answers to comments and write the text of a report.
 - `notifications = false` at the top turns off notifications.
 

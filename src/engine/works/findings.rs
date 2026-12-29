@@ -19,20 +19,25 @@ use serde_json::json;
 use super::answers::{Settlement, Texts, fixed_in};
 use super::people::Heard;
 use super::questions::{Question, Questions};
+use super::try_app::Seen;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, AiFinding, Decision, FindingPlace, FindingState, LeftOut, Reply, ReviewAnswer, Said,
     Weight,
 };
+use crate::domain::trial::{TrialAnswer, TrialFinding};
 use crate::domain::work::{
     Answer, AskedPoint, Dispute, Echo, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
-    Rejection, Settled, Work, settle_findings,
+    Rejection, Settled, TrialFacts, Work, settle_findings,
 };
 use crate::domain::{Answered, RemarkId, SeenRemark, Sha};
 use crate::store::{Loaded, Note};
 
 /// The ID of a finding is a hash, so none is called like these.
 const REVIEW: &str = "review";
+/// The newest trial of the app, with what is known from the ones before. The findings in it have
+/// IDs that begin with this and more.
+const TRIAL: &str = "trial";
 const FIXED: &str = "fixed";
 const ANSWERS: &str = "answers";
 /// The comments that the user has to decide about, since a colleague has answered them.
@@ -48,6 +53,8 @@ const WORDS: &str = "words_of_criteria";
 const TEXTS: &str = "texts";
 /// Also there: the comments that it only got because they were fixed in an older commit.
 const FIXED_BEFORE: &str = "fixed_before";
+/// Beside a trial: what we know of it by ourselves.
+const SEEN: &str = "seen";
 
 const NOT_KNOWN: &str =
     "Nobody has asked about this, so nothing was changed. Look at the work again.";
@@ -124,10 +131,35 @@ struct Claims {
     rejected: Vec<Rejection>,
 }
 
+/// The newest trial of the app, with what was said about its findings since.
+pub(super) struct Trial {
+    pub answer: TrialAnswer,
+    /// The program that tried, if it is known.
+    by: Option<String>,
+    /// The words of the criteria that its findings name.
+    words: HashMap<CriterionId, String>,
+}
+
+impl Trial {
+    fn read(json: serde_json::Value) -> Option<Self> {
+        Some(Self {
+            by: json[BY].as_str().map(Into::into),
+            words: serde_json::from_value(json[WORDS].clone()).unwrap_or_default(),
+            answer: serde_json::from_value(json).ok()?,
+        })
+    }
+
+    fn findings(&self) -> impl Iterator<Item = &AiFinding> + Clone {
+        self.answer.findings.iter().map(|one| &one.finding)
+    }
+}
+
 /// What is known about a work, with all that was said since its newest review.
 pub(super) struct Findings {
     /// `None` if there is none, or if nobody can read it.
     review: Option<ReviewAnswer>,
+    /// The same for a trial of the app.
+    trial: Option<Trial>,
     /// The program that reviewed, if it is known.
     by: Option<String>,
     /// The words of the criteria that its findings name, as far as they are known.
@@ -181,6 +213,8 @@ pub(super) struct Standing {
     /// What the writer has rejected and no reviewer has judged since.
     pub unjudged: Vec<Open>,
     pub wants_review: bool,
+    /// What the app has shown. It counts only if the settings say how the app starts.
+    pub trial: TrialFacts,
 }
 
 impl Findings {
@@ -222,6 +256,7 @@ impl Findings {
     fn read(notes: &Loaded<Note>) -> (Self, Vec<(FindingId, Decided)>) {
         let mut found = Self {
             review: None,
+            trial: None,
             by: None,
             words: HashMap::new(),
             lost: Vec::new(),
@@ -253,6 +288,9 @@ impl Findings {
                 found.confirmed = serde_json::from_value(before).unwrap_or_default();
                 found.review = serde_json::from_value(json).ok();
                 found.is_complete &= found.review.is_some();
+            } else if note.id == TRIAL {
+                found.trial = Trial::read(json);
+                found.is_complete &= found.trial.is_some();
             } else if note.id == FIXED {
                 found.claims = serde_json::from_value(json).ok();
             } else if note.id == ANSWERS {
@@ -310,7 +348,9 @@ impl Findings {
             known.map(|(_, decided)| decided.decision.clone())
         };
         let known = self.review.as_mut().map(|review| &mut review.findings);
-        let mut known: Vec<&mut AiFinding> = known.into_iter().flatten().collect();
+        let tried = self.trial.as_mut().map(|trial| &mut trial.answer.findings);
+        let tried = tried.into_iter().flatten().map(|one| &mut one.finding);
+        let mut known: Vec<&mut AiFinding> = known.into_iter().flatten().chain(tried).collect();
         for finding in &mut known {
             let point = point_of(&finding.id);
             let rejection = work.rejected.iter().find(|old| old.point == point);
@@ -582,16 +622,19 @@ impl Findings {
 
     /// Whether it is a finding that the work itself doesn't ask anybody about.
     fn is_small(&self, point: &Open) -> bool {
-        let mut known = self.review.iter().flat_map(|review| &review.findings);
-        known.any(|one| point_of(&one.id) == *point && !one.starts_round())
+        self.all()
+            .any(|one| point_of(&one.id) == *point && !one.starts_round())
     }
 
-    /// The findings of the newest review, for a review of `head`.
-    fn with_claims(&self, head: &Sha) -> Vec<AiFinding> {
-        let Some(review) = &self.review else {
-            return Vec::new();
-        };
-        let claims = self.claims.iter().filter(|it| it.at == review.commit);
+    /// What reviews and trials have found, and the comments that a reviewer was asked about.
+    pub fn all(&self) -> impl Iterator<Item = &AiFinding> + Clone {
+        let reviewed = self.review.iter().flat_map(|review| &review.findings);
+        reviewed.chain(self.trial.iter().flat_map(Trial::findings))
+    }
+
+    /// These findings about the commit `at`, for whoever looks at `head` next.
+    fn with_claims(&self, findings: &[AiFinding], at: &Sha, head: &Sha) -> Vec<AiFinding> {
+        let claims = self.claims.iter().filter(|it| it.at == *at);
         let answers = claims.flat_map(|claims| {
             let fixed = claims.points.iter().map(|point| Answer {
                 point: point.clone(),
@@ -607,12 +650,28 @@ impl Findings {
             answers: answers.collect(),
             against_user: Vec::new(),
         };
-        settle_findings(&review.findings, &answers, Some(head))
+        settle_findings(findings, &answers, Some(head))
+    }
+
+    /// All that the next trial has to say something about.
+    pub fn earlier_trials(&self, head: &Sha) -> Vec<TrialFinding> {
+        let Some(trial) = &self.trial else {
+            return Vec::new();
+        };
+        let findings: Vec<AiFinding> = trial.findings().cloned().collect();
+        let now = self.with_claims(&findings, &trial.answer.commit, head);
+        let known = trial.answer.findings.iter().zip(now);
+        let known = known.map(|(old, finding)| TrialFinding {
+            finding,
+            ..old.clone()
+        });
+        known.collect()
     }
 
     /// All that the next review has to say something about.
     pub fn earlier(&self, work: &Work, head: &Sha, comments: Vec<Comment>) -> Vec<AiFinding> {
-        let known = self.with_claims(head).into_iter();
+        let known = self.review.iter();
+        let known = known.flat_map(|it| self.with_claims(&it.findings, &it.commit, head));
         let fixed = self.called_fixed(work, head);
         // The user can have left one of them since its words were read.
         let new = comments.into_iter().filter_map(|comment| {
@@ -646,6 +705,38 @@ impl Findings {
     }
 
     pub fn standing(&self, head: &Sha) -> Standing {
+        let mut standing = self.reviewed(head);
+        if let Some(trial) = &self.trial {
+            self.add_trial(&mut standing, trial, head);
+        }
+        standing
+    }
+
+    /// What a trial has found goes the way of a finding of the review, but only another trial can
+    /// say what became of it.
+    fn add_trial(&self, standing: &mut Standing, trial: &Trial, head: &Sha) {
+        let is_unread = |one: &AiFinding| self.unread.contains(&one.id);
+        let is_there = |one: &AiFinding| !matches!(one.state, FindingState::Gone { .. });
+        let unread = trial
+            .findings()
+            .filter(|one| is_unread(one) && is_there(one));
+        let known = trial.findings().filter(|one| !is_unread(one));
+        let disputes = known.clone().filter(|one| one.is_disputed()).chain(unread);
+        standing
+            .disputes
+            .extend(disputes.map(|one| point_of(&one.id)));
+        let unjudged = known.clone().filter(|one| one.is_unanswered());
+        let unjudged: Vec<Open> = unjudged.map(|one| point_of(&one.id)).collect();
+        let open = known.filter(|one| one.starts_round());
+        let open = open.map(|one| one.id.clone()).collect();
+        standing.trial = TrialFacts {
+            findings: (trial.answer.commit == *head).then_some(open),
+            wants_another: !unjudged.is_empty() || trial.answer.left_out.high > 0,
+        };
+        standing.unjudged.extend(unjudged);
+    }
+
+    fn reviewed(&self, head: &Sha) -> Standing {
         let unseen = self.unseen.iter().cloned().map(Open::Remark);
         let Some(review) = &self.review else {
             let lost = self.lost.iter().map(point_of);
@@ -675,13 +766,17 @@ impl Findings {
             findings: open.is_some().then_some(findings),
             wants_review: !unjudged.is_empty() || review.left_out.high > 0,
             unjudged,
+            trial: TrialFacts::default(),
         }
     }
 
-    /// All of the newest review, also what is settled by now.
+    /// All of the newest review and the newest trial, also what is settled by now.
     pub fn known(&self) -> impl Iterator<Item = (Open, &AiFinding)> {
-        let known = self.review.iter().flat_map(|review| &review.findings);
-        known.map(|finding| (point_of(&finding.id), finding))
+        self.all().map(|finding| (point_of(&finding.id), finding))
+    }
+
+    pub fn trial(&self) -> Option<&TrialAnswer> {
+        self.trial.as_ref().map(|trial| &trial.answer)
     }
 
     /// Whether the user leaves it as it is.
@@ -691,8 +786,8 @@ impl Findings {
 
     /// What our own reviewer has found, without the comments of others that it was asked about.
     pub fn own(&self) -> impl Iterator<Item = &AiFinding> {
-        let own = self.known();
-        own.filter_map(|(point, finding)| matches!(point, Open::Finding(_)).then_some(finding))
+        let own = self.review.iter().flat_map(|review| &review.findings);
+        own.filter(|finding| matches!(point_of(&finding.id), Open::Finding(_)))
     }
 
     /// `None` if they can't be read.
@@ -702,9 +797,14 @@ impl Findings {
         (words != NOT_THERE).then(|| words.into())
     }
 
+    fn words_of_criterion(&self, id: &CriterionId) -> Option<String> {
+        let tried = || self.trial.as_ref()?.words.get(id);
+        self.words.get(id).or_else(tried).cloned()
+    }
+
     /// What the user has to read about these points before they settle them.
     pub fn dispute(self, work: &Work, points: &[Open]) -> Dispute {
-        let known = self.review.iter().flat_map(|review| &review.findings);
+        let known = self.all();
         // Our own words in place of a comment must not pass for its words.
         let known = known.filter(|one| one.words.as_str() != NOT_THERE);
         let asked = points.iter().map(|point| {
@@ -728,7 +828,7 @@ impl Findings {
             let mut asked = AskedPoint {
                 point: point.clone(),
                 finding: finding.cloned(),
-                criterion: criterion.and_then(|id| self.words.get(id)).cloned(),
+                criterion: criterion.and_then(|id| self.words_of_criterion(id)),
                 reason: reason.map(|old| old.reason.clone()),
                 is_answer_lost: id.as_ref().is_some_and(|id| self.unread.contains(id)),
                 answers: PersonsAnswers::default(),
@@ -742,7 +842,7 @@ impl Findings {
         let points = asked.collect();
         let Some(review) = self.review else {
             return Dispute {
-                by: None,
+                by: self.trial.and_then(|trial| trial.by),
                 points,
                 description: None,
                 checked: Vec::new(),
@@ -789,8 +889,7 @@ impl Findings {
         decision: &Decision,
     ) -> Result<FindingId, String> {
         let id = id_of(point).ok_or(NOT_KNOWN)?;
-        let mut known = self.review.iter().flat_map(|review| &review.findings);
-        let known = known.find(|finding| finding.id == id);
+        let known = self.all().find(|finding| finding.id == id);
         let is_gone = known.is_some_and(|one| matches!(one.state, FindingState::Gone { .. }));
         let is_rejected = work.rejected.iter().any(|old| old.point == *point);
         // While other points are still asked about, a window can show the question as it was
@@ -864,19 +963,32 @@ pub(super) fn review_note(
     texts: &Texts,
     fixed_before: &[RemarkId],
 ) -> Note {
-    let named = review
-        .findings
-        .iter()
-        .filter_map(|it| it.criterion.as_ref());
-    let named: HashSet<_> = named.collect();
-    let words = criteria.iter().map(|text| (CriterionId::of(text), text));
-    let words: HashMap<_, _> = words.filter(|(id, _)| named.contains(id)).collect();
     let mut json = json!(review);
     json[BY] = by.into();
-    json[WORDS] = json!(words);
+    json[WORDS] = words_for(review.findings.iter(), criteria);
     json[TEXTS] = json!(texts);
     json[FIXED_BEFORE] = json!(fixed_before);
     note(REVIEW, json)
+}
+
+/// The words of the criteria that these name.
+fn words_for<'a>(
+    findings: impl Iterator<Item = &'a AiFinding>,
+    criteria: &[String],
+) -> serde_json::Value {
+    let named: HashSet<_> = findings.filter_map(|it| it.criterion.as_ref()).collect();
+    let words = criteria.iter().map(|text| (CriterionId::of(text), text));
+    let words: HashMap<_, _> = words.filter(|(id, _)| named.contains(id)).collect();
+    json!(words)
+}
+
+/// `by` is the program that tried the app, and `criteria` are those that it was given.
+pub(super) fn trial_note(trial: &TrialAnswer, by: &str, criteria: &[String], seen: &Seen) -> Note {
+    let mut json = json!(trial);
+    json[BY] = by.into();
+    json[WORDS] = words_for(trial.findings.iter().map(|one| &one.finding), criteria);
+    json[SEEN] = json!(seen);
+    note(TRIAL, json)
 }
 
 pub(super) fn questions_note(questions: &Questions) -> Note {

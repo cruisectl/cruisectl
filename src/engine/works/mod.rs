@@ -47,6 +47,7 @@ mod test_run;
 pub(super) mod tests;
 mod texts;
 mod tidy_up;
+mod try_app;
 mod wake;
 mod words;
 

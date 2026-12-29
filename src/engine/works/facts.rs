@@ -11,7 +11,8 @@ use super::texts::NoTitle;
 use super::words::Words;
 use crate::domain::proof::CriterionId;
 use crate::domain::work::{
-    Facts, FirstError, Found, Phase, PrState, StepEnd, Work, Yield, failed_checks, refusing_title,
+    Facts, FirstError, Found, Phase, PrState, StepEnd, TrialFacts, Work, Yield, failed_checks,
+    refusing_title,
 };
 use crate::domain::{Check, CheckState, Content, CopilotReview, Evidence, Gap, Pr, Sha, Subject};
 use crate::domain::{Failure as WhyFailed, PrState as State};
@@ -79,8 +80,7 @@ impl Words {
             disputes: standing.disputes,
             unjudged: standing.unjudged,
             wants_review: standing.wants_review,
-            // Nobody carries out the step yet, so it may not begin.
-            trial: None,
+            trial: self.trial_facts(saved, standing.trial).await,
             copilot,
             weakened: Vec::new(),
             errors: Vec::new(),
@@ -98,6 +98,16 @@ impl Words {
             self.add_title(saved, &mut facts).await;
         }
         facts
+    }
+
+    /// What trying the app has shown, if the settings say how it starts. If nobody can read them,
+    /// it counts as not tried: the work goes on once somebody can.
+    async fn trial_facts(&self, saved: &SavedWork, known: TrialFacts) -> Option<TrialFacts> {
+        match self.sources.has_app(saved).await {
+            Ok(true) => Some(known),
+            Ok(false) => None,
+            Err(_) => Some(TrialFacts::default()),
+        }
     }
 
     /// `None` if nobody can tell them.

@@ -6,6 +6,7 @@ mod check_tests;
 mod comment_tests;
 mod lost_tests;
 mod settle_tests;
+mod trial_tests;
 
 use serde_json::{Value, json};
 
@@ -32,6 +33,7 @@ struct Case {
     pages: Vec<(Open, String)>,
     talk: Option<Talk>,
     review: Option<ReviewAnswer>,
+    trial: Option<TrialAnswer>,
     wanted: Vec<RemarkId>,
     is_all_told: bool,
     criteria: Vec<String>,
@@ -47,6 +49,7 @@ impl Case {
             pages: Vec::new(),
             talk: Some(talk(vec![thread(vec![remark("r", "Rounds down.")])])),
             review: Some(review(vec![finding("f", "Logs the card number.")])),
+            trial: None,
             wanted: Vec::new(),
             is_all_told: true,
             criteria: vec!["Visa works".into(), "Amex is refused".into()],
@@ -109,6 +112,7 @@ impl Case {
             logs: &logs,
             talk: self.talk.as_ref(),
             review: self.review.as_ref(),
+            trial: self.trial.as_ref(),
             wanted: &self.wanted,
             is_all_told: self.is_all_told,
             criteria: &self.criteria,

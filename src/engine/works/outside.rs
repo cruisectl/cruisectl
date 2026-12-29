@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::agreed::AboutChecks;
 use super::app_place::{AppPlace, FileStamps};
 use super::readiness::Judge;
-use super::{fix, review};
+use super::{fix, review, try_app};
 use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::agreed;
 use crate::domain::noticed::{Claims, StepNoticed};
@@ -459,6 +459,8 @@ pub enum Reading {
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
+    /// What trying the app has shown, to save in the same way.
+    Tried(Note),
     /// It can't go on, in its words.
     GaveUp(String),
     Failed(Failure),
@@ -530,6 +532,7 @@ pub enum Given {
     Checks(agreed::Agreed),
     Review(review::Given),
     Fix(fix::Given),
+    Try(try_app::Given),
 }
 
 /// The words of the loop: what agents and GitHub get to read, and what the

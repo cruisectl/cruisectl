@@ -216,6 +216,9 @@ setup = "npm ci" # what has to be installed before the tests can run
 setup_minutes = 15 # how long that may take, up to 120
 copy_files = [".env.test"] # files that Git ignores and the tests need; see "Prepare a repo"
 test = "npm test" # what has to pass before anything is committed
+start = "npm run dev" # starts the app; with it, an agent tries the app, see "Let an agent try the app"
+ready = "http://localhost:$CRUISECTL_PORT/health" # answers once the app is ready; leave it out if the app is no server
+try_minutes = 20 # how long setting up, starting and trying the app may take together, up to 120
 copilot_review = "lite" # or "balanced"; Copilot reviews too, and each review can cost money, so it is off unless you set it
 pr_title = "{type}: {title} ({key})" # without it, titles look like the ones that the repo has
 pr_template = "docs/pr.md" # only if the repo has several templates or keeps it in an unusual place
@@ -228,7 +231,7 @@ For `{type}` in `branch`, bugs get `fix`, and most others `feat`. If the repo on
 
 `most_lines` counts the added and the removed lines. Files whose names say that a program has written them don't count: lock files such as `Cargo.lock`, everything that ends with `.min.js`, `.min.css` or `.snap`, and what is in a folder `__snapshots__`. Without `most_lines`, or if your settings can't be read, more than 400 lines are too many. If you have the repo in several folders, the smallest number that you set counts, and `0` only if no folder has another one.
 
-If you have a repo in several folders, `branch`, `setup`, `setup_minutes`, `copy_files`, `test`, `tools`, `package_servers`, `local_port`, `pr_title` and `pr_template` count from the folder with the project of the story in `jira_projects`, or else from the first one. If the folder with that project is missing, for example because its disk isn't connected, nothing goes on with the settings of another one: cruisectl says which folder is missing. For that, give each of these folders `github`: without it, one that is missing doesn't count. Agents, a review by Copilot and `public_story` count only if all of these folders allow them, and one `ask_before_push` is enough. An `agent` counts for all of them. If they name different ones, none is preferred, and cruisectl says so before you start an agent. The branches and work folders of all its stories belong to the first one.
+If you have a repo in several folders, `branch`, `setup`, `setup_minutes`, `copy_files`, `test`, `start`, `ready`, `try_minutes`, `tools`, `package_servers`, `local_port`, `pr_title` and `pr_template` count from the folder with the project of the story in `jira_projects`, or else from the first one. If the folder with that project is missing, for example because its disk isn't connected, nothing goes on with the settings of another one: cruisectl says which folder is missing. For that, give each of these folders `github`: without it, one that is missing doesn't count. Agents, a review by Copilot and `public_story` count only if all of these folders allow them, and one `ask_before_push` is enough. An `agent` counts for all of them. If they name different ones, none is preferred, and cruisectl says so before you start an agent. The branches and work folders of all its stories belong to the first one.
 
 Before anything is planned, cruisectl checks whether the story is ready: clear enough, with criteria that can be tested, and small enough for one pull request. What it can tell by itself, such as missing criteria, costs nothing. Otherwise an agent reads the story with its comments, sees the names of its files and its linked stories, and looks at the code. It can't change anything, and it doesn't get what you told the agent. If the story isn't ready, or if nobody can tell, cruisectl asks you and shows the reason and the open questions. Answer the agent, change the story and check again, or go on anyway. Whoever plans the story then hears the questions together with your answer. The result is kept until something about the story changes, also a comment, a file or a linked story. Until then, handing the story over to the same repo again costs nothing. If an agent couldn't finish the check, you can also check again, which costs something each time. If the text of a story that was ready changes before it's planned, it's checked again. If you went on although the story wasn't ready, only a change of the story itself brings the question back. The check counts for the time and money of the story and gets a quarter of both at most. If that isn't enough, cruisectl asks you.
 
@@ -384,6 +387,20 @@ Changes count within a minute. If the settings have a mistake or the file is gon
 
 When the engine stops, the steps that run are ended, and the work goes on after the next start. Stories that wait to begin still do so then. cruisectl names all of them both times.
 
+### Let an agent try the app
+
+If a repo has a `start` in your settings, an agent also starts the app and tries each acceptance criterion in it, as its users would. That is the last look at a pull request, after the checks, the reviews and your answers, because it takes the longest. Each new commit is tried again. After three trials, cruisectl asks you before the next one.
+
+The program that reviews does it, in a new conversation. It gets the story, its criteria, the command and what earlier trials have found, but nothing that the first agent says about its work. The app and the agent run in the sandbox, in a new copy of the pushed commit that is deleted afterwards, with your `setup`, your `copy_files` and the servers that [tests can reach](#what-agents-and-tests-can-reach). So this agent can read your `copy_files`, and the app can reach the login that the agent has there. The agent is told to change no file of the repo. If one has changed all the same, by the agent or by the app, cruisectl saves its name with the result.
+
+- `start` has to keep running as long as the app does. A command that ends by itself without a fault, such as one that only shows the help of a command line tool, is fine without `ready`. The agent then runs the tool as its users would.
+- `ready` is an address at `localhost`, and the app is ready once it answers there without a fault. Without it, that is once `start` has run for a few seconds. Use `$CRUISECTL_PORT` in both, so that two stories don't get in each other's way, or write a fixed port. It can't be the one of `local_port`.
+- For pages, the agent needs a browser in the sandbox: Chromium in `/usr`, or the folder of one in `tools`. Without one, it only sends requests, and says so.
+
+What doesn't work goes to the first agent, with the steps that show it. It has to fix that or say why it is wrong, and the next trial looks at it again. If the two don't agree, you decide on the same page as for a review. An app that doesn't start is such a finding too, and no agent is needed for that. If the setup fails, or the time is over before the agent could begin, cruisectl asks you.
+
+A criterion that nobody could try, for example because it needs a server on the internet, counts as not tried. That doesn't stop the work.
+
 ## Find a model for your computer
 
 This lists models of Ollama that can work as agents and suit your computer, with the size of the download:
@@ -460,7 +477,7 @@ An agent in a terminal whose branch begins again because the main branch has mov
 - a file that Git doesn't ignore on the main branch or in the work folder
 - a file that isn't there, one with more than 5 MB, a link that leads out of the folder, or a file with rules for Git, such as `.gitignore`
 
-**Agents can read these files**, apart from the second one, which reads the plan and reviews the change. They write the tests and see what those print. cruisectl also keeps what the last run of the setup or the tests has printed, in its data folder. The tests could also send them to every server that you have allowed. So name only files with made-up values or logins for tests, never one with a login that matters.
+**Agents can read these files**, apart from the second one while it reads the plan and reviews the change. If your settings have a `start`, it can read them when it [tries the app](#let-an-agent-try-the-app). They write the tests and see what those print. cruisectl also keeps what the last run of the setup or the tests has printed, in its data folder. The tests could also send them to every server that you have allowed. So name only files with made-up values or logins for tests, never one with a login that matters.
 
 cruisectl never commits or pushes one of these files, and you can't allow it by mistake. With Git, outside of cruisectl, you still can. cruisectl knows them by their path and their content, so there are copies that it can't recognize:
 
@@ -510,7 +527,7 @@ local_port = 5432 # a port of this computer, for tests
 
 **Every service that can be reached can still receive data**, a server on this list and also the service of the AI. Whatever an agent or a test can read, such as your code, it could send there, even to the account of somebody else. So name only servers that you trust.
 
-An agent can't use the local port itself, but it writes the tests, and those can. So name no port behind which something important lies.
+An agent can't use the local port itself, but it writes the tests, and those can. One that [tries the app](#let-an-agent-try-the-app) reaches it like the app. So name no port behind which something important lies.
 
 The connections go straight to the internet and don't use your own proxy.
 

@@ -32,6 +32,7 @@ use serde_json::{Map, Value, json};
 use super::{LostChange, LostInMerge, Open};
 use crate::clean::{clean, clean_code_line, clean_lines, cut_after};
 use crate::domain::review::{About, AiFinding, FindingState, ReviewAnswer, Weight};
+use crate::domain::trial::TrialAnswer;
 use crate::domain::{Failure, Log, RemarkId, Sha, Talk};
 
 pub use answers::{FixAnswers, NoAnswers, answers_shape, read_answers, settle_findings};
@@ -71,6 +72,8 @@ pub struct PointFacts<'a> {
     pub talk: Option<&'a Talk>,
     /// The newest review of our own.
     pub review: Option<&'a ReviewAnswer>,
+    /// The newest trial of the app.
+    pub trial: Option<&'a TrialAnswer>,
     /// The comments of other AIs that the user wants to be fixed.
     pub wanted: &'a [RemarkId],
     /// Whether the agent hears all that the user has ever asked for, so that it can tell what
@@ -194,6 +197,7 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     let has_run = checks.iter().any(|check| check.run.is_some());
     if has_orders || has_run || !(comments.is_empty() && files.is_empty() && lost.is_empty()) {
         comments.extend(comments::small(known, &texts, needs_code));
+        comments.extend(comments::small_of_trial(known, &texts));
     } else {
         // An agent could only guess why these failed.
         let checks = checks.drain(..).map(|check| check.as_point());

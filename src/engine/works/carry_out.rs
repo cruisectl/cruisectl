@@ -444,7 +444,7 @@ impl Task {
     }
 }
 
-fn unknown(what: &str) -> Failure {
+pub(super) fn unknown(what: &str) -> Failure {
     Failure {
         why: format!("nobody knows which {what} it is about"),
         again: false,
@@ -501,6 +501,9 @@ async fn let_agent(task: &Task) -> Outcome {
     };
     if task.record.step == Step::Readiness {
         return readiness::look(task, &place, conversation, unspent).await;
+    }
+    if task.record.step == Step::Try {
+        return try_app::try_it(task, &place, conversation, unspent).await;
     }
     let (end, spent, told) = match task.run_agent(&place, conversation).await {
         Ok(run) => run,
@@ -750,6 +753,10 @@ impl Task {
             Reading::Reviewed(findings) => Heard {
                 notes: about_findings(findings),
                 ..StepEnd::Done(Yield::Reviewed).into()
+            },
+            Reading::Tried(note) => Heard {
+                notes: about_findings(vec![note]),
+                ..StepEnd::Done(Yield::Tried).into()
             },
             Reading::GaveUp(words) => StepEnd::GaveUp(words).into(),
             Reading::Failed(failure) => failed(failure).into(),

@@ -52,6 +52,7 @@ mod tidy_up_tests;
 mod title_tests;
 mod together_tests;
 mod tried_tests;
+mod try_tests;
 mod unfinished_tests;
 mod user_tests;
 pub(in crate::engine) mod world;

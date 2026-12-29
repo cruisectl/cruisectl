@@ -284,9 +284,9 @@ pub struct Truth {
     pub remote: BTreeMap<String, Commit>,
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
-    /// How often a setup began.
     /// How often an app was to start.
     pub app_starts: usize,
+    /// How often a setup began.
     pub setups: usize,
     /// How often the user knew that a setup had undone something.
     pub told_of_lost: usize,
