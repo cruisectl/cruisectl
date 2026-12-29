@@ -13,9 +13,9 @@ use crate::domain::{self, Changes, PrId};
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::clean;
 
-const NO_FOLDER: &str = "There is no work folder of an agent for it either.";
-const UNCHANGED: &str = "Nothing has changed in the work folder yet.";
-const MAY_CHANGE: &str = "The agent still works on it, so it can change at any time.";
+const NO_FOLDER: &str = "There is no work folder of an agent.";
+const UNCHANGED: &str = "Nothing has changed in the work folder.";
+const MAY_CHANGE: &str = "An agent still works on this story, so it can change at any time.";
 const LEFT_OUT: &str = "Not shown, because they could hold a login, can't be read or are a repo \
                         of their own: ";
 

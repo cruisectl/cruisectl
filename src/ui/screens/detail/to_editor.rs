@@ -26,7 +26,7 @@ impl Detail {
         }
         let subject = Subject::find(&self.item, s)?;
         let Some(pr) = self.pr.clone() else {
-            return self.folder.map(|_| Err(IN_FOLDER));
+            return self.changes_in_folder().map(|_| Err(IN_FOLDER));
         };
         let shown = self.shown_changes();
         let Some(changes) = shown.as_ref().and_then(Shown::changes) else {

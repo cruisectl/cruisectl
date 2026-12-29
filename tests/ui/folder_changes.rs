@@ -153,6 +153,8 @@ fn a_missing_folder_and_one_without_changes_are_told_apart() {
     assert!(none.shows("No pull request yet."), "{}", none.text());
     assert!(none.shows("There is no work folder"), "{}", none.text());
     assert!(!none.shows("Nothing has changed"), "{}", none.text());
+    // Then the key is about the story, as on the other tabs.
+    assert!(none.hints().contains("Edit"), "{}", none.text());
 
     let same = changed(|found| found.changes.files.clear());
     assert!(same.shows("Nothing has changed"), "{}", same.text());
@@ -322,6 +324,35 @@ fn a_folder_stays_in_front_when_another_session_goes_on_in_it() {
     assert_eq!(at, Subject::FolderChanges(other));
 }
 
+#[test]
+fn two_works_of_one_repo_are_told_apart() {
+    let data = || {
+        let mut s = one(|work| work.has_begun = true);
+        let works = works_in(&mut s);
+        let mut other = works[0].clone();
+        other.id = id(7);
+        other.branch = "PAY-155-second".into();
+        other.since = works[0].since - SignedDuration::from_mins(5);
+        works.push(other);
+        s
+    };
+    let mut ui = detail(data(), story(155));
+    ui.keys("4l");
+    assert!(
+        ui.shows("2 of 2") && ui.shows("PAY-155-second"),
+        "{}",
+        ui.text()
+    );
+
+    show(&mut ui, data());
+
+    assert!(
+        ui.shows("2 of 2") && ui.shows("PAY-155-second"),
+        "{}",
+        ui.text()
+    );
+}
+
 /// It works in the same folder.
 #[test]
 fn a_session_that_goes_on_replaces_the_one_before() {
@@ -359,6 +390,17 @@ fn a_new_pull_request_takes_its_place() {
     assert!(!ui.shows(INSIDE), "{}", ui.text());
     let (_, at) = ui.looks_for(now()).expect("a question");
     assert_eq!(at, Subject::Changes(pr_id(99)));
+}
+
+/// The keys would change something that nobody sees.
+#[test]
+fn the_folders_cannot_be_switched_behind_a_pull_request() {
+    let mut s = two_folders();
+    pr_in(&mut s, 88).story = Some(StoryKey("PAY-151".into()));
+    let mut ui = tab(s, story(151), "4");
+    assert!(ui.shows("#88 "), "{}", ui.text());
+    ui.keys("l");
+    assert!(ui.bottom().contains("tab"), "{}", ui.text());
 }
 
 #[test]

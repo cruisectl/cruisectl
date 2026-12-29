@@ -125,7 +125,7 @@ impl<'a> Subject<'a> {
     /// Whose work folders may have changes that no pull request shows. A session that isn't the
     /// newest one of its repo worked in the same folder as that.
     pub fn folder_owners(&self) -> Vec<FolderOwner> {
-        if !self.prs.is_empty() || self.run.is_some() {
+        if !self.prs.is_empty() {
             return Vec::new();
         }
         let works = |is_over: bool| {

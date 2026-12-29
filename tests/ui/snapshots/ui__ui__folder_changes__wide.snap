@@ -8,7 +8,7 @@ expression: ui.text()
  shop/billing-api PAY-151-rate-limit   work folder
 
 ❯No pull request yet. This is what the work folder has changed, committed or not, compared with
- commit 4f06d3a of the main branch. The agent still works on it, so it can change at any time.
+ commit 4f06d3a of the main branch. An agent still works on this story, so it can change at any time.
 
  2 files   +15 -0
    src/http/limit.rs   +14 -0
