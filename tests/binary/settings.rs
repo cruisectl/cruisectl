@@ -71,7 +71,7 @@ fn a_key_that_you_took_from_another_action_is_yours() {
 
     ui.press("u");
 
-    ui.wait_for(&["Open My work"]);
+    ui.wait_for(&["Go to My work"]);
     ui.quit();
 }
 
