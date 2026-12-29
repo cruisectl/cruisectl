@@ -297,6 +297,17 @@ fn the_story_goes_along_and_the_form_says_where() {
     assert_eq!(errand.story, Some(goes(trip)));
 }
 
+/// Such a board of Jira has columns for the review too.
+#[test]
+fn a_story_of_a_board_without_sprints_goes_along() {
+    let data = Snapshot {
+        board: BoardKind::Columns,
+        ..snapshot()
+    };
+    let mut ui = form_of(data, DRAFT, goes);
+    assert!(sent(&ui.ctrl('s')).1.story.is_some());
+}
+
 #[test]
 fn a_story_that_stays_says_why_in_the_form_and_in_the_question() {
     let to = stays(trip(&snapshot(), DRAFT));
@@ -322,6 +333,28 @@ fn a_story_that_is_there_already_needs_no_word_in_the_question() {
     assert!(ui.shows("is in \"In Review\" already."), "{}", ui.text());
     assert!(!ui.shows("Move to review"), "{}", ui.text());
     assert_eq!(sent(&ui.ctrl('s')).1.story, None);
+}
+
+/// Nothing is asked about it either.
+#[test]
+fn an_issue_without_statuses_needs_no_word_in_the_question() {
+    let mut ui = form_of(snapshot(), DRAFT, |trip| {
+        ToReview::OnlyOpenOrClosed(trip.key)
+    });
+    assert_eq!(sent(&ui.ctrl('s')).1.story, None);
+}
+
+/// A pull request for several stories of Jira is rare, and its page names them.
+#[test]
+fn the_form_says_nothing_about_other_stories_of_jira() {
+    let own = trip(&snapshot(), DRAFT).key;
+    let data = with(|s| {
+        let others = s.stories.iter().filter(|story| !is_done(s, story));
+        let others = others.map(|story| story.key.clone());
+        pr_in(s, DRAFT).also = others.filter(|key| *key != own).collect();
+    });
+    let ui = form_of(data, DRAFT, goes);
+    assert!(!ui.shows("where they are"), "{}", ui.text());
 }
 
 #[test]

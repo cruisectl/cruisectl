@@ -411,7 +411,8 @@ fn only_here(name: &str) -> String {
     format!("Your settings allow only models on this computer for {name}, so nothing was sent.")
 }
 
-fn are_all_local(agents: &[AgentEntry]) -> bool {
+/// Not if a model of Ollama has a name of those that run on the internet.
+pub(in crate::engine) fn are_all_local(agents: &[AgentEntry]) -> bool {
     let is_local = |agent: &AgentEntry| {
         let model = agent.model.as_deref();
         let model = model.and_then(|model| model.strip_prefix("ollama/"));

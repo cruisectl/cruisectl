@@ -32,6 +32,7 @@ mod said;
 pub(super) mod search;
 pub(in crate::ui) mod shorten;
 mod since;
+mod split;
 mod story;
 mod subject;
 mod tab;
@@ -62,6 +63,7 @@ use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 use doc::Doc;
 use facts::Facts;
+pub(in crate::ui) use frame::{PageEdges, PageMark, PagePlaces};
 pub(in crate::ui) use need_round::NeedRound;
 use pager::Pager;
 use picking::Picked;
@@ -180,6 +182,11 @@ impl Detail {
     /// The item and the open tab.
     pub fn scene(&self) -> (ItemRef, Tab) {
         (self.item.clone(), self.tab)
+    }
+
+    /// Whether the data still has it.
+    pub fn is_there(&self, snapshot: &Snapshot) -> bool {
+        Subject::find(&self.item, snapshot).is_some()
     }
 
     pub fn is_about(&self, item: &ItemRef) -> bool {
@@ -681,15 +688,19 @@ impl Detail {
                     of(domain::Subject::Changes),
                     of(domain::Subject::Talk),
                     of(domain::Subject::Hints),
+                    of(domain::Subject::Split),
                 ];
                 let hints = self.pr.as_ref().and_then(|pr| self.looks.hints(pr));
                 let hints = hints.map(|known| words::age(context.now, known.at));
+                let split = self.pr.as_ref().and_then(|pr| self.looks.split(pr));
+                let split = split.map(|known| words::age(context.now, known.at));
                 states
                     .into_iter()
                     .chain([
                         since.map(|(text, _)| text),
                         has_ages.then_some(minute),
                         hints,
+                        split,
                     ])
                     .flatten()
                     .collect()

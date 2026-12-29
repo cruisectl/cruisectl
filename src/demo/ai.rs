@@ -46,6 +46,8 @@ impl Programs for MadeUp {
             () = sleep(TIME) => {}
         }
         let answer = match job.data["note"].as_str() {
+            // Only a pull request that is to be split has a size that it should have.
+            _ if job.data.get("most_lines").is_some() => split(&job.data),
             // Only a pull request has files.
             _ if job.data["files"].is_array() => hints(&job.data),
             // And only its comments come in threads.
@@ -110,6 +112,34 @@ fn improved(story: &serde_json::Value, note: Option<&str>) -> serde_json::Value 
         "questions": [],
         "questions_title": "Open questions",
     })
+}
+
+/// The first file goes first, so that there is something to see.
+fn split(pr: &serde_json::Value) -> serde_json::Value {
+    let list = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
+    let of = |list: Vec<serde_json::Value>, key: &str| -> Vec<serde_json::Value> {
+        list.into_iter().map(|one| one[key].clone()).collect()
+    };
+    let files = of(list(&pr["files"]), "path");
+    let criteria = of(list(&pr["story"]["criteria"]), "number");
+    let part = |title: &str, words: &str, files: &[serde_json::Value], criteria: &[_]| json!({"title": title, "words": words, "files": files, "criteria": criteria});
+    let parts = match files.split_first() {
+        Some((first, others)) if !others.is_empty() => vec![
+            part(
+                "Prepare it",
+                "Nothing uses it yet.",
+                std::slice::from_ref(first),
+                &[],
+            ),
+            part("Use it", "It needs the first part.", others, &criteria),
+        ],
+        _ => Vec::new(),
+    };
+    let why = match parts.len() {
+        0 => "It is one file, so it can stay one. The AI of the demo made this up.",
+        _ => "The first file can go alone. The AI of the demo made this up.",
+    };
+    json!({"why": why, "parts": parts})
 }
 
 /// At the first new line of two files, so that there is something to go to.

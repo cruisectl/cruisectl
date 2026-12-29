@@ -55,6 +55,7 @@ use serde_json::Value;
 pub use environment::{Environment, Installed};
 pub use error::AiError;
 pub(crate) use events::objects_in;
+pub(crate) use hints::changed_lines;
 pub use hints::{BadHints, ToReviewWithHints, hints_job, read_hints};
 pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_improved};
 pub use place::{Models, Ollama, Place};

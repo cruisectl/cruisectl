@@ -24,6 +24,8 @@ pub struct AgentOffer {
     pub local: Vec<LocalNote>,
     /// What these agents can't do, and what they still need, those that review too.
     pub notes: Vec<AgentNote>,
+    /// The repos in which no agent may work yet, but could after a yes of the user.
+    pub to_allow: Vec<RepoToAllow>,
 }
 
 /// What the user should know about an agent before they start it, because others can do more.
@@ -91,6 +93,9 @@ pub struct AgentRepo {
     pub agents: Vec<AgentKind>,
     /// Why the first one isn't the one that the settings name for the work, if they name one.
     pub passed_over: Option<String>,
+    /// Why the form begins with this repo, if the settings and the title of the story don't
+    /// name the same one.
+    pub why_first: Option<String>,
     /// Whether the settings name a command for its tests, or nobody can say that.
     pub has_tests: bool,
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.
@@ -217,6 +222,55 @@ pub enum AgentRequest {
     },
     /// Asks what a stop of this session would leave unsaved.
     OpenWork(Uuid),
+    /// Lets an agent see the code of a repo from now on. It starts none. The answer is a new
+    /// offer.
+    Allow(Box<AgentYes>),
+}
+
+/// A repo whose settings allow no agent, and what a yes of the user would change. The whole
+/// repo gets it, as an agent may only see a repo if all folders of it say so.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoToAllow {
+    /// As in [`AgentRepo::name`].
+    pub repo: String,
+    /// All folders of it in the settings, also those that are missing right now.
+    pub folders: Vec<String>,
+    /// Those that could start come first.
+    pub agents: Vec<AgentToAllow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentToAllow {
+    /// As in [`AgentKind::id`].
+    pub id: String,
+    /// For the user.
+    pub name: String,
+    /// The only one that the yes is for. Without one, it is for all models.
+    pub model: Option<String>,
+    /// Why a yes to it would be of no use.
+    pub why_not: Option<String>,
+    /// As soon as a repo names an agent, no other AI program gets the stories of its projects.
+    pub loses: Vec<LostStories>,
+}
+
+/// An AI program that writes and checks stories today, and couldn't after the yes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LostStories {
+    /// For the user.
+    pub program: String,
+    /// The projects of these stories.
+    pub projects: Vec<String>,
+}
+
+/// What the user has said yes to. If anything of it isn't so any more, the settings stay.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentYes {
+    pub story: StoryKey,
+    /// The whole question, as they saw it.
+    pub seen: RepoToAllow,
+    /// One of its agents.
+    pub agent: String,
+    pub model: Option<String>,
 }
 
 /// What an agent that runs has not saved yet. A stop deletes none of it.
@@ -284,6 +338,12 @@ impl AgentOffer {
     pub fn note(&self, agent: &str, model: Option<&str>) -> Option<&AgentNote> {
         let mut notes = self.notes.iter();
         notes.find(|note| note.agent == agent && note.model.as_deref() == model)
+    }
+
+    /// Those that a yes would let see the code of a repo.
+    pub fn agents_to_allow(&self) -> impl Iterator<Item = &AgentToAllow> {
+        let all = self.to_allow.iter().flat_map(|repo| &repo.agents);
+        all.filter(|agent| agent.why_not.is_none())
     }
 
     pub fn repo(&self, name: &str) -> Option<&AgentRepo> {

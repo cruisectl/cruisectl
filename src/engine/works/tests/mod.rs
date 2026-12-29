@@ -40,6 +40,7 @@ mod renew_tests;
 mod review_tests;
 mod reviewed_tests;
 mod reword_tests;
+mod running_tests;
 mod saving_tests;
 mod seen_notes_tests;
 mod settle_tests;
@@ -57,7 +58,7 @@ mod user_tests;
 pub(in crate::engine) mod world;
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -73,7 +74,7 @@ use self::world::*;
 use super::outside::Written;
 use super::*;
 use crate::agent::{
-    AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, TestEnd, TestStop,
+    AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, Tell, TestEnd, TestStop,
 };
 use crate::ai;
 use crate::domain::fixtures;

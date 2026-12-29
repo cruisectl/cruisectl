@@ -155,6 +155,8 @@ impl PrState {
 pub enum Link {
     /// The user said so, also if it is that there is no story.
     Manual,
+    /// An agent has opened it for this story, and it doesn't name the story itself.
+    Own,
     /// GitHub says that it closes this issue.
     Closes,
     Branch,
@@ -173,7 +175,7 @@ impl Link {
     pub fn is_sure(self) -> bool {
         matches!(
             self,
-            Self::Manual | Self::Closes | Self::Branch | Self::Title
+            Self::Manual | Self::Own | Self::Closes | Self::Branch | Self::Title
         )
     }
 }

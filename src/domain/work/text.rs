@@ -100,6 +100,11 @@ fn failed(step: Step, why: &str) -> String {
     }
 }
 
+fn stalled(step: Step) -> String {
+    let step = capital(step);
+    format!("{step} keeps stalling. Go on to try again, or drop the work.")
+}
+
 fn limit_reached(whose: &str, kind: LimitKind) -> String {
     let kind = limit(kind);
     format!("{whose} reached its {kind} limit. Go on for as much again, or drop the work.")
@@ -138,6 +143,7 @@ fn question(need: &Need) -> String {
         Need::NotReady(answer) => not_ready(answer),
         Need::NotChecked(why) => not_checked(why),
         Need::ChecksOpen(list) => agree::question(list),
+        Need::ChecksNotSettled { step, why } => agree::not_settled(*step, why),
         Need::ChecksUnread => agree::UNREAD.into(),
         Need::StepFailed { step, why } => failed(*step, &quoted(why)),
         Need::PriceUnknown {
@@ -145,10 +151,7 @@ fn question(need: &Need) -> String {
             why,
             is_limited,
         } => price_unknown(*step, &quoted(why), *is_limited),
-        Need::Stalled(step) => {
-            let step = capital(*step);
-            format!("{step} keeps stalling. Go on to try again, or drop the work.")
-        }
+        Need::Stalled(step) => stalled(*step),
         Need::StepLimit { step, kind } => limit_reached(&capital(*step), *kind),
         Need::WorkLimit(kind) => limit_reached("The work", *kind),
         Need::StepUnclear(Step::AskCopilot) => ASKED_COPILOT.into(),
@@ -358,7 +361,7 @@ fn not_ready(answer: &ReadyAnswer) -> String {
     )
 }
 
-const OTHER_REVIEWER: &str =
+pub(super) const OTHER_REVIEWER: &str =
     "You can also name another \"reviewer\" for this repo in your settings.";
 const ASKED_COPILOT: &str = "It's unclear whether Copilot was asked for a review. Look at the \
     pull request. You can go on to look again, have it asked once more, or go on without it.";

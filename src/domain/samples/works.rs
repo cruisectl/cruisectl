@@ -246,6 +246,10 @@ pub fn holds() -> Vec<Hold> {
         Need::NotesRefused(refused_notes().iter().map(RefusedNote::point).collect()),
         Need::WaitedTooLong(Why::Conflicts),
         Need::NoTidyUp("a dependency is changed: Cargo.toml".into()),
+        Need::ChecksNotSettled {
+            step: Step::Agree,
+            why: "it isn't installed".into(),
+        },
     ];
     let others = [
         Hold::Paused,
@@ -269,6 +273,40 @@ pub fn run_notes() -> RunNotes {
     }
 }
 
+/// One for each thing that an agent can do.
+pub fn running() -> Vec<(WorkId, Running)> {
+    let deeds = [
+        Deed::Read,
+        Deed::Search,
+        Deed::Change,
+        Deed::Run,
+        Deed::Other,
+    ];
+    let acts = deeds
+        .into_iter()
+        .flat_map(|deed| [Act::Does(deed), Act::Did(deed)]);
+    let acts = acts
+        .chain([Act::Thinks, Act::ThinksOrDoes, Act::Waits])
+        .map(Some);
+    let steps = acts.chain([None]).zip(1..).map(|(act, number)| {
+        let is_told = act.is_some();
+        let running = Running {
+            step: Step::Build,
+            began: at(1),
+            limit: is_told.then_some(3600),
+            heard: is_told.then(|| at(2)),
+            agent: AgentNow {
+                act,
+                turns: is_told.then_some(3),
+                tokens: is_told.then_some(1200),
+                micro_dollars: is_told.then_some(25_000),
+            },
+        };
+        (WorkId(Uuid::from_u128(number)), running)
+    });
+    steps.collect()
+}
+
 /// Every field, every phase and every kind of question.
 pub fn work_views() -> Vec<WorkView> {
     let first = WorkView {
@@ -281,6 +319,7 @@ pub fn work_views() -> Vec<WorkView> {
         agent: Some("claude".into()),
         phase: Phase::Doing(Step::Fix),
         step: Some(Step::Rerun { run: 5, attempt: 1 }),
+        running: Some(running()[0].1),
         hold: None,
         wait: Some(Waiting {
             why: Why::UsageLimit,
@@ -343,6 +382,7 @@ pub fn work_views() -> Vec<WorkView> {
         agent: None,
         phase,
         step: None,
+        running: None,
         hold,
         wait: None,
         pr: None,

@@ -7,7 +7,7 @@ use tokio::time::sleep;
 
 use super::*;
 use crate::ai::Program;
-use crate::domain::work::LimitKind;
+use crate::domain::work::{Act, AgentNow, Deed, LimitKind};
 use crate::pty::network_tests::{HOST, ask, echo};
 use crate::pty::tests::fake::{SECRET, wait_until};
 use crate::pty::{Internet, start_piped_with};
@@ -82,6 +82,71 @@ async fn who_may_only_read_can_not_change_the_files() {
     assert!(!stage.fake.folder.join("new").exists());
 }
 
+/// Plays a step that has a shell, but no tool for changing files.
+fn trying(body: &str) -> (Stage, StepJob) {
+    let mut stage = Stage::new();
+    let lines = good().replace("\"Edit\", \"Write\", ", "");
+    stage.play_only(&format!("cat >/dev/null\n{body}\n{lines}"));
+    stage.is_copy = true;
+    let mut job = job();
+    job.rights = Rights::Try;
+    (stage, job)
+}
+
+/// What programs write there would otherwise get into the pull request.
+#[tokio::test]
+async fn what_it_writes_never_reaches_the_work_folder() {
+    if !has_sandbox() {
+        return;
+    }
+    let (mut stage, job) = trying("echo built >made && echo fine >\"$TMPDIR/note\"");
+    stage.is_copy = false;
+    let end = stage.run(job.clone()).await;
+    let StepEnd::Failed { why, again: false } = &end.end else {
+        panic!("{:?}", end.end);
+    };
+    assert!(why.contains("only in a copy"), "{why}");
+    assert!(!stage.fake.folder.join("made").exists() && !stage.fake.temp.join("note").exists());
+
+    stage.is_copy = true;
+    let end = stage.run(job).await;
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+    // A build has to write there.
+    assert!(stage.fake.folder.join("made").exists());
+    assert_eq!(stage.note("note"), "fine\n");
+}
+
+#[tokio::test]
+async fn it_cannot_change_what_git_has() {
+    if !has_sandbox() {
+        return;
+    }
+    let (stage, job) = trying(
+        "git log --format=%s >\"$TMPDIR/log\"; echo two >file; git status --short >\"$TMPDIR/status\"
+         { git commit -qam two; echo \"$?\"; git branch new; echo \"$?\"
+         git config made.up x; echo \"$?\"; echo x >.git/hooks/pre-commit; echo \"$?\"
+         } 2>/dev/null >\"$TMPDIR/ends\"",
+    );
+    let branches = |stage: &Stage| {
+        let fake = &stage.fake;
+        let heads = ["log", "--all", "--format=%s %D"];
+        [&fake.git, &fake.store].map(|git| fake.git(git, &heads))
+    };
+    let before = branches(&stage);
+    let end = stage.run(job).await;
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+
+    // It can still look.
+    assert_eq!(stage.note("log"), "one\n");
+    assert_eq!(stage.note("status"), " M file\n");
+    let ends = stage.note("ends");
+    assert!(
+        ends.lines().count() == 4 && !ends.lines().any(|end| end == "0"),
+        "{ends}"
+    );
+    assert_eq!(branches(&stage), before);
+}
+
 #[tokio::test]
 async fn time_up_keeps_the_files() {
     if !has_sandbox() {
@@ -125,7 +190,9 @@ async fn a_stop_ends_everything() {
     stage.play_only("(setsid sleep 1000 &); echo half >made; exec sleep 1000");
     let stop = CancellationToken::new();
     let place = stage.place();
-    let running = stage.runner.run(&WORK, &place, job(), stop.clone());
+    let running = stage
+        .runner
+        .run(&WORK, &place, job(), stop.clone(), &|_, _| {});
     let stopping = async {
         wait_until(|| stage.fake.folder.join("made").exists()).await;
         stop.cancel();
@@ -136,7 +203,10 @@ async fn a_stop_ends_everything() {
 
     // It doesn't even start.
     fs::remove_file(stage.fake.folder.join("made")).expect("remove");
-    let end = stage.runner.run(&WORK, &place, job(), stop).await;
+    let end = stage
+        .runner
+        .run(&WORK, &place, job(), stop, &|_, _| {})
+        .await;
     assert_eq!(end.end, StepEnd::Stopped);
     assert!(!stage.fake.folder.join("made").exists());
 }
@@ -306,7 +376,7 @@ async fn giving_up_ends_the_agent() {
     let place = stage.place();
     let running = stage
         .runner
-        .run(&WORK, &place, job(), CancellationToken::new());
+        .run(&WORK, &place, job(), CancellationToken::new(), &|_, _| {});
     tokio::select! {
         _ = running => panic!("it should go on"),
         () = wait_until(|| stage.fake.folder.join("made").exists()) => {}
@@ -316,7 +386,7 @@ async fn giving_up_ends_the_agent() {
 }
 
 /// Its service is always there. What the settings name is only for those that work,
-/// and the port only for tests.
+/// and the port only for tests and for one that tries the app.
 #[tokio::test]
 async fn an_agent_reaches_its_service_and_not_much_else() {
     if !has_sandbox() {
@@ -354,4 +424,37 @@ async fn an_agent_reaches_its_service_and_not_much_else() {
         assert_eq!(end.blocked.len(), hosts.len() - reached);
     }
     assert_eq!(internet.connected().len(), 5);
+    // An app can need both, such as a database on this computer.
+    let mut job = job();
+    job.rights = Rights::Try;
+    stage.is_copy = true;
+    let end = stage.run(job).await;
+    let answers = stage.note("answers");
+    assert_eq!(answers.matches("welcome").count(), 4, "{answers}");
+    assert_eq!(end.blocked.len(), 1);
+}
+
+#[tokio::test]
+async fn it_tells_what_the_agent_does_before_the_end() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Stage::new();
+    let using = r#"{"type":"assistant","message":{"id":"msg_1","content":[{"type":"tool_use","id":"a","name":"Bash","input":{}}]}}"#;
+    let retry = r#"{"type":"system","subtype":"api_retry","retry_delay_ms":4000}"#;
+    stage.play(&format!(
+        "echo '{using}'; sleep 0.3; echo '{retry}'; sleep 0.3"
+    ));
+    let told = std::sync::Mutex::new(Vec::new());
+    let tell = |now: AgentNow, _| told.lock().expect("no panic").push(now.act);
+    let place = stage.place();
+    let stop = CancellationToken::new();
+
+    let end = stage.runner.run(&WORK, &place, job(), stop, &tell).await;
+
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+    let told = told.into_inner().expect("no panic");
+    let first = [Some(Act::Does(Deed::Run)), Some(Act::Waits)];
+    assert_eq!(told[..2], first, "{told:?}");
+    assert!(told.len() > 2 && told[2..].iter().all(|act| *act != Some(Act::Waits)));
 }

@@ -19,13 +19,14 @@ use super::leak::Seen;
 use super::lines::Lines;
 use super::owner::{self, Registry};
 use super::passed::without_codes;
+use super::program::Program;
 use super::refusal::Refusal;
 use super::watch::{Limit, Watch};
 use super::words::Words;
-use super::{AgentEnd, AgentPlace, Sign, StepJob, StepRunner};
+use super::{AgentEnd, AgentPlace, News, Rights, Sign, StepJob, StepRunner, Tell};
 use crate::ai;
 use crate::ai::local::OLLAMA_PORT;
-use crate::domain::work::{LimitKind, StepEnd, WorkId};
+use crate::domain::work::{Act, AgentNow, LimitKind, StepEnd, WorkId};
 use crate::pty::{Launch, Limits, Piped, Size, StartError, start_piped};
 
 /// Starts a program, or says why not.
@@ -176,6 +177,7 @@ impl StepRunner for Runner {
         place: &AgentPlace,
         job: StepJob,
         stop: CancellationToken,
+        tell: Tell<'_>,
     ) -> AgentEnd {
         if stop.is_cancelled() {
             return AgentEnd::only(StepEnd::Stopped);
@@ -197,17 +199,27 @@ impl StepRunner for Runner {
         // The program did something else than we asked for, or enough.
         let mut is_over = false;
         let stop_all = stop.child_token();
+        let mut teller = Teller::new(tell, program);
         let following = follow(&piped, &mut watch, &stop_all, |piece, watch| {
+            let mut is_new = false;
             for line in lines.take(piece) {
                 watch.heard();
+                teller.waits = false;
                 for sign in program.read(&line) {
                     match sign {
                         Sign::Strange(_) | Sign::Over => is_over = true,
-                        Sign::Retry { at: Some(at) } => watch.waits_until(at),
+                        Sign::Retry { at } => {
+                            teller.waits = true;
+                            if let Some(at) = at {
+                                watch.waits_until(at);
+                            }
+                        }
                         _ => {}
                     }
                 }
+                is_new = true;
             }
+            teller.look(program, is_new);
             !is_over
         });
         let over = CancellationToken::new();
@@ -315,6 +327,41 @@ impl Runner {
     }
 }
 
+/// Tells what an agent does.
+struct Teller<'a> {
+    tell: Tell<'a>,
+    /// The program tries again later.
+    waits: bool,
+    last: AgentNow,
+}
+
+impl<'a> Teller<'a> {
+    fn new(tell: Tell<'a>, program: &dyn Program) -> Self {
+        Self {
+            tell,
+            waits: false,
+            last: program.now(),
+        }
+    }
+
+    /// `has_line` says whether the program has told something since the last look.
+    fn look(&mut self, program: &dyn Program, has_line: bool) {
+        let now = program.now();
+        let act = if self.waits {
+            Some(Act::Waits)
+        } else {
+            now.act
+        };
+        let now = AgentNow { act, ..now };
+        if has_line {
+            (self.tell)(now, News::Line);
+        } else if now != self.last {
+            (self.tell)(now, News::Count);
+        }
+        self.last = now;
+    }
+}
+
 /// What the user should know, also about logins that were left before.
 pub(super) fn with_left(left: &Mutex<Option<About>>, login: Option<String>) -> Option<String> {
     let left = left.lock().unwrap_or_else(PoisonError::into_inner).take();
@@ -328,6 +375,9 @@ pub(super) fn with_left(left: &Mutex<Option<About>>, login: Option<String>) -> O
 fn step_for(job: &StepJob, place: &AgentPlace) -> Result<Box<dyn Step>, String> {
     let choice = &job.choice;
     let name = choice.program.name();
+    if job.rights == Rights::Try && !place.is_copy {
+        return Err("An agent can try out an app only in a copy of the work".into());
+    }
     if !choice.allowed.contains(&choice.program) {
         return Err(format!("The settings don't allow {name}"));
     }
