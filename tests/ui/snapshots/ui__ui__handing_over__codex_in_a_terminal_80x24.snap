@@ -5,12 +5,12 @@ expression: ui.text()
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Start an agent for PAY-155
-
  ❯ Repo     ← shop/billing-api (1 of 2) →
    Agent    Codex
    Works    ← in a terminal, with you →
    Story    ← goes from To Do to In Progress →
    Branch   feat/PAY-155-cache-customer-lookup
+   Commits  Robin Example <12345678+robin-example@users.noreply.github.com>
 
    Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.
    Start it, and cruisectl shows the command for that.

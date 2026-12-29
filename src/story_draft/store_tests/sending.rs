@@ -130,6 +130,46 @@ fn every_try_has_its_own_mark_and_all_of_them_are_kept() {
     assert_eq!(all(&store), [third]);
 }
 
+/// Only a try that nobody knows the end of ties the draft to its place.
+#[test]
+fn a_refused_try_is_not_an_open_one() {
+    let home = Home::new();
+    let store = home.store("work");
+    let no = save(&store, &refused(&save(&store, &sent(&draft("a")))));
+    let again = save(&store, &refused(&save(&store, &sent(&no))));
+    assert_eq!(again.marks().len(), 2);
+    assert!(!again.has_open_try());
+    assert_eq!(all(&store), [again]);
+
+    let mut late = home.store("late");
+    late.disk.now = || time("12:00:00");
+    let lost = save(&late, &sent(&draft("b")));
+    assert!(lost.has_open_try());
+    late.disk.now = || time("12:02:00");
+    let missing = save(&late, &at(DraftStage::Missing, &lost));
+    let no = save(&late, &refused(&save(&late, &sent(&missing))));
+    assert!(no.has_open_try());
+    // A copy goes on without the refused one.
+    assert_eq!(no.copy().marks(), [lost.mark]);
+    assert_eq!(all(&late), [no]);
+}
+
+/// Another window saved the same draft while the request was on its way.
+#[test]
+fn a_refusal_counts_also_if_the_draft_was_saved_meanwhile() {
+    let home = Home::new();
+    let (one, two) = (home.store("work"), home.store("work"));
+    let ours = save(&one, &sent(&draft("a")));
+    let theirs = save(&two, &ours);
+    assert!(theirs.has_open_try());
+
+    let no = save(&one, &refused(&ours));
+
+    assert_eq!((no.id, no.marks()), (ours.id, vec![ours.mark]));
+    assert!(!no.has_open_try());
+    assert_eq!(all(&one), [no]);
+}
+
 fn time(text: &str) -> Timestamp {
     format!("2030-01-01T{text}Z").parse().expect("a time")
 }

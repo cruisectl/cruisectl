@@ -8,9 +8,23 @@ use crate::domain::agreed::Agreed;
 use crate::domain::weakened::WeakId;
 use crate::domain::{Gap, PrId, ReadyAnswer, RemarkId, Sha};
 
-/// A finding of our own reviewer.
+/// A finding of our own reviewer, or of an agent that has tried the app.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct FindingId(pub String);
+
+/// Before the ID of what a trial has found. The one of a review is only a hash.
+const OF_TRIAL: &str = "trial/";
+
+impl FindingId {
+    pub(in crate::domain) fn of_trial(hash: &str) -> Self {
+        Self(format!("{OF_TRIAL}{hash}"))
+    }
+
+    /// Whether the app has shown it, so that only another trial can tell what became of it.
+    pub fn is_of_trial(&self) -> bool {
+        self.0.starts_with(OF_TRIAL)
+    }
+}
 
 /// An order of the user. The work counts them, and no number comes twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -73,6 +87,12 @@ pub enum Need {
     /// The agents don't agree how to check the criteria of the story, or couldn't say it. This
     /// is the list as the user has to see it.
     ChecksOpen(Agreed),
+    /// One of the steps that settle how to check them came to nothing, for this reason. If the
+    /// user goes on, they get the list with what is open.
+    ChecksNotSettled {
+        step: Step,
+        why: String,
+    },
     /// This version can't read how they will be checked.
     ChecksUnread,
     StepFailed {
@@ -127,6 +147,8 @@ pub enum Need {
     MergesUsed,
     /// Our reviewer read as many commits as it may without the user.
     ReviewsUsed,
+    /// The app was tried as often as it may without the user.
+    TrialsUsed,
     /// The agent has rejected these, and our reviewer still holds them up. The user decides
     /// about each.
     Disputed(Vec<Open>),

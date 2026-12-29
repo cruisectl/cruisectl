@@ -31,6 +31,8 @@ use crate::ports::{
 use crate::secrets::SecretStore;
 use crate::store::mark_github;
 
+mod writing;
+
 struct Profile {
     both: Both,
     dir: TempDir,
@@ -1112,25 +1114,21 @@ async fn a_note_for_the_ai_stays_in_the_window() {
     }
 }
 
-/// The window doesn't offer it, but another one could still ask.
+/// Notes of agents are about stories of Jira.
 #[tokio::test]
-async fn an_issue_can_not_be_written_yet() {
+async fn an_issue_can_not_be_made_of_a_note_yet() {
     let profile = Profile::new(ISSUES);
     let engine = profile.synced().await;
     engine
         .keep_drafts(Desk::new(drafts(&profile.dir), None))
         .await;
     let account = engine.lock().whose.account.clone();
-    let from_notes = StoryRequest::FromNoticed {
+    let request = StoryRequest::FromNoticed {
         noticed: Vec::new(),
     };
-    for request in [StoryRequest::Start { sprint: None }, from_notes] {
-        let answer = engine.new_story(account.clone(), request).await;
-        let why = IssueGap::Create.why();
-        assert_eq!(answer, StoryAnswer::Failed(why.into()));
-    }
-    let on_disk = drafts(&profile.dir).all().expect("drafts");
-    assert!(on_disk.drafts.is_empty());
+    let answer = engine.new_story(account, request).await;
+    let why = IssueGap::Create.why();
+    assert_eq!(answer, StoryAnswer::Failed(why.into()));
 }
 
 /// Nobody is connected, so only the settings say where the stories are.

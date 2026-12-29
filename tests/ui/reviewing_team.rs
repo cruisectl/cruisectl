@@ -661,7 +661,7 @@ fn what_is_with_the_team_already_can_move_its_story_alone() {
     let effects = ui.ctrl('s');
 
     assert_eq!(effects, [act(1, trip.action(), false)]);
-    assert!(!ui.shows("Reviewers >"), "{}", ui.text());
+    assert!(!ui.shows("Reviewers   "), "{}", ui.text());
     let options = vec![Choice {
         via: "31".into(),
         label: "Review".into(),

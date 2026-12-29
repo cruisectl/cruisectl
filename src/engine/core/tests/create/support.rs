@@ -1,5 +1,7 @@
 //! Windows in which new stories are written, and an engine for them.
 
+use std::path::{Path, PathBuf};
+
 use super::*;
 
 pub const TITLE: &str = "Pay by card";
@@ -30,10 +32,16 @@ pub fn paths(dir: &TempDir) -> Paths {
 }
 
 pub async fn writer() -> Writer {
+    writer_with(|_| None).await
+}
+
+/// `settings` makes their file in this folder.
+pub async fn writer_with(settings: impl FnOnce(&Path) -> Option<PathBuf>) -> Writer {
     let t = synced_engine().await;
+    let settings = settings(t.dir.path());
     let store = drafts(&t.dir);
     let (ahead, pace) = (store.ahead.clone(), store.pace.clone());
-    t.engine.keep_drafts(Desk::new(store, None)).await;
+    t.engine.keep_drafts(Desk::new(store, settings)).await;
     Writer { t, ahead, pace }
 }
 

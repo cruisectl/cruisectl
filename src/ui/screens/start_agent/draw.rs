@@ -73,6 +73,8 @@ enum How {
     Whole,
     /// Only when it stops. In a small window, what the user agrees to needs the room.
     Short,
+    /// As short, with one row less about the setup too.
+    Least,
     Nothing,
 }
 
@@ -82,7 +84,15 @@ struct Value {
     name: &'static str,
     /// All of it, since the user agrees to it.
     rows: Vec<String>,
+    /// Below it, and nothing to choose.
+    why: Vec<String>,
     is_choice: bool,
+}
+
+impl Value {
+    fn height(&self) -> usize {
+        self.rows.len() + self.why.len()
+    }
 }
 
 impl AgentSheet {
@@ -100,11 +110,12 @@ impl AgentSheet {
         let [_, inner] = beside_margin(inside);
         let columns = usize::from(inner.width);
         let values = self.values(columns);
-        let values_height = values.iter().map(|value| value.rows.len()).sum();
+        let values_height = values.iter().map(Value::height).sum();
         let reasons = self.reasons(columns);
         let last = 1 + usize::from(self.can_start());
         let texts = LEAST_OF_TEXT + self.least_of_task();
-        let fixed = last + values_height + self.branch(columns).len() + texts;
+        let below_values = self.facts(columns);
+        let fixed = last + values_height + below_values.len() + texts;
         let height = usize::from(inside.height);
         let about = self.about_in(columns, height.saturating_sub(fixed), reasons.len());
         let used = fixed + about.len();
@@ -125,22 +136,11 @@ impl AgentSheet {
         let spare = room - reasons.len();
         let gap = usize::from(spare > 0);
         let height = |lines: usize| Constraint::Length(u16::try_from(lines).unwrap_or(0));
-        let [
-            _,
-            top,
-            branch,
-            between,
-            above,
-            told,
-            task,
-            below,
-            send,
-            keys,
-        ] =
+        let [_, top, facts, between, above, told, task, below, send, keys] =
             Layout::vertical([
                 height(usize::from(spare > FOR_GAP)),
                 height(values_height),
-                height(self.branch(columns).len()),
+                height(below_values.len()),
                 height(gap),
                 height(about.len()),
                 Constraint::Fill(1),
@@ -156,7 +156,7 @@ impl AgentSheet {
         for value in &values {
             self.draw_value(frame, &mut rows, value, theme, hits);
         }
-        self.draw_branch(frame, branch, theme);
+        draw_facts(frame, facts, below_values, theme);
         // It comes later than the rest, so it takes a row that is empty without it. Otherwise
         // a click could meet something else.
         if let Some(gaps) = gaps {
@@ -261,11 +261,13 @@ impl AgentSheet {
         let agent = self
             .agent()
             .map(|agent| named(&agent.name, model(agent).as_deref()));
+        let why_first = self.repo().and_then(|repo| repo.why_first.as_deref());
         let mut values = vec![
             Value {
                 row: Row::Repo,
                 name: "Repo",
                 rows: counted(repo, self.repo, self.repos()),
+                why: why_first.map_or_else(Vec::new, |why| rows(&clean(why))),
                 is_choice: self.repos() > 1,
             },
             Value {
@@ -276,6 +278,7 @@ impl AgentSheet {
                     self.agent,
                     self.agents(),
                 ),
+                why: Vec::new(),
                 is_choice: self.agents() > 1,
             },
         ];
@@ -284,6 +287,7 @@ impl AgentSheet {
                 row: Row::How,
                 name: "Works",
                 rows: rows(if self.is_alone { BY_ITSELF } else { LIVE }),
+                why: Vec::new(),
                 is_choice: true,
             });
         }
@@ -292,6 +296,7 @@ impl AgentSheet {
                 row: Row::Setup,
                 name: "Setup",
                 rows: rows(&text),
+                why: Vec::new(),
                 is_choice: self.suggested().is_some(),
             });
         }
@@ -305,6 +310,7 @@ impl AgentSheet {
                 row: Row::Move,
                 name: "Story",
                 rows: rows(&text),
+                why: Vec::new(),
                 is_choice: true,
             });
         } else if let Some(column) = &self.moved_to {
@@ -312,6 +318,7 @@ impl AgentSheet {
                 row: Row::Move,
                 name: "Story",
                 rows: rows(&format!("is in {} now, so it stays there", clean(column))),
+                why: Vec::new(),
                 is_choice: false,
             });
         } else if let Some(why) = self.rests {
@@ -319,6 +326,7 @@ impl AgentSheet {
                 row: Row::Move,
                 name: "Story",
                 rows: rows(&format!("stays in the backlog, {why}")),
+                why: Vec::new(),
                 is_choice: false,
             });
         }
@@ -334,6 +342,7 @@ impl AgentSheet {
                 (How::Short, Detail::Short),
                 (How::Short, Detail::Needs),
                 (How::Short, Detail::Nothing),
+                (How::Least, Detail::Nothing),
             ]
         } else {
             // The user has read all of it before there was a reason.
@@ -361,24 +370,24 @@ impl AgentSheet {
             let mut rows = wrapped([of_agent, who, self.about_models()].concat());
             // They have agreed to the setup already, and now what it wrote needs the room.
             if !self.is_alone && !self.has_written() {
-                rows.extend(before(&self.preparing(), columns));
+                rows.extend(before(&self.preparing(), columns, how));
             }
             return rows;
         };
         let (limits, uncounted) = self.limits(limits);
-        let how = match how {
+        let about_steps = match how {
             How::Whole => Some(format!(
                 "It plans, builds, tests and commits the story step by step. It asks you before \
                  it goes on after {limits} of work, as set under [loop]. {uncounted} If others \
                  are at work, it waits. :queue shows how far it is."
             )),
-            How::Short => Some(format!(
+            How::Short | How::Least => Some(format!(
                 "It asks you before it goes on after {limits} of work. {uncounted}"
             )),
             How::Nothing => None,
         };
-        let mut rows = wrapped(how.into_iter().collect());
-        rows.extend(before(&self.preparing(), columns));
+        let mut rows = wrapped(about_steps.into_iter().collect());
+        rows.extend(before(&self.preparing(), columns, how));
         let mut texts = Vec::new();
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
@@ -423,7 +432,7 @@ impl AgentSheet {
         hits: &Hits,
     ) {
         let last = value.rows.len().saturating_sub(1);
-        for ((at, text), row) in value.rows.iter().enumerate().zip(rows) {
+        for ((at, text), row) in value.rows.iter().enumerate().zip(&mut *rows) {
             let [margin, row] = beside_margin(row);
             let has_focus = at == 0 && self.focus == value.row;
             draw_sign(frame, margin, has_focus, theme, hits);
@@ -455,6 +464,11 @@ impl AgentSheet {
             ];
             hits.add_row(row, parts);
         }
+        for (text, row) in value.why.iter().zip(rows) {
+            let [_, row] = beside_margin(row);
+            let line = pad("", LABELS) + text;
+            frame.render_widget(Line::raw(line), row);
+        }
     }
 
     fn label(&self, row: Row, name: &str, theme: Theme) -> Span<'static> {
@@ -463,22 +477,26 @@ impl AgentSheet {
         Span::styled(pad(name, LABELS), style)
     }
 
-    fn draw_branch(&self, frame: &mut Frame, area: Rect, theme: Theme) {
-        let [_, area] = beside_margin(area);
-        let parts = self.branch(area.width.into()).into_iter();
-        for (at, (part, row)) in parts.zip(area.rows()).enumerate() {
-            let name = if at == 0 { "Branch" } else { "" };
-            let name = Span::styled(pad(name, LABELS), theme.dim());
-            frame.render_widget(Line::from(vec![name, Span::raw(part)]), row);
-        }
-    }
-
-    /// All of its name, since the user agrees to it.
-    fn branch(&self, columns: usize) -> Vec<String> {
-        match self.repo().map(|repo| &repo.branch) {
-            Some(Ok(branch)) => wrap(&clean(branch), columns.saturating_sub(LABELS)),
-            _ => Vec::new(),
-        }
+    /// Where the work goes and whom its commits name, as rows with the name of each before its
+    /// first one. All of it, since the user agrees to it.
+    fn facts(&self, columns: usize) -> Vec<(&'static str, String)> {
+        let Some((repo, branch)) = self
+            .repo()
+            .and_then(|repo| Some((repo, repo.branch.as_ref().ok()?)))
+        else {
+            return Vec::new();
+        };
+        let who = match &repo.commits_as {
+            Ok(who) => clean(who),
+            Err(why) => clean(why),
+        };
+        let facts = [("Branch", clean(branch)), ("Commits", who)];
+        let rows = |(name, text): (&'static str, String)| {
+            let rows = wrap(&text, columns.saturating_sub(LABELS));
+            let names = std::iter::once(name).chain(std::iter::repeat(""));
+            names.zip(rows).collect::<Vec<_>>()
+        };
+        facts.into_iter().flat_map(rows).collect()
     }
 
     fn draw_name(&self, frame: &mut Frame, area: Rect, row: Row, name: &str, theme: Theme) {
@@ -667,17 +685,21 @@ fn titled(name: &str, visible: usize, [first, last, all]: [usize; 3]) -> String 
 
 /// What happens in the folder before the first agent starts, in rows. The user agrees to
 /// all of it, so nothing of it may look like something else.
-fn before(prepare: &Preparing, columns: usize) -> Vec<String> {
+fn before(prepare: &Preparing, columns: usize, how: How) -> Vec<String> {
     let mut rows = Vec::new();
     if let Some(setup) = &prepare.setup {
         let minutes = match prepare.minutes {
             1 => "1 minute".into(),
             minutes => format!("{minutes} minutes"),
         };
-        let text = format!(
-            "First, your setup runs in its folder, unless it has worked there before. It may take \
-             up to {minutes}:"
-        );
+        let text = if matches!(how, How::Least) {
+            format!("First, your setup runs in its folder, for up to {minutes}:")
+        } else {
+            format!(
+                "First, your setup runs in its folder, unless it has worked there before. It may \
+                 take up to {minutes}:"
+            )
+        };
         rows.extend(wrap(&text, columns));
         let setup = clean_code(setup);
         for line in setup.lines().filter(|line| !line.trim().is_empty()) {
@@ -769,4 +791,12 @@ fn draw_alone(
 
 fn small(number: usize) -> u16 {
     u16::try_from(number).unwrap_or(0)
+}
+
+fn draw_facts(frame: &mut Frame, area: Rect, facts: Vec<(&str, String)>, theme: Theme) {
+    let [_, area] = beside_margin(area);
+    for ((name, text), row) in facts.into_iter().zip(area.rows()) {
+        let name = Span::styled(pad(name, LABELS), theme.dim());
+        frame.render_widget(Line::from(vec![name, Span::raw(text)]), row);
+    }
 }

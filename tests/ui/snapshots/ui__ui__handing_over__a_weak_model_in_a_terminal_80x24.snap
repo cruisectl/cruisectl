@@ -11,6 +11,7 @@ expression: ui.text()
    Works    ← in a terminal, with you →
    Story    ← goes from To Do to In Progress →
    Branch   feat/PAY-155-cache-customer-lookup
+   Commits  Robin Example <12345678+robin-example@users.noreply.github.com>
 
    As far as Ollama says, cruisectl sends your code to no AI service.
    qwen3:8b keeps only 4,096 tokens in mind. Agents need about 64,000 tokens:
@@ -18,7 +19,6 @@ expression: ui.text()
    You tell the agent:
    Work on the story.
    Don't push.
-
 
 
    It also gets the rules and the story (30 rows)

@@ -60,6 +60,8 @@ pub struct Config {
     pub repos: Vec<RepoConfig>,
     /// Those that are left out of `repos` because their folder is missing.
     pub missing_repos: Vec<MissingRepo>,
+    /// Those of them that have no name on GitHub in the settings.
+    pub missing_folders: Vec<MissingFolder>,
     pub ai: AiConfig,
     pub of_loop: LoopConfig,
     /// Whether cruisectl reacts to clicks.
@@ -91,6 +93,13 @@ pub struct JiraConfig {
     pub board: Option<u64>,
 }
 
+/// Whether agents settle how the criteria of a story get checked before they build it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckPlans {
+    On,
+    Off,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoConfig {
     pub path: PathBuf,
@@ -106,6 +115,7 @@ pub struct RepoConfig {
     pub reviewer: Option<String>,
     pub branch: String,
     pub test: Option<String>,
+    pub check_plans: CheckPlans,
     pub ask_before_push: bool,
     /// How thoroughly Copilot reviews what agents built by themselves, if it does.
     /// Each review costs money.
@@ -196,6 +206,8 @@ pub struct MissingRepo {
     /// The folder, as the user wrote it.
     pub folder: String,
     pub github: String,
+    /// How many of [`Config::repos`] stand before it in the settings.
+    pub before: usize,
     pub jira_projects: Vec<String>,
     pub agents: Vec<AgentEntry>,
     pub agent: Option<String>,
@@ -203,6 +215,17 @@ pub struct MissingRepo {
     pub review_column: Option<String>,
     pub most_lines: Option<u32>,
     pub story_key: bool,
+}
+
+/// Only the folder could say which repo it has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingFolder {
+    /// As the user wrote it.
+    pub folder: String,
+    /// As in [`MissingRepo::before`].
+    pub before: usize,
+    pub jira_projects: Vec<String>,
+    pub agents: Vec<AgentEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,6 +256,7 @@ impl Default for Config {
             github: GitHubConfig::default(),
             repos: Vec::new(),
             missing_repos: Vec::new(),
+            missing_folders: Vec::new(),
             ai: AiConfig::default(),
             of_loop: LoopConfig::default(),
             mouse: true,

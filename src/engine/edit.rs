@@ -336,6 +336,9 @@ fn page(edit: &StoryEdit, mut notes: Vec<String>) -> StoryPage {
         id: edit.id,
         version: edit.version,
         form: StoryForm {
+            projects: Vec::new(),
+            is_public: false,
+            notes: Vec::new(),
             project: story.project.clone(),
             kinds: vec![story.kind.clone()],
             kind: story.kind.clone(),

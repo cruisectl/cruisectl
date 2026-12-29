@@ -51,13 +51,14 @@ pub fn note(id: u32, body: &str) -> LineRemark {
 
 pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
-        pr: pr_id(NUMBER),
+        of: pr_id(NUMBER).into(),
         head: pr_in(&mut snapshot(), NUMBER).head.clone(),
         verdict: None,
         body: String::new(),
         lines,
         lost: Vec::new(),
         given: Vec::new(),
+        folder: None,
         at: now(),
     }
 }
@@ -127,8 +128,8 @@ fn pasted(effects: &[Effect]) -> Option<(String, Vec<LineRemark>)> {
         _ => None,
     })?;
     match draft_ask(effects).1 {
-        DraftRequest::Give { pr, session, notes } => {
-            assert_eq!((pr, session), (pr_id(NUMBER), ID));
+        DraftRequest::Give { of, session, notes } => {
+            assert_eq!((of, session), (pr_id(NUMBER).into(), ID));
             Some((text, notes.into_iter().map(|one| one.note).collect()))
         }
         other => panic!("{other:?}"),
@@ -443,7 +444,9 @@ fn an_agent_in_another_repo_is_not_offered_these_notes() {
     pr_in(&mut s, 88).state = PrState::Open;
     pr_in(&mut s, 88).id.repo = "Shop/Web".into();
     match draft_ask(&page(s).keys("C")).1 {
-        DraftRequest::Read(pr) => assert_eq!((&*pr.repo, pr.number), ("Shop/Web", 88)),
+        DraftRequest::Read(NotesOf::Pr(pr)) => {
+            assert_eq!((&*pr.repo, pr.number), ("Shop/Web", 88));
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -461,14 +464,14 @@ fn the_notes_are_those_of_an_open_pull_request_of_the_story() {
         pr.state = PrState::Open;
     }
     let asked = |ui: &mut Ui| match draft_ask(&ui.keys("C")).1 {
-        DraftRequest::Read(pr) => pr.number,
+        DraftRequest::Read(NotesOf::Pr(pr)) => pr.number,
         other => panic!("{other:?}"),
     };
     let first = asked(&mut page(s.clone()));
     let rest: Vec<u32> = all.into_iter().filter(|it| *it != first).collect();
     let with_notes = |numbers: &[u32]| {
         let review = |number: &u32| ReviewDraft {
-            pr: pr_id(*number),
+            of: pr_id(*number).into(),
             ..draft(vec![note(1, "Rename it")])
         };
         Snapshot {
@@ -522,7 +525,7 @@ fn notes_that_the_agent_got_can_go_again_or_be_deleted() {
     let mut ui = form(given_one());
     let (_, request) = draft_ask(&ui.keys("x"));
     let expected = DraftRequest::Forget {
-        pr: pr_id(NUMBER),
+        of: pr_id(NUMBER).into(),
         note: note(2, "").id,
     };
     assert_eq!(request, expected);

@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::io::Write;
 use std::panic;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::mpsc;
@@ -423,7 +424,7 @@ fn an_event_keeps_the_time_when_it_was_read() {
         };
         let at = Timestamp::UNIX_EPOCH - jiff::SignedDuration::from_millis(early);
         handle(&mut app, Input::Terminal(event, at)).expect("no error");
-        assert_eq!(screen(&app).contains("Open My work"), shows_help);
+        assert_eq!(screen(&app).contains("Half a page down"), shows_help);
     }
 }
 
@@ -436,7 +437,7 @@ fn a_click_reaches_the_app() {
         }
         _ => type_command(inputs, ":q"),
     });
-    assert!(frames[1].contains("Open My work"), "{}", frames[1]);
+    assert!(frames[1].contains("Half a page down"), "{}", frames[1]);
 }
 
 #[test]
@@ -616,7 +617,14 @@ mod crashes {
 fn crash(test: &str) -> String {
     let test = format!("ui::terminal::tests::crashes::{test}");
     let program = std::env::current_exe().expect("this program");
-    let mut crashes = Command::new(program)
+    let mut crashes = Command::new(program);
+    // While the coverage is measured, all processes may add their numbers to one file. That
+    // takes memory, which some of these don't have, and it would say so between their words.
+    if let Some(shared) = std::env::var_os("LLVM_PROFILE_FILE") {
+        let own = Path::new(&shared).with_file_name("cruisectl-crash-%p.profraw");
+        crashes.env("LLVM_PROFILE_FILE", own);
+    }
+    let mut crashes = crashes
         .args(["--exact", &test, "--ignored", "--nocapture"])
         .stdout(Stdio::null())
         .stderr(Stdio::piped())

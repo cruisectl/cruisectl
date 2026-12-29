@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::ai::{LEADING_ASTRAY, assert_leads_nobody_astray};
+use crate::domain::samples::token;
 
 #[test]
 fn a_clear_answer_is_ready() {
@@ -140,6 +141,20 @@ fn an_answer_is_cut_to_a_sensible_length() {
             .all(|text| text.chars().count() <= 300)
     );
     assert!(why(&found.readiness).chars().count() < 1200);
+}
+
+/// Half of a secret is found by nobody later.
+#[test]
+fn an_answer_is_cut_before_a_secret_and_not_within_it() {
+    let with = |count: usize| format!("{}{} is there", "word ".repeat(count), token());
+    let mut value = answer("unclear", &[], &[&with(57)]);
+    value["reason"] = json!(with(97));
+
+    let found = read(&value);
+
+    let [reason, question] = [why(&found.readiness), &found.questions[0]];
+    assert!(reason.ends_with("word …"), "{reason}");
+    assert!(question.ends_with("word …"), "{question}");
 }
 
 /// What the AI is asked for has to be what we can read.

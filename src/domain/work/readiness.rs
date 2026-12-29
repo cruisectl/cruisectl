@@ -16,24 +16,27 @@ pub(super) fn question(answer: &ReadyAnswer) -> Option<Need> {
     }
 }
 
-/// The question after a step that came to nothing. The work can go on without the check, so
-/// that has a question of its own, which says so.
+/// The question after a step that came to nothing. The work can go on without some of them, so
+/// these have questions of their own, which say so.
 pub(super) fn without_check(step: Step, need: Need) -> Need {
-    if step != Step::Readiness {
+    if step != Step::Readiness && !step.settles_checks() {
         return need;
     }
-    match need {
-        Need::StepFailed { why, .. } | Need::GaveUp(why) => Need::NotChecked(why),
+    let why = match need {
+        Need::StepFailed { why, .. } | Need::GaveUp(why) => why,
         Need::PriceUnknown {
             why,
             is_limited: false,
             ..
-        } => Need::NotChecked(format!("{why}, and nobody knows what that cost")),
-        Need::Stalled(_) => Need::NotChecked("the agent kept stalling".into()),
-        Need::StepLimit { kind, .. } => {
-            Need::NotChecked(format!("the agent reached its {} limit", limit(kind)))
-        }
-        other => other,
+        } => format!("{why}, and nobody knows what that cost"),
+        Need::Stalled(_) => "the agent kept stalling".into(),
+        Need::StepLimit { kind, .. } => format!("the agent reached its {} limit", limit(kind)),
+        other => return other,
+    };
+    if step.settles_checks() {
+        Need::ChecksNotSettled { step, why }
+    } else {
+        Need::NotChecked(why)
     }
 }
 
