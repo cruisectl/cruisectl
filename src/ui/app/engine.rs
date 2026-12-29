@@ -199,6 +199,7 @@ impl App {
         self.lose_post_answers();
         self.lose_sprint_answers();
         self.lose_agent_answers();
+        self.lose_push_answers();
         self.opening = None;
         if self.deeds.iter().any(|asked| asked.is_agreed) {
             self.messages.fail(UNKNOWN_DEED);

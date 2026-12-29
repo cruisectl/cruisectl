@@ -89,12 +89,17 @@ impl Both {
 
 /// Each repo has one open issue.
 pub(in crate::engine) fn list(asked: &Value) -> Reply {
+    list_with(asked, "Round the totals")
+}
+
+/// The same with another title.
+pub(in crate::engine) fn list_with(asked: &Value, title: &str) -> Reply {
     let part = |key: &str| asked[key].as_str().expect("a name");
     let is_open = asked["states"][0] == "OPEN";
     let issue = json!({
         "id": format!("I_{}", part("name")),
         "number": 1,
-        "title": "Round the totals",
+        "title": title,
         "createdAt": "2026-12-01T10:00:00Z",
         "updatedAt": "2026-12-02T10:00:00Z",
         "closedAt": null,

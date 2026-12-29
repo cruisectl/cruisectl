@@ -3,13 +3,14 @@
 
 use std::collections::HashMap;
 
-use crossterm::event::KeyEvent;
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use jiff::Timestamp;
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
 use uuid::Uuid;
 
 use super::dialogs::Dialog;
+use super::pushing::AskedPush;
 use super::questions::{Answer, Question, SecretsIn};
 use super::shown::Shown;
 use super::unheard::too_soon;
@@ -23,10 +24,12 @@ use crate::domain::{
 };
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::Cmd;
-use crate::ui::hits::Hits;
+use crate::ui::hits::{Hits, Target};
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::repos::gaps;
-use crate::ui::screens::start_agent::{AgentSheet, AgentWish, Told, WayToWork, draw_waiting};
+use crate::ui::screens::start_agent::{
+    AgentSheet, AgentWish, Told, WayToWork, draw_waiting, why_it_rests,
+};
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -85,6 +88,8 @@ pub(super) struct Agents {
     to_move: Vec<Action>,
     /// Ended sessions that go on once their setup has run, with the longest time for that.
     pub set_up: Vec<(StoryKey, Uuid, u32)>,
+    /// The pushes, and the looks before them.
+    pub pushes: Vec<AskedPush>,
 }
 
 #[derive(Debug)]
@@ -217,9 +222,11 @@ impl App {
             AgentRequest::Resume(session) | AgentRequest::ResumeAfterSetup { session, .. } => {
                 (None, Some(*session))
             }
-            AgentRequest::Look(_) | AgentRequest::OpenWork(_) | AgentRequest::Allow(_) => {
-                (None, None)
-            }
+            AgentRequest::Look(_)
+            | AgentRequest::OpenWork(_)
+            | AgentRequest::LookAtPush(_)
+            | AgentRequest::Push(_)
+            | AgentRequest::Allow(_) => (None, None),
         };
         let allows = match &request {
             AgentRequest::Allow(yes) => Some(Allows::of(yes)),
@@ -333,10 +340,17 @@ impl App {
         }
     }
 
+    pub(super) fn on_agent_wheel(&mut self, place: Position, key: KeyCode) {
+        let hit = self.hits.at(place);
+        if let Some(Target::Field { row, .. }) = hit.map(|hit| hit.target) {
+            self.on_agent_sheet(|sheet| sheet.on_wheel(row, key));
+        }
+    }
+
     pub(super) fn on_agent_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
         let wish = match self.on_agent_sheet(|sheet| sheet.on_key(event)) {
             Some(wish) => wish,
-            None if event.code == crossterm::event::KeyCode::Esc => AgentWish::Close,
+            None if event.code == KeyCode::Esc => AgentWish::Close,
             None => AgentWish::Nothing,
         };
         let is_yes = matches!(
@@ -350,7 +364,12 @@ impl App {
             self.messages.inform(&too_soon(event));
             return Vec::new();
         }
+        // Whoever holds a key only wants to go on.
+        let is_held = event.kind == KeyEventKind::Repeat;
         match wish {
+            AgentWish::Start | AgentWish::StartFresh(_) | AgentWish::Allow(_) if is_held => {
+                Vec::new()
+            }
             AgentWish::Nothing => Vec::new(),
             AgentWish::Close => {
                 let ask = self.starting().and_then(|starting| starting.waits_for);
@@ -605,7 +624,7 @@ impl App {
     }
 
     pub(super) fn on_agent_answer(&mut self, ask: u64, answer: AgentAnswer) {
-        if self.on_open_work(ask, &answer) {
+        if self.on_open_work(ask, &answer) || self.on_push_answer(ask, &answer) {
             return;
         }
         let mut asked = self.agents.asked.iter();
@@ -690,7 +709,9 @@ impl App {
             | AgentAnswer::NotPrepared { .. }
             | AgentAnswer::SetsUp { .. }
             | AgentAnswer::Failed(_)
-            | AgentAnswer::OpenWork(_) => {}
+            | AgentAnswer::OpenWork(_)
+            | AgentAnswer::ToPush(_)
+            | AgentAnswer::Pushed { .. } => {}
         }
     }
 
@@ -709,6 +730,11 @@ impl App {
             .snapshot
             .as_ref()
             .and_then(|s| way_to_work(&offer.story, s));
+        let s = self.snapshot.as_ref();
+        let rests = s.and_then(|s| {
+            let mut stories = s.stories.iter();
+            why_it_rests(stories.find(|story| story.key == offer.story)?, s)
+        });
         let told = self
             .starting()
             .map(|starting| (starting.account.clone(), starting.story.clone()));
@@ -719,7 +745,8 @@ impl App {
             starting.me = me;
             starting.waits_for = None;
             starting.shown = Shown::default();
-            starting.sheet = Some(AgentSheet::new(offer, way, told).acting_as(name));
+            let sheet = AgentSheet::new(offer, way, told).acting_as(name);
+            starting.sheet = Some(sheet.resting(rests));
         }
     }
 
@@ -793,8 +820,9 @@ impl App {
             let story = stories.find(|story| story.key == key);
             let column = story.and_then(|story| snapshot.column_of(story));
             let column = column.map(|at| &*snapshot.columns[at].name);
+            let rests = story.and_then(|story| why_it_rests(story, &snapshot));
             if let Some(sheet) = &mut starting.sheet {
-                sheet.follow(way_to_work(&key, &snapshot), column);
+                sheet.follow(way_to_work(&key, &snapshot), column, rests);
                 if starting.me != snapshot.github_me {
                     let before = std::mem::replace(&mut starting.me, snapshot.github_me.clone());
                     let both = before.as_ref().zip(starting.me.as_ref());

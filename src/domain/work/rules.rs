@@ -131,7 +131,7 @@ impl Why {
     /// `None` if somebody else says when it ends.
     pub(super) fn kind(self) -> Option<WaitKind> {
         match self {
-            Self::Slot | Self::UsageLimit => None,
+            Self::Slot | Self::UsageLimit | Self::Part { .. } => None,
             Self::ChecksRunning => Some(WaitKind::Checks),
             Self::StepUnclear => Some(WaitKind::Step),
             Self::ChecksStarting

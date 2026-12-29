@@ -4,25 +4,25 @@ expression: ui.text()
 ---
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
- ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
- │  Repo     shop/billing-api                                                 │
- │ ❯Agent    ← none may see this repo yet →                                   │
- │                                                                            │
- │ So no agent can start there. Choose one above to read what it would see    │
- │ and who gets that. Nothing changes until you allow it.                     │
- │                                                                            │
- │                                                                            │
- │                                                                            │
- │                                                                            │
- │                                                                            │
- │                                                                            │
- │                                                                            │
- │                                                                            │
- │                                                                            │
- │                                                                            │
- │                                                                            │
- │                                                                            │
- │ → Change   Esc Cancel                                                      │
- └────────────────────────────────────────────────────────────────────────────┘
+ Start an agent for PAY-155
+   Repo     shop/billing-api
+ ❯ Agent    ← none may see this repo yet →
+
+   So no agent can start there. Choose one above to read what it would see and
+   who gets that. Nothing changes until you allow it.
+
+
+
+
+
+
+
+
+
+
+
+
+
+ → Change   Esc Cancel
 
                                                                 synced just now

@@ -174,7 +174,7 @@ pub enum PlaceFound {
 pub enum Weight {
     /// Only shown. The writer isn't asked to do anything about it.
     Low,
-    /// It makes the story wrong, unsafe or untrue.
+    /// Somebody would notice it or lose something, or the change isn't what it says.
     High,
 }
 

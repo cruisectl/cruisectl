@@ -149,6 +149,7 @@ fn beside() -> Beside {
         weakened: None,
         check: None,
         own_task: None,
+        found_places: None,
         clean: None,
         trial_secrets: None,
     }
@@ -525,6 +526,7 @@ fn has_own_work(hold: &Hold) -> bool {
         is_not_settled,
         is_about_tokens,
         is_about_trials,
+        is_about_part,
     ];
     kinds.iter().any(|is_one| is_one(hold))
 }
@@ -631,6 +633,39 @@ fn without_checks() -> SavedWork {
             ..Beside::default()
         },
     }
+}
+
+/// A question about a part, or a part that takes long.
+fn is_about_part(hold: &Hold) -> bool {
+    use Need::{PartDropped, PartGone, WaitedTooLong};
+    matches!(
+        hold,
+        Hold::Needs(PartDropped { .. } | PartGone { .. } | WaitedTooLong(Why::Part { .. }))
+    )
+}
+
+/// Works that were split, with each question about their parts, and the part of one.
+fn works_with_parts() -> Vec<SavedWork> {
+    let holds = holds().into_iter().filter(is_about_part);
+    let split = holds.zip(160..).map(|(hold, number)| Work {
+        phase: Phase::Checking,
+        hold: Some(hold),
+        parts: parts(),
+        ..queued(number)
+    });
+    let part = Work {
+        part: Some(PartOf {
+            split: work_id(160),
+            number: 5,
+            of: 6,
+        }),
+        ..queued(170)
+    };
+    let works = split.chain([part]).map(|work| SavedWork {
+        work,
+        beside: Beside::default(),
+    });
+    works.collect()
 }
 
 /// The user has paused it when nobody could tell any more how its push went.
@@ -890,10 +925,9 @@ pub fn saved_works() -> Vec<SavedWork> {
         without_enough_memory(),
         with_lost_end(),
     ];
-    works
-        .chain(last)
-        .chain([with_trial_secrets(), with_used_tokens()])
-        .collect()
+    let newest = [with_trial_secrets()].into_iter().chain(works_with_parts());
+    let newest = newest.chain([with_used_tokens()]);
+    works.chain(last).chain(newest).collect()
 }
 
 fn newest_works() -> [SavedWork; 5] {

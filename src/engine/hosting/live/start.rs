@@ -13,10 +13,11 @@ use crate::agent::AgentPlace;
 use crate::agent::live::{Brief, LiveJob, LiveLogin, NotOpened};
 use crate::agent::quiet_here;
 use crate::ai::Choice;
-use crate::config::Prepare;
+use crate::config::{AgentEntry, Prepare};
 use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount, SetupAnswer};
 use crate::engine::Engine;
+use crate::engine::create::{may_read_all, projects_beside};
 use crate::engine::hosting::Host;
 use crate::engine::hosting::folders::{AgreedSetup, LiveStart, NotOpen, Opening, repo_in};
 use crate::engine::sessions::NewSession;
@@ -51,6 +52,8 @@ pub(super) struct Ready {
     pub agreed: AgreedSetup,
     /// What the user said to the setup that the repo suggests.
     pub answer: Option<SetupAnswer>,
+    /// The projects and repos of other stories whose titles the agent gets.
+    pub beside: Vec<String>,
 }
 
 /// An agent that runs, and what the engine needs to look after it.
@@ -98,6 +101,7 @@ impl Engine {
             repo: start.repo,
             branch: start.branch,
         };
+        let beside = projects_beside(&work.story, &offer.story);
         let (config, _) = host.settings.read(false).await?;
         let claim = self.claim_for(host, live, &work).await?;
         let job = LiveJob {
@@ -125,6 +129,7 @@ impl Engine {
             fresh: start.fresh,
             agreed: agreed(start.prepare),
             answer: start.setup,
+            beside,
         };
         let answer = self.launch(host, live, account, ready, screen).await;
         drop(token);
@@ -149,6 +154,7 @@ impl Engine {
             fresh,
             agreed,
             answer,
+            beside,
         } = ready;
         let start = match resumes {
             None => LiveStart::New { fresh },
@@ -198,7 +204,7 @@ impl Engine {
                 resumes,
                 ..session_of(&agent, runs, opened.launch, screen.0)
             };
-            let given = (&opening.place, continues, &agreed.prepare);
+            let given = (&opening.place, continues, &agreed.prepare, &*beside);
             let wanted = self
                 .still_wants((host, live), &work, &agent, given, changed)
                 .await;
@@ -268,20 +274,28 @@ impl Engine {
     }
 
     /// Whether the user still wants this agent to see the code of the repo, with all that it was
-    /// given: its place with what was put there, and whether it goes on after a limit. If not,
-    /// it is the error `changed`, since the agent would have that until its end.
+    /// given: its place with what was put there, whether it goes on after a limit, and titles of
+    /// stories in these other projects. If not, it is the error `changed`, since the agent
+    /// would have that until its end.
     async fn still_wants(
         &self,
         (host, live): (&Host, &Live),
         work: &WorkPlace,
         agent: &AgentKind,
-        (place, continues, prepare): (&AgentPlace, bool, &Prepare),
+        (place, continues, prepare, beside): (&AgentPlace, bool, &Prepare, &[String]),
         changed: &str,
     ) -> Result<(), String> {
         let (config, _) = host.settings.read(false).await?;
         // How it works by itself doesn't matter in a terminal, and can depend on the story.
         let is_same = |now: AgentKind| now.model == agent.model && now.why_not == agent.why_not;
         if !agent_now(&config, &work.repo, &work.story, &agent.id).is_some_and(is_same) {
+            return Err(changed.into());
+        }
+        let entry = AgentEntry {
+            name: agent.id.clone(),
+            model: agent.model.clone(),
+        };
+        if !may_read_all(&config, beside, &[entry]) {
             return Err(changed.into());
         }
         let in_words = |failure: Failure| format!("{}.", failure.why);

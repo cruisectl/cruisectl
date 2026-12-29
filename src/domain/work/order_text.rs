@@ -274,6 +274,33 @@ pub fn words_order(told: &[Open], known: &PointFacts) -> FixOrder {
     order.end(answers, asked.collect(), Vec::new(), texts.hiding.gaps())
 }
 
+/// The order for the user's notes on lines while nothing is on GitHub yet. It goes along with
+/// the task of the step, and doesn't say what that is.
+pub fn notes_order(told: &[Open], hide: &dyn Fn(&str) -> String) -> FixOrder {
+    let texts = Texts::new(hide);
+    let mut noted: Vec<(Open, Value)> = Vec::new();
+    for point in told {
+        if let Open::Noted { note, .. } = point
+            && !noted.iter().any(|(known, _)| known == point)
+        {
+            noted.push((point.clone(), comments::noted(note, &texts)));
+        }
+    }
+    let mut order = Writer::default();
+    let asked = order.add_notes(noted, 1);
+    if !asked.is_empty() {
+        order.tasks.push(words::NOTED_ANSWERS);
+    }
+    FixOrder {
+        data: order.data,
+        explains: order.explains,
+        task: order.tasks.join("\n\n"),
+        asked,
+        not_told: Vec::new(),
+        gaps: texts.hiding.gaps(),
+    }
+}
+
 fn numbered(comments: &[(Open, Comment)]) -> Value {
     let all = (1_u64..).zip(comments);
     all.map(|(number, (_, comment))| comment.told(number))

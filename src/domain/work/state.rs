@@ -7,8 +7,8 @@ use uuid::Uuid;
 use super::rules::LOST_TRIES;
 use super::{
     AgreedLoss, Conversation, Copilot, Files, Fingerprint, Hold, LeftOut, LimitKind, LoopRules,
-    MERGES, Need, Open, OrderId, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step,
-    StepRecord, TRIALS, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
+    MERGES, Need, Open, OrderId, Part, PartOf, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection,
+    Spent, Step, StepRecord, TRIALS, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -117,6 +117,12 @@ pub struct Work {
     /// The user has had the work folder, so not all of the change has to be from an agent.
     /// It is also saved if not, since an older version said nothing about it.
     pub was_taken: bool,
+    /// If it is a part of a work that was split.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<PartOf>,
+    /// If it was split, all parts but itself.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Part>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,6 +143,23 @@ impl Phase {
     /// Whether nothing comes after it.
     pub fn is_over(self) -> bool {
         matches!(self, Self::Merged | Self::Dropped)
+    }
+
+    /// Whether no agent has changed files in its way to here, so there are no lines to note.
+    pub fn is_before_build(self) -> bool {
+        match self {
+            Self::Queued => true,
+            Self::Doing(step) => matches!(
+                step,
+                Step::Folder
+                    | Step::Prepare
+                    | Step::Readiness
+                    | Step::Plan
+                    | Step::Agree
+                    | Step::Reply
+            ),
+            _ => false,
+        }
     }
 }
 
@@ -325,6 +348,8 @@ impl Work {
             tidying: Tidying::default(),
             has_lost: false,
             was_taken: false,
+            part: None,
+            parts: Vec::new(),
         }
     }
 
@@ -417,7 +442,8 @@ impl Work {
 
     /// Whether it is in a step or between two, without waiting for the user.
     pub(super) fn is_under_way(&self) -> bool {
-        matches!(self.phase, Phase::Doing(_)) && self.hold.is_none()
+        // One that was split does nothing before its parts are over, whatever its phase is.
+        matches!(self.phase, Phase::Doing(_)) && self.hold.is_none() && !self.is_split()
     }
 
     /// The limit that all steps together have reached, as a question.

@@ -379,6 +379,10 @@ impl Form for OpenPrForm {
         }
     }
 
+    fn fields(&mut self) -> Option<&mut Fields> {
+        (self.step != Step::Repo).then_some(&mut self.fields)
+    }
+
     fn on_paste(&mut self, text: &str) {
         match self.step {
             Step::Repo => self.repos.on_paste(text),

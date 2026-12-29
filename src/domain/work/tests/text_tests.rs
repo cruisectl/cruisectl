@@ -30,9 +30,9 @@ fn a_question_about_an_unknown_price_says_so() {
         };
         need.to_string()
     };
-    let text = "Building the story ended early: \"the agent stalled\". Nobody knows what that \
-        cost, and another try can use up all the money that is left. Go on to try again, or drop \
-        the work.";
+    let text = "Building the story ended early: \"the agent stalled\". The agent \
+        doesn't say how many dollars that cost, so no limit in dollars can count it. Go on to \
+        try again, or drop the work.";
     assert_eq!(question(Step::Build, false), text);
     let limited = text.replace("to try again", "when you can use it again");
     assert_eq!(question(Step::Build, true), limited);

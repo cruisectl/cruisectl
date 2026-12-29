@@ -1,0 +1,28 @@
+---
+source: tests/ui/pushing.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents] Log           DEMO   4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Push the branch feat/PAY-1-pay-by-card
+
+ The answer to an earlier push was lost. If somebody has deleted its commits on
+ GitHub since then, this push brings them back.
+
+ 2 commits go to acme/pay on GitHub:
+ │ feat: pay by card
+ │ test: pay by card
+
+
+
+
+
+
+
+
+
+
+
+ y Push   Esc Close
+
+                                                                synced just now

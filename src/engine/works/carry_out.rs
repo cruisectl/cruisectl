@@ -141,6 +141,13 @@ pub(super) async fn carry_out(mut task: Task) -> Outcome {
     }
 }
 
+/// The newest commit that an agent of this step reads. Before the first one of the work, that is
+/// the start of the branch.
+pub(super) fn since<'a>(saved: &'a SavedWork, record: &'a StepRecord) -> Option<&'a Sha> {
+    let head = record.before.head.as_ref();
+    head.or(saved.work.base.as_ref())
+}
+
 impl Task {
     pub(super) fn place(&self) -> WorkPlace {
         self.saved.work.place()
@@ -190,12 +197,9 @@ impl Task {
         }
     }
 
-    /// The newest commit that the work knows. Before the first one, that is the start
-    /// of the branch.
+    /// See [`since`].
     pub(super) fn since(&self) -> Result<&Sha, Failure> {
-        let head = self.record.before.head.as_ref();
-        let head = head.or(self.saved.work.base.as_ref());
-        head.ok_or_else(|| unknown("commit"))
+        since(&self.saved, &self.record).ok_or_else(|| unknown("commit"))
     }
 
     async fn commit(&self, place: &WorkPlace) -> Result<Cut<Yield>, Failure> {
@@ -556,6 +560,8 @@ async fn let_agent(task: &Task) -> Outcome {
         notes,
         about_checks,
     } = task.result(&place, given.as_ref(), &end).await;
+    let print = story.as_ref().map(|story| story.print.clone());
+    let found_places = task.found_places(&folder, print, &end).await;
     // Any other end can have come before it read the story.
     let has_answered = matches!(told, StepEnd::Done(_) | StepEnd::GaveUp(_));
     let event = Event::Ended {
@@ -580,6 +586,7 @@ async fn let_agent(task: &Task) -> Outcome {
         new_secrets: Vec::new(),
         trial_secrets: None,
         noticed: task.noticed(&folder, &end).await,
+        found_places,
     }
 }
 

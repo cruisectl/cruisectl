@@ -213,6 +213,18 @@ pub fn spent() -> Spent {
     }
 }
 
+/// One in each state.
+pub fn parts() -> Vec<Part> {
+    use PartState::{Dropped, Gone, Kept, Merged, Open};
+    let states = (1..).zip([Merged, Kept, Dropped, Gone, Open]);
+    let parts = states.map(|(number, state)| Part {
+        number,
+        state,
+        work: (state != Open).then(|| WorkId(Uuid::from_u128(number.into()))),
+    });
+    parts.collect()
+}
+
 fn left_over() -> LeftOver {
     LeftOver {
         orders: points(),
@@ -297,6 +309,9 @@ pub fn holds() -> Vec<Hold> {
             why: "it isn't installed".into(),
         },
         Need::TrialsUsed,
+        Need::PartDropped { number: 1, of: 3 },
+        Need::PartGone { number: 1, of: 3 },
+        Need::WaitedTooLong(Why::Part { number: 1, of: 3 }),
         Need::TokensUsed {
             used: 31_200_000,
             limit: 30_000_000,
@@ -404,6 +419,8 @@ pub fn work_views() -> Vec<WorkView> {
         puts_back: true,
         left: Some(left_over()),
         conflict: vec!["src/pay.rs".into()],
+        part: None,
+        parts: Vec::new(),
         was_stopped: true,
     };
     let phases = [
@@ -461,10 +478,20 @@ pub fn work_views() -> Vec<WorkView> {
     });
     let rest: Vec<_> = rest.collect();
     let without_memory = views_without_memory(&rest[0]);
-    std::iter::once(first)
-        .chain(rest)
-        .chain(without_memory)
-        .collect()
+    let mut views: Vec<_> = std::iter::once(first).chain(rest).collect();
+    split(&mut views);
+    views.extend(without_memory);
+    views
+}
+
+/// The second is split, and the third is a part of it.
+fn split(views: &mut [WorkView]) {
+    views[1].parts = parts();
+    views[2].part = Some(PartOf {
+        split: views[1].id,
+        number: 1,
+        of: 4,
+    });
 }
 
 /// Each way how the memory can run out for an agent.

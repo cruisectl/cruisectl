@@ -236,8 +236,10 @@ impl App {
         let Some(form) = self.form().filter(|form| form.shown.was_drawn()) else {
             return Vec::new();
         };
-        if form.waits_for.is_some() {
-            if event.code == KeyCode::Esc {
+        if let Some(id) = form.waits_for {
+            if event.code == KeyCode::Esc && self.only_looks(id) {
+                self.close_form();
+            } else if event.code == KeyCode::Esc {
                 self.put_aside();
             }
             return Vec::new();
@@ -290,6 +292,7 @@ impl App {
                 return self.drop_text();
             }
             FormStep::Tell(request) => return self.tell_from_form(*request, false),
+            FormStep::AskAgent(request) => return self.ask_agent_for_form(*request),
             FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.send_from_form(*errand),
             FormStep::Move(trip) => return self.move_from_form(&trip),
@@ -358,6 +361,9 @@ impl App {
         let is_wanted = awaited.is_some_and(|at| form.wanted.contains(at));
         if let Some(content) = answer.as_ref().ok().filter(|_| is_wanted) {
             form.form.on_look(content);
+            if form.next.is_none() {
+                form.next = form.form.draft_after_look().map(FormStep::Draft);
+            }
             form.follow_question();
         }
         form.looks.answer(ask, answer);

@@ -55,6 +55,11 @@ const NO_COPILOT: &str =
 const COPILOT_IS_ON: &str =
     "Copilot is asked by itself after each push, so there is nothing to do.";
 const COPILOT_IS_OFF: &str = "Copilot isn't asked any more here. {rerun} has it asked again.";
+const SPLIT_WAITS: &str = "This work was split, so it only waits until its parts are merged. \
+    Until then, you can pause or drop it.";
+const SPLIT_ASKS: &str =
+    "This work was split, and it asks you something first. Go on with it or drop it.";
+const SPLIT_PAUSED: &str = "This work was split, and it is paused. Go on with it or drop it.";
 const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
 const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
@@ -64,6 +69,9 @@ const NOTHING_TO_TAKE: &str = "Nothing is here that you could pause or take over
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
 const NOT_BEGUN: &str = "The agent hasn't begun yet. You can answer once it asks something.";
+const NOT_BUILT: &str = "The agent hasn't built anything yet. Once it has, it can get your notes.";
+const PAUSE_FIRST: &str = "The agent is at work. Pause it on the Agent tab, then it can get your \
+    notes.";
 /// The list has no room for all that an answer is about.
 const OPEN_FIRST: &str = "Open it with Enter first. There is all that you answer to.";
 /// The same for what a work has left behind.
@@ -141,6 +149,18 @@ impl App {
         work.map(|work| (work, snapshot))
     }
 
+    /// The same for this command. Beside the changes of its work folder, the agent can get the
+    /// user's notes on them too.
+    pub(super) fn work_for(&self, cmd: Cmd) -> Option<(&WorkView, &Snapshot)> {
+        let of_folder = || {
+            let snapshot = self.snapshot.as_ref().filter(|_| !self.shows_no_item())?;
+            let work = self.detail.as_ref()?.work_of_folder(snapshot)?;
+            Some((work, snapshot))
+        };
+        let folder = (cmd == Cmd::Answer).then(of_folder).flatten();
+        folder.or_else(|| self.work_at_cursor())
+    }
+
     /// The pull request of the work under the cursor.
     pub(super) fn pr_of_work(&self) -> Option<&PrId> {
         self.work_at_cursor()?.0.pr.as_ref()
@@ -154,7 +174,7 @@ impl App {
 
     /// Whether the key is for the work under the cursor and for nothing else there.
     pub(super) fn is_for_work(&self, cmd: Cmd) -> bool {
-        let Some((work, _)) = self.work_at_cursor() else {
+        let Some((work, _)) = self.work_for(cmd) else {
             return false;
         };
         match cmd {
@@ -173,10 +193,12 @@ impl App {
 
     /// What the key does with the work under the cursor, for a hint.
     pub(super) fn name_on_work(&self, cmd: Cmd) -> Option<&'static str> {
-        let (work, _) = self.work_at_cursor()?;
+        let (work, _) = self.work_for(cmd)?;
         match cmd {
+            Cmd::SendToTeam => Some("Send to the team"),
             Cmd::Approve if work.asks_to_settle() => Some("Decide"),
             Cmd::Approve => Some("Go on"),
+            Cmd::Answer if self.work_at_cursor().is_none() => Some("Give notes"),
             Cmd::Answer if work.hold.is_some() => Some("Answer"),
             Cmd::Answer => Some("Send back"),
             Cmd::Rerun if work.can_check_again() => Some("Check again"),
@@ -202,8 +224,9 @@ impl App {
             return None;
         }
         let is_list = self.detail.is_none();
-        let (work, snapshot) = self.work_at_cursor()?;
+        let (work, snapshot) = self.work_for(cmd)?;
         let refused = match cmd {
+            Cmd::Answer if self.work_at_cursor().is_none() => why_no_notes(work),
             Cmd::Approve if work.hold == Some(Hold::Paused) => why_not_go(work),
             Cmd::Approve if work.asks_to_settle() => is_list.then(|| OPEN_FIRST.into()),
             Cmd::Approve => why_not_go(work).or(is_list.then(|| OPEN_FIRST.into())),
@@ -820,8 +843,22 @@ fn why_not_taken(work: &WorkView) -> Option<String> {
     if work.can_be_taken_over() || work.can_be_handed_back() {
         return None;
     }
-    let is_over = work.phase.is_over();
-    Some(if is_over { OVER } else { NO_FOLDER_YET }.into())
+    let why = match why_split(work) {
+        _ if work.phase.is_over() => OVER,
+        Some(why) => why,
+        None => NO_FOLDER_YET,
+    };
+    Some(why.into())
+}
+
+/// A work that was split takes nothing of the user but an answer about its parts.
+fn why_split(work: &WorkView) -> Option<&'static str> {
+    let why = match work.hold {
+        None => SPLIT_WAITS,
+        Some(Hold::Needs(_)) => SPLIT_ASKS,
+        Some(_) => SPLIT_PAUSED,
+    };
+    work.is_split().then_some(why)
 }
 
 fn why_not_copilot(
@@ -835,9 +872,21 @@ fn why_not_copilot(
         Some(copilot) if can(copilot) => return None,
         _ if work.hold == Some(Hold::TakenOver) => WITH_USER,
         _ if work.phase == Phase::WithTeam => WITH_TEAM,
-        _ => otherwise,
+        _ => why_split(work).unwrap_or(otherwise),
     };
     Some(why.into())
+}
+
+/// The same beside the changes of its work folder, where the user has notes on them.
+fn why_no_notes(work: &WorkView) -> Option<String> {
+    let why = if work.phase.is_before_build() && work.hold != Some(Hold::TakenOver) {
+        NOT_BUILT
+    } else if !work.can_be_told() && work.can_pause() {
+        PAUSE_FIRST
+    } else {
+        return why_not_told(work);
+    };
+    Some(or_trouble(work, why))
 }
 
 fn why_not_told(work: &WorkView) -> Option<String> {
@@ -848,7 +897,7 @@ fn why_not_told(work: &WorkView) -> Option<String> {
         _ if work.phase.is_over() => OVER,
         Some(Hold::TakenOver) => WITH_USER,
         _ if work.waits_to_begin() => NOT_BEGUN,
-        _ => AT_WORK,
+        _ => why_split(work).unwrap_or(AT_WORK),
     };
     Some(or_trouble(work, why))
 }
