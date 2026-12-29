@@ -177,6 +177,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
     let conflict = work.conflict_for_user();
     // While it is held, it waits for the user.
     let wait = work.wait.filter(|_| work.hold.is_none());
+    let was_stopped = work.was_stopped();
     WorkView {
         id: work.id,
         account: beside.account,
@@ -206,6 +207,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         conflict,
         part: work.part,
         parts: work.parts,
+        was_stopped,
     }
 }
 

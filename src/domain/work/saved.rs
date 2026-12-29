@@ -137,6 +137,7 @@ impl Reader {
             reruns: self.list_or_none("reruns"),
             refused: self.list_or_none("refused"),
             title_checks: self.list_or_none("title_checks"),
+            unchecked: self.or("unchecked", None),
             spent: self.or("spent", unknown_costs()),
             since: self.or("since", Timestamp::UNIX_EPOCH),
             files: self.or("files", Files::unknown()),

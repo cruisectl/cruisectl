@@ -21,6 +21,20 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
             context()
         );
     }
+    // A program that has ended by itself can't be stopped any more.
+    let had_ended = |step: &StepRecord| step.is_gone && !step.is_stopped;
+    assert!(
+        !before.step.as_ref().is_some_and(had_ended) || !after.was_stopped(),
+        "stopped after its end: {}",
+        context()
+    );
+    // Nobody looks before the user has had their say. A split work that is paused still names the
+    // part it waits for, but nobody ever looks for the end of that.
+    let is_new = after.wait != before.wait || after.hold != before.hold;
+    let is_for_part = matches!(after.wait.map(|wait| wait.why), Some(Why::Part { .. }));
+    let is_paused_split = is_for_part && after.hold == Some(Hold::Paused);
+    let is_both = after.hold.is_some() && after.wait.is_some() && !is_paused_split;
+    assert!(!is_new || !is_both, "waits while held: {}", context());
     assert_round_has_a_fix(before, next);
     assert_agent_is_counted(before, event, after);
     assert_facts_are_heeded(before, event, next);
@@ -116,6 +130,11 @@ fn assert_waits_for_parts(before: &Work, event: &Event, next: &Next) {
     if after.is_split() {
         assert_eq!(next.order, None, "{event:?} of {before:?}");
         assert!(!after.is_sending && after.step.is_none(), "{after:?}");
+        let mut wait = after.wait.iter();
+        assert!(
+            wait.all(|wait| matches!(wait.why, Why::Part { .. })),
+            "{after:?}"
+        );
         assert_eq!(after.pushed, before.pushed);
     }
     let is_end = matches!(

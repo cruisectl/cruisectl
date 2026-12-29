@@ -12,6 +12,7 @@ use super::reword::{ForWords, is_worth_a_review};
 use super::saying;
 use super::words::{CANNOT, Words, cannot, no_answer, unread};
 use crate::clean::clean;
+use crate::domain::review::AiFinding;
 use crate::domain::work::{
     Answer, FixOrder, LostInMerge, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord,
     Work, answers_shape, fix_order, read_answers, words_order,
@@ -116,6 +117,7 @@ impl Words {
                 logs: &known.logs,
                 talk: known.talk.as_ref(),
                 review: findings.review(),
+                trial: findings.trial(),
                 wanted: findings.wanted(),
                 // Its conversation can have been lost, and nobody tells it older orders again.
                 is_all_told: work.is_as_ordered()
@@ -228,8 +230,8 @@ impl Words {
             Ok(known) => known,
             Err(failure) => return Reading::Failed(failure),
         };
-        let findings = known.review().map(|review| review.findings.as_slice());
-        let read = match read_answers(answer, &given.asked, findings.unwrap_or_default()) {
+        let findings: Vec<AiFinding> = known.all().cloned().collect();
+        let read = match read_answers(answer, &given.asked, &findings) {
             Ok(read) => read,
             Err(why) => return no_answer(&why.to_string()),
         };

@@ -18,6 +18,7 @@ use super::sent::prepare;
 use super::shelf::Hub;
 use super::test_run;
 use super::tidy_up;
+use super::try_app;
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob};
 use crate::clean::clean;
 use crate::domain::numbers::Model;
@@ -449,7 +450,7 @@ impl Task {
     }
 }
 
-fn unknown(what: &str) -> Failure {
+pub(super) fn unknown(what: &str) -> Failure {
     Failure {
         why: format!("nobody knows which {what} it is about"),
         again: false,
@@ -506,6 +507,9 @@ async fn let_agent(task: &Task) -> Outcome {
     };
     if task.record.step == Step::Readiness {
         return readiness::look(task, &place, conversation, unspent).await;
+    }
+    if task.record.step == Step::Try {
+        return try_app::try_it(task, &place, conversation, unspent).await;
     }
     let (end, spent, told) = match task.run_agent(&place, conversation).await {
         Ok(run) => run,
@@ -574,6 +578,7 @@ async fn let_agent(task: &Task) -> Outcome {
         notes,
         has_lost: false,
         new_secrets: Vec::new(),
+        trial_secrets: None,
         noticed: task.noticed(&folder, &end).await,
     }
 }
@@ -759,6 +764,10 @@ impl Task {
                 notes: about_findings(findings),
                 ..StepEnd::Done(Yield::Reviewed).into()
             },
+            Reading::Tried(note) => Heard {
+                notes: about_findings(vec![note]),
+                ..StepEnd::Done(Yield::Tried).into()
+            },
             Reading::GaveUp(words) => StepEnd::GaveUp(words).into(),
             Reading::Failed(failure) => failed(failure).into(),
         }
@@ -787,7 +796,7 @@ fn about_findings(notes: Vec<Note>) -> Notes {
     notes.map(|note| (NoteKind::Finding, note)).collect()
 }
 
-pub(super) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
+pub(in crate::engine) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
     RunNotes {
         step,
         words: end.words.clone(),

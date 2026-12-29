@@ -125,6 +125,7 @@ async fn a_step_that_has_ended_is_gone_from_the_work() {
         .until_work("paused", |work| work.step.is_none())
         .await;
     assert_eq!(work.running, None);
+    assert!(work.was_stopped);
 }
 
 /// Tests that are cut short have to begin anew, so they count like an agent.
