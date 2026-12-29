@@ -27,11 +27,11 @@ expression: ui.text()
    Too many rounds          1 work
    Login missing            1 work
 
- Agents and models
+ Agents and models  the middle one of each: rounds, cost, work
    claude: opus             6 finished    3 of 6 needed you  1 round  $1.00  35m 0s
    codex, its own model     2 finished    too few to compare
 
- Repos
+ Repos  the middle one of each: rounds, cost, work
    shop/pay                 6 finished    3 of 6 needed you  1 round  $1.00  35m 0s
    shop/web                 2 finished    too few to compare
 

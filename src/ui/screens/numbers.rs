@@ -28,7 +28,7 @@ use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{NumberRow, Pane, Spot};
 use crate::ui::signs::LOOK;
-use crate::ui::text::{clean, fit, width, wrap};
+use crate::ui::text::{clean, width, wrap};
 use rows::Row;
 
 const COLUMNS: [Column; 3] = [Column::Left, Column::Left, Column::Title];
@@ -120,12 +120,10 @@ impl NumbersScreen {
             let first = page.first.map(first_of);
             seen.months = first.map(|first| (first, newest));
         }
-        if seen.zone.as_ref() != Some(view.time_zone) {
-            seen.zone = Some(view.time_zone.clone());
-        }
+        seen.zone = Some(view.time_zone.clone());
     }
 
-    /// `None` as long as there are no numbers at all.
+    /// `None` as long as nobody knows a time.
     fn way(&self) -> Option<Way> {
         let (first, newest) = self.seen.borrow().months?;
         let Some(month) = &self.month else {
@@ -162,7 +160,7 @@ impl NumbersScreen {
     /// Those of the page that the user has chosen.
     fn groups(&self) -> Vec<Group<Row>> {
         let seen = self.seen.borrow();
-        let page = seen.page.as_ref().filter(|page| page.first.is_some());
+        let page = seen.page.as_ref().filter(|page| page.works > 0);
         page.map_or_else(Vec::new, |page| self.groups_of(page, &seen))
     }
 
@@ -214,7 +212,9 @@ impl NumbersScreen {
         was_open
     }
 
-    fn head(&self, view: &View, columns: usize) -> Line<'static> {
+    /// The names stand nowhere else, so they are never cut. When it was read goes first, and
+    /// then they get rows of their own.
+    fn head(&self, view: &View, columns: usize) -> Vec<Line<'static>> {
         let month = self.month.as_ref();
         let name = month.map_or_else(
             || ALL_THE_TIME.into(),
@@ -224,17 +224,34 @@ impl NumbersScreen {
         let repo = repo.unwrap_or_else(|| "all repos".into());
         let ran = self.ran.as_ref().map(rows::name_of);
         let parts: Vec<String> = [repo].into_iter().chain(ran).collect();
-        let right = when(view.looks, &self.at(), view);
-        let room = columns.saturating_sub(width(&name) + width(&right) + 4);
-        let left = fit(&parts.join("   "), room);
-        let gap = room.saturating_sub(width(&left)) + 2;
-        Line::from(vec![
+        let whose = parts.join("   ");
+        let read = when(view.looks, &self.at(), view);
+        let room = columns.saturating_sub(width(&name) + 2);
+        let has_place = width(&whose) <= room;
+        let has_both = width(&whose) + 2 + width(&read) <= room;
+        let left = if has_place { whose.as_str() } else { "" };
+        let right = if has_both || !has_place {
+            read
+        } else {
+            String::new()
+        };
+        let gap = room.saturating_sub(width(left) + width(&right));
+        let first = Line::from(vec![
             Span::styled(name, view.theme.title()),
             Span::raw("  "),
-            Span::raw(left),
+            Span::raw(left.to_owned()),
             Span::raw(" ".repeat(gap)),
             Span::styled(right, view.theme.dim()),
-        ])
+        ]);
+        let own_rows = if has_place {
+            Vec::new()
+        } else {
+            wrap(&whose, columns)
+        };
+        [first]
+            .into_iter()
+            .chain(own_rows.into_iter().map(Line::raw))
+            .collect()
     }
 }
 
@@ -251,7 +268,7 @@ impl Screen for NumbersScreen {
             let lines = say(NONE_IN_DEMO, theme.dim());
             return frame.render_widget(Paragraph::new(lines), area);
         }
-        let mut head = vec![self.head(view, columns)];
+        let mut head = self.head(view, columns);
         if let Some((text, style)) = view.looks.state(&self.at(), view.now, theme) {
             head.extend(say(&text, style));
         }
@@ -260,7 +277,7 @@ impl Screen for NumbersScreen {
             for problem in &page.problems {
                 head.extend(say(&format!("{LOOK} {}", clean(problem)), theme.warning()));
             }
-            if page.first.is_none() && page.problems.is_empty() {
+            if page.works == 0 && page.problems.is_empty() {
                 head.extend(say(NOTHING, theme.dim()));
             }
         }

@@ -13,7 +13,9 @@ pub struct NumbersPage {
     pub numbers: Numbers,
     /// Each repo that has any in the same period, by name. Empty if only one repo counts.
     pub by_repo: Vec<(String, Figures)>,
-    /// The first time in any record, also of another repo or period. `None` if there is none.
+    /// How many records there are, also of other repos and periods.
+    pub works: usize,
+    /// The first time in any of them. `None` if nobody noted one.
     pub first: Option<Timestamp>,
     /// What could not be read, for the user.
     pub problems: Vec<String>,
@@ -35,6 +37,7 @@ impl NumbersPage {
         Self {
             numbers: Numbers::of(records, filter),
             by_repo: by_repo.collect(),
+            works: records.len(),
             first: records.iter().flat_map(times).min(),
             problems,
         }

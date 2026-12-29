@@ -7,6 +7,7 @@ use cruisectl::domain::numbers::{
 use cruisectl::domain::work::{Spent, WorkId};
 use cruisectl::domain::{Content, Subject};
 use cruisectl::protocol::ToUi;
+use cruisectl::ui::signs::LOOK;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use uuid::Uuid;
@@ -264,9 +265,9 @@ fn an_unknown_figure_is_no_zero() {
     );
     assert!(!ui.shows("$0"), "{}", ui.text());
     // An empty list alone would say that nothing has stopped.
-    let nobody = "Nobody noted whether and why works stopped.";
+    let nobody = "No work got stuck, as far as anybody noted it.";
     assert!(ui.shows(nobody), "{}", ui.text());
-    assert!(!ui.shows("more may have stopped"), "{}", ui.text());
+    assert!(!ui.shows("there may be more"), "{}", ui.text());
 }
 
 #[test]
@@ -367,7 +368,7 @@ fn a_figure_of_an_agent_that_is_hardly_known_is_not_compared() {
     assert_rows(
         &ui,
         &[
-            "claude: opus 5 finished needed you: 4 known rounds: 4 known cost: 4 known time: 4 known",
+            "claude: opus 5 finished needed you: 4 known rounds: 4 known cost: 4 known work: 4 known",
         ],
     );
 }
@@ -599,7 +600,7 @@ fn a_month_without_a_merge_says_so() {
         &ui,
         &[
             "No story was merged in this time.",
-            "No work stopped in this time.",
+            "No work got stuck in this time.",
         ],
     );
     assert!(!ui.shows("Cost"), "{}", ui.text());
@@ -646,7 +647,16 @@ fn reasons_say_if_others_may_be_missing() {
 
     let ui = showing(&records);
 
-    let missing = "1 more may have stopped, but nobody noted it";
+    let missing = "there may be more, since 1 work lacks notes";
+    assert!(ui.shows(missing), "{}", ui.text());
+
+    // The words also hold for one that is in the list itself.
+    let both = records.map(|record| WorkRecord {
+        has_all_stops: false,
+        ..stopped(record, &[StopKind::TestsRed])
+    });
+    let ui = showing(&both);
+    let missing = "there may be more, since 2 works lack notes";
     assert!(ui.shows(missing), "{}", ui.text());
 }
 
@@ -722,7 +732,8 @@ fn what_could_not_be_read_stands_above_the_numbers() {
         let mut ui = open(":numbers", real_snapshot());
         answer(&mut ui, &records, &[damaged]);
 
-        assert!(ui.shows(damaged), "{}", ui.text());
+        // Not only by its color.
+        assert!(ui.shows(&format!("{LOOK} {damaged}")), "{}", ui.text());
         assert!(!ui.shows("There are no numbers yet."), "{}", ui.text());
     }
 }
@@ -925,4 +936,210 @@ fn few_that_were_called_clean_are_marked() {
         &ui,
         &["Corrected by the team 0 of 3 too few to compare, of those called clean"],
     );
+}
+
+/// A price below a cent says nothing, but each round and each minute does.
+#[test]
+fn rounds_and_times_that_lack_a_part_are_at_least_that_much() {
+    let records = (1..=5).flat_map(|number| {
+        let first = WorkRecord {
+            began: None,
+            rounds: None,
+            spent: None,
+            ..ended(merged(number, "2026-02-09"), Ending::Dropped)
+        };
+        let second = WorkRecord {
+            work: WorkId(Uuid::from_u128(u128::from(number) + 100)),
+            rounds: Some(3),
+            ..merged(number, "2026-02-10")
+        };
+        [first, second]
+    });
+    let records: Vec<_> = records.collect();
+
+    let ui = showing(&records);
+
+    assert_rows(
+        &ui,
+        &[
+            "Rounds of fixes at least 3 5 had more",
+            "Work at least 35m 0s 5 took longer, of agents and tests, without waiting",
+            "Cost at least $1.00 5 cost more",
+            "From start to merge at least 5h 0m 5 took longer",
+        ],
+    );
+    let row = row(&ui, "claude: opus");
+    let expected = "at least 3 rounds at least $1.00 at least 35m 0s";
+    assert!(row.ends_with(expected), "{row}");
+}
+
+/// Five of twenty would look like all of them.
+#[test]
+fn an_agent_s_row_says_of_how_many_a_figure_is_known() {
+    let records: Vec<_> = (1..=20)
+        .map(|number| {
+            let record = merged(number, "2026-02-10");
+            if number <= 5 {
+                return record;
+            }
+            WorkRecord {
+                rounds: None,
+                spent: None,
+                ..record
+            }
+        })
+        .collect();
+
+    let ui = showing(&records);
+
+    assert_eq!(
+        row(&ui, "claude: opus"),
+        "claude: opus 20 finished 0 of 20 needed you 1 round (5 known) $1.00 (5 known) \
+         35m 0s (5 known)"
+    );
+}
+
+#[test]
+fn agents_side_by_side_say_what_their_figures_are() {
+    let ui = showing(&team());
+    let heading = "Agents and models the middle one of each: rounds, cost, work";
+    assert_rows(&ui, &[heading]);
+
+    // There is nothing to explain.
+    let ui = showing(&team()[..3]);
+    assert!(!ui.shows("the middle one of each"), "{}", ui.text());
+}
+
+#[test]
+fn a_work_that_only_the_user_stopped_did_not_get_stuck() {
+    let ui = showing(&[
+        stopped(merged(1, "2026-02-10"), &[StopKind::Paused]),
+        stopped(merged(2, "2026-02-10"), &[StopKind::AsksToPush]),
+    ]);
+
+    assert_shows(&ui, &["1 of 2", "No work got stuck in this time."]);
+}
+
+/// It was handed over before anybody kept records, so nobody knows when.
+#[test]
+fn works_without_any_time_are_not_nothing() {
+    let under_way = WorkRecord {
+        began: None,
+        end: None,
+        ..merged(1, "2026-02-10")
+    };
+    let undated = WorkRecord {
+        began: None,
+        end: Some(End {
+            how: Ending::Merged,
+            at: None,
+        }),
+        ..merged(2, "2026-02-10")
+    };
+    for (record, expected) in [(under_way, "Under way 1"), (undated, "Finished 1 merged")] {
+        let mut ui = showing(&[record]);
+
+        assert_rows(&ui, &[expected]);
+        assert!(!ui.shows("There are no numbers yet."), "{}", ui.text());
+        ui.keys("h");
+        assert!(ui.shows("No month has numbers yet."), "{}", ui.text());
+    }
+}
+
+/// The story costs more than the month then.
+#[test]
+fn a_month_says_what_its_costs_are_about() {
+    let first = WorkRecord {
+        spent: Some(cost(Some(4 * DOLLAR), true)),
+        ..ended(merged(1, "2026-02-20"), Ending::Dropped)
+    };
+    let second = WorkRecord {
+        work: WorkId(Uuid::from_u128(100)),
+        ..merged(1, "2026-03-03")
+    };
+    let records = [first, second];
+    let mut ui = showing(&records);
+    assert_eq!(
+        row(&ui, "Cost of all"),
+        "Cost of all $5.00 of all that is over"
+    );
+
+    ui.keys("h");
+    answer(&mut ui, &records, &[]);
+
+    assert_rows(
+        &ui,
+        &[
+            "Cost of all $1.00 of all that ended in this month",
+            "Cost $5.00",
+            "Each finished story only 1, too few to compare, with its earlier tries",
+        ],
+    );
+    let ui = showing(&team());
+    assert!(!ui.shows("earlier tries"), "{}", ui.text());
+}
+
+/// The lower one of the two may have cost less than a cent, or a lot more.
+#[test]
+fn a_middle_that_begins_below_a_cent_and_lacks_a_part_is_unknown() {
+    let of = |number, price, is_complete| WorkRecord {
+        spent: Some(cost(Some(price), is_complete)),
+        ..merged(number, "2026-02-10")
+    };
+
+    let ui = showing(&[of(1, 5_000, true), of(2, 500_000, false)]);
+    assert_rows(&ui, &["Cost unknown 1 cost more"]);
+
+    let ui = showing(&[of(1, 10_000, true), of(2, 500_000, false)]);
+    assert_rows(&ui, &["Cost at least $0.01 to $0.50 1 cost more"]);
+}
+
+#[test]
+fn the_head_never_cuts_whose_numbers_these_are() {
+    let head = |repo: &str| {
+        let mut records = team();
+        for record in &mut records[..6] {
+            record.repo = repo.into();
+        }
+        let mut ui = showing(&records);
+        for name in [repo, "claude: opus"] {
+            go_to(&mut ui, name);
+            ui.key(KeyCode::Enter);
+            if name == repo {
+                answer(&mut ui, &records, &[]);
+            }
+        }
+        ui.size = (80, 40);
+        ui.lines()[2..5].join("\n")
+    };
+    let clock = "read just now";
+
+    let short = head("shop/pay-by-card");
+    assert!(
+        short.contains("claude: opus") && short.contains(clock),
+        "{short}"
+    );
+    let long = "a-rather-long-owner/with-a-long-repo-name";
+    let cut = head(long);
+    let first = cut.lines().next().expect("a row").trim_end();
+    assert!(
+        first.contains(long) && first.ends_with("claude: opus"),
+        "{cut}"
+    );
+    let longest = format!("{long}-that-goes-on-and-on");
+    let rows = head(&longest);
+    let has_both = rows.contains(&longest) && rows.contains("claude: opus");
+    assert!(has_both && rows.contains(clock), "{rows}");
+}
+
+#[test]
+fn exactly_one_day_is_a_day() {
+    let record = WorkRecord {
+        began: Some(time("2026-02-09T12:00:00Z")),
+        ..merged(1, "2026-02-10")
+    };
+
+    let ui = showing(&[record]);
+
+    assert_eq!(row(&ui, "From start to merge"), "From start to merge 1d 0h");
 }
