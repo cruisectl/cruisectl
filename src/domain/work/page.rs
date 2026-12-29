@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Spent, Step, ToSettle};
+use super::{OutOfMemory, Spent, Step, ToSettle};
 use crate::domain::review::{AiFinding, Described, LeftOut};
 
 /// All of its texts are safe to show.
@@ -235,6 +235,8 @@ pub enum TestsEnd {
     Code(i32),
     Signal,
     TimeUp,
+    /// It says nothing about the code.
+    OutOfMemory(OutOfMemory),
 }
 
 #[cfg(test)]

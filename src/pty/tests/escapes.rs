@@ -221,6 +221,54 @@ async fn folders_that_are_too_wide_or_missing_are_refused() {
     is_unsafe(&fake, "a folder of work folders");
 }
 
+/// The temporary files of the agent would hide it or get into it.
+#[tokio::test]
+async fn a_folder_at_the_place_of_the_temporary_files_is_refused() {
+    if !has_sandbox() {
+        return;
+    }
+    let fake = Fake::new();
+    for place in ["/tmp", "/tmp/own", "/tmp/own/deep"] {
+        for which in 0..7 {
+            // A work folder that doesn't exist is refused before that.
+            if which == 0 && place != "/tmp" {
+                continue;
+            }
+            let mut limits = fake.agent();
+            let Limits::Agent {
+                folder,
+                git,
+                reads,
+                home: Some(home),
+                temp,
+                ..
+            } = &mut limits
+            else {
+                panic!("no agent");
+            };
+            match which {
+                0 => *folder = place.into(),
+                1 => *git = place.into(),
+                2 => *temp = place.into(),
+                3 => reads.push(place.into()),
+                4 => home.folder = place.into(),
+                5 => home.reads.push(place.into()),
+                _ => home
+                    .elsewhere
+                    .push((place.into(), fake.data().join("config"))),
+            }
+            let mut launch = fake.launch("true", limits);
+            if which == 0 {
+                launch.folder = place.into();
+            }
+            let error = start(launch).map(drop);
+            let error = error.expect_err("should be refused").to_string();
+            let expected = format!("{place} can't be shown");
+            assert!(error.contains(&expected), "{which}: {error}");
+        }
+    }
+}
+
 /// The agent's own Git folder needs a folder to lie on.
 #[tokio::test]
 async fn a_git_folder_that_is_none_is_refused() {

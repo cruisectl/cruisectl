@@ -23,6 +23,7 @@ mod notes;
 mod overview;
 mod own_review;
 pub(super) mod pager;
+mod past;
 mod picking;
 mod prepared;
 pub(super) mod proofs;
@@ -58,7 +59,7 @@ use super::{View, words};
 use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::WorkView;
 use crate::domain::{
-    self, Closed, ItemRef, Pr, PrId, Session, Snapshot, StoryDetails, StoryKey, Unread,
+    self, Closed, ItemRef, Pr, PrId, ReviewDraft, Session, Snapshot, StoryDetails, StoryKey, Unread,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -107,6 +108,13 @@ pub(in crate::ui) struct PageStep {
     pub key: String,
     pub cmd: Cmd,
     pub what: &'static str,
+}
+
+/// What stands alone on the tab of agents.
+pub(in crate::ui) enum SoleAgent<'a> {
+    Work(&'a WorkView),
+    /// The newest counts, if there are several.
+    Terminal,
 }
 
 /// Keys that the page shows in its text.
@@ -488,6 +496,7 @@ impl Detail {
         };
         let comment = self.comment(s);
         let is_mine = comment.is_some_and(|comment| comment.author.id == s.me.id);
+        let in_changes = self.tab == Tab::Changes;
         let has_changes = || self.doc(&subject).rows.iter().any(|row| row.starts_change);
         let in_code = |cmd| self.name_in_code(cmd, s).is_some();
         let work = self.work(s);
@@ -534,7 +543,7 @@ impl Detail {
             (Cmd::Comment, in_code(Cmd::Comment)),
             (Cmd::Approve, in_code(Cmd::Approve) || in_talk(Cmd::Approve)),
             (Cmd::Stop, in_code(Cmd::Stop) || in_talk(Cmd::Stop)),
-            (Cmd::Comment, in_talk(Cmd::Comment)),
+            (Cmd::Comment, !in_changes && in_talk(Cmd::Comment)),
             (
                 Cmd::Open,
                 self.tab == Tab::Review && self.picks(Cmd::Open, &subject),
@@ -559,7 +568,9 @@ impl Detail {
             ),
             (Cmd::NextMatch, !self.search.is_empty()),
             (Cmd::OnlyNew, self.name_of_new(s).is_some()),
-            (Cmd::NextChange, self.tab == Tab::Changes && has_changes()),
+            (Cmd::NextChange, in_changes && has_changes()),
+            // Without a line, the keys that lead to one come first.
+            (Cmd::Comment, in_changes && in_talk(Cmd::Comment)),
             (
                 Cmd::Open,
                 self.tab != Tab::Review && self.picks(Cmd::Open, &subject),
@@ -613,6 +624,16 @@ impl Detail {
         works.iter().find(is_at).or(works.first()).copied()
     }
 
+    /// What its tab of agents is about, if a key means the same everywhere there.
+    pub(in crate::ui) fn sole_agent<'a>(&self, s: &'a Snapshot) -> Option<SoleAgent<'a>> {
+        let subject = Subject::find(&self.item, s).filter(|_| self.tab == Tab::Agent)?;
+        match (&subject.works[..], &subject.sessions[..]) {
+            ([work], []) => Some(SoleAgent::Work(work)),
+            ([], [_, ..]) => Some(SoleAgent::Terminal),
+            _ => None,
+        }
+    }
+
     /// The terminal under the cursor on the tab of agents. Above the first one it is the newest.
     pub(in crate::ui) fn session<'a>(&self, s: &'a Snapshot) -> Option<&'a Session> {
         if self.tab != Tab::Agent || self.work(s).is_some() {
@@ -638,10 +659,8 @@ impl Detail {
         }
         open.retain(|pr| pr.id.repo.eq_ignore_ascii_case(&session.repo));
         let has_notes = |pr: &&&Pr| {
-            let mut drafts = s.reviews.iter().filter(|draft| draft.pr == pr.id);
-            drafts.any(|draft| {
-                !(draft.lines.is_empty() && draft.lost.is_empty() && draft.given.is_empty())
-            })
+            let mut drafts = s.reviews.iter().filter(|draft| draft.pr() == Some(&pr.id));
+            drafts.any(ReviewDraft::has_notes)
         };
         let shown = open.iter().find(|pr| Some(&pr.id) == self.pr.as_ref());
         let noted = shown.filter(has_notes);
@@ -691,6 +710,13 @@ impl Detail {
     }
 
     fn prepared_text(&self, subject: &Subject, context: &Context) -> Rc<Doc> {
+        let steps = || {
+            let steps = self.steps.borrow();
+            let steps = steps
+                .iter()
+                .map(|step| format!("{} {}", step.key, step.what));
+            steps.collect::<Vec<_>>().into_iter()
+        };
         let times = match self.tab {
             // These can be long, so they are kept as long as they look the same.
             Tab::Changes => {
@@ -740,15 +766,9 @@ impl Detail {
                     let merge = half_merge::place(work, subject.snapshot);
                     work::times(work, merge.as_ref(), &self.looks, context)
                 });
-                sessions.chain(works).collect()
+                sessions.chain(works).chain(steps()).collect()
             }
-            Tab::Overview => {
-                let steps = self.steps.borrow();
-                let steps = steps
-                    .iter()
-                    .map(|step| format!("{} {}", step.key, step.what));
-                steps.chain([context.now.to_string()]).collect()
-            }
+            Tab::Overview => steps().chain([context.now.to_string()]).collect(),
             _ => vec![context.now.to_string()],
         };
         let basis = Basis {
@@ -779,12 +799,19 @@ impl Detail {
                 }
             }
             (Tab::Agent, _) if subject.works.is_empty() => {
-                agent::draw(&mut doc, subject, context);
+                agent::draw(&mut doc, subject, &self.steps.borrow(), context);
             }
             (Tab::Agent, _) => {
+                let steps = self.steps.borrow();
                 for work in &subject.works {
                     let merge = half_merge::place(work, subject.snapshot);
-                    work::draw(&mut doc, work, merge.as_ref(), &self.looks, context);
+                    work::draw(
+                        &mut doc,
+                        (work, merge.as_ref()),
+                        &self.looks,
+                        &steps,
+                        context,
+                    );
                     doc.gap();
                 }
                 agent::draw_below(&mut doc, &subject.sessions, context);
@@ -794,7 +821,7 @@ impl Detail {
                 let reader = changes::Reader {
                     me: subject.snapshot.github_me.as_ref(),
                     folds: self.picked.files(&ChangesOf::Pr(pr.id.clone())),
-                    draft: drafts.find(|draft| draft.pr == pr.id),
+                    draft: drafts.find(|draft| draft.pr() == Some(&pr.id)),
                 };
                 let state = changes::State {
                     shown: self.shown_changes(),

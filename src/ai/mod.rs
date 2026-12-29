@@ -30,6 +30,7 @@ mod rules;
 mod run;
 mod services;
 mod shape;
+mod slides;
 mod split;
 mod status;
 mod story;
@@ -65,6 +66,10 @@ pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;
 pub use shape::{Field, Shape};
+pub use slides::{
+    BadSlides, MOST_SLIDES, StoryForSlide, TextsForSlides, read_slides, slides_job,
+    whole_texts_of_slides,
+};
 pub use split::{BadSplit, SplitFacts, ToSplit, read_split, split_job};
 pub(crate) use status::version_question;
 pub use status::{Login, Status, status};

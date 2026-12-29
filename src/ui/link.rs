@@ -30,14 +30,14 @@ const PATIENCE: Duration = Duration::from_secs(1);
 /// After this long without a UI, people wonder what is going on.
 const NOTICEABLE: Duration = Duration::from_secs(1);
 /// The full reason has several lines, which only fit into a shell.
-const SEE_WHY: &str = "Could not restart the engine. Quit with :q and start again to see why.";
+const SEE_WHY: &str = "Could not restart the engine. Quit with :qa and start again to see why.";
 
 #[derive(Debug, thiserror::Error)]
 pub enum LinkError {
     #[error("Could not start: {}. Try again.", .0.kind())]
     Start(io::Error),
     /// The program file is gone, so no engine can be started from it.
-    #[error("cruisectl was updated or removed. Close it with :q and start it again.")]
+    #[error("cruisectl was updated or removed. Close it with :qa and start it again.")]
     Replaced,
     #[error(transparent)]
     Client(#[from] ClientError),

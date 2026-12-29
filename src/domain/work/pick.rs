@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use super::turn::Turn;
 use super::user::with_order;
 use super::{Hold, Next, Open, Phase, Step, Work};
-use crate::clean::{clean, clean_lines, cut_after};
+use crate::clean::{clean, clean_lines};
+use crate::domain::pr_text::cut_before_hidden;
 use crate::domain::{FilePlace, RemarkId};
 
 /// A comment as the user has read it when they picked it. What its author changes afterwards
@@ -49,7 +50,7 @@ impl Picked {
         });
         Self {
             is_cut: self.is_cut || text.chars().nth(LONGEST).is_some(),
-            text: cut_after(&text, LONGEST),
+            text: cut_before_hidden(&text, LONGEST),
             place,
             ..self
         }

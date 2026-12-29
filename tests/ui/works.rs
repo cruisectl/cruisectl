@@ -1,8 +1,8 @@
 //! What an agent does with a story by itself, in the tab Agent.
 
 use cruisectl::domain::work::{
-    Act, AgentNow, Change, Deed, Hold, HowEnded, LeftOver, Need, Open, OrderId, PastStep, Phase,
-    Running, Standstill, Step, TestsEnd, Tried, Waiting, Why, WorkPage,
+    Act, AgentNow, Change, Deed, Hold, HowEnded, LeftOver, Need, Open, OrderId, OutOfMemory,
+    PastStep, Phase, Running, Standstill, Step, TestsEnd, Tried, Waiting, Why, WorkPage,
 };
 use cruisectl::domain::{BoardId, JiraAccount, PrId, Snapshot, StoryKey, Subject};
 use cruisectl::protocol::ToUi;
@@ -208,6 +208,10 @@ fn every_end_of_the_tests_has_words() {
         (TestsEnd::Signal, "✗ were ended from outside"),
         (TestsEnd::TimeUp, "✗ took too long"),
         (TestsEnd::NotRun, "! didn't start"),
+        (
+            TestsEnd::OutOfMemory(OutOfMemory::Shared),
+            "! ran out of memory",
+        ),
     ];
     for (how, text) in cases {
         let mut page = red_page();
@@ -415,6 +419,10 @@ fn it_says_what_the_agent_wanted_and_was_not_allowed_to() {
             notes.left_out = vec!["HTTPS_PROXY".into()];
             notes.about_login = Some("Log in for agents again.".into());
             notes.is_memory_open = true;
+            notes.out_of_memory = Some(OutOfMemory::Own {
+                most_mb: 16 * 1024,
+                can_grow: true,
+            });
         }));
     });
     let ui = open_work(s, WorkPage::default());
@@ -426,9 +434,25 @@ fn it_says_what_the_agent_wanted_and_was_not_allowed_to() {
         "HTTPS_PROXY",
         "Log in for agents again.",
         "Nothing limited its memory",
+        "! The memory ran out while it worked. The agent with all that it starts may take 16 GB",
     ] {
         assert!(words(&ui).contains(text), "{text}\n{}", ui.text());
     }
+}
+
+/// Also if the agent said nothing about its last run.
+#[test]
+fn it_says_that_the_memory_of_the_agent_ran_out() {
+    let s = one(|x| {
+        x.last_run = Some(notes(|notes| {
+            notes.words = String::new();
+            notes.out_of_memory = Some(OutOfMemory::Shared);
+        }));
+    });
+    let ui = open_work(s, WorkPage::default());
+
+    let text = "The memory ran out while it worked. Too much ran at the same time";
+    assert!(words(&ui).contains(text), "{}", ui.text());
 }
 
 #[test]
@@ -783,12 +807,13 @@ fn a_question_names_only_the_newest_tries() {
 /// What a program wrote could look like the parts of our page.
 #[test]
 fn texts_of_others_have_a_bar_on_the_page() {
-    let forged = "Reading.\n\nSteps  the newest first\n✓ testing";
+    let forged = "Reading.\n\nSteps  22m 5s, 41 turns, $1.23\n✓ testing";
     let mut page = red_page();
     page.plan.as_mut().expect("a plan").text = forged.into();
     page.tests.as_mut().expect("tests").output = forged.into();
     page.steps[0].end.as_mut().expect("an end").how = HowEnded::Failed(forged.into());
     let s = one(|x| {
+        x.spent = spent(Some(1_234_567), true);
         x.last_run = Some(notes(|notes| notes.words = forged.into()));
     });
     let ui = open_work(s, page);
@@ -797,8 +822,13 @@ fn texts_of_others_have_a_bar_on_the_page() {
         let lines = lines.map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "));
         lines.filter(|line| line.contains(text)).count()
     };
-    assert_eq!(places("│ Steps the newest first"), 4, "{}", ui.text());
-    assert_eq!(places("Steps the newest first"), 5, "{}", ui.text());
+    assert_eq!(
+        places("│ Steps 22m 5s, 41 turns, $1.23"),
+        4,
+        "{}",
+        ui.text()
+    );
+    assert_eq!(places("Steps 22m 5s, 41 turns, $1.23"), 5, "{}", ui.text());
 }
 
 #[test]
@@ -872,7 +902,7 @@ fn a_step_that_runs_says_how_long_and_what_its_agent_does() {
         "Runs for 52m, at most 2h",
         "Agent runs a command, last sign 3m ago",
         "So far 12 turns more is known when the step ends",
-        "Used before 22m 5s 41 turns $1.23",
+        "Steps 22m 5s, 41 turns, $1.23 before this one",
     ] {
         assert!(words.contains(text), "{text}: {}", ui.text());
     }
@@ -905,7 +935,7 @@ fn a_price_that_no_program_knows_is_not_promised() {
     let s = building(|running| running.agent.tokens = Some(90_000));
     let words = words(&open_work(s, red_page()));
 
-    let expected = "So far 12 turns 90,000 tokens price unknown Branch";
+    let expected = "So far 12 turns 90,000 tokens price unknown Steps";
     assert!(words.contains(expected), "{words}");
 }
 
@@ -969,7 +999,10 @@ fn how_far_another_step_was_is_not_shown() {
 
         let words = words(&ui);
         assert!(!words.contains("Runs for"), "{words}");
-        assert!(words.contains("Used 22m 5s"), "{words}");
+        assert!(
+            words.contains("Steps 22m 5s") && !words.contains("before this one"),
+            "{words}"
+        );
     }
 }
 

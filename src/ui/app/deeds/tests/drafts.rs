@@ -8,7 +8,7 @@ fn a_form_gets_the_answer_about_its_notes() {
     let mut ui = Ui::new();
     let ctrl_d = KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL);
     let asks = |ask| {
-        let request = DraftRequest::Read(pr());
+        let request = DraftRequest::Read(pr().into());
         [Effect::Send(ToEngine::Draft { ask, request })]
     };
     assert_eq!(ui.press(ctrl_d), asks(1));

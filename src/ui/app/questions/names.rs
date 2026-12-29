@@ -52,6 +52,7 @@ impl Answer {
             Self::OtherLogin(_) => "Go on",
             Self::DropText | Self::DropWords => "Throw away",
             Self::Tell(request) => of_request(request),
+            Self::TellAsItIs(_) | Self::StartAsItIs(_) => "Send anyway",
             Self::Aside(wish) if wish.deletes() => "Delete",
             Self::Aside(_) => "Put back",
             Self::EndMerge(wish) if wish.how == MergeEnd::Undo => "Undo the merge",
