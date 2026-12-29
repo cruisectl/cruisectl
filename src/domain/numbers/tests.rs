@@ -455,7 +455,9 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             Need::GaveUp(_) => "GaveUp",
             Need::TestsRed => "TestsRed",
             Need::NoChange => "NothingBuilt",
-            Need::RoundsUsed(_) | Need::MergesUsed | Need::ReviewsUsed => "RoundsUsed",
+            Need::RoundsUsed(_) | Need::MergesUsed | Need::ReviewsUsed | Need::TrialsUsed => {
+                "RoundsUsed"
+            }
             Need::NoProgress { .. } => "NoProgress",
             Need::RerunsUsed { .. }
             | Need::CheckNeedsYou(_)
