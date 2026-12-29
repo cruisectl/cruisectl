@@ -449,6 +449,21 @@ async fn an_unclear_issue_is_not_said_to_be_in_jira() {
     assert!(question.contains(why), "{question}");
 }
 
+#[tokio::test]
+async fn a_new_issue_can_have_the_longest_title_of_github() {
+    let w = Writer::new(ISSUES).await;
+    let mut page = w.page().await;
+    page.input.title = "x".repeat(257);
+    let StoryAnswer::NotSent { why, .. } = w.send(&page, true).await else {
+        panic!("sent");
+    };
+    assert_eq!(why, "The title is too long: GitHub takes 256 characters.");
+    page.input.title = "x".repeat(256);
+    let answer = w.send(&page, true).await;
+    let is_too_long = matches!(&answer, StoryAnswer::NotSent { why, .. } if why.contains("long"));
+    assert!(!is_too_long, "{answer:?}");
+}
+
 const STAYS: &str = "An earlier try may have created this story in shop/pay, so it stays there.";
 
 /// GitHub's no was clear, so nothing can be there.

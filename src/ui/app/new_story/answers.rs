@@ -87,8 +87,9 @@ impl App {
             }
             (StoryAnswer::NeedsConfirmation(_), What::Send) if asked.edits.is_some() => {
                 let text = format!(
-                    "{} isn't saved: Jira has a question. Edit it again.",
-                    asked.name
+                    "{} isn't saved: {} has a question. Edit it again.",
+                    asked.name,
+                    self.service().name()
                 );
                 self.messages.fail(&text);
             }
@@ -298,7 +299,7 @@ impl App {
                 Some(next) => format!("Not saved. {next} to try again: {why}"),
                 None => format!("Not saved: {why}{name}"),
             },
-            _ if asked.edits.is_some() => format!("Not in Jira: {why}{name}"),
+            _ if asked.edits.is_some() => format!("{}: {why}{name}", self.says("Not in Jira")),
             // An earlier try may have worked, so it says only what is known.
             What::Anyway(_) => why.into(),
             _ => format!("Not created: {why}{name}"),

@@ -120,6 +120,34 @@ async fn a_change_that_nobody_knows_the_old_value_of_says_so() {
     assert_eq!(e.jira(KEY).await.title, "Mine");
 }
 
+/// The lost one may have been saved, so the one before it isn't the last.
+#[tokio::test(start_paused = true)]
+async fn after_a_lost_change_of_a_story_that_is_gone_no_older_one_is_undone() {
+    let e = editor().await;
+    let mut page = e.open_key("PAY-139").await;
+    page.input.title = "The first".into();
+    e.send(&page).await;
+    assert_eq!(e.jira("PAY-139").await.title, "The first");
+
+    e.t.fake.on_edit(lost(1));
+    e.t.fake.on_find(Reply {
+        gone: Some("PAY-157 isn't in Jira any more."),
+        ..Reply::default()
+    });
+    let page = e.titled("Mine").await;
+    let answer = e.send(&page).await;
+    assert!(matches!(answer, StoryAnswer::NotSent { .. }), "{answer:?}");
+    let log = e.t.now().log[0].clone();
+    assert_eq!(log.target.as_deref(), Some(KEY));
+    assert!(log.result.contains("isn't in Jira any more"), "{log:?}");
+
+    e.t.fake.on_edit(Reply::default());
+    let outcome = e.t.undo().await;
+    let start = "Not undone: cruisectl doesn't know for sure what PAY-157 had";
+    assert!(text_of(&outcome).starts_with(start), "{outcome:?}");
+    assert_eq!(e.jira("PAY-139").await.title, "The first");
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_undo_that_failed_can_be_tried_again() {
     for (reply, start) in [

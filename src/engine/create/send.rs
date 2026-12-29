@@ -12,8 +12,6 @@ use crate::domain::{Created, NewStory, StoryAnswer, StoryService, in_line, quote
 use crate::ports::{LostStoryFate, PortError};
 use crate::story_draft::{Draft, DraftStage};
 
-/// The most characters that Jira takes for a title.
-const LONGEST_TITLE: usize = 255;
 /// If a draft was saved longer ago than this, the computer slept or the disk was
 /// very slow. A search may have looked for the story by now.
 const FRESH: SignedDuration = SignedDuration::from_secs(30);
@@ -304,6 +302,7 @@ impl State {
     /// Why this draft can't go to Jira now.
     pub(super) fn objection(&mut self, draft: &Draft, account: &Account) -> Option<String> {
         let title = draft.title.trim();
+        let service = StoryService::of(account.as_ref());
         let text = match () {
             () if self.whose.account != *account => super::ACCOUNT_CHANGED,
             () if self.stop.is_on => super::STOPPING,
@@ -311,10 +310,11 @@ impl State {
             () if draft.is_unplaced() => UNPLACED,
             () if title.is_empty() => "The story needs a title.",
             () if title.contains(char::is_control) => "The title has to be a single line.",
-            () if title.chars().count() > LONGEST_TITLE => {
-                let service = StoryService::of(account.as_ref()).name();
+            () if title.chars().count() > service.longest_title() => {
                 return Some(format!(
-                    "The title is too long: {service} takes {LONGEST_TITLE} characters."
+                    "The title is too long: {} takes {} characters.",
+                    service.name(),
+                    service.longest_title()
                 ));
             }
             () if draft.stage == DraftStage::Sent => IS_SENT,
