@@ -834,9 +834,9 @@ pub fn saved_works() -> Vec<SavedWork> {
         without_settled_checks(),
         without_checks(),
         with_trials(),
+        without_any_check(),
         without_enough_memory(),
         with_lost_end(),
-        without_any_check(),
     ];
     works.chain(last).collect()
 }
