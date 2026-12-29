@@ -289,7 +289,7 @@ impl Dialog {
 
     /// Whether a yes lets this request go to an AI program.
     pub fn lets_ai(&self, ask: u64) -> bool {
-        let is_it = |yes: &Answer| matches!(yes, Answer::Story(Yes::LetAi(asked)) if *asked == ask);
+        let is_it = |yes: &Answer| matches!(yes, Answer::Story(Yes::LetAi(asked) | Yes::CheckStories(asked)) if *asked == ask);
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
