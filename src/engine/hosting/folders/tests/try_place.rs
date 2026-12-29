@@ -4,6 +4,7 @@ use super::super::try_place::{Begun, changed_since, values_of};
 use super::*;
 use crate::agent::AgentPlace;
 use crate::engine::works::{AppPlace, BrokenApp, ReadyApp};
+use crate::secrets::Secret;
 
 const ENV: &str = ".env.test";
 /// It looks like a secret, and the app needs it.
@@ -215,12 +216,15 @@ async fn an_app_that_had_too_little_time_is_no_finding() {
     let mut app = repo.app.clone().expect("an app");
     app.limit = Duration::from_secs(400);
     let copy = site.folders.review_place(&place(), &commit).await;
+    let nearly_over = Duration::from_secs(396);
     let begun = Begun {
         folders: &folders,
         folder: &folder,
         repo: &repo,
         app: &app,
-        since: Instant::now() - Duration::from_secs(396),
+        since: Instant::now()
+            .checked_sub(nearly_over)
+            .expect("a computer that runs for longer"),
     };
     let known = [ENV.to_owned()];
     let start = site.folders.start_in(
@@ -304,7 +308,7 @@ fn only_what_could_be_a_secret_counts_as_one() {
         ("", None),
     ] {
         let found = values_of(line);
-        let found: Vec<&str> = found.iter().map(|one| one.expose()).collect();
+        let found: Vec<&str> = found.iter().map(Secret::expose).collect();
         assert_eq!(found, value.into_iter().collect::<Vec<_>>(), "{line}");
     }
 }
