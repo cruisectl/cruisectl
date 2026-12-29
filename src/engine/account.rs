@@ -24,14 +24,14 @@ use crate::config::JiraConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
     BoardId, Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory,
-    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, Status, StoryChange,
-    StoryDetails, StoryForm, StoryKey,
+    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, StoryChange, StoryDetails,
+    StoryForm, StoryKey,
 };
 use crate::jira::{JiraCloud, Limit, Memory, Web, Writer, connect_over, secret_forms};
 use crate::ports::{
     AccountNow, Ask, Current, Fetched, Jira, LostPost, NewPost, NewSprint, NotPosted, OpenPost,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays,
-    Unplanned,
+    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryMoved,
+    StoryWays, Unplanned,
 };
 use crate::secrets::jira::{JiraToken, token_for};
 use crate::secrets::{Hidden, Reading, Secret, SecretStore, or_variable};
@@ -330,9 +330,10 @@ impl Jira for Login {
         self.read(async |jira| jira.details(key, known).await).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         self.change(async |jira| jira.move_story(change).await)
             .await
+            .map(StoryMoved::to)
     }
 
     async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
@@ -516,7 +517,7 @@ impl Jira for Account {
         self.login_now().details(key, known).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         self.login_now().move_story(change).await
     }
 

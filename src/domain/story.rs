@@ -141,6 +141,10 @@ pub struct IssueParts {
     pub milestone: Option<String>,
     /// Everybody else that it is assigned to.
     pub also_assigned: Vec<Person>,
+    /// Whether GitHub has it closed. The column doesn't have to say so: a Project has
+    /// columns of its own.
+    #[serde(default)]
+    pub is_closed: bool,
 }
 
 /// Whether a story can be started.

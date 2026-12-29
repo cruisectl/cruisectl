@@ -11,7 +11,7 @@ use crate::demo;
 use crate::domain::fixtures::{at, story};
 use crate::domain::samples;
 use crate::domain::{
-    AiRequest, Block, Readiness, ReadyRecord, Status, StoryAnswer, StoryMark, StoryRequest,
+    AiRequest, Block, Readiness, ReadyRecord, StoryAnswer, StoryMark, StoryRequest,
 };
 use crate::engine::Desk;
 use crate::engine::state::NO_BOARD;
@@ -19,7 +19,7 @@ use crate::engine::works::{Book as _, StoreBook};
 use crate::paths::{Folders, Paths, Profile};
 use crate::ports::{
     AccountNow, Ask, Fetched, Jira, JiraData, PortError, Ports, RankMove, Refusal, SprintMove,
-    StatusMove, Unplanned,
+    StatusMove, StoryMoved, Unplanned,
 };
 use crate::secrets::Hidden;
 use crate::store::Store;
@@ -64,7 +64,7 @@ impl Jira for OneStory {
         Ok(self.now())
     }
 
-    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, _: &StatusMove) -> Result<StoryMoved, PortError> {
         refuse()
     }
 

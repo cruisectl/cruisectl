@@ -378,6 +378,9 @@ pub fn not_loaded(what: &str, s: &Snapshot) -> Option<String> {
 
 pub const NO_SPRINTS: &str = "This board has no sprints.";
 
+/// If the column of an issue doesn't say it.
+pub const CLOSED_ISSUE: &str = "closed on GitHub";
+
 /// Where `h` and `l` do nothing, but another key goes to the side. The app puts
 /// in the key.
 pub const TO_THE_LEFT: &str = "Use {pane_left} for the pane to the left.";
