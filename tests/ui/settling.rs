@@ -121,6 +121,21 @@ pub fn weakened_page(all: Vec<WeakChange>) -> Ui {
     settling(asking(Hold::Weakened(ids)), changes(9, all))
 }
 
+/// Whoever sees nothing happen clicks again. The first click asks for a yes, and the second one
+/// must not be it, wherever on the key it was.
+pub fn no_second_click_is_a_yes(page: impl Fn() -> Ui, keys: &[&str]) {
+    for key in keys {
+        let (left, row) = page().place_of(key);
+        for column in left..left + u16::try_from(key.len()).expect("a short key") {
+            for after in [450, 700, 1500] {
+                let mut ui = page();
+                let sent = asked_for(&ui.click_again((column, row), after));
+                assert_eq!(sent, [], "{key}, column {}, {after} ms", column - left);
+            }
+        }
+    }
+}
+
 pub fn settling(s: Snapshot, page: WorkPage) -> Ui {
     let mut ui = open_work(s, page.clone());
     ui.size = (80, 24);
@@ -474,7 +489,7 @@ fn a_weakened_check_is_undone_only_after_a_yes() {
     assert_eq!(asked_for(&ui.keys("n")), []);
     assert_eq!(asked_for(&ui.keys("y")), [], "nothing was asked");
     ui.click("x Undo");
-    let (_, request) = asked_once(&ui.click("y Yes"));
+    let (_, request) = asked_once(&ui.click("y Undo"));
     assert_eq!(request, told(9, UserWish::Undo));
 
     let mut ui = weakened_page(vec![check("w1", "it_pays")]);
@@ -560,7 +575,7 @@ fn what_is_not_shown_is_named() {
         "[7 characters]",
         "Not shown here: 1 old line and 3 new lines.",
         "2 more files have no room here.",
-        "a yes counts for all of it.",
+        "what you decide counts for all of it.",
         "/home/alex/work/feat-PAY-155",
     ] {
         assert!(text.contains(part), "{part}\n{text}");
@@ -1559,7 +1574,7 @@ fn what_a_yes_covers_unseen_is_said_beside_it() {
         let mut ui = weakened_page(vec![change]);
         ui.size = (120, 60);
         assert!(
-            ui.shows("Not all of it is shown here, but a yes"),
+            ui.shows("Not all of it is shown here, but what you decide"),
             "{what}\n{}",
             ui.text()
         );
@@ -1569,7 +1584,7 @@ fn what_a_yes_covers_unseen_is_said_beside_it() {
             ui.text()
         );
         ui.keys("a");
-        let beside = "Not all of it is shown here. Your yes counts for the rest too.";
+        let beside = "Not all of it is shown here. What you decide counts for the rest too.";
         assert!(ui.shows(beside), "{what}\n{}", ui.text());
     }
     for change in [check("w1", "it_pays"), workflow(3)] {
@@ -2062,4 +2077,10 @@ fn a_question_about_an_app_that_did_not_start_names_no_agent_that_tried_it() {
     assert!(text.contains("cruisectl has found this"), "{text}");
     assert!(text.contains("so no agent has tried anything"), "{text}");
     assert!(!text.contains("The agent that tried the app"), "{text}");
+}
+
+#[test]
+fn a_second_click_never_undoes_a_weakened_check() {
+    let page = || weakened_page(vec![check("w1", "it_pays")]);
+    no_second_click_is_a_yes(page, &["x Undo"]);
 }

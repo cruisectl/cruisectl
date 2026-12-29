@@ -111,6 +111,8 @@ pub use copilot_review::{
     CopilotReview, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, UNREAD_REVIEWS,
 };
 pub use criteria::{CriteriaReading, criteria, has_definition_of_done, pieces, read_criteria};
+#[cfg(test)]
+pub(crate) use deed::tests::known as snapshot_of_deeds;
 pub use deed::{
     Ask, Cancelled, Consent, Deed, DeedId, Doubt, Effort, Ended, Errand, KeptText, Made, MadeItem,
     PartHash, RerunWhat, StartNames, TextAround, TextRef, is_copilot, plain_login, push_first,

@@ -81,8 +81,8 @@ fn no_other_key_confirms_an_action() {
     let mut ui = two_on_their_way();
     ui.app.on_message(asks(1));
     assert!(ui.shows("Question 1?"));
-    assert!(ui.shows("Yes"), "{}", ui.text());
-    assert!(ui.shows("❯ No"));
+    assert!(ui.shows("Move the story"), "{}", ui.text());
+    assert!(ui.shows("❯ Not now"));
 
     for key in ["Y", "x", ":", "?", " "] {
         assert_eq!(ui.keys(key), []);
