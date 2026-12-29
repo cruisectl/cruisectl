@@ -68,7 +68,7 @@ struct CheckForm {
 
 /// The work that this criterion belongs to, as long as somebody still goes by its checks.
 pub fn work_of<'a>(proven: &Proven, s: &'a Snapshot) -> Option<&'a WorkView> {
-    let mut works = s.works.iter();
+    let mut works = s.works.iter().flatten();
     works.find(|work| work.id == proven.work && !work.phase.is_over())
 }
 
