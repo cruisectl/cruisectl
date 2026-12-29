@@ -23,11 +23,11 @@ use super::words::{LOOK, Words, unread};
 use crate::agent::LoginValues;
 use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
-    Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Section, Shown,
-    StoryNames, SummaryFacts, Template, TemplateAt, TextBeside, TitleStory, UntoldKey, accepted,
-    add_part, choose_template, describe_anew, fill, headings, name, our_part, own_part, proven,
-    reason, replace_part, reviewed, safe_words, stricter, stricter_without_keys, summary,
-    summary_heading,
+    AgentWords, Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview,
+    Section, Shown, StoryNames, SummaryFacts, Template, TemplateAt, TextBeside, TitleStory,
+    UntoldKey, accepted, add_part, choose_template, describe_anew, fill, headings, name, our_part,
+    own_part, proven, reason, replace_part, reviewed, safe_words, stricter, stricter_without_keys,
+    summary, summary_heading,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
@@ -727,9 +727,14 @@ impl Facts<'_> {
         (around, template): (&str, &RepoTemplate),
         saying: Option<&Saying>,
     ) -> Result<String, Failure> {
-        let is_said_around =
-            saying.is_some_and(|saying| self.has_summary(around, template, saying));
-        let said = saying.filter(|_| !is_said_around);
+        let said = match saying {
+            None => AgentWords::Withheld,
+            Some(saying) if self.has_summary(around, template, saying) => AgentWords::Around,
+            Some(saying) => match saying.summary.as_deref() {
+                Some(summary) => AgentWords::Here(summary),
+                None => AgentWords::Nothing,
+            },
+        };
         let work = &self.saved.work;
         let head = record.before.head.as_ref();
         let head = head.ok_or_else(|| last("nobody knows which commit it is about"))?;
@@ -766,9 +771,7 @@ impl Facts<'_> {
                 reviewed: words.filter(|_| saying.is_some() || !self.tells_story()),
                 lacks_copilot: work.copilot.is_missing(head),
                 is_clean: work.described.as_ref() == Some(head),
-                said: said.and_then(|saying| saying.summary.as_deref()),
-                is_said_around,
-                is_withheld: saying.is_none(),
+                said,
             };
             summary(&facts, private)
         });

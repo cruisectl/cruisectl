@@ -2,8 +2,8 @@ use super::*;
 use crate::domain::Sha;
 use crate::domain::pr_text::private::nothing_private;
 use crate::domain::pr_text::{
-    Proven, SecondReview, Section, SummaryFacts, Template, TestsRun, accepted, add_part, fill,
-    own_part, summary,
+    AgentWords, Proven, SecondReview, Section, SummaryFacts, Template, TestsRun, accepted,
+    add_part, fill, own_part, summary,
 };
 use crate::domain::work::LeftOut;
 
@@ -212,9 +212,7 @@ fn the_longest_text_fits() {
         reviewed: Some(&reviewed),
         lacks_copilot: false,
         is_clean: true,
-        said: Some(&words),
-        is_said_around: false,
-        is_withheld: false,
+        said: AgentWords::Here(&words),
     };
     let accepted = accepted(None).map(|text| text + &"fixes # 1 ".repeat(2_200));
     let summary = summary(&facts, &nothing_private());
