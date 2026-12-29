@@ -163,6 +163,15 @@ async fn it_says_when_a_branch_has_it() {
         story.git(&["update-ref", "-d", place]);
     }
 
+    // Only the Git data of the repo knows this one, not the work folder.
+    let remote = story.world.path("remote").display().to_string();
+    for (what, has_it) in [(id.as_str(), true), ("", false)] {
+        let target = format!("{what}:refs/heads/theirs");
+        story.git(&["push", "--quiet", &remote, &target]);
+        story.world.folders.store().fetch().await.expect("fetch");
+        assert_eq!(facts(&kept(&story).await), (0, has_it), "{target}");
+    }
+
     story.git(&["merge", "--quiet", "--ff-only", id.as_str()]);
     commit(&story, "after.rs");
     assert_eq!(facts(&kept(&story).await), (0, true));
