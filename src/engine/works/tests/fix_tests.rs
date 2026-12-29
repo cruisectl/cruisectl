@@ -1439,3 +1439,20 @@ async fn a_fix_in_a_new_conversation_knows_the_words_of_the_user() {
         "it never heard them"
     );
 }
+
+/// GitHub shows only the last lines above a comment, and people copy only a part.
+#[tokio::test(start_paused = true)]
+async fn nobody_gets_the_end_of_a_key_that_a_comment_has() {
+    let row = "a1B2".repeat(16);
+    let text = format!("Why?\n{row}\n{row}\nab=\n{}", samples::key_edge("END"));
+    let turns = [finds_nothing(), rejects(WHY), says("still_there")];
+    let (stage, id) = office_in(remarked(&text), turns).await;
+
+    stage.until_held(id).await;
+
+    for data in [&fix(&stage).data, &jobs(&stage)[4].data["earlier"][0]] {
+        let told = data.to_string();
+        assert!(told.contains("Why?"));
+        assert!(!told.contains("a1B2"));
+    }
+}

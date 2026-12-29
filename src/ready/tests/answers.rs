@@ -143,7 +143,6 @@ fn an_answer_is_cut_to_a_sensible_length() {
     assert!(why(&found.readiness).chars().count() < 1200);
 }
 
-/// What the AI is asked for has to be what we can read.
 /// Half of a secret is found by nobody later.
 #[test]
 fn an_answer_is_cut_before_a_secret_and_not_within_it() {
@@ -158,6 +157,7 @@ fn an_answer_is_cut_before_a_secret_and_not_within_it() {
     assert!(question.ends_with("word …"), "{question}");
 }
 
+/// What the AI is asked for has to be what we can read.
 #[test]
 fn every_answer_of_the_shape_can_be_read() {
     let schema = ready_job(&details(), None).shape.schema();

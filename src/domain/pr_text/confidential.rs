@@ -135,7 +135,8 @@ pub(crate) fn code_without_secrets(code: &str) -> String {
 
 /// The first `most` characters of a cleaned text with `…` behind them, or all of it if it isn't
 /// longer. It ends before a secret that it would cut: a half of one is found by nobody later.
-/// One that is still found without its end can be cut, such as a key with its first line.
+/// One that is still found without its end can be cut, such as a key with its first line. A
+/// password isn't: nobody knows it without the `@` behind it.
 pub(crate) fn cut_before_hidden(text: &str, most: usize) -> String {
     let Some((end, _)) = text.char_indices().nth(most) else {
         return text.into();
@@ -148,7 +149,7 @@ pub(crate) fn cut_before_hidden(text: &str, most: usize) -> String {
     let secrets = secrets_in(text);
     let mut cut = secrets
         .iter()
-        .filter(|one| one.start < end && end < one.end);
+        .filter(|one| one.start < end && end <= one.end);
     let end = cut.next().map_or(end, |cut| {
         let left = secrets_in(&text[..end]);
         let is_found = left.last().is_some_and(|last| *last == (cut.start..end));
@@ -569,6 +570,12 @@ mod tests {
             (
                 "postgres://shop:pa@55word@db".into(),
                 21,
+                "postgres://…".into(),
+            ),
+            // Nothing of it is cut, only the `@` behind it.
+            (
+                "postgres://shop:pa55word@db".into(),
+                24,
                 "postgres://…".into(),
             ),
             // The last line would be found alone, but not the one above it.
