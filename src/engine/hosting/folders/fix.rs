@@ -23,8 +23,6 @@ const FIXES: &str = "fixes";
 /// What a program in one finds in place of the name of a story.
 const NAME: &str = "cruisectl-fix";
 
-const NEW_COMMITS: &str = "The pull request has new commits by now. Look at the comment again, and \
-     ask for a fix again if it still needs one";
 const HAS_BEGUN: &str = "Somebody has changed files in the folder of this fix already. Drop the fix, \
      then ask for a new one";
 
@@ -88,7 +86,15 @@ impl FixFolders for GitFolders {
         let folders = self.at_fix(&fix.id).linked.newest(&fix.repo).await?;
         match folders.store().tip(&fix.branch).await.map_err(failed)? {
             Some(tip) if tip == head => {}
-            Some(_) => return Err(question(NEW_COMMITS)),
+            Some(_) => {
+                return Err(question(format!(
+                    "The branch {} in {} has another newest commit than the pull request. \
+                     Somebody has pushed, or the pull request comes from a fork. Look at the \
+                     comment again, and ask for a fix again if it still needs one",
+                    clean(&fix.branch),
+                    clean(&fix.repo)
+                )));
+            }
             None => {
                 return Err(question(format!(
                     "The branch {} isn't in {} on GitHub, so cruisectl can't change it. It was \

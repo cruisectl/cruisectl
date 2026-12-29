@@ -23,9 +23,10 @@ pub trait FixFolders: Send + Sync {
     /// After a crash it takes the one that is there, if nothing has changed in it.
     async fn begin_fix(&self, fix: &WorkPlace, head: &Sha) -> Result<Start, Failure>;
 
-    /// Deletes all of it. It is fine if nothing is there.
+    /// Deletes all of it, also what was changed in there. It is fine if nothing is there.
     async fn drop_fix(&self, id: &WorkId) -> Result<(), Failure>;
 
-    /// Drops all fixes but these, such as one that was never noted because of a crash.
+    /// Drops all fixes but these, such as one that was never noted because of a crash. Only for the
+    /// start, or it could hit one that begins right now.
     async fn keep_fixes(&self, known: &[WorkId]);
 }

@@ -151,7 +151,7 @@ async fn a_fix_for_an_older_commit_does_not_begin() {
 
     let failure = failure.expect_err("a question");
     assert!(
-        !failure.again && failure.why.contains("new commits"),
+        !failure.again && failure.why.contains("another newest commit"),
         "{failure:?}"
     );
     assert_eq!(left(&site), [""; 0]);
@@ -160,11 +160,11 @@ async fn a_fix_for_an_older_commit_does_not_begin() {
 #[tokio::test]
 async fn a_branch_that_is_not_in_this_repo_gets_no_fix() {
     let (site, head) = site().await;
-    let gone = WorkPlace {
-        branch: "feat/of-a-fork".into(),
+    let of_fork = WorkPlace {
+        branch: "feat/of-a-\u{202e}fork".into(),
         ..fix(1)
     };
-    let failure = site.folders.begin_fix(&gone, &head).await;
+    let failure = site.folders.begin_fix(&of_fork, &head).await;
 
     let failure = failure.expect_err("a question");
     assert!(
@@ -172,6 +172,24 @@ async fn a_branch_that_is_not_in_this_repo_gets_no_fix() {
         "{failure:?}"
     );
     assert_eq!(left(&site), [""; 0]);
+}
+
+/// Such as after a merge. Its last commit is still known here.
+#[tokio::test]
+async fn a_branch_that_was_deleted_gets_no_fix() {
+    let (site, head) = site().await;
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+    let git = |words: &[&str]| site.world.git_in("repo", words);
+    git(&["push", "--quiet", "origin", "--delete", PR]);
+
+    let failure = site.folders.begin_fix(&fix(2), &head).await;
+
+    let failure = failure.expect_err("a question");
+    assert!(
+        !failure.again && failure.why.contains("deleted"),
+        "{failure:?}"
+    );
+    assert_eq!(left(&site), [name(&fix(1))]);
 }
 
 /// Its commit would go there later.
@@ -303,6 +321,24 @@ async fn a_fix_in_which_a_terminal_is_open_stays() {
 }
 
 #[tokio::test]
+async fn a_fix_in_which_an_agent_still_runs_stays() {
+    let (site, head) = site().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+    let program = in_sandbox(&folder(&site.folders, &fix(1)).await);
+
+    let failure = site.folders.drop_fix(&fix(1).id).await;
+    site.folders.keep_fixes(&[]).await;
+    let is_there = left(&site);
+    drop(program);
+
+    assert!(failure.expect_err("a question").why.contains("still runs"));
+    assert_eq!(is_there, [name(&fix(1))]);
+}
+
+#[tokio::test]
 async fn only_fixes_that_nobody_knows_are_cleaned_up() {
     let (site, head) = site().await;
     for number in [1, 2] {
@@ -311,12 +347,20 @@ async fn only_fixes_that_nobody_knows_are_cleaned_up() {
             .await
             .expect("begin");
     }
-    let of_user = site.world.path("works/fixes/of the user");
-    fs::create_dir(&of_user).expect("folder");
+    let not_ours = ["0000000000000000000000000000000a", "of the user"];
+    for name in not_ours {
+        let folder = site.world.path("works/fixes").join(name);
+        fs::create_dir(folder).expect("folder");
+    }
 
     site.next().keep_fixes(&[fix(2).id]).await;
 
-    assert_eq!(left(&site), [name(&fix(2)), "of the user".into()]);
+    let mut left = left(&site);
+    left.retain(|name| !not_ours.contains(&name.as_str()));
+    assert_eq!(left, [name(&fix(2))]);
+    for name in not_ours {
+        assert!(site.world.path("works/fixes").join(name).exists(), "{name}");
+    }
     // Without any fix there isn't even the folder.
     Site::new().await.folders.keep_fixes(&[]).await;
 }
