@@ -8,6 +8,7 @@
 mod agree;
 mod agreed;
 mod answers;
+mod app_place;
 mod book;
 mod bots;
 mod build;
@@ -47,6 +48,7 @@ mod test_run;
 pub(super) mod tests;
 mod texts;
 mod tidy_up;
+mod try_app;
 mod wake;
 mod words;
 
@@ -59,6 +61,9 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
+pub use self::app_place::{
+    AppFault, AppPlace, BrokenApp, ChangedFiles, FileStamp, FileStamps, ReadyApp, TrialRequest,
+};
 pub use self::book::{StoreBook, number_of_save};
 pub(super) use self::carry_out::run_notes;
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
@@ -76,11 +81,12 @@ pub(super) use self::review::compared;
 pub(super) use self::settle::make_safe;
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
-pub use self::test_run::seen_now;
 pub(super) use self::test_run::why_not_set_up;
+pub use self::test_run::{seen_now, why_app_not_known};
 pub(super) use self::texts::no_kind;
 pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::tidy_up::tidy_up_task;
+pub(crate) use self::try_app::reader_of;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::noticed::StepNoticed;

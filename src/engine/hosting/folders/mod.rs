@@ -9,6 +9,7 @@ mod changes;
 mod failure;
 mod fix;
 mod fix_place;
+mod given_values;
 mod half_merge;
 mod inspect;
 mod linked;
@@ -27,6 +28,7 @@ mod take_fix;
 mod temp;
 mod template;
 mod tests_at;
+mod try_place;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -62,7 +64,8 @@ use crate::domain::weakened::{FilePair, Judged};
 use crate::domain::work::{AgreedLoss, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
-    Cut, Failure, FolderHands, Folders, LoopCommit, PartStart, Readied, Start, TestRun, Tested,
+    AppPlace, ChangedFiles, Cut, Failure, FileStamps, FolderHands, Folders, LoopCommit, PartStart,
+    Readied, Start, TestRun, Tested, TrialRequest,
 };
 use crate::git::{
     AgentGit, Agreed, AgreedFiles, Commit, Committed, GitError, Head, LostLook, MainMerged,
@@ -290,6 +293,23 @@ impl FolderHands for GitFolders {
 
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
         self.copy_for_reader(work, Some(commit)).await
+    }
+
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        request: &TrialRequest,
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        self.start_app(work, request, stop).await
+    }
+
+    async fn changed_in_app(
+        &self,
+        place: &AgentPlace,
+        files: &FileStamps,
+    ) -> Result<ChangedFiles, Failure> {
+        try_place::changed_since(place, files).await
     }
 
     async fn leave_place(&self, place: &AgentPlace) {

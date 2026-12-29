@@ -189,6 +189,8 @@ pub struct Team {
     pub next_means: Mutex<Option<Means>>,
     pub pr: Mutex<PrMeans>,
     pub ai_reviewers: Mutex<Result<Vec<String>, Failure>>,
+    /// Whether the settings say how the app starts.
+    pub has_app: Mutex<Result<bool, Failure>>,
     /// `None` as long as the board isn't loaded.
     pub kind: Mutex<Option<String>>,
     /// How long Jira takes for its answer.
@@ -230,6 +232,7 @@ impl Team {
                 ..PrMeans::default()
             }),
             ai_reviewers: Mutex::new(Ok(Vec::new())),
+            has_app: Mutex::new(Ok(false)),
             kind: Mutex::new(Some(String::new())),
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
@@ -371,6 +374,10 @@ impl Sources for Team {
         Ok(self.pr.lock().expect("means").clone())
     }
 
+    async fn has_app(&self, _: &SavedWork) -> Result<bool, Failure> {
+        self.has_app.lock().expect("settings").clone()
+    }
+
     async fn ai_reviewers(&self) -> Result<Vec<String>, Failure> {
         self.ai_reviewers.lock().expect("names").clone()
     }
@@ -449,6 +456,7 @@ impl StepRunner for Crew {
             conversation_micro_dollars: turn.micro_dollars,
             is_total_saved: turn.micro_dollars.is_some(),
             is_conversation_lost: is_lost,
+            out_of_memory: truth.plan.agents_out_of_memory,
             ..ended(turn.end)
         }
     }
