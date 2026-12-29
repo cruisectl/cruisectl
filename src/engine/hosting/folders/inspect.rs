@@ -6,11 +6,32 @@
 use tokio::task::spawn_blocking;
 
 use super::failure::{OR_DROP, failed, question};
+use super::{GitFolders, main_of};
 use crate::domain::weakened::{self, NotRead, Text, WantedTexts, WeakChange, weakened_from};
+use crate::domain::work::WorkPlace;
 use crate::engine::works::Failure;
 use crate::git::{
     self, Commit, FileKind, FilePair, FileSide, GitError, Store, WorkFolder, WorkFolders,
 };
+
+impl GitFolders {
+    /// All that this commit has weakened, seen from the main branch of the last fetch.
+    pub(super) async fn weakened_in(
+        &self,
+        work: &WorkPlace,
+        (folders, folder): (&WorkFolders, &WorkFolder),
+        commit: &Commit,
+    ) -> Result<Vec<WeakChange>, Failure> {
+        let (_, repo) = self.linked.settings_of(work).await?;
+        let main = main_of(folders).await?;
+        // A script that only the setup runs decides about the tests too.
+        let commands: Vec<String> = [repo.prepare.setup, repo.test]
+            .into_iter()
+            .flatten()
+            .collect();
+        weakened(folders, folder, &main, commit, &commands.join("\n")).await
+    }
+}
 
 /// All that `head` has weakened since `main`, for a repo whose tests are run with these
 /// commands, one in each line. `head` has to be the newest commit in `folder`: with another one

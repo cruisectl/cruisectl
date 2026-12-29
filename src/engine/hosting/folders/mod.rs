@@ -14,6 +14,7 @@ mod logins;
 mod lost;
 mod main_tests;
 mod prepare;
+mod push;
 mod put_aside;
 mod quiet;
 mod review;
@@ -38,6 +39,7 @@ pub(super) use self::linked::repo_in;
 pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
 pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
 use self::prepare::{ended, place, variables};
+pub(super) use self::push::{PushStep, SayPushStep};
 pub(in crate::engine) use self::put_aside::AsideFolders;
 use self::temp::Temps;
 use super::ReadSettings;
@@ -539,15 +541,8 @@ impl Folders for GitFolders {
         // The last fetch can be hours ago, and what the checks use can have changed since.
         let folders = self.linked.newest(&work.repo).await?;
         let folder = folder_of(&folders, work).await?;
-        let (_, repo) = self.linked.settings_of(work).await?;
-        let main = main_of(&folders).await?;
-        // A script that only the setup runs decides about the tests too.
-        let commands: Vec<String> = [repo.prepare.setup, repo.test]
-            .into_iter()
-            .flatten()
-            .collect();
         let commit = commit_of(commit)?;
-        inspect::weakened(&folders, &folder, &main, &commit, &commands.join("\n")).await
+        self.weakened_in(work, (&folders, &folder), &commit).await
     }
 
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {

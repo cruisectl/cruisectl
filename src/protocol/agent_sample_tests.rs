@@ -11,13 +11,17 @@ fn check_that_the_sample_has_all_variants() {
             | AgentRequest::Start(_)
             | AgentRequest::Resume(_)
             | AgentRequest::ResumeAfterSetup { .. }
-            | AgentRequest::OpenWork(_) => {}
+            | AgentRequest::OpenWork(_)
+            | AgentRequest::LookAtPush(_)
+            | AgentRequest::Push(_) => {}
         }
         match answer {
             AgentAnswer::Offer(_)
             | AgentAnswer::Changed(_)
             | AgentAnswer::Started(_)
             | AgentAnswer::OpenWork(_)
+            | AgentAnswer::ToPush(_)
+            | AgentAnswer::Pushed { .. }
             | AgentAnswer::NeedsLogin { .. }
             | AgentAnswer::NeedsFresh { .. }
             | AgentAnswer::NotPrepared { .. }
@@ -139,6 +143,8 @@ pub fn to_engine() -> Vec<ToEngine> {
             minutes: 15,
         },
         AgentRequest::OpenWork(Uuid::nil()),
+        AgentRequest::LookAtPush(Uuid::nil()),
+        AgentRequest::Push(Box::new(push_order())),
     ];
     let ask = |request| ToEngine::Agent {
         ask: 1,
@@ -163,6 +169,11 @@ pub fn to_ui() -> Vec<ToUi> {
             has_more: true,
             has_repos: true,
         }),
+        AgentAnswer::ToPush(Box::new(to_push())),
+        AgentAnswer::Pushed {
+            branch: "feat/PAY-1-pay-by-card".into(),
+            commits: 21,
+        },
         AgentAnswer::NeedsLogin {
             why: "There is no login.".into(),
             command: "claude auth login".into(),

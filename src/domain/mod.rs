@@ -131,7 +131,7 @@ pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone,
-    ByItself, CopiedFile, LocalNote, OpenWork, Preparing, Price, Reviewer,
+    ByItself, CopiedFile, LocalNote, OpenWork, Preparing, Price, PushOrder, Reviewer, ToPush,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,

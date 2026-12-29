@@ -27,11 +27,11 @@ use crate::domain::repo_check::BranchRules;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, OpenWork, Pr, PrId,
-    Preparing, RepoRoot, Session, Sha, Snapshot, Subject,
+    Preparing, RepoRoot, Session, Sha, Snapshot, Subject, ToPush,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{
-    AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening, tools_of,
+    AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening, PushStep, SayPushStep, tools_of,
 };
 use crate::engine::hosting::live::{Live, NewSetup, SaveSetup};
 use crate::engine::hosting::{AgentLogins, Host};
@@ -96,6 +96,11 @@ pub struct Now {
     pub open_work: Result<OpenWork, Failure>,
     pub open_work_hangs: bool,
     pub takes_over: Result<Option<String>, Failure>,
+    /// What a push would send.
+    pub to_push: Result<ToPush, Failure>,
+    pub pushes: Result<(), Failure>,
+    /// The look at a push waits for `go_on` after its first step.
+    pub looks_slowly: bool,
     pub about_login: Option<String>,
     /// What Ollama says about them. It never answers about others.
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
@@ -153,6 +158,9 @@ impl Fake {
             open_work: Ok(OpenWork::default()),
             open_work_hangs: false,
             takes_over: Ok(None),
+            to_push: Err(failure("Nobody has said")),
+            pushes: Ok(()),
+            looks_slowly: false,
             about_login: None,
             models: HashMap::new(),
             root: Some(Ok(RepoRoot::default())),
@@ -312,6 +320,21 @@ impl LiveFolders for Fake {
         }
         self.note(format!("take over {}", on(work)));
         self.now().takes_over.clone()
+    }
+
+    async fn to_push(&self, work: &WorkPlace, say: SayPushStep) -> Result<ToPush, Failure> {
+        self.note(format!("look at push {}", on(work)));
+        say(PushStep::Fetches);
+        let is_slow = self.now().looks_slowly;
+        if is_slow {
+            self.go_on.notified().await;
+        }
+        self.now().to_push.clone()
+    }
+
+    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
+        self.note(format!("push {} {}", on(work), commit.0));
+        self.now().pushes.clone()
     }
 
     async fn leave(&self, place: &AgentPlace) {

@@ -5,6 +5,7 @@ mod before;
 mod half_merge;
 mod notifications;
 mod prepared;
+mod push;
 mod put_back;
 mod real;
 mod resume;

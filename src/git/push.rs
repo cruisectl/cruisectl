@@ -17,6 +17,7 @@ use super::repo::Commit;
 use super::run::Output;
 use super::stand_in::StandIn;
 use super::state::{check_idle, leads_to, own_tip};
+use super::to_send::BEHIND;
 use super::tree::tree_of;
 use super::work_folder::{WorkFolder, WorkFolders, is_shared};
 
@@ -80,7 +81,7 @@ impl WorkFolders {
     }
 
     /// Fails unless this is the newest commit of the story, and no merge waits.
-    async fn check_tip(
+    pub(super) async fn check_tip(
         &self,
         folder: &WorkFolder,
         commit: &Commit,
@@ -108,8 +109,7 @@ impl WorkFolders {
         if let Some(theirs) = self.store.tip(&folder.branch).await? {
             own.forget_arrived(&theirs).await?;
             if !leads_to(own, &theirs, commit).await? {
-                let why = "it has commits that yours lacks (non-fast-forward)";
-                return Err(GitError::Rejected(why.to_string()));
+                return Err(GitError::Rejected(BEHIND.to_string()));
             }
         }
         self.refuse_copies_up_to(own, folder, commit).await?;

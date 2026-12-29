@@ -347,3 +347,51 @@ fn the_logins_of_all_programs_count() {
     }
     assert!(!stage.holds(WORK, &a_token("c")));
 }
+
+/// Several agents can have worked on a branch, and nobody knows which.
+#[test]
+fn for_a_branch_the_logins_of_all_works_and_programs_count() {
+    let stage = Stage::new();
+    let runner = new_runner(&stage);
+    let has = |value: &str| {
+        let logins = runner.all_logins().expect("they can be read");
+        logins.are_in(value.as_bytes())
+    };
+    let values = ["of one conversation", "of another program", "of now"].map(a_token);
+    assert!(!values.iter().any(|value| has(value)));
+    let [one, other] = [1, 2].map(|id| Uuid::from_u128(id).to_string());
+
+    noted(&stage.data, "claude", &one, &values[0]);
+    noted(&stage.data, "codex", &other, &values[1]);
+    let folders = prepare(&stage.data, Program::Claude).expect("folders");
+    write(&folders.login.join(".credentials.json"), &a_login("of now"));
+
+    for value in &values {
+        assert!(has(value), "{value}");
+    }
+    assert!(!has(&a_token("of nobody")));
+}
+
+/// Nobody may take silence for a no.
+#[test]
+fn logins_that_can_not_be_read_are_an_error_for_every_branch() {
+    let stage = Stage::new();
+    let runner = new_runner(&stage);
+    let id = Uuid::from_u128(1).to_string();
+    noted(&stage.data, "claude", &id, &a_token("fine"));
+    assert!(runner.all_logins().is_ok());
+    let own = stage.data.join("agent-homes/claude/works").join(&id);
+
+    write(&own.join("had-logins"), "broken");
+    let why = runner.all_logins().expect_err("nobody can tell");
+    assert!(
+        why.contains(&*own.join("had-logins").to_string_lossy()),
+        "{why}"
+    );
+
+    // An agent has worked there, and its note is gone.
+    fs::remove_file(own.join("had-logins")).expect("remove");
+    assert!(runner.all_logins().is_ok(), "nobody has worked there");
+    fs::create_dir(own.join("a-conversation")).expect("create");
+    assert!(runner.all_logins().is_err());
+}

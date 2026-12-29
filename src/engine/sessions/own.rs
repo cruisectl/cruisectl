@@ -176,6 +176,13 @@ impl Own {
         found.can_resume().then(|| found.saved.clone())
     }
 
+    /// The agent of this session, if it has ended.
+    pub fn ended_agent(&self, id: Uuid) -> Option<SavedSession> {
+        let is_it = |x: &&OwnSession| x.saved.id == id && x.news.is_none();
+        let found = self.0.iter().find(is_it)?;
+        (found.saved.program != Program::Shell).then(|| found.saved.clone())
+    }
+
     /// All agents that have ended, the newest first.
     pub fn ended_agents(&self) -> Vec<SavedSession> {
         let is_one = |x: &&OwnSession| x.news.is_none() && x.saved.program != Program::Shell;
@@ -423,6 +430,14 @@ impl State {
                 self.log_agent(Actor::Engine, "stop", saved, result);
             }
             _ => self.log_agent(itself, "end", saved, "Finished."),
+        }
+    }
+
+    /// The user has pushed the branch of this session.
+    pub fn log_push(&mut self, id: Uuid, result: &str) {
+        if let Some(session) = self.own.find(id) {
+            let saved = session.saved.clone();
+            self.log_agent(Actor::Me, "push", &saved, result);
         }
     }
 

@@ -49,7 +49,7 @@ fn weak(id: &str) -> WeakId {
     WeakId(id.into())
 }
 
-fn check(id: &str, name: &str) -> WeakChange {
+pub fn check(id: &str, name: &str) -> WeakChange {
     WeakChange::Check(Weakened {
         id: weak(id),
         kind: WeakKind::TestWeaker,

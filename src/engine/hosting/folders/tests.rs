@@ -37,6 +37,7 @@ mod logins;
 mod main_tests;
 mod part;
 mod prepare;
+mod push;
 mod put_aside;
 mod reviews;
 mod texts;

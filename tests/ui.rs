@@ -100,6 +100,7 @@ mod ui {
     mod prompt;
     mod proofs;
     mod pull_requests;
+    mod pushing;
     mod put_aside;
     mod put_aside_deeds;
     mod put_aside_page;

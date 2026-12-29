@@ -10,6 +10,7 @@ mod local;
 mod notes;
 mod offer;
 mod prepare;
+mod push;
 mod resume;
 mod start;
 mod suggest;
@@ -186,6 +187,13 @@ impl Claim {
         let mut taken = self.taken.lock();
         taken.extend(self.parts.iter().cloned().map(|part| (part, by)));
     }
+
+    /// Others hear from now on that no agent holds it, but something else for the user.
+    fn is_for_user(&self) {
+        let mut taken = self.taken.lock();
+        let parts = self.parts.iter().cloned();
+        taken.extend(parts.map(|part| (part, HeldBy::User)));
+    }
 }
 
 impl Drop for Claim {
@@ -240,6 +248,14 @@ impl Engine {
                 AgentRequest::OpenWork(session) => {
                     let open = self.open_work_of(live, session).await;
                     open.map(AgentAnswer::OpenWork)
+                }
+                AgentRequest::LookAtPush(session) => {
+                    let _at_work = self.begin_work();
+                    Box::pin(self.look_at_push(host, live, session)).await
+                }
+                AgentRequest::Push(order) => {
+                    let _at_work = self.begin_work();
+                    Box::pin(self.push_session(host, live, *order)).await
                 }
             },
             _ if self.lock().demo => {

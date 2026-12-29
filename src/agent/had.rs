@@ -42,13 +42,34 @@ pub(super) fn note(folders: &Folders, work: &WorkId, logins: &LoginValues) -> io
 
 /// All that were noted. It is an error if an agent has worked and nothing is noted.
 pub(super) fn of_work(folders: &Folders, work: &WorkId) -> io::Result<LoginValues> {
-    match File::open(file_of(folders, work)) {
+    noted_in(&folders.of_work(work))
+}
+
+/// All that were noted for any work. An error comes with the file or folder that it is about.
+pub(super) fn of_all(folders: &Folders) -> Result<LoginValues, (PathBuf, io::Error)> {
+    let works = folders.works();
+    let of_works = |error| (works.clone(), error);
+    let entries = match fs::read_dir(&works) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(LoginValues::default()),
+        entries => entries.map_err(of_works)?,
+    };
+    let mut all = LoginValues::default();
+    for entry in entries {
+        let folder = entry.map_err(of_works)?.path();
+        let noted = noted_in(&folder).map_err(|error| (folder.join(HAD_LOGINS), error))?;
+        all = all.and(noted);
+    }
+    Ok(all)
+}
+
+fn noted_in(folder: &Path) -> io::Result<LoginValues> {
+    match File::open(folder.join(HAD_LOGINS)) {
         Ok(mut file) => {
             file.lock_shared()?;
             read(&mut file)
         }
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            if has_conversation(&folders.of_work(work))? {
+            if has_conversation(folder)? {
                 return Err(error);
             }
             Ok(LoginValues::default())

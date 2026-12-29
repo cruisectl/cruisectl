@@ -35,7 +35,7 @@ impl Site {
 }
 
 /// What the sandbox of the agent shows.
-fn git_of(place: &AgentPlace) -> AgentGit {
+pub(super) fn git_of(place: &AgentPlace) -> AgentGit {
     AgentGit {
         folder: place.folder.clone(),
         git: place.git.clone(),
@@ -212,7 +212,7 @@ fn the_user_looks_at_the_files_before_all_of_them_are_committed() {
 
 /// Both have commits and files that nobody has committed, and the agent has a new file and a
 /// changed one.
-fn both_work(site: &Site, place: &AgentPlace) {
+pub(super) fn both_work(site: &Site, place: &AgentPlace) {
     let agent = git_of(place);
     site.world.agent_work(&agent, "agent.rs");
     site.world.agent_work(&agent, "total.rs");

@@ -174,7 +174,10 @@ impl App {
             AgentRequest::Resume(session) | AgentRequest::ResumeAfterSetup { session, .. } => {
                 (None, Some(*session))
             }
-            AgentRequest::Look(_) | AgentRequest::OpenWork(_) => (None, None),
+            AgentRequest::Look(_)
+            | AgentRequest::OpenWork(_)
+            | AgentRequest::LookAtPush(_)
+            | AgentRequest::Push(_) => (None, None),
         };
         let effect = self.send_to_agents(request);
         self.agents.asked.push(Asked {
@@ -528,7 +531,9 @@ impl App {
             | AgentAnswer::NotPrepared { .. }
             | AgentAnswer::SetsUp { .. }
             | AgentAnswer::Failed(_)
-            | AgentAnswer::OpenWork(_) => {}
+            | AgentAnswer::OpenWork(_)
+            | AgentAnswer::ToPush(_)
+            | AgentAnswer::Pushed { .. } => {}
         }
     }
 
