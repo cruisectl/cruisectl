@@ -37,7 +37,7 @@ mod questions;
 mod readiness;
 mod reasons;
 mod record;
-mod review;
+pub(in crate::engine) mod review;
 mod reword;
 mod saying;
 mod seen_notes;
