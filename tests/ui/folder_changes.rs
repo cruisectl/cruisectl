@@ -3,6 +3,7 @@
 
 use cruisectl::domain::folder_changes::{FolderChanges, FolderOwner};
 use cruisectl::domain::put_aside::FirstOf;
+use cruisectl::domain::work::{Phase, Step};
 use cruisectl::domain::*;
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -105,6 +106,22 @@ fn the_cursor_stays_on_its_line_while_the_agent_goes_on() {
     assert_eq!(cursor(&ui), line);
 }
 
+/// The lines could be others by now.
+#[test]
+fn a_selection_ends_when_the_files_change() {
+    let mut ui = changes();
+    ui.click(INSIDE);
+    ui.keys("Vj");
+    let same = look_in_demo(&Subject::FolderChanges(owner())).expect("the demo has it");
+    tell(&mut ui, 30, Ok(same.clone()));
+    assert!(ui.shows("2 lines selected"), "{}", ui.text());
+
+    let mut other = same;
+    folder(|found| found.changes.files[1].added = 9)(&mut other);
+    tell(&mut ui, 60, Ok(other));
+    assert!(!ui.shows("selected"), "{}", ui.text());
+}
+
 #[test]
 fn a_folder_that_cannot_be_read_is_not_called_unchanged() {
     let mut ui = detail(snapshot(), story(151));
@@ -119,10 +136,13 @@ fn a_folder_that_cannot_be_read_is_not_called_unchanged() {
     // What was there before says how old it is.
     let mut ui = changes();
     tell(&mut ui, 180, Err("The work folder can't be read."));
-    let at = now() + SignedDuration::from_secs(180);
-    let text = lines(&ui.buffer_at(at)).join("\n");
-    assert!(text.contains("This is from 3m ago."), "{text}");
-    assert!(text.contains(INSIDE), "{text}");
+    for minutes in [3, 4] {
+        let at = now() + SignedDuration::from_mins(minutes);
+        let text = lines(&ui.buffer_at(at)).join("\n");
+        let age = format!("This is from {minutes}m ago.");
+        assert!(text.contains(&age), "{text}");
+        assert!(text.contains(INSIDE), "{text}");
+    }
 }
 
 #[test]
@@ -268,6 +288,40 @@ fn the_folders_of_two_repos_can_be_switched() {
     assert!(ui.shows(INSIDE), "{}", ui.text());
 }
 
+/// The cursor was on a line of the other one.
+#[test]
+fn another_folder_begins_at_its_top() {
+    let mut ui = tab(two_folders(), story(151), "4");
+    ui.click(&format!("▾ {OLD}"));
+    ui.keys("l");
+    let at = Subject::FolderChanges(owner());
+    tell(&mut ui, 0, Ok(look_in_demo(&at).expect("the demo has it")));
+    assert!(
+        cursor(&ui).contains("No pull request yet."),
+        "{}",
+        ui.text()
+    );
+}
+
+#[test]
+fn a_folder_stays_in_front_when_another_session_goes_on_in_it() {
+    let mut ui = tab(two_folders(), story(151), "4");
+    ui.keys("l");
+    let mut later = two_folders();
+    let first = later.sessions.last().expect("just added").clone();
+    later.sessions.push(Session {
+        id: Uuid::from_u128(10),
+        since: first.since + SignedDuration::from_mins(1),
+        ..first
+    });
+    show(&mut ui, later);
+
+    assert!(ui.shows("2 of 2"), "{}", ui.text());
+    let (_, at) = ui.looks_for(now()).expect("a question");
+    let other = FolderOwner::Session(Uuid::from_u128(10));
+    assert_eq!(at, Subject::FolderChanges(other));
+}
+
 /// It works in the same folder.
 #[test]
 fn a_session_that_goes_on_replaces_the_one_before() {
@@ -330,6 +384,37 @@ fn a_draft_that_an_agent_makes_by_itself_is_shown_too() {
     ui.keys("4");
     assert_eq!(ui.looks_for(now()), None);
     assert!(ui.shows("No pull request yet."), "{}", ui.text());
+}
+
+/// They would be in the way of each other, so there is only one at a time in a repo.
+#[test]
+fn a_work_that_goes_on_comes_before_a_session_of_its_repo_and_one_that_is_over_after_it() {
+    let asked = |phase: Phase| {
+        let mut s = one(|work| {
+            work.has_begun = true;
+            work.phase = phase;
+        });
+        let repo = works_in(&mut s)[0].repo.clone();
+        let session = snapshot().sessions[0].clone();
+        s.sessions.push(Session {
+            id: Uuid::from_u128(9),
+            story: StoryKey("PAY-155".into()),
+            repo,
+            ..session
+        });
+        let mut ui = detail(s, story(155));
+        ui.keys("4");
+        assert!(!ui.shows("of 2"), "{}", ui.text());
+        ui.looks_for(now()).expect("a question").1
+    };
+    let work = asked(Phase::Doing(Step::Build));
+    assert!(
+        matches!(work, Subject::FolderChanges(FolderOwner::Work(_))),
+        "{work:?}"
+    );
+    let session = asked(Phase::Dropped);
+    let its = FolderOwner::Session(Uuid::from_u128(9));
+    assert_eq!(session, Subject::FolderChanges(its));
 }
 
 /// Such as when its story is on another board.
