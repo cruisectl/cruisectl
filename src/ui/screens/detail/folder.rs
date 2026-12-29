@@ -98,7 +98,8 @@ impl Detail {
             return None;
         }
         let has_open = subject.prs.iter().any(|pr| pr.is_open());
-        owners.next().filter(|_| !has_open)
+        let first = owners.find(|owner| subject.comes_first(*owner));
+        first.filter(|_| !has_open)
     }
 
     /// All that the keys go through on the tabs that show one pull request or work folder.

@@ -2,6 +2,8 @@
 
 use std::cmp::Reverse;
 
+use jiff::Timestamp;
+
 use super::tab::Tab;
 use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::{Phase, WorkId, WorkView};
@@ -144,15 +146,44 @@ impl<'a> Subject<'a> {
     }
 
     /// Whether the folder can have something that the pull requests of its repo don't show. An
-    /// open one gets all that its agent does. Once one is merged, only an agent that goes on
-    /// can have more.
+    /// open one gets all that its agent does. Once one is merged, only an agent that has gone on
+    /// since can have more.
     fn may_be_ahead(&self, owner: FolderOwner) -> bool {
         if self.open_pr_beside(owner).is_some() {
             return false;
         }
+        let merged = self.merged_beside(owner);
+        merged.is_none_or(|at| self.is_at_work(owner) || self.has_gone_on_since(owner, at))
+    }
+
+    /// Whether whoever opens the changes sees these first. After a merge, they come for what was
+    /// merged, unless the agent is at it again.
+    pub fn comes_first(&self, owner: FolderOwner) -> bool {
+        self.merged_beside(owner).is_none() || self.is_at_work(owner)
+    }
+
+    /// When the last pull request was merged. `None` if it wasn't, or if there is none.
+    fn merged_beside(&self, owner: FolderOwner) -> Option<Timestamp> {
         let ended = self.prs_beside(owner).max_by_key(|pr| pr.state.ended());
-        let is_merged = ended.is_some_and(|pr| matches!(pr.state, PrState::Merged(_)));
-        !is_merged || self.is_at_work(owner)
+        match ended?.state {
+            PrState::Merged(at) => Some(at),
+            PrState::Open | PrState::Closed(_) => None,
+        }
+    }
+
+    /// Whether its agent has come to an end or to a question after that. A work that is over
+    /// has no folder of its own any more.
+    fn has_gone_on_since(&self, owner: FolderOwner, at: Timestamp) -> bool {
+        match owner {
+            FolderOwner::Work(id) => {
+                let mut works = self.works.iter();
+                works.any(|work| work.id == id && !work.phase.is_over() && work.since > at)
+            }
+            FolderOwner::Session(id) => {
+                let mut sessions = self.sessions.iter();
+                sessions.any(|session| session.id == id && session.since > at)
+            }
+        }
     }
 
     fn prs_beside(&self, owner: FolderOwner) -> impl Iterator<Item = &'a Pr> {

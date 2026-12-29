@@ -3,7 +3,7 @@
 
 use cruisectl::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, WhyLeftOut};
 use cruisectl::domain::put_aside::FirstOf;
-use cruisectl::domain::work::{Phase, Step};
+use cruisectl::domain::work::{Phase, Step, WorkView};
 use cruisectl::domain::*;
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -588,6 +588,27 @@ fn a_session_that_goes_on_replaces_the_one_before() {
 }
 
 #[test]
+fn the_cursor_stays_when_another_session_goes_on_in_the_same_folder() {
+    let mut ui = changes();
+    ui.click(INSIDE);
+    let line = cursor(&ui);
+    show(
+        &mut ui,
+        with(|s| {
+            let first = session_in(s, 151).clone();
+            s.sessions.push(Session {
+                id: Uuid::from_u128(9),
+                since: first.since + SignedDuration::from_mins(5),
+                ..first
+            });
+        }),
+    );
+    let same = look_in_demo(&Subject::FolderChanges(owner())).expect("the demo has it");
+    tell(&mut ui, 0, Ok(same));
+    assert_eq!(cursor(&ui), line);
+}
+
+#[test]
 fn a_new_pull_request_takes_its_place() {
     let mut ui = changes();
     ui.click("mod router;");
@@ -679,18 +700,118 @@ fn after_a_closed_pull_request_the_folder_comes_first() {
     assert!(ui.shows("#88 ") && ui.shows("1 of 2"), "{}", ui.text());
 }
 
+/// The state of the agent on PAY-151, whose pull request was merged nine hours ago.
+fn after_a_merge(state: SessionState, since: Timestamp) -> Snapshot {
+    let mut s = with_pr(snapshot(), PrState::Merged(hours_ago(9)));
+    let session = session_in(&mut s, 151);
+    (session.state, session.since) = (state, since);
+    s
+}
+
 /// The folder has nothing new then, but the main branch in it can be older than the merge.
 #[test]
-fn after_a_merge_the_folder_is_there_while_an_agent_goes_on() {
-    for is_at_work in [true, false] {
-        let mut s = with_pr(snapshot(), PrState::Merged(hours_ago(9)));
-        if !is_at_work {
-            session_in(&mut s, 151).state = SessionState::Finished;
-        }
-        let ui = tab(s, story(151), "4");
-        let has_folder = ui.shows("of 2") && ui.shows("Pull request #88 is merged.");
-        assert_eq!(has_folder, is_at_work, "{}", ui.text());
+fn after_a_merge_the_folder_is_there_only_if_an_agent_has_gone_on() {
+    let first = |state, since| tab(after_a_merge(state, since), story(151), "4");
+
+    let ui = first(SessionState::Finished, hours_ago(10));
+    assert!(ui.shows("#88 ") && !ui.shows("of 2"), "{}", ui.text());
+
+    let ui = first(SessionState::Working, hours_ago(10));
+    assert!(ui.shows("work folder   2 of 2"), "{}", ui.text());
+    assert!(ui.shows("Pull request #88 is merged."), "{}", ui.text());
+
+    for state in [SessionState::Finished, waiting(Wants::Answer)] {
+        let mut ui = first(state, hours_ago(1));
+        assert!(ui.shows("#88 ") && ui.shows("1 of 2"), "{}", ui.text());
+        ui.keys("l");
+        assert!(ui.shows("work folder   2 of 2"), "{}", ui.text());
     }
+}
+
+/// Its changes are ready just then.
+#[test]
+fn a_folder_stays_in_front_when_its_agent_ends_after_a_merge() {
+    let mut ui = tab(
+        after_a_merge(SessionState::Working, hours_ago(1)),
+        story(151),
+        "4",
+    );
+    ui.click(INSIDE);
+    let line = cursor(&ui);
+    for state in [waiting(Wants::Answer), SessionState::Finished] {
+        show(&mut ui, after_a_merge(state, now()));
+        assert!(ui.shows("work folder   2 of 2"), "{}", ui.text());
+        assert_eq!(cursor(&ui), line);
+    }
+}
+
+#[test]
+fn a_work_that_asks_after_a_merge_keeps_its_folder_until_it_is_over() {
+    let after = |change: fn(&mut WorkView)| {
+        let mut s = one(|work| {
+            work.has_begun = true;
+            change(work);
+        });
+        let story = Some(works_in(&mut s)[0].story.clone());
+        let pr = pr_in(&mut s, 88);
+        pr.story = story;
+        pr.state = PrState::Merged(hours_ago(9));
+        let repo = pr.id.repo.clone();
+        works_in(&mut s)[0].repo = repo;
+        s
+    };
+    let mut ui = detail(after(|work| work.since = hours_ago(10)), story(155));
+    ui.keys("4");
+    assert!(ui.shows("work folder   2 of 2"), "{}", ui.text());
+
+    let asks = |work: &mut WorkView| {
+        work.trouble = Some("The tests don't run.".into());
+        work.since = hours_ago(1);
+    };
+    show(&mut ui, after(asks));
+    assert!(ui.shows("work folder   2 of 2"), "{}", ui.text());
+
+    show(&mut ui, after(|work| work.phase = Phase::Merged));
+    assert!(ui.shows("#88 ") && !ui.shows("of 2"), "{}", ui.text());
+}
+
+/// Only what happened last tells whether the folder has something new.
+#[test]
+fn the_pull_request_that_ended_last_counts() {
+    for (merged, closed, has_folder) in [(9, 2, true), (2, 9, false)] {
+        let mut s = with_pr(snapshot(), PrState::Merged(hours_ago(merged)));
+        let other = Pr {
+            id: pr_id(99),
+            state: PrState::Closed(hours_ago(closed)),
+            ..pr_in(&mut s, 88).clone()
+        };
+        s.prs.push(other);
+        let session = session_in(&mut s, 151);
+        (session.state, session.since) = (SessionState::Finished, hours_ago(10));
+        let ui = tab(s, story(151), "4");
+        assert_eq!(ui.shows("work folder"), has_folder, "{}", ui.text());
+    }
+}
+
+/// Such as when its story is on another board. The title has the pull request already, but not
+/// that there is more.
+#[test]
+fn a_pull_request_without_its_story_says_that_there_is_a_folder_too() {
+    let without_story = |s: Snapshot| {
+        let mut s = with_pr(s, PrState::Closed(hours_ago(9)));
+        s.stories.retain(|story| story.key.0 != "PAY-151");
+        s
+    };
+    let mut ui = detail(without_story(snapshot()), pr(88));
+    ui.keys("4h");
+    assert!(ui.shows("1 of 2"), "{}", ui.text());
+
+    let mut alone = without_story(snapshot());
+    alone.sessions.clear();
+    let mut ui = detail(alone, pr(88));
+    ui.keys("4");
+    let twice = ui.text().matches("#88").count();
+    assert_eq!(twice, 1, "{}", ui.text());
 }
 
 #[test]
