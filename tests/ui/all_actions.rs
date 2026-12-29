@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use super::accounts;
 use super::clicks::{offers, split};
-use super::detail_support::{detail, pr, show, story, tab, two_prs, with};
+use super::detail_support::{detail, open_tab, pr, show, story, tab, two_prs, with};
 use super::lists::{cursor_row, go_to, log_entry, open, with_log, without_cursor};
 use super::new_story_support::{answer, asked};
 use super::posts_support::{at as click_on, story_with, talk, unsent};
@@ -307,6 +307,13 @@ fn on_agent(state: SessionState, can_resume: bool) -> Ui {
     at(":agents", data)
 }
 
+/// On "Send to the team", which `Enter` does there.
+fn on_a_step() -> Ui {
+    let mut ui = detail(data(), story(142));
+    ui.keys("jj");
+    ui
+}
+
 fn on_running_agent() -> Ui {
     on_agent(SessionState::Running { quiet_since: None }, false)
 }
@@ -358,6 +365,7 @@ const PLACES: &[Place] = &[
         let data = super::lists::without_data(data());
         at(":board", data)
     }),
+    ("a step of a story", on_a_step),
     ("a story that an AI made", with_a_made_story),
     ("another version", with_another_version),
     ("an engine that starts", starting),
@@ -371,7 +379,7 @@ const PLACES: &[Place] = &[
 ];
 
 /// The hidden parts of the window don't matter for what is possible.
-fn everywhere(check: impl Fn(&str, &dyn Fn() -> Ui)) {
+pub(super) fn everywhere(mut check: impl FnMut(&str, &dyn Fn() -> Ui)) {
     for (name, make) in PLACES {
         check(name, make);
     }
@@ -1175,7 +1183,10 @@ fn it_finds_an_entry_by_other_words() {
 fn it_finds_what_people_call_differently() {
     let mut ui = open(":board", real_snapshot());
     ui.size = HIGH;
+    let mut wrong = Vec::new();
     for (typed, keys) in [
+        ("sign in", ":connect"),
+        ("transition", "m"),
         ("preferences", ":connect"),
         ("config", ":connect"),
         ("token", ":connect"),
@@ -1193,7 +1204,7 @@ fn it_finds_what_people_call_differently() {
         ("push", ":pr"),
         ("url", "o"),
         ("status", "m"),
-        ("priority", "K"),
+        ("priority", "J"),
         ("reorder", "J"),
         ("blocked", "W"),
         ("silence", "Q"),
@@ -1221,11 +1232,15 @@ fn it_finds_what_people_call_differently() {
         ui.key(SPACE);
         ui.keys(typed);
         let all = entries(&ui);
-        let is_there = all.iter().any(|entry| entry.keys == keys);
-        assert!(is_there, "{typed}: {:?}", texts(&all));
-        assert!(chosen(&ui).is_some(), "{typed}\n{}", ui.text());
+        let row = chosen(&ui);
+        let meant = all.iter().find(|entry| entry.keys == keys);
+        let is_chosen = meant.is_some_and(|entry| Some(&entry.text) == row.as_ref());
+        if !is_chosen {
+            wrong.push(format!("{typed}: {row:?} of {:?}", texts(&all)));
+        }
         ui.key(ESC);
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
@@ -1275,6 +1290,49 @@ fn a_stray_enter_changes_nothing() {
             assert!(is_harmless(&effect), "{name}: {row:?}\n{effect:?}");
         }
     });
+}
+
+/// `Enter` would do the step, so another row is chosen.
+#[test]
+fn a_step_is_named_and_never_chosen_by_itself() {
+    let mut ui = on_a_step();
+    ui.key(SPACE);
+    let first = &entries(&ui)[0];
+    assert_eq!((&*first.text, &*first.keys), ("Send to the team", "Enter"));
+    let row = chosen(&ui).expect("a row");
+    assert_ne!(row, first.text);
+    ui.key(ENTER);
+    assert!(!ui.shows("Reviewers > "), "{row}\n{}", ui.text());
+
+    // It is still there for those who want it.
+    let mut ui = on_a_step();
+    ui.key(SPACE);
+    ui.keys("enter");
+    assert_eq!(chosen(&ui).as_deref(), Some("Send to the team"));
+    ui.key(ENTER);
+    assert!(ui.shows("Reviewers > "), "{}", ui.text());
+}
+
+#[test]
+fn the_tabs_of_a_story_are_found_by_their_names() {
+    let names = ["Overview", "Story", "Agent", "Changes", "Review", "Checks"];
+    for (typed, name) in names
+        .map(|name| (name, name))
+        .into_iter()
+        .chain([("diff", "Changes")])
+    {
+        let mut ui = detail(data(), story(142));
+        ui.key(SPACE);
+        ui.keys(&typed.to_lowercase());
+        assert_eq!(chosen(&ui), Some(format!("{name} tab")), "{typed}");
+        assert_eq!(ui.key(ENTER), [], "{typed}");
+        assert!(open_tab(&ui).ends_with(name), "{typed}: {}", ui.text());
+    }
+    // Where there is no tab, the word means something else.
+    let mut ui = open(":board", real_snapshot());
+    ui.key(SPACE);
+    ui.keys("agent");
+    assert_ne!(chosen(&ui).as_deref(), Some("Agent tab"));
 }
 
 /// The first moment can still belong to what the user did before.

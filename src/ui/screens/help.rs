@@ -128,7 +128,7 @@ fn draw_position(
     frame.render_widget(line, last_row);
 }
 
-/// How to move, what is possible here, what works everywhere, the commands, and then the
+/// How to move, what is possible here, the keys that help most, the commands, and then the
 /// other groups in the order in which they are first used. The first ones have long texts,
 /// so that the others fit beside them in a small window.
 fn groups(keymap: &KeyMap, board: BoardKind, service: StoryService, here: Vec<Row>) -> Vec<Group> {
@@ -164,7 +164,7 @@ fn groups(keymap: &KeyMap, board: BoardKind, service: StoryService, here: Vec<Ro
         let place = groups.iter().position(|group| group.name == name);
         place.map_or(0, |place| place + 1)
     };
-    of_keys.insert(after(&of_keys, "General"), commands);
+    of_keys.insert(after(&of_keys, "Tabs"), commands);
     of_keys.insert(after(&of_keys, "Move"), here);
     of_keys.retain(|group| !group.rows.is_empty());
     of_keys

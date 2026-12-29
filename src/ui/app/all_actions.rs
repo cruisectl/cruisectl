@@ -23,6 +23,7 @@ use crate::ui::forms::start::list::{is_arrow, scrolled};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::key::{Key, display};
 use crate::ui::layout::Flow;
+use crate::ui::screens::detail::Tab;
 use crate::ui::screens::help;
 use crate::ui::screens::prompt::input::Input;
 use crate::ui::signs::CURSOR;
@@ -53,6 +54,8 @@ struct Row {
     keys: Vec<Vec<Key>>,
     /// Why it isn't possible now.
     why: Option<&'static str>,
+    /// Whether it changes nothing here but what the user sees.
+    only_looks: bool,
     target: Target,
 }
 
@@ -146,7 +149,7 @@ impl AllActions {
     /// so it must not change anything.
     fn first(&self) -> Option<usize> {
         let mut rows = self.found.iter().map(|row| &self.rows[*row]);
-        rows.position(|row| row.why.is_none() && row.cmd.only_looks())
+        rows.position(|row| row.why.is_none() && row.only_looks)
     }
 
     fn is_searched(&self) -> bool {
@@ -412,10 +415,12 @@ fn other_words(cmd: Cmd) -> &'static [&'static str] {
             "Cancel a run",
             "Drop a work",
             "Request changes",
+            "Kill",
         ],
-        Cmd::Status => &["Change the status"],
+        Cmd::Status => &["Change the status", "Transition"],
+        Cmd::Shell => &["Bash"],
         Cmd::RankUp | Cmd::RankDown => &["Priority", "Reorder"],
-        Cmd::Approve => &["Review"],
+        Cmd::Approve => &["Give a review"],
         Cmd::Rerun => &["Resume", "Continue"],
         Cmd::Undo => &["Revert"],
         Cmd::Why => &["Blocked", "Waiting"],
@@ -442,6 +447,14 @@ fn other_words(cmd: Cmd) -> &'static [&'static str] {
         Cmd::Pane(PaneCmd::Grow(_) | PaneCmd::Shrink(_)) => &["Resize"],
         _ => &[],
     }
+}
+
+/// What stands above the text of an open story.
+fn tab_name(cmd: Cmd) -> Option<&'static str> {
+    let Cmd::Tab(number) = cmd else { return None };
+    let mut tabs = Tab::ALL.into_iter();
+    let tab = tabs.find(|tab| tab.index() + 1 == usize::from(number))?;
+    Some(tab.name())
 }
 
 /// Where a row belongs. Smaller is further up.
@@ -518,8 +531,13 @@ impl App {
         let offers = self.offers();
         let entries = entries(self.board()).into_iter();
         let is_of_page = |cmd| {
-            let is_for_all = is_general(cmd) || is_move(cmd) || matches!(cmd, Cmd::Pane(_));
-            !is_for_all && offers.place(cmd).is_some()
+            let is_for_panes = matches!(
+                cmd,
+                Cmd::Pane(_) | Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight
+            );
+            let is_for_all = is_general(cmd) || is_move(cmd) || is_for_panes;
+            // Without the engine, only its restart has a name here.
+            !is_for_all && (offers.place(cmd).is_some() || offers.name_here(cmd).is_some())
         };
         let mut rows: Vec<_> = entries
             .filter(|entry| is_of_page(entry.cmd))
@@ -550,6 +568,9 @@ impl App {
         let words = [text].into_iter().chain(entry.key_text());
         let words = words.chain(offers.names(entry.cmd));
         let words = words.chain(other_words(entry.cmd).iter().copied());
+        let why = self.why_not(entry.cmd, offers);
+        // Elsewhere, "agent" or "story" rather means something else.
+        let words = words.chain(tab_name(entry.cmd).filter(|_| why.is_none()));
         Some(Row {
             cmd: entry.cmd,
             text: name_here.clone().unwrap_or_else(|| self.says(text)),
@@ -557,7 +578,8 @@ impl App {
             words: words.map(str::to_string).collect(),
             commands: entry.command.map_or(&[], |command| command.names),
             keys: binding.map_or(Vec::new(), |binding| binding.keys.clone()),
-            why: self.why_not(entry.cmd, offers),
+            why,
+            only_looks: self.only_looks_here(entry.cmd),
             target: match entry.cmd {
                 Cmd::Undo => match self.undo_behind() {
                     Some(offer) => Target::Undo(offer.clone()),
@@ -569,6 +591,12 @@ impl App {
                 cmd => self.offer(cmd),
             },
         })
+    }
+
+    /// `Enter` on a step of a page does that step.
+    fn only_looks_here(&self, cmd: Cmd) -> bool {
+        let step = self.step_at_cursor().filter(|_| cmd == Cmd::Open);
+        step.map_or(cmd, |(step, _)| step).only_looks()
     }
 
     /// Runs what was chosen in the menu, unless that would be for something else by now.

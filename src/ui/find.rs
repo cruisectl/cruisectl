@@ -37,6 +37,7 @@ const SAME: &[&[&str]] = &[
         "config",
         "configuration",
         "log in",
+        "sign in",
         "login",
     ],
     &["repo", "repository"],

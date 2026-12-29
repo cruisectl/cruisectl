@@ -1,5 +1,7 @@
 //! The help: what it lists, and how it opens and closes.
 
+use super::all_actions::everywhere;
+use super::detail_support::{detail, story};
 use super::lists::open;
 use super::support::*;
 use cruisectl::ui::command;
@@ -151,37 +153,98 @@ fn the_help_begins_with_moving_and_what_is_possible_here() {
     assert!(places.is_sorted(), "{places:?}\n{}", ui.text());
 }
 
-/// The rows below "Possible here", which is in the first column.
-fn possible_here(command: &str) -> String {
-    let mut ui = open(command, snapshot());
-    ui.size = (160, 90);
+/// The keys and texts below "Possible here", which is in the first column.
+fn possible_here(ui: &mut Ui) -> Vec<(String, String)> {
+    ui.size = (160, 100);
     ui.keys("?");
     let lines = ui.lines().into_iter();
     let below = lines.skip_while(|line| !line.starts_with(" Possible here"));
-    let rows = below.take_while(|line| !line.is_empty() && !line.starts_with("  "));
-    let rows: Vec<String> = rows.map(|line| line.chars().take(40).collect()).collect();
-    rows.join("\n")
+    let rows = below.skip(1).take_while(|line| {
+        let is_row = line.starts_with(' ') && !line.starts_with("  ");
+        is_row
+    });
+    let row = |line: String| {
+        let mut parts = line.split("  ").map(str::trim).filter(|x| !x.is_empty());
+        let mut next = || parts.next().expect("a part").to_string();
+        (next(), next())
+    };
+    rows.map(row).collect()
 }
 
+/// The most useful first, and nothing that another group says.
 #[test]
 fn the_help_says_what_is_possible_on_each_page() {
-    let board = possible_here(":board");
-    assert!(board.contains("Card right"), "{board}");
-    assert!(!board.contains("Rank down"), "{board}");
-    let backlog = possible_here(":backlog");
-    assert!(backlog.contains("Rank down"), "{backlog}");
-    assert!(!backlog.contains("Card right"), "{backlog}");
+    let mut all = String::new();
+    everywhere(|name, make| {
+        let is_example = [
+            "the board",
+            "the backlog",
+            "a story",
+            "a step of a story",
+            "its changes",
+            "a paused work",
+            "two panes",
+            "no engine",
+            "a late engine",
+        ];
+        if !is_example.contains(&name) {
+            return;
+        }
+        let rows = possible_here(&mut make());
+        let rows = rows
+            .iter()
+            .map(|(keys, what)| format!("  {keys:8} {what}\n"));
+        all.push_str(&format!("{name}\n{}\n", rows.collect::<String>()));
+    });
+    insta::assert_snapshot!("possible_here", all);
 }
 
-/// What has no key is only typed, and that says why it can't be done from here.
+/// Neither silence nor a reason why it isn't possible after all.
 #[test]
-fn a_click_on_what_is_possible_here_never_does_nothing() {
-    let mut ui = open(":board", snapshot());
-    ui.size = (160, 90);
+fn a_click_on_what_is_possible_here_says_how_to_do_it() {
+    everywhere(|name, make| {
+        for (keys, what) in possible_here(&mut make()) {
+            let mut ui = make();
+            possible_here(&mut ui);
+            assert_eq!(ui.click(&what), [], "{name}: {what}");
+            let said = ui.bottom();
+            let is_told = said.contains("Close th") || said.contains("to undo the latest");
+            assert!(is_told, "{name}: {keys} {what}: {said}");
+        }
+    });
+}
+
+#[test]
+fn the_key_for_what_holds_a_story_up_says_that_the_help_is_open() {
+    let mut ui = detail(real_snapshot(), story(142));
+    ui.keys("?W");
+    assert!(
+        ui.bottom().contains("Close the help first, then press W."),
+        "{}",
+        ui.bottom()
+    );
+}
+
+/// Nobody should have to read all commands to find them.
+#[test]
+fn the_keys_to_search_and_for_tabs_come_before_the_commands() {
+    let mut ui = Ui::demo();
+    ui.size = (80, 140);
     ui.keys("?");
-    for text in ["Card right", "Edit a story", "Check if it's ready"] {
-        assert_eq!(ui.click(text), [], "{text}");
-        assert!(ui.bottom().contains("lose th"), "{text}: {}", ui.bottom());
+    let lines = ui.lines();
+    let find = |text: &str| {
+        let found = lines.iter().position(|line| line.starts_with(text));
+        found.unwrap_or_else(|| panic!("no {text} in\n{}", ui.text()))
+    };
+    let commands = find(" Commands");
+    for (key, what) in [
+        ("/", "Filter or search"),
+        ("n", "Next match"),
+        ("4", "Changes tab"),
+    ] {
+        let row = find(&format!(" {key} "));
+        assert!(lines[row].contains(what), "{}", lines[row]);
+        assert!(row < commands, "{what}");
     }
 }
 

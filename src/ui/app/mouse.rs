@@ -48,7 +48,7 @@ impl Click {
 
 /// Whether it does nothing while the help covers the page.
 fn is_for_page(cmd: Cmd) -> bool {
-    let works_above = is_general(cmd) || is_move(cmd) || matches!(cmd, Cmd::Menu | Cmd::Why);
+    let works_above = is_general(cmd) || is_move(cmd) || cmd == Cmd::Menu;
     !(cmd.only_looks() && works_above)
 }
 
@@ -433,13 +433,15 @@ impl App {
     }
 
     /// A change needs a screen to be for something.
-    fn say_what_help_is_for(&mut self, cmd: Cmd) {
+    pub(super) fn say_what_help_is_for(&mut self, cmd: Cmd) {
         if let Some(keys) = self.keys_for(cmd) {
             let text = match cmd {
                 Cmd::Undo => format!("Press {keys} to undo the latest change."),
                 _ => format!("Close the help first, then press {keys}."),
             };
             self.messages.inform(&text);
+        } else {
+            self.messages.inform("Close the help first.");
         }
     }
 
