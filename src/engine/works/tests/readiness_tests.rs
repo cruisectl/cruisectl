@@ -228,13 +228,32 @@ async fn a_login_that_cruisectl_knows_is_hidden_from_the_one_who_checks() {
     };
     let team = Team::new([]);
     team.hidden.add(vec![Secret::new(known)]);
-    let far = "x".repeat(39_990);
+    // The login would be cut in half: 11 signs less than fit are left, and then the mark.
+    let halved = |most: usize| with(&"x".repeat(most - 20));
     team.change_story(move |story| {
+        let spans = |text: &str| {
+            let text = text.into();
+            vec![Span {
+                text,
+                ..Span::default()
+            }]
+        };
+        let criterion = Block::Item {
+            depth: 0,
+            marker: "•".into(),
+            spans: spans("Visa works"),
+        };
         story.title = with("Pay with");
-        // The login would be cut in half.
-        story.description = text(&format!("{far} {known}"));
+        story.description = [
+            text(&halved(40_000)),
+            vec![Block::Heading(2, spans("Acceptance criteria")), criterion],
+            text(&with("Remark with")),
+        ]
+        .concat();
         story.criteria = vec![with("Visa works with")];
-        story.comments = vec![comment(&with("Only with"))];
+        story.comments = [with("Only with"), halved(4_000)]
+            .map(|said| comment(&said))
+            .into();
         story.subtasks = vec![story.links[0].clone()];
         story.subtasks[0].title = with("Form with");
         story.links[0].title = with("Invoice with");
@@ -256,7 +275,11 @@ async fn a_login_that_cruisectl_knows_is_hidden_from_the_one_who_checks() {
         job.data["criteria"],
         json!(["Visa works with (hidden) here"])
     );
-    assert_eq!(job.data["comments"], json!(["Only with (hidden) here"]));
+    assert_eq!(job.data["comments"][0], "Only with (hidden) here");
+    assert_eq!(
+        job.data["not_read_as_criteria"],
+        json!(["Remark with (hidden) here"])
+    );
     assert_eq!(job.data["subtasks"][0]["title"], "Form with (hidden) here");
     assert_eq!(job.data["links"][0]["title"], "Invoice with (hidden) here");
     let left_out = job.data["left_out"].to_string();
