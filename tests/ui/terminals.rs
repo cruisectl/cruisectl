@@ -117,7 +117,7 @@ fn leaving_a_terminal_closes_only_its_view() {
 #[test]
 fn a_program_is_open_for_navigation_first() {
     let mut open = Running::open("Allow this? (y/n)", SMALL);
-    assert!(open.ui.shows("NAVIGATION") && open.ui.shows("Allow this?"));
+    assert!(open.ui.shows("i Type") && open.ui.shows("Allow this?"));
     assert_eq!(
         open.ui.keys("y"),
         [Effect::Copy("Allow this? (y/n)".into())]
@@ -183,7 +183,7 @@ fn a_terminal_that_ended_with_the_engine_is_left() {
 
     open.say(ToUi::Snapshot(Box::new(snapshot())));
     assert!(open.ui.shows("ended with the engine"), "{}", open.ui.text());
-    assert!(!open.ui.shows("NAVIGATION"));
+    assert!(!open.ui.shows("i Type"));
 }
 
 #[test]

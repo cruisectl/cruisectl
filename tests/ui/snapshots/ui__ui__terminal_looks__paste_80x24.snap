@@ -3,7 +3,7 @@ source: tests/ui/terminal_looks.rs
 expression: look(size).ui.text()
 ---
  My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
-─ NAVIGATION ─ shell in api ─ ● running ─ "~/work/api" ─────────────────────────
+─ shell in api ─ ● running ─ "~/work/api" ──────────────────────────────────────
 $ ls
 docs  run.sh  日 本 語 .txt  👨‍ 👩‍ 👧  family
 $ cargo test

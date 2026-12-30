@@ -25,7 +25,7 @@ use jiff::tz::TimeZone;
 use ratatui::Terminal;
 use ratatui::backend::{Backend, CrosstermBackend};
 
-use super::app::{App, Effect, Leaving, Scene};
+use super::app::{App, Effect, Leaving, Outer, Scene};
 use super::editor::{Edited, Editor, What};
 use super::inbox::{Receiver, Sender};
 use super::saving::{NewFile, SavedFile};
@@ -123,7 +123,11 @@ pub fn run(
         exact_keys: answers.outer.has_exact_keys,
     };
     let theme = kind::theme(variable, &answers.outer.colors);
-    let mut app = app.with_theme(theme).with_outer(answers.outer);
+    let outer = Outer {
+        joins_escape: kind::joins_escape(variable),
+        ..answers.outer
+    };
+    let mut app = app.with_theme(theme).with_outer(outer);
     let mut drawn = None;
     let mut shape = None;
     let draw = |app: &App| {

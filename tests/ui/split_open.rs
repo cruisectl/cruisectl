@@ -189,7 +189,7 @@ fn without_the_engine_no_pane_opens_for_a_new_shell() {
     let starts = |x: &ToEngine| matches!(x, ToEngine::StartShell { .. });
     assert!(!told.iter().any(starts), "{told:?}");
     assert_eq!(split.size_of("alpha").0, 160, "{}", split.ui.text());
-    assert!(!split.ui.shows("─ new shell"), "{}", split.ui.text());
+    assert!(!split.ui.shows(" new shell"), "{}", split.ui.text());
     assert!(split.ui.shows("engine"), "{}", split.ui.text());
 }
 
@@ -503,7 +503,7 @@ fn a_session_without_a_terminal_opens_no_second_story() {
     assert!(!text.contains("claude on PAY-151"), "{text}");
     ui.keys("i");
     let text = ui.text();
-    assert!(text.contains("TYPING ─ shell in bravo"), "{text}");
+    assert!(text.contains("TYPING to shell in bravo"), "{text}");
 }
 
 /// The list, and beside it the story of an agent whose recorded output is all there is.
@@ -524,10 +524,15 @@ fn only_these_two(split: &mut Split) {
     assert_eq!(split.lists(), 1, "{text}");
     assert_eq!(text.matches("1 Overview").count(), 1, "{text}");
     assert!(!text.contains("claude on PAY-151 ─"), "{text}");
-    let title = text.lines().find(|line| line.contains("NAVIGATION"));
+    is_marked(split, "PAY-151");
+}
+
+fn is_marked(split: &Split, title: &str) {
+    let thick = thick(split);
     assert!(
-        title.is_some_and(|x| x.contains("NAVIGATION ─ PAY-151")),
-        "{text}"
+        matches!(&thick[..], [only] if only.starts_with(title)),
+        "{}",
+        split.ui.text()
     );
 }
 
@@ -582,7 +587,7 @@ fn an_output_that_is_open_brings_no_list_that_was_not_there() {
     assert_eq!(split.lists(), 0, "{text}");
     assert_eq!(split.titles(), ["bravo"], "{text}");
     assert!(!text.contains("claude on PAY-151 ─"), "{text}");
-    assert!(text.contains("NAVIGATION ─ PAY-151"), "{text}");
+    is_marked(&split, "PAY-151");
 }
 
 /// The user has opened the list elsewhere before the answer.

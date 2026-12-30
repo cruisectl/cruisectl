@@ -615,7 +615,7 @@ fn the_agent_is_shown_and_gets_only_what_the_user_types_there() {
 
     answer(&mut ui, ask, AgentAnswer::Started(SESSION));
 
-    assert!(ui.shows("NAVIGATION"), "{}", ui.text());
+    assert!(ui.shows("i Type"), "{}", ui.text());
     let to_agent = |x: &Effect| matches!(x, Effect::Send(ToEngine::Input { .. }));
     assert!(!ui.keys("x").iter().any(to_agent));
 }

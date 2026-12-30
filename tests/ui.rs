@@ -156,6 +156,7 @@ mod ui {
     mod skipping;
     mod slides;
     mod split_care;
+    mod split_focus;
     mod split_kept;
     mod split_looks;
     mod split_mouse;

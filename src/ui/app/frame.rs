@@ -407,6 +407,7 @@ impl App {
 
     /// The keys that work now, and the age of the data or what an AI is doing.
     fn draw_last_row(&self, frame: &mut Frame, area: Rect, view: Option<&View>) {
+        let area = self.draw_typing_to(frame, area, &self.typing_hints());
         let room = usize::from(area.width);
         let hints = self.hints();
         let work = self.ai_at_work().filter(|_| view.is_some());

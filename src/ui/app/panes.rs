@@ -37,6 +37,8 @@ pub(super) const LIST: Shows = Shows::Page(ScreenId::Agents);
 pub struct Outer {
     /// Whether it tells all keys apart, with Kitty's protocol.
     pub has_exact_keys: bool,
+    /// Whether an `Esc` with a letter soon after it can arrive as `Alt` with that letter.
+    pub joins_escape: bool,
     /// For programs that ask.
     pub colors: Colors,
 }

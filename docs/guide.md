@@ -422,12 +422,12 @@ cruisectl never checks a story by itself for these marks, and it checks one at a
 
 `:shell` opens a shell in the folder of one of your repos. It keeps running when you leave it or close cruisectl, and `:agents` lists it. `Enter` opens it again.
 
-The line above the program says where your keys go:
+The last line says where your keys go:
 
-- **TYPING**: to the program. `Ctrl+q` leads out, and so does `Ctrl+\` `Ctrl+n`. Press `Ctrl+q` twice within a second to send it. In Zellij, `F12` does all this instead and is the key you see, because Zellij takes `Ctrl+q` to quit. If the window is too small to show anything, `:q` closes cruisectl here as well.
-- **NAVIGATION**: to cruisectl. `i` or `Enter` types again, and `Esc` goes back to the list.
+- **TYPING to shell in api**: to that program. `Ctrl+q` leads out, and so does `Ctrl+\` `Ctrl+n`. Press `Ctrl+q` twice within a second to send it. In Zellij, `F12` does all this instead and is the key you see, because Zellij takes `Ctrl+q` to quit. If the window is too small to show anything, `:q` closes cruisectl here as well.
+- If it says nothing of this kind: to cruisectl. `i` or `Enter` types again, and `Esc` goes back to the list.
 
-| Key | In navigation |
+| Key | While you don't type |
 |---|---|
 | `i` | Type in the terminal |
 | `v` | Select several items |
@@ -617,16 +617,18 @@ cruisectl can't tell when OpenCode, Codex or Gemini CLI has reached a usage limi
 
 ## Panes and tabs
 
-`:agents` can show several sessions, shells and stories side by side, so you can follow them at once. The keys are those of Vim and work in **NAVIGATION**; while you type, `Ctrl+w` goes to the program. Press `Ctrl+w` and look at the last line: it says what can follow. You may keep `Ctrl` pressed for the second key.
+`:agents` can show several sessions, shells and stories side by side, so you can follow them at once. The keys are those of Vim. The thick line stands above the pane that has them. Press `Ctrl+w` and look at the last line: it says what can follow. You may keep `Ctrl` pressed for the second key.
+
+While you type, `Ctrl+w` goes to the program. `Alt` with `h`, `j`, `k` or `l` goes to the pane on that side then as well, and you type on there. If only one pane is on show, the program gets these keys too. Inside of tmux and GNU Screen it always does, because there an `Esc` with an `h` soon after it can look like `Alt+h`: press `Ctrl+q` first. If a program needs one of these keys, give `pane_left`, `pane_down`, `pane_up` or `pane_right` [another key](reference.md#your-own-keys) with `Alt`.
 
 To see two sessions side by side, choose the first one in the list and press `Ctrl+w v`. Go back with `Ctrl+w h`, choose the next one and press `Ctrl+w v` again.
 
 | Key | What it does with panes |
 |---|---|
-| `Ctrl+w h` or `Ctrl+w Left` | Left pane |
-| `Ctrl+w j` or `Ctrl+w Down` | Pane below |
-| `Ctrl+w k` or `Ctrl+w Up` | Pane above |
-| `Ctrl+w l` or `Ctrl+w Right` | Right pane |
+| `Ctrl+w h` or `Alt+h` or `Ctrl+w Left` | Left pane |
+| `Ctrl+w j` or `Alt+j` or `Ctrl+w Down` | Pane below |
+| `Ctrl+w k` or `Alt+k` or `Ctrl+w Up` | Pane above |
+| `Ctrl+w l` or `Alt+l` or `Ctrl+w Right` | Right pane |
 | `Ctrl+w w` | Next pane |
 | `Ctrl+w W` | Previous pane |
 | `Ctrl+w p` | Pane from before |
@@ -667,7 +669,7 @@ The title of a pane says what runs there and how it is. **NEEDS YOU** marks one 
 
 Your panes and tabs are there again after a restart of cruisectl, without those whose program has ended. Nothing is started or typed because of that. If the disk is slow, closing can take up to ten seconds, and `Ctrl+C` ends the wait. If your panes could not be saved, cruisectl says so in the shell. If the disk doesn't answer at all, you get the shell back once it does.
 
-To type into several sessions at once, choose each with `Ctrl+w a` and turn it on with `Ctrl+w b`. As long as **TYPING IN 3 SESSIONS** is shown, all of them get your keys. It ends when one of them is out of view or has ended, when you go to another tab, and with cruisectl. A paste that could run something asks first and names all of them.
+To type into several sessions at once, choose each with `Ctrl+w a` and turn it on with `Ctrl+w b`. As long as **TYPING to 3 sessions** is shown, all of them get your keys. It ends when one of them is out of view or has ended, when you go to another tab, and with cruisectl. A paste that could run something asks first and names all of them.
 
 With the mouse, a first click chooses a pane. Drag a border to resize, a title to move its pane, or a session from the list to open it where you drop it. On the edge of a pane it gets a place of its own, and in the middle it takes the place of what is there, which keeps running. A session that is open in another pane moves. `Esc` cancels.
 

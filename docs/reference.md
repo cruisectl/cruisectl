@@ -182,7 +182,7 @@ What you run cruisectl in can keep keys for itself, so they never arrive. These 
 
 | Where | Takes | Use instead |
 |---|---|---|
-| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t`, `Ctrl+b`, `Ctrl+o`, `Alt+Left`, `Alt+Right` | `F12` leaves a terminal, `F2` sends a form, `PgUp` goes half a page up, `Esc` goes back. The menu has **Forward again**. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
+| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t`, `Ctrl+b`, `Ctrl+o`, `Alt+Left`, `Alt+Right`, `Alt` with `h`, `j`, `k` and `l` | `F12` leaves a terminal, `F2` sends a form, `PgUp` goes half a page up, `Esc` goes back. The menu has **Forward again**. `Ctrl+w` with the same letter goes to another pane. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
 | A terminal that drops down, such as Guake or Yakuake | `F12` | In Zellij, set another key with `leave_terminal`, such as `f9` |
 | tmux | `Ctrl+b` | Press it twice, or use `PgUp` |
 | A terminal in a browser | `Ctrl+w`, `Ctrl+t`, `Ctrl+n`, and in Firefox on Linux `Ctrl+q` | Set other keys for the panes, and `leave_terminal`. In a review, click `Ctrl+t` at the top |

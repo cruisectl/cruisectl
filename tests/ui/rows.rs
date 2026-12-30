@@ -422,7 +422,9 @@ fn only_the_pane_with_the_focus_has_an_arrow() {
             let half = |from| line.chars().skip(from).take(80).collect::<String>();
             [half(0), half(80)]
         });
-        let halves: Vec<_> = halves.take_while(|x| !x[0].starts_with('━')).collect();
+        // Down to a question, which has the whole width.
+        let is_question = |x: &[String; 2]| x.iter().all(|half| half.starts_with('━'));
+        let halves: Vec<_> = halves.take_while(|x| !is_question(x)).collect();
         [0, 1].map(|side| halves.iter().filter(|x| x[side].contains('❯')).count())
     };
     let first = rows(&split);

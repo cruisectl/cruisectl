@@ -17,7 +17,7 @@ $                                                │$
                                                  │
                                                  │
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-─ shell in coral ─ ● running ────────────────────│─ NAV ─ shell in delta ─ ● running ───────────────
+─ shell in coral ─ ● running ────────────────────│━ shell in delta ━ ● running ━━━━━━━━━━━━━━━━━━━━━
 $ cargo test                                     │$ cargo test
 all fine in coral                                │all fine in delta
 $                                                │$

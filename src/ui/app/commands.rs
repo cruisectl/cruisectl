@@ -444,7 +444,7 @@ impl App {
     }
 }
 
-fn direction(cmd: Cmd) -> Option<Direction> {
+pub(super) fn direction(cmd: Cmd) -> Option<Direction> {
     match cmd {
         Cmd::PaneLeft => Some(Direction::Left),
         Cmd::PaneDown => Some(Direction::Down),
