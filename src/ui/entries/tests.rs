@@ -141,6 +141,7 @@ fn every_cmd() -> Vec<Cmd> {
             Merge,
             OpenPr,
             StartRun,
+            LeaveRest,
             WithoutCopilot,
             Pause,
         }

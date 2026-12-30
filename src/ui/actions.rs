@@ -133,6 +133,7 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::LogTime, "log_time", "Log time", "Actions", &["T"]),
     action(Cmd::Edit, "edit", "Edit a story or code", "Actions", &["e"]),
     action(Cmd::Rerun, "rerun", "Run again or go on", "Actions", &["r"]),
+    action(Cmd::LeaveRest, "leave_rest", "Call it good enough", "Actions", &["O"]),
     action(Cmd::WithoutCopilot, "without_copilot", "Go on without Copilot", "Actions", &["A"]),
     action(Cmd::Pause, "pause", "Pause an agent's work", "Actions", &["P"]),
     action(Cmd::TakeOver, "take_over", "Take over by hand", "Actions", &["t"]),

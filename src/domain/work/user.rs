@@ -50,6 +50,7 @@ impl Turn<'_> {
                 is_wanted,
             } => self.decide_note(work, *id, *is_wanted),
             Wish::Decide { point, is_wanted } => self.decide(work, point, *is_wanted),
+            Wish::LeaveRest(points) => self.leave_rest(work, points),
             Wish::DecideLoss { file, agreed } => self.decide_loss(work, file, agreed.as_ref()),
             Wish::AskCopilot => self.ask_copilot(work),
             Wish::WithoutCopilot => self.without_copilot(work),
@@ -198,6 +199,28 @@ impl Turn<'_> {
                 self.look_anew(Work { described, ..work })
             }
             _ => Next::rest(work),
+        }
+    }
+
+    /// It gets no more rounds: whatever else is open is asked about again.
+    fn leave_rest(self, work: Work, points: &[Open]) -> Next {
+        let hold = work.hold.clone();
+        let asked = hold.as_ref().map(Hold::findings_to_leave);
+        let Some(Hold::Needs(need)) = hold.filter(|_| asked.is_some_and(|asked| asked == points))
+        else {
+            return Next::rest(work);
+        };
+        if points.is_empty() {
+            return Next::rest(work);
+        }
+        let is_left = |open: &&Open| !points.contains(open);
+        let open = work.open.iter().filter(is_left).cloned().collect();
+        let work = start_afresh(Work { open, ..work });
+        match need {
+            Need::NoProgress { sign, .. } if sign != Standstill::SameFailure => {
+                self.answer(work, &need)
+            }
+            _ => self.look_anew(work),
         }
     }
 

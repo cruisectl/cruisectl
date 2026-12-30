@@ -164,6 +164,7 @@ fn asks_a_work(wish: &UserWish) -> Option<&'static str> {
         UserWish::Pause
         | UserWish::Accept { .. }
         | UserWish::Decide { .. }
+        | UserWish::LeaveRest(_)
         | UserWish::DecideLoss { .. }
         | UserWish::SetCheck { .. }
         | UserWish::Undo

@@ -7,6 +7,7 @@ pub mod answer;
 pub mod check;
 pub mod deploy;
 pub(in crate::ui) mod fields;
+pub mod leave;
 pub mod link;
 pub mod merge;
 mod noted;

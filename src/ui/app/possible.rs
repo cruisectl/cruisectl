@@ -481,7 +481,9 @@ impl App {
             Cmd::Stop | Cmd::Rerun if !self.has_pr_here() && !is_in_pane => {
                 "go to an agent or run first"
             }
-            Cmd::WithoutCopilot | Cmd::Pause | Cmd::TakeOver => self.no_work_for(cmd),
+            Cmd::WithoutCopilot | Cmd::LeaveRest | Cmd::Pause | Cmd::TakeOver => {
+                self.no_work_for(cmd)
+            }
             Cmd::Copy | Cmd::SelectLines if !is_open => NO_TERMINAL,
             Cmd::Story if self.is_on(ScreenId::Agents) => "it belongs to no story",
             Cmd::Story => ON_AGENTS,
@@ -563,6 +565,7 @@ impl App {
         };
         match cmd {
             Cmd::Pause | Cmd::TakeOver if work.phase.is_over() => "this work is over",
+            Cmd::LeaveRest => "its rounds aren't used up",
             Cmd::Pause if work.hold.is_some() => "it waits already",
             Cmd::Pause => "nothing runs that could wait",
             Cmd::TakeOver => "no work folder is there yet",

@@ -437,6 +437,57 @@ pub fn of_wrong_words(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) ->
     texts
 }
 
+/// All that the agents have found, for a user who leaves all of it.
+pub fn of_left(dispute: &Dispute, writer: Option<&String>) -> Vec<Text> {
+    let all = dispute.points.len();
+    let mut texts = vec![ours(
+        "Send this if all of it can stay as it is. No agent works on it then, and what else is \
+         open is asked after that.",
+    )];
+    for (number, asked) in (1..).zip(&dispute.points) {
+        texts.push(Text::Gap);
+        if all > 1 {
+            texts.push(ours(format!("{number} of {all}")));
+        }
+        let agents = Agents::about(asked, dispute, writer);
+        match &asked.finding {
+            Some(finding) => {
+                texts.extend(of_finding(asked, finding, &agents));
+                texts.extend(of_reply(finding, &agents));
+            }
+            None => texts.push(ours(format!(
+                "What {} has found can't be read any more.",
+                within(&agents.finder)
+            ))),
+        }
+        texts.extend(of_answer(asked));
+    }
+    // Findings of the same trial all have the same list.
+    let mut shown: Vec<Vec<Text>> = Vec::new();
+    for asked in &dispute.points {
+        let Some(trial) = &asked.trial else {
+            continue;
+        };
+        let agents = Agents::about(asked, dispute, writer);
+        let tried = of_checked("tried", &trial.checked, &agents);
+        if !shown.contains(&tried) {
+            shown.push(tried);
+        }
+    }
+    texts.extend(shown.into_iter().flatten());
+    if dispute
+        .points
+        .iter()
+        .any(|asked| !asked.point.is_of_trial())
+    {
+        texts.extend(of_review(
+            dispute,
+            &Agents::of_review(writer, dispute.by.as_ref()),
+        ));
+    }
+    texts
+}
+
 fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<Text> {
     let finder = &agents.finder;
     let start = match (&asked.point, finding.weight) {

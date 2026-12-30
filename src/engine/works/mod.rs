@@ -95,7 +95,7 @@ pub(crate) use self::try_app::reader_of;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::noticed::StepNoticed;
-use crate::domain::review::Decision;
+use crate::domain::review::{Decision, Said as UserWords};
 use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, PartOf,
     Picked, Running, WeakId, Wish, Work, WorkId,
@@ -394,7 +394,30 @@ impl Works {
         let now = self.hub.outside.clock.now();
         let note = known.decision_note(&point, &finding, decision, now);
         let wish = Wish::Decide { point, is_wanted };
-        self.send(id, wish, Said::Decision(note)).await
+        self.send(id, wish, Said::Decisions(vec![note])).await
+    }
+
+    /// Leaves all that our agents have found, and that the question names, for this reason.
+    pub async fn leave_rest(&self, id: WorkId, reason: UserWords) -> Result<(), String> {
+        self.check_loaded()?;
+        let states = self.states();
+        let state = states.iter().find(|state| state.saved.work.id == id);
+        let work = &state.ok_or(GONE)?.saved.work;
+        let asked = work.hold.as_ref().map(Hold::findings_to_leave);
+        let asked = asked.filter(|asked| !asked.is_empty());
+        let asked = asked.ok_or(NOTHING_CHANGED)?;
+        let notes = self.hub.outside.book.notes(NoteKind::Finding, id).await;
+        let notes = notes.map_err(|error| trouble(&error))?;
+        let known = Findings::of(&notes, work);
+        let now = self.hub.outside.clock.now();
+        let decision = Decision::Rejects(reason);
+        let note = |point: &Open| {
+            let finding = known.decided(work, point, &decision)?;
+            Ok(known.decision_note(point, &finding, decision.clone(), now))
+        };
+        let notes = asked.iter().map(note).collect::<Result<_, String>>()?;
+        self.send(id, Wish::LeaveRest(asked), Said::Decisions(notes))
+            .await
     }
 
     /// Has an agent look into this comment of a person.

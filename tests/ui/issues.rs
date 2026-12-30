@@ -890,7 +890,7 @@ fn an_issue_can_be_written_beside_a_terminal() {
 #[test]
 fn the_menu_says_why_it_is_not_possible() {
     let mut ui = board();
-    ui.size = (100, 250);
+    ui.size = (100, 300);
     ui.key(KeyCode::Char(' '));
     let lines = ui.lines();
     let is_there = |name: &str, why: &str| {
