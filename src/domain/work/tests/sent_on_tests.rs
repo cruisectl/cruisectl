@@ -227,7 +227,11 @@ fn an_order_that_came_during_an_empty_build_is_heard_before_anybody_is_asked() {
 
     let next = says(&late, vec![answer(&finding("one"), reason)]);
 
-    assert_eq!(next.work.hold, None);
+    // Not even the tests come before it.
+    assert_eq!(
+        (&next.work.hold, next.work.phase),
+        (&None, Phase::Doing(Step::Build))
+    );
     let build = until(next.work, Step::Build);
     let record = build.step.as_ref().expect("an open step");
     assert_eq!(record.before.told, [order(1, "Second")]);

@@ -474,7 +474,10 @@ impl Turn<'_> {
             }
             // The tests would only say how the main branch is. Whatever the user has said
             // meanwhile comes first.
-            _ if work.is_unbuilt() && later.is_empty() => self.nothing_built(work),
+            _ if work.is_unbuilt() && later.iter().any(|open| open.order().is_some()) => {
+                self.go_to(work, Step::Build)
+            }
+            _ if work.is_unbuilt() => self.nothing_built(work),
             _ => self.go_to(work, Step::Test),
         }
     }
