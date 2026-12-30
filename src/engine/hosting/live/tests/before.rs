@@ -14,7 +14,7 @@ use crate::domain::samples::account_on_github;
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentNote, AgentRepo, AgentRequest, AgentStart, Alone, BoardId, ByItself,
-    JiraAccount, LocalNote, Price, Reviewer,
+    JiraAccount, LocalNote, Price, RepoChecks, Reviewer,
 };
 use crate::engine::hosting::branches::UntoldInBranch;
 use crate::engine::hosting::folders::NotOpen;
@@ -611,6 +611,7 @@ async fn an_offer_says_who_can_work_by_itself_and_how_far() {
 [loop]
 hours = 2
 dollars = 5
+million_tokens = 6
 
 [[repos]]
 path = \"~/billing\"
@@ -618,6 +619,7 @@ github = \"shop/billing-api\"
 agents = [\"claude\", \"copilot\", \"opencode: anthropic/claude-sonnet-5\"]
 test = \"just test\"
 copilot_review = \"lite\"
+plan_checks = false
 
 [[repos]]
 path = \"~/api\"
@@ -631,12 +633,15 @@ agents = [\"claude: opus\", \"opencode\"]
     let limits = ByItself {
         hours: 2,
         dollars: 5,
+        million_tokens: 6,
     };
     assert_eq!(offer.by_itself, Some(limits));
     let has_tests: Vec<_> = offer.repos.iter().map(|repo| repo.has_tests).collect();
     assert_eq!(has_tests, [true, false]);
     let copilot: Vec<_> = offer.repos.iter().map(|repo| repo.asks_copilot).collect();
     assert_eq!(copilot, [true, false]);
+    let checks: Vec<_> = offer.repos.iter().map(|repo| repo.checks).collect();
+    assert_eq!(checks, [RepoChecks::LeftOut, RepoChecks::Planned]);
     let of = |repo: &str, agent: &str| {
         let repo = offer.repo(repo).expect("a repo");
         repo.agent(agent).expect("an agent").by_itself.clone()

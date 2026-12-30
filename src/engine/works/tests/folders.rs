@@ -229,7 +229,7 @@ impl FolderHands for World {
             covered: Vec::new(),
             reads: Vec::new(),
             tools: Vec::new(),
-            temp: "temp".into(),
+            temp: self.data.path().into(),
             network: Network::default(),
             variables: Vec::new(),
             most_memory: None,
@@ -269,10 +269,10 @@ impl FolderHands for World {
         _: &AgentPlace,
         _: &FileStamps,
     ) -> Result<ChangedFiles, Failure> {
-        Ok(ChangedFiles {
-            names: self.truth().plan.changed_in_app.clone(),
-            more: 3,
-        })
+        let names = self.truth().plan.changed_in_app.clone();
+        // Only the names that don't fit any more are counted.
+        let more = if names.is_empty() { 0 } else { 3 };
+        Ok(ChangedFiles { names, more })
     }
 
     async fn leave_place(&self, place: &AgentPlace) {

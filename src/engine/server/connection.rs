@@ -216,14 +216,16 @@ impl Server {
                 Some(ToEngine::Repo { id, request }) => {
                     self.ask_of_repo(id, request, place_in(&outcomes)?).await;
                 }
-                Some(ToEngine::Settle { id, at, is_there }) => {
-                    self.settle(id, at, is_there).await;
-                }
+                Some(ToEngine::Settle { id, at, is_there }) => self.settle(id, at, is_there).await,
                 Some(ToEngine::Draft { ask, request }) => {
                     self.draft(ask, request, place_in(&outcomes)?).await;
                 }
                 Some(ToEngine::OpenFile { ask, wish }) => {
                     self.open_file(ask, *wish, place_in(&outcomes)?).await;
+                }
+                Some(ToEngine::OpenPicture { ask, work, name }) => {
+                    self.open_picture(ask, work, name, place_in(&outcomes)?)
+                        .await;
                 }
                 Some(
                     wish @ (ToEngine::PutBack { .. }
@@ -280,6 +282,21 @@ impl Server {
         self.begin(async move {
             let answer = engine.open_file(wish).await;
             place.send(ToUi::File { ask, answer });
+        })
+        .await;
+    }
+
+    async fn open_picture(
+        &self,
+        ask: u64,
+        work: WorkId,
+        name: String,
+        place: mpsc::OwnedPermit<ToUi>,
+    ) {
+        let engine = self.engine.clone();
+        self.begin(async move {
+            let answer = engine.picture(work, &name).await;
+            place.send(ToUi::Picture { ask, answer });
         })
         .await;
     }

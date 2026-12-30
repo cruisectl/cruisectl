@@ -1315,7 +1315,7 @@ async fn a_fix_without_an_agent_costs_nothing() {
         micro_dollars: Some(0),
         ..Spent::default()
     };
-    assert_eq!(spent, Some(Some(nothing)));
+    assert_eq!(spent, Some(Some(Box::new(nothing))));
 }
 
 /// Whether it speaks against the change, nobody can tell for sure.

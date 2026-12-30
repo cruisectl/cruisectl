@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::replies::PutReplyAway;
 use super::report::PageToTell;
-use super::{PrId, PutAway, Sha, StoryKey};
+use super::{PrId, ProposedPart, PutAway, Sha, SplitChange, StoryKey};
 
 /// The most stories that one request may make.
 pub const MOST_AI_STORIES: usize = 5;
@@ -122,6 +122,9 @@ pub enum AiRequest {
         /// The commit that the user sees. With another one, nothing is sent.
         head: Sha,
         agreed: Option<AiTarget>,
+        /// The parts that the user has changed and gives up for a new proposal. If they have
+        /// changed others, those stay.
+        gives_up: Option<Vec<ProposedPart>>,
     },
     /// Turns a page of the report into sentences. It has all that the program gets.
     Report {
@@ -144,6 +147,8 @@ pub enum AiRequest {
     PutAway(Box<PutAway>),
     /// The same for an answer of [`AiRequest::Replies`].
     PutReplyAway(Box<PutReplyAway>),
+    /// Keeps the parts of a proposed split as the user has changed them. No AI hears of it.
+    ChangeSplit(Box<SplitChange>),
     /// Never suggests this title again.
     Reject { title: String },
     /// Takes back [`AiRequest::Reject`].

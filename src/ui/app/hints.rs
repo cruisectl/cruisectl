@@ -317,11 +317,11 @@ impl App {
         }
         let optional = match self.engine {
             Engine::Stopped | Engine::BrokeOff | Engine::OtherVersion => {
-                let key = self.restart_key();
+                let key = self.restart_key().unwrap_or_default();
                 vec![Hint::new(key, "Restart the engine", Target::Restart)]
             }
             Engine::Late => {
-                let key = self.restart_key();
+                let key = self.restart_key().unwrap_or_default();
                 vec![Hint::new(key, "Try again", Target::Restart)]
             }
             Engine::Connected if self.panes.open().is_some() => {
@@ -477,6 +477,7 @@ impl App {
                 Cmd::Back => self.name_of_back(),
                 Cmd::Edit if self.code_at_cursor().is_some() => Some("Open in editor"),
                 Cmd::Open => self.name_of_open(),
+                Cmd::Browser if self.picture_at_cursor().is_some() => Some("Open the picture"),
                 _ => None,
             })
     }

@@ -6,7 +6,7 @@ use std::fmt;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{LostChange, LostFile, Open, RefusedNote, WeakId};
+use super::{AboutTrial, LostChange, LostFile, Open, RefusedNote, WeakId};
 use crate::domain::review::{AiFinding, Described, LeftOut};
 use crate::domain::weakened::WeakChange;
 
@@ -25,7 +25,7 @@ pub enum Unsettled {
     Disputed(Dispute),
     /// What the reviewer says about the title and the description, and no agent could settle.
     WrongWords(Dispute),
-    /// What the reviewer still sees after all rounds, or once they don't help any more. The user
+    /// What our agents still see after all rounds, or once they don't help any more. The user
     /// can leave all of it at once.
     Left(Dispute),
     /// All notes that the question names, in its order.
@@ -87,10 +87,29 @@ pub struct AskedPoint {
     pub criterion: Option<String>,
     /// Why the writer has rejected it, as far as it's known.
     pub reason: Option<String>,
+    /// `None` if it isn't about the app, or if nobody can read what the trial has shown.
+    pub trial: Option<PointTrial>,
     /// The user has decided about it, but nobody can read any more what.
     pub is_answer_lost: bool,
     pub answers: PersonsAnswers,
     pub echo: Echo,
+}
+
+/// How an agent has seen a finding in the app, for whoever has to say if it is one.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PointTrial {
+    /// The program that tried, or `None` if nobody knows.
+    pub by: Option<String>,
+    /// What to do to see it, one after the other.
+    pub steps: Vec<String>,
+    /// What the app showed.
+    pub output: Option<String>,
+    /// There is a picture of it, which the page of the work can open.
+    pub has_picture: bool,
+    /// What the agent says that it has tried.
+    pub checked: Vec<String>,
+    /// How far the trial can be trusted. `None` if nobody can read it.
+    pub about: Option<AboutTrial>,
 }
 
 /// Why the comment of an AI can hold the words of somebody else. Everybody can get a bot to

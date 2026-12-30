@@ -92,8 +92,10 @@ impl App {
 
     /// The user leaves the open form. What they wrote goes only after a yes.
     pub(super) fn leave_form(&mut self) {
-        if self.form().is_some_and(|form| form.form.has_unkept_text()) {
-            self.dialogs.push_front(Question::drop_unkept().into());
+        let unkept = self.form().filter(|form| form.form.has_unkept_text());
+        if let Some(form) = unkept {
+            let question = Question::drop_unkept(form.form.asks_to_leave());
+            self.dialogs.push_front(question.into());
             return;
         }
         let texts = self.snapshot.iter().flat_map(|snapshot| &snapshot.texts);
@@ -353,6 +355,7 @@ impl App {
         if let Some(form) = self.form() {
             form.waits_for = None;
             form.looks.forget_question();
+            form.split_ask = None;
             if form.draft_ask.take().is_some() {
                 form.next = Some(form.form.on_draft(Err(STOPPED)));
             }

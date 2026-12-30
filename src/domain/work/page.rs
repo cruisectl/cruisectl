@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{OutOfMemory, Spent, Step, ToSettle};
+use super::{OutOfMemory, SeenTrial, Spent, Step, ToSettle};
 use crate::domain::review::{AiFinding, Described, LeftOut};
 
 /// All of its texts are safe to show.
@@ -31,6 +31,8 @@ pub struct WorkPage {
     /// The last setup of its work folder.
     pub setup: Option<SeenTests>,
     pub tests: Option<SeenTests>,
+    /// The last trial of the app.
+    pub trial: Option<SeenTrial>,
     /// The newest notes on lines that the user has sent, the oldest of them first.
     pub notes: Vec<SeenNote>,
     /// How many notes came before these.
