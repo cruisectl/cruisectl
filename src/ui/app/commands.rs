@@ -1,6 +1,7 @@
 //! What a command does, whether it comes from a key, the prompt or the mouse.
 
 use super::panes::LIST;
+use super::posts::show_unsent;
 use super::questions::Question;
 use super::review_hints::Advice;
 use super::way::not_here_yet;
@@ -101,7 +102,8 @@ impl App {
             Cmd::NewStory if self.help.is_none() => return self.write_story(),
             Cmd::Unsent => {
                 self.help = None;
-                self.show_unsent();
+                let subject = self.subject();
+                show_unsent(&mut around!(self), subject);
             }
             Cmd::Why => self.open_why(),
             Cmd::Sprints if self.help.is_none() => {
@@ -274,7 +276,7 @@ impl App {
         }
         let unsent = self.unsent_at_cursor().filter(|_| cmd == Cmd::Open);
         if let Some(id) = unsent {
-            return self.open_unsent(id);
+            return self.posts.open_unsent(id, &mut around!(self));
         }
         if cmd == Cmd::Open && self.has_link_at_cursor() {
             return self.open_links();

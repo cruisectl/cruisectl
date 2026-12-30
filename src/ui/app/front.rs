@@ -10,7 +10,7 @@ use super::Note;
 use super::dialogs::Dialog;
 use super::engine::Engine;
 use super::messages::Messages;
-use crate::domain::{JiraAccount, Snapshot};
+use crate::domain::{JiraAccount, Snapshot, StoryService};
 
 pub(super) struct Front {
     pub messages: Messages,
@@ -103,5 +103,15 @@ pub(super) use around;
 impl Around<'_> {
     pub fn account(&self) -> Option<JiraAccount> {
         self.snapshot?.account.clone()
+    }
+
+    /// Where the stories are, as far as it is known.
+    pub fn service(&self) -> StoryService {
+        self.snapshot.map(|s| s.service).unwrap_or_default()
+    }
+
+    /// One of our own texts about Jira, for the service that has the stories.
+    pub fn says(&self, text: &'static str) -> String {
+        self.service().says(text)
     }
 }

@@ -129,6 +129,7 @@ use front::{Around, Front, around};
 use mouse::Click;
 use on_top::OnTop;
 use panes::Panes;
+use posts::ReportHours;
 use split_frame::Part;
 use subject::Seen;
 
@@ -569,8 +570,10 @@ impl App {
         self.close_saved_ideas();
         self.tell_elsewhere();
         self.follow_stories();
-        self.tell_unsent();
-        self.follow_sent_hours();
+        let around = &mut around!(self);
+        self.posts
+            .tell_unsent(self.snapshots == 1, self.started, around);
+        ReportHours::of(&mut self.pages, &self.looks).follow_drafts(around);
         self.tell_gone(were_there);
         self.tell_works();
         self.offer_when_idle();

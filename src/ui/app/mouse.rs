@@ -406,7 +406,7 @@ impl App {
             Target::Link(link) => self.open_link(&link),
             Target::Deed(link) => self.open_deed(Some(link)),
             Target::Unsaved(id, step) => self.on_step(id, step),
-            Target::Post(id) => self.open_unsent(id),
+            Target::Post(id) => self.posts.open_unsent(id, &mut around!(self)),
             Target::Sprint(step) => self.sprints.on_step(step, &mut around!(self)),
             Target::Way(cmd, name, plan) => self.go_way(cmd, &name, &plan),
             Target::Item(item) => {
@@ -511,7 +511,8 @@ impl App {
             Some((_, link)) => self.open_link(link),
             None if links.is_empty() && !opens_file => {
                 let unsent = self.unsent_at_cursor();
-                unsent.map_or_else(Vec::new, |id| self.open_unsent(id))
+                let mut around = around!(self);
+                unsent.map_or_else(Vec::new, |id| self.posts.open_unsent(id, &mut around))
             }
             None => self.run(Cmd::Open),
         }

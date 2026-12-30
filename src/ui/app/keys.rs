@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use jiff::Timestamp;
 
 use super::dialogs::Dialog;
-use super::{App, Effect, Note, Unseen};
+use super::{App, Effect, Note, Unseen, posts};
 use crate::ui::command::vim::{self, VimWord};
 use crate::ui::command::{self, Cmd};
 use crate::ui::forms::SEND;
@@ -201,7 +201,8 @@ impl App {
             && [self.pending.as_slice(), &[]]
                 .iter()
                 .any(|pending| self.press(pending, event) != Press::Nothing);
-        is_ctrl_c(event) && !bound && !self.has_comment_use_for_ctrl_c()
+        let ends_typing = self.prompt.is_none() && posts::has_use_for_ctrl_c(&self.front);
+        is_ctrl_c(event) && !bound && !ends_typing
     }
 
     /// The user can give this key another meaning on the screens, but not in the

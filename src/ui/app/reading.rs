@@ -5,7 +5,8 @@ use jiff::Timestamp;
 use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
-use super::{App, Effect, Engine};
+use super::posts::ReportHours;
+use super::{App, Effect, Engine, around};
 use crate::domain::work::WorkId;
 use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
@@ -38,7 +39,7 @@ impl App {
         let on_screen = self.tell_on_screen();
         let told = self.tell_panes(now);
         let panes = self.keep_panes();
-        let post = self.keep_post(now);
+        let post = self.posts.keep(now, &mut around!(self));
         let file = self.open_found();
         let all = kept.into_iter().chain(post).chain(asked).chain(on_screen);
         let all = all.chain(form).chain(offered).chain(moved).chain(set_up);
@@ -53,7 +54,7 @@ impl App {
     pub fn on_end(&mut self) -> Vec<Effect> {
         self.end_drag();
         let panes = self.keep_panes();
-        let post = self.keep_post_now();
+        let post = self.posts.keep_now(&mut around!(self));
         let kept = self.keep_now().into_iter().chain(post);
         kept.chain(panes).chain(self.tell_seen()).collect()
     }
@@ -211,7 +212,7 @@ impl App {
             Some(detail) => detail.take_look(ask, answer),
             None => self.looks.answer(ask, answer),
         };
-        self.follow_hours_in_report();
+        ReportHours::of(&mut self.pages, &self.looks).follow_report(&self.time_zone);
         if is_new {
             self.last_click = None;
         }

@@ -7,6 +7,7 @@ use super::{App, Effect, NOT_HERE};
 use crate::domain::AiRequest;
 use crate::domain::report::ToldPage;
 use crate::ui::Cmd;
+use crate::ui::app::posts::unsaved_hours;
 use crate::ui::app::questions::{Answer, Question};
 use crate::ui::hits::Target;
 use crate::ui::screens::report::ReportScreen;
@@ -139,7 +140,7 @@ impl App {
         let screen = pages.find_map(|page| page.screen.report());
         let days = screen.and_then(ReportScreen::unsaved_text);
         let text = days.map(|days| format!("Your text for {days} is in no file yet."));
-        [self.unsaved_slides(), self.unsaved_hours(), text]
+        [self.unsaved_slides(), screen.and_then(unsaved_hours), text]
     }
 
     pub(super) fn forget_report_texts(&mut self) {
