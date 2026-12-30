@@ -435,6 +435,20 @@ fn a_run_without_its_end_is_a_failure() {
     }
 }
 
+/// The code is there for a reason, and that nothing was done isn't it.
+#[test]
+fn a_bad_exit_code_counts_more_than_that_nothing_was_done() {
+    for output in [run(&[], 0), BUILD.into()] {
+        for (code, why) in [
+            (Some(1), "Copilot CLI failed (exit code 1)"),
+            (None, "Copilot CLI failed"),
+        ] {
+            let (_, end) = read(&writer(), &output, code);
+            assert_eq!(failure(&end), (true, why));
+        }
+    }
+}
+
 /// Of a conversation in this folder, which has nothing in it.
 fn meter(folder: &TempDir) -> Meter {
     Meter::new(Conversations {
