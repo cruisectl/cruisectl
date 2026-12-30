@@ -192,21 +192,6 @@ fn what_isnt_known_is_not_called_empty() {
     });
     assert!(!ui.shows(none), "{}", ui.text());
     assert!(ui.shows("It isn't known yet"), "{}", ui.text());
-
-    let mut ui = Ui::demo();
-    show(
-        &mut ui,
-        Snapshot {
-            works: None,
-            ..snapshot()
-        },
-    );
-    ui.command(":queue");
-    assert!(
-        ui.shows("In a demo, no agent builds a story by itself."),
-        "{}",
-        ui.text()
-    );
 }
 
 #[test]

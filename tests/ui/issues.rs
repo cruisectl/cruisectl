@@ -940,8 +940,9 @@ fn works_in_the_queue_still_change_their_order() {
 #[test]
 fn why_an_issue_is_stuck_speaks_of_github() {
     let mut data = on_github(real_snapshot());
-    let item = ItemRef::Story(StoryKey("shop/pay#157".into()));
-    let mut ui = detail(data.clone(), item);
+    let key = StoryKey("shop/pay#157".into());
+    data.prs.retain(|pr| pr.story.as_ref() != Some(&key));
+    let mut ui = detail(data.clone(), ItemRef::Story(key));
     ui.keys("W");
     says(
         &ui,

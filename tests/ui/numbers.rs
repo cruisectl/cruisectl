@@ -795,7 +795,7 @@ fn a_demo_has_no_numbers_and_says_so() {
     let mut ui = Ui::demo();
     ui.command(":numbers");
 
-    let text = "In a demo, no agent builds a story by itself.";
+    let text = "The demo has no numbers about agents.";
     assert!(ui.shows(text), "{}", ui.text());
     assert_eq!(ui.looks_for(now()), None);
 }

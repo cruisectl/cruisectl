@@ -4,8 +4,9 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::first_tests::FirstTests;
 use super::outside::{TestRun, Tested};
-use crate::agent::{TestStop, is_unittest_sum, names_of_passed};
+use crate::agent::{TestStop, is_unittest_sum, surely_passed};
 use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::pr_text::TestsRun;
 use crate::domain::proof::Written;
@@ -196,7 +197,7 @@ fn keep(tree: Tree, run: Option<TestRun>, at: Timestamp) -> Kept {
 pub(super) fn state(notes: &Loaded<Note>, files: Option<&Tree>) -> TestsRun {
     let note = notes.items.iter().find(|note| note.id == ID);
     let note = note.filter(|note| note.version == VERSION);
-    let kept = note.and_then(|note| serde_json::from_value::<Kept>(note.json.clone()).ok());
+    let kept = note.and_then(|note| Kept::deserialize(&note.json).ok());
     match kept.filter(|kept| Some(&kept.tree) == files) {
         Some(Kept { command: None, .. }) => TestsRun::NoCommand,
         Some(Kept {
@@ -208,20 +209,23 @@ pub(super) fn state(notes: &Loaded<Note>, files: Option<&Tree>) -> TestsRun {
 
 /// What the last run said, for a reviewer of exactly these files. `None` if it was about
 /// others, if nobody can read it, or if the tests didn't run after a failed setup.
-pub(super) fn said_about(notes: &Loaded<Note>, files: &Tree) -> Option<Value> {
+pub(super) fn said_about(notes: &Loaded<Note>, files: &Tree, first: &FirstTests) -> Option<Value> {
     let note = notes.items.iter().find(|note| note.id == ID)?;
-    let note = (note.version == VERSION).then(|| note.json.clone())?;
-    let kept: Kept = serde_json::from_value(note).ok()?;
+    let kept = note.version == VERSION;
+    let kept = kept.then(|| Kept::deserialize(&note.json).ok())??;
     if kept.tree != *files || kept.what == What::Setup || kept.out_of_memory.is_some() {
         return None;
     }
     let mut size = 0;
-    let fits = |name: &&String| {
+    let fits = |name: &&str| {
         size += name.len();
         size <= MOST_NAMES
     };
-    let all = [kept.names, names_of_passed(&kept.tests)].concat();
-    let names: Vec<&String> = all.iter().take_while(fits).collect();
+    let passed = first.sorted(surely_passed(&kept.tests));
+    let passed = passed.into_iter().map(Written::short);
+    let old = kept.names.iter().map(String::as_str);
+    let all: Vec<&str> = old.chain(passed).collect();
+    let names: Vec<&str> = all.iter().copied().take_while(fits).collect();
     Some(json!({
         "command": kept.command,
         "passed": kept.passed,
@@ -291,7 +295,7 @@ fn last(notes: &Loaded<Note>, id: &str) -> Result<Option<Kept>, ()> {
     if note.version != VERSION {
         return Err(());
     }
-    serde_json::from_value(note.json.clone()).map_err(drop)
+    Kept::deserialize(&note.json).map(Some).map_err(drop)
 }
 
 /// The last run, for the user. An error means the same as in [`failure`].
@@ -416,7 +420,7 @@ mod tests {
                 seen.is_setup
             };
             assert!(!is_setup(&notes));
-            assert!(said_about(&notes, &now).is_some());
+            assert!(said_about(&notes, &now, &FirstTests::default()).is_some());
             // As older notes are.
             let old = notes.items[0].json.as_object_mut().expect("an object");
             old.remove("what").expect("what it was");
@@ -426,7 +430,7 @@ mod tests {
             old.insert("what".into(), json!(What::Setup));
             assert!(is_setup(&notes));
             assert_eq!(named(&notes, &now), Named::NotRun);
-            assert_eq!(said_about(&notes, &now), None);
+            assert_eq!(said_about(&notes, &now, &FirstTests::default()), None);
             assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
         }
     }
@@ -457,7 +461,7 @@ mod tests {
         let seen = seen(&notes).expect("readable").expect("a run");
         assert_eq!(seen.how, TestsEnd::OutOfMemory(full));
         assert_eq!(failure(&notes), Ok(None));
-        assert_eq!(said_about(&notes, &now), None);
+        assert_eq!(said_about(&notes, &now, &FirstTests::default()), None);
         assert_eq!(named(&notes, &now), Named::NotRun);
         assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
     }
@@ -592,7 +596,8 @@ mod tests {
             has_dots: false,
         };
         assert_eq!(named(&passed, &now), unknown);
-        let said = said_about(&passed, &now).expect("it is about these files");
+        let said =
+            said_about(&passed, &now, &FirstTests::default()).expect("it is about these files");
         assert_eq!(said["names"], json!(["pays"]));
         passed.items[0].version += 1;
         assert_eq!(named(&passed, &now), Named::Unread);
@@ -619,9 +624,39 @@ mod tests {
             problems: Vec::new(),
         };
 
-        let said = said_about(&notes, &tree).expect("it is about these files");
+        let said =
+            said_about(&notes, &tree, &FirstTests::default()).expect("it is about these files");
 
         assert_eq!(said["names"], json!(vec![name; 64]));
         assert_eq!(said["more_names"], 6);
+    }
+
+    /// The new ones are the last that a run names, or somewhere between.
+    #[test]
+    fn the_first_names_for_a_reviewer_stay_within_the_limit() {
+        let now = Tree("now".into());
+        let test = |name: String| Written {
+            form: Form::Cargo,
+            name,
+            time: 0,
+            end: proof::TestEnd::Passed,
+        };
+        let others = (0..5_000).map(|n| test(format!("shop::other_{n}")));
+        let ours = ["shop::pays_late", "shop::pays_twice"].map(String::from);
+        let mut notes = kept(Some((TestStop::Ended, 0)));
+        let tests: Vec<Written> = others.chain(ours.clone().map(test)).collect();
+        notes.items[0].json["tests"] = json!(tests);
+        let first = FirstTests {
+            named: ours.to_vec(),
+            ..FirstTests::default()
+        };
+
+        let said = said_about(&notes, &now, &first).expect("it is about these files");
+
+        let names: Vec<String> = serde_json::from_value(said["names"].clone()).expect("names");
+        assert_eq!(names[..2], ours);
+        assert_eq!(said["more_names"], json!(5_002 - names.len()));
+        let size: usize = names.iter().map(String::len).sum();
+        assert!((MOST_NAMES - 100..=MOST_NAMES).contains(&size), "{size}");
     }
 }

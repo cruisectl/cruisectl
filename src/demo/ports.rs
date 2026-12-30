@@ -15,6 +15,7 @@ use super::posts::Posts;
 use super::sprints::Sprints;
 use super::{create, data, github};
 use crate::domain::report::{Day, Facts};
+use crate::domain::work::WorkView;
 use crate::domain::{
     Changed, Choice, Content, Created, Deed, Denied, FieldAsk, HistoryMark, IssueId, Landed, Made,
     NewStory, OpenStory, PostKind, Pr, PrId, Session, Sha, Spot, SprintContents, SprintFacts,
@@ -430,6 +431,10 @@ impl Agents for Demo {
     fn of_demo(&self, folder: &Path) -> Vec<DemoAgent> {
         let _ = self.folder.set(folder.into());
         agents(&self.sessions, folder)
+    }
+
+    fn works_of_demo(&self) -> Vec<WorkView> {
+        github::works(self.now)
     }
 
     fn play(&self, instructions: &str) -> Option<Launch> {

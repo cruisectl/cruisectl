@@ -149,6 +149,7 @@ impl Engine {
     /// Starts the programs that play the agents of a demo. Without them, it only
     /// shows less.
     pub async fn start_demo(&self, folder: &Path) {
+        self.show_made_up_works();
         let Ok(folder) = real_folder(folder) else {
             return;
         };

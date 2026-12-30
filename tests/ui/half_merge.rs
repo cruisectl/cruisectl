@@ -333,12 +333,7 @@ fn nobody_looks_while_an_agent_works() {
         work.phase = Phase::Dropped;
         work.has_begun = false;
     });
-    // It has no work folders.
-    let demo = Snapshot {
-        demo: true,
-        ..one(over)
-    };
-    for s in [running, not_begun, demo] {
+    for s in [running, not_begun] {
         let mut ui = open_work(s, red_page());
         let next = ui.looks_for(now()).map(|(_, at)| at);
         assert!(!matches!(next, Some(Subject::HalfMerge(_))), "{next:?}");

@@ -22,6 +22,7 @@ mod links;
 mod log;
 mod login;
 mod long_log;
+mod made_up;
 mod missing;
 mod muting;
 mod news;

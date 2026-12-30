@@ -526,16 +526,6 @@ fn reading_it_again_does_not_name_github() {
 }
 
 #[test]
-fn the_demo_asks_for_nothing_and_says_why() {
-    let mut ui = opened(Snapshot {
-        demo: true,
-        ..real_snapshot()
-    });
-    assert_eq!(ui.looks_for(now()), None);
-    assert_says(&ui, "The demo puts nothing aside.");
-}
-
-#[test]
 fn a_filter_finds_the_branch_the_story_and_the_repo() {
     for (filter, found) in [
         ("refund", "fix/refund"),

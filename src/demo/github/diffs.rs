@@ -119,3 +119,31 @@ pub const WITH_RATE_LIMIT: &str = "\
  mod router;
  mod server;
 ";
+
+pub const IMPORT_FILE: &str = "src/import.rs";
+
+/// As the closed pull request has it.
+pub const IMPORT: &str = "\
+@@ -27,5 +27,5 @@ pub fn import_customers(file: &Path) -> Result<Report> {
+     for row in rows(file)? {
+-        let customer = parse(&row)?;
++        let customer = parse(&row).map_err(|error| error.in_row(row.number))?;
+         store.save(customer)?;
+     }
+     Ok(report)
+";
+
+/// With the marks of a merge, which name the newest commit of the branch and that of the main
+/// branch.
+pub const IMPORT_IN_CONFLICT: &str = "\
+@@ -27,5 +27,9 @@ pub fn import_customers(file: &Path) -> Result<Report> {
+     for row in rows(file)? {
++<<<<<<< 6ab3f07d92e1c84b5d70a6e3f8129c4db05e7a31
++        let customer = parse(&row).map_err(|error| error.in_row(row.number))?;
++=======
+         let customer = parse(&row).or_else(|error| report.skip(&row, error))?;
++>>>>>>> 4f06d3ab97e15c28b0d6f4e8a1c7359280be6d4f
+         store.save(customer)?;
+     }
+     Ok(report)
+";

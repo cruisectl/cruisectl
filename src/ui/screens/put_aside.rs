@@ -40,7 +40,6 @@ const COLUMNS: [Column; 7] = [
 ];
 const NOTHING: &str = "Nothing is put aside. When cruisectl replaces a work folder or what an \
     agent has committed, the old one is listed here, so that no work gets lost.";
-const NONE_IN_DEMO: &str = "The demo puts nothing aside.";
 const NOT_THIS: &str = "Nobody could read this, so cruisectl can't put it back or delete it.";
 /// Also while nobody knows yet whether there is any.
 const NONE_CHOSEN: &str = "No saved work is chosen here.";
@@ -79,10 +78,6 @@ impl Screen for PutAsideScreen {
             rows.map(|row| Line::styled(row, style)).collect()
         };
         let list = view.looks.put_aside();
-        if view.snapshot.demo && list.is_none() {
-            let lines = say(NONE_IN_DEMO, view.theme.dim());
-            return frame.render_widget(Paragraph::new(lines), area);
-        }
         let state = view.looks.state(&Subject::PutAside, view.now, view.theme);
         let mut state = state.map_or_else(Vec::new, |(text, style)| say(&text, style));
         let Some(list) = list else {
@@ -181,10 +176,7 @@ impl Screen for PutAsideScreen {
         self.list.turn_wheel(lines);
     }
 
-    fn looks_at(&self, snapshot: &Snapshot) -> Vec<Subject> {
-        if snapshot.demo {
-            return Vec::new();
-        }
+    fn looks_at(&self, _: &Snapshot) -> Vec<Subject> {
         let only = match self.list.current() {
             Some(AsideRow::One(id)) => Some(Subject::OnlyAside(id)),
             Some(AsideRow::Unread(..)) | None => None,

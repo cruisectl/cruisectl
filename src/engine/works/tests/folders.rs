@@ -2,7 +2,7 @@
 
 use super::world::*;
 use super::*;
-use crate::agent::LoginValues;
+use crate::agent::{LoginValues, tests_in};
 use crate::config::AppSettings;
 use crate::domain::proof::{self, Form, Written};
 use crate::domain::tidy_up::TidyChange;
@@ -67,13 +67,15 @@ fn test_run(is_fine: bool, plan: &Plan) -> TestRun {
         time: 0,
         end: proof::TestEnd::Passed,
     };
+    let lines = plan.test_lines.iter().flatten().map(String::as_str);
+    let said = plan.test_lines.as_ref().map(|_| tests_in(lines));
     let full = plan.tests_out_of_memory;
     let end = TestEnd {
         how: full.map_or(TestStop::Ended, TestStop::OutOfMemory),
         code: full.is_none().then_some(code),
         output: output.into(),
-        tests: names.map(passed).collect(),
-        is_whole: true,
+        is_whole: said.as_ref().is_none_or(|said| !said.is_cut),
+        tests: said.map_or_else(|| names.map(passed).collect(), |said| said.tests),
         is_memory_open: false,
         blocked: vec![format!("It wanted to reach {blocked}")],
     };
@@ -632,12 +634,13 @@ impl Folders for World {
             return Err(missing());
         }
         let code = truth.plan.code.clone();
+        let old_file = truth.plan.old_file.filter(|(its, _)| *its == path);
         let mut commits = truth.folder(work).commits.iter();
         let its = commits.find(|one| one.sha == *commit).ok_or_else(missing)?;
         Ok(match path {
             PAY => Some(text_of(code.as_ref(), &its.files)),
             LOGO => Some(Text::NotText("its hash".into())),
-            _ => None,
+            _ => old_file.map(|(_, text)| Text::Whole(text.into())),
         })
     }
 
