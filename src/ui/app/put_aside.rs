@@ -2,13 +2,14 @@
 
 use super::dialogs::Dialog;
 use super::questions::{Answer, Question};
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect, Front};
 use crate::domain::Subject;
 use crate::domain::put_aside::{
     AsideDeletion, AsideEntry, AsideKind, AsideMark, OnlyAside, PutBack, RescuedWork,
 };
-use crate::protocol::{ToEngine, ToUi};
+use crate::protocol::ToEngine;
 use crate::ui::screens::Screen;
+use crate::ui::screens::looks::Looks;
 use crate::ui::screens::put_aside::{name, page, what_is_only_there};
 use crate::ui::screens::words::count;
 use crate::ui::text::clean;
@@ -70,6 +71,117 @@ impl AsideWishes {
         let place = self.0.iter().position(|(number, _)| *number == ask)?;
         Some(self.0.remove(place).1)
     }
+
+    /// `None` if the command does nothing with an entry.
+    fn run(&mut self, cmd: Cmd, entry: AsideEntry, front: &mut Front) -> Option<Vec<Effect>> {
+        match cmd {
+            Cmd::Rerun => {
+                let lines = ask_to_put_back(&entry);
+                let what = AsideDeed::PutBack;
+                let wish = Answer::Aside(Box::new(AsideWish { entry, what }));
+                let question = Question::new(lines, wish);
+                front.dialogs.push_front(Dialog::Question(question));
+                Some(Vec::new())
+            }
+            // The engine says what would be lost, and that comes with the question.
+            Cmd::Stop => {
+                let what = AsideDeed::Delete(None);
+                Some(self.ask(AsideWish { entry, what }, front))
+            }
+            _ => None,
+        }
+    }
+
+    /// Without an engine nothing is sent, and the user hears why.
+    pub(super) fn ask(&mut self, wish: AsideWish, front: &mut Front) -> Vec<Effect> {
+        if !front.finds_engine() {
+            return Vec::new();
+        }
+        let id = wish.entry.id.clone();
+        if self.0.iter().any(|(_, asked)| asked.entry.id == id) {
+            front.messages.inform(STILL_AT_IT);
+            return Vec::new();
+        }
+        let ask = front.next_ask();
+        let (text, message) = match &wish.what {
+            AsideDeed::PutBack => (PUTS_BACK, ToEngine::PutBack { ask, id }),
+            AsideDeed::Delete(agreed) => {
+                let text = if agreed.is_some() { DELETES } else { LOOKS };
+                let agreed = agreed.clone();
+                (text, ToEngine::DeleteAside { ask, id, agreed })
+            }
+        };
+        front.messages.inform(text);
+        self.0.push((ask, wish));
+        vec![Effect::Send(message)]
+    }
+
+    pub(super) fn on_put_back(
+        &mut self,
+        ask: u64,
+        answer: Result<Box<PutBack>, String>,
+        front: &mut Front,
+        looks: &mut Looks,
+    ) {
+        if self.take(ask).is_none() {
+            return;
+        }
+        front.messages.take_back(PUTS_BACK);
+        looks.read_again(&Subject::PutAside);
+        match answer {
+            Ok(back) => front.messages.inform(&where_it_is(&back)),
+            Err(why) => front.messages.fail(&why),
+        }
+    }
+
+    pub(super) fn on_deletion(
+        &mut self,
+        ask: u64,
+        answer: Result<Box<AsideDeletion>, String>,
+        front: &mut Front,
+        looks: &mut Looks,
+    ) {
+        let Some(wish) = self.take(ask) else {
+            return;
+        };
+        front.messages.take_back(LOOKS);
+        front.messages.take_back(DELETES);
+        looks.read_again(&Subject::PutAside);
+        match answer.map(|deletion| *deletion) {
+            Ok(AsideDeletion::Asks { only, mark }) => {
+                let is_again = matches!(wish.what, AsideDeed::Delete(Some(_)));
+                let lines = ask_to_delete(&wish.entry, &only, is_again);
+                let what = AsideDeed::Delete(Some(mark));
+                let wish = AsideWish { what, ..wish };
+                let question = Question::new(lines, Answer::Aside(Box::new(wish)));
+                front.ask_later(question);
+            }
+            Ok(AsideDeletion::Deleted { rest: None }) => {
+                front
+                    .messages
+                    .inform(&format!("Deleted {}.", name(&wish.entry)));
+            }
+            Ok(AsideDeletion::Deleted { rest: Some(rest) }) => front.messages.fail(&format!(
+                "Deleted {}, but not all of it. The rest is in {}, and cruisectl tries again when \
+                 the engine starts.",
+                name(&wish.entry),
+                rest
+            )),
+            Err(why) => front.messages.fail(&why),
+        }
+    }
+
+    /// Nobody answers any more. The next engine is asked for the list anyway.
+    pub(super) fn lose_answers(&mut self, front: &mut Front) {
+        for (_, wish) in std::mem::take(&mut self.0) {
+            match wish.what {
+                AsideDeed::PutBack => front.messages.fail(PUT_BACK_UNKNOWN),
+                AsideDeed::Delete(Some(_)) => front.messages.fail(DELETION_UNKNOWN),
+                // It only looked.
+                AsideDeed::Delete(None) => front.messages.take_back(LOOKS),
+            }
+        }
+    }
 }
 
 impl App {
@@ -95,121 +207,11 @@ impl App {
     /// `None` if the command isn't about an entry of this list.
     pub(super) fn run_on_put_aside(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let entry = self.list_of_put_aside()?.put_aside()?;
-        match cmd {
-            Cmd::Open => {
-                self.show_on_top(page::open(entry));
-                Some(Vec::new())
-            }
-            Cmd::Rerun => {
-                let lines = ask_to_put_back(&entry);
-                let what = AsideDeed::PutBack;
-                let wish = Answer::Aside(Box::new(AsideWish { entry, what }));
-                let question = Question::new(lines, wish);
-                self.dialogs.push_front(Dialog::Question(question));
-                Some(Vec::new())
-            }
-            // The engine says what would be lost, and that comes with the question.
-            Cmd::Stop => {
-                let what = AsideDeed::Delete(None);
-                Some(self.ask_about_aside(AsideWish { entry, what }))
-            }
-            _ => None,
+        if cmd == Cmd::Open {
+            self.show_on_top(page::open(entry));
+            return Some(Vec::new());
         }
-    }
-
-    /// Without an engine nothing is sent, and the user hears why.
-    pub(super) fn ask_about_aside(&mut self, wish: AsideWish) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
-            return Vec::new();
-        }
-        let id = wish.entry.id.clone();
-        if self
-            .saved_work
-            .0
-            .iter()
-            .any(|(_, asked)| asked.entry.id == id)
-        {
-            self.messages.inform(STILL_AT_IT);
-            return Vec::new();
-        }
-        self.last_ask += 1;
-        let ask = self.last_ask;
-        let (text, message) = match &wish.what {
-            AsideDeed::PutBack => (PUTS_BACK, ToEngine::PutBack { ask, id }),
-            AsideDeed::Delete(agreed) => {
-                let text = if agreed.is_some() { DELETES } else { LOOKS };
-                let agreed = agreed.clone();
-                (text, ToEngine::DeleteAside { ask, id, agreed })
-            }
-        };
-        self.messages.inform(text);
-        self.saved_work.0.push((ask, wish));
-        vec![Effect::Send(message)]
-    }
-
-    /// What became of saved work, or of a merge that waits in a work folder.
-    pub(super) fn on_saved_work(&mut self, message: ToUi) {
-        match message {
-            ToUi::PutBack { ask, answer } => self.on_put_back(ask, answer),
-            ToUi::DeleteAside { ask, answer } => self.on_aside_deletion(ask, answer),
-            ToUi::EndMerge { ask, answer } => self.on_merge_end(ask, answer),
-            message => self.on_session(message),
-        }
-    }
-
-    fn on_put_back(&mut self, ask: u64, answer: Result<Box<PutBack>, String>) {
-        if self.saved_work.take(ask).is_none() {
-            return;
-        }
-        self.messages.take_back(PUTS_BACK);
-        self.looks.read_again(&Subject::PutAside);
-        match answer {
-            Ok(back) => self.messages.inform(&where_it_is(&back)),
-            Err(why) => self.messages.fail(&why),
-        }
-    }
-
-    fn on_aside_deletion(&mut self, ask: u64, answer: Result<Box<AsideDeletion>, String>) {
-        let Some(wish) = self.saved_work.take(ask) else {
-            return;
-        };
-        self.messages.take_back(LOOKS);
-        self.messages.take_back(DELETES);
-        self.looks.read_again(&Subject::PutAside);
-        match answer.map(|deletion| *deletion) {
-            Ok(AsideDeletion::Asks { only, mark }) => {
-                let is_again = matches!(wish.what, AsideDeed::Delete(Some(_)));
-                let lines = ask_to_delete(&wish.entry, &only, is_again);
-                let what = AsideDeed::Delete(Some(mark));
-                let wish = AsideWish { what, ..wish };
-                let question = Question::new(lines, Answer::Aside(Box::new(wish)));
-                self.ask_later(question);
-            }
-            Ok(AsideDeletion::Deleted { rest: None }) => {
-                self.messages
-                    .inform(&format!("Deleted {}.", name(&wish.entry)));
-            }
-            Ok(AsideDeletion::Deleted { rest: Some(rest) }) => self.messages.fail(&format!(
-                "Deleted {}, but not all of it. The rest is in {}, and cruisectl tries again when \
-                 the engine starts.",
-                name(&wish.entry),
-                rest
-            )),
-            Err(why) => self.messages.fail(&why),
-        }
-    }
-
-    /// Nobody answers any more. The next engine is asked for the list anyway.
-    pub(super) fn lose_aside_wishes(&mut self) {
-        for (_, wish) in std::mem::take(&mut self.saved_work).0 {
-            match wish.what {
-                AsideDeed::PutBack => self.messages.fail(PUT_BACK_UNKNOWN),
-                AsideDeed::Delete(Some(_)) => self.messages.fail(DELETION_UNKNOWN),
-                // It only looked.
-                AsideDeed::Delete(None) => self.messages.take_back(LOOKS),
-            }
-        }
+        self.saved_work.run(cmd, entry, &mut self.front)
     }
 }
 

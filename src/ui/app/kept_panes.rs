@@ -41,7 +41,7 @@ impl App {
             None => (Tabs::new("", LIST), None),
         };
         if let Some(problem) = &problem {
-            self.messages.fail(&problem.to_string());
+            self.front.messages.fail(&problem.to_string());
         }
         let has_story = |pane: &PaneId| matches!(tabs.shows(*pane), Some(Shows::Item(_)));
         self.panes.awaited = panes(&tabs).into_iter().filter(has_story).collect();
@@ -80,7 +80,7 @@ impl App {
     /// The arrangement could not be written; `why` is for the user.
     pub fn on_not_kept(&mut self, why: &str) {
         let text = format!("Could not save your panes and tabs: {why}.");
-        self.messages.fail(&text);
+        self.front.messages.fail(&text);
     }
 
     /// The arrangement, if it has changed. A drag counts once it has ended.

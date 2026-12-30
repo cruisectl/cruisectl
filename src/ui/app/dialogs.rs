@@ -22,7 +22,7 @@ use super::sprints::SprintBox;
 use super::start_agent::Starting;
 use super::typed::TypedWord;
 use super::why::WhyBox;
-use super::{App, Effect};
+use super::{App, Effect, around};
 use crate::domain::{Action, Consent, PostRequest, StoryRequest};
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::below;
@@ -362,32 +362,32 @@ impl App {
             ActionOutcome::Done(text) => {
                 let offer = self.offer_after(id);
                 let agent = self.offer_agent(&action).filter(|_| !is_foreign);
-                self.messages.inform_with(&text, offer);
+                self.front.messages.inform_with(&text, offer);
                 if let Some(story) = agent {
-                    self.messages.offer_agent(story);
+                    self.front.messages.offer_agent(story);
                 }
             }
-            ActionOutcome::Replaced { .. } if is_foreign => self.messages.fail(NOT_HERE),
+            ActionOutcome::Replaced { .. } if is_foreign => self.front.messages.fail(NOT_HERE),
             ActionOutcome::Replaced { key, notice } => self.tell_replaced(&notice, &key),
             // Some of the stories may have moved.
             ActionOutcome::Failed(text) => {
                 let offer = self.offer_after(id);
-                self.messages.fail_with(&text, offer);
+                self.front.messages.fail_with(&text, offer);
             }
             ActionOutcome::Busy(text) => {
-                self.messages.fail(&text);
-                self.dialogs.extend(question.map(Dialog::again));
+                self.front.messages.fail(&text);
+                self.front.dialogs.extend(question.map(Dialog::again));
             }
             // Only a deed gets the others.
             ActionOutcome::Made { text, .. }
             | ActionOutcome::Taken { text, .. }
-            | ActionOutcome::NeedsTyped { question: text, .. } => self.messages.fail(&text),
+            | ActionOutcome::NeedsTyped { question: text, .. } => self.front.messages.fail(&text),
             ActionOutcome::Choose { .. }
             | ActionOutcome::NeedsFields(_)
             | ActionOutcome::NeedsConfirmation(_)
                 if is_foreign =>
             {
-                self.messages.fail(&self.says(NOT_FOR_THIS_ACCOUNT));
+                self.front.messages.fail(&self.says(NOT_FOR_THIS_ACCOUNT));
             }
             ActionOutcome::Choose { question, options } => {
                 self.ask_to_choose(Choices::way(id, action, &question, options));
@@ -397,40 +397,20 @@ impl App {
             }
             ActionOutcome::NeedsConfirmation(text) => {
                 let question = Question::action(&text, id, action);
-                self.ask_later(question);
+                self.front.ask_later(question);
             }
-        }
-    }
-
-    /// Asks something that comes by itself. The user can be doing something else by then, so
-    /// it waits behind all that is open. Otherwise it would take a key that was meant for that.
-    pub(super) fn ask_later(&mut self, question: impl Into<Dialog>) {
-        self.dialogs.push_back(question.into());
-    }
-
-    /// The same for a question about what is open. That waited for the answer and took no
-    /// text meanwhile, so the question comes before it. If it is closed by now, the question
-    /// waits like any other.
-    pub(super) fn ask_before(
-        &mut self,
-        question: impl Into<Dialog>,
-        is_its: impl Fn(&Dialog) -> bool,
-    ) {
-        match self.dialogs.iter().position(is_its) {
-            Some(place) => self.dialogs.insert(place, question.into()),
-            None => self.ask_later(question),
         }
     }
 
     fn ask_to_choose(&mut self, choices: Option<Choices>) {
         match choices {
-            Some(choices) => self.dialogs.push_back(Dialog::Choices(choices)),
-            None => self.messages.fail(NO_CHOICE),
+            Some(choices) => self.front.dialogs.push_back(Dialog::Choices(choices)),
+            None => self.front.messages.fail(NO_CHOICE),
         }
     }
 
     pub(super) fn on_dialog_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
-        match self.dialogs.front_mut() {
+        match self.front.dialogs.front_mut() {
             Some(Dialog::Question(_)) => self.on_answer(event, now),
             Some(Dialog::Choices(choices)) => {
                 let reaction = choices.on_key(event, now);
@@ -438,29 +418,29 @@ impl App {
             }
             Some(Dialog::Address(_)) => {
                 if event.code == KeyCode::Esc {
-                    self.dialogs.pop_front();
+                    self.front.dialogs.pop_front();
                 }
                 Vec::new()
             }
             Some(Dialog::Menu(menu)) => match menu.on_key(event, now) {
                 Picked::Nothing => Vec::new(),
                 Picked::Closed => {
-                    self.dialogs.pop_front();
+                    self.front.dialogs.pop_front();
                     Vec::new()
                 }
                 Picked::Target(target, subject) => {
-                    self.dialogs.pop_front();
+                    self.front.dialogs.pop_front();
                     self.on_chosen(target, &subject)
                 }
             },
             Some(Dialog::All(all)) => match all.on_key(event, now) {
                 Step::Nothing => Vec::new(),
                 Step::Closed => {
-                    self.dialogs.pop_front();
+                    self.front.dialogs.pop_front();
                     Vec::new()
                 }
                 Step::Chosen(chosen) => {
-                    self.dialogs.pop_front();
+                    self.front.dialogs.pop_front();
                     self.on_action(*chosen)
                 }
             },
@@ -474,7 +454,7 @@ impl App {
                 let wish = ideas.on_key(event, now);
                 self.on_ideas_wish(wish)
             }
-            Some(Dialog::Sprint(_)) => self.on_sprint_key(event, now),
+            Some(Dialog::Sprint(_)) => self.sprints.on_key(event, now, &mut around!(self)),
             Some(Dialog::Agent(_)) => self.on_agent_key(event, now),
             Some(Dialog::Form(_)) => self.on_form_key(event, now),
             Some(Dialog::Typed(_)) => self.on_typed_key(event, now),
@@ -486,8 +466,9 @@ impl App {
         match reaction {
             Reaction::Open => Vec::new(),
             Reaction::Cancelled { is_undo } => {
-                self.dialogs.pop_front();
-                self.messages
+                self.front.dialogs.pop_front();
+                self.front
+                    .messages
                     .inform(if is_undo { STILL_FIRST } else { UNCHANGED });
                 Vec::new()
             }
@@ -502,7 +483,7 @@ impl App {
     /// moment, and a yes also for the end of the text. A no counts at once, unless
     /// it closes a text of somebody else that is shown only here.
     fn on_answer(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
-        let Some(Dialog::Question(question)) = self.dialogs.front_mut() else {
+        let Some(Dialog::Question(question)) = self.front.dialogs.front_mut() else {
             return Vec::new();
         };
         let pressed = event;
@@ -557,9 +538,9 @@ impl App {
         let kept = question.kept_story();
         let kept_post = question.kept_post();
         if let Some(text) = question.after_no {
-            self.messages.inform(text);
+            self.front.messages.inform(text);
         }
-        self.dialogs.pop_front();
+        self.front.dialogs.pop_front();
         if let Some(id) = kept {
             self.settle_made(id);
         }
@@ -579,8 +560,7 @@ impl App {
     /// The user has closed the question with this, so the engine needn't keep it any
     /// more. Nobody waits for the answer.
     fn say_shown(&mut self, notice: ToShow) -> Effect {
-        self.last_ask += 1;
-        let (ask, account) = (self.last_ask, self.account());
+        let (ask, account) = (self.front.next_ask(), self.account());
         Effect::Send(match notice {
             ToShow::Replaced(notice) => ToEngine::NewStory {
                 ask,
@@ -599,68 +579,68 @@ impl App {
         match answer {
             Answer::Act(id, action) => self.act_again(id, action, true),
             Answer::Move(action) => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.dispatch(vec![Effect::act(*action)])
             }
             Answer::Deed(asked) => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.send_deed(*asked, Consent::Yes)
             }
             Answer::Leave(leaving) => self.leave(leaving),
             Answer::ReplaceFile(file) => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.write(*file)
             }
             Answer::WriteAnew => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.write_text()
             }
             Answer::OtherLogin(both) => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 let (now, errand) = *both;
                 self.go_on_as(&now, errand)
             }
             Answer::DropText => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.drop_text()
             }
             Answer::SplitAnew(parts) => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.run_advice_without(Advice::Split, Some(parts))
             }
             Answer::DropWords => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.close_form();
                 Vec::new()
             }
             Answer::Tell(request) => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.ask_works(*request)
             }
             Answer::Aside(wish) => {
-                self.dialogs.pop_front();
-                self.ask_about_aside(*wish)
+                self.front.dialogs.pop_front();
+                self.saved_work.ask(*wish, &mut self.front)
             }
             Answer::TellAsItIs(request) => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.tell_from_form(*request, true)
             }
             Answer::StartAsItIs(fresh) => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.start_agent(fresh, true, self.drawn_at.get())
             }
             Answer::EndMerge(wish) => {
-                self.dialogs.pop_front();
-                self.end_merge(*wish)
+                self.front.dialogs.pop_front();
+                self.merges.end(*wish, &mut self.front)
             }
             Answer::Seen(doubt) => self.settle_doubt(*doubt, true),
             Answer::Known => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 Vec::new()
             }
             // By now it would stop more than the user has read.
             Answer::Shutdown(named) if self.sessions_to_lose().has_more_than(&named) => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.ask_for_shutdown();
                 Vec::new()
             }
@@ -668,21 +648,21 @@ impl App {
                 None => self.restart_engine(),
                 // An agent may have begun meanwhile.
                 Some(why) => {
-                    self.dialogs.pop_front();
+                    self.front.dialogs.pop_front();
                     self.offer_later(why);
                     Vec::new()
                 }
             },
             Answer::Shutdown(_) => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 vec![Effect::Send(ToEngine::Shutdown)]
             }
             Answer::Replace => self.restart_engine(),
             Answer::Story(yes) => self.on_yes(yes),
             Answer::Post(yes) => self.on_post_yes(yes),
-            Answer::Sprint(yes) => self.on_sprint_yes(yes),
+            Answer::Sprint(yes) => self.sprints.on_yes(yes, &mut around!(self)),
             answer => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.settle_for_pane(answer)
             }
         }
@@ -693,7 +673,7 @@ impl App {
     /// The question is kept for the case that the story is busy.
     fn act_again(&mut self, id: u64, action: Action, confirmed: bool) -> Vec<Effect> {
         self.sent.push(Sent {
-            question: self.dialogs.pop_front(),
+            question: self.front.dialogs.pop_front(),
             ..Sent::new(id, action.clone())
         });
         vec![Effect::Send(ToEngine::Act {
@@ -708,7 +688,7 @@ impl App {
     /// which one that is, so nothing has to name the change.
     fn skip_undo(&mut self, id: u64) -> Vec<Effect> {
         self.sent.push(Sent {
-            question: self.dialogs.pop_front(),
+            question: self.front.dialogs.pop_front(),
             ..Sent::new(id, Action::undo(0))
         });
         vec![Effect::Send(ToEngine::Act {

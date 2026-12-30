@@ -65,7 +65,7 @@ impl App {
             what: UserWish::Pick(comment),
         };
         let question = Question::new(lines, Answer::Tell(Box::new(request)));
-        self.dialogs.push_front(Dialog::Question(question));
+        self.front.dialogs.push_front(Dialog::Question(question));
         Some(Vec::new())
     }
 }

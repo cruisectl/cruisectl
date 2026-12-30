@@ -65,7 +65,7 @@ impl App {
         let is_covered = self.is_covered()
             || self.detail.is_some()
             || self.prompt.is_some()
-            || !self.dialogs.is_empty()
+            || !self.front.dialogs.is_empty()
             || self.too_small.get()
             || self.fell_back.get();
         let page = self.pages.get(self.open).filter(|_| !is_covered)?;
@@ -145,7 +145,7 @@ impl App {
                 }
                 return self.dispatch(vec![Effect::act(action)]);
             }
-            Some(Landing::Refused(why)) => self.messages.inform(&why),
+            Some(Landing::Refused(why)) => self.front.messages.inform(&why),
             Some(Landing::Nothing(_)) => self.say_stays(&key),
             None => {}
         }
@@ -203,7 +203,7 @@ impl App {
 
     pub(super) fn say_stays(&mut self, key: &StoryKey) {
         let text = format!("{} stays where it was.", clean(&key.0));
-        self.messages.inform(&text);
+        self.front.messages.inform(&text);
     }
 
     /// Cancels the drag if something covers the screen or the story is gone. Call
@@ -223,7 +223,7 @@ impl App {
         self.put_story_back();
         if was_dragging {
             let text = format!("{name} isn't here any more, so nothing was changed.");
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
         }
     }
 

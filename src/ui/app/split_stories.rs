@@ -146,7 +146,7 @@ impl App {
         for (pane, text) in gone {
             self.panes.awaited.remove(&pane);
             self.panes.leave(pane);
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
         }
         // The pane with the focus may be gone, and the next one can have a story.
         self.take_story_out();

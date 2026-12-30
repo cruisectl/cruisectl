@@ -58,7 +58,7 @@ impl App {
         let pr = match self.pr_for_answers() {
             Ok(pr) => pr,
             Err(why) => {
-                self.messages.inform(why.message());
+                self.front.messages.inform(why.message());
                 return Vec::new();
             }
         };

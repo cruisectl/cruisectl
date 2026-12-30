@@ -19,6 +19,7 @@ mod stops;
 mod suggest;
 pub mod support;
 mod take_back;
+mod waiting;
 
 use self::support::*;
 use super::*;

@@ -122,11 +122,11 @@ impl App {
         question: &str,
         page: Box<StoryPage>,
     ) {
-        self.messages.forget_news();
+        self.front.messages.forget_news();
         let account = ai.and_then(|one| one.account);
         let yes = Yes::SaveImproved(account, page);
         let question = Question::story(question, yes).after_no(KEPT);
-        self.ask_later(question);
+        self.front.ask_later(question);
     }
 
     /// The form shows what becomes of it, and asks if somebody else changed the same.
@@ -135,13 +135,15 @@ impl App {
         account: Option<JiraAccount>,
         page: Box<StoryPage>,
     ) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.messages.fail(NO_ENGINE);
+        if self.front.engine != Engine::Connected {
+            self.front.messages.fail(NO_ENGINE);
             return Vec::new();
         }
         let key = page.edit.as_ref().map(|edit| edit.key.clone());
-        let writing = Writing::new(account, key, self.last_ask, true);
-        self.dialogs.push_front(Dialog::Story(Box::new(writing)));
+        let writing = Writing::new(account, key, self.front.last_ask, true);
+        self.front
+            .dialogs
+            .push_front(Dialog::Story(Box::new(writing)));
         self.show_page(*page);
         if let Some(writing) = self.writing() {
             // It has its page already.

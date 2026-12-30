@@ -2,7 +2,6 @@
 
 use super::{App, Effect, Engine, What};
 use crate::domain::{PostKind, PostRequest};
-use crate::ui::app::Note;
 
 const MAY_BE_THERE: &str = "Jira may have this already, because its answer got lost. Then it \
                             stays there.\nThrow the text away here?";
@@ -55,7 +54,7 @@ impl App {
         let sheet = posting.sheet.as_ref();
         let known = sheet.map(|sheet| (sheet.id, sheet.page().may_be_there));
         self.close_posting();
-        let is_connected = self.engine == Engine::Connected;
+        let is_connected = self.front.engine == Engine::Connected;
         let Some((id, confirmed)) = known.filter(|_| is_connected) else {
             return Vec::new();
         };
@@ -70,8 +69,7 @@ impl App {
     }
 
     pub(super) fn drop_known_post(&mut self, request: PostRequest) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let account = self.account();

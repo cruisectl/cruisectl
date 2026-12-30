@@ -47,9 +47,9 @@ impl App {
             Some(away) => {
                 let request = WorkRequest::PutAway(away.what);
                 let question = Question::new(away.question, Answer::Tell(Box::new(request)));
-                self.dialogs.push_front(Dialog::Question(question));
+                self.front.dialogs.push_front(Dialog::Question(question));
             }
-            None => self.messages.inform(NOTHING_HERE),
+            None => self.front.messages.inform(NOTHING_HERE),
         }
         Some(Vec::new())
     }

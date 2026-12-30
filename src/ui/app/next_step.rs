@@ -156,7 +156,7 @@ impl App {
         // Trouble alone asks nothing. It goes on by itself, or says what to do elsewhere.
         let asks = work.hold.is_some() || work.trouble.is_none() && work.needs_user();
         // Without the engine, some of their keys do something else.
-        if !asks || self.engine != Engine::Connected {
+        if !asks || self.front.engine != Engine::Connected {
             return Vec::new();
         }
         let answers = answers(work).into_iter();

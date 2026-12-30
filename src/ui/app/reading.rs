@@ -5,7 +5,7 @@ use jiff::Timestamp;
 use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect, Engine};
 use crate::domain::work::WorkId;
 use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
@@ -24,7 +24,7 @@ impl App {
     /// Call this after every change and at least once a second.
     pub fn on_tick(&mut self, now: Timestamp) -> Vec<Effect> {
         self.started.get_or_insert(now);
-        self.messages.on_tick(now);
+        self.front.messages.on_tick(now);
         self.drop_seen_news();
         self.scroll_at_edge(now);
         self.tell_new_commits();
@@ -63,7 +63,7 @@ impl App {
     fn tell_new_commits(&mut self) {
         let mut stories = self.stories_in_view().into_iter();
         if let Some(news) = stories.find_map(Detail::news) {
-            self.messages.inform(&news);
+            self.front.messages.inform(&news);
         }
     }
 
@@ -71,7 +71,7 @@ impl App {
     /// while nobody is there, so they only count as seen once the user does something. Nobody
     /// would hear of it without the engine.
     pub(super) fn note_seen(&mut self, now: Timestamp) {
-        if self.engine != Engine::Connected || self.too_small.get() {
+        if self.front.engine != Engine::Connected || self.too_small.get() {
             return;
         }
         let Some(snapshot) = &self.snapshot else {
@@ -90,7 +90,7 @@ impl App {
     }
 
     fn ask_engine(&mut self, now: Timestamp) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
+        if self.front.engine != Engine::Connected {
             return Vec::new();
         }
         let story = self.ask_for_story(now);
@@ -116,7 +116,7 @@ impl App {
     /// the answer. Whoever has waited longest comes first, or a slow answer for one story
     /// would keep the others from ever being read.
     fn ask_for_story(&mut self, now: Timestamp) -> Option<Effect> {
-        let ask = self.last_ask + 1;
+        let ask = self.front.last_ask + 1;
         let stories = self.stories_in_view();
         let mut readings = stories.iter().filter_map(|detail| detail.reading());
         if readings.any(Reading::is_waiting) {
@@ -128,7 +128,7 @@ impl App {
         let reading = due.min_by_key(|reading| reading.asked_at())?;
         let key = reading.key().clone();
         let known_comments = reading.ask(ask, now);
-        self.last_ask = ask;
+        self.front.last_ask = ask;
         self.panes.lose_hidden_questions();
         Some(Effect::Send(ToEngine::Details {
             ask,
@@ -148,7 +148,7 @@ impl App {
     /// has waited longest comes first, or a slow answer for one would keep the others from
     /// ever being read.
     fn ask_for_look(&mut self, now: Timestamp) -> Option<Effect> {
-        let ask = self.last_ask + 1;
+        let ask = self.front.last_ask + 1;
         let snapshot = self.snapshot.as_ref()?;
         let others = self.panes.other_stories_in_view_mut();
         let stories = self.detail.iter_mut().chain(others).map(|detail| {
@@ -176,7 +176,7 @@ impl App {
         }
         let (looks, wanted) = &mut views[index];
         looks.ask(ask, at.clone(), wanted, now);
-        self.last_ask = ask;
+        self.front.last_ask = ask;
         self.lose_other_looks(ask);
         Some(Effect::Send(ToEngine::Look { ask, at }))
     }
@@ -242,7 +242,7 @@ impl App {
             None if self.is_on(ScreenId::Rules) => "Reading the rules again.",
             None => "Reading GitHub again.",
         };
-        self.messages.inform(text);
+        self.front.messages.inform(text);
         self.sync()
     }
 
@@ -283,16 +283,15 @@ impl App {
         let detail = self.detail.as_mut();
         let Some(reading) = detail.and_then(|detail| detail.reading_mut()) else {
             let text = "Only stories can be read again so far.";
-            self.messages.inform(text);
+            self.front.messages.inform(text);
             return;
         };
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return;
         }
         reading.want_all();
         let key = clean(&reading.key().0);
-        self.messages.inform(&format!("Reading {key} again."));
+        self.front.messages.inform(&format!("Reading {key} again."));
     }
 
     /// Jira may have something else by now, so the next tick asks for it, in whatever pane.
@@ -308,7 +307,7 @@ impl App {
 
     pub(super) fn open_page(&mut self) -> Vec<Effect> {
         if let Some((work, name)) = self.picture_at_cursor() {
-            return self.open_picture(work, &name);
+            return self.to_open.open_picture(work, &name, &mut self.front);
         }
         let detail = self.detail.as_ref();
         let pr = detail.zip(self.snapshot.as_ref());
@@ -318,7 +317,7 @@ impl App {
         }
         let Some(reading) = detail.and_then(|detail| detail.reading()) else {
             let text = "Only stories and pull requests can be opened so far.";
-            self.messages.inform(text);
+            self.front.messages.inform(text);
             return Vec::new();
         };
         let key = reading.key().clone();
@@ -341,10 +340,11 @@ impl App {
         };
         let Some(page) = page(&site) else {
             let text = format!("The page of {key} isn't on {site}, so it wasn't opened.");
-            self.messages.fail(&text);
+            self.front.messages.fail(&text);
             return Vec::new();
         };
-        self.messages
+        self.front
+            .messages
             .inform(&format!("Opening {key} in the browser."));
         vec![Effect::Browse(page)]
     }
@@ -352,16 +352,16 @@ impl App {
     pub(super) fn open_pull_request(&mut self, number: u32, page: Option<String>) -> Vec<Effect> {
         if self.demo {
             let text = "The pull requests of the demo have no page.";
-            self.messages.inform(text);
+            self.front.messages.inform(text);
             return Vec::new();
         }
         let Some(page) = page else {
             let text = format!("The page of #{number} isn't on GitHub, so it wasn't opened.");
-            self.messages.fail(&text);
+            self.front.messages.fail(&text);
             return Vec::new();
         };
         let text = format!("Opening #{number} in the browser.");
-        self.messages.inform(&text);
+        self.front.messages.inform(&text);
         vec![Effect::Browse(page)]
     }
 
@@ -371,7 +371,7 @@ impl App {
         } else {
             no_connection(self.service().name())
         };
-        self.messages.inform(&text);
+        self.front.messages.inform(&text);
     }
 
     /// The links in the row with the cursor, each with its text.
@@ -414,7 +414,7 @@ impl App {
         };
         let entries = links.into_iter().map(entry).collect();
         let menu = Menu::new("Which link?", entries, self.subject());
-        self.dialogs.extend(menu.map(Dialog::Menu));
+        self.front.dialogs.extend(menu.map(Dialog::Menu));
         Vec::new()
     }
 
@@ -431,7 +431,7 @@ impl App {
             return Vec::new();
         }
         if let Link::Picture(work, name) = link {
-            return self.open_picture(*work, name);
+            return self.to_open.open_picture(*work, name, &mut self.front);
         }
         if matches!(link, Link::Story(key) if self.open_linked(key)) {
             return Vec::new();
@@ -447,25 +447,29 @@ impl App {
         };
         let Some(page) = page else {
             let text = format!("This link isn't on {site}, so it wasn't opened.");
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
             return Vec::new();
         };
-        self.messages.inform("Opening the link in the browser.");
+        self.front
+            .messages
+            .inform("Opening the link in the browser.");
         vec![Effect::Browse(page)]
     }
 
     /// Shows where the picture is, so that the user can open it elsewhere.
     pub fn on_no_viewer(&mut self, path: &str) {
-        self.messages.forget_news();
-        self.dialogs
+        self.front.messages.forget_news();
+        self.front
+            .dialogs
             .push_back(Dialog::Address(Address::of_picture(path, self.mouse)));
     }
 
     /// Shows the address, so that the user can take it elsewhere.
     pub fn on_no_browser(&mut self, address: &str) {
         // Such as that the page is opening.
-        self.messages.forget_news();
-        self.dialogs
+        self.front.messages.forget_news();
+        self.front
+            .dialogs
             .push_back(Dialog::Address(Address::new(address, self.mouse)));
     }
 }

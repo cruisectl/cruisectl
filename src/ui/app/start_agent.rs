@@ -15,7 +15,7 @@ use super::questions::{Answer, Question, SecretsIn};
 use super::shown::Shown;
 use super::unheard::too_soon;
 use super::way::not_here_yet;
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect};
 use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{HandOver, OwnWords};
 use crate::domain::{
@@ -182,32 +182,33 @@ impl App {
     /// For the key and the command.
     pub(super) fn begin_agent(&mut self) -> Vec<Effect> {
         let Some(story) = self.story_to_comment() else {
-            self.messages.inform(NO_STORY);
+            self.front.messages.inform(NO_STORY);
             return Vec::new();
         };
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         // The engine would only say that it can't find the story.
         let is_here = |s: &&Snapshot| s.stories.iter().any(|known| known.key == story);
         let s = self.snapshot.as_ref().filter(|s| !is_here(s));
         if let Some(text) = s.and_then(|s| not_here_yet(&ItemRef::Story(story.clone()), s)) {
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
             return Vec::new();
         }
         let request = AgentRequest::Look(story.clone());
         let effect = self.ask_agent(story.clone(), request, None);
-        self.dialogs.push_front(Dialog::Agent(Box::new(Starting {
-            account: self.account(),
-            story,
-            me: None,
-            sheet: None,
-            waits_for: Some((Awaited::Agent(self.last_ask), self.drawn_at.get())),
-            shown: Shown::default(),
-            question: Shown::default(),
-            looks: Looks::default(),
-        })));
+        self.front
+            .dialogs
+            .push_front(Dialog::Agent(Box::new(Starting {
+                account: self.account(),
+                story,
+                me: None,
+                sheet: None,
+                waits_for: Some((Awaited::Agent(self.front.last_ask), self.drawn_at.get())),
+                shown: Shown::default(),
+                question: Shown::default(),
+                looks: Looks::default(),
+            })));
         vec![effect]
     }
 
@@ -234,7 +235,7 @@ impl App {
         };
         let effect = self.send_to_agents(request);
         self.agents.asked.push(Asked {
-            ask: self.last_ask,
+            ask: self.front.last_ask,
             account: self.account(),
             story,
             starts: told.is_some() || resumes.is_some(),
@@ -246,11 +247,11 @@ impl App {
         effect
     }
 
-    /// The answer comes with the number of `last_ask`.
+    /// The answer comes with the number of [`Front::last_ask`](super::front::Front::last_ask).
     pub(super) fn send_to_agents(&mut self, request: AgentRequest) -> Effect {
-        self.last_ask += 1;
+        let ask = self.front.next_ask();
         Effect::Send(ToEngine::Agent {
-            ask: self.last_ask,
+            ask,
             account: self.account(),
             request: Box::new(request),
             size: self.panes.size(),
@@ -258,21 +259,24 @@ impl App {
     }
 
     fn starting(&mut self) -> Option<&mut Starting> {
-        self.dialogs.iter_mut().find_map(|dialog| match dialog {
-            Dialog::Agent(starting) => Some(&mut **starting),
-            _ => None,
-        })
+        self.front
+            .dialogs
+            .iter_mut()
+            .find_map(|dialog| match dialog {
+                Dialog::Agent(starting) => Some(&mut **starting),
+                _ => None,
+            })
     }
 
     /// Asks what the chosen repo lacks.
     pub(super) fn ask_for_gaps(&mut self, now: Timestamp) -> Option<Effect> {
-        let ask = self.last_ask + 1;
+        let ask = self.front.last_ask + 1;
         let starting = self.starting()?;
         let repo = starting.sheet.as_ref()?.repo_name()?;
         let wanted = [Subject::Repo(repo.into())];
         let at = starting.looks.due(&wanted, now)?;
         starting.looks.ask(ask, at.clone(), &wanted, now);
-        self.last_ask = ask;
+        self.front.last_ask = ask;
         self.lose_other_looks(ask);
         Some(Effect::Send(ToEngine::Look { ask, at }))
     }
@@ -305,10 +309,12 @@ impl App {
     /// Keeps the words of the user for the next time.
     pub(super) fn close_agent_form(&mut self) -> bool {
         let place = self
+            .front
             .dialogs
             .iter()
             .position(|dialog| matches!(dialog, Dialog::Agent(_)));
-        let Some(Dialog::Agent(starting)) = place.and_then(|at| self.dialogs.remove(at)) else {
+        let Some(Dialog::Agent(starting)) = place.and_then(|at| self.front.dialogs.remove(at))
+        else {
             return false;
         };
         let Starting {
@@ -361,7 +367,7 @@ impl App {
         if let Some(starting) = early {
             starting.shown.on_early_key(now);
             starting.question.on_early_key(now);
-            self.messages.inform(&too_soon(event));
+            self.front.messages.inform(&too_soon(event));
             return Vec::new();
         }
         // Whoever holds a key only wants to go on.
@@ -386,7 +392,7 @@ impl App {
                 };
                 let has_words = self.close_agent_form();
                 let ended = if has_words { KEPT } else { NOTHING_STARTED };
-                self.messages.inform(still.unwrap_or(ended));
+                self.front.messages.inform(still.unwrap_or(ended));
                 Vec::new()
             }
             AgentWish::Edit => {
@@ -394,7 +400,7 @@ impl App {
                 text.map(Effect::EditText).into_iter().collect()
             }
             AgentWish::Copy(command) => {
-                self.messages.inform(COPIED);
+                self.front.messages.inform(COPIED);
                 vec![Effect::Copy(command)]
             }
             AgentWish::Start => self.start_agent(None, false, now),
@@ -404,13 +410,12 @@ impl App {
     }
 
     fn allow_agent(&mut self, yes: Box<AgentYes>, now: Timestamp) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let story = yes.story.clone();
         let effect = self.ask_agent(story, AgentRequest::Allow(yes), None);
-        let ask = self.last_ask;
+        let ask = self.front.last_ask;
         if let Some(starting) = self.starting() {
             starting.waits_for = Some((Awaited::Agent(ask), now));
         }
@@ -432,19 +437,19 @@ impl App {
                         sheet.allowed(*offer, agent);
                     }
                 }
-                self.messages.inform(&may_see);
+                self.front.messages.inform(&may_see);
             }
             AgentAnswer::Changed(offer) if is_awaited => self.on_other_offer(*offer),
             // Another window or the user has written the same into the settings.
             AgentAnswer::Changed(offer)
                 if offer.repo(repo).is_some_and(|x| x.agent(agent).is_some()) =>
             {
-                self.messages.inform(&may_see);
+                self.front.messages.inform(&may_see);
             }
             AgentAnswer::Failed(why) if is_awaited => self.on_agent_failed(&why),
-            AgentAnswer::Failed(why) => self.messages.fail(&why),
+            AgentAnswer::Failed(why) => self.front.messages.fail(&why),
             // The engine answers with nothing else.
-            _ => self.messages.fail(&format!(
+            _ => self.front.messages.fail(&format!(
                 "{name} may not see {shown} yet, because something changed meanwhile. Look at the \
                  story again to see it."
             )),
@@ -496,13 +501,12 @@ impl App {
             return Vec::new();
         };
         let way = sheet.way().cloned();
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let story = start.story.clone();
         let effect = self.ask_agent(story, AgentRequest::Start(Box::new(start)), way);
-        let ask = self.last_ask;
+        let ask = self.front.last_ask;
         if let Some(starting) = self.starting() {
             starting.waits_for = Some((Awaited::Agent(ask), now));
         }
@@ -519,7 +523,7 @@ impl App {
             SecretsIn::Text,
             Answer::StartAsItIs(fresh),
         ));
-        self.dialogs.push_front(question);
+        self.front.dialogs.push_front(question);
         true
     }
 
@@ -570,7 +574,7 @@ impl App {
                 let words = order.words.as_ref().map_or("", OwnWords::as_str);
                 let of = (order.account.clone(), order.story.clone());
                 self.forget_words(&of, true, words);
-                self.messages.inform(&format!("{text} {IN_QUEUE}"));
+                self.front.messages.inform(&format!("{text} {IN_QUEUE}"));
                 self.move_after(HANDED_OVER, &order.story, order.account.as_ref(), way);
             }
             ActionOutcome::Failed(why) | ActionOutcome::Busy(why) if is_awaited => {
@@ -578,7 +582,8 @@ impl App {
             }
             ActionOutcome::Failed(why) | ActionOutcome::Busy(why) => {
                 let story = &order.story;
-                self.messages
+                self.front
+                    .messages
                     .fail(&format!("{story} isn't handed over. {why}"));
             }
             // The engine asks nothing about it.
@@ -586,7 +591,7 @@ impl App {
                 if let Some(starting) = self.starting().filter(|_| is_awaited) {
                     starting.waits_for = None;
                 }
-                self.messages.fail(&unclear_work(&order.story));
+                self.front.messages.fail(&unclear_work(&order.story));
             }
         }
     }
@@ -672,7 +677,7 @@ impl App {
                 None => self.on_agent_started(session, asked, is_awaited),
             },
             // The user has closed the form, so only what became of a start matters.
-            AgentAnswer::Changed(_) if asked.starts => self.messages.fail(&format!(
+            AgentAnswer::Changed(_) if asked.starts => self.front.messages.fail(&format!(
                 "No agent has started for {}: something changed meanwhile. Start it again to see \
                  it.",
                 asked.story
@@ -683,12 +688,14 @@ impl App {
                     asked.story,
                     notes.join(" ")
                 );
-                self.messages.fail(text.trim_end());
+                self.front.messages.fail(text.trim_end());
             }
-            AgentAnswer::NeedsFresh { why, .. } if asked.starts => self.messages.fail(&format!(
-                "No agent has started for {}. {why} Start it again to go on without that.",
-                asked.story
-            )),
+            AgentAnswer::NeedsFresh { why, .. } if asked.starts => {
+                self.front.messages.fail(&format!(
+                    "No agent has started for {}. {why} Start it again to go on without that.",
+                    asked.story
+                ));
+            }
             AgentAnswer::NotPrepared { lost, notes, .. } if asked.starts => {
                 let lost = lost.map_or_else(String::new, |lost| format!("{lost} "));
                 let text = format!(
@@ -697,9 +704,10 @@ impl App {
                     asked.story,
                     notes.join(" ")
                 );
-                self.messages.fail(text.trim_end());
+                self.front.messages.fail(text.trim_end());
             }
             AgentAnswer::Failed(why) if asked.starts => self
+                .front
                 .messages
                 .fail(&format!("No agent has started for {}. {why}", asked.story)),
             AgentAnswer::Offer(_)
@@ -761,7 +769,7 @@ impl App {
             return;
         }
         self.close_agent_form();
-        self.messages.fail(why);
+        self.front.messages.fail(why);
     }
 
     fn on_agent_started(&mut self, session: Uuid, asked: Asked, is_awaited: bool) {
@@ -771,7 +779,7 @@ impl App {
             self.open_pane(session, false);
         } else {
             let text = format!("An agent works on {} now. It's in :agents.", asked.story);
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
         }
         let of = (asked.account.clone(), asked.story.clone());
         self.forget_words(&of, false, asked.told.as_deref().unwrap_or_default());
@@ -800,7 +808,7 @@ impl App {
         });
         if is_moved {
             let story = clean(&key.0);
-            self.messages.inform(&format!(
+            self.front.messages.inform(&format!(
                 "{what} Somebody has moved {story}, so it stays there."
             ));
         }
@@ -874,20 +882,20 @@ impl App {
     pub(super) fn can_start_agent(&self, story: &StoryKey) -> bool {
         self.story_to_comment().as_ref() == Some(story)
             && self.panes.open().is_none()
-            && self.dialogs.is_empty()
+            && self.front.dialogs.is_empty()
     }
 
     /// Nobody will answer any more.
     pub(super) fn lose_agent_answers(&mut self) {
         for asked in std::mem::take(&mut self.agents.asked) {
             if asked.starts {
-                self.messages.fail(&format!(
+                self.front.messages.fail(&format!(
                     "It's unclear whether an agent has started for {}. Look at :agents first.",
                     clean(&asked.story.0)
                 ));
             }
             if let Some(Allows { name, repo, .. }) = asked.allows {
-                self.messages.fail(&format!(
+                self.front.messages.fail(&format!(
                     "It's unclear whether {name} may see {repo} now. Look at the story again to \
                      see it."
                 ));

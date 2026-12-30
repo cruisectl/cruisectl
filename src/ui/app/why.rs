@@ -579,7 +579,7 @@ impl App {
             let advice = advice.map(|(_, advice)| advice).unwrap_or_default();
             unread.insert(0, StuckUnread::NoGitHub(advice.into()));
         }
-        if self.engine != Engine::Connected {
+        if self.front.engine != Engine::Connected {
             unread.insert(0, StuckUnread::Engine);
         }
     }
@@ -600,24 +600,25 @@ impl App {
         });
         let (why, item) = match found {
             Ok(found) => found,
-            Err(why_not) => return self.messages.inform(why_not.sentence()),
+            Err(why_not) => return self.front.messages.inform(why_not.sentence()),
         };
-        self.dialogs
+        self.front
+            .dialogs
             .push_front(Dialog::Why(Box::new(WhyBox::new(item, why))));
     }
 
     /// Call this after new data. Old reasons would lead to what isn't there any more.
     pub(super) fn follow_why(&mut self) {
         let is_it = |dialog: &Dialog| matches!(dialog, Dialog::Why(_));
-        let Some(at) = self.dialogs.iter().position(is_it) else {
+        let Some(at) = self.front.dialogs.iter().position(is_it) else {
             return;
         };
-        let item = match &self.dialogs[at] {
+        let item = match &self.front.dialogs[at] {
             Dialog::Why(open) => open.item.clone(),
             _ => return,
         };
         let new = self.why_stuck(&item);
-        if let (Some(Dialog::Why(open)), Some(new)) = (self.dialogs.get_mut(at), new) {
+        if let (Some(Dialog::Why(open)), Some(new)) = (self.front.dialogs.get_mut(at), new) {
             open.renew(new);
         }
     }
@@ -626,11 +627,11 @@ impl App {
         match step {
             WhyStep::Nothing => Vec::new(),
             WhyStep::Closed => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 Vec::new()
             }
             WhyStep::Opens(item, reason) => {
-                self.dialogs.pop_front();
+                self.front.dialogs.pop_front();
                 self.open_cause(&item, &reason)
             }
         }

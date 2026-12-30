@@ -18,6 +18,7 @@ mod dialogs;
 mod dragging;
 mod engine;
 mod frame;
+mod front;
 mod giving;
 mod going_on;
 mod half_merge;
@@ -101,7 +102,6 @@ pub use tip::FirstSetup;
 pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -123,9 +123,9 @@ use crate::domain::{Action, FoundFile, ItemRef, PrId, Sha, Snapshot};
 use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
 use deeds::{Asked, Offer, OpenForm};
-use dialogs::{Dialog, Sent};
+use dialogs::Sent;
 use engine::{Engine, RestartOffer, WorksNews};
-use messages::Messages;
+use front::{Around, Front, around};
 use mouse::Click;
 use on_top::OnTop;
 use panes::Panes;
@@ -255,7 +255,8 @@ pub struct App {
     snapshot: Option<Snapshot>,
     /// Problems that the engine does not know, shown behind its own.
     warnings: Vec<String>,
-    engine: Engine,
+    /// On the heap, since the window is large enough without it.
+    front: Box<Front>,
     /// From the engine's welcome.
     engine_version: String,
     /// Running sessions according to the engine's welcome, until its first
@@ -271,12 +272,8 @@ pub struct App {
     typed_filters: Vec<String>,
     /// What is typed while the window is too small, where only quitting works.
     unseen: Unseen,
-    note: Option<Note>,
     help: Option<Help>,
     on_top: Option<OnTop>,
-    /// The first one is open.
-    dialogs: VecDeque<Dialog>,
-    messages: Messages,
     /// Actions without a final outcome, by the ID they were sent with.
     sent: Vec<Sent>,
     /// The same for what the user does on GitHub.
@@ -290,11 +287,8 @@ pub struct App {
     made: Option<ItemRef>,
     /// Whether the user has heard of the texts from before.
     told_texts: bool,
-    last_id: u64,
     /// The latest change that can be undone, as the engine says.
     undo: Option<UndoOffer>,
-    /// The number of the last question about a story or something on GitHub.
-    last_ask: u64,
     /// What this engine knows to be in front of the user.
     on_screen: Option<ItemRef>,
     /// How many drafts of other accounts the user has heard of.
@@ -308,13 +302,11 @@ pub struct App {
     merges: half_merge::MergeWishes,
     /// What the engine hasn't answered about new stories.
     asked: Vec<new_story::Asked>,
-    /// What it hasn't answered about sprints.
-    sprints_asked: Vec<sprints::Asked>,
+    sprints: sprints::Sprints,
     agents: start_agent::Agents,
     /// What the screens show from GitHub. The detail view has its own.
     looks: Looks,
-    /// The file that the user waits for.
-    opening: Option<code::Opening>,
+    to_open: code::FileToOpen,
     /// What the engine doesn't know yet.
     seen_commits: Vec<(PrId, Sha)>,
     ai: new_story::AiStories,
@@ -374,7 +366,7 @@ impl App {
             fell_back: Cell::new(false),
             snapshot: None,
             warnings: Vec::new(),
-            engine: Engine::Connected,
+            front: Box::default(),
             engine_version: String::new(),
             busy: None,
             pending: Vec::new(),
@@ -383,20 +375,15 @@ impl App {
             typed_commands: Vec::new(),
             typed_filters: Vec::new(),
             unseen: Unseen::default(),
-            note: None,
             help: None,
             on_top: None,
-            dialogs: VecDeque::new(),
-            messages: Messages::default(),
             sent: Vec::new(),
             deeds: Vec::new(),
             aside: Vec::new(),
             offers: Vec::new(),
             made: None,
             told_texts: false,
-            last_id: 0,
             undo: None,
-            last_ask: 0,
             on_screen: None,
             elsewhere: 0,
             works_news: WorksNews::Known,
@@ -405,10 +392,10 @@ impl App {
             saved_work: put_aside::AsideWishes::default(),
             merges: half_merge::MergeWishes::default(),
             asked: Vec::new(),
-            sprints_asked: Vec::new(),
+            sprints: sprints::Sprints::default(),
             agents: start_agent::Agents::default(),
             looks: Looks::default(),
-            opening: None,
+            to_open: code::FileToOpen::default(),
             seen_commits: Vec::new(),
             ai: new_story::AiStories::default(),
             posts: posts::Posts::default(),
@@ -470,7 +457,7 @@ impl App {
     #[must_use]
     pub fn with_warnings(mut self, warnings: Vec<String>) -> Self {
         for warning in &warnings {
-            self.messages.fail(warning);
+            self.front.messages.fail(warning);
         }
         Self { warnings, ..self }
     }
@@ -515,9 +502,9 @@ impl App {
             }
             ToUi::Running(running) => self.on_running(&running),
             ToUi::Outcome { id, outcome } => {
-                let before = self.dialogs.len();
+                let before = self.front.dialogs.len();
                 self.on_outcome(id, outcome);
-                if self.dialogs.len() != before {
+                if self.front.dialogs.len() != before {
                     self.last_click = None;
                 }
             }
@@ -532,7 +519,7 @@ impl App {
             }
             ToUi::Sprint { ask, answer } => {
                 self.last_click = None;
-                self.on_sprint_answer(ask, *answer);
+                self.sprints.on_answer(ask, *answer, &mut around!(self));
             }
             ToUi::Agent { ask, answer } => {
                 self.last_click = None;
@@ -541,15 +528,29 @@ impl App {
             ToUi::Details { ask, key, answer } => self.on_details(ask, &key, answer),
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
-            ToUi::File { ask, answer } => self.on_file(ask, answer),
-            ToUi::Picture { ask, answer } => self.on_picture(ask, answer),
+            ToUi::File { ask, answer } => {
+                self.to_open.on_file(ask, answer, &mut self.front.messages);
+            }
+            ToUi::Picture { ask, answer } => {
+                self.to_open
+                    .on_picture(ask, answer, &mut self.front.messages);
+            }
             ToUi::News {
                 text,
                 account,
                 cause,
             } => self.on_news(&text, account.as_deref(), cause),
             ToUi::Bye => self.on_goodbye(),
-            message => self.on_saved_work(message),
+            ToUi::PutBack { ask, answer } => {
+                self.saved_work
+                    .on_put_back(ask, answer, &mut self.front, &mut self.looks);
+            }
+            ToUi::DeleteAside { ask, answer } => {
+                self.saved_work
+                    .on_deletion(ask, answer, &mut self.front, &mut self.looks);
+            }
+            ToUi::EndMerge { ask, answer } => self.on_merge_end(ask, answer),
+            message => self.on_session(message),
         }
     }
 
@@ -587,7 +588,7 @@ impl App {
         if is_first {
             self.leave_ended_panes();
         }
-        self.panes.leave_missing_panes(&mut self.messages);
+        self.panes.leave_missing_panes(&mut self.front.messages);
         // As in `follow_stories`.
         self.take_story_out();
         self.panes.follow_notes(self.snapshot.as_ref());
@@ -620,7 +621,7 @@ impl App {
     }
 
     fn close_detail(&mut self, why: &str) {
-        self.messages.inform(why);
+        self.front.messages.inform(why);
         let seen = self.need_round().map(|round| round.seen.clone());
         self.leave_stories();
         // Only the user ends the way through what needs them.
@@ -635,14 +636,14 @@ impl App {
     /// Gives actions their IDs. Without an engine nothing is sent, and the user
     /// hears why.
     fn dispatch(&mut self, effects: Vec<Effect>) -> Vec<Effect> {
-        let connected = self.engine == Engine::Connected;
+        let connected = self.front.engine == Engine::Connected;
         let account = self.account();
         let acts = |effect: &Effect| matches!(effect, Effect::Send(ToEngine::Act { .. }));
         if connected && effects.iter().any(acts) {
             self.forget_made();
         }
         if !connected && effects.iter().any(|e| matches!(e, Effect::Send(_))) {
-            self.note = Some(Note::NoEngine);
+            self.front.note = Some(Note::NoEngine);
         }
         effects
             .into_iter()
@@ -652,10 +653,10 @@ impl App {
                 Effect::Send(ToEngine::Act {
                     action, confirmed, ..
                 }) => {
-                    self.last_id += 1;
-                    self.sent.push(Sent::new(self.last_id, action.clone()));
+                    let id = self.front.next_id();
+                    self.sent.push(Sent::new(id, action.clone()));
                     Some(Effect::Send(ToEngine::Act {
-                        id: self.last_id,
+                        id,
                         account: account.clone(),
                         action,
                         confirmed,
@@ -667,7 +668,7 @@ impl App {
     }
 
     fn note_text(&self, note: Note) -> String {
-        match (note, self.engine) {
+        match (note, self.front.engine) {
             (Note::HowToQuit, _) => HOW_TO_QUIT.into(),
             (Note::QuitAgain, _) => "Type :qa again to quit: something would be lost.".into(),
             (Note::NoEngine, Engine::Starting) => "The engine isn't ready yet.".into(),

@@ -52,7 +52,7 @@ impl App {
         if let Cmd::Show(id) = cmd
             && self.is_in_front(id)
         {
-            self.messages.inform(OPEN_ALREADY);
+            self.front.messages.inform(OPEN_ALREADY);
             return Vec::new();
         }
         let Some(count) = count else {

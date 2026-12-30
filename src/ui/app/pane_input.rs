@@ -35,7 +35,7 @@ impl App {
         let is_dead = self.is_pane_dead();
         let is_exact = self.panes.outer.has_exact_keys;
         // Nobody may get a key that can't be seen by now.
-        self.panes.check_together(&mut self.messages);
+        self.panes.check_together(&mut self.front.messages);
         if !is_dead {
             let told = self
                 .panes
@@ -60,7 +60,7 @@ impl App {
     /// The program gets the end of each key that it saw, also after the user has
     /// left it.
     pub(super) fn on_key_up(&mut self, event: KeyEvent) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
+        if self.front.engine != Engine::Connected {
             return Vec::new();
         }
         let is_exact = self.panes.outer.has_exact_keys;
@@ -70,14 +70,14 @@ impl App {
 
     /// The way out a second time goes to the program.
     pub(super) fn send_way_out(&mut self, event: KeyEvent, now: Timestamp) -> Option<Vec<Effect>> {
-        let is_free = !self.is_covered() && self.dialogs.is_empty() && !self.is_pane_dead();
+        let is_free = !self.is_covered() && self.front.dialogs.is_empty() && !self.is_pane_dead();
         let is_exact = self.panes.outer.has_exact_keys;
         self.panes.open()?;
         if !is_free {
             self.panes.forget_way_out();
             return None;
         }
-        self.panes.check_together(&mut self.messages);
+        self.panes.check_together(&mut self.front.messages);
         let is_taken = Cell::new(false);
         let told = self.panes.with_recipients(|pane| {
             let told = pane.takes_back(event, is_exact, now);
@@ -95,11 +95,15 @@ impl App {
             Answer::Give(giving, told) => self.give_notes(&giving, told),
             Answer::Copy(session, text) => {
                 self.panes.may_copy.insert(session, true);
-                self.messages.inform(&format!("Copied {}.", amount(&text)));
+                self.front
+                    .messages
+                    .inform(&format!("Copied {}.", amount(&text)));
                 vec![Effect::Copy(text)]
             }
             Answer::Link(address) => {
-                self.messages.inform("Opening the link in the browser.");
+                self.front
+                    .messages
+                    .inform("Opening the link in the browser.");
                 vec![Effect::Browse(address)]
             }
             Answer::Stop(session, _) => self.stop_session(session),
@@ -147,7 +151,9 @@ impl App {
             (Cmd::SendToTeam, None) if self.has_list_of_sessions() => {
                 return Some(self.begin_push(None));
             }
-            (Cmd::Story, None) if self.has_list_of_sessions() => self.messages.inform(NO_STORY),
+            (Cmd::Story, None) if self.has_list_of_sessions() => {
+                self.front.messages.inform(NO_STORY);
+            }
             _ if is_open => return Some(self.run_in_pane(cmd)),
             (Cmd::Answer, _) if self.is_at_session() => return Some(self.tell_session()),
             (Cmd::Open | Cmd::Type, Some(session)) => self.open_pane(session, cmd == Cmd::Type),
@@ -168,7 +174,7 @@ impl App {
 
     pub(super) fn say_dead(&mut self) {
         let text = self.dead();
-        self.messages.inform(&text);
+        self.front.messages.inform(&text);
     }
 
     /// Commands for the open terminal while keys are for us.
@@ -179,10 +185,10 @@ impl App {
                 if let Some(pane) = self.panes.open_mut() {
                     pane.begin_typing();
                 }
-                self.panes.check_together(&mut self.messages);
+                self.panes.check_together(&mut self.front.messages);
                 self.panes.follow_typing();
             }
-            Cmd::Undo => self.messages.inform(&self.says(NO_UNDO_HERE)),
+            Cmd::Undo => self.front.messages.inform(&self.says(NO_UNDO_HERE)),
             Cmd::Reload => return self.reset_terminal(),
             _ => {
                 let pane = self.panes.open_mut();
@@ -201,27 +207,31 @@ impl App {
         let Some(session) = self.current_session() else {
             return Vec::new();
         };
-        self.messages.inform("The terminal was reset.");
+        self.front.messages.inform("The terminal was reset.");
         vec![Effect::Send(ToEngine::ResetTerminal { session })]
     }
 
     fn grant(&mut self, wish: Wish, cmd: Cmd) -> Vec<Effect> {
         match wish {
             Wish::Say("") => {}
-            Wish::Say(text) => self.messages.inform(text),
-            Wish::Copy(text) if text.trim().is_empty() => self.messages.inform(NOTHING_TO_COPY),
+            Wish::Say(text) => self.front.messages.inform(text),
+            Wish::Copy(text) if text.trim().is_empty() => {
+                self.front.messages.inform(NOTHING_TO_COPY);
+            }
             Wish::Copy(text) => {
-                self.messages.inform(&format!("Copied {}.", amount(&text)));
+                self.front
+                    .messages
+                    .inform(&format!("Copied {}.", amount(&text)));
                 return vec![Effect::Copy(text)];
             }
             Wish::Link(address) => {
                 let question = Question::link(address);
-                self.dialogs.extend(question.map(Into::into));
+                self.front.dialogs.extend(question.map(Into::into));
             }
             Wish::Close => self.leave_program(),
             Wish::Nothing => {
                 if let Some(text) = notice(cmd, false) {
-                    self.messages.inform(&text);
+                    self.front.messages.inform(&text);
                 }
             }
         }
@@ -257,10 +267,10 @@ impl App {
         }
         if is_down {
             self.last_click = None;
-            self.note = None;
+            self.front.note = None;
             self.forget_keys();
-            self.messages.drop_seen();
-            self.messages.on_input(false, now);
+            self.front.messages.drop_seen();
+            self.front.messages.on_input(false, now);
             if self.prompt.is_some() {
                 self.leave_prompt();
             }
@@ -305,8 +315,8 @@ impl App {
                 Some(true) => {
                     let text_size = amount(&text);
                     let note = format!("Copied {text_size} for {name}.");
-                    self.messages.report(&note, &own);
-                    self.messages.on_tick(self.drawn_at.get());
+                    self.front.messages.report(&note, &own);
+                    self.front.messages.on_tick(self.drawn_at.get());
                     self.panes.to_copy = Some(text);
                 }
                 Some(false) => {
@@ -320,17 +330,17 @@ impl App {
 
     /// `name` is the part of the text that can be shorter.
     fn tell_of_program(&mut self, text: &str, name: &str) {
-        self.messages.pass_on(text, name);
-        self.messages.on_tick(self.drawn_at.get());
+        self.front.messages.pass_on(text, name);
+        self.front.messages.on_tick(self.drawn_at.get());
     }
 
     /// One question at a time: another text must not take the place of the one
     /// that the user has read.
     fn ask_to_copy(&mut self, session: Uuid, name: &str, text: String) {
-        let is_asked = |id| self.dialogs.iter().any(|x| x.is_about_copy_of(id));
+        let is_asked = |id| self.front.dialogs.iter().any(|x| x.is_about_copy_of(id));
         if !is_asked(session) {
             let question = Question::copy(session, name, text);
-            self.ask_later(question);
+            self.front.ask_later(question);
         }
     }
 }

@@ -57,7 +57,7 @@ impl App {
             && self.advice_under_way(Advice::Split).is_none()
         {
             let question = Question::new(vec![ANEW.into()], Answer::SplitAnew(parts));
-            self.dialogs.push_front(question.into());
+            self.front.dialogs.push_front(question.into());
             return Vec::new();
         }
         self.run_advice(Advice::Split)
@@ -70,7 +70,7 @@ impl App {
                 self.show_form(form, None)
             }
             Err(why) => {
-                self.messages.inform(why.message());
+                self.front.messages.inform(why.message());
                 Vec::new()
             }
         }
@@ -119,7 +119,7 @@ impl App {
         let at = Subject::Split(change.pr.clone());
         let request = AiRequest::ChangeSplit(Box::new(change));
         let effects = self.ask_about_said(at, request, "The split");
-        let ask = (!effects.is_empty()).then_some(self.last_ask);
+        let ask = (!effects.is_empty()).then_some(self.front.last_ask);
         if let Some(form) = self.form() {
             form.split_ask = ask;
         }

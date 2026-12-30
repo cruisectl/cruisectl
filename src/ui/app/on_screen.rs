@@ -8,7 +8,7 @@ use crate::protocol::ToEngine;
 impl App {
     /// `None` if the engine knows it already, or isn't there.
     pub(super) fn tell_on_screen(&mut self) -> Option<Effect> {
-        if self.engine != Engine::Connected {
+        if self.front.engine != Engine::Connected {
             return None;
         }
         let place = self.form_place();

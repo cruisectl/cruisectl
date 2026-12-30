@@ -219,7 +219,7 @@ impl App {
         self.panes.drag = None;
         match result {
             Some((Some(tabs), ..)) => self.arrange(tabs),
-            Some((None, ..)) => self.messages.inform(TOO_MANY),
+            Some((None, ..)) => self.front.messages.inform(TOO_MANY),
             None => {}
         }
         Some(Vec::new())
@@ -326,7 +326,7 @@ impl App {
             return None;
         }
         self.last_click = None;
-        let is_dead = self.engine != super::Engine::Connected;
+        let is_dead = self.front.engine != super::Engine::Connected;
         if self.panes.terminal_in(pane).is_some_and(Pane::has_view) {
             let effects = self.point_in_pane(pane, event, is_dead);
             return Some(effects.unwrap_or_default());

@@ -4,7 +4,7 @@ use super::panes::LIST;
 use super::questions::Question;
 use super::review_hints::Advice;
 use super::way::not_here_yet;
-use super::{App, Effect, Engine, Leaving};
+use super::{App, Effect, Engine, Leaving, around};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
 use crate::ui::command::vim::{self, VimWord};
 use crate::ui::command::{self, Cmd, ScreenId};
@@ -40,7 +40,7 @@ impl App {
             Ok(
                 Cmd::Pane(_) | Cmd::Edit | Cmd::Undo | Cmd::NewStory | Cmd::LogTime | Cmd::Sprints,
             ) if self.help.is_some() => {
-                self.messages.inform(NOT_HERE);
+                self.front.messages.inform(NOT_HERE);
                 Vec::new()
             }
             Ok(Cmd::ProposeSplit) if self.is_among_panes() => {
@@ -53,7 +53,7 @@ impl App {
                 }
                 let help = Target::Typed(":help");
                 let offer = command::meant(text).map_or(help, Target::Suggested);
-                self.messages.fail_with(&problem, Some(offer));
+                self.front.messages.fail_with(&problem, Some(offer));
                 Vec::new()
             }
         }
@@ -61,14 +61,14 @@ impl App {
 
     pub(super) fn run(&mut self, cmd: Cmd) -> Vec<Effect> {
         self.panes.forget_way_out();
-        self.messages.tip.on_command(cmd);
+        self.front.messages.tip.on_command(cmd);
         if self.says_gap(cmd) {
             return Vec::new();
         }
         if cmd == Cmd::Rerun && self.can_restart() {
             return self.on_restart_key();
         }
-        if cmd == Cmd::Rerun && self.engine == Engine::Starting {
+        if cmd == Cmd::Rerun && self.front.engine == Engine::Starting {
             return Vec::new();
         }
         if let Some(effects) = self.run_on_top(cmd) {
@@ -104,10 +104,14 @@ impl App {
                 self.show_unsent();
             }
             Cmd::Why => self.open_why(),
-            Cmd::Sprints if self.help.is_none() => return self.open_sprints(),
+            Cmd::Sprints if self.help.is_none() => {
+                let subject = self.subject();
+                super::sprints::open(&mut around!(self), subject);
+            }
             Cmd::Sprint(cmd) => {
                 self.help = None;
-                return self.run_on_sprints(cmd);
+                let subject = self.subject();
+                return self.sprints.run(cmd, &mut around!(self), subject);
             }
             Cmd::Report(cmd) => return self.run_report(cmd),
             Cmd::Slides(cmd) => return self.run_slides(cmd),
@@ -138,7 +142,7 @@ impl App {
             | Cmd::PrepareAnswers
                 if self.shows_no_item() =>
             {
-                self.messages.inform(NOT_HERE);
+                self.front.messages.inform(NOT_HERE);
             }
             Cmd::Help => self.open_or_close_help(),
             Cmd::Back if self.help.is_some() => self.help = None,
@@ -202,7 +206,7 @@ impl App {
             self.follow_story();
             self.put_story_away();
             self.end_drag();
-            self.panes.end_together(&mut self.messages);
+            self.panes.end_together(&mut self.front.messages);
         }
     }
 
@@ -279,7 +283,7 @@ impl App {
             return self.look_again();
         }
         if let Some(doubt) = self.doubt().filter(|_| cmd == Cmd::Approve) {
-            self.dialogs.push_front(Question::seen(doubt).into());
+            self.front.dialogs.push_front(Question::seen(doubt).into());
             return Vec::new();
         }
         if let Some(effects) = self.run_on_github(cmd) {
@@ -325,8 +329,8 @@ impl App {
                     match Detail::open(&item, snapshot) {
                         Ok(detail) => self.detail = Some(detail),
                         Err(gone) => match not_here_yet(&item, snapshot) {
-                            Some(text) => self.ask_to_wait(&text),
-                            None => self.messages.inform(&gone),
+                            Some(text) => self.front.ask_to_wait(&text),
+                            None => self.front.messages.inform(&gone),
                         },
                     }
                     return Vec::new();
@@ -337,7 +341,7 @@ impl App {
         if let Some(notice) = notice {
             let offer = self.offer_in(&notice);
             let text = self.with_keys(notice);
-            self.messages.inform_with(&text, offer);
+            self.front.messages.inform_with(&text, offer);
         }
         self.dispatch(effects)
     }
@@ -434,7 +438,7 @@ impl App {
 
     pub(super) fn inform_with_keys(&mut self, notice: &str) {
         let text = self.with_keys(notice.into());
-        self.messages.inform(&text);
+        self.front.messages.inform(&text);
     }
 
     /// What a notice tells the user to use: the action that it names as

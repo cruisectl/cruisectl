@@ -24,12 +24,12 @@ impl App {
     }
 
     fn set_muted(&mut self, is_muted: bool) -> Vec<Effect> {
-        if self.engine == Engine::Connected {
+        if self.front.engine == Engine::Connected {
             if is_muted {
                 let text = self.muted_text();
-                self.messages.inform_with(&text, Some(Target::Unmute));
+                self.front.messages.inform_with(&text, Some(Target::Unmute));
             } else {
-                self.messages.inform(NOT_MUTED);
+                self.front.messages.inform(NOT_MUTED);
             }
         }
         self.dispatch(vec![Effect::Send(ToEngine::Mute(is_muted))])
@@ -50,9 +50,9 @@ impl App {
         match (was_muted, is_muted) {
             (Some(true), Some(false)) => {
                 let text = self.muted_text();
-                self.messages.take_back(&text);
+                self.front.messages.take_back(&text);
             }
-            (Some(false), Some(true)) => self.messages.take_back(NOT_MUTED),
+            (Some(false), Some(true)) => self.front.messages.take_back(NOT_MUTED),
             _ => {}
         }
     }

@@ -38,7 +38,7 @@ impl App {
     pub(super) fn says_gap(&mut self, cmd: Cmd) -> bool {
         let gap = self.gap(cmd);
         if let Some(gap) = gap {
-            self.messages.inform(gap.why());
+            self.front.messages.inform(gap.why());
         }
         gap.is_some()
     }
