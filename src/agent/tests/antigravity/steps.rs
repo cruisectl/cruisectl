@@ -377,7 +377,15 @@ async fn a_step_that_tells_nothing_is_not_quiet_while_the_model_answers() {
     if !has_sandbox() {
         return;
     }
-    let stage = playing(&noting("1 3 5 7 9 11 13"));
+    let stage = Antigravity::new();
+    let (first, others) = BUILD.split_once('\n').expect("lines");
+    let body = [
+        begins(),
+        says(first),
+        noting("1 3 5 7 9 11 13"),
+        says(others),
+    ];
+    stage.answering(VERSION, &body.join("\n"));
     let mut job = step();
     job.limits.quiet = Duration::from_secs(5);
 

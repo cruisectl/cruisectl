@@ -352,10 +352,12 @@ fn an_answer_counts_only_if_the_step_is_done() {
 fn it_is_stopped_at_once_if_it_did_not_start_as_we_asked() {
     let other_folder = BUILD.replace(EMPTY, "/work");
     let other_agent = BUILD.replace("\"cruisectl\"", "\"default\"");
+    let no_name = BUILD.replacen("\"conversation_id\"", "\"id\"", 1);
     let (_, no_start) = BUILD.split_once('\n').expect("lines");
     for (output, why) in [
         (&*other_folder, "Antigravity CLI started in another folder"),
         (&*other_agent, "Antigravity CLI started another agent"),
+        (&*no_name, "Antigravity CLI didn't name its conversation"),
         (
             no_start,
             "Antigravity CLI didn't say which agent it started",

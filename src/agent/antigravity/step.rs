@@ -167,7 +167,7 @@ impl Antigravity {
     }
 
     /// Before the agent does anything.
-    fn begins(&mut self, about: &Value) -> Sign {
+    fn begins(&mut self, conversation: &Value, about: &Value) -> Sign {
         let is_there = |folder: &String| about["cwd"] == **folder;
         if about["agent"] != AGENT {
             return self.is_strange(format!("{NAME} started another agent"));
@@ -175,6 +175,12 @@ impl Antigravity {
         if !self.starts_in.as_ref().is_none_or(is_there) {
             return self.is_strange(format!("{NAME} started in another folder"));
         }
+        let conversation = conversation.as_str().and_then(|id| id.parse().ok());
+        let Some(conversation) = conversation else {
+            // Nobody could find its file, and count what it doesn't tell.
+            return self.is_strange(format!("{NAME} didn't name its conversation"));
+        };
+        self.answers.are_of(conversation);
         self.start = Start::Ours;
         Sign::Alive
     }
@@ -401,7 +407,7 @@ impl Program for Antigravity {
         let kind = kind.as_str().unwrap_or_default();
         let about = event[kind].take();
         match kind {
-            "init" => vec![self.begins(&about)],
+            "init" => vec![self.begins(&event["conversation_id"], &about)],
             "step_update" => self.step(&about),
             "result" => vec![self.close(&about)],
             _ => vec![Sign::Alive],

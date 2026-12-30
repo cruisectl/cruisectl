@@ -4,6 +4,7 @@ use super::super::had;
 use super::super::home::{Folders, open as open_home, prepare};
 use super::super::keeper::Keeper;
 use super::super::leak::LoginValues;
+use super::super::steps;
 use super::super::verdict::Verdict;
 use super::open_code::{BUILD, KEY, Open, open_job};
 use super::*;
@@ -459,6 +460,24 @@ async fn logins_and_conversations_of_a_former_agent_are_deleted() {
     };
     assert_eq!(left(&all), ["lock", "works"]);
     assert_eq!(left(&work), ["had-logins"]);
+}
+
+/// Its engine has ended, but nothing may go while it still works.
+#[tokio::test]
+async fn nothing_of_a_former_agent_goes_while_one_runs() {
+    let stage = Stage::new();
+    let (all, work) = former(&stage);
+    let (_, lock) = steps::begin(&Folders::named(&stage.data, "gemini")).expect("a step");
+    let runner = new_runner(&stage);
+
+    runner.settle_all_logins().await;
+    assert!(work.join(CONVERSATION.to_string()).exists());
+    assert!(all.join("login/.credentials.json").exists());
+
+    drop(lock);
+    runner.settle_all_logins().await;
+    assert!(!work.join(CONVERSATION.to_string()).exists());
+    assert!(!all.join("login").exists());
 }
 
 /// Without the conversation, it would look as if there had been no login.

@@ -37,8 +37,8 @@ pub enum Rights {
     Read,
     /// Runs programs, such as an app that it tries out, but gets no tool to change files,
     /// and can't commit. Codex and Antigravity CLI always have such a tool, so their step ends if
-    /// they use it on the files of the work. A program can still write to them, as a build does, so this needs a
-    /// place that is a copy, see [`AgentPlace::is_copy`].
+    /// they use it on the files of the work. A program can still write to them, as a build does, so
+    /// this needs a place that is a copy, see [`AgentPlace::is_copy`].
     ///
     /// [`AgentPlace::is_copy`]: super::AgentPlace::is_copy
     Try,

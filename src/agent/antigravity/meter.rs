@@ -7,8 +7,8 @@
 
 use std::collections::BTreeMap;
 use std::mem;
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -18,23 +18,28 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::agent::growing::Growing;
-use crate::agent::steps;
 use crate::agent::used::{UsedTokens, sum};
 
 /// Where it writes them, in the folder of the conversation among what the agent notes.
-const FILE: &str = "transcript.jsonl";
-const IN_FOLDER: &str = ".system_generated/logs";
-/// A folder with the ID of the conversation, and the two above.
-const DEPTH: usize = 3;
+const FILE: &str = ".system_generated/logs/transcript.jsonl";
 
 /// The answers of the model in this step by their number, which only grows in a conversation.
 /// All clones are the same one.
 #[derive(Clone, Default)]
-pub(super) struct Answers(Arc<Mutex<BTreeMap<u64, Option<UsedTokens>>>>);
+pub(super) struct Answers {
+    all: Arc<Mutex<BTreeMap<u64, Option<UsedTokens>>>>,
+    conversation: Arc<OnceLock<Uuid>>,
+}
 
 impl Answers {
     fn all(&self) -> MutexGuard<'_, BTreeMap<u64, Option<UsedTokens>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.all.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Names their conversation. Only the first name counts, since Antigravity CLI tells it before
+    /// the agent can do anything. The agent can make files for others.
+    pub fn are_of(&self, conversation: Uuid) {
+        self.conversation.get_or_init(|| conversation);
     }
 
     pub fn add(&self, number: u64, tokens: Option<UsedTokens>) {
@@ -76,8 +81,8 @@ impl Meter {
     /// what it has already doesn't count. `brain` is where an agent has its notes.
     pub fn new(brain: PathBuf, goes_on: Option<Uuid>, answers: Answers, most: u64) -> Self {
         let file = goes_on.map(|id| {
-            let folder = brain.join(id.to_string());
-            Growing::from_now_on(&folder.join(IN_FOLDER).join(FILE))
+            answers.are_of(id);
+            Growing::from_now_on(&file_of(&brain, id))
         });
         Self {
             brain,
@@ -102,10 +107,12 @@ impl Meter {
     }
 
     pub async fn look(&mut self) {
-        let (mut file, brain) = (mem::take(&mut self.file), self.brain.clone());
+        let Some(id) = self.answers.conversation.get() else {
+            return;
+        };
+        let (mut file, path) = (mem::take(&mut self.file), file_of(&self.brain, *id));
         let looking = spawn_blocking(move || {
-            // In a new conversation there is no other one.
-            let lines = file.look(|| steps::find(&brain, FILE, DEPTH));
+            let lines = file.look(|| Some(path));
             (file, lines)
         });
         let Ok((file, lines)) = looking.await else {
@@ -121,6 +128,10 @@ impl Meter {
     pub fn is_over(&self) -> bool {
         self.is_over
     }
+}
+
+fn file_of(brain: &Path, conversation: Uuid) -> PathBuf {
+    brain.join(conversation.to_string()).join(FILE)
 }
 
 fn answer(line: &[u8]) -> Option<(u64, Option<UsedTokens>)> {
@@ -162,10 +173,14 @@ mod tests {
     }
 
     fn add(brain: &TempDir, text: &str) {
-        let folder = brain.path().join(ID.to_string()).join(IN_FOLDER);
-        fs::create_dir_all(&folder).expect("create");
+        add_to(brain, ID, text);
+    }
+
+    fn add_to(brain: &TempDir, conversation: Uuid, text: &str) {
+        let file = file_of(brain.path(), conversation);
+        fs::create_dir_all(file.parent().expect("a folder")).expect("create");
         let mut options = OpenOptions::new();
-        let file = options.create(true).append(true).open(folder.join(FILE));
+        let file = options.create(true).append(true).open(file);
         file.expect("open")
             .write_all(text.as_bytes())
             .expect("write");
@@ -186,6 +201,7 @@ mod tests {
     async fn each_answer_counts_once_with_its_larger_number() {
         let brain = TempDir::new().expect("temp dir");
         let (mut meter, answers) = meter(&brain, None, 9);
+        answers.are_of(ID);
         meter.look().await;
         assert_eq!(all(&answers), (0, None));
 
@@ -216,6 +232,25 @@ mod tests {
         );
     }
 
+    /// Its files would hide what the model does.
+    #[tokio::test]
+    async fn an_agent_can_not_make_another_file_count() {
+        let brain = TempDir::new().expect("temp dir");
+        let (mut meter, answers) = meter(&brain, None, 9);
+        let others = (100..120).map(Uuid::from_u128);
+        for other in others {
+            add_to(&brain, other, "");
+        }
+        meter.look().await;
+        answers.are_of(ID);
+        answers.are_of(Uuid::from_u128(100));
+        add(&brain, &answered(1, 5));
+
+        meter.look().await;
+
+        assert_eq!(all(&answers), (1, Some(105)));
+    }
+
     #[tokio::test]
     async fn only_what_is_new_in_a_conversation_counts() {
         let brain = TempDir::new().expect("temp dir");
@@ -231,7 +266,8 @@ mod tests {
     #[tokio::test]
     async fn only_more_answers_than_allowed_end_a_step() {
         let brain = TempDir::new().expect("temp dir");
-        let (mut meter, _) = meter(&brain, None, 2);
+        let (mut meter, answers) = meter(&brain, None, 2);
+        answers.are_of(ID);
         add(&brain, &(answered(1, 5) + &answered(3, 5)));
         let over = CancellationToken::new();
         let ending = async {
