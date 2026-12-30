@@ -4,7 +4,7 @@ use super::settling::lost_change;
 use super::{
     alex, at, changed_split, demo_material, hints_with_lines, key, known_split, noticed_page,
     numbers_page, own_memory_full, place, pr_id, replies_put_away, repo_page, report, rules_page,
-    settling, sha, spent, to_review, to_team,
+    settling, sha, spent, to_review, to_team, unclear_memory_full,
 };
 use crate::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, WhyLeftOut};
 use crate::domain::half_merge::{
@@ -645,7 +645,9 @@ fn work_pages() -> Vec<WorkPage> {
             | TestsEnd::Code(_)
             | TestsEnd::Signal
             | TestsEnd::TimeUp
-            | TestsEnd::OutOfMemory(OutOfMemory::Own { .. } | OutOfMemory::Shared) => {}
+            | TestsEnd::OutOfMemory(
+                OutOfMemory::Own { .. } | OutOfMemory::Shared | OutOfMemory::OwnOrShared { .. },
+            ) => {}
         }
     };
     let ends = [
@@ -709,6 +711,7 @@ fn work_pages() -> Vec<WorkPage> {
         TestsEnd::TimeUp,
         TestsEnd::OutOfMemory(own_memory_full()),
         TestsEnd::OutOfMemory(OutOfMemory::Shared),
+        TestsEnd::OutOfMemory(unclear_memory_full()),
     ];
     let others = others.map(|how| WorkPage {
         tests: Some(tests(how)),

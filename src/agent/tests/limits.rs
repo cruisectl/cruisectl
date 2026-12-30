@@ -184,7 +184,8 @@ async fn tests_that_failed_without_enough_memory_say_so() {
     assert_eq!(stage.run(job()).await.out_of_memory, Some(expected));
 }
 
-/// The program can't say itself why it is gone, and another try would end the same way.
+/// The program can't say itself why it is gone, and another try right after it would most likely
+/// end the same way.
 #[tokio::test]
 async fn an_agent_that_ended_without_enough_memory_says_so() {
     if !has_sandbox() {
@@ -194,21 +195,27 @@ async fn an_agent_that_ended_without_enough_memory_says_so() {
         most: 2 * 1024 * 1024 * 1024,
         can_grow: true,
     };
-    let mut stage = Stage::playing("exit 137");
-    let end = stage.run(job()).await;
-    let (before, _) = failure(&end);
-    let before = before.to_string();
-    assert!(!before.contains("memory"), "{before}");
+    // Only the system ends it with this signal. If it gives up by itself, it may be for something
+    // else that has passed by then.
+    for (script, is_again) in [("exit 137", false), ("exit 1", true)] {
+        let mut stage = Stage::playing(script);
+        let end = stage.run(job()).await;
+        let (before, again) = failure(&end);
+        let before = before.to_string();
+        assert!(!before.contains("memory"), "{before}");
+        assert!(again, "{script}");
 
-    stage.runner.start =
-        Arc::new(move |launch, input| Ok(start_piped(launch, input)?.pretend_full(full)));
-    let end = stage.run(job()).await;
-    let (why, _) = failure(&end);
-    let more = why.strip_prefix(&before).expect("the reason itself stays");
-    assert!(
-        more.contains("The memory ran out") && more.contains("2 GB"),
-        "{more}"
-    );
+        stage.runner.start =
+            Arc::new(move |launch, input| Ok(start_piped(launch, input)?.pretend_full(full)));
+        let end = stage.run(job()).await;
+        let (why, again) = failure(&end);
+        let more = why.strip_prefix(&before).expect("the reason itself stays");
+        assert!(
+            more.contains("The memory ran out") && more.contains("2 GB"),
+            "{more}"
+        );
+        assert_eq!(again, is_again, "{script}");
+    }
 }
 
 /// Whoever reads why there is no answer needs all that is known about it.

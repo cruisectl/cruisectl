@@ -1,6 +1,7 @@
 use std::io::Write;
 use std::path::Path;
 
+use rustix::fs::{XattrFlags, setxattr};
 use tempfile::TempDir;
 use tokio::time::timeout;
 
@@ -130,6 +131,51 @@ async fn a_group_that_goes_right_after_the_end_is_noticed() {
         says.send_replace(State::Over);
         let full = timeout(Duration::from_secs(20), following).await;
         assert_eq!(full.expect("it ends").expect("no panic"), Some(OWN_END));
+    }
+}
+
+/// The counts say nothing about it, not even afterwards.
+#[tokio::test]
+async fn a_group_that_the_desktop_ended_is_noticed() {
+    let Some(played) = Played::new() else { return };
+    let file = played.file();
+    let group = file.parent().expect("a folder");
+    let mark = |times: &str| {
+        let flags = XattrFlags::empty();
+        setxattr(group, MARK_OF_OOMD, times.as_bytes(), flags).is_ok()
+    };
+    if !mark("0") {
+        // Older systems can't mark a folder for temporary files.
+        return;
+    }
+    let shared = Some(MemoryFull::Shared);
+    // Its programs can have waited for memory because of that.
+    let either = Some(MemoryFull::OwnOrShared {
+        most: MOST,
+        can_grow: true,
+    });
+    let below = NOTHING.replace("max 7", "max 0");
+    for (times, counts, expected) in [
+        ("0", NOTHING, None),
+        ("odd", NOTHING, None),
+        ("1", &below, shared),
+        ("2", NOTHING, either),
+        ("3", OWN, either),
+        // Nobody could read them.
+        ("4", "", either),
+    ] {
+        change(&file, counts);
+        let (says, state) = watch::channel(State::Runs);
+        let following = tokio::spawn(played.counted.clone().follow(us(), state));
+        sleep(PAUSE * 12).await;
+        assert!(mark(times));
+        says.send_replace(State::Over);
+        let full = timeout(Duration::from_secs(20), following).await;
+        assert_eq!(
+            full.expect("it ends").expect("no panic"),
+            expected,
+            "{times}"
+        );
     }
 }
 

@@ -653,10 +653,16 @@ fn a_run_without_enough_memory_says_what_helps() {
         most_mb: 2048,
         can_grow,
     };
+    let either = |can_grow| OutOfMemory::OwnOrShared {
+        most_mb: 2048,
+        can_grow,
+    };
     for (full, has_setting) in [
         (own(true), true),
         (own(false), false),
         (OutOfMemory::Shared, false),
+        (either(true), true),
+        (either(false), false),
     ] {
         let full = Some(TestsEnd::OutOfMemory(full));
         for (setup, tests) in [(full, None), (None, full)] {

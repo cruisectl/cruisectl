@@ -348,6 +348,14 @@ pub fn own_memory_full() -> OutOfMemory {
     }
 }
 
+/// As if the desktop had ended it.
+pub fn unclear_memory_full() -> OutOfMemory {
+    OutOfMemory::OwnOrShared {
+        most_mb: 16_000,
+        can_grow: true,
+    }
+}
+
 /// One for each thing that an agent can do.
 pub fn running() -> Vec<(WorkId, Running)> {
     let deeds = [
@@ -498,8 +506,13 @@ fn split(views: &mut [WorkView]) {
 }
 
 /// Each way how the memory can run out for an agent.
-fn views_without_memory(like: &WorkView) -> [WorkView; 2] {
-    [(100, own_memory_full()), (101, OutOfMemory::Shared)].map(|(number, full)| WorkView {
+fn views_without_memory(like: &WorkView) -> [WorkView; 3] {
+    [
+        (100, own_memory_full()),
+        (101, OutOfMemory::Shared),
+        (102, unclear_memory_full()),
+    ]
+    .map(|(number, full)| WorkView {
         id: WorkId(Uuid::from_u128(number)),
         last_run: Some(RunNotes {
             out_of_memory: Some(full),
