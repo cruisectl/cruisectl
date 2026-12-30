@@ -88,7 +88,7 @@ impl App {
 
     fn check_unless_busy(&mut self, of: ManyStories) -> Vec<Effect> {
         if self.checks_many() {
-            self.messages.inform(AT_WORK);
+            self.front.messages.inform(AT_WORK);
             return Vec::new();
         }
         self.check_many(of)

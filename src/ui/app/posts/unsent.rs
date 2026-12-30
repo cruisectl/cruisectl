@@ -30,9 +30,9 @@ impl App {
                 Some(_) => NONE,
                 None => NO_DATA,
             };
-            self.messages.inform(&self.says(text));
+            self.front.messages.inform(&self.says(text));
         }
-        self.dialogs.extend(menu.map(Dialog::Menu));
+        self.front.dialogs.extend(menu.map(Dialog::Menu));
     }
 
     /// Goes on with one of them.
@@ -43,7 +43,8 @@ impl App {
             return Vec::new();
         };
         if post.stage == PostStage::Sending {
-            self.messages
+            self.front
+                .messages
                 .inform(&self.says("This is on its way to Jira."));
             return Vec::new();
         }
@@ -83,7 +84,7 @@ impl App {
             let to_check = open.iter().filter(|(_, is_to_check)| *is_to_check).count();
             let text = news(open.len() - to_check, to_check, self.service());
             let offer = Some(Target::Typed(":unsent"));
-            self.messages.inform_with(&text, offer);
+            self.front.messages.inform_with(&text, offer);
         }
         self.posts.told = open;
         let posts = self.snapshot.iter().flat_map(|s| &s.posts);

@@ -12,7 +12,7 @@ use crate::ports::{ActivePr, GitHubActivity, MergedPr, MergedPrs};
 const DAY: i64 = 24 * 60;
 
 const CLAUDE: &str = "claude";
-const COPILOT: &str = "copilot";
+const CODEX: &str = "codex";
 
 /// The number, the title, the branch and the story.
 const PRS: [(u32, &str, &str, u32); 6] = [
@@ -80,7 +80,7 @@ const COMMITS: [(i64, u32, &str, &str, Option<&str>); 6] = [
         90,
         "b2c6e90f7143ad85de02f91b56c8730a4ef1d297",
         "Read dates in the time zone of the customer",
-        Some(COPILOT),
+        Some(CODEX),
     ),
 ];
 /// Minutes ago, the pull request, and the agent.
@@ -88,7 +88,7 @@ const OPENED: [(i64, u32, Option<&str>); 4] = [
     (6 * DAY + 30, 83, None),
     (DAY + 100, 85, None),
     (35, 88, None),
-    (15, 90, Some(COPILOT)),
+    (15, 90, Some(CODEX)),
 ];
 /// Minutes ago, and the pull request.
 const MERGED: [(i64, u32); 2] = [(8 * DAY, 79), (5 * DAY - 60, 80)];
@@ -96,7 +96,7 @@ const MERGED: [(i64, u32); 2] = [(8 * DAY, 79), (5 * DAY - 60, 80)];
 const RAN: [(i64, u32, &str, u64); 3] = [
     (2 * DAY - 60, 142, CLAUDE, 48),
     (75, 142, CLAUDE, 26),
-    (40, 148, COPILOT, 27),
+    (40, 148, CODEX, 27),
 ];
 
 /// Without what somebody does in the demo itself.

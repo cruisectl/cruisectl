@@ -8,20 +8,20 @@ use serde_json::Value;
 use tokio::sync::watch;
 use uuid::Uuid;
 
+use super::NAME;
 use super::fault::Fault;
 use super::meter::{Count, Meter};
 use super::thread::Thread;
-use super::{NAME, failed};
 use crate::agent::answer;
 use crate::agent::doing::Doing;
-use crate::agent::ending::{NO_ANSWER, wrong_form};
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
+use crate::agent::seen::{SeenStep, StepOutput};
 use crate::agent::strange::{Fixed, Strange};
 use crate::agent::used::UsedTokens;
 use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, AgentPlace, PriceOf, Sign, StepJob};
-use crate::domain::work::{AgentNow, LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{AgentNow, LimitKind, Spent};
 
 /// More would help nobody.
 const MOST_REFUSED: usize = 50;
@@ -29,16 +29,6 @@ const MOST_REFUSED: usize = 50;
 const MOST_NAME: usize = 40;
 /// How it tells of another try.
 const AGAIN: &str = "Reconnecting...";
-
-/// How far its output is.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum State {
-    Open,
-    /// The last event was the end of all work.
-    Complete,
-    /// A line that nobody can read came since then.
-    Unreadable,
-}
 
 /// Reads what one run of Codex writes, and remembers what its end needs.
 ///
@@ -60,7 +50,7 @@ pub(crate) struct Codex {
     doing: Doing,
     /// The agent has said or done something.
     has_answered: bool,
-    state: State,
+    output: StepOutput,
     /// How it runs in another way than we asked for.
     strange: Option<Strange>,
     /// The limit that we hold ourselves.
@@ -94,7 +84,7 @@ impl Codex {
             begun: HashSet::new(),
             doing: Doing::default(),
             has_answered: false,
-            state: State::Open,
+            output: StepOutput::Open,
             strange: None,
             over: None,
             fault: None,
@@ -142,8 +132,8 @@ impl Codex {
     }
 
     fn works_on(&mut self) {
-        if self.state == State::Complete {
-            self.state = State::Open;
+        if self.output == StepOutput::Complete {
+            self.output = StepOutput::Open;
         }
     }
 
@@ -255,42 +245,6 @@ impl Codex {
         self.fault = Some(fault);
         sign
     }
-
-    fn step_end(&self, code: Option<i32>, answer: Option<&Result<Value, String>>) -> StepEnd {
-        if let Some(strange) = &self.strange {
-            return failed(strange.why.clone(), false);
-        }
-        if let Some(limit) = self.over {
-            return StepEnd::Limit(limit);
-        }
-        if let Some(fault) = &self.fault {
-            return fault.end();
-        }
-        let with_code = code
-            .map(|code| format!(" (exit code {code})"))
-            .unwrap_or_default();
-        if self.state == State::Unreadable {
-            let why = format!(
-                "{NAME} wrote a line that cruisectl can't read, and then no result{with_code}"
-            );
-            return failed(why, true);
-        }
-        if self.state != State::Complete {
-            return failed(format!("{NAME} stopped without a result{with_code}"), true);
-        }
-        if !self.has_answered {
-            return failed(format!("{NAME} ended without doing anything"), true);
-        }
-        if code != Some(0) {
-            let why = format!("{NAME} gave a result, but then failed{with_code}");
-            return failed(why, true);
-        }
-        match answer {
-            Some(Err(why)) => wrong_form(why),
-            None if self.shape.is_some() => wrong_form(NO_ANSWER),
-            _ => StepEnd::Done(Yield::Nothing),
-        }
-    }
 }
 
 impl Program for Codex {
@@ -301,7 +255,7 @@ impl Program for Codex {
         // The start of a longer line could look like a whole one.
         let event = (line.len() <= MOST_LINE).then(|| serde_json::from_slice(line).ok());
         let Some(event @ Value::Object(_)) = event.flatten() else {
-            self.state = State::Unreadable;
+            self.output = StepOutput::Unreadable;
             self.last_text = None;
             self.doing.lose();
             return vec![Sign::Alive];
@@ -316,7 +270,7 @@ impl Program for Codex {
             }
             "turn.started" => self.works_on(),
             "turn.completed" => {
-                self.state = State::Complete;
+                self.output = StepOutput::Complete;
                 self.fault = None;
                 self.tokens = tokens(&event["usage"]);
             }
@@ -363,11 +317,19 @@ impl Program for Codex {
     }
 
     fn end(&self, code: Option<i32>, took: Duration) -> AgentEnd {
-        let shape = self.shape.as_ref();
-        let answer = shape.zip(self.last_text.as_ref());
-        let answer = answer.map(|(shape, text)| answer::check(text, shape));
-        let end = self.step_end(code, answer.as_ref());
-        let answer = answer.and_then(Result::ok);
+        let seen = SeenStep {
+            name: NAME,
+            strange: self.strange.as_ref().map(|strange| &*strange.why),
+            limit: self.over,
+            fault: self.fault.as_ref().map(Fault::end),
+            output: self.output,
+            is_idle: !self.has_answered,
+            code,
+            bad_code: "gave a result, but then failed",
+            shape: self.shape.as_ref(),
+            last_text: self.last_text.as_deref(),
+        };
+        let (end, answer) = seen.end();
         let words = match (&self.strange, &self.fault) {
             (Some(strange), _) => strange.words(),
             (None, Some(fault)) if self.over.is_none() => fault.words.clone(),
@@ -377,7 +339,7 @@ impl Program for Codex {
         let used = self.tokens.zip(self.tokens_before);
         let used = used.and_then(|(all, before)| all.since(before));
         AgentEnd {
-            answer: answer.filter(|_| matches!(end, StepEnd::Done(_))),
+            answer,
             words,
             refused: self.refused.clone(),
             spent: Spent {

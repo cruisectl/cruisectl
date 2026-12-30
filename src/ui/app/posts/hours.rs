@@ -77,13 +77,13 @@ impl App {
                 Some(false) => EMPTY_PAGE,
             };
             let why = self.with_keys(why.into());
-            self.messages.inform(&why);
+            self.front.messages.inform(&why);
             return Some(Vec::new());
         };
         if let Some(entered) = entered {
             if report.hours.is_on_the_way(entered.id) {
                 let why = self.says(ON_THE_WAY);
-                self.messages.inform(&why);
+                self.front.messages.inform(&why);
                 return Some(Vec::new());
             }
             if let EnteredState::Sent { post, gone, .. } = entered.state {
@@ -119,11 +119,11 @@ impl App {
         if asked.is_some_and(|asked| entered.stays_unclear(asked)) {
             let text = format!("{why}, and the report can't tell.\nTake it out of the report?");
             let question = Question::post(&text, PostYes::TakeOut(entered.id));
-            self.dialogs.push_front(question.into());
+            self.front.dialogs.push_front(question.into());
         } else {
             let text = format!("{why}. Read the report again first, with {{reload}}.");
             let text = self.with_keys(text);
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
         }
     }
 
@@ -161,7 +161,7 @@ impl App {
 
     /// What the form has goes into the report, and Jira doesn't hear of it.
     pub(super) fn keep_hours_here(&mut self) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
+        if self.front.engine != Engine::Connected {
             self.say_post_alone();
             return Vec::new();
         }
@@ -188,7 +188,7 @@ impl App {
             }
         }
         let effects = self.throw_post_away();
-        self.messages.inform(&said);
+        self.front.messages.inform(&said);
         effects
     }
 
@@ -355,7 +355,7 @@ impl App {
             .report_screen()
             .is_some_and(|screen| screen.hours.forget());
         if is_lost {
-            self.messages.fail(LOGIN_CHANGED);
+            self.front.messages.fail(LOGIN_CHANGED);
         }
     }
 }

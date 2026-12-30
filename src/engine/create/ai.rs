@@ -29,6 +29,7 @@ mod slides;
 mod split;
 mod suggest;
 mod take_back;
+mod turn;
 mod verdict;
 mod which;
 mod write;
@@ -65,6 +66,7 @@ pub(in crate::engine) use self::rules::{
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
 const NO_AI: &str = "No AI can write stories here.";
+const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Ask again.";
 const TOO_LATE: &str = "The AI is done with this story already, so it can't be stopped.";
 const STOPPED: &str = "You stopped the AI.";
 const ENDED_AT_WORK: &str = "cruisectl ended while the AI was at work.";
@@ -98,6 +100,13 @@ impl AiDesk {
 }
 
 impl Engine {
+    /// It can take some seconds until a program has said who gets the texts. Whoever is logged in
+    /// by then may not know them, so this comes last before they are sent.
+    fn check_same_login(&self, account: &Account) -> Result<(), &'static str> {
+        let is_same = self.lock().whose.account == *account;
+        is_same.then_some(()).ok_or(OTHER_LOGIN)
+    }
+
     pub(super) async fn ask_ai(
         &self,
         account: &Account,

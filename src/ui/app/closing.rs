@@ -12,7 +12,7 @@ impl App {
     /// A single key never ends the program, it only says how.
     pub(super) fn close(&mut self) {
         if !self.closes_top() {
-            self.note = Some(Note::HowToQuit);
+            self.front.note = Some(Note::HowToQuit);
         }
     }
 
@@ -62,7 +62,9 @@ impl App {
             VimWord::Up(lines) => return self.move_lines(Cmd::MoveUp, lines),
             VimWord::Save(name) => return self.save_page(name),
             // The file has no name yet, so nobody could save it without a question.
-            VimWord::SaveAnd(_) if self.has_page_to_save() => self.messages.inform(SAVE_FIRST),
+            VimWord::SaveAnd(_) if self.has_page_to_save() => {
+                self.front.messages.inform(SAVE_FIRST);
+            }
             VimWord::SaveAnd(Cmd::Close) => return self.close_or_quit(),
             VimWord::SaveAnd(cmd) => return self.run(cmd),
             VimWord::Close => self.close(),
@@ -70,7 +72,7 @@ impl App {
             VimWord::Hint(text) => {
                 let offer = self.offer_in(text);
                 let text = self.with_keys(text.into());
-                self.messages.inform_with(&text, offer);
+                self.front.messages.inform_with(&text, offer);
             }
         }
         Vec::new()
@@ -92,7 +94,7 @@ impl App {
             None if on_report => self.run(Cmd::Report(ReportCmd::Save)),
             None if on_slides => self.run(Cmd::Slides(SlidesCmd::Save)),
             _ => {
-                self.messages.inform(NOTHING_TO_SAVE);
+                self.front.messages.inform(NOTHING_TO_SAVE);
                 Vec::new()
             }
         }

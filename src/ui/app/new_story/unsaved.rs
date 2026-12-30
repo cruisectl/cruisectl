@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::ai::writes;
-use super::{App, Dialog, Effect, Engine, Note, ON_ITS_WAY, WAITING, What};
+use super::{App, Dialog, Effect, ON_ITS_WAY, WAITING, What};
 use crate::domain::{AiRequest, StoryRequest, StoryService, Unsaved, UnsavedStage};
 use crate::ui::app::menu::Menu;
 use crate::ui::hits::{StoryStep, Target};
@@ -31,7 +31,7 @@ impl App {
                 search(story, self.drawn_at.get(), self.service())
             }
         };
-        self.messages.inform(&text);
+        self.front.messages.inform(&text);
         Vec::new()
     }
 
@@ -54,7 +54,7 @@ impl App {
             _ => writes(story).unwrap_or_else(|| self.says("Jira's answer got lost")),
         };
         let menu = Menu::new(&title, entries, self.subject());
-        self.dialogs.extend(menu.map(Dialog::Menu));
+        self.front.dialogs.extend(menu.map(Dialog::Menu));
     }
 
     pub(in crate::ui::app) fn on_step(&mut self, id: Uuid, step: StoryStep) -> Vec<Effect> {
@@ -109,11 +109,10 @@ impl App {
         name: &str,
         what: What,
     ) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
-        self.messages.inform(WAITING);
+        self.front.messages.inform(WAITING);
         let account = self.account();
         vec![self.ask(account, request, what, name)]
     }
@@ -127,7 +126,7 @@ impl App {
                 1 => "1 draft of a new story waits for another account or board.".to_string(),
                 _ => format!("{count} drafts of new stories wait for another account or board."),
             };
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
         }
         self.elsewhere = self.elsewhere.max(count);
     }

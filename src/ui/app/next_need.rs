@@ -17,7 +17,10 @@ const NOTHING_ELSE: &str = "Nothing else needs you.";
 impl App {
     pub(super) fn go_to_next_need(&mut self) {
         let Some(snapshot) = &self.snapshot else {
-            return self.messages.inform(&format!("{NOT_LOADED} loaded yet."));
+            return self
+                .front
+                .messages
+                .inform(&format!("{NOT_LOADED} loaded yet."));
         };
         let needs = work_list(snapshot).needs_you;
         if needs.is_empty() {
@@ -27,14 +30,17 @@ impl App {
             } else {
                 NOTHING_SO_FAR
             };
-            return self.messages.inform(unknown.as_deref().unwrap_or(nothing));
+            return self
+                .front
+                .messages
+                .inform(unknown.as_deref().unwrap_or(nothing));
         }
         let open = self.open_entry(&needs, snapshot);
         let mut seen = self.seen_needs(&needs, open);
         let next = needs.iter().position(|need| !seen.contains(&need.item));
         let is_new_round = next.is_none();
         let Some(at) = next.or_else(|| (0..needs.len()).find(|at| Some(*at) != open)) else {
-            return self.messages.inform(NOTHING_ELSE);
+            return self.front.messages.inform(NOTHING_ELSE);
         };
         if is_new_round {
             seen.clear();
@@ -62,7 +68,7 @@ impl App {
         let (number, count, reason) = (at + 1, needs.len(), clean(&needs[at].reason));
         let end = problem.map(|text| format!(" {text}")).unwrap_or_default();
         let text = format!("{start}{number} of {count} that need you: {reason}.{end}");
-        self.messages.inform(&text);
+        self.front.messages.inform(&text);
     }
 
     /// The round that goes on, if the page of its last entry is open or below the open one.

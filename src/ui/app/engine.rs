@@ -59,14 +59,14 @@ impl App {
     /// without its socket.
     /// During a restart it only means the old engine, so it is ignored then.
     pub(super) fn on_goodbye(&mut self) {
-        if self.engine != Engine::Starting {
+        if self.front.engine != Engine::Starting {
             self.lose_engine(Engine::Stopped);
         }
     }
 
     /// The connection is gone, which also follows a goodbye.
     pub fn on_disconnect(&mut self) {
-        if matches!(self.engine, Engine::Connected | Engine::OtherVersion) {
+        if matches!(self.front.engine, Engine::Connected | Engine::OtherVersion) {
             self.lose_engine(Engine::BrokeOff);
         }
     }
@@ -75,7 +75,7 @@ impl App {
     pub fn on_new_engine(&mut self) {
         self.on_started_engine();
         if self.demo {
-            self.messages.inform(AFRESH);
+            self.front.messages.inform(AFRESH);
         }
     }
 
@@ -96,9 +96,9 @@ impl App {
         };
         match snapshot.works_at_start() {
             None => self.works_news = WorksNews::Known,
-            Some(text) if !self.messages.has_news() => {
+            Some(text) if !self.front.messages.has_news() => {
                 self.works_news = WorksNews::Known;
-                self.messages.inform(&text);
+                self.front.messages.inform(&text);
             }
             Some(_) => {}
         }
@@ -107,7 +107,7 @@ impl App {
     /// The engine could not be restarted; `why` is for the user.
     pub fn on_failed_restart(&mut self, why: &str) {
         self.lose_engine(Engine::Stopped);
-        self.messages.fail(why);
+        self.front.messages.fail(why);
     }
 
     /// A new engine isn't ready yet, but goes on starting.
@@ -120,9 +120,9 @@ impl App {
     pub(super) fn on_welcome(&mut self, protocol: u32, version: &str, busy: usize) {
         if let RestartOffer::Later { told: Some(told) } = self.offer {
             // It was about the engine before this one.
-            self.messages.take_back(&self.why_later(told));
+            self.front.messages.take_back(&self.why_later(told));
         }
-        self.engine = if protocol == PROTOCOL {
+        self.front.engine = if protocol == PROTOCOL {
             Engine::Connected
         } else {
             Engine::OtherVersion
@@ -133,7 +133,7 @@ impl App {
         self.on_screen = None;
         self.busy = Some(busy);
         self.engine_version = version.into();
-        self.note = self.note.filter(|note| *note != Note::NoEngine);
+        self.front.note = self.front.note.filter(|note| *note != Note::NoEngine);
         self.offer = RestartOffer::Nothing;
         if protocol != PROTOCOL {
             self.ask_to_replace(&Running::Count(busy));
@@ -161,22 +161,22 @@ impl App {
             return;
         }
         if let Some(told) = told {
-            self.messages.take_back(&self.why_later(told));
+            self.front.messages.take_back(&self.why_later(told));
         }
         match why {
             None => {
                 self.offer = RestartOffer::Nothing;
                 let question = Question::restart(&self.engine_version);
-                self.ask_later(question);
+                self.front.ask_later(question);
             }
-            Some(why) if !self.messages.has_news() => self.offer_later(why),
+            Some(why) if !self.front.messages.has_news() => self.offer_later(why),
             Some(_) => {}
         }
     }
 
     pub(super) fn offer_later(&mut self, why: NotYet) {
         self.offer = RestartOffer::Later { told: Some(why) };
-        self.messages.inform(&self.why_later(why));
+        self.front.messages.inform(&self.why_later(why));
     }
 
     /// Fits into 80 columns. Which one is newer doesn't matter: a window can be older than
@@ -194,30 +194,30 @@ impl App {
     /// Whatever was asked is lost with the connection, and nobody will say what
     /// became of the changes on their way.
     fn lose_engine(&mut self, engine: Engine) {
-        self.engine = engine;
+        self.front.engine = engine;
         self.lose_story_answers();
         self.lose_post_answers();
-        self.lose_sprint_answers();
+        self.sprints.lose_answers(&mut self.front);
         self.lose_agent_answers();
         self.lose_push_answers();
-        self.opening = None;
+        self.to_open.lose_answer();
         if self.deeds.iter().any(|asked| asked.is_agreed) {
-            self.messages.fail(UNKNOWN_DEED);
+            self.front.messages.fail(UNKNOWN_DEED);
         }
         match self.sent.len() {
             0 => {}
-            1 => self.messages.fail(UNKNOWN_RESULT),
-            many => self.messages.fail(&format!(
+            1 => self.front.messages.fail(UNKNOWN_RESULT),
+            many => self.front.messages.fail(&format!(
                 "The results of {many} changes are unknown. The next sync will show them."
             )),
         }
         self.sent.clear();
         self.lose_works();
-        self.lose_aside_wishes();
-        self.lose_merge_wishes();
+        self.saved_work.lose_answers(&mut self.front);
+        self.merges.lose_answers(&mut self.front);
         self.lose_deeds();
         self.undo = None;
-        self.panes.lose(&mut self.messages);
+        self.panes.lose(&mut self.front.messages);
         self.take_story_out();
         let others = self.panes.other_stories_and_ways_mut();
         let details = self.way.stories_mut().chain(&mut self.detail).chain(others);
@@ -232,25 +232,25 @@ impl App {
             snapshot.under_way.clear();
         }
         self.forget_keys();
-        self.messages.drop_seen();
+        self.front.messages.drop_seen();
     }
 
     /// After a no, the message line says what to do.
     pub(super) fn ask_to_replace(&mut self, running: &Running) {
         let works = self.works_at_stop(running);
         let question = Question::replace(&self.engine_version, running, works);
-        self.ask_later(question);
+        self.front.ask_later(question);
     }
 
     /// For the key: asks first if that could end something.
     pub(super) fn on_restart_key(&mut self) -> Vec<Effect> {
         let running = self.sessions_to_lose();
         let may_end = !running.is_empty() || self.works_at_stop(&running).is_some();
-        if self.engine == Engine::OtherVersion && may_end {
+        if self.front.engine == Engine::OtherVersion && may_end {
             // Once, and before what is open.
-            self.dialogs.retain(|dialog| !dialog.is_restart());
+            self.front.dialogs.retain(|dialog| !dialog.is_restart());
             self.ask_to_replace(&running);
-            self.dialogs.rotate_right(1);
+            self.front.dialogs.rotate_right(1);
             return Vec::new();
         }
         self.restart_engine()
@@ -264,7 +264,7 @@ impl App {
     /// `asks` is whether to ask even if nobody is working.
     pub(super) fn shut_down(&mut self, asks: bool) -> Vec<Effect> {
         let shutdown = vec![Effect::Send(ToEngine::Shutdown)];
-        if !matches!(self.engine, Engine::Connected | Engine::OtherVersion) {
+        if !matches!(self.front.engine, Engine::Connected | Engine::OtherVersion) {
             return self.dispatch(shutdown);
         }
         let running = self.sessions_to_lose();
@@ -279,23 +279,13 @@ impl App {
         let running = self.sessions_to_lose();
         let works = self.works_at_stop(&running);
         let question = Question::shutdown(running, works);
-        self.ask_later(question);
-    }
-
-    /// Tells the user to wait for something that only the engine can bring. Without one,
-    /// they hear that instead.
-    pub(super) fn ask_to_wait(&mut self, text: &str) {
-        if self.engine == Engine::Connected {
-            self.messages.inform(text);
-        } else {
-            self.note = Some(Note::NoEngine);
-        }
+        self.front.ask_later(question);
     }
 
     /// Whether the key for a restart of the engine works.
     pub(super) fn can_restart(&self) -> bool {
         matches!(
-            self.engine,
+            self.front.engine,
             Engine::Stopped | Engine::BrokeOff | Engine::Late | Engine::OtherVersion
         )
     }

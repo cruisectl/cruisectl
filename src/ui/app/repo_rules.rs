@@ -61,7 +61,7 @@ impl App {
 
     fn decide_about_rule(&mut self, wish: Option<(String, RuleWish)>) -> Vec<Effect> {
         let Some((repo, wish)) = wish else {
-            self.messages.inform(NO_SUGGESTION);
+            self.front.messages.inform(NO_SUGGESTION);
             return Vec::new();
         };
         let at = Subject::Rules(repo.clone());
@@ -75,7 +75,7 @@ impl App {
         let effects = self.ask_about_said(at, request, "The rule");
         if let Some(text) = where_to.filter(|_| !effects.is_empty()) {
             let text = self.with_keys(text.into());
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
         }
         effects
     }
@@ -84,20 +84,24 @@ impl App {
     fn open_commented_pr(&mut self, is_comment: bool, link: Option<&str>) -> Vec<Effect> {
         if !is_comment {
             let text = self.with_keys(NO_COMMENT.into());
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
             return Vec::new();
         }
         if self.demo {
-            self.messages
+            self.front
+                .messages
                 .inform("The pull requests of the demo have no page.");
             return Vec::new();
         }
         let Some(page) = link.and_then(browser::page_on_github) else {
-            self.messages
+            self.front
+                .messages
                 .inform("The page of this pull request isn't known.");
             return Vec::new();
         };
-        self.messages.inform("Opening the page in the browser.");
+        self.front
+            .messages
+            .inform("Opening the page in the browser.");
         vec![Effect::Browse(page)]
     }
 

@@ -6,7 +6,7 @@ expression: ui.text()
 [1 Overview]  2 Story   3 Agent   4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
 ❯Waiting for others
- ● copilot       Works on it   4m
+ ● codex         Works on it   4m
 
  Pull request  #90 Fix date parsing   draft
  State         ✗ Not clean

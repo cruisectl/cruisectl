@@ -27,7 +27,7 @@ impl App {
     pub(super) fn run_on_panes(&mut self, cmd: PaneCmd, count: Option<usize>) -> Vec<Effect> {
         if !self.panes.is_shown {
             let offer = Target::Cmd(Cmd::Show(ScreenId::Agents));
-            self.messages.inform_with(ELSEWHERE, Some(offer));
+            self.front.messages.inform_with(ELSEWHERE, Some(offer));
             return Vec::new();
         }
         self.follow_story();
@@ -46,16 +46,17 @@ impl App {
             Ok(tabs) => {
                 let was_split = self.panes.visible().len() > 1;
                 self.arrange(tabs);
-                self.panes.say_if_hidden(was_split, &mut self.messages);
+                self.panes
+                    .say_if_hidden(was_split, &mut self.front.messages);
                 if let Some(session) = closed {
-                    self.panes.say_closed(session, &mut self.messages);
+                    self.panes.say_closed(session, &mut self.front.messages);
                 }
                 if cmd == PaneCmd::Only {
-                    self.panes.say_only(&mut self.messages);
+                    self.panes.say_only(&mut self.front.messages);
                 }
             }
             Err("") => {}
-            Err(text) => self.messages.inform(text),
+            Err(text) => self.front.messages.inform(text),
         }
         Vec::new()
     }
@@ -114,7 +115,7 @@ impl App {
         let space = self.panes.space();
         let tabs = self.panes.tabs.change(|tab| tab.focus(space, to));
         if tabs == self.panes.tabs {
-            self.messages.inform(NOT_THERE);
+            self.front.messages.inform(NOT_THERE);
         } else {
             self.arrange(tabs);
         }
@@ -136,7 +137,7 @@ impl App {
         self.panes.set(tabs);
         self.take_story_out();
         if is_other_tab {
-            self.panes.end_together(&mut self.messages);
+            self.panes.end_together(&mut self.front.messages);
         }
         if is_other_pane && let Some(terminal) = self.panes.open_mut() {
             // It may still be typing with others, but the user no longer is.

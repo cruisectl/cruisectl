@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect};
 use crate::domain::{AgentAnswer, AgentRequest};
 use crate::ui::forms::push;
 use crate::ui::screens::words::count;
@@ -39,15 +39,14 @@ impl App {
     /// For the key, on this session or on none.
     pub(super) fn begin_push(&mut self, session: Option<Uuid>) -> Vec<Effect> {
         let Some(id) = session else {
-            self.messages.inform(NOTHING);
+            self.front.messages.inform(NOTHING);
             return Vec::new();
         };
         if let Some((problem, _)) = self.why_not_push(id) {
-            self.messages.inform(problem);
+            self.front.messages.inform(problem);
             return Vec::new();
         }
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let form = push::open(id, clean(&self.panes.name_of(id)));
@@ -79,18 +78,16 @@ impl App {
             AgentRequest::Push(order) => (order.session, true),
             _ => return Vec::new(),
         };
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let effect = self.send_to_agents(request);
-        self.last_id += 1;
-        let id = self.last_id;
+        let id = self.front.next_id();
         if let Some(form) = self.form() {
             form.waits_for = Some(id);
         }
         self.agents.pushes.push(AskedPush {
-            ask: self.last_ask,
+            ask: self.front.last_ask,
             session,
             form: id,
             sends,
@@ -122,19 +119,19 @@ impl App {
             AgentAnswer::Pushed { branch, commits } => {
                 self.drop_form(form);
                 let commits = count(*commits, "commit", "commits");
-                self.messages.inform(&format!(
+                self.front.messages.inform(&format!(
                     "Pushed {commits} to {}. To open a pull request, use :pr on the story.",
                     clean(branch)
                 ));
             }
             AgentAnswer::Failed(why) if sends => {
                 self.reopen_form(form);
-                self.messages.fail(why);
+                self.front.messages.fail(why);
             }
             // Whoever has closed the page doesn't want to know any more.
             AgentAnswer::Failed(why) if self.awaits(form) => {
                 self.drop_form(form);
-                self.messages.fail(why);
+                self.front.messages.fail(why);
             }
             _ => self.drop_form(form),
         }
@@ -149,7 +146,7 @@ impl App {
     pub(super) fn lose_push_answers(&mut self) {
         for asked in std::mem::take(&mut self.agents.pushes) {
             if asked.sends {
-                self.messages.fail(UNCLEAR);
+                self.front.messages.fail(UNCLEAR);
             } else {
                 self.drop_form(asked.form);
             }

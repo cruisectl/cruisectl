@@ -81,7 +81,7 @@ fn the_overview_says_who_has_to_act() {
         (133, "Lena", "Review #83"),
         (129, "You", "Review #91"),
         (151, "claude", "Works on it"),
-        (148, "copilot", "Works on it"),
+        (148, "codex", "Works on it"),
         (157, "You", "Clarify the story"),
         (155, "Next", "Start the story"),
         (158, "Next", "Take the story"),

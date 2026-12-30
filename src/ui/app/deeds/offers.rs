@@ -56,7 +56,7 @@ impl App {
     pub(super) fn finish_form(&mut self, id: u64, asked: &Asked) {
         let is_its = |form: &&OpenForm| form.waits_for == Some(id);
         let aside = self.aside.iter().find(is_its);
-        let open = self.dialogs.iter().find_map(|dialog| match dialog {
+        let open = self.front.dialogs.iter().find_map(|dialog| match dialog {
             super::Dialog::Form(form) => Some(&**form).filter(is_its),
             _ => None,
         });
@@ -108,7 +108,7 @@ impl App {
 
     /// Asks the next question, unless the user is in the middle of something.
     pub(in crate::ui::app) fn make_offer(&mut self) -> Vec<Effect> {
-        let is_busy = !self.dialogs.is_empty()
+        let is_busy = !self.front.dialogs.is_empty()
             || self.prompt.is_some()
             || self.is_covered()
             || self.panes.open().is_some()
@@ -116,7 +116,7 @@ impl App {
         let Some(snapshot) = &self.snapshot else {
             return Vec::new();
         };
-        if is_busy || self.engine != Engine::Connected {
+        if is_busy || self.front.engine != Engine::Connected {
             return Vec::new();
         }
         self.offers
@@ -133,7 +133,7 @@ impl App {
             After::Finish(key) => {
                 let question = merged.and_then(|(pr, _)| finish(&key, &pr, snapshot));
                 if let Some(question) = question {
-                    self.ask_later(question);
+                    self.front.ask_later(question);
                 }
                 Vec::new()
             }
@@ -144,7 +144,7 @@ impl App {
             }
             After::GoBack(key) => {
                 let question = go_back(&key, snapshot);
-                self.dialogs.extend(question.map(Into::into));
+                self.front.dialogs.extend(question.map(Into::into));
                 Vec::new()
             }
         }

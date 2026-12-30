@@ -53,7 +53,7 @@ impl App {
             }
             Some(ItemRef::Story(key)) => self.edit_story(&key),
             _ => {
-                self.messages.inform(NO_STORY);
+                self.front.messages.inform(NO_STORY);
                 Vec::new()
             }
         }
@@ -162,7 +162,7 @@ impl App {
         );
         let question = Question::story(&text, Yes::EditAgain(key.clone()))
             .with_notice(ToShow::Replaced(notice.id));
-        self.ask_later(question);
+        self.front.ask_later(question);
     }
 }
 

@@ -43,7 +43,7 @@ impl App {
     pub(super) fn open_settings(&mut self) -> Vec<Effect> {
         let file = self.settings.to_open();
         if file.is_none() {
-            self.messages.inform(NO_SETTINGS);
+            self.front.messages.inform(NO_SETTINGS);
         }
         file.map(Effect::View).into_iter().collect()
     }
@@ -57,9 +57,9 @@ impl App {
             Some(Err(why)) => {
                 let text =
                     format!("{why} Open :settings again to repair this, or cruisectl won't start.");
-                self.messages.fail(&text);
+                self.front.messages.fail(&text);
             }
-            _ => self.messages.inform(ONCE_SAVED),
+            _ => self.front.messages.inform(ONCE_SAVED),
         }
     }
 }

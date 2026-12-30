@@ -128,10 +128,10 @@ impl App {
     pub(super) fn say_kept(&mut self, kept: Option<&str>, moved: Option<&str>, is_foreign: bool) {
         if let Some(why) = moved {
             self.end_saving();
-            self.messages.fail(why);
+            self.front.messages.fail(why);
         } else if let Some(kept) = kept.filter(|_| !self.is_saving()) {
             let text = if is_foreign { ELSEWHERE } else { kept };
-            self.messages.go_on(SAVING, text);
+            self.front.messages.go_on(SAVING, text);
         }
     }
 
@@ -143,13 +143,13 @@ impl App {
     /// Something else became of the text of a closed form.
     pub(super) fn end_saving(&mut self) {
         if !self.is_saving() {
-            self.messages.take_back(SAVING);
+            self.front.messages.take_back(SAVING);
         }
     }
 
     /// The engine ended before it said whether it saved the text.
     pub(super) fn say_unknown_save(&mut self) {
-        self.messages.take_back(SAVING);
-        self.messages.fail(UNKNOWN);
+        self.front.messages.take_back(SAVING);
+        self.front.messages.fail(UNKNOWN);
     }
 }

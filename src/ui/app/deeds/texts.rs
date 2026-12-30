@@ -12,7 +12,7 @@ use crate::domain::{
 use crate::protocol::{DraftRequest, ToEngine};
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::questions::Question;
-use crate::ui::app::{App, Effect, Engine, Leaving, Note};
+use crate::ui::app::{App, Effect, Leaving};
 use crate::ui::forms::Form;
 use crate::ui::screens::detail::Detail;
 
@@ -78,7 +78,8 @@ impl App {
         match kept {
             Some((id, deed)) => {
                 let is_reason = is_reason(&deed);
-                self.messages
+                self.front
+                    .messages
                     .inform(if is_reason { REASON_BACK } else { BACK });
                 OpenForm {
                     text: id.into(),
@@ -95,7 +96,7 @@ impl App {
         let unkept = self.form().filter(|form| form.form.has_unkept_text());
         if let Some(form) = unkept {
             let question = Question::drop_unkept(form.form.asks_to_leave());
-            self.dialogs.push_front(question.into());
+            self.front.dialogs.push_front(question.into());
             return;
         }
         let texts = self.snapshot.iter().flat_map(|snapshot| &snapshot.texts);
@@ -104,7 +105,7 @@ impl App {
             form.form.holds().is_some() || kept.iter().any(|id| form.text.names(*id))
         });
         if has_text {
-            self.dialogs.push_front(Question::drop_text().into());
+            self.front.dialogs.push_front(Question::drop_text().into());
         } else {
             self.close_form();
         }
@@ -135,8 +136,8 @@ impl App {
     }
 
     pub(in crate::ui::app) fn close_form(&mut self) {
-        if matches!(self.dialogs.front(), Some(Dialog::Form(_))) {
-            self.dialogs.pop_front();
+        if matches!(self.front.dialogs.front(), Some(Dialog::Form(_))) {
+            self.front.dialogs.pop_front();
         }
     }
 
@@ -151,12 +152,10 @@ impl App {
 
     /// Returns the number of the question too.
     pub(in crate::ui::app) fn ask_draft(&mut self, request: DraftRequest) -> Option<(u64, Effect)> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return None;
         }
-        self.last_ask += 1;
-        let ask = self.last_ask;
+        let ask = self.front.next_ask();
         Some((ask, Effect::Send(ToEngine::Draft { ask, request })))
     }
 
@@ -179,7 +178,7 @@ impl App {
         answer: &Result<Option<Box<ReviewDraft>>, String>,
     ) {
         if let Err(why) = answer {
-            self.messages.fail(why);
+            self.front.messages.fail(why);
         }
         if let Some(form) = self.form().filter(|form| form.draft_ask == Some(ask)) {
             form.draft_ask = None;
@@ -202,11 +201,11 @@ impl App {
         let now = self.snapshot.as_ref().and_then(|s| s.github_me.clone());
         if let Some(now) = now.filter(|now| me.as_ref() != Some(&now.id)) {
             let question = Question::other_login(now, errand);
-            self.dialogs.push_front(question.into());
+            self.front.dialogs.push_front(question.into());
             return Vec::new();
         }
         let effects = self.send_new(me, errand);
-        let id = (!effects.is_empty()).then_some(self.last_id);
+        let id = (!effects.is_empty()).then_some(self.front.last_id);
         if let Some(form) = self.form() {
             form.waits_for = id;
         }
@@ -218,7 +217,7 @@ impl App {
     pub(in crate::ui::app) fn go_on_as(&mut self, me: &Person, errand: Errand) -> Vec<Effect> {
         let now = self.snapshot.as_ref().and_then(|s| s.github_me.as_ref());
         if now.is_none_or(|now| now.id != me.id) {
-            self.messages.inform(CHANGED_AGAIN);
+            self.front.messages.inform(CHANGED_AGAIN);
             return Vec::new();
         }
         if let Some(form) = self.form() {
@@ -232,8 +231,8 @@ impl App {
         let is_its = |form: &OpenForm| form.waits_for == Some(asked.id);
         let of_dialog =
             |dialog: &Dialog| matches!(dialog, Dialog::Form(form) if is_its(form.as_ref()));
-        let place = self.dialogs.iter().position(of_dialog);
-        if let Some(Dialog::Form(form)) = place.and_then(|place| self.dialogs.remove(place)) {
+        let place = self.front.dialogs.iter().position(of_dialog);
+        if let Some(Dialog::Form(form)) = place.and_then(|place| self.front.dialogs.remove(place)) {
             self.aside.push(*form);
         }
         if let Some(form) = self.aside.iter_mut().find(|form| is_its(form)) {
@@ -257,16 +256,17 @@ impl App {
             match snapshot.texts.len() {
                 0 => {}
                 1 if has_reason => self
+                    .front
                     .messages
                     .inform("One of your texts is kept. Go on where you wrote it."),
-                many if has_reason => self.messages.inform(&format!(
+                many if has_reason => self.front.messages.inform(&format!(
                     "{many} of your texts are kept. Go on where you wrote them."
                 )),
-                1 => self.messages.inform(
+                1 => self.front.messages.inform(
                     "One of your texts may not be on GitHub. Go on where you wrote it, or see \
                      the log.",
                 ),
-                many => self.messages.inform(&format!(
+                many => self.front.messages.inform(&format!(
                     "{many} of your texts may not be on GitHub. Go on where you wrote them."
                 )),
             }
@@ -279,16 +279,16 @@ impl App {
                 Some(End::Made) => self.finish_aside(&form),
                 Some(End::NotMade) => {
                     self.come_back(form);
-                    self.messages.fail(NOT_DONE);
+                    self.front.messages.fail(NOT_DONE);
                 }
                 Some(End::Unclear) => {
                     self.come_back(form);
-                    self.messages.fail(UNCLEAR);
+                    self.front.messages.fail(UNCLEAR);
                 }
             }
         }
         if let Some(item) = self.made.clone()
-            && self.dialogs.is_empty()
+            && self.front.dialogs.is_empty()
             && self.prompt.is_none()
             && !self.is_covered()
             && self.panes.open().is_none()
@@ -301,7 +301,7 @@ impl App {
     pub(in crate::ui::app) fn open_made(&mut self, item: &ItemRef) {
         let opened = self.snapshot.as_ref().map(|s| Detail::open(item, s));
         let Some(Ok(detail)) = opened else {
-            return self.messages.inform(NOT_LISTED);
+            return self.front.messages.inform(NOT_LISTED);
         };
         self.uncover();
         if self.panes.open().is_some() {
@@ -317,7 +317,7 @@ impl App {
     pub(in crate::ui::app) fn has_text_at_risk(&self) -> bool {
         let has_text = |form: &OpenForm| form.form.holds().is_some() || form.form.has_unkept_text();
         // One in an open form can only be lost in a window without room.
-        let mut dialogs = self.dialogs.iter();
+        let mut dialogs = self.front.dialogs.iter();
         let is_open = dialogs.any(|dialog| matches!(dialog, Dialog::Form(form) if has_text(form)));
         let mut agreed = self.deeds.iter().filter(|asked| asked.is_agreed);
         let mut aside = self.aside.iter().filter(|form| form.taken.is_none());
@@ -335,7 +335,7 @@ impl App {
             return self.leave(leaving);
         }
         let question = Question::leave(&why.join(" "), leaving);
-        self.dialogs.push_front(question.into());
+        self.front.dialogs.push_front(question.into());
         Vec::new()
     }
 
