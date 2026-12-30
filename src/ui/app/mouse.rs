@@ -11,7 +11,7 @@ use ratatui::layout::Position;
 use super::dialogs::Dialog;
 use super::possible::{cmd_of, is_general, is_move};
 use super::shown::was_before;
-use super::{App, Effect};
+use super::{App, Effect, around};
 use crate::ui::Cmd;
 use crate::ui::command;
 use crate::ui::hits::{Hit, Pane, RowId, Spot, Target};
@@ -407,10 +407,7 @@ impl App {
             Target::Deed(link) => self.open_deed(Some(link)),
             Target::Unsaved(id, step) => self.on_step(id, step),
             Target::Post(id) => self.open_unsent(id),
-            Target::Sprint(step) => {
-                let (sprints, mut around) = self.sprints();
-                sprints.on_step(step, &mut around)
-            }
+            Target::Sprint(step) => self.sprints.on_step(step, &mut around!(self)),
             Target::Way(cmd, name, plan) => self.go_way(cmd, &name, &plan),
             Target::Item(item) => {
                 self.open_made(&item);

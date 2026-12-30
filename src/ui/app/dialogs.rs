@@ -22,7 +22,7 @@ use super::sprints::SprintBox;
 use super::start_agent::Starting;
 use super::typed::TypedWord;
 use super::why::WhyBox;
-use super::{App, Effect};
+use super::{App, Effect, around};
 use crate::domain::{Action, Consent, PostRequest, StoryRequest};
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::below;
@@ -454,10 +454,7 @@ impl App {
                 let wish = ideas.on_key(event, now);
                 self.on_ideas_wish(wish)
             }
-            Some(Dialog::Sprint(_)) => {
-                let (sprints, mut around) = self.sprints();
-                sprints.on_key(event, now, &mut around)
-            }
+            Some(Dialog::Sprint(_)) => self.sprints.on_key(event, now, &mut around!(self)),
             Some(Dialog::Agent(_)) => self.on_agent_key(event, now),
             Some(Dialog::Form(_)) => self.on_form_key(event, now),
             Some(Dialog::Typed(_)) => self.on_typed_key(event, now),
@@ -663,10 +660,7 @@ impl App {
             Answer::Replace => self.restart_engine(),
             Answer::Story(yes) => self.on_yes(yes),
             Answer::Post(yes) => self.on_post_yes(yes),
-            Answer::Sprint(yes) => {
-                let (sprints, mut around) = self.sprints();
-                sprints.on_yes(yes, &mut around)
-            }
+            Answer::Sprint(yes) => self.sprints.on_yes(yes, &mut around!(self)),
             answer => {
                 self.front.dialogs.pop_front();
                 self.settle_for_pane(answer)

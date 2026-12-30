@@ -125,7 +125,7 @@ use crate::story_draft::{EditedPost, EditedText};
 use deeds::{Asked, Offer, OpenForm};
 use dialogs::Sent;
 use engine::{Engine, RestartOffer, WorksNews};
-use front::{Around, Front};
+use front::{Around, Front, around};
 use mouse::Click;
 use on_top::OnTop;
 use panes::Panes;
@@ -522,8 +522,7 @@ impl App {
             }
             ToUi::Sprint { ask, answer } => {
                 self.last_click = None;
-                let (sprints, mut around) = self.sprints();
-                sprints.on_answer(ask, *answer, &mut around);
+                self.sprints.on_answer(ask, *answer, &mut around!(self));
             }
             ToUi::Agent { ask, answer } => {
                 self.last_click = None;

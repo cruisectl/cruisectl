@@ -85,6 +85,21 @@ pub(super) struct Around<'a> {
     pub drawn_at: Timestamp,
 }
 
+/// [`Around`] for a part of `App`, as in `self.sprints.on_step(step, &mut around!(self))`. It is a
+/// macro, because a function would borrow the part too. A part that needs only [`Front`] gets
+/// `&mut self.front`.
+macro_rules! around {
+    ($app:expr) => {
+        $crate::ui::app::front::Around {
+            front: &mut $app.front,
+            snapshot: $app.snapshot.as_ref(),
+            time_zone: &$app.time_zone,
+            drawn_at: $app.drawn_at.get(),
+        }
+    };
+}
+pub(super) use around;
+
 impl Around<'_> {
     pub fn account(&self) -> Option<JiraAccount> {
         self.snapshot?.account.clone()
