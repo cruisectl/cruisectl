@@ -548,9 +548,11 @@ If the repo also allows another agent and names no `reviewer`, OpenCode with thi
 
 ## Rules that an AI suggests
 
-An AI can look through the review comments in a repo for things that come up again and again, and suggest rules for them. `:rules` lists the repos of your settings. `Enter` opens one of them, and `r` asks an AI, or stops it. It needs at least three comments from two pull requests, and before it gets any, cruisectl asks you.
+An AI can look through the review comments in a repo for things that come up again and again, and suggest rules for them. `:rules` lists the repos of your settings. `Enter` opens one of them, and `r` asks an AI, or stops it. It needs at least three comments from two pull requests.
 
-The comments are those that cruisectl has kept while it read pull requests, and what its own reviewer has found, not all that there are on GitHub.
+Before an AI gets review comments for the first time, cruisectl asks you. Your yes stays, and counts for every repo whose settings let this program see its code: `r` in another repo sends the comments there at once. cruisectl asks again if the program would send them to another service. Each time counts towards your usage limit.
+
+The comments are not all that there are on GitHub, only those that cruisectl has kept while it read pull requests. What its own reviewer finds in an agent's work is added when cruisectl forgets that work.
 
 Each suggestion says how the rule could be kept:
 
@@ -561,7 +563,7 @@ Each suggestion says how the rule could be kept:
 
 `Enter` on a suggestion shows the comments that it comes from, and `o` on a comment opens its pull request. If the AI didn't get everything, or some of its suggestions were left out, the end of the list says so.
 
-`x` declines a suggestion. It then stands under **Declined**, and the AI is told not to suggest it again. `x` there takes that back.
+`x` declines a suggestion. It then stands under **Declined**, and the AI is told not to suggest it again. `x` there takes that back. If the newest answer has the suggestion too, it goes up again. If not, it goes away until an AI suggests it again.
 
 **cruisectl doesn't write a rule down.** Copy it with `y` and add it to your repo yourself.
 
