@@ -1,0 +1,28 @@
+---
+source: tests/ui/rules.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Rules]        4 days left
+────────────────────────────────────────────────────────────────────────────────
+ shop/pay
+
+ Claude Code looked 2h ago. 7 comments are new since.
+
+ Suggestions
+   ▸ Linter    Find calls of `Instant::now` in src/domain.         3 comments
+   ▸ Sentence  Name the unit of a number, such as `wait_seconds`.  3 comments
+ ❯ ▸ Remove    - Run the tests before each commit                      line 3
+
+ AGENTS.md, line 3, could go.
+ The AI says that line 17 says the same. Its reason:
+ │ Both ask for the same.
+ This would go:
+ │ - Run the tests before each commit
+ This would stay:
+ │ - Before a commit, run all tests
+ Compare them yourself. cruisectl doesn't change the repo, so take the lines
+ out yourself.
+
+
+
+ Esc Back   Enter Show lines   x Decline   r Ask an AI   Space Menu   ? Keys

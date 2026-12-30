@@ -1,0 +1,28 @@
+---
+source: tests/ui/rules.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Rules]        4 days left
+────────────────────────────────────────────────────────────────────────────────
+ shop/pay
+
+ Claude Code looked 2h ago. 7 comments are new since.
+
+ Suggestions
+   ▾ Linter    Find calls of `Instant::now` in src/domain.         3 comments
+ ❯     #85     Please pass the time in, or the test can't set it.          3d
+       #88     Same here: take the time from outside.                      3d
+       #88     This comment is gone.
+   ▸ Sentence  Name the unit of a number, such as `wait_seconds`.  3 comments
+   ▸ Remove    - Run the tests before each commit                      line 3
+
+ #85, src/domain/due.rs:7
+ lena, 3d ago
+ │ Please pass the time in, or the test can't set it.
+
+
+
+
+
+
+ Esc Back   o Open pull request   r Ask an AI   y Copy   Space Menu   ? Keys

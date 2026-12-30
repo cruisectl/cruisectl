@@ -48,6 +48,10 @@ impl Programs for MadeUp {
         let answer = match job.data["note"].as_str() {
             // Only a pull request that is to be split has a size that it should have.
             _ if job.data.get("most_lines").is_some() => split(&job.data),
+            // Only the rules for a repo come from its guide too.
+            _ if job.data["guide"].is_array() && job.data["comments"].is_array() => {
+                rules(&job.data)
+            }
             // Only a pull request has files.
             _ if job.data["files"].is_array() => hints(&job.data),
             // And only its comments come in threads.
@@ -176,6 +180,47 @@ fn hints(pr: &serde_json::Value) -> serde_json::Value {
         "criteria": criteria.collect::<Vec<_>>(),
         "places": places,
     })
+}
+
+/// What the made-up comments repeat, and a line that the made-up guide has twice.
+fn rules(repo: &serde_json::Value) -> serde_json::Value {
+    let list = |value: &serde_json::Value| value.as_array().cloned().unwrap_or_default();
+    let comments = list(&repo["comments"]);
+    let about = |word: &str| -> Vec<serde_json::Value> {
+        let has_it = |it: &&serde_json::Value| {
+            let words = it["words"].as_str();
+            words.is_some_and(|words| words.contains(word))
+        };
+        let those = comments.iter().filter(has_it);
+        those.map(|it| it["number"].clone()).collect()
+    };
+    let rules = json!([
+        {
+            "way": "linter", "words": "Find `unwrap` outside of tests.", "why": "",
+            "comments": about("unwrap"),
+        },
+        {
+            "way": "sentence",
+            "words": "Name the unit of a number, such as `wait_seconds`.",
+            "why": "A tool can't know what a number counts. The AI of the demo made this up.",
+            "comments": about("unit"),
+        },
+    ]);
+    let files = list(&repo["guide"]);
+    let removals = files.iter().filter_map(|file| {
+        let lines = list(&file["lines"]);
+        let mut same = lines.iter().filter(|line| {
+            let text = line["text"].as_str();
+            text.is_some_and(|text| text.contains("cargo test"))
+        });
+        let (stays, goes) = (same.next()?, same.next()?);
+        Some(json!({
+            "file": file["file"], "first": goes["number"], "last": goes["number"],
+            "text": goes["text"], "same_as": stays["number"],
+            "why": "Both say when to run the tests. The AI of the demo made this up.",
+        }))
+    });
+    json!({"rules": rules, "removals": removals.collect::<Vec<_>>()})
 }
 
 /// One of each kind, as far as there are comments.

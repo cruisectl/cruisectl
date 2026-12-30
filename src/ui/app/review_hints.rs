@@ -199,6 +199,7 @@ impl App {
         let place = match at {
             Subject::Replies(_) => "Its answers stand below the comments.",
             Subject::Split(_) => "Its proposal stands above the files.",
+            Subject::Rules(_) => ":rules shows what it suggests.",
             _ => "Its hints stand above the files.",
         };
         self.messages.inform(&format!("{text} {place}"));

@@ -21,6 +21,7 @@ use crate::domain::numbers::{Ran, StopKind};
 use crate::domain::put_aside::AsideId;
 use crate::domain::repo_check::RepoNeed;
 use crate::domain::report::ReportOf;
+use crate::domain::rule::RuleSuggestion;
 use crate::domain::slides::AgentsOnSlides;
 use crate::domain::{Action, Cause, ItemRef, Snapshot, StatusId, StoryKey};
 use crate::protocol::UndoOffer;
@@ -198,6 +199,9 @@ pub enum Spot {
     Repo(String),
     /// One of the things that a repo should have.
     RepoPoint(RepoNeed),
+    /// A repo that rules are suggested for, by its name.
+    RulesOf(String),
+    Rule(RuleRow),
     Noticed(NoticedRow),
     /// A story that has a slide or could have one.
     Slide(RowId),
@@ -223,6 +227,23 @@ pub enum NumberRow {
     Agent(Ran),
     /// All numbers of this repo.
     Repo(String),
+}
+
+/// A row on the page with the rules for a repo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RuleRow {
+    /// The user can decide about it.
+    Suggested(Box<RuleSuggestion>),
+    /// The user doesn't want it.
+    Declined(Box<RuleSuggestion>),
+    /// What one of these comes from, by its place.
+    Behind(Box<RuleRow>, usize),
+    /// Why the AI suggests this one, in its own words.
+    Why(Box<RuleRow>),
+    /// Why the last look that nobody asked for came to nothing.
+    LastLook,
+    /// What the user can't see here, by its place.
+    Missing(usize),
 }
 
 /// A row in the list of what agents noticed.

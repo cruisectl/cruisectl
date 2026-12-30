@@ -14,7 +14,7 @@ use crate::ui::app::ideas::{Ideas, Wish};
 use crate::ui::app::questions::Question;
 use crate::ui::command::{AiCommand, Cmd};
 use crate::ui::hits::Target;
-use crate::ui::text::fit;
+use crate::ui::text::{clean, fit};
 
 const STARTS: &str = "Your note goes to the AI. The story stands in :backlog as soon as it writes.";
 const NOTHING_WENT: &str = "Nothing was sent.";
@@ -32,6 +32,7 @@ const LOST_ANSWERS: &str =
     "The engine stopped while an AI prepared answers. Type :answers to start again.";
 const LOST_HINTS: &str = "The engine stopped while an AI was looking. Type :hints to start again.";
 const LOST_SPLIT: &str = "The engine stopped while an AI was looking. Type :split to start again.";
+const LOST_RULES: &str = "The engine stopped while an AI looked for rules. Ask it again in :rules.";
 const LOST_CHECK: &str =
     "The engine stopped while a story was checked. Type :ready to start again.";
 const LOST_CHECKS: &str = "The engine stopped during the checks. Type the same again for the rest.";
@@ -71,12 +72,13 @@ pub(super) struct Request {
 }
 
 impl Request {
-    /// Where the user sees what it says about a pull request.
-    pub fn about_pr(&self) -> Option<Subject> {
+    /// Where the user sees what it says about a pull request or a repo.
+    pub fn shown_at(&self) -> Option<Subject> {
         match &self.wanted {
             AiRequest::Hints { pr, .. } => Some(Subject::Hints(pr.clone())),
             AiRequest::Split { pr, .. } => Some(Subject::Split(pr.clone())),
             AiRequest::Replies { pr, .. } => Some(Subject::Replies(pr.clone())),
+            AiRequest::Rules { repo, .. } => Some(Subject::Rules(repo.clone())),
             _ => None,
         }
     }
@@ -165,6 +167,15 @@ impl App {
                  again stops it.",
                 pr.number
             )),
+            AiRequest::Rules { repo, .. } => {
+                let repo = clean(repo);
+                let text = format!(
+                    "The AI looks for rules in the comments of {repo}. Press {{rerun}} there to \
+                     stop it."
+                );
+                let text = self.with_keys(text);
+                self.messages.inform(&text);
+            }
             AiRequest::Report { .. } => self.messages.inform(WRITES),
             AiRequest::Slides { .. } => self.messages.inform(WRITES_SLIDES),
             _ => self.messages.inform(STARTS),
@@ -345,6 +356,10 @@ impl App {
         let mut asked = self.ai.asked.iter();
         if asked.any(|one| matches!(one.wanted, AiRequest::Replies { .. })) {
             return Some("AI prepares answers".into());
+        }
+        let mut asked = self.ai.asked.iter();
+        if asked.any(|one| matches!(one.wanted, AiRequest::Rules { .. })) {
+            return Some("AI looks for rules".into());
         }
         if self.ai.asked.iter().any(|one| one.report().is_some()) {
             return Some("AI writes a report".into());
@@ -637,6 +652,8 @@ impl App {
             LOST_SPLIT
         } else if matches!(request, AiRequest::Replies { .. }) {
             LOST_ANSWERS
+        } else if matches!(request, AiRequest::Rules { .. }) {
+            LOST_RULES
         } else if matches!(request, AiRequest::Report { .. }) {
             LOST_REPORT
         } else if matches!(request, AiRequest::Slides { .. }) {

@@ -124,6 +124,7 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:saved` | [Work that was put aside](#saved-work), so that it isn't lost |
 | `:why` | [What holds up](guide.md#why-a-story-is-stuck) the story or the pull request, like `W` |
 | `:repos` | What your repos lack before agents work in them |
+| `:rules` | [Rules](#rules-that-an-ai-suggests) that an AI suggests for your repos, from what reviewers say again and again |
 | `:shell` | Open a shell |
 | `:run` | Start a workflow of GitHub Actions |
 | `:new` | Write a new story |
@@ -559,11 +560,30 @@ To let agents use the model:
 
 If the repo also allows another agent and names no `reviewer`, OpenCode with this model reviews the work of the other one. To avoid that, name the other one, for example with `reviewer = "claude"`.
 
+## Rules that an AI suggests
+
+An AI can look through the review comments in a repo for things that come up again and again, and suggest rules for them. `:rules` lists the repos of your settings. `Enter` opens one of them, and `r` asks an AI, or stops it. It needs at least three comments from two pull requests.
+
+Before an AI gets review comments for the first time, cruisectl asks you. Your yes stays, and counts for every repo whose settings let this program see its code: `r` in another repo sends the comments there at once. cruisectl asks again if the program would send them to another service. Each time counts towards your usage limit.
+
+The comments are not all that there are on GitHub, only those that cruisectl has kept while it read pull requests. What its own reviewer finds in an agent's work is added when cruisectl forgets that work.
+
+Each suggestion says how the rule could be kept:
+
+- **Linter:** a linter could find it.
+- **Test:** a test could find it.
+- **Sentence:** it needs a sentence in the guide for agents, such as `AGENTS.md`.
+- **Remove:** lines of the guide could go, since others say the same or they are out of date. If others say the same, you see both. Whether it is so is only what the AI says.
+
+`Enter` on a suggestion shows the comments that it comes from, and the AI's reason if it gives one. `o` on a comment opens its pull request. If the AI didn't get everything, or some of its suggestions were left out, the end of the list says so.
+
+`x` declines a suggestion. It then stands under **Declined**, and the AI is told not to suggest it again. `x` there takes that back. If the newest answer has the suggestion too, it goes up again. If not, it goes away until an AI suggests it again.
+
+**cruisectl doesn't write a rule down.** Copy it with `y` and add it to your repo yourself.
+
 ## Look for rules by itself
 
-cruisectl can't show rules yet, and there is no way to give the yes that an AI needs for them. So with this setting, it only counts the comments on your computer. This section tells how it will work.
-
-An AI can look through the review comments in a repo for things that come up again and again, and suggest rules for them. With `rules_after`, it does so without being asked, once there are enough new comments:
+With `rules_after`, an AI looks for [rules](#rules-that-an-ai-suggests) without being asked, once there are enough new comments:
 
 ```toml
 [[repos]]
@@ -575,9 +595,9 @@ rules_after = 30 # new comments, at most 200; 0 is off, as without the line
 
 **With this, you allow all later looks at once, and each one costs usage**, also one that finds nothing or fails. Between two looks at the same repo there are at least 24 hours, also if no AI got anything. Only if it couldn't reach GitHub or fetch the repo, and GitHub hasn't said yet who may change the repo, cruisectl tries again after some minutes. Comments that an AI has seen once don't count as new again.
 
-- Only comments that can lead to a rule count, for example those of people who may change the repo. If fewer count than you set, nothing is sent. An AI also needs at least three comments from two pull requests.
+- Only comments that can lead to a rule count, for example those of people who may change the repo. If fewer count than you set, nothing is sent.
 - Each folder of a repo needs the line, and the highest number counts. While one of the folders is missing or the settings have a mistake, no AI looks.
-- An AI needs your yes once before it gets the comments of reviews. cruisectl never gives it for you, and without it, it asks nobody else about them either.
+- An AI needs your yes once before it gets the comments of reviews: press `r` in `:rules`. cruisectl never gives it for you, and without it, it asks nobody else about them either.
 - If you take the line out, no look begins any more, also not one that is getting ready.
 - No look begins while an AI works on a question of yours. If you ask an AI something during a look, it answers at the same time. Only a question about rules waits for the look, and one to Copilot while Copilot does the look, since it writes one answer at a time.
 

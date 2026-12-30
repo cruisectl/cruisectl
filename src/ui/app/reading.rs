@@ -239,6 +239,7 @@ impl App {
             Some(_) => "Reading the notes again.",
             None if self.is_on(ScreenId::Numbers) => "Reading the numbers again.",
             None if self.is_on(ScreenId::PutAside) => "Reading the saved work again.",
+            None if self.is_on(ScreenId::Rules) => "Reading the rules again.",
             None => "Reading GitHub again.",
         };
         self.messages.inform(text);

@@ -228,7 +228,8 @@ impl ForRepo {
         let without = [
             (
                 unknown,
-                "because GitHub doesn't say whether its people may change the repo",
+                "because cruisectl couldn't find out whether everybody whose words are in such a \
+                 comment may change the repo",
             ),
             (
                 known.unnamed(),
