@@ -15,9 +15,10 @@ use super::{Account, AiDesk, Engine};
 use crate::ai::{AiError, Answer, Choice};
 use crate::clean::clean;
 use crate::domain::{
-    AiTarget, Fingerprint, Readiness, ReadyBy, ReadyRecord, StoryAnswer, StoryDetails, StoryKey,
-    StoryRequest, StoryService, quoted,
+    Actor, AiTarget, Fingerprint, Readiness, ReadyBy, ReadyRecord, StoryAnswer, StoryDetails,
+    StoryKey, StoryRequest, StoryService, quoted,
 };
+use crate::engine::text::Label;
 use crate::engine::works::number_of_save;
 use crate::ports::PortError;
 use crate::ready::{left_out, read_answer, ready_job, rules};
@@ -227,7 +228,8 @@ impl Engine {
             Chosen::Ask(first) => return Ok(Checked::NeedsYes(first)),
         };
         let record = self.judge(ai, &choice, &story, cancel).await?;
-        Ok(Checked::Judged(self.tell_judged(*story, record).await))
+        let told = self.tell_judged(account, *story, record).await;
+        Ok(Checked::Judged(told))
     }
 
     /// The user's own word, which counts more than any other, or takes it back.
@@ -335,6 +337,10 @@ impl Engine {
                 })
             }
             Some(readiness) => {
+                // Each look at the same text finds the same, also at a whole sprint.
+                if kept.is_none_or(|kept| kept.by != ReadyBy::Rules) {
+                    self.log_check(&story, None, readiness_result(&readiness));
+                }
                 let now = Timestamp::now();
                 let found = ReadyRecord::by_rules(story.print.clone(), readiness, now);
                 let (record, is_saved) = self.keep_answer(&story, found).await;
@@ -379,35 +385,63 @@ impl Engine {
         cancel: &CancellationToken,
     ) -> Result<ReadyRecord, Trouble> {
         let desk = self.desk().ok_or(NO_AI)?;
-        let readable = desk.told_to(choice, &story.asked, &story.details).await?;
+        let told_to = desk.told_to(choice, &story.asked, &story.details);
+        let readable = unless_stopped(cancel, told_to).await?;
         let known = self.hidden_in_comments().for_agents();
         let job = ready_job(&readable, None, &known);
-        let reply = ai.programs.run(choice, &job, cancel).await?;
-        let Answer::Checked(value) = reply.answer else {
-            return Err(Trouble::bad_answer());
+        let program = choice.program.name();
+        let reply = ai.programs.run(choice, &job, cancel).await;
+        let record = reply.map_err(Trouble::from).and_then(|reply| {
+            let Answer::Checked(value) = reply.answer else {
+                return Err(Trouble::bad_answer());
+            };
+            let answer = read_answer(&value).map_err(|_| Trouble::bad_answer())?;
+            if answer.readiness == Readiness::Unknown {
+                return Err(Trouble::bad_answer());
+            }
+            Ok(ReadyRecord::by_agent(
+                story.print.clone(),
+                program.into(),
+                answer,
+                left_out(&readable, None, &known),
+                Timestamp::now(),
+            ))
+        });
+        let result = match &record {
+            Ok(record) => readiness_result(&record.answer.readiness),
+            Err(_) if cancel.is_cancelled() => "stopped",
+            Err(_) => "failed",
         };
-        let answer = read_answer(&value).map_err(|_| Trouble::bad_answer())?;
-        if answer.readiness == Readiness::Unknown {
-            return Err(Trouble::bad_answer());
-        }
-        Ok(ReadyRecord::by_agent(
-            story.print.clone(),
-            choice.program.name().into(),
-            answer,
-            left_out(&readable, None, &known),
-            Timestamp::now(),
-        ))
+        // At once, since the story went out, whatever becomes of the answer.
+        self.log_check(story, Some(program), result);
+        record
     }
 
-    async fn tell_judged(&self, story: Story, found: ReadyRecord) -> Told {
+    /// Without any text of the story or the AI, as the log is kept.
+    fn log_check(&self, story: &Story, program: Option<&str>, result: &str) {
+        let what = match program {
+            Some(name) => format!("check a story with {name}"),
+            None => "check a story".into(),
+        };
+        let label = Label {
+            what,
+            target: Some(story.key.to_string()),
+            done: String::new(),
+        };
+        let site = (!story.site.is_empty()).then(|| story.site.clone());
+        self.change(|state| state.log_event(Actor::Me, &label, site, result));
+    }
+
+    async fn tell_judged(&self, account: &Account, story: Story, found: ReadyRecord) -> Told {
         let (record, is_saved) = self.keep_answer(&story, found).await;
         let mut told = Told {
             text: told(&story.key, &record),
             readiness: record.answer.readiness.clone(),
             is_saved,
         };
-        // Whoever reads it also tells the board whether the answer still holds.
-        let now = self.details(story.key.clone(), None).await;
+        // Whoever reads it also tells the board whether the answer still holds. After another
+        // login, a story with this key can be another one.
+        let now = self.story_of(story.key.clone(), account.as_ref()).await;
         let is_other = |now: &StoryDetails| {
             now.comments_problem.is_none() && !record.is_about(&Fingerprint::of_details(now))
         };
@@ -473,6 +507,15 @@ fn with_warning(text: String, is_saved: bool) -> String {
         return text;
     }
     format!("{text} This couldn't be saved, so it's lost when the engine ends.")
+}
+
+fn readiness_result(readiness: &Readiness) -> &'static str {
+    match readiness {
+        Readiness::Ready => "ready",
+        Readiness::Unclear(_) => "unclear",
+        Readiness::TooBig(_) => "too big",
+        Readiness::Unknown => "failed",
+    }
 }
 
 /// Such as `PAY-1 is unclear, says Codex: ...`.

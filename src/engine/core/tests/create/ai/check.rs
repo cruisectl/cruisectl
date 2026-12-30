@@ -4,8 +4,11 @@ use serde_json::json;
 
 use super::consent::consent;
 use super::*;
-use crate::domain::{Holds, Readiness, ReadyBy, StoryKey, StoryMark};
-use crate::ports::{NewComment, NewPost};
+use crate::domain::samples::account;
+use crate::domain::{Actor, Holds, LogEntry, Readiness, ReadyBy, StoryKey, StoryMark};
+use crate::engine::core::tests::login::{Two, other_site};
+use crate::engine::core::tests::noted::run_sql;
+use crate::ports::{AccountNow, NewComment, NewPost};
 use crate::secrets::{Hidden, Secret};
 
 const CHECK: Uuid = Uuid::from_u128(9);
@@ -496,6 +499,9 @@ async fn a_story_that_moved_to_a_project_that_does_not_allow_it_is_not_sent() {
         let answer = a.ask(check(BARE)).await;
 
         assert_eq!(a.ai.runs().len(), usize::from(is_sent), "{answer:?}");
+        // By its new key. Something in it can't be read here.
+        let line = by_claude("OPS-9", "unclear");
+        assert_eq!(check_lines(&a), is_sent.then_some(line).as_slice());
         if !is_sent {
             let StoryAnswer::Failed(why) = answer else {
                 panic!("a failure, not {answer:?}")
@@ -503,4 +509,314 @@ async fn a_story_that_moved_to_a_project_that_does_not_allow_it_is_not_sent() {
             assert!(why.contains("the story belongs by now"), "{why}");
         }
     }
+}
+
+type Line = (Actor, String, Option<String>, String);
+
+/// Newest first.
+pub fn check_lines(a: &Author) -> Vec<Line> {
+    let line = |entry: &LogEntry| {
+        let entry = entry.clone();
+        (entry.actor, entry.what, entry.target, entry.result)
+    };
+    a.w.t.now().log.iter().map(line).collect()
+}
+
+pub fn by_claude(key: &str, result: &str) -> Line {
+    let what = "check a story with Claude Code".into();
+    (Actor::Me, what, Some(key.into()), result.into())
+}
+
+pub fn by_rules(key: &str, result: &str) -> Line {
+    let what = "check a story".into();
+    (Actor::Me, what, Some(key.into()), result.into())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_by_ai_is_logged_with_its_program_and_result() {
+    for (readiness, reason, questions) in [
+        ("ready", "", &[][..]),
+        ("unclear", "Nobody says who may pay.", &["Who may pay?"][..]),
+        ("too big", "Too many billing flows at once.", &[][..]),
+    ] {
+        let a = checker().await;
+        a.ai.say(Ok(answer(readiness, reason, questions)));
+
+        done(a.ask(check(WHOLE)).await);
+
+        assert_eq!(check_lines(&a), [by_claude(WHOLE, readiness)]);
+        // Nobody is logged in here, so there is no site to name.
+        assert_eq!(a.w.t.now().log[0].site, None);
+    }
+}
+
+/// The AI can't tell whether what it didn't get stops the story.
+#[tokio::test(start_paused = true)]
+async fn the_log_says_unclear_like_the_board_if_the_ai_did_not_get_all() {
+    let a = checker().await;
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title = "long ".repeat(20_000);
+    a.ai.say(Ok(answer("ready", "", &[])));
+
+    let text = done(a.ask(check(WHOLE)).await);
+
+    assert!(text.contains("PAY-155 is unclear"), "{text}");
+    assert_eq!(check_lines(&a), [by_claude(WHOLE, "unclear")]);
+}
+
+/// The story went to the AI, whatever becomes of the rest.
+#[tokio::test(start_paused = true)]
+async fn an_answer_is_in_the_log_before_the_story_is_read_again() {
+    let a = checker().await;
+    a.ai.take(1);
+    a.ai.say(Ok(answer("ready", "", &[])));
+    let checking = a.start(check(WHOLE)).await;
+    let slow = (StoryKey(WHOLE.into()), Duration::from_secs(3600));
+    *a.w.t.fake.slow.lock().expect("lock") = Some(slow);
+
+    wait_ms(3000).await;
+
+    assert!(!checking.is_finished(), "it has read the story already");
+    assert_eq!(check_lines(&a), [by_claude(WHOLE, "ready")]);
+    let a = a.restarted().await;
+    assert_eq!(check_lines(&a), [by_claude(WHOLE, "ready")]);
+}
+
+/// Whether it still holds is on the board. The log says what the check has found.
+#[tokio::test(start_paused = true)]
+async fn the_log_says_what_a_check_found_also_if_the_story_changes_meanwhile() {
+    let a = checker().await;
+    a.ai.take(60);
+    a.ai.say(Ok(answer("ready", "", &[])));
+    let checking = a.start(check(WHOLE)).await;
+
+    a.change(WHOLE).await;
+
+    let text = done(checking.await.expect("no panic"));
+    assert!(text.contains("changed it meanwhile"), "{text}");
+    assert_eq!(check_lines(&a), [by_claude(WHOLE, "ready")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_story_of_another_site_does_not_say_that_the_checked_one_has_changed() {
+    let two = Two::new().await;
+    let ai = FakeAi::new();
+    let file = |name: &str| two.t.dir.path().join(name);
+    std::fs::write(file("settings.toml"), "").expect("write");
+    let desk = Desk::new(drafts(&two.t.dir), Some(file("settings.toml")))
+        .with_ai(ai.clone(), file("consents.json"));
+    two.t.engine.keep_drafts(desk).await;
+
+    // The second site has the same story key with different content.
+    let other = Fake::new();
+    let comment = NewPost::Comment(NewComment {
+        key: StoryKey(WHOLE.into()),
+        mark: Uuid::new_v4(),
+        text: "Different site comment.".into(),
+        people: Vec::new(),
+        answers: None,
+        audience: None,
+    });
+    other.world.jira.post(&comment).await.expect("a comment");
+
+    ai.take(60);
+    ai.say(Ok(answer("ready", "", &[])));
+    let engine = two.t.engine.clone();
+    let request = StoryRequest::Ai(AiRequest::Check {
+        id: CHECK,
+        story: StoryKey(WHOLE.into()),
+        agreed: Some(target(Program::Claude)),
+    });
+    let checking = tokio::spawn(async move { engine.new_story(Some(account()), request).await });
+    while ai.runs().is_empty() {
+        assert!(!checking.is_finished(), "no AI has started");
+        wait_ms(10).await;
+    }
+
+    two.switch.to(AccountNow::Known(other_site()), &other);
+    two.t
+        .engine
+        .login_changed(crate::engine::core::tests::Service::Jira);
+
+    let text = done(checking.await.expect("no panic"));
+    assert_eq!(text, "PAY-155 is ready, says Claude Code.");
+    let log = two.t.now().log.clone();
+    assert_eq!(log.len(), 1, "{log:?}");
+    assert_eq!(log[0].actor, Actor::Me);
+    assert_eq!(log[0].what, "check a story with Claude Code");
+    assert_eq!(log[0].target.as_deref(), Some(WHOLE));
+    assert_eq!(log[0].result, "ready");
+    assert_eq!(log[0].site.as_deref(), Some(account().site.as_str()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_or_stopped_check_is_logged_and_a_refused_one_is_not() {
+    // Refused before asking the AI: no consent yet.
+    let a = author().await;
+    consent(a.ask(check(WHOLE)).await);
+    assert!(check_lines(&a).is_empty());
+
+    // Refused before asking the AI: moved to a project where this AI is not allowed.
+    let a = checker().await;
+    let settings = "[[repos]]\npath = \"/pay\"\njira_projects = [\"PAY\"]\nagents = [\"claude\"]\n\
+                    [[repos]]\npath = \"/ops\"\njira_projects = [\"OPS\"]\nagents = [\"codex\"]\n";
+    let file = a.w.t.dir.path().join("settings.toml");
+    std::fs::write(file, settings).expect("write");
+    let key = |name: &str| StoryKey(name.into());
+    *a.w.t.fake.new_key.lock().expect("lock") = Some((key(BARE), key("OPS-9")));
+    *a.w.t.fake.issue.lock().expect("lock") = Some((key("OPS-9"), key(OTHER)));
+    failed(a.ask(check(BARE)).await);
+    assert!(check_lines(&a).is_empty());
+
+    // AI errors and unusable answers log "failed".
+    for outcome in [
+        Err(AiError::TooSlow(Program::Claude)),
+        Err(AiError::Offline(Program::Claude)),
+        Err(AiError::Failed {
+            program: Program::Claude,
+            code: Some(1),
+        }),
+        Ok(Answer::Raw("secret raw words".into())),
+        Ok(Answer::Checked(json!({"readiness": "ready"}))),
+        Ok(answer("yes", "", &[])),
+    ] {
+        let a = checker().await;
+        a.ai.say(outcome);
+
+        failed(a.ask(check(WHOLE)).await);
+
+        assert_eq!(check_lines(&a), [by_claude(WHOLE, "failed")]);
+    }
+
+    // A stopped in-flight check logs "stopped".
+    let a = checker().await;
+    a.ai.take(60);
+    let checking = a.start(check(WHOLE)).await;
+    done(a.ask(AiRequest::Stop { id: CHECK }).await);
+    failed(checking.await.expect("no panic"));
+    assert_eq!(check_lines(&a), [by_claude(WHOLE, "stopped")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_decided_by_rules_is_logged_without_an_ai() {
+    let a = author_with("").await;
+
+    done(a.ask(check(BARE)).await);
+
+    assert_eq!(check_lines(&a), [by_rules(BARE, "unclear")]);
+    let log = format!("{:?}", a.w.t.now().log).to_lowercase();
+    assert!(!log.contains("claude"), "{log}");
+    assert!(!log.contains("codex"), "{log}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_log_has_a_finding_of_the_rules_once_for_each_text() {
+    let a = author_with("").await;
+    done(a.ask(check(BARE)).await);
+    done(a.ask(check(BARE)).await);
+    assert_eq!(check_lines(&a), [by_rules(BARE, "unclear")]);
+
+    let a = a.restarted().await;
+    done(a.ask(check(BARE)).await);
+    assert_eq!(check_lines(&a).len(), 1);
+
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title.push('!');
+    done(a.ask(check(BARE)).await);
+    assert_eq!(check_lines(&a).len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reused_check_adds_no_second_log_entry() {
+    let a = checker().await;
+    a.ai.say(Ok(answer("ready", "", &[])));
+    done(a.ask(check(WHOLE)).await);
+    assert_eq!(check_lines(&a).len(), 1);
+
+    let a = a.restarted().await;
+    done(a.ask(check(WHOLE)).await);
+    assert_eq!(check_lines(&a).len(), 1);
+
+    // Calling :ready on a story already called ready by the user adds no check entry either.
+    let a = checker().await;
+    a.say(BARE, true).await;
+    done(a.ask(check(BARE)).await);
+    assert!(check_lines(&a).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_log_of_a_check_has_no_story_text_and_no_ai_answer() {
+    let a = checker().await;
+    let details =
+        a.w.t
+            .engine
+            .details(StoryKey(WHOLE.into()), None)
+            .await
+            .expect("a story");
+    a.change(WHOLE).await;
+    a.ai.say(Ok(answer(
+        "unclear",
+        "Private reason about invoices.",
+        &["Should invoices support refunds?"],
+    )));
+    done(a.ask(check(WHOLE)).await);
+
+    a.change(OTHER).await;
+    a.ai.say(Ok(Answer::Raw("Confidential raw AI reply.".into())));
+    failed(a.ask(check(OTHER)).await);
+
+    done(a.ask(check(BARE)).await);
+
+    let bare =
+        a.w.t
+            .engine
+            .details(StoryKey(BARE.into()), None)
+            .await
+            .expect("a bare story");
+    let text = format!("{:?}", a.w.t.now().log).to_lowercase();
+    for forbidden in [
+        details.title.to_lowercase(),
+        bare.title.to_lowercase(),
+        "only cards for now".into(),
+        "private reason".into(),
+        "invoices".into(),
+        "refunds".into(),
+        "confidential raw".into(),
+        "acceptance criteria".into(),
+    ] {
+        assert!(!text.contains(&forbidden), "{forbidden} in {text}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn older_log_entries_stay_readable_beside_check_entries() {
+    let a = checker().await;
+    let legacy = r#"{"at":"2026-01-01T10:00:00Z","actor":{"Agent":"claude"},"what":"move to Done","target":"PAY-1","result":"ok"}"#;
+    run_sql(
+        &a.w.t,
+        &format!("INSERT INTO action_log (entry) VALUES ('{legacy}');"),
+    );
+
+    let a = a.restarted().await;
+    a.ai.say(Ok(answer("ready", "", &[])));
+    done(a.ask(check(WHOLE)).await);
+    done(a.ask(check(BARE)).await);
+
+    let a = a.restarted().await;
+    assert_eq!(
+        check_lines(&a),
+        vec![
+            by_rules(BARE, "unclear"),
+            by_claude(WHOLE, "ready"),
+            (
+                Actor::Agent("claude".into()),
+                "move to Done".into(),
+                Some("PAY-1".into()),
+                "ok".into(),
+            ),
+        ]
+    );
+    assert!(
+        a.w.t.now().problems.is_empty(),
+        "{:?}",
+        a.w.t.now().problems
+    );
 }
