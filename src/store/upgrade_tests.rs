@@ -106,7 +106,9 @@ fn links_drafts_and_works_survive_the_migration() {
     store.save_said(&saved_split()).expect("split");
     let comments = read(&kept_comments());
     store.keep_comments(&comments).expect("comments");
-    store.save_rules(&saved_rules()).expect("rules");
+    for saved in saved_rules() {
+        store.save_rules(&saved).expect("rules");
+    }
     drop(store);
 
     let next = [MIGRATIONS, &["DELETE FROM cache WHERE kind <> 'account'"]].concat();
@@ -137,7 +139,7 @@ fn links_drafts_and_works_survive_the_migration() {
     assert_eq!(gaps, noticed_gaps()[..1]);
     let comments = store.kept_comments("a1", &samples::pr_id().repo);
     assert_eq!(comments.expect("comments").items.len(), 3);
-    assert_eq!(store.rules().expect("rules").items, [saved_rules()]);
+    assert_eq!(store.rules().expect("rules").items, saved_rules());
 }
 
 #[test]

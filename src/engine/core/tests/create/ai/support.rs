@@ -24,7 +24,7 @@ pub const QUESTION: &str = "Which countries come first?";
 /// Never starts a program.
 pub struct FakeAi {
     /// The answers in their order. After the last one, there is always a good one.
-    says: Mutex<VecDeque<Result<Answer, AiError>>>,
+    pub says: Mutex<VecDeque<Result<Answer, AiError>>>,
     /// What each run got.
     pub runs: Mutex<Vec<(Program, Value)>>,
     /// The other services that the user had agreed to for each run.

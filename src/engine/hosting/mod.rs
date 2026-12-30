@@ -38,7 +38,7 @@ pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
 #[cfg(test)]
 pub(super) use self::requests::model_of;
-pub(super) use self::requests::{folders_of, projects_of};
+pub(super) use self::requests::{folders_of, projects_of, repos_of};
 pub use self::settings::ReadSettings;
 pub(super) use self::settings::Reader;
 use self::shown::view;

@@ -8,8 +8,8 @@ use crate::clean::clean;
 use crate::config::{AgentEntry, AiStories, Config};
 use crate::domain::{StoryDetails, StoryKey, is_github_repo};
 use crate::engine::create::desk::{Desk, on_disk};
-use crate::engine::github_account::with_names;
-use crate::engine::hosting::{self, folders_of};
+use crate::engine::github_account::{names, with_names};
+use crate::engine::hosting::{self, folders_of, repos_of};
 use crate::engine::linking::{NamedByPr, StoryOfPr};
 
 pub(super) struct Rules {
@@ -756,6 +756,27 @@ impl Desk {
             Rules::of_code(&config, &repo, &projects)
         };
         self.read(read).await
+    }
+
+    /// The repos where an AI may look for rules without being asked, and after how many new
+    /// comments. Each folder of a repo has to say so, and the highest number counts.
+    pub(super) async fn rules_after(&self) -> Result<Vec<(String, usize)>, String> {
+        self.read(|config| {
+            if config.repos.iter().all(|repo| repo.rules_after.is_none()) {
+                return Vec::new();
+            }
+            let config = with_names(config);
+            let due = names(&config).into_iter().filter_map(|name| {
+                let set: Vec<_> = repos_of(&config, &name).map(|it| it.rules_after).collect();
+                // Nobody knows what the settings of a missing folder say.
+                let is_whole = folders_of(&config, &name).len() == set.len();
+                let all: Option<Vec<usize>> = set.into_iter().collect();
+                let after = all.filter(|_| is_whole)?.into_iter().max()?;
+                Some((name, after))
+            });
+            due.collect()
+        })
+        .await
     }
 
     /// The names of the AIs whose reviews the user trusts.

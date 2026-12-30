@@ -19,6 +19,8 @@ mod notifications;
 #[cfg(test)]
 mod notifications_tests;
 mod quiet;
+#[cfg(test)]
+mod rules_tests;
 pub mod setup;
 mod sounds;
 #[cfg(test)]
@@ -148,6 +150,9 @@ pub struct RepoConfig {
     /// How often an agent tidies up here without being asked, and what it looks for. `None`
     /// is off. Each time costs usage, so only the user switches it on.
     pub tidy_ups: Option<TidyUps>,
+    /// After how many new review comments an AI looks for rules without being asked. `None` is
+    /// off, and each time costs usage.
+    pub rules_after: Option<usize>,
 }
 
 /// What has to happen before the tests can run, and before an agent can.

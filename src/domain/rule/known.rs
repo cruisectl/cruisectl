@@ -16,6 +16,10 @@ pub struct RepoRules {
     pub answer: Option<RuleAnswer>,
     /// What the user doesn't want, the newest last. Those of the answer stay in it too.
     pub declined: Vec<RuleSuggestion>,
+    /// When an AI began to look without being asked last. That can cost usage, also if it
+    /// fails, so the same comments aren't enough for another time.
+    #[serde(default)]
+    pub tried: Option<Timestamp>,
 }
 
 /// The newest answer of an AI.
@@ -53,11 +57,22 @@ pub struct RulesPage {
     pub rules: RepoRules,
     /// Those that the suggestions come from, as far as cruisectl still has them.
     pub comments: Vec<KeptComment>,
+    /// How many comments cruisectl has kept since somebody looked last. Some may not count,
+    /// since only GitHub knows who may change the repo.
+    pub new_comments: usize,
+    /// Why no AI has looked at them by itself, although the settings allow that.
+    pub hindered: Option<String>,
     /// What of all this can't be read any more, for the user.
     pub problems: Vec<String>,
 }
 
 impl RepoRules {
+    /// What was kept until then is no reason to ask again.
+    pub fn asked_last(&self) -> Option<Timestamp> {
+        let answer = self.answer.as_ref().map(|answer| answer.at);
+        answer.max(self.tried)
+    }
+
     /// What the user can still decide about, in the order of the answer.
     pub fn open(&self) -> impl Iterator<Item = &RuleSuggestion> {
         let all = self.answer.iter().flat_map(|answer| &answer.said.good);
@@ -119,6 +134,7 @@ mod tests {
                 gaps: RuleGaps::default(),
             }),
             declined: Vec::new(),
+            tried: None,
         }
     }
 

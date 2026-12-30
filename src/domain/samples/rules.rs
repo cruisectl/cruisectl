@@ -93,6 +93,7 @@ pub fn repo_rules() -> RepoRules {
     let good = suggestions();
     RepoRules {
         declined: vec![good[0].clone(), good[3].clone()],
+        tried: Some(at(4)),
         answer: Some(RuleAnswer {
             by: "Claude Code".into(),
             at: at(5),
@@ -137,6 +138,8 @@ pub fn rules_page() -> RulesPage {
     RulesPage {
         rules: repo_rules(),
         comments: comments.collect(),
+        new_comments: 7,
+        hindered: Some("Claude Code isn't logged in.".into()),
         problems: vec!["1 comment of a review couldn't be read.".into()],
     }
 }

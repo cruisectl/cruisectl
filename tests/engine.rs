@@ -6,6 +6,8 @@ mod finding;
 mod going_back;
 #[path = "engine/keys.rs"]
 mod keys;
+#[path = "engine/rules.rs"]
+mod rules;
 #[path = "engine/too_large.rs"]
 mod too_large;
 #[path = "engine/world.rs"]
@@ -15,7 +17,7 @@ use std::fs::{self, File};
 use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use cruisectl::domain::half_merge::{MergeAt, MergeEnd};
 use cruisectl::domain::put_aside::{AsideId, AsideKind};

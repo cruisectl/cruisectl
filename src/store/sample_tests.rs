@@ -13,6 +13,7 @@ use super::rules::tests::kept_comments;
 use super::works::tests::{notes, saved_ready, saved_works, step_lines, work_id};
 use super::*;
 use crate::domain::replies::Replies;
+use crate::domain::rule::RepoRules;
 use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
@@ -107,7 +108,7 @@ fn current() -> Value {
         "noticed": noticed(),
         "noticed_gap": noticed_gaps(),
         "review_comment": kept_comments(),
-        "repo_rules": [saved_rules()],
+        "repo_rules": saved_rules(),
         "commented_pr": [commented_pr()],
         "setup_answer": setup_answers(),
         "main_run": main_runs(),
@@ -159,13 +160,19 @@ pub(super) fn saved_replies() -> SavedSaid<Replies> {
     saved_said(known_replies())
 }
 
-pub(super) fn saved_rules() -> SavedRules {
-    SavedRules {
+pub(super) fn saved_rules() -> [SavedRules; 2] {
+    let of = |repo: &str, rules| SavedRules {
         whose: "a1".into(),
-        repo: pr_id().repo,
+        repo: repo.into(),
         asked: Some("5ca1ab1e".into()),
-        rules: repo_rules(),
-    }
+        rules,
+    };
+    let before = RepoRules {
+        // The sample has this one from a time before the field.
+        tried: None,
+        ..repo_rules()
+    };
+    [of("shop/pay", before), of("shop/web", repo_rules())]
 }
 
 pub(super) fn saved_split() -> SavedSaid<ProposedSplit> {
@@ -304,7 +311,7 @@ fn answers() -> [RemarkAnswer; 6] {
 /// What rules for a repo are made of, and the rules.
 fn insert_of_rules(store: &Store, kind: &str, row: &Value) -> rusqlite::Result<usize> {
     let sql = match kind {
-        "repo_rules" => "INSERT INTO repo_rules VALUES ('a1', 'shop/pay', ?1)",
+        "repo_rules" => "INSERT INTO repo_rules VALUES ('a1', ?1 ->> '$.repo', ?1)",
         "commented_pr" => "INSERT INTO commented_prs VALUES ('shop/pay', 12, 'a1', 0, ?1)",
         _ => return insert_comment(store, row),
     };
@@ -529,7 +536,7 @@ fn rows_of_every_version_can_be_read() {
             problems: kept.problems,
         });
         assert_keeps(&comments, sample.known(&kept_comments(), "review_comment"));
-        assert_keeps(&store.rules(), sample.known(&[saved_rules()], "repo_rules"));
+        assert_keeps(&store.rules(), sample.known(&saved_rules(), "repo_rules"));
         let prs = store.commented_prs("a1", &pr_id().repo).map(|kept| Loaded {
             items: kept.items,
             problems: kept.problems,

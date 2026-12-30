@@ -17,8 +17,8 @@ use crate::domain::{Content, Person, PrId, Subject, Talk};
 use crate::secrets::Hidden;
 use crate::store::{CommentsOfPr, Store};
 
+pub(in crate::engine) use known::KnownComments;
 pub use known::RulesOfRepos;
-pub(in crate::engine) use known::cannot_read;
 
 #[derive(Default)]
 pub struct ReviewComments {

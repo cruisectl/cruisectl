@@ -125,7 +125,7 @@ fn unknown(entry: &LogEntry) -> &'static str {
 }
 
 impl State {
-    fn site(&self) -> Option<String> {
+    pub fn site(&self) -> Option<String> {
         self.whose
             .account
             .as_ref()

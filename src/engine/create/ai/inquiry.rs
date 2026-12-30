@@ -17,7 +17,7 @@ use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
 use crate::ai::{Answer, Choice, Job, for_each_text};
-use crate::domain::{AiTarget, StoryAnswer, StoryKey};
+use crate::domain::{Actor, AiTarget, StoryAnswer, StoryKey};
 use crate::engine::create::desk::Desk;
 use crate::engine::state::State;
 use crate::engine::text::Label;
@@ -96,7 +96,15 @@ pub(super) trait Inquiry: Sync {
         Ok(())
     }
 
+    /// The program starts now, which can cost usage, whatever comes of it.
+    fn begin(&self, _: &mut State, _: &Logins) {}
+
     fn keep(&self, state: &mut State, beside: Self::Beside, answered: Answered<Self::Said>);
+
+    /// Who wants to know it, for the log.
+    fn actor(&self) -> Actor {
+        Actor::Me
+    }
 }
 
 /// Whose texts they are. After a logout, the account can still look the same.
@@ -276,6 +284,8 @@ impl Engine {
         let (beside, asked) = *question;
         let program = choice.program.name();
         let print = asked.print.clone();
+        let begun = self.keep_for(account, &logins, |state| wish.begin(state, &logins));
+        begun.map_err(|_| OTHER_LOGIN)?;
         let said = match answer_to(ai, &choice, asked, I::unreadable, cancel).await {
             _ if cancel.is_cancelled() => {
                 self.log_inquiry(wish, program, "stopped");
@@ -352,7 +362,7 @@ impl Engine {
             target: Some(wish.target()),
             done: String::new(),
         };
-        self.change(|state| state.log_action(&label, result));
+        self.change(|state| state.log_event(wish.actor(), &label, state.site(), result));
     }
 }
 

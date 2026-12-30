@@ -1,16 +1,18 @@
 //! What an AI has suggested as rules for each repo, and what the user didn't want.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::mem;
 
 use jiff::Timestamp;
 
-use crate::domain::Person;
-use crate::domain::rule::{KeptComment, RepoRules, RuleSuggestion, RulesPage};
+use crate::domain::rule::{
+    CommentHand, KeptComment, RepoRules, RuleComment, RuleSuggestion, RulesPage, how_many_new,
+};
+use crate::domain::{Person, StoryKey};
 use crate::engine::Engine;
 use crate::engine::state::State;
 use crate::engine::trouble::Source;
-use crate::store::{Loaded, SavedRules, Store, StoreError, UnreadRules};
+use crate::store::{SavedRules, Store, StoreError, UnreadRules};
 
 const NO_PERSON: &str = "GitHub hasn't said yet who you are. Sync, then look again.";
 const NOT_LOADED: &str = "What an AI suggested as rules before couldn't be read when the engine \
@@ -20,6 +22,19 @@ const NO_ANSWER: &str = "Nobody has asked an AI for rules for this repo yet, so 
                          changed. Ask one first.";
 const NOT_NEWEST: &str = "There are newer suggestions for this repo, so nothing was changed. Look \
                           at them first.";
+
+/// What cruisectl has of the comments in a repo.
+pub(in crate::engine) struct KnownComments {
+    /// Those that may count, each with the time when it was kept.
+    pub comments: Vec<(KeptComment, Timestamp)>,
+    /// Nobody knows what their pull requests name.
+    others: Vec<KeptComment>,
+    /// The pull requests of which that will never be known. They are under the problems.
+    damaged: BTreeSet<u32>,
+    /// What each of the pull requests has named so far, by its number, if anybody knows it.
+    named: BTreeMap<u32, Vec<StoryKey>>,
+    pub problems: Vec<String>,
+}
 
 /// Of each repo, one for each login.
 #[derive(Default)]
@@ -34,6 +49,52 @@ pub struct RulesOfRepos {
     unsaved: Vec<SavedRules>,
     /// All that the disk had before has to go first.
     is_emptied: bool,
+    by_itself: LooksByItself,
+}
+
+/// What came of the looks for rules that nobody asked for, by the repo in lowercase.
+#[derive(Default)]
+struct LooksByItself {
+    /// When the last one began. The disk only knows those that got to an AI.
+    began: HashMap<String, Timestamp>,
+    /// Why there was none.
+    hindered: HashMap<String, String>,
+}
+
+impl KnownComments {
+    pub fn told(&self, has_say: impl Fn(&CommentHand) -> bool) -> Vec<RuleComment> {
+        let all = self.comments.iter();
+        all.map(|(comment, kept)| comment.as_told(*kept, &has_say))
+            .collect()
+    }
+
+    /// Those that can lead to a rule.
+    pub fn of_use(&self) -> impl Iterator<Item = &KeptComment> {
+        let all = self.comments.iter().map(|(comment, _)| comment);
+        all.filter(|comment| !comment.is_rejected)
+    }
+
+    /// How many others would count, if somebody knew what their pull requests name. Those of
+    /// a damaged one never will.
+    pub fn unnamed(&self) -> usize {
+        let of_use = self.others.iter().filter(|comment| {
+            !comment.is_rejected && !self.damaged.contains(&comment.from.pr.number)
+        });
+        of_use.count()
+    }
+
+    /// All that these pull requests name, each once.
+    pub fn named_by(&self, prs: &BTreeSet<u32>) -> Vec<StoryKey> {
+        let named = prs.iter().filter_map(|pr| self.named.get(pr));
+        let keys: BTreeSet<&StoryKey> = named.flatten().collect();
+        keys.into_iter().cloned().collect()
+    }
+
+    /// How many are new since then. Those of people who can surely not change the repo don't
+    /// count. About all others, only GitHub knows.
+    fn how_many_new(&self, asked: Option<Timestamp>) -> usize {
+        how_many_new(&self.told(|_| true), asked)
+    }
 }
 
 impl RulesOfRepos {
@@ -53,33 +114,68 @@ impl RulesOfRepos {
 impl Engine {
     /// What the user can decide about in this repo, and the comments behind it.
     pub(in crate::engine) async fn rules_page(&self, repo: &str) -> Result<RulesPage, String> {
-        let (me, rules) = {
+        let (me, rules, hindered) = {
             let state = self.lock();
             let me = state.github_id().ok_or(NO_PERSON)?.to_string();
             let rules = state.rules_of(repo).map(|known| known.rules.clone());
-            (me, rules.unwrap_or_default())
+            let hindered = &state.rules.by_itself.hindered;
+            let hindered = hindered.get(&repo.to_lowercase()).cloned();
+            (me, rules.unwrap_or_default(), hindered)
         };
         let unread = self.has_readable_rules(repo).err();
-        let known = self.review_comments(&me, repo).await?;
+        let known = self.known_comments(&me, repo).await?;
+        let new_comments = known.how_many_new(rules.asked_last());
         let problems = unread.into_iter().chain(known.problems);
         let sources: HashSet<_> = rules.sources().cloned().collect();
-        let known = known.items.into_iter().map(|(comment, _)| comment);
+        let of_use = known.comments.into_iter().map(|(comment, _)| comment);
+        let known = of_use.chain(known.others);
         let comments = known.filter(|comment| sources.contains(&comment.from));
         Ok(RulesPage {
             comments: comments.collect(),
             rules,
+            new_comments,
+            hindered,
             problems: problems.collect(),
         })
     }
 
-    /// See [`StoreBook::review_comments`](crate::engine::works::StoreBook::review_comments).
-    pub(in crate::engine) async fn review_comments(
+    /// Those of the comments that this person has read.
+    pub(in crate::engine) async fn known_comments(
         &self,
         whose: &str,
         repo: &str,
-    ) -> Result<Loaded<(KeptComment, Timestamp)>, String> {
-        let read = self.book().review_comments(whose, repo).await;
-        read.map_err(|error| cannot_read(repo, &error))
+    ) -> Result<KnownComments, String> {
+        let kept = self.book().review_comments(whose, repo).await;
+        let kept = kept.map_err(|error| cannot_read(repo, &error))?;
+        let prs = self.book().commented_prs(whose, repo).await;
+        let prs = prs.map_err(|error| cannot_read(repo, &error))?;
+        let mut named: BTreeMap<u32, Vec<StoryKey>> = BTreeMap::new();
+        for known in prs.items {
+            if let Some(keys) = known.named {
+                named.entry(known.pr.number).or_default().extend(keys);
+            }
+        }
+        // It can name more since somebody has read its comments.
+        let of_comments: BTreeSet<_> = kept.items.iter().map(|(it, _)| &it.from.pr).collect();
+        let state = self.lock();
+        for pr in of_comments {
+            if let Some(keys) = state.keys_in_pr(pr) {
+                named.entry(pr.number).or_default().extend(keys);
+            }
+        }
+        drop(state);
+        named.retain(|number, _| !prs.damaged.contains(number));
+        let (comments, others): (Vec<_>, Vec<_>) = kept
+            .items
+            .into_iter()
+            .partition(|(comment, _)| named.contains_key(&comment.from.pr.number));
+        Ok(KnownComments {
+            comments,
+            others: others.into_iter().map(|(comment, _)| comment).collect(),
+            damaged: prs.damaged,
+            named,
+            problems: kept.problems.into_iter().chain(prs.problems).collect(),
+        })
     }
 
     /// Fails if what is known about the rules for this repo can't be read.
@@ -98,6 +194,17 @@ impl Engine {
         Ok(())
     }
 
+    /// How many of the user's comments in this repo can be new. `None` if nobody knows.
+    pub(in crate::engine) async fn new_comments(&self, repo: &str) -> Option<usize> {
+        let me = self.lock().github_id()?.to_string();
+        let known = self.known_comments(&me, repo).await.ok()?;
+        Some(known.how_many_new(self.asked_for_rules(repo)))
+    }
+
+    pub(in crate::engine) fn asked_for_rules(&self, repo: &str) -> Option<Timestamp> {
+        self.lock().rules_of(repo)?.rules.asked_last()
+    }
+
     /// The user doesn't want to see this again, or takes that back.
     pub(in crate::engine) fn decide_about_rule(
         &self,
@@ -107,7 +214,9 @@ impl Engine {
     ) -> Result<(), String> {
         self.has_readable_rules(repo)?;
         let mut state = self.lock();
-        let Some(mut known) = state.rules_of(repo).cloned() else {
+        // A look that failed leaves no answer.
+        let known = state.rules_of(repo).cloned();
+        let Some(mut known) = known.filter(|known| known.rules.answer.is_some()) else {
             return Err(NO_ANSWER.into());
         };
         if !is_unwanted {
@@ -122,7 +231,7 @@ impl Engine {
     }
 }
 
-pub(in crate::engine) fn cannot_read(repo: &str, error: &StoreError) -> String {
+fn cannot_read(repo: &str, error: &StoreError) -> String {
     format!("The comments of reviews in {repo} couldn't be read: {error}")
 }
 
@@ -136,6 +245,41 @@ fn unreadable(repo: &str) -> String {
 }
 
 impl State {
+    /// When cruisectl looked there last without being asked.
+    pub fn looked_for_rules(&self, repo: &str) -> Option<Timestamp> {
+        let began = self.rules.by_itself.began.get(&repo.to_lowercase());
+        let tried = self.rules_of(repo).and_then(|known| known.rules.tried);
+        began.copied().max(tried)
+    }
+
+    pub fn begin_look_for_rules(&mut self, repo: &str, now: Timestamp) {
+        let began = &mut self.rules.by_itself.began;
+        began.insert(repo.to_lowercase(), now);
+    }
+
+    /// `None` if nothing did.
+    pub fn hinder_rules(&mut self, repo: &str, why: Option<String>) {
+        let hindered = &mut self.rules.by_itself.hindered;
+        let repo = repo.to_lowercase();
+        match why {
+            Some(why) => hindered.insert(repo, why),
+            None => hindered.remove(&repo),
+        };
+    }
+
+    /// An AI begins now, without being asked by the user.
+    pub fn try_for_rules(&mut self, me: &str, repo: &str, now: Timestamp) {
+        let known = self.rules_of(repo).cloned();
+        let mut known = known.unwrap_or_else(|| SavedRules {
+            whose: me.into(),
+            repo: repo.into(),
+            asked: None,
+            rules: RepoRules::default(),
+        });
+        known.rules.tried = Some(now);
+        self.keep_rules(&known);
+    }
+
     /// `None` also if they are of somebody else, or until GitHub has said who is logged in.
     pub fn rules_of(&self, repo: &str) -> Option<&SavedRules> {
         let me = self.github_id()?;
@@ -146,11 +290,12 @@ impl State {
     /// The newest answer takes the place of the one before. What the user didn't want is taken
     /// as it is now, since they can have decided about more while the AI was at work.
     pub fn keep_answer_about_rules(&mut self, new: SavedRules) {
-        let declined = self.rules_of(&new.repo).map(|known| &known.rules.declined);
+        let known = self.rules_of(&new.repo).map(|known| known.rules.clone());
         let rules = RepoRules {
-            declined: declined.cloned().unwrap_or_default(),
-            ..new.rules
+            answer: new.rules.answer,
+            ..known.unwrap_or_default()
         };
+        self.hinder_rules(&new.repo, None);
         self.keep_rules(&SavedRules { rules, ..new });
     }
 
@@ -192,6 +337,7 @@ impl State {
             unsaved: known.clone(),
             known,
             is_emptied: true,
+            by_itself: LooksByItself::default(),
         };
         self.save_rules();
     }

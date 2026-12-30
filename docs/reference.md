@@ -543,6 +543,29 @@ To let agents use the model:
 
 If the repo also allows another agent and names no `reviewer`, OpenCode with this model reviews the work of the other one. To avoid that, name the other one, for example with `reviewer = "claude"`.
 
+## Look for rules by itself
+
+cruisectl can't show rules yet, so it doesn't look for them by itself either. This section tells how it will work, and the setting is read already.
+
+An AI can look through the review comments in a repo for things that come up again and again, and suggest rules for them. With `rules_after`, it does so without being asked, once there are enough new comments:
+
+```toml
+[[repos]]
+path = "~/work/web"
+github = "acme/web"
+agents = ["claude"]
+rules_after = 30 # new comments, at most 200; 0 is off, as without the line
+```
+
+**With this, you allow all later looks at once, and each one costs usage**, also one that finds nothing or fails. Between two looks at the same repo there are at least 24 hours. Comments that an AI has seen once don't count as new again.
+
+- Only comments that can lead to a rule count, for example those of people who may change the repo. If fewer count than you set, nothing is sent.
+- Each folder of a repo needs the line, and the highest number counts. While one of the folders is missing or the settings have a mistake, no AI looks.
+- An AI needs your yes once before it gets the comments of reviews. cruisectl never gives it for you.
+- No AI looks for rules while one works on a question of yours.
+
+[What is sent to whom](data-and-access.md#what-is-sent-to-whom) says what the AI gets.
+
 ## Prepare a repo
 
 `setup` is a command that installs what the tests need, such as packages. It runs in the same sandbox as the tests and with the same programs and servers, so allow the servers that it needs as the next section says. It runs:

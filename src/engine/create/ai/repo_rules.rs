@@ -21,10 +21,11 @@ use crate::ai::{RulesJob, read_rules, rules_job};
 use crate::domain::rule::{
     CommentHand, CommentHands, CommentSource, GuideFile, KeptComment, LEAST_COMMENTS, LEAST_PRS,
     RepoRules, RuleAnswer, RuleComment, RuleGaps, RuleQuestion, RuleSuggestion, RuleSuggestions,
+    how_many_new,
 };
-use crate::domain::{Person, StoryAnswer, StoryKey};
+use crate::domain::{Actor, Person, StoryAnswer, StoryKey};
 use crate::engine::create::desk::Desk;
-use crate::engine::rules::cannot_read;
+use crate::engine::rules::KnownComments;
 use crate::engine::state::State;
 use crate::engine::works::is_trusted;
 use crate::github::every_story_in;
@@ -43,6 +44,8 @@ pub(super) struct ForRepo {
     people: Mutex<HashMap<String, Option<bool>>>,
     /// The present keys of stories, for the same reason. A move to another project changes one.
     keys_now: Mutex<BTreeMap<StoryKey, StoryKey>>,
+    /// How many new comments it takes. `None` if the user asks.
+    after: Option<usize>,
 }
 
 pub(super) struct BesideRules {
@@ -52,47 +55,19 @@ pub(super) struct BesideRules {
     places: CommentPlaces,
 }
 
-/// What cruisectl has of the repo's comments.
-struct KnownComments {
-    /// Those that may count, each with the time when it was kept.
-    comments: Vec<(KeptComment, Timestamp)>,
-    /// How many others would count, if somebody knew what their pull requests name. Those of
-    /// a damaged one never will, and are under the problems.
-    unnamed: usize,
-    /// What each of the pull requests has named so far, by its number, if anybody knows it.
-    named: BTreeMap<u32, Vec<StoryKey>>,
-    problems: Vec<String>,
-}
-
-impl KnownComments {
-    fn told(&self, has_say: impl Fn(&CommentHand) -> bool) -> Vec<RuleComment> {
-        let all = self.comments.iter();
-        all.map(|(comment, kept)| comment.as_told(*kept, &has_say))
-            .collect()
-    }
-
-    /// Those that can lead to a rule.
-    fn of_use(&self) -> impl Iterator<Item = &KeptComment> {
-        let all = self.comments.iter().map(|(comment, _)| comment);
-        all.filter(|comment| !comment.is_rejected)
-    }
-
-    /// Where the comments with these sources come from.
-    fn places<'a>(
-        &self,
-        (whose, repo): (&str, &str),
-        sources: impl Iterator<Item = &'a CommentSource>,
-    ) -> CommentPlaces {
-        let prs: BTreeSet<u32> = sources.map(|from| from.pr.number).collect();
-        let named = prs.iter().filter_map(|pr| self.named.get(pr));
-        let keys: BTreeSet<&StoryKey> = named.flatten().collect();
-        CommentPlaces {
-            whose: whose.into(),
-            repo: repo.into(),
-            keys: keys.into_iter().cloned().collect(),
-            in_texts: Vec::new(),
-            prs,
-        }
+/// Where the comments with these sources come from.
+fn places<'a>(
+    known: &KnownComments,
+    (whose, repo): (&str, &str),
+    sources: impl Iterator<Item = &'a CommentSource>,
+) -> CommentPlaces {
+    let prs: BTreeSet<u32> = sources.map(|from| from.pr.number).collect();
+    CommentPlaces {
+        whose: whose.into(),
+        repo: repo.into(),
+        keys: known.named_by(&prs),
+        in_texts: Vec::new(),
+        prs,
     }
 }
 
@@ -117,27 +92,52 @@ impl ForRepo {
             repo,
             people: Mutex::default(),
             keys_now: Mutex::default(),
+            after: None,
         }
     }
 
     /// Those of these stories that have another key by now.
     async fn new_keys(&self, engine: &Engine, named: &[StoryKey]) -> Result<Vec<StoryKey>, String> {
         let mut known = self.keys_now.lock().await;
-        let unread = named.iter().filter(|key| !known.contains_key(key));
-        let unread: Vec<StoryKey> = unread.cloned().collect();
-        let mut now = engine.keys_that_count(&unread).await.map_err(|key| {
+        engine.learn_keys(named, &mut known).await.map_err(|key| {
             format!(
                 "{key} can be the story behind some of these comments and couldn't be read, so \
                  nothing was sent to an AI. Try again."
             )
         })?;
-        for key in unread {
-            // One that is gone keeps its name.
-            let new = now.remove(&key).unwrap_or_else(|| key.clone());
-            known.insert(key, new);
-        }
         let all = named.iter().filter_map(|key| known.get(key));
         Ok(all.filter(|now| !named.contains(now)).cloned().collect())
+    }
+
+    /// Nobody asks for it, but the settings allow it after so many new comments.
+    pub fn by_itself(repo: String, after: usize) -> Self {
+        Self {
+            after: Some(after),
+            ..Self::new(repo)
+        }
+    }
+
+    /// `of_all` can count. That of everybody else is known now.
+    fn is_due(
+        &self,
+        asked: Option<Timestamp>,
+        of_all: &[RuleComment],
+        comments: &[RuleComment],
+    ) -> Result<(), String> {
+        let Some(after) = self.after else {
+            return Ok(());
+        };
+        let new = how_many_new(comments, asked);
+        if new >= after {
+            return Ok(());
+        }
+        let all = how_many_new(of_all, asked);
+        let count = if new == 1 { "counts" } else { "count" };
+        Err(format!(
+            "Only {new} of the {all} new comments {count}. An AI looks for rules in {} once there \
+             are {after}.",
+            self.repo
+        ))
     }
 
     /// Asks GitHub about everybody whose words are in these comments. `None` is somebody that
@@ -200,7 +200,7 @@ impl ForRepo {
                 "because GitHub doesn't say whether its people may change the repo",
             ),
             (
-                known.unnamed,
+                known.unnamed(),
                 "because cruisectl doesn't know which issues its pull request names. Look at the \
                  pull request again while it's on your list",
             ),
@@ -280,7 +280,11 @@ impl Inquiry for ForRepo {
         let about = |sources: &[&CommentSource]| BesideRules {
             at: Timestamp::now(),
             gaps: RuleGaps::default(),
-            places: known.places((&logins.person, &self.repo), sources.iter().copied()),
+            places: places(
+                &known,
+                (&logins.person, &self.repo),
+                sources.iter().copied(),
+            ),
         };
         let mut most = about(&all);
         let own: Vec<String> = iter::once(self.repo.clone())
@@ -314,6 +318,11 @@ impl Inquiry for ForRepo {
             }
         };
         let comments = known.told(|hand| may_write(hand) == Some(true));
+        self.is_due(
+            engine.asked_for_rules(&self.repo),
+            &known.told(|_| true),
+            &comments,
+        )?;
         // GitHub says about nobody in it that they may not.
         let nobody_knows = |comment: &&KeptComment| {
             let hands = hands_in(comment);
@@ -349,7 +358,7 @@ impl Inquiry for ForRepo {
         let asked = asked.await?;
         let asked = asked.ok_or_else(|| self.too_little(unknown, &known))?;
         let (asked, sources, cut, older) = asked;
-        let mut places = known.places((&logins.person, &self.repo), sources.iter());
+        let mut places = places(&known, (&logins.person, &self.repo), sources.iter());
         let new = self.new_keys(engine, &places.keys).await?;
         places.keys.extend(new);
         places.in_texts = asked.stories_in_texts(&self.repo, places.projects());
@@ -357,7 +366,7 @@ impl Inquiry for ForRepo {
             files: guide.left_out.into_iter().chain(cut).collect(),
             older,
             unknown,
-            unnamed: known.unnamed,
+            unnamed: known.unnamed(),
             unread: known.problems,
         };
         Ok((BesideRules { at, gaps, places }, asked))
@@ -382,7 +391,8 @@ impl Inquiry for ForRepo {
             rules.stays_here = engine.promise_by_old_key(account, &keys).await?;
         }
         if rules.stays_here.is_none() && !places.keys.is_empty() {
-            let promise = engine.promise_of_forgotten(account, &places.keys);
+            let mut keys_now = self.keys_now.lock().await;
+            let promise = engine.promise_of_forgotten(account, &places.keys, &mut keys_now);
             rules.stays_here = promise.await?;
         }
         Ok(rules)
@@ -412,6 +422,20 @@ impl Inquiry for ForRepo {
         renewed.ok().flatten()
     }
 
+    fn begin(&self, state: &mut State, logins: &Logins) {
+        if self.after.is_some() {
+            state.try_for_rules(&logins.person, &self.repo, Timestamp::now());
+        }
+    }
+
+    fn actor(&self) -> Actor {
+        if self.after.is_some() {
+            Actor::Engine
+        } else {
+            Actor::Me
+        }
+    }
+
     fn keep(&self, state: &mut State, beside: BesideRules, answered: Answered<RuleSuggestions>) {
         let mut said = answered.said;
         // The user goes on while the AI is at work.
@@ -431,6 +455,7 @@ impl Inquiry for ForRepo {
                     gaps: beside.gaps,
                 }),
                 declined: Vec::new(),
+                tried: None,
             },
         });
     }
@@ -441,41 +466,5 @@ impl Engine {
         let state = self.lock();
         let known = state.rules_of(repo).map(|known| &known.rules.declined);
         known.cloned().unwrap_or_default()
-    }
-
-    /// Without those of which nobody knows what their pull requests name.
-    async fn known_comments(&self, whose: &str, repo: &str) -> Result<KnownComments, String> {
-        let kept = self.review_comments(whose, repo).await?;
-        let prs = self.book().commented_prs(whose, repo).await;
-        let prs = prs.map_err(|error| cannot_read(repo, &error))?;
-        let mut named: BTreeMap<u32, Vec<StoryKey>> = BTreeMap::new();
-        for known in prs.items {
-            if let Some(keys) = known.named {
-                named.entry(known.pr.number).or_default().extend(keys);
-            }
-        }
-        // It can name more since somebody has read its comments.
-        let of_comments: BTreeSet<_> = kept.items.iter().map(|(it, _)| &it.from.pr).collect();
-        let state = self.lock();
-        for pr in of_comments {
-            if let Some(keys) = state.keys_in_pr(pr) {
-                named.entry(pr.number).or_default().extend(keys);
-            }
-        }
-        drop(state);
-        named.retain(|number, _| !prs.damaged.contains(number));
-        let (comments, others): (Vec<_>, Vec<_>) = kept
-            .items
-            .into_iter()
-            .partition(|(comment, _)| named.contains_key(&comment.from.pr.number));
-        let of_use = others.iter().filter(|(comment, _)| {
-            !comment.is_rejected && !prs.damaged.contains(&comment.from.pr.number)
-        });
-        Ok(KnownComments {
-            comments,
-            unnamed: of_use.count(),
-            named,
-            problems: kept.problems.into_iter().chain(prs.problems).collect(),
-        })
     }
 }
