@@ -91,6 +91,7 @@ async fn after_another_failure_a_message_is_an_order_again() {
         breaks(),
         breaks(),
         breaks(),
+        refused(),
         Turn::fixes("+list"),
         finds_nothing(),
     ];
@@ -104,10 +105,12 @@ async fn after_another_failure_a_message_is_an_order_again() {
     stage.until_phase(id, Phase::Clean).await;
 
     let jobs = jobs(&stage);
-    assert_eq!(jobs[8].data["orders"], json!(["Use a list"]));
-    // It was about the answer of the reviewer.
-    assert_eq!(jobs[8].data["answer_guidance"], json!(null));
-    assert_eq!(jobs[9].data["answer_guidance"], json!([GUIDANCE]));
+    for fixing in &jobs[8..=9] {
+        assert_eq!(fixing.data["orders"], json!(["Use a list"]));
+        // It was about the answer of the reviewer, not about this one.
+        assert_eq!(fixing.data["answer_guidance"], json!(null));
+    }
+    assert_eq!(jobs[10].data["answer_guidance"], json!([GUIDANCE]));
 }
 
 /// Another try must not become a job that may change files.
