@@ -20,7 +20,6 @@ use crate::ui::screens::notice;
 use crate::ui::text::clean;
 use uuid::Uuid;
 
-pub(super) const DEAD: &str = "Nothing runs here any more. Press Esc to go back.";
 const NOTHING_TO_COPY: &str = "There is nothing to copy here.";
 pub(super) const NO_STORY: &str = "There is no story to open.";
 const NO_UNDO_HERE: &str = "Go back to the list first to undo a change in Jira.";
@@ -51,7 +50,7 @@ impl App {
         let state = (pane.has_ended(), pane.is_typing());
         self.panes.follow_typing();
         match state {
-            (true, true) => self.messages.inform(DEAD),
+            (true, true) => self.say_dead(),
             (true, false) => self.leave_dead_pane(),
             _ => {}
         }
@@ -120,6 +119,7 @@ impl App {
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords
+            | Answer::SplitAnew(_)
             | Answer::Tell(_)
             | Answer::Aside(_)
             | Answer::TellAsItIs(_)
@@ -156,10 +156,25 @@ impl App {
         Some(Vec::new())
     }
 
+    /// While typing, only `Esc` leads out.
+    pub(super) fn dead(&self) -> String {
+        let key = if self.is_typing() {
+            "Esc".into()
+        } else {
+            self.way_to(Cmd::Back)
+        };
+        format!("Nothing runs here any more. Press {key} to go back.")
+    }
+
+    pub(super) fn say_dead(&mut self) {
+        let text = self.dead();
+        self.messages.inform(&text);
+    }
+
     /// Commands for the open terminal while keys are for us.
     pub(super) fn run_in_pane(&mut self, cmd: Cmd) -> Vec<Effect> {
         match cmd {
-            Cmd::Type | Cmd::Open if self.is_pane_dead() => self.messages.inform(DEAD),
+            Cmd::Type | Cmd::Open if self.is_pane_dead() => self.say_dead(),
             Cmd::Type | Cmd::Open => {
                 if let Some(pane) = self.panes.open_mut() {
                     pane.begin_typing();
@@ -180,7 +195,7 @@ impl App {
 
     fn reset_terminal(&mut self) -> Vec<Effect> {
         if self.is_pane_dead() {
-            self.messages.inform(DEAD);
+            self.say_dead();
             return Vec::new();
         }
         let Some(session) = self.current_session() else {

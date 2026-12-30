@@ -255,7 +255,8 @@ impl Entries {
             | LookKind::Replies
             | LookKind::Report
             | LookKind::Slides
-            | LookKind::Split => None,
+            | LookKind::Split
+            | LookKind::Rules => None,
         })
     }
 

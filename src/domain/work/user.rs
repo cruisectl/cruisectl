@@ -396,6 +396,13 @@ impl Turn<'_> {
                 };
                 self.resume(Work { counts, ..work })
             }
+            Need::TokensUsed { .. } => {
+                let counts = Counts {
+                    tokens_before: work.spent.unpriced(),
+                    ..work.counts
+                };
+                self.resume(Work { counts, ..work })
+            }
             Need::RerunsUsed { run } => {
                 let others = work.reruns.iter().filter(|reruns| reruns.run != *run);
                 let reruns = others.copied().collect();

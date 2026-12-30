@@ -74,7 +74,7 @@ impl Engine {
             let mut rules = desk.rules_for_report(about.places).await?;
             if rules.stays_here.is_none() {
                 let prs: Vec<&PrId> = about.prs.iter().collect();
-                rules.stays_here = self.promise(account, &prs, &about.keys).await?;
+                rules.stays_here = self.promise_about_prs(account, &prs, &about.keys).await?;
             }
             if rules.stays_here.is_none() {
                 rules.stays_here = self.promise_by_old_key(account, &about.keys).await?;
@@ -175,10 +175,8 @@ impl About {
         }
         let state = engine.lock();
         for of_pr in prs.iter().filter_map(|pr| state.named_by_pr(pr)) {
-            add(
-                &mut places.own,
-                NamedProjects::of(&of_pr, &BTreeMap::new()).of_story,
-            );
+            let projects = NamedProjects::of(&of_pr, &BTreeMap::new());
+            add(&mut places.own, projects.of_story().cloned());
             named.extend(of_pr.keys);
         }
         add(&mut places.mentioned, named.iter().filter_map(project_of));

@@ -97,20 +97,11 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
 
 /// Whether it only moves the cursor, for which nobody needs a menu.
 pub(super) fn is_move(cmd: Cmd) -> bool {
-    matches!(
-        cmd,
-        Cmd::MoveLeft
-            | Cmd::MoveDown
-            | Cmd::MoveUp
-            | Cmd::MoveRight
-            | Cmd::Top
-            | Cmd::Bottom
-            | Cmd::HalfDown
-            | Cmd::HalfUp
-            | Cmd::Tab(_)
-            | Cmd::NextTab
-            | Cmd::PreviousTab
-    )
+    cmd.goes_through_rows()
+        || matches!(
+            cmd,
+            Cmd::MoveLeft | Cmd::MoveRight | Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab
+        )
 }
 
 fn needs_engine(cmd: Cmd) -> bool {
@@ -169,6 +160,7 @@ impl App {
             .chain(self.pr_entries())
             .chain(self.improve_entry())
             .chain(self.advice_entries())
+            .chain(self.parts_entry())
             .chain(self.answers_entry())
             .chain(self.ready_entries());
         for (label, target) in entries {
@@ -297,6 +289,7 @@ impl App {
             | Cmd::Ready(_)
             | Cmd::Hints
             | Cmd::ProposeSplit
+            | Cmd::ChangeSplit
             | Cmd::PrepareAnswers
                 if self.panes.open().is_some() =>
             {
@@ -368,16 +361,8 @@ impl App {
                 self.open_report().is_some_and(ReportScreen::has_later)
             }
             Cmd::OnlyNew if self.has_months() => true,
-            Cmd::Unsent
-            | Cmd::NextNeed
-            | Cmd::Mute
-            | Cmd::Ready(ReadyCmd::Stop)
-            | Cmd::MoveDown
-            | Cmd::MoveUp
-            | Cmd::Top
-            | Cmd::Bottom
-            | Cmd::HalfDown
-            | Cmd::HalfUp => true,
+            Cmd::Unsent | Cmd::NextNeed | Cmd::Mute | Cmd::Ready(ReadyCmd::Stop) => true,
+            cmd if cmd.goes_through_rows() => true,
             Cmd::OpenNews => self.has_news_to_open(),
             Cmd::MoveLeft | Cmd::MoveRight if self.detail.is_none() => {
                 is_in_pane || self.is_on(ScreenId::Board)
@@ -481,6 +466,7 @@ impl App {
                 ONLY_ONE
             }
             Cmd::Hints | Cmd::ProposeSplit => self.no_advice().unwrap_or(NOT_THIS),
+            Cmd::ChangeSplit => self.no_parts().unwrap_or(NOT_THIS),
             Cmd::PrepareAnswers => self.no_answers().unwrap_or(NOT_THIS),
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",
             Cmd::Ready(ReadyCmd::No) => "you didn't call it ready",

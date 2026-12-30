@@ -3,7 +3,7 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    Preparing, Reviewer,
+    Preparing, RepoChecks, Reviewer,
 };
 use cruisectl::domain::{Session, SessionState, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
@@ -66,6 +66,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 why_first: None,
                 has_tests: true,
                 asks_copilot: false,
+                checks: RepoChecks::Planned,
                 prepare: Preparing::default(),
                 has_servers: true,
                 idea: None,
@@ -80,6 +81,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 why_first: None,
                 has_tests: false,
                 asks_copilot: true,
+                checks: RepoChecks::Planned,
                 prepare: Preparing::default(),
                 has_servers: true,
                 idea: None,
@@ -189,6 +191,7 @@ fn passed_over(size: (u16, u16), by_itself: bool) -> Ui {
     offer.by_itself = by_itself.then_some(ByItself {
         hours: 4,
         dollars: 20,
+        million_tokens: 30,
     });
     let mut ui = with_form(offer);
     ui.size = size;
@@ -225,6 +228,7 @@ fn the_form_says_why_it_does_not_begin_with_the_repo_of_the_settings() {
     offer.by_itself = Some(ByItself {
         hours: 4,
         dollars: 20,
+        million_tokens: 30,
     });
     let mut ui = with_form(offer);
     ui.size = (80, 24);
@@ -252,6 +256,7 @@ fn the_form_says_that_main_has_moved_on_since_the_branch_began() {
     offer.by_itself = Some(ByItself {
         hours: 4,
         dollars: 20,
+        million_tokens: 30,
     });
     let mut ui = with_form(offer);
     ui.size = (160, 45);
@@ -264,6 +269,8 @@ fn the_form_says_that_main_has_moved_on_since_the_branch_began() {
     ui.click("in a terminal, with you");
     assert!(!ui.text().contains(told), "{}", ui.text());
     ui.click("by itself, and");
+    assert!(!ui.text().contains(told), "{}", ui.text());
+    ui.click("by itself, without planned checks");
     assert!(ui.text().contains(&whole), "{}", ui.text());
     ui.click("shop/billing-api");
     assert!(!ui.text().contains(told), "{}", ui.text());

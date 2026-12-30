@@ -26,7 +26,7 @@ const READS: &str = "The stories are being read, to see which ones need a check.
 const CHECKS_MANY: &str =
     "The stories are being checked, one after the other. :ready stop ends that.";
 const WRITES: &str = "The AI writes the text of this page. Type :report text again to stop it.";
-const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press : and then Up to \
+const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press {command} and then Up to \
                              ask again.";
 const LOST_ANSWERS: &str =
     "The engine stopped while an AI prepared answers. Type :answers to start again.";
@@ -37,7 +37,7 @@ const LOST_CHECK: &str =
 const LOST_CHECKS: &str = "The engine stopped during the checks. Type the same again for the rest.";
 const LOST: &str = "The engine stopped while an AI was writing. Your note is a draft in :backlog, \
                     unless Jira has the story already.";
-const LOST_NOTE: &str = "The engine stopped before your note was saved. Press : and then Up to get it \
+const LOST_NOTE: &str = "The engine stopped before your note was saved. Press {command} and then Up to get it \
                          back.";
 const LOST_PICKS: &str = "The engine stopped before these picks were saved. They are still here.";
 const KEPT_PICKS: &str = "Some picks couldn't be saved. They are still in the box.";
@@ -101,6 +101,9 @@ impl Request {
                 | AiRequest::Hints { .. }
                 | AiRequest::Replies { .. }
                 | AiRequest::Split { .. }
+                | AiRequest::Rules { .. }
+                | AiRequest::DeclineRule { .. }
+                | AiRequest::TakeBackRule { .. }
                 | AiRequest::Report { .. }
                 | AiRequest::Slides { .. }
         )
@@ -608,7 +611,8 @@ impl App {
         let lost = std::mem::take(&mut self.ai);
         for asked in &lost.asked {
             let text = self.what_is_lost(&asked.wanted);
-            self.messages.fail(text);
+            let text = self.with_keys(text.into());
+            self.messages.fail(&text);
             self.on_ai_failed(Some(asked));
         }
     }
@@ -710,11 +714,18 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             pr,
             agreed: Some(target),
         },
-        AiRequest::Split { id, pr, head, .. } => AiRequest::Split {
+        AiRequest::Split {
+            id,
+            pr,
+            head,
+            gives_up,
+            ..
+        } => AiRequest::Split {
             id,
             pr,
             head,
             agreed: Some(target),
+            gives_up,
         },
         AiRequest::Report { id, page, .. } => AiRequest::Report {
             id,
@@ -735,11 +746,19 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             head,
             agreed: Some(target),
         },
+        AiRequest::Rules { id, repo, .. } => AiRequest::Rules {
+            id,
+            repo,
+            agreed: Some(target),
+        },
         none @ (AiRequest::CountChecks { .. }
         | AiRequest::CheckMany { .. }
         | AiRequest::StopChecks
+        | AiRequest::DeclineRule { .. }
+        | AiRequest::TakeBackRule { .. }
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
+        | AiRequest::ChangeSplit(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }

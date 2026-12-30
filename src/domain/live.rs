@@ -82,6 +82,16 @@ pub struct LocalNote {
 pub struct ByItself {
     pub hours: u32,
     pub dollars: u32,
+    /// Only counts if an agent doesn't tell its price.
+    pub million_tokens: u32,
+}
+
+/// Whether the settings of a repo have agents agree before the build on how to check each
+/// criterion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RepoChecks {
+    Planned,
+    LeftOut,
 }
 
 /// A repo of the settings in which the agent could work.
@@ -110,6 +120,8 @@ pub struct AgentRepo {
     pub has_tests: bool,
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.
     pub asks_copilot: bool,
+    /// The user can choose otherwise for one story.
+    pub checks: RepoChecks,
     pub prepare: Preparing,
     /// Whether the settings name servers that a setup may load packages from.
     pub has_servers: bool,

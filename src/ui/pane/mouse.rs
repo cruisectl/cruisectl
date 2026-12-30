@@ -178,6 +178,10 @@ impl Pane {
 
     fn press(&mut self, column: u16, row: u16, area: Rect) {
         self.pointer.part = Some((area, self.first_cell(area)));
+        if let Some(reader) = &mut self.reader {
+            // The text under the pointer must not move away any more.
+            reader.stay();
+        }
         let fresh = match &self.reader {
             Some(_) => None,
             None => Some(Reader::new(&self.view)),

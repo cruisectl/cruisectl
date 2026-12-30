@@ -5,9 +5,9 @@ use std::sync::Arc;
 use super::reviewer::reviewer_of;
 use crate::ai::Program;
 use crate::blocking::Repeated;
-use crate::config::{CheckPlans, Config};
-use crate::domain::Effort;
+use crate::config::Config;
 use crate::domain::work::{LoopLimits, LoopRules};
+use crate::domain::{Effort, RepoChecks};
 use crate::engine::create::{DISK_LIMIT, issues_stay_here, on_disk, unknown_issues_stay_here};
 use crate::engine::github_account::with_names;
 use crate::engine::text::SLOW_DISK;
@@ -59,6 +59,7 @@ fn settings_of(config: &Config) -> Settings {
         step_seconds: u64::from(own.minutes) * 60,
         seconds: u64::from(own.hours) * 60 * 60,
         micro_dollars: u64::from(own.dollars) * MICROS,
+        tokens: u64::from(own.million_tokens) * 1_000_000,
     };
     let mut of_repos: Vec<(String, LoopRules)> = Vec::new();
     for repo in &config.repos {
@@ -126,13 +127,19 @@ pub(super) fn copilot_effort(config: &Config, repo: &str) -> Option<Effort> {
 
 /// Whether agents settle how the criteria of a story get checked before they build it. All
 /// folders of the repo have to say no. A folder that is missing could be the one that doesn't.
-pub(super) fn plans_checks(config: &Config, repo: &str) -> bool {
+pub(super) fn repo_checks(config: &Config, repo: &str) -> RepoChecks {
     let is_it = |name: &str| name.eq_ignore_ascii_case(repo);
     let mut of_repo = config.repos.iter();
     let is_any_missing = config.missing_repos.iter().any(|of| is_it(&of.github));
-    is_any_missing
-        || of_repo
-            .any(|of| of.check_plans == CheckPlans::On && of.github.as_deref().is_some_and(is_it))
+    let mut does_one = || {
+        of_repo
+            .any(|of| of.checks == RepoChecks::Planned && of.github.as_deref().is_some_and(is_it))
+    };
+    if is_any_missing || does_one() {
+        RepoChecks::Planned
+    } else {
+        RepoChecks::LeftOut
+    }
 }
 
 /// Without those that nobody can tell yet. The user is asked once a review begins.

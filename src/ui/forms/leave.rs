@@ -1,4 +1,4 @@
-//! Where the user says that what the reviewer has found is good enough as it is. It shows all
+//! Where the user says that what the agents have found is good enough as it is. It shows all
 //! of that at once, since the answer is about all of it.
 
 use std::cell::Cell;
@@ -10,7 +10,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
 use super::fields::{EDIT, Fields};
-use super::settle::words::{Agents, Text, of_left};
+use super::settle::words::{Text, of_left};
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
 use crate::domain::pr_text::fits_as_reason;
@@ -94,13 +94,7 @@ impl LeaveForm {
             Some(ToSettle {
                 since,
                 what: Unsettled::Left(dispute),
-            }) if *since == self.seen && !self.is_over => {
-                let agents = Agents {
-                    writer: self.writer.clone(),
-                    reviewer: dispute.by.clone(),
-                };
-                of_left(dispute, &agents)
-            }
+            }) if *since == self.seen && !self.is_over => of_left(dispute, self.writer.as_ref()),
             _ => Vec::new(),
         };
         if texts == self.texts {

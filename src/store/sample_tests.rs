@@ -6,6 +6,7 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::commented_prs::tests::commented_pr;
 use super::noticed::tests::{noticed, noticed_gaps};
 use super::numbers::tests::work_records;
 use super::rules::tests::kept_comments;
@@ -16,7 +17,7 @@ use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
 
-const SAMPLES: [&str; 18] = [
+const SAMPLES: [&str; 19] = [
     include_str!("sample_v1.json"),
     include_str!("sample_v2.json"),
     include_str!("sample_v3.json"),
@@ -35,6 +36,7 @@ const SAMPLES: [&str; 18] = [
     include_str!("sample_v16.json"),
     include_str!("sample_v17.json"),
     include_str!("sample_v18.json"),
+    include_str!("sample_v19.json"),
 ];
 
 const WHAT_TO_DO: &str = "Rows from an earlier version can no longer be read. \
@@ -89,7 +91,7 @@ fn current() -> Value {
         "last_look": [last_look()],
         "review_hints": all_hints(),
         "prepared_replies": all_replies(),
-        "proposed_splits": [saved_split()],
+        "proposed_splits": all_splits(),
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
         "own_session": saved_sessions(),
@@ -105,6 +107,8 @@ fn current() -> Value {
         "noticed": noticed(),
         "noticed_gap": noticed_gaps(),
         "review_comment": kept_comments(),
+        "repo_rules": [saved_rules()],
+        "commented_pr": [commented_pr()],
         "setup_answer": setup_answers(),
         "main_run": main_runs(),
     })
@@ -117,6 +121,11 @@ fn all_hints() -> [SavedSaid<ReviewHints>; 2] {
 /// Older versions knew nothing of answers that were put away.
 fn all_replies() -> [SavedSaid<Replies>; 2] {
     [saved_replies(), saved_said(replies_put_away())]
+}
+
+/// Older versions knew nothing of parts that the user has changed.
+fn all_splits() -> [SavedSaid<ProposedSplit>; 2] {
+    [saved_split(), saved_said(changed_split())]
 }
 
 fn setup_answers() -> [SavedSetupAnswer; 3] {
@@ -148,6 +157,15 @@ pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {
 
 pub(super) fn saved_replies() -> SavedSaid<Replies> {
     saved_said(known_replies())
+}
+
+pub(super) fn saved_rules() -> SavedRules {
+    SavedRules {
+        whose: "a1".into(),
+        repo: pr_id().repo,
+        asked: Some("5ca1ab1e".into()),
+        rules: repo_rules(),
+    }
 }
 
 pub(super) fn saved_split() -> SavedSaid<ProposedSplit> {
@@ -283,6 +301,16 @@ fn answers() -> [RemarkAnswer; 6] {
     })
 }
 
+/// What rules for a repo are made of, and the rules.
+fn insert_of_rules(store: &Store, kind: &str, row: &Value) -> rusqlite::Result<usize> {
+    let sql = match kind {
+        "repo_rules" => "INSERT INTO repo_rules VALUES ('a1', 'shop/pay', ?1)",
+        "commented_pr" => "INSERT INTO commented_prs VALUES ('shop/pay', 12, 'a1', 0, ?1)",
+        _ => return insert_comment(store, row),
+    };
+    store.conn.execute(sql, [row.to_string()])
+}
+
 fn insert_comment(store: &Store, row: &Value) -> rusqlite::Result<usize> {
     let id = row["from"]["id"].as_object();
     let (kind, id) = id.and_then(|id| id.iter().next()).expect("an ID");
@@ -374,7 +402,9 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO noticed_gaps VALUES (?1 ->> '$.from.step', ?1)";
                     store.conn.execute(sql, [json])
                 }
-                "review_comment" => insert_comment(&store, row),
+                "review_comment" | "repo_rules" | "commented_pr" => {
+                    insert_of_rules(&store, kind, row)
+                }
                 "queue" => {
                     let sql = "INSERT INTO queue (work) VALUES (?1 ->> '$')";
                     store.conn.execute(sql, [json])
@@ -477,7 +507,7 @@ fn rows_of_every_version_can_be_read() {
         let replies = store.said::<Replies>();
         assert_keeps(&replies, sample.known(&all_replies(), "prepared_replies"));
         let splits = store.said::<ProposedSplit>();
-        assert_keeps(&splits, sample.known(&[saved_split()], "proposed_splits"));
+        assert_keeps(&splits, sample.known(&all_splits(), "proposed_splits"));
         assert_keeps(&store.works(), sample.known(&saved_works(), "work"));
         let steps = store.work_steps(work_id(1));
         assert_keeps(&steps, sample.known(&step_lines(), "work_step"));
@@ -499,6 +529,12 @@ fn rows_of_every_version_can_be_read() {
             problems: kept.problems,
         });
         assert_keeps(&comments, sample.known(&kept_comments(), "review_comment"));
+        assert_keeps(&store.rules(), sample.known(&[saved_rules()], "repo_rules"));
+        let prs = store.commented_prs("a1", &pr_id().repo).map(|kept| Loaded {
+            items: kept.items,
+            problems: kept.problems,
+        });
+        assert_keeps(&prs, sample.known(&[commented_pr()], "commented_pr"));
     }
 }
 

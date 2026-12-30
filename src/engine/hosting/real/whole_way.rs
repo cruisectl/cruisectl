@@ -13,7 +13,7 @@ use super::*;
 use crate::agent::tests::with_login;
 use crate::domain::fixtures::key;
 use crate::domain::work::{HandOver, OwnWords, Phase, Step, WorkId, WorkRequest, WorkView};
-use crate::domain::{AgentAnswer, AgentOffer, AgentRequest, Snapshot};
+use crate::domain::{AgentAnswer, AgentOffer, AgentRequest, RepoChecks, Snapshot};
 use crate::engine::hosting::folders::tests::Site;
 use crate::git::tests::world::{environment as made_up, git_in, has_sandbox};
 use crate::github::tests::Living;
@@ -295,6 +295,7 @@ async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
         reviewer: alone.reviewer,
         words: OwnWords::of("Use sixty seconds.").expect("not too long"),
         asks_copilot: repo.asks_copilot,
+        plans_checks: repo.checks == RepoChecks::Planned,
         only_here: false,
         prepare: repo.prepare.clone(),
         setup: None,

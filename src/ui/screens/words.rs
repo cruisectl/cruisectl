@@ -7,7 +7,7 @@ use ratatui::text::Span;
 
 use crate::domain::numbers::StopKind;
 use crate::domain::stuck::StuckAgent;
-use crate::domain::work::{Hold, Phase, Spent, WorkView};
+use crate::domain::work::{AboutTrial, Hold, Phase, Spent, WorkView};
 use crate::domain::{
     IssueGap, Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story,
     StoryKey, StoryService, Verdict, Wants, no_connection,
@@ -394,6 +394,8 @@ pub const CLOSED_ISSUE: &str = "closed on GitHub";
 /// Where `h` and `l` do nothing, but another key goes to the side. The app puts
 /// in the key.
 pub const TO_THE_LEFT: &str = "Use {pane_left} for the pane to the left.";
+/// For the keys that move only the view.
+pub const ALL_IN_VIEW: &str = "Everything is in view.";
 /// Before each of several points.
 pub const POINT: &str = "- ";
 pub const TO_THE_RIGHT: &str = "Use {pane_right} for the pane to the right.";
@@ -425,6 +427,7 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::NextMatch | Cmd::PreviousMatch => "No filter is on.",
         Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight => "There is no pane there.",
         Cmd::Open => "There is nothing to open here.",
+        Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center => ALL_IN_VIEW,
         Cmd::SendToTeam => "Use this on a pull request or on an agent that has ended.",
         Cmd::Link | Cmd::Merge => "Use this on a pull request.",
         _ => return None,
@@ -496,6 +499,47 @@ pub fn capital(text: &str) -> String {
     let mut letters = text.chars();
     let first = letters.next().map(|first| first.to_ascii_uppercase());
     first.into_iter().chain(letters).collect()
+}
+
+/// What makes a trial of the app weaker than it seems. `None` if nobody knows how it went.
+pub fn limits_of_trial(about: Option<&AboutTrial>) -> Vec<String> {
+    let Some(about) = about else {
+        return vec!["It isn't known any more how the app was tried.".into()];
+    };
+    if !about.has_started {
+        let text = "The app didn't start or wasn't ready, so no agent has tried anything.";
+        return vec![text.into()];
+    }
+    let mut limits = Vec::new();
+    if !about.has_browser {
+        limits.push("The agent had no browser, so it has seen no page.".into());
+    }
+    match &about.changed {
+        None => {
+            let text = "Nobody knows whether files of the commit were changed meanwhile.";
+            limits.push(text.into());
+        }
+        Some(files) if !files.is_empty() => {
+            let files: Vec<String> = files.iter().map(|file| clean(file)).collect();
+            let more = match about.more_changed {
+                0 => String::new(),
+                more => format!(" and {more} more"),
+            };
+            limits.push(format!(
+                "These files of the commit were changed meanwhile, so the agent may have tried \
+                 something else: {}{more}",
+                files.join(", ")
+            ));
+        }
+        Some(_) => {}
+    }
+    if about.lost_pictures > 0 {
+        let pictures = count(about.lost_pictures, "picture", "pictures");
+        limits.push(format!(
+            "{pictures} that the agent names could not be kept."
+        ));
+    }
+    limits
 }
 
 #[cfg(test)]

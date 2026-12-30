@@ -1,5 +1,7 @@
 //! Works that are over are forgotten after a while, unless something is only there.
 
+use std::fs;
+
 use super::*;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -43,6 +45,20 @@ async fn a_merged_work_is_forgotten_after_thirty_days() {
     assert_eq!(after, folder);
     stage.restart().await;
     assert!(!is_there(&stage, id));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_pictures_of_a_forgotten_work_go_too() {
+    let (stage, id) = merged(Plan::default()).await;
+    let folder = stage.world.data.path().join("trials");
+    let folder = folder.join(id.0.to_string());
+    fs::create_dir_all(&folder).expect("a folder");
+    fs::write(folder.join("4-1.png"), "a picture").expect("a picture");
+    sleep(DAY * 29).await;
+    assert!(folder.exists());
+    sleep(DAY * 2).await;
+    assert!(!is_there(&stage, id));
+    assert!(!folder.exists());
 }
 
 /// Whoever shows the works hears of it.
@@ -301,4 +317,29 @@ async fn a_work_stays_if_the_log_takes_no_line() {
 
     assert!(is_there(&stage, id));
     assert_eq!(saved_count(&stage), 1);
+}
+
+/// Without the work, nobody would know whose they are.
+#[tokio::test(start_paused = true)]
+async fn a_work_stays_while_its_pictures_can_not_be_deleted() {
+    let (stage, id) = merged(Plan::default()).await;
+    let since = stage.work(id).since;
+    let all = stage.world.data.path().join("trials");
+    fs::create_dir_all(&all).expect("a folder");
+    let folder = all.join(id.0.to_string());
+    // Stands for a folder that can't be deleted now.
+    fs::write(&folder, "a picture").expect("a picture");
+
+    let forgotten = stage.works.forget(id, since, None).await;
+    let why = forgotten.expect_err("they are still there");
+    assert!(why.contains("The pictures of this work"), "{why}");
+    assert!(why.contains(&*folder.to_string_lossy()), "{why}");
+    sleep(DAY * 31).await;
+    assert!(is_there(&stage, id));
+    assert_eq!(saved_count(&stage), 1);
+
+    fs::remove_file(&folder).expect("delete");
+    sleep(DAY).await;
+    assert!(!is_there(&stage, id));
+    assert_eq!(saved_count(&stage), 0);
 }

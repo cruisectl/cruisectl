@@ -27,7 +27,7 @@ use super::parts::{Unread, fill_in, once};
 use super::post::Posts;
 use super::questions::Question;
 use super::recent::Recent;
-use super::rules::ReviewComments;
+use super::rules::{ReviewComments, RulesOfRepos};
 use super::said::SaidByAi;
 use super::sessions::Own;
 use super::stop::Stop;
@@ -106,6 +106,7 @@ pub struct State {
     pub replies: SaidByAi<Replies>,
     pub splits: SaidByAi<ProposedSplit>,
     pub comments: ReviewComments,
+    pub rules: RulesOfRepos,
     /// Answers to remarks since the start, until they are surely on the disk.
     unsaved_answers: Vec<github::UnsavedAnswer>,
     /// As the agents tell them.
@@ -173,6 +174,7 @@ impl State {
             replies: SaidByAi::default(),
             splits: SaidByAi::default(),
             comments: ReviewComments::default(),
+            rules: RulesOfRepos::default(),
             unsaved_answers: Vec::new(),
             sessions: Vec::new(),
             own: Own::default(),
@@ -260,6 +262,7 @@ impl State {
         self.load_muted();
         self.load_said();
         self.save_comments();
+        self.load_rules();
         self.sessions = self.loaded(Source::SavedSessions, self.store.load());
         self.load_log();
         self.load_own_sessions();

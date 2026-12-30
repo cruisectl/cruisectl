@@ -138,11 +138,15 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
         | AiRequest::Split { .. }
+        | AiRequest::Rules { .. }
+        | AiRequest::DeclineRule { .. }
+        | AiRequest::TakeBackRule { .. }
         | AiRequest::Report { .. }
         | AiRequest::Slides { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
+        | AiRequest::ChangeSplit(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }
@@ -316,7 +320,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 19] {
+fn ai_requests() -> [AiRequest; 23] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -374,6 +378,20 @@ fn ai_requests() -> [AiRequest; 19] {
             pr: pr_id(),
             head: sha(),
             agreed: Some(target()),
+            gives_up: Some(changed_split().said.parts),
+        },
+        AiRequest::Rules {
+            id,
+            repo: pr_id().repo,
+            agreed: Some(target()),
+        },
+        AiRequest::DeclineRule {
+            repo: pr_id().repo,
+            rule: Box::new(repo_rules().declined.remove(0)),
+        },
+        AiRequest::TakeBackRule {
+            repo: pr_id().repo,
+            rule: Box::new(repo_rules().declined.remove(0)),
         },
         AiRequest::Report {
             id,
@@ -386,18 +404,9 @@ fn ai_requests() -> [AiRequest; 19] {
             stories: vec![StoryKey("PAY-1".into())],
             agreed: Some(target()),
         },
-        AiRequest::PutAway(Box::new(PutAway {
-            pr: pr_id(),
-            head: Sha("c0ffee".into()),
-            place: hints_with_lines().said.places.remove(0),
-            is_away: true,
-        })),
-        AiRequest::PutReplyAway(Box::new(PutReplyAway {
-            pr: pr_id(),
-            thread: ThreadId("PRRT_1".into()),
-            what: Proposed::Reply("One call can fail.".into()),
-            is_away: true,
-        })),
+        AiRequest::PutAway(Box::new(put_away())),
+        AiRequest::PutReplyAway(Box::new(put_reply_away())),
+        AiRequest::ChangeSplit(Box::new(split_change())),
         AiRequest::Reject {
             title: "Pay by card".into(),
         },
@@ -410,6 +419,24 @@ fn ai_requests() -> [AiRequest; 19] {
             confirmed: true,
         },
     ]
+}
+
+fn put_away() -> PutAway {
+    PutAway {
+        pr: pr_id(),
+        head: Sha("c0ffee".into()),
+        place: hints_with_lines().said.places.remove(0),
+        is_away: true,
+    }
+}
+
+fn put_reply_away() -> PutReplyAway {
+    PutReplyAway {
+        pr: pr_id(),
+        thread: ThreadId("PRRT_1".into()),
+        what: Proposed::Reply("One call can fail.".into()),
+        is_away: true,
+    }
 }
 
 fn page_to_tell() -> PageToTell {
@@ -854,7 +881,7 @@ fn drafts() -> ([ToEngine; 9], [ToUi; 4]) {
 }
 
 /// What the UI says and asks about the code of a pull request.
-fn for_code() -> [ToEngine; 2] {
+fn for_code() -> [ToEngine; 3] {
     let wish = FileWish {
         pr: pr_id(),
         head: sha(),
@@ -871,7 +898,17 @@ fn for_code() -> [ToEngine; 2] {
             ask: 1,
             wish: Box::new(wish),
         },
+        ToEngine::OpenPicture {
+            ask: 1,
+            work: work::WorkId(Uuid::from_u128(1)),
+            name: "total.png".into(),
+        },
     ]
+}
+
+fn found_pictures() -> [ToUi; 2] {
+    let answers = [Ok("/data/total.png".into()), Err("It's gone.".into())];
+    answers.map(|answer| ToUi::Picture { ask: 1, answer })
 }
 
 fn found_files() -> [ToUi; 2] {
@@ -1012,6 +1049,7 @@ fn a_changed_format_needs_a_new_sample() {
             json!(answers_to_end_merge()),
             json!(drafted),
             json!(found_files()),
+            json!(found_pictures()),
             json!(terminal::to_ui()),
             json!(story_answers().map(|answer| ToUi::NewStory { ask: 1, answer })),
             json!(post::to_ui()),

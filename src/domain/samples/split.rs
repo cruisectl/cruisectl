@@ -30,6 +30,26 @@ pub fn known_split() -> KnownSplit {
             criteria: vec!["Visa works".into(), "Cash works".into()],
             made_up: 1,
             gaps: vec![HintGap::Comments],
+            by_ai: None,
         },
+    }
+}
+
+/// The user has put both parts into another order.
+pub fn changed_split() -> KnownSplit {
+    let mut known = known_split();
+    let mut parts = known.said.parts.clone();
+    parts.reverse();
+    known.said.by_ai = Some(known.said.parts);
+    known.said.parts = parts;
+    known
+}
+
+pub fn split_change() -> SplitChange {
+    SplitChange {
+        pr: pr_id(),
+        head: sha(),
+        seen: known_split().said.parts,
+        parts: changed_split().said.parts,
     }
 }

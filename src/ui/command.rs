@@ -114,6 +114,16 @@ pub enum Cmd {
     Bottom,
     HalfDown,
     HalfUp,
+    PageDown,
+    PageUp,
+    /// Moves the view by a line. The cursor comes along only if it would leave it.
+    ScrollDown,
+    ScrollUp,
+    /// Goes to the next group of a list, file of a change or end of a paragraph.
+    NextBlock,
+    PreviousBlock,
+    /// Moves the view so that the cursor is in its middle.
+    Center,
     Open,
     /// One step out, which can be the end of a filter, a selection or a search.
     Back,
@@ -167,7 +177,7 @@ pub enum Cmd {
     Edit,
     Status,
     Rerun,
-    /// What the reviewer of an agent's work has found stays as it is.
+    /// What other agents have found in an agent's work stays as it is.
     LeaveRest,
     /// The work of an agent goes on without a review by Copilot.
     WithoutCopilot,
@@ -187,6 +197,7 @@ pub enum Cmd {
     Hints,
     /// Let an AI say how the changes of a pull request could become several ones.
     ProposeSplit,
+    ChangeSplit,
     /// Let an AI prepare answers to the comments in the user's own pull request.
     PrepareAnswers,
     Redraw,
@@ -233,6 +244,26 @@ pub enum Cmd {
 }
 
 impl Cmd {
+    /// Whether it goes up or down in a list or a text. Every page has all of these.
+    pub fn goes_through_rows(self) -> bool {
+        matches!(
+            self,
+            Cmd::MoveDown
+                | Cmd::MoveUp
+                | Cmd::Top
+                | Cmd::Bottom
+                | Cmd::HalfDown
+                | Cmd::HalfUp
+                | Cmd::PageDown
+                | Cmd::PageUp
+                | Cmd::ScrollDown
+                | Cmd::ScrollUp
+                | Cmd::NextBlock
+                | Cmd::PreviousBlock
+                | Cmd::Center
+        )
+    }
+
     /// Whether it changes nothing but what the user sees. Everything else must
     /// not be run for data that the user hasn't seen, so new commands are not in
     /// this list by themselves.
@@ -240,62 +271,57 @@ impl Cmd {
         if let Cmd::Pane(cmd) = self {
             return !matches!(cmd, PaneCmd::Choose | PaneCmd::TypeTogether);
         }
-        matches!(
-            self,
-            Cmd::MoveLeft
-                | Cmd::MoveDown
-                | Cmd::MoveUp
-                | Cmd::MoveRight
-                | Cmd::Top
-                | Cmd::Bottom
-                | Cmd::HalfDown
-                | Cmd::HalfUp
-                | Cmd::Open
-                | Cmd::Back
-                | Cmd::WayBack
-                | Cmd::WayForward
-                | Cmd::Menu
-                | Cmd::CommandPrompt
-                | Cmd::Filter
-                | Cmd::NextMatch
-                | Cmd::PreviousMatch
-                | Cmd::Tab(_)
-                | Cmd::NextTab
-                | Cmd::PreviousTab
-                | Cmd::Select
-                | Cmd::SelectLines
-                | Cmd::Type
-                | Cmd::LeaveTyping
-                | Cmd::Copy
-                | Cmd::Story
-                | Cmd::PaneLeft
-                | Cmd::PaneDown
-                | Cmd::PaneUp
-                | Cmd::PaneRight
-                | Cmd::NextChange
-                | Cmd::PreviousChange
-                | Cmd::OnlyNew
-                | Cmd::Help
-                | Cmd::Reload
-                | Cmd::Browser
-                | Cmd::NewStory
-                | Cmd::Edit
-                | Cmd::Unsent
-                | Cmd::Why
-                | Cmd::Redraw
-                | Cmd::Show(_)
-                | Cmd::Sprints
-                | Cmd::Sprint(_)
-                | Cmd::Sync
-                | Cmd::OpenNews
-                | Cmd::NextNeed
-                | Cmd::Report(_)
-                | Cmd::Slides(_)
-                | Cmd::Connect
-                | Cmd::Close
-                | Cmd::Quit
-                | Cmd::Settings
-        )
+        self.goes_through_rows()
+            || matches!(
+                self,
+                Cmd::MoveLeft
+                    | Cmd::MoveRight
+                    | Cmd::Open
+                    | Cmd::Back
+                    | Cmd::WayBack
+                    | Cmd::WayForward
+                    | Cmd::Menu
+                    | Cmd::CommandPrompt
+                    | Cmd::Filter
+                    | Cmd::NextMatch
+                    | Cmd::PreviousMatch
+                    | Cmd::Tab(_)
+                    | Cmd::NextTab
+                    | Cmd::PreviousTab
+                    | Cmd::Select
+                    | Cmd::SelectLines
+                    | Cmd::Type
+                    | Cmd::LeaveTyping
+                    | Cmd::Copy
+                    | Cmd::Story
+                    | Cmd::PaneLeft
+                    | Cmd::PaneDown
+                    | Cmd::PaneUp
+                    | Cmd::PaneRight
+                    | Cmd::NextChange
+                    | Cmd::PreviousChange
+                    | Cmd::OnlyNew
+                    | Cmd::Help
+                    | Cmd::Reload
+                    | Cmd::Browser
+                    | Cmd::NewStory
+                    | Cmd::Edit
+                    | Cmd::Unsent
+                    | Cmd::Why
+                    | Cmd::Redraw
+                    | Cmd::Show(_)
+                    | Cmd::Sprints
+                    | Cmd::Sprint(_)
+                    | Cmd::Sync
+                    | Cmd::OpenNews
+                    | Cmd::NextNeed
+                    | Cmd::Report(_)
+                    | Cmd::Slides(_)
+                    | Cmd::Connect
+                    | Cmd::Close
+                    | Cmd::Quit
+                    | Cmd::Settings
+            )
     }
 }
 
@@ -358,6 +384,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
     command(Cmd::Hints, &["hints"], "AI hints for a pull request"),
     command(Cmd::ProposeSplit, &["split"], "How to split a pull request"),
+    command(Cmd::ChangeSplit, &["split change"], "Change the parts of a split"),
     command(Cmd::PrepareAnswers, &["answers"], "Let an AI draft answers"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
@@ -484,7 +511,7 @@ pub fn meant(input: &str) -> Option<&'static str> {
 fn unknown(name: &str) -> String {
     let help = match meant(name) {
         Some(meant) => format!("Did you mean \":{meant}\"?"),
-        None => "Press ? for help.".to_string(),
+        None => ":help lists all.".to_string(),
     };
     format!("Unknown command \"{name}\". {help}")
 }
@@ -613,7 +640,7 @@ mod tests {
     fn an_unknown_command_is_named() {
         assert_eq!(
             parse(":foo"),
-            Err(r#"Unknown command "foo". Press ? for help."#.to_string())
+            Err(r#"Unknown command "foo". :help lists all."#.to_string())
         );
         assert!(parse(":board now").is_err());
         assert!(parse(":Board").is_err());
@@ -652,7 +679,7 @@ mod tests {
     fn what_is_like_no_command_gets_no_suggestion() {
         for typed in [":foo", ":z", ":", ":board now"] {
             let message = parse(typed).expect_err(typed);
-            assert!(message.ends_with("Press ? for help."), "{message}");
+            assert!(message.ends_with(":help lists all."), "{message}");
         }
     }
 
