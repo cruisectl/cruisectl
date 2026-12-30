@@ -116,7 +116,7 @@ The code uses short, plain words, and many types have the same name in different
 
 ## Where to look first
 
-- **Something new in the window:** a type of its own with its own fields, as `Sprints` in `src/ui/app/sprints.rs`. Its functions get `Around` from `src/ui/app/front.rs`: the messages, the questions, the connection to the engine and the board. It can't reach the other parts. `App` in `src/ui/app.rs` only puts the parts together.
+- **Something new in the window:** a type of its own with its own fields, as `Sprints` in `src/ui/app/sprints.rs`. Its functions get what they need from `src/ui/app/front.rs`: `Front` to speak with the user and the engine, or `Around`, made with `around!`, if they need the board too. It can't reach the other parts. `App` in `src/ui/app.rs` only puts the parts together.
 - **A new key:** the command in `src/ui/command.rs`, its key in `src/ui/actions.rs`, then the screen that uses it.
 - **Something new from Jira or GitHub:** the type in `src/domain`, the trait in `src/ports`, then the service, the demo in `src/demo`, the engine, and the screen. In the engine, `State` keeps it, and `State::snapshot` in `src/engine/state.rs` gives it to the UI. If it is only read while somebody looks at it, it is a `Subject` instead, in `src/domain/subject.rs`. Both change the messages, so the next point holds too.
 - **A new or changed message between the UI and the engine:** `src/protocol.rs`. A test then asks for a new `src/protocol/sample.json`, see AGENTS.md.

@@ -245,7 +245,7 @@ impl App {
 
     fn run_own(&mut self, cmd: Cmd) -> Vec<Effect> {
         match self.on_top.as_mut().map(|top| top.page.on_own(cmd)) {
-            Some(TopStep::EndMerge(wish)) => self.want_end_of_merge(*wish),
+            Some(TopStep::EndMerge(wish)) => self.merges.want(*wish, &mut self.front),
             Some(TopStep::Stay) | None => Vec::new(),
         }
     }

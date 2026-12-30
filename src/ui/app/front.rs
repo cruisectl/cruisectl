@@ -20,6 +20,8 @@ pub(super) struct Front {
     pub engine: Engine,
     /// The number of the last question about a story or something on GitHub.
     pub last_ask: u64,
+    /// The number of the last order, such as a change in Jira.
+    pub last_id: u64,
 }
 
 impl Default for Front {
@@ -30,6 +32,7 @@ impl Default for Front {
             note: None,
             engine: Engine::Connected,
             last_ask: 0,
+            last_id: 0,
         }
     }
 }
@@ -48,6 +51,12 @@ impl Front {
     pub fn next_ask(&mut self) -> u64 {
         self.last_ask += 1;
         self.last_ask
+    }
+
+    /// The number for a new order to the engine. Its outcome comes with the same one.
+    pub fn next_id(&mut self) -> u64 {
+        self.last_id += 1;
+        self.last_id
     }
 
     /// Tells the user to wait for something that only the engine can bring. Without one,
@@ -84,6 +93,21 @@ pub(super) struct Around<'a> {
     /// When the last frame was drawn.
     pub drawn_at: Timestamp,
 }
+
+/// [`Around`] for a part of `App`, as in `self.sprints.on_step(step, &mut around!(self))`. It is a
+/// macro, because a function would borrow the part too. A part that needs only [`Front`] gets
+/// `&mut self.front`.
+macro_rules! around {
+    ($app:expr) => {
+        $crate::ui::app::front::Around {
+            front: &mut $app.front,
+            snapshot: $app.snapshot.as_ref(),
+            time_zone: &$app.time_zone,
+            drawn_at: $app.drawn_at.get(),
+        }
+    };
+}
+pub(super) use around;
 
 impl Around<'_> {
     pub fn account(&self) -> Option<JiraAccount> {

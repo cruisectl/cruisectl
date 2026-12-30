@@ -14,7 +14,7 @@ use super::dialogs::{Dialog, UNCHANGED};
 use super::menu::Menu;
 use super::questions::Question;
 use super::subject::Subject;
-use super::{App, Around, Effect, Front};
+use super::{Around, Effect, Front};
 use crate::domain::{Right, Sprint, SprintAnswer, SprintReport, SprintRequest};
 use crate::protocol::ToEngine;
 use crate::ui::SprintCmd;
@@ -49,19 +49,6 @@ pub(super) enum Yes {
 #[derive(Debug, Default)]
 pub(super) struct Sprints {
     asked: Vec<Asked>,
-}
-
-impl App {
-    /// The sprints, and what they work with.
-    pub(super) fn sprints(&mut self) -> (&mut Sprints, Around<'_>) {
-        let around = Around {
-            front: &mut self.front,
-            snapshot: self.snapshot.as_ref(),
-            time_zone: &self.time_zone,
-            drawn_at: self.drawn_at.get(),
-        };
-        (&mut self.sprints, around)
-    }
 }
 
 /// Everything that can be done with sprints, for the key and the hint.

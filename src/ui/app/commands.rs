@@ -4,7 +4,7 @@ use super::panes::LIST;
 use super::questions::Question;
 use super::review_hints::Advice;
 use super::way::not_here_yet;
-use super::{App, Effect, Engine, Leaving};
+use super::{App, Effect, Engine, Leaving, around};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
 use crate::ui::command::vim::{self, VimWord};
 use crate::ui::command::{self, Cmd, ScreenId};
@@ -106,14 +106,12 @@ impl App {
             Cmd::Why => self.open_why(),
             Cmd::Sprints if self.help.is_none() => {
                 let subject = self.subject();
-                let (_, mut around) = self.sprints();
-                super::sprints::open(&mut around, subject);
+                super::sprints::open(&mut around!(self), subject);
             }
             Cmd::Sprint(cmd) => {
                 self.help = None;
                 let subject = self.subject();
-                let (sprints, mut around) = self.sprints();
-                return sprints.run(cmd, &mut around, subject);
+                return self.sprints.run(cmd, &mut around!(self), subject);
             }
             Cmd::Report(cmd) => return self.run_report(cmd),
             Cmd::Slides(cmd) => return self.run_slides(cmd),

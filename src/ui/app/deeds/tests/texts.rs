@@ -92,7 +92,7 @@ fn a_changed_text_gets_another_name_and_the_same_one_keeps_it() {
     ui.types("Thanks");
     let mut tries = || {
         let sent = text_of(&ui.press_with_text(KeyCode::Enter.into()));
-        let id = ui.app.last_id;
+        let id = ui.app.front.last_id;
         let outcome = ActionOutcome::Failed("Nothing was changed.".into());
         ui.gets(ToUi::Outcome { id, outcome });
         ui.text();
