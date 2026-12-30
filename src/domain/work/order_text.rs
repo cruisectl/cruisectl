@@ -31,7 +31,7 @@ use serde_json::{Map, Value, json};
 
 use super::{LostChange, LostInMerge, Open};
 use crate::clean::{clean, clean_code_line, clean_lines, cut_after};
-use crate::domain::pr_text::{Gaps, Hiding};
+use crate::domain::pr_text::{Gaps, Hiding, KnownLogins};
 use crate::domain::review::{About, AiFinding, FindingState, ReviewAnswer, Weight};
 use crate::domain::trial::TrialAnswer;
 use crate::domain::{Failure, Log, RemarkId, Sha, Talk};
@@ -405,7 +405,8 @@ impl<'a> Texts<'a> {
     fn new(hide: &'a dyn Fn(&str) -> String) -> Self {
         Self {
             hide,
-            hiding: Hiding::default(),
+            // They are hidden with `hide`.
+            hiding: Hiding::new(&KnownLogins::none()),
         }
     }
 
