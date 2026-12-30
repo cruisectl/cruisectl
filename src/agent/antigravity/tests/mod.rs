@@ -209,7 +209,8 @@ fn what_has_no_number_can_not_be_counted() {
     let output = BUILD.replace("\"step_index\"", "\"index\"");
     let (signs, end) = read(&writer(), &output, Some(0));
 
-    assert!(matches!(signs[1], Sign::Strange(_)));
+    // The first is the task, and the second the first answer.
+    assert!(matches!(signs[2], Sign::Strange(_)));
     let why = "Antigravity CLI did something without a number";
     assert_eq!(failure(&end), (false, why));
 }
