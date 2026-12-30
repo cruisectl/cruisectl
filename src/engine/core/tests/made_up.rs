@@ -1,7 +1,9 @@
 //! What the demo makes up about agents that build stories by themselves.
 
 use super::*;
+use crate::domain::folder_changes::FolderOwner;
 use crate::domain::half_merge::{MergeAt, MergeEnd};
+use crate::domain::proof::ProofPage;
 use crate::domain::work::{Phase, WorkView};
 use crate::domain::{Consent, Content, Deed, Errand, Pr, PrId, Subject};
 
@@ -102,6 +104,62 @@ async fn the_demo_shows_the_pages_of_its_works() {
     let only = Subject::OnlyAside(list.entries[0].id.clone());
     let only = demo.look(only).await;
     assert!(matches!(only, Content::OnlyAside(_)), "{only:?}");
+
+    let dropped = demo.work(|work| work.phase == Phase::Dropped).id;
+    for of in [FolderOwner::Work(dropped), session_with_changes(&demo)] {
+        let changes = demo.look(Subject::FolderChanges(of)).await;
+        assert!(matches!(changes, Content::FolderChanges(Some(_))), "{of:?}");
+    }
+}
+
+/// Its agent has no pull request yet.
+fn session_with_changes(demo: &Demo) -> FolderOwner {
+    let now = demo.engine.updates().borrow().clone();
+    let has_pr = |story| now.prs.iter().any(|pr| pr.story.as_ref() == Some(story));
+    let mut sessions = now.sessions.iter();
+    let session = sessions.find(|session| !has_pr(&session.story));
+    FolderOwner::Session(session.expect("a session").id)
+}
+
+/// Such as one that has no folders for a moment.
+#[tokio::test]
+async fn only_a_demo_makes_up_what_is_on_this_computer() {
+    let demo = Demo::new().await;
+    let (work, _) = demo.ready();
+    let Content::PutAside(list) = demo.look(Subject::PutAside).await else {
+        panic!("other content");
+    };
+    let at = MergeAt {
+        repo: work.repo.clone(),
+        branch: work.branch,
+    };
+    let page = demo.look(Subject::Proofs(work.id)).await;
+    let Content::Proofs(ProofPage {
+        criteria: Some(criteria),
+        ..
+    }) = page
+    else {
+        panic!("other content");
+    };
+    let dir = tempfile::tempdir().expect("temp dir");
+    let ports = crate::demo::ports(jiff::Timestamp::now());
+    let real = Engine::with_pause(ports, open_store(&dir), false, Duration::ZERO);
+    real.sync().await;
+    for at in [
+        Subject::Work(work.id),
+        Subject::Proofs(work.id),
+        Subject::Proof(work.id, criteria[0].criterion.clone()),
+        Subject::PutAside,
+        Subject::OnlyAside(list.entries[0].id.clone()),
+        Subject::HalfMerge(at),
+        Subject::FolderChanges(FolderOwner::Work(work.id)),
+        Subject::Repo(work.repo),
+        Subject::Repos,
+    ] {
+        let answer = real.look_at(at.clone()).await;
+        assert!(answer.is_err(), "{at:?}: {answer:?}");
+    }
+    assert!(real.stand_still(work.id).await.is_err());
 }
 
 #[tokio::test]
@@ -144,6 +202,8 @@ async fn the_work_of_the_demo_follows_its_pull_request() {
     let now = demo.engine.updates().borrow().clone();
     let its = now.prs.iter().find(|pr| Some(&pr.id) == work.pr.as_ref());
     assert_eq!(Some(work.since), its.map(|pr| pr.updated));
+    // The pull request of the other one is closed.
+    demo.work(|work| work.phase == Phase::Dropped && work.pr.is_some());
     demo.make(2, draft(true)).await;
     demo.until(Phase::Clean).await;
     demo.make(3, draft(false)).await;

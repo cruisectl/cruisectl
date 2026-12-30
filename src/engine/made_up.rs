@@ -27,7 +27,7 @@ fn as_on_github(snapshot: &Snapshot) -> Option<Vec<WorkView>> {
     let works = snapshot.works.as_ref()?;
     let follow = |work: &WorkView| {
         let mut prs = snapshot.prs.iter();
-        let pr = prs.find(|pr| Some(&pr.id) == work.pr.as_ref());
+        let pr = prs.find(|pr| pr.is_open() && Some(&pr.id) == work.pr.as_ref());
         pr.map_or_else(|| work.clone(), |pr| after(work, pr))
     };
     let now: Vec<_> = works.iter().map(follow).collect();

@@ -13,7 +13,6 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::list::ListState;
-use super::queue::NONE_IN_DEMO;
 use super::table::{Column, Group, Table};
 use super::words::notice;
 use super::{PutAway, Screen, View};
@@ -32,6 +31,7 @@ const COLUMNS: [Column; 5] = [
     Column::Extra,
     Column::Right,
 ];
+const NONE_IN_DEMO: &str = "The demo has no notes of agents.";
 const NOTHING: &str = "Nothing is here. Agents that build a story by themselves note here what \
     they notice outside of their stories, such as a bug in other code.";
 const TOO_SMALL: &str = "The window is too small for the rest.";

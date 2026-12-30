@@ -36,6 +36,7 @@ pub(super) fn since(pr: &Pr, from: &Sha) -> Since {
 
 pub(super) fn of(pr: &Pr) -> Option<Changes> {
     let files: &[(&str, &str)] = match pr.id.number {
+        works::ERRORS_PR => &[(diffs::IMPORT_FILE, diffs::IMPORT)],
         83 => &[("src/audit.rs", diffs::AUDIT)],
         85 => &[
             ("src/export.rs", diffs::EXPORT),

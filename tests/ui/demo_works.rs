@@ -63,7 +63,8 @@ fn a_merge_waits_in_a_work_folder_of_the_demo() {
 #[test]
 fn the_folder_of_the_demo_shows_the_marks_of_the_merge() {
     let ui = story_with(Phase::Dropped, "4");
-    assert!(ui.shows("<<<<<<< HEAD"), "{}", ui.text());
+    assert!(ui.shows("Pull request #82 is closed."), "{}", ui.text());
+    assert!(ui.shows("<<<<<<< 6ab3f07"), "{}", ui.text());
 }
 
 #[test]

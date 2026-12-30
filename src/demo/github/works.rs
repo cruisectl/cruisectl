@@ -25,11 +25,12 @@ const WEBHOOKS: u32 = 142;
 const ERRORS: u32 = 157;
 /// The pull request for the webhooks, and its job with the tests.
 const PR: u32 = 88;
+pub(super) const ERRORS_PR: u32 = 82;
 const TESTS: (&str, u64) = ("unit tests", 502);
 const WEBHOOKS_BRANCH: &str = "PAY-142-retry-webhooks";
 pub(super) const ERRORS_BRANCH: &str = "PAY-157-improve-errors";
 /// When the user dropped the work on the errors, and when agents were ready with the webhooks.
-const DROPPED: i64 = 2 * 24 * 60;
+pub(super) const DROPPED: i64 = 2 * 24 * 60;
 const READY: i64 = 30;
 
 const CODE: &str = "src/webhook/retry.rs";
@@ -37,6 +38,8 @@ const TEST_FILE: &str = "tests/webhook_retry.rs";
 const TEST: &str = "a_failed_webhook_is_sent_again";
 const ALERT: &str = "self.alerts.raise(";
 
+/// What the user asked for when they had looked at it.
+const ORDER: &str = "Wait longer after each failure.";
 const PLAN: &str = "\
 1. `src/webhook/retry.rs`: send a webhook again after a failure, up to `max_retries` times.
 2. Wait before each try, longer every time, with the `backoff` that the client has already.
@@ -57,12 +60,13 @@ pub(in crate::demo) fn all(now: Timestamp) -> Vec<WorkView> {
         since: ago(now, READY),
         round: 1,
         pr: Some(pr_id(PR)),
-        spent: spent(74, 412),
+        spent: sum(&webhooks_steps(now)),
         ..work(WEBHOOKS, WEBHOOKS_BRANCH)
     };
     let errors = WorkView {
         since: ago(now, DROPPED),
-        spent: spent(31, 163),
+        pr: Some(pr_id(ERRORS_PR)),
+        spent: sum(&errors_steps(now)),
         ..work(ERRORS, ERRORS_BRANCH)
     };
     vec![webhooks, errors]
@@ -108,11 +112,11 @@ fn id(number: u32) -> WorkId {
     WorkId(Uuid::from_u128(number.into()))
 }
 
-fn spent(minutes: u64, cents: u64) -> Spent {
+/// Only an agent costs something.
+fn spent(minutes: u64, cents: Option<u64>) -> Spent {
     Spent {
         seconds: minutes * 60,
-        micro_dollars: Some(cents * 10_000),
-        is_price_complete: true,
+        micro_dollars: cents.map(|cents| cents * 10_000),
         ..Spent::default()
     }
 }
@@ -124,9 +128,15 @@ pub(super) fn page_of(work: WorkId, now: Timestamp) -> Option<WorkPage> {
     (work == id(ERRORS)).then(|| errors_page(now))
 }
 
-fn webhooks_page(now: Timestamp) -> WorkPage {
+/// Of all steps together.
+fn sum(steps: &[PastStep]) -> Spent {
+    let ends = steps.iter().filter_map(|step| step.end.as_ref()?.spent);
+    ends.fold(Spent::default(), Spent::plus)
+}
+
+fn webhooks_steps(now: Timestamp) -> Vec<PastStep> {
     use HowEnded::Done;
-    // The first six are of the day before, and then the user asked for more.
+    // The first seven are of the day before, and then the user asked for more.
     let mut steps = steps(
         now,
         &[
@@ -136,6 +146,7 @@ fn webhooks_page(now: Timestamp) -> WorkPage {
             (Step::Test, 1619, 1615, Done),
             (Step::Push, 1615, 1614, Done),
             (Step::Open, 1614, 1613, Done),
+            (Step::Review, 1613, 1608, Done),
             (Step::Fix, 62, 45, Done),
             (Step::Test, 45, 40, Done),
             (Step::Push, 36, 35, Done),
@@ -145,14 +156,18 @@ fn webhooks_page(now: Timestamp) -> WorkPage {
     let fixes = steps.iter_mut().filter(|step| step.step == Step::Fix);
     for fix in fixes {
         fix.tried = Some(Tried {
-            about: vec!["your order".into()],
+            about: vec![format!("your words \"{ORDER}\"")],
             fixed: 1,
             rejected: 0,
         });
     }
+    steps
+}
+
+fn webhooks_page(now: Timestamp) -> WorkPage {
     WorkPage {
         title: Some("Retry failed webhooks".into()),
-        steps,
+        steps: webhooks_steps(now),
         plan: Some(plan(PLAN, ago(now, 1642))),
         tests: Some(SeenTests {
             command: Some("cargo test".into()),
@@ -169,22 +184,29 @@ fn webhooks_page(now: Timestamp) -> WorkPage {
     }
 }
 
-fn errors_page(now: Timestamp) -> WorkPage {
+/// GitHub saw that the main branch has changed the same lines.
+fn errors_steps(now: Timestamp) -> Vec<PastStep> {
     use HowEnded::{Done, Found};
     let conflict = Found(format!("conflicts in {}", diffs::IMPORT_FILE));
-    let steps = steps(
+    steps(
         now,
         &[
             (Step::Folder, DROPPED + 300, DROPPED + 299, Done),
             (Step::Plan, DROPPED + 299, DROPPED + 291, Done),
             (Step::Build, DROPPED + 291, DROPPED + 270, Done),
             (Step::Test, DROPPED + 270, DROPPED + 266, Done),
+            (Step::Push, DROPPED + 266, DROPPED + 265, Done),
+            (Step::Open, DROPPED + 265, DROPPED + 264, Done),
+            (Step::Review, DROPPED + 264, DROPPED + 259, Done),
             (Step::MergeMain, DROPPED + 20, DROPPED + 19, conflict),
         ],
-    );
+    )
+}
+
+fn errors_page(now: Timestamp) -> WorkPage {
     WorkPage {
         title: Some("Improve errors".into()),
-        steps,
+        steps: errors_steps(now),
         plan: Some(plan(ERRORS_PLAN, ago(now, DROPPED + 291))),
         folder: Some(folder_of(ERRORS_BRANCH)),
         ..WorkPage::default()
@@ -203,7 +225,7 @@ fn steps(now: Timestamp, all: &[(Step, i64, i64, HowEnded)]) -> Vec<PastStep> {
             end: Some(PastEnd {
                 at: ago(now, *ended),
                 how: how.clone(),
-                spent: step.needs_agent().then(|| spent(minutes, minutes * 6)),
+                spent: Some(spent(minutes, step.needs_agent().then_some(minutes * 6))),
             }),
         }
     };
@@ -400,7 +422,7 @@ pub(super) fn changes_of(work: WorkId) -> Option<FolderChanges> {
         changes: Changes {
             // Made up, as the files are.
             head: Sha::of_files("e19a40c7d2b85f63a07e4d1c98b2f5306ad7c4e8"),
-            files: vec![changes::file(diffs::IMPORT_FILE, diffs::IMPORT)],
+            files: vec![changes::file(diffs::IMPORT_FILE, diffs::IMPORT_IN_CONFLICT)],
             is_cut: false,
         },
         left_out: first_of([]),

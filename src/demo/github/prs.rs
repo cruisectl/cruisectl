@@ -1,10 +1,10 @@
-//! The open pull requests. There is one that is clean, one that isn't, one that
-//! nobody can know it of yet, and one that waits for a review.
+//! The pull requests. There is one that is clean, one that isn't, one that nobody can
+//! know it of yet, one that waits for a review, and one that was closed.
 
 use jiff::Timestamp;
 
 use super::talk::Talks;
-use super::{ACTIONS, MAIN, PAGE, ago, alex, jonas, key, lena, pr_id, runs, talk};
+use super::{ACTIONS, MAIN, PAGE, ago, alex, jonas, key, lena, pr_id, runs, talk, works};
 use crate::domain::{
     Check, Cleanliness, Evidence, Gap, Link, MergeFacts, MergeQueue, MergeState, MergeStatus,
     Person, Pr, PrIssues, PrState, Required, Review, ReviewDecision, Run, Sha, Verdict,
@@ -20,6 +20,7 @@ pub(super) fn prs(now: Timestamp, runs: &[Run], talks: &Talks) -> Vec<Pr> {
         webhooks(now),
         date_parsing(now),
         token_refresh(now),
+        import_errors(now),
     ];
     let judged = |pr: Pr| {
         let run = runs.iter().find(|run| run.pr.as_ref() == Some(&pr.id));
@@ -198,6 +199,22 @@ fn date_parsing(now: Timestamp) -> Pr {
             "Fix date parsing",
             "PAY-148-fix-date-parsing",
             ago(now, 4),
+        )
+    }
+}
+
+/// Alex has closed it after dropping the work on it.
+fn import_errors(now: Timestamp) -> Pr {
+    let closed = ago(now, works::DROPPED - 5);
+    Pr {
+        draft: true,
+        state: PrState::Closed(closed),
+        ..pr(
+            works::ERRORS_PR,
+            157,
+            "Improve errors",
+            works::ERRORS_BRANCH,
+            closed,
         )
     }
 }

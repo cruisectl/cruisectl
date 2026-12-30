@@ -17,7 +17,6 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::list::ListState;
-use super::queue::NONE_IN_DEMO;
 use super::report::when;
 use super::table::{Column, Group, Table};
 use super::words::notice;
@@ -32,6 +31,7 @@ use crate::ui::text::{clean, width, wrap};
 use rows::Row;
 
 const COLUMNS: [Column; 3] = [Column::Left, Column::Left, Column::Title];
+const NONE_IN_DEMO: &str = "The demo has no numbers about agents.";
 const NOTHING: &str = "There are no numbers yet. They begin with the first story that an agent \
     builds by itself.";
 const ALL_THE_TIME: &str = "All the time";

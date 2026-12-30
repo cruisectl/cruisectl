@@ -7,8 +7,8 @@ use crate::domain::folder_changes::FolderOwner;
 use crate::domain::half_merge::MergeAt;
 use crate::domain::proof::{CriterionId, Opens, ProofFile, ProofPage, ProofState, Target};
 use crate::domain::put_aside::{AsideId, AsideList};
-use crate::domain::work::{Phase, WorkId, WorkView};
-use crate::domain::{ChangeBody, Changes, Content, Pr, RowKind, Subject};
+use crate::domain::work::{HowEnded, Phase, Spent, Step, WorkId, WorkView};
+use crate::domain::{ChangeBody, Changes, Content, Pr, PrState, RowKind, Subject};
 
 async fn look(ports: &Ports, at: &Subject) -> Content {
     let content = ports.github.look(at).await;
@@ -55,6 +55,12 @@ async fn each_work_of_the_demo_has_a_story_and_a_page() {
             panic!("other content");
         };
         assert!(!page.steps.is_empty());
+        let spent = page
+            .steps
+            .iter()
+            .filter_map(|step| step.end.as_ref()?.spent);
+        let all = spent.fold(Spent::default(), Spent::plus);
+        assert_eq!(work.spent, all);
     }
 }
 
@@ -154,6 +160,21 @@ async fn a_merge_waits_in_the_work_folder_that_the_user_has_dropped() {
     assert_eq!((&found.repo, &found.branch), (&work.repo, &work.branch));
     let files = found.changes.files.iter().map(|file| &file.path);
     assert!(files.eq(&merge.files.first));
+    // The marks name both commits, as Git writes them there.
+    let ChangeBody::Rows(hunks) = &found.changes.files[0].body else {
+        panic!("no lines");
+    };
+    let rows = hunks.iter().flat_map(|hunk| &hunk.lines);
+    let texts: Vec<_> = rows.map(|row| row.text.clone()).collect();
+    let its = pr(&ports, &work).await;
+    assert!(
+        texts.contains(&format!("<<<<<<< {}", its.head.0)),
+        "{texts:?}"
+    );
+    assert!(
+        texts.contains(&format!(">>>>>>> {}", found.from.0)),
+        "{texts:?}"
+    );
     let nothing = look(&ports, &at("main")).await;
     assert_eq!(nothing, Content::HalfMerge(None));
 }
@@ -194,4 +215,29 @@ async fn what_the_demo_does_not_have_is_refused() {
         let answer = ports.github.look(&at).await;
         assert!(matches!(answer, Err(PortError::Refused(_))), "{answer:?}");
     }
+}
+
+/// cruisectl merges the main branch only after GitHub has said that a pull request is in conflict.
+#[tokio::test]
+async fn the_dropped_work_of_the_demo_had_a_pull_request_that_was_closed() {
+    let ports = ports(now());
+    let work = work(&ports, true);
+    let its = pr(&ports, &work).await;
+    assert_eq!(
+        (&its.branch, &its.story),
+        (&work.branch, &Some(work.story.clone()))
+    );
+    let PrState::Closed(closed) = its.state else {
+        panic!("{:?}", its.state);
+    };
+    assert!(closed > work.since);
+    let Content::Work(page) = look(&ports, &Subject::Work(work.id)).await else {
+        panic!("other content");
+    };
+    let place = |step: Step| page.steps.iter().position(|past| past.step == step);
+    assert!(place(Step::Open).expect("opened") < place(Step::MergeMain).expect("merged"));
+    let last = page.steps.last().and_then(|step| step.end.as_ref());
+    assert!(matches!(last.map(|end| &end.how), Some(HowEnded::Found(_))));
+    let changes = look(&ports, &Subject::Changes(its.id)).await;
+    assert!(matches!(changes, Content::Changes(_)), "{changes:?}");
 }

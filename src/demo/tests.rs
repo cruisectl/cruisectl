@@ -213,7 +213,7 @@ async fn demo_has_the_whole_cast() {
     }
     let mut numbers: Vec<u32> = s.prs.iter().map(|pr| pr.id.number).collect();
     numbers.sort_unstable();
-    assert_eq!(numbers, [83, 85, 88, 90, 91]);
+    assert_eq!(numbers, [82, 83, 85, 88, 90, 91]);
     assert!(s.prs.iter().all(|pr| pr.id.repo == "shop/billing-api"));
     // Without the owner, no rule would find what an agent works on.
     assert!(s.sessions.iter().all(|x| x.repo == "shop/billing-api"));
