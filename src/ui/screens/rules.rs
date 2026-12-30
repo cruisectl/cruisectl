@@ -255,8 +255,11 @@ impl Screen for RulesScreen {
                 });
                 self.seen.borrow_mut().page = None;
             }
-            (Cmd::Open, Some(open)) if let Some(row) = unfolds => open.turn(row),
             (Cmd::Open, Some(open)) if open.rows.current().is_some() => {
+                if let Some(row) = unfolds {
+                    open.turn(row);
+                    return Vec::new();
+                }
                 let text = if self.is_on_comment() {
                     PR_BELOW
                 } else {
