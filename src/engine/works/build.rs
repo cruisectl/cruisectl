@@ -158,7 +158,7 @@ pub(super) fn order_of(what: &str, how: How<'_>) -> (String, Value) {
         PARTS.to_owned()
     };
     let task = format!(
-        "{what} {RULES}{keyless}\n\n{parts}\n\n{}{}\n\n{CANNOT} Name a specific blocker or question in this field. Use `null` when you stopped without needing anything. {undo}",
+        "{what} {RULES}{keyless}\n\n{parts}\n\n{}{}\n\n{CANNOT}{undo}",
         saying::TASK,
         noticed::task()
     );

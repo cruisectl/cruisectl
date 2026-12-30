@@ -267,8 +267,8 @@ async fn an_unchanged_build_is_sent_on_once() {
     assert_eq!(jobs.len(), 3);
     assert_eq!(jobs[1].conversation.id, jobs[2].conversation.id);
     assert!(jobs[2].conversation.is_started);
-    assert!(jobs[2].instructions.contains("changed no files"));
-    assert!(jobs[2].instructions.contains("say what you need"));
+    let hears = |nth: usize| jobs[nth].instructions.contains("has changed no file");
+    assert_eq!([hears(1), hears(2)], [false, true]);
 
     assert_nothing_is_out(&stage);
     assert_eq!(commits(&stage), 1);
@@ -1377,7 +1377,7 @@ async fn an_agent_does_not_start_with_a_title_that_is_forbidden_meanwhile() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_lost_follow_up_asks_before_starting_another_conversation() {
+async fn an_agent_whose_conversation_is_gone_is_sent_on_in_a_new_one() {
     let lost = Turn {
         is_lost: true,
         has_no_start: true,
@@ -1388,25 +1388,10 @@ async fn a_lost_follow_up_asks_before_starting_another_conversation() {
     };
     let turns = [Turn::plans(), Turn::builds(""), lost, Turn::builds("+form")];
     let (stage, id) = office(plan(), turns).await;
-    assert!(matches!(
-        stage.until_held(id).await,
-        Hold::Needs(Need::StepFailed {
-            step: Step::Build,
-            ..
-        })
-    ));
-    let before = jobs(&stage);
-    assert_eq!(before.len(), 3);
-    assert_eq!(before[1].conversation.id, before[2].conversation.id);
-
-    stage.wish(id, Wish::Go).await;
     stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
-    let after = jobs(&stage);
-    assert!(!after[3].conversation.is_started);
-    assert_ne!(after[3].conversation.id, before[2].conversation.id);
-    assert!(
-        !after[3]
-            .instructions
-            .contains("Your last attempt changed no files")
-    );
+
+    let jobs = jobs(&stage);
+    let started = |nth: usize| jobs[nth].conversation.is_started;
+    assert_eq!([started(2), started(3)], [true, false]);
+    assert!(jobs[3].instructions.contains("has changed no file"));
 }

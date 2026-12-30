@@ -87,7 +87,8 @@ fn a_fix_that_changed_nothing_stops() {
     let work = checking(queued());
     let tree = last_files(&work);
     let fixing = told(&work, failing(&work, "lint", "bad")).work;
-    let stopped = ends_with(&fixing, &tree);
+    let unchanged = StepEnd::Done(super::support::files(tree));
+    let stopped = ends_twice(&until(fixing, Step::Fix), &unchanged);
     assert!(matches!(
         need(&stopped),
         Need::NoProgress {

@@ -374,7 +374,8 @@ impl Turn<'_> {
             Hold::AskPush => self.go_at_once(start_afresh(work), Step::Push),
             Hold::Paused => self.resume(Work {
                 hold: None,
-                ..without_continuation(work)
+                sent_on: None,
+                ..work
             }),
             // The commit is the same, so only another review can tell whether the words are
             // right now.
@@ -560,7 +561,6 @@ fn is_about_files(hold: &Hold) -> bool {
 /// What a merge still lacks then, the user can have left out on purpose. So an agent only hears
 /// of it after an order of the user, see [`Turn::begin_with`]. The next commit finds it again.
 pub(super) fn start_afresh(work: Work) -> Work {
-    let work = without_continuation(work);
     let files = if work.hold.as_ref().is_some_and(is_about_files) {
         work.files.answered()
     } else {
@@ -582,19 +582,12 @@ pub(super) fn start_afresh(work: Work) -> Work {
         wait: None,
         waited: Vec::new(),
         described: None,
+        sent_on: None,
         files,
         counts,
         open,
         ..work
     }
-}
-
-fn without_continuation(mut work: Work) -> Work {
-    work.continue_unchanged = None;
-    if let Some(record) = &mut work.step {
-        record.before.automatic_continuation = false;
-    }
-    work
 }
 
 /// As many rounds as at the start. The last one stays known, so that a fix that

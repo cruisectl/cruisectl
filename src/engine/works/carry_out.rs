@@ -483,6 +483,10 @@ pub(super) fn stopped() -> Failure {
     }
 }
 
+/// Also true if the conversation is gone and another agent begins anew.
+const GO_ON: &str = "\n\nThe last try has changed no file. Go on with the work now. If something is \
+    in the way, or if you need to know something, say what it is in `cannot`.";
+
 /// What an agent was told, as far as it matters after its end.
 struct Told {
     /// The folder in which the agent worked.
@@ -524,9 +528,6 @@ async fn let_agent(task: &Task) -> Outcome {
     let (end, spent, told) = match task.run_agent(&place, conversation).await {
         Ok(run) => run,
         Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
-        Err(NoJob::OtherAgent) if task.record.before.automatic_continuation => {
-            return unspent(StepEnd::ConversationLost);
-        }
         Err(NoJob::OtherAgent) => return unspent(failed(other_agent())),
         Err(NoJob::Outdated) => return unspent(StepEnd::Done(Yield::Outdated)),
         Err(NoJob::Checks(about)) => {
@@ -611,7 +612,7 @@ impl Task {
         place: &WorkPlace,
         conversation: Conversation,
     ) -> Result<(AgentEnd, Spent, Told), NoJob> {
-        let (mut end, told) = match self.run_once(place, conversation).await {
+        let (end, told) = match self.run_once(place, conversation).await {
             // Nothing has failed yet. If the other one doesn't know the conversation, that is
             // noticed below.
             Err(NoJob::OtherAgent) => self.run_once(place, conversation).await?,
@@ -619,10 +620,6 @@ impl Task {
         };
         let spent = end.spent_since(self.price);
         if !end.is_conversation_lost || !conversation.is_started || self.stop.is_cancelled() {
-            return Ok((end, spent, told));
-        }
-        if self.record.before.automatic_continuation {
-            end.end = StepEnd::ConversationLost;
             return Ok((end, spent, told));
         }
         // It has to begin anew, and that is no failed try.
@@ -659,8 +656,8 @@ impl Task {
         // These two are never a matter of words.
         job.conversation = conversation;
         job.rights = rights_of(record.step, given.as_ref());
-        if record.before.automatic_continuation {
-            job.instructions.push_str("\n\nYour last attempt changed no files. Continue the work, or use the answer form to say what you need to proceed.");
+        if record.before.is_sent_on {
+            job.instructions.push_str(GO_ON);
         }
         let program = job.choice.program;
         let agent_place = match record.step {

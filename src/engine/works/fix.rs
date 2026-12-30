@@ -340,7 +340,7 @@ pub(super) fn task(order: &Order, undo: &Undo, hides_key: bool) -> String {
         format!("{RULES}{}\n\n", saying::keyless(hides_key))
     };
     format!(
-        "{task}\n\n{rules}{}{}\n\n{CANNOT} Name a specific blocker or question in this field. Use `null` when you stopped without needing anything. {undo}",
+        "{task}\n\n{rules}{}{}\n\n{CANNOT}{undo}",
         saying::TASK,
         noticed::task()
     )

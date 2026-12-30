@@ -1,7 +1,6 @@
 {
   "new_meanings": [
-    "SendBack after an answer form rejection guides the retry of that step.",
-    "Step history can identify an automatic continuation after an unchanged build or repair."
+    "SendBack after an answer form rejection guides the retry of that step."
   ],
   "to_engine": [
     [

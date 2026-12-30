@@ -35,8 +35,10 @@ pub struct Work {
     /// the next one has to look.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub answer_retries: Vec<AnswerRetry>,
+    /// The step whose agent had changed nothing, so it was sent on. That happens once, until it
+    /// has changed something or the user has had a say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub continue_unchanged: Option<Step>,
+    pub sent_on: Option<Step>,
     /// The conversation of the agent that writes. A reviewer never gets it.
     pub conversation: Option<Conversation>,
     /// The commit that the branch started from. The work folder exists once
@@ -68,6 +70,10 @@ pub struct Work {
     /// Open orders for which an agent has changed files without coming to its
     /// end.
     pub begun: Vec<OrderId>,
+    /// The files with which the tests failed last. `None` if they passed, or if an older
+    /// version ran them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub red_files: Option<Tree>,
     /// The number of the next order.
     pub next_order: OrderId,
     /// Comments that the agent rejected. They aren't open any more.
@@ -330,9 +336,10 @@ impl Work {
             open: Vec::new(),
             carried_out: Vec::new(),
             begun: Vec::new(),
+            red_files: None,
             next_order: OrderId(1),
             answer_retries: Vec::new(),
-            continue_unchanged: None,
+            sent_on: None,
             rejected: Vec::new(),
             agreed_losses: Vec::new(),
             left_out: Vec::new(),

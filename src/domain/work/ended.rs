@@ -52,7 +52,7 @@ impl Turn<'_> {
         let closed = |work: Work| Work { step: None, ..work };
         match end {
             StepEnd::Done(result) => self
-                .continue_unchanged(&work, &record, result, spent)
+                .send_on(&work, &record, result, spent)
                 .unwrap_or_else(|| self.done(work, &record, result)),
             // It stays open, because only a look can tell how far it came.
             StepEnd::Stopped => Next::rest(self.wait(work, Why::StepUnclear)),
@@ -93,7 +93,6 @@ impl Turn<'_> {
             }
             // Others can have its place among the agents meanwhile.
             StepEnd::Unreachable => self.wait_on(closed(work), Why::Unreachable),
-            StepEnd::ConversationLost => self.lost_conversation(closed(work), step),
             StepEnd::Login(command) => {
                 let need = match step {
                     step if step.is_by_reviewer() => Need::ReviewerLogin,
@@ -254,20 +253,10 @@ impl Turn<'_> {
         }
     }
 
-    fn lost_conversation(self, work: Work, step: Step) -> Next {
-        let work = Work {
-            conversation: None,
-            continue_unchanged: None,
-            ..work
-        };
-        if work.hold.is_some() {
-            return Next::rest(work);
-        }
-        let why = "the previous agent conversation is gone".into();
-        self.ask(work, Need::StepFailed { step, why })
-    }
-
-    fn continue_unchanged(
+    /// Once more the same step for an agent that has changed nothing, where the user would be
+    /// asked otherwise. `None` if it has done something or says why not, if there was none, or
+    /// if this one was sent on already.
+    fn send_on(
         self,
         work: &Work,
         record: &StepRecord,
@@ -275,44 +264,32 @@ impl Turn<'_> {
         spent: Spent,
     ) -> Option<Next> {
         let Yield::Files {
-            tree,
-            answers,
-            not_told,
-            ..
+            answers, not_told, ..
         } = result
         else {
             return None;
         };
         let step = record.step;
-        if !matches!(step, Step::Build | Step::Fix)
-            || spent == Spent::NO_AGENT
-            || record.is_stopped
-            || record.before.tree.as_ref() != Some(tree)
-            || !work
-                .conversation
-                .is_some_and(|conversation| conversation.is_started)
-            || answers
-                .iter()
-                .any(|answer| matches!(answer.how, Settled::Rejected(_)))
+        let has_reason = |one: &Answer| matches!(one.how, Settled::Rejected(_));
+        if spent == Spent::NO_AGENT
+            || work.sent_on == Some(step)
+            || answers.iter().any(has_reason)
+            || step == Step::Fix && was_told_nothing(record, not_told)
         {
             return None;
         }
-        let told = &record.before.told;
-        let was_told_nothing =
-            !told.is_empty() && told.iter().all(|point| not_told.contains(point));
-        let is_finishing_files = finishes_existing_files(work, record, tree, answers, not_told);
-        let needs_build = !work.open.is_empty()
-            || work.counts.is_red
-            || work.pushed.is_none() && !work.files.is_uncommitted();
-        if is_finishing_files
-            || step == Step::Fix && was_told_nothing
-            || work.tidying.less == TakeLess::Due
-            || step == Step::Build && !needs_build
-            || work.open.iter().any(|point| matches!(point, Open::Lost(_)))
-        {
+        let (work, seen) = see_result(work.clone(), result);
+        let is_begun =
+            |open: &Open| (open.order()).is_some_and(|order| work.begun.contains(&order));
+        let is_left = |open: &&Open| {
+            record.before.told.contains(open) && !not_told.contains(open) && !is_begun(open)
+        };
+        let left: Vec<Open> = work.open.iter().filter(is_left).cloned().collect();
+        let stands_still = Self::standstill(&work, seen, &left) == Some(Standstill::NothingChanged);
+        let has_built_nothing = seen == Seen::Same && work.is_unbuilt();
+        if !stands_still && !has_built_nothing {
             return None;
         }
-        let (work, _) = see_result(work.clone(), result);
         let counts = Counts {
             failed: 0,
             ..work.counts
@@ -320,34 +297,10 @@ impl Turn<'_> {
         let work = Work {
             step: None,
             counts,
+            sent_on: Some(step),
             ..work
         };
-        if record.before.automatic_continuation {
-            return Some(if work.counts.is_red && work.open.is_empty() {
-                self.ask(self.enter(work, Phase::Doing(Step::Test)), Need::TestsRed)
-            } else if step == Step::Build && work.open.is_empty() {
-                self.ask(work, Need::NoChange)
-            } else {
-                let later: Vec<_> = work
-                    .open
-                    .iter()
-                    .filter(|point| !record.before.told.contains(point) || not_told.contains(point))
-                    .cloned()
-                    .collect();
-                self.stands_still(
-                    self.enter(work, Phase::Doing(Step::Test)),
-                    Standstill::NothingChanged,
-                    &later,
-                )
-            });
-        }
-        Some(self.go_to(
-            Work {
-                continue_unchanged: Some(step),
-                ..work
-            },
-            step,
-        ))
+        Some(self.go_to(work, step))
     }
 
     fn done(self, work: Work, record: &StepRecord, result: &Yield) -> Next {
@@ -387,13 +340,14 @@ impl Turn<'_> {
             counts,
             ..known
         };
-        let was_told_nothing = !told.is_empty() && told.iter().all(|open| not_told.contains(open));
         // Those of the newest commit are never too old.
         let is_old = matches!(seen, Seen::Old | Seen::MaybeOld) && work.files.is_uncommitted();
         match (step, result) {
             // Nobody expects a change: there was no agent, or it only had to put the files in
             // order that a try before has left.
-            (Step::Fix, _) if was_told_nothing && !is_old => self.go_to(work, Step::Test),
+            (Step::Fix, _) if was_told_nothing(record, not_told) && !is_old => {
+                self.go_to(work, Step::Test)
+            }
             (_, Yield::OnlyWords { points, says, .. }) => {
                 self.ask_for_words(work, points, says.as_deref())
             }
@@ -539,7 +493,12 @@ impl Turn<'_> {
             is_merged,
             ..work.counts
         };
-        let work = Work { counts, ..work };
+        let red_files = work.tree().filter(|_| !passed).cloned();
+        let work = Work {
+            red_files,
+            counts,
+            ..work
+        };
         if passed {
             self.go_to(work, Step::Commit)
         } else if red >= RED_TESTS {
@@ -553,8 +512,7 @@ impl Turn<'_> {
     }
 
     fn committed(self, work: Work, is_new: bool) -> Next {
-        let is_ours = work.head.is_some() && work.head != work.base;
-        if is_new || is_ours && work.head != work.pushed {
+        if is_new || work.has_commit() && work.head != work.pushed {
             return self.go_to(work, Step::Inspect);
         }
         // Nothing here is new, so no order has been carried out after all.
@@ -634,34 +592,10 @@ fn over(work: Work, kind: WaitKind) -> Work {
     Work { waited, ..work }
 }
 
-/// An earlier attempt can leave newer files for this same task. A tree
-/// already seen at the start of a round cannot establish that it was repaired.
-fn finishes_existing_files(
-    work: &Work,
-    record: &StepRecord,
-    tree: &super::Tree,
-    answers: &[Answer],
-    not_told: &[Open],
-) -> bool {
+/// Whether nothing was left of what the agent had to hear when it began.
+fn was_told_nothing(record: &StepRecord, not_told: &[Open]) -> bool {
     let told = &record.before.told;
-    work.files.is_uncommitted()
-        && !work.counts.is_red
-        && !work.past.iter().any(|mark| mark.tree == *tree)
-        && !told.is_empty()
-        && told.iter().all(|point| {
-            if not_told.contains(point) {
-                return true;
-            }
-            if let Some(order) = point.order() {
-                return work.begun.contains(&order);
-            }
-            record.step == Step::Fix
-                && ((!work.past.is_empty()
-                    && matches!(point, Open::Check { .. } | Open::Conflict(_)))
-                    || answers
-                        .iter()
-                        .any(|answer| answer.point == *point && answer.how == Settled::Fixed))
-        })
+    !told.is_empty() && told.iter().all(|open| not_told.contains(open))
 }
 
 /// Whether the agent was given points that it can reject, and rejected every one.

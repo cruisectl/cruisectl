@@ -36,7 +36,7 @@ fn record(number: u128, step: Step) -> StepRecord {
         step,
         attempt: 2,
         before: Before {
-            automatic_continuation: false,
+            is_sent_on: false,
             head: Some(sha()),
             tree: Some(Tree("t1".into())),
             conversation: Some(conversation()),
@@ -74,9 +74,10 @@ fn full() -> Work {
         open: points(),
         carried_out: vec![wish()],
         begun: vec![OrderId(1)],
+        red_files: None,
         next_order: OrderId(3),
         answer_retries: Vec::new(),
-        continue_unchanged: None,
+        sent_on: None,
         rejected: vec![Rejection {
             point: wish(),
             reason: "It is on purpose".into(),
@@ -561,6 +562,23 @@ fn with_refused_answer() -> SavedWork {
     }
 }
 
+/// The agent had left the red tests as they were.
+fn with_agent_sent_on() -> SavedWork {
+    let step = Step::Fix;
+    let mut record = record(22, step);
+    record.before.is_sent_on = true;
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(step),
+            step: Some(record),
+            sent_on: Some(step),
+            red_files: Some(Tree("t1".into())),
+            ..queued(150)
+        },
+        beside: Beside::default(),
+    }
+}
+
 /// The user has allowed more of them before.
 fn with_used_tokens() -> SavedWork {
     let work = queued(147);
@@ -968,11 +986,12 @@ pub fn saved_works() -> Vec<SavedWork> {
     works.chain(works_since_tokens()).collect()
 }
 
-fn works_since_tokens() -> [SavedWork; 3] {
+fn works_since_tokens() -> [SavedWork; 4] {
     [
         with_used_tokens(),
         after_memory_ran_out(),
         with_refused_answer(),
+        with_agent_sent_on(),
     ]
 }
 

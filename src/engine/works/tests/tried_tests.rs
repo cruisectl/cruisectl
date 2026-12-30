@@ -271,14 +271,18 @@ async fn repaired_tests_are_not_named_in_the_next_round() {
 }
 
 #[test]
-fn step_history_names_an_automatic_continuation() {
+fn the_list_of_steps_says_that_the_agent_was_sent_on() {
     let task = Task {
-        continued: true,
+        is_sent_on: true,
+        had_failed_tests: true,
         ..Task::default()
     };
     let attempt = tried(&task, None).expect("a continuation");
     assert_eq!(
         attempt.about,
-        ["an automatic follow-up after no files changed"]
+        [
+            "the tests that failed",
+            "another try by cruisectl, because the agent had changed nothing"
+        ]
     );
 }

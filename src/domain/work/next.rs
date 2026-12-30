@@ -303,7 +303,8 @@ impl Turn<'_> {
         let is_old = seen == Seen::Old || is_known;
         if seen == Seen::Same {
             let has_orders = left.iter().any(|open| open.order().is_some());
-            (is_known || has_orders).then_some(Standstill::NothingChanged)
+            let is_red = work.red_files.is_some() && work.red_files.as_ref() == work.tree();
+            (is_known || is_red || has_orders).then_some(Standstill::NothingChanged)
         } else if is_old && left.iter().any(is_undo) {
             Some(Standstill::Undone)
         } else if is_old {
