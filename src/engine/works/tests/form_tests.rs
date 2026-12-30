@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::agent::opencode_answer;
 use crate::domain::Sha;
 use crate::domain::agreed::{Agreed, objections_shape, read_checks, replies_shape};
+use crate::domain::pr_text::KnownLogins;
 use crate::domain::review::{AskedReview, read_review};
 use crate::domain::samples::{noted, wish};
 use crate::domain::trial::{self, AskedTrial, read_trial};
@@ -155,7 +156,7 @@ fn what_opencode_says_after_a_fix_is_read() {
 
 #[test]
 fn what_opencode_says_about_a_story_is_read() {
-    let job = ready_job(&story(), None);
+    let job = ready_job(&story(), None, &KnownLogins::none());
     let shape = job.shape.schema();
     let ready = json!({"readiness": "ready", "reason": "", "parts": [], "questions": []});
     let unclear = json!({

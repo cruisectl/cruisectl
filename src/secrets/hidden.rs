@@ -2,8 +2,9 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::{Secret, redact};
+use super::{Secret, hide, redact};
 use crate::clean::hidden_behind_colors;
+use crate::domain::pr_text::{HIDDEN, KnownLogins};
 
 /// What is blacked out, such as in the log. Clones share the same list, so that a token
 /// which turns up later can be added before anyone uses it.
@@ -26,6 +27,15 @@ impl Hidden {
         hidden_behind_colors(text, |text| redact(text, &secrets))
     }
 
+    /// For the texts that an agent gets. It also hides what is only added later.
+    pub fn for_agents(&self) -> KnownLogins {
+        let hidden = self.clone();
+        KnownLogins::hidden_by(move |text| {
+            let secrets = hidden.list();
+            hidden_behind_colors(text, |text| hide(text, &secrets, false, HIDDEN))
+        })
+    }
+
     fn list(&self) -> MutexGuard<'_, Vec<Secret>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -46,6 +56,17 @@ mod tests {
 
         assert_eq!(hidden.list().len(), 2);
         assert_eq!(hidden.redact("abc123, new-one"), "***, ***");
+    }
+
+    #[test]
+    fn an_agent_gets_the_mark_that_it_is_told_about() {
+        let hidden = Hidden::default();
+        let known = hidden.for_agents();
+        hidden.add(vec![Secret::new("abc123")]);
+
+        let safe = known.hide("It is abc[31m123, abc123.");
+
+        assert_eq!(safe, "It is (hidden), (hidden).");
     }
 
     #[test]
