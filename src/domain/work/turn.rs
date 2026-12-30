@@ -130,6 +130,7 @@ impl Turn<'_> {
             _ => None,
         };
         let before = Before {
+            is_sent_on: work.sent_on == Some(step),
             head: match step {
                 // A merge may be only here, but others see the pushed commit.
                 Step::Review | Step::AskCopilot | Step::Try => work.pushed.clone(),
@@ -334,6 +335,7 @@ impl Turn<'_> {
         Work {
             phase,
             since,
+            sent_on: work.sent_on.filter(|step| phase == Phase::Doing(*step)),
             ..work
         }
     }

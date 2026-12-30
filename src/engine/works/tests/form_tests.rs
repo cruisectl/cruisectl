@@ -81,7 +81,8 @@ fn a_plan_of_opencode_with_checks_is_read() {
 #[test]
 fn what_opencode_says_after_building_is_read() {
     let shape = build::shape(false);
-    let text = json!({"title": "Add a form", "summary": "It has one.", "sections": []});
+    let text =
+        json!({"title": "Add a form", "summary": "The tests need a server.", "sections": []});
     let built = json!({"pull_request": text, "cannot": null});
     let stuck = json!({"pull_request": text, "cannot": "The tests need a server."});
     for answer in [&built, &stuck] {
@@ -349,7 +350,15 @@ async fn form_guidance_survives_rejection_and_settles_after_a_valid_fix() {
                 malformed
             }
         };
-        let turns = [finds_nothing(), bad(), bad(), bad(), bad(), Turn::fixes("")];
+        let turns = [
+            finds_nothing(),
+            bad(),
+            bad(),
+            bad(),
+            bad(),
+            Turn::fixes(""),
+            Turn::fixes(""),
+        ];
         let (stage, id) = office(turns).await;
         stage.until_phase(id, Phase::Clean).await;
         stage.wish(id, Wish::SendBack("Use a list".into())).await;
@@ -367,7 +376,7 @@ async fn form_guidance_survives_rejection_and_settles_after_a_valid_fix() {
         assert!(stage.saved(id).work.answer_retries.is_empty());
         let jobs = jobs(&stage);
         let guidance = json!(["Include the required fields"]);
-        for job in &jobs[jobs.len() - 2..] {
+        for job in &jobs[jobs.len() - 3..jobs.len() - 1] {
             assert_eq!(job.data["answer_guidance"], guidance);
             assert_eq!(job.data["orders"], json!(["Use a list"]));
         }
