@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
 /// Only ever lower these, best with the change that made it possible.
-const MOST_FUNCTIONS: usize = 974;
+const MOST_FUNCTIONS: usize = 963;
 const MOST_FIELDS: usize = 64;
 
 const INSTEAD: &str = "Give what is new in the window a type of its own, see \"Something new in the \
