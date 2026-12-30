@@ -9,19 +9,19 @@ use std::time::Duration;
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::NAME;
 use super::fault::{Fault, is_lost};
 use super::meter::{Answers, Meter, tokens};
 use super::settings::{AGENT, changes_files, is_ours};
-use super::{NAME, failed};
 use crate::agent::answer;
 use crate::agent::doing::Doing;
-use crate::agent::ending::{NO_ANSWER, wrong_form};
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
+use crate::agent::seen::{SeenStep, StepOutput};
 use crate::agent::strange::{Fixed, Strange};
 use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, AgentPlace, PriceOf, Sign, StepJob};
-use crate::domain::work::{AgentNow, LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{AgentNow, LimitKind, Spent};
 
 /// More would help nobody.
 const MOST_REFUSED: usize = 50;
@@ -29,16 +29,6 @@ const MOST_REFUSED: usize = 50;
 const MOST_NAME: usize = 40;
 /// So many answers with nothing in them, one after the other. It would go on for ever.
 const MOST_EMPTY: u32 = 5;
-
-/// How far its output is.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum State {
-    Open,
-    /// The last event was the end of all work.
-    Complete,
-    /// A line that nobody can read came since then.
-    Unreadable,
-}
 
 /// What it has said about its start.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -98,7 +88,7 @@ pub(crate) struct Antigravity {
     /// The tools that still run, by their number.
     begun: HashMap<u64, String>,
     doing: Doing,
-    state: State,
+    output: StepOutput,
     /// How it runs in another way than we asked for.
     strange: Option<Strange>,
     /// What went wrong, unless the agent went on since.
@@ -126,7 +116,7 @@ impl Antigravity {
             stopped: None,
             begun: HashMap::new(),
             doing: Doing::default(),
-            state: State::Open,
+            output: StepOutput::Open,
             strange: None,
             fault: None,
             refused: Vec::new(),
@@ -231,7 +221,7 @@ impl Antigravity {
         if self.is_after_last_turn(number) {
             return vec![Sign::Over];
         }
-        self.state = State::Open;
+        self.output = StepOutput::Open;
         self.doing.end_all();
         if text.trim().is_empty() {
             self.has_answered = false;
@@ -261,7 +251,7 @@ impl Antigravity {
         if self.is_after_last_turn(number) {
             return vec![Sign::Over];
         }
-        self.state = State::Open;
+        self.output = StepOutput::Open;
         self.has_answered = false;
         self.empty = 0;
         self.fault = None;
@@ -318,7 +308,7 @@ impl Antigravity {
 
     /// The last event of a run.
     fn close(&mut self, result: &Value) -> Sign {
-        self.state = State::Complete;
+        self.output = StepOutput::Complete;
         self.doing.end_all();
         // What it wasn't allowed to do is no error for it.
         let denied = result["denied_actions"].as_array();
@@ -352,39 +342,6 @@ impl Antigravity {
         let turns = self.answers.count().min(self.most_turns);
         (turns > 0).then_some(turns)
     }
-
-    fn step_end(&self, code: Option<i32>, answer: Option<&Result<Value, String>>) -> StepEnd {
-        if let Some(strange) = &self.strange {
-            return failed(strange.why.clone(), false);
-        }
-        if self.stopped == Some(Stopped::Turns) {
-            return StepEnd::Limit(LimitKind::Turns);
-        }
-        if let Some(fault) = &self.fault {
-            return fault.end();
-        }
-        let with_code = code
-            .map(|code| format!(" (exit code {code})"))
-            .unwrap_or_default();
-        if self.state == State::Unreadable {
-            let why = format!(
-                "{NAME} wrote a line that cruisectl can't read, and then no result{with_code}"
-            );
-            return failed(why, true);
-        }
-        if self.state != State::Complete {
-            return failed(format!("{NAME} stopped without a result{with_code}"), true);
-        }
-        if code != Some(0) {
-            let why = format!("{NAME} gave a result, but then failed{with_code}");
-            return failed(why, true);
-        }
-        match answer {
-            Some(Err(why)) => wrong_form(why),
-            None if self.shape.is_some() => wrong_form(NO_ANSWER),
-            _ => StepEnd::Done(Yield::Nothing),
-        }
-    }
 }
 
 impl Program for Antigravity {
@@ -395,7 +352,7 @@ impl Program for Antigravity {
         // The start of a longer line could look like a whole one.
         let event = (line.len() <= MOST_LINE).then(|| serde_json::from_slice(line).ok());
         let Some(mut event @ Value::Object(_)) = event.flatten() else {
-            self.state = State::Unreadable;
+            self.output = StepOutput::Unreadable;
             self.has_answered = false;
             self.last_text = None;
             self.pieces = Pieces::default();
@@ -426,11 +383,20 @@ impl Program for Antigravity {
     }
 
     fn end(&self, code: Option<i32>, took: Duration) -> AgentEnd {
-        let shape = self.shape.as_ref();
-        let answer = shape.zip(self.last_text.as_ref());
-        let answer = answer.map(|(shape, text)| answer::check(text, shape));
-        let end = self.step_end(code, answer.as_ref());
-        let answer = answer.and_then(Result::ok);
+        let seen = SeenStep {
+            name: NAME,
+            strange: self.strange.as_ref().map(|strange| &*strange.why),
+            limit: (self.stopped == Some(Stopped::Turns)).then_some(LimitKind::Turns),
+            fault: self.fault.as_ref().map(Fault::end),
+            output: self.output,
+            // Without an answer of the model, there is a fault.
+            is_idle: false,
+            code,
+            bad_code: "gave a result, but then failed",
+            shape: self.shape.as_ref(),
+            last_text: self.last_text.as_deref(),
+        };
+        let (end, answer) = seen.end();
         let words = match (&self.strange, &self.fault) {
             (Some(strange), _) => strange.words(),
             (None, Some(fault)) if self.stopped.is_none() && !fault.words.is_empty() => {
@@ -443,7 +409,7 @@ impl Program for Antigravity {
         };
         let tokens = self.answers.tokens();
         AgentEnd {
-            answer: answer.filter(|_| matches!(end, StepEnd::Done(_))),
+            answer,
             words,
             refused: self.refused.clone(),
             spent: Spent {
