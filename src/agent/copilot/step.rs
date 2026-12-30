@@ -34,6 +34,14 @@ enum State {
     Unreadable,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModelState {
+    NotAsked,
+    /// The next message belongs to a new answer.
+    Asked,
+    Answered,
+}
+
 /// Reads what one run of Copilot writes, and remembers what its end needs.
 pub(crate) struct Copilot {
     /// The JSON Schema of the answer, if there has to be one.
@@ -44,12 +52,9 @@ pub(crate) struct Copilot {
     most_turns: u64,
     /// It should go on with a conversation, and hasn't said yet that it does.
     is_unread: bool,
-    /// The model was asked at least once.
-    was_asked: bool,
+    model: ModelState,
     /// Answers of the model.
     turns: u64,
-    /// The next message belongs to a new answer.
-    is_asked: bool,
     /// It wanted to ask the model once more than it may. What it writes until it is gone
     /// changes nothing.
     is_over: bool,
@@ -84,9 +89,8 @@ impl Copilot {
             tools: tools(job.rights).collect(),
             most_turns: job.limits.turns.into(),
             is_unread: job.conversation.is_started,
-            was_asked: false,
+            model: ModelState::NotAsked,
             turns: 0,
-            is_asked: false,
             is_over: false,
             begun: HashMap::new(),
             doing: Doing::default(),
@@ -119,19 +123,18 @@ impl Copilot {
     /// Copilot asks the model.
     fn ask(&mut self) -> Vec<Sign> {
         self.doing.end_all();
-        self.was_asked = true;
         if self.turns >= self.most_turns {
             self.is_over = true;
             return vec![Sign::Over];
         }
         self.state = State::Open;
-        self.is_asked = true;
+        self.model = ModelState::Asked;
         vec![Sign::Alive]
     }
 
     /// The model has answered.
     fn hear(&mut self, answer: &Value) -> Vec<Sign> {
-        if mem::take(&mut self.is_asked) {
+        if mem::replace(&mut self.model, ModelState::Answered) == ModelState::Asked {
             self.turns += 1;
         }
         self.state = State::Open;
@@ -325,7 +328,7 @@ impl Program for Copilot {
 
     /// Once the model was asked, an agent could have written that.
     fn has_bad_login(&self, errors: &str) -> bool {
-        !self.was_asked && is_refused_login(errors)
+        self.model == ModelState::NotAsked && is_refused_login(errors)
     }
 }
 
