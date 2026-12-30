@@ -1001,7 +1001,7 @@ fn a_changed_format_needs_a_new_sample() {
     let now = json!({
         // One line for each message that kept its shape but means something else
         // now. Other versions must not mistake it for the old one.
-        "new_meanings": [],
+        "new_meanings": ["SendBack after an answer form rejection guides the retry of that step."],
         "to_engine": [
             json!(acts),
             json!(ask),

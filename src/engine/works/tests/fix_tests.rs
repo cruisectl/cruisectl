@@ -1456,3 +1456,57 @@ async fn nobody_gets_the_end_of_a_key_that_a_comment_has() {
         assert!(!told.contains("a1B2"));
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_non_form_failure_keeps_the_next_message_as_a_code_order() {
+    for change_files in [false, true] {
+        let failed = || {
+            Turn::ends(StepEnd::Failed {
+                why: "The agent stopped early".into(),
+                again: true,
+            })
+        };
+        let end = if change_files {
+            Turn::fixes("+list")
+        } else {
+            Turn::fixes("")
+        };
+        let (stage, id) = office([
+            finds_nothing(),
+            failed(),
+            failed(),
+            failed(),
+            end,
+            finds_nothing(),
+        ])
+        .await;
+        stage.until_phase(id, Phase::Clean).await;
+        stage.wish(id, Wish::SendBack("Use a list".into())).await;
+        stage.until_held(id).await;
+        stage.wish(id, Wish::SendBack("Sort the list".into())).await;
+        stage.until_step(id, Step::Fix).await;
+        if change_files {
+            stage.until_phase(id, Phase::Clean).await;
+        } else {
+            assert!(matches!(
+                stage.until_held(id).await,
+                Hold::Needs(Need::NoProgress { .. })
+            ));
+            stage.wish(id, Wish::Go).await;
+            stage.until_phase(id, Phase::Clean).await;
+        }
+        assert!(
+            !stage
+                .saved(id)
+                .work
+                .open
+                .iter()
+                .any(|point| point.order().is_some())
+        );
+        assert!(
+            jobs(&stage)
+                .iter()
+                .any(|job| job.data["orders"] == json!(["Use a list", "Sort the list"]))
+        );
+    }
+}

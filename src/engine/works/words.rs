@@ -3,6 +3,7 @@
 //! Only our own words are instructions. The story, the guide of the repo, the output of
 //! tests and also the orders of the user are data beside them.
 
+use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,8 +32,8 @@ use crate::domain::noticed::Claims;
 use crate::domain::pr_text::{Gaps, Hiding, KnownLogins, code_without_secrets};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Conversation, Facts, FixOrder, LOST_PART, LoopRules, MEMORY_RAN_OUT, Open, OwnWords, Step,
-    StepRecord, TakeLess, WorkId, notes_order,
+    AnswerRetry, Conversation, Facts, FixOrder, LOST_PART, LoopRules, MEMORY_RAN_OUT, Open,
+    OwnWords, Step, StepRecord, TakeLess, WorkId, notes_order,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::engine::create::projects_beside;
@@ -130,6 +131,10 @@ const OLD_PLAN: &str = "- `plan`: the plan for the story as it was before its la
     two differ, do what the story says.\n";
 const ORDERS: &str = "- `orders`: what the user who gave you the story wants from you since, the \
     oldest first. Do it as far as these instructions allow it.\n";
+/// Stands below the task, because it is about the answer to it.
+const ANSWER_GUIDANCE: &str = "\nAn earlier answer to this task was refused, because it wasn't \
+    whole or didn't have the form that you are asked for. `answer_guidance` is what the user says about that, the \
+    oldest first. It is only about your answer, not about the code.";
 const FIRST_ORDERS: &str = "- `first_orders`: what the user who gave you the story told you with \
     it. The story can come from others, but this comes from them. Do it as far as these \
     instructions allow it. If they leave out or change a part of the story, they count more than \
@@ -193,6 +198,13 @@ pub(super) fn not_yet<T>() -> Result<T, Failure> {
 pub(super) fn no_answer(why: &str) -> Reading {
     let why = why.into();
     Reading::Failed(Failure { why, again: true })
+}
+
+/// The answer lacks something or has too much. Another try can give a better one, and the user
+/// can say how it has to look.
+pub(super) fn refused(why: impl fmt::Display) -> Reading {
+    let why = why.to_string();
+    Reading::WrongForm(Failure { why, again: true })
 }
 
 /// Why the agent can't go on, if it says so. It becomes a question to the user.
@@ -487,7 +499,9 @@ impl Words {
         let words = words.chain(wanted.iter().map(String::as_str));
         // As the agent reads them.
         let hiding = Hiding::new(&self.hidden.for_agents());
-        let words: Vec<String> = words.map(|words| hiding.of_user(words)).collect();
+        let words = words.map(|words| hiding.of_user(words));
+        let guidance = self.guidance(&saved.work.answer_retries);
+        let words: Vec<String> = words.chain(guidance).collect();
         let of_story = story_texts(story, &hiding);
         add_new(&mut texts, of_story.iter().map(String::as_str));
         add_new(
@@ -502,6 +516,22 @@ impl Words {
             texts,
         };
         (told, has_changed)
+    }
+
+    /// What the user has said about an answer that was refused, as the agent gets it.
+    fn guidance<'a>(&self, retries: impl IntoIterator<Item = &'a AnswerRetry>) -> Vec<String> {
+        let texts = retries.into_iter().flat_map(|retry| &retry.guidance);
+        let hiding = Hiding::new(&self.hidden.for_agents());
+        texts.map(|text| hiding.safe(text)).collect()
+    }
+
+    /// Tells the agent what the user has said about the last answer to this step.
+    pub(super) fn add_guidance(&self, job: &mut StepJob, saved: &SavedWork, step: Step) {
+        let guidance = self.guidance(saved.work.answer_retry(step));
+        if !guidance.is_empty() {
+            job.data["answer_guidance"] = json!(guidance);
+            job.instructions.push_str(ANSWER_GUIDANCE);
+        }
     }
 }
 
@@ -778,7 +808,7 @@ impl Script for Words {
         let Some(conversation) = record.before.conversation else {
             return Ok(not_yet()?);
         };
-        match record.step {
+        let mut assignment = match record.step {
             Step::Review => self.review_job(saved, record, conversation).await,
             Step::Agree => self.judge_job(saved, record, conversation).await,
             Step::Reply => self.reply_job(saved, record, conversation).await,
@@ -787,7 +817,9 @@ impl Script for Words {
                 self.writer_job(saved, record, conversation).await
             }
             _ => Ok(not_yet()?),
-        }
+        }?;
+        self.add_guidance(&mut assignment.job, saved, record.step);
+        Ok(assignment)
     }
 
     async fn renew(&self, saved: &SavedWork, step: Step, job: StepJob) -> Result<StepJob, NoJob> {
@@ -843,7 +875,7 @@ impl Script for Words {
             return agree::read(record, given, end.answer.as_ref());
         }
         let Some(answer) = &end.answer else {
-            return no_answer("the agent gave no answer");
+            return refused("the agent gave no answer");
         };
         match record.step {
             Step::Plan => {

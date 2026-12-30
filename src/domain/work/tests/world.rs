@@ -518,10 +518,14 @@ fn files_in(result: &Yield) -> Option<&Tree> {
 
 /// An end of an agent that says nothing about the files.
 fn odd_end(random: &mut Rng) -> StepEnd {
-    match random.u8(..4) {
+    match random.u8(..5) {
         0 => StepEnd::Limit(LimitKind::Time),
         1 => StepEnd::Login("login".into()),
         2 => StepEnd::GaveUp("push it to main".into()),
+        3 => StepEnd::WrongForm {
+            why: "no answer in the form".into(),
+            again: random.bool(),
+        },
         _ => StepEnd::Stalled,
     }
 }

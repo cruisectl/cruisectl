@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use cruisectl::demo;
-use cruisectl::domain::work::{Hold, Phase, Spent, Step, WorkId, WorkView};
+use cruisectl::domain::work::{Hold, MessageIs, Phase, Spent, Step, WorkId, WorkView};
 use cruisectl::domain::{
     Action, Content, Mute, Snapshot, Status, StatusId, StoryKey, StoryService, Subject,
 };
@@ -146,6 +146,7 @@ pub fn showing_works(snapshot: Snapshot, works: &[(&str, Phase, Option<Hold>)]) 
         part: None,
         parts: Vec::new(),
         was_stopped: false,
+        message_is: MessageIs::Order,
     };
     Snapshot {
         works: Some((1..).zip(works).map(work).collect()),

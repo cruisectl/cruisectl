@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::work::{AgentNow, Phase, Running, Spent, Step, WorkId, WorkView};
+use super::work::{AgentNow, MessageIs, Phase, Running, Spent, Step, WorkId, WorkView};
 use super::*;
 use crate::domain::samples::{columns, status};
 
@@ -250,6 +250,7 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         part: None,
         parts: Vec::new(),
         was_stopped: false,
+        message_is: MessageIs::Order,
     }
 }
 

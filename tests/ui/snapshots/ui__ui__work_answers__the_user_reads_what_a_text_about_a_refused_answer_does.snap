@@ -1,0 +1,28 @@
+---
+source: tests/ui/work_answers.rs
+expression: ui.text()
+---
+ My work / PAY-155  Cache customer lookup               To Do   5 more need you
+────────────────────────────────────────────────────────────────────────────────
+ Answer claude about PAY-155
+ Building the story failed: "The agent gave no answer in the form that it was
+ asked for". Fix the cause and go on.
+ This text only tells the agent how to answer. Say what to change in the code
+ once this step is done.
+
+ ❯ Say what the agent should do.
+
+
+
+
+
+
+
+
+
+
+
+   Send   Ctrl+s or F2
+ Ctrl+s Send   Tab Next   Ctrl+e Editor   Esc Cancel
+
+                                                                synced just now

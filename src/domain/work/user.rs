@@ -249,6 +249,9 @@ impl Turn<'_> {
             return Next::rest(work);
         }
         let text = text.to_owned();
+        if let Some(step) = work.refused_step() {
+            return self.guide(work, step, text);
+        }
         self.begin_with(work, |work| with_order(work, |id| Open::Wish { id, text }))
     }
 

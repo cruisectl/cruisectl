@@ -107,7 +107,7 @@ fn saying(text: &str) -> String {
 /// Whether another try may help, and why it failed.
 fn failure(end: &AgentEnd) -> (bool, &str) {
     match &end.end {
-        StepEnd::Failed { why, again } => (*again, why),
+        StepEnd::Failed { why, again } | StepEnd::WrongForm { why, again } => (*again, why),
         other => panic!("{other:?}"),
     }
 }
@@ -245,6 +245,7 @@ fn another_answer_than_the_form_is_a_failure() {
     for text in ["I am done.", "{\"steps\": 1}", "", &long] {
         let (_, end) = read(&reader(), &saying(text), Some(0));
 
+        assert!(matches!(end.end, StepEnd::WrongForm { .. }));
         let expected = "The agent gave no answer in the form that it was asked for";
         assert_eq!(failure(&end), (true, expected));
         assert_eq!(end.answer, None);

@@ -15,6 +15,7 @@ use super::thread::Thread;
 use super::{NAME, failed};
 use crate::agent::answer;
 use crate::agent::doing::Doing;
+use crate::agent::ending::wrong_form;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
 use crate::agent::used::UsedTokens;
@@ -303,8 +304,7 @@ impl Codex {
             return failed(why, true);
         }
         if self.shape.is_some() && answer.is_none() {
-            let why = "The agent gave no answer in the form that it was asked for";
-            return failed(why, true);
+            return wrong_form();
         }
         StepEnd::Done(Yield::Nothing)
     }

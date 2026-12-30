@@ -10,7 +10,7 @@ use super::build::Undo;
 use super::outside::{Assignment, Given, NoJob, Reading};
 use super::plan::{FORM_OF_CHECK, newest};
 use super::words::{
-    FACTS, HAS_CHANGED, READ_LITTLE, Words, also_called, limits_of, no_answer, unread,
+    FACTS, HAS_CHANGED, READ_LITTLE, Words, also_called, limits_of, no_answer, refused, unread,
 };
 use crate::agent::{Rights, StepJob};
 use crate::domain::agreed::{
@@ -235,7 +235,9 @@ pub(super) fn read(record: &StepRecord, given: Option<&Given>, answer: Option<&V
     };
     let answers = match answers {
         Ok(answers) => answers,
-        Err(answer) if record.attempt < TRIES => return no_answer(&answer.to_string()),
+        Err(answer) if record.attempt < TRIES => {
+            return refused(answer);
+        }
         Err(answer) => answer.said.with_rest(asked, left),
     };
     Reading::Checks(AboutChecks::of(asked, answers))

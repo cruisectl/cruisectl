@@ -39,6 +39,7 @@ impl Turn<'_> {
             return self.left(work, &record, end);
         }
         let step = record.step;
+        let work = work.with_answer(&record, end);
         let is_unpriced = step.needs_agent() && spent.micro_dollars.is_none();
         let work = match end {
             StepEnd::Unreachable | StepEnd::Stopped => work,
@@ -53,10 +54,12 @@ impl Turn<'_> {
             StepEnd::Done(result) => self.done(work, &record, result),
             // It stays open, because only a look can tell how far it came.
             StepEnd::Stopped => Next::rest(self.wait(work, Why::StepUnclear)),
-            StepEnd::Failed { .. } | StepEnd::Stalled if record.is_stopped => {
+            StepEnd::Failed { .. } | StepEnd::WrongForm { .. } | StepEnd::Stalled
+                if record.is_stopped =>
+            {
                 Next::rest(self.wait(work, Why::StepUnclear))
             }
-            StepEnd::Failed { why, again } => {
+            StepEnd::Failed { why, again } | StepEnd::WrongForm { why, again } => {
                 let why = why.clone();
                 if *again && is_unpriced {
                     self.ask_for_price(work, step, why, false)

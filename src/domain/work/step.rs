@@ -123,6 +123,12 @@ pub enum StepEnd {
         /// Whether another try may help.
         again: bool,
     },
+    /// The agent came to its end, but its answer didn't have the form that it was asked for.
+    WrongForm {
+        why: String,
+        /// Whether another try may help.
+        again: bool,
+    },
     /// It reached a limit that we set for one step.
     Limit(LimitKind),
     /// The provider's limit. `None` if it doesn't say when it ends.
@@ -140,6 +146,24 @@ pub enum StepEnd {
     Stalled,
     /// We stopped it. What it had done by then is unknown.
     Stopped,
+}
+
+impl StepEnd {
+    /// Why it failed. An answer in the wrong form is a failure too.
+    pub fn failure(&self) -> Option<&str> {
+        match self {
+            Self::Failed { why, .. } | Self::WrongForm { why, .. } => Some(why),
+            _ => None,
+        }
+    }
+
+    /// The same, to add something to it or to hide something in it.
+    pub fn failure_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Self::Failed { why, .. } | Self::WrongForm { why, .. } => Some(why),
+            _ => None,
+        }
+    }
 }
 
 /// What a finished step gives, as Git, our tests or GitHub show it. A step that
