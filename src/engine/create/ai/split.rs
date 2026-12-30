@@ -3,9 +3,10 @@
 
 use std::num::NonZeroU32;
 
-use super::about_pr::{Asked, Logins, Question, Wish};
+use super::about_pr::{Question, Wish};
 use super::consent::Purpose;
 use super::hints::Material;
+use super::inquiry::{Asked, Logins};
 use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
 use crate::ai::{BadSplit, SplitFacts, ToSplit, read_split, split_job};

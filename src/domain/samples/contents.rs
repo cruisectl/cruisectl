@@ -3,8 +3,8 @@
 use super::settling::lost_change;
 use super::{
     alex, at, changed_split, demo_material, hints_with_lines, key, known_split, noticed_page,
-    numbers_page, own_memory_full, place, pr_id, replies_put_away, repo_page, report, settling,
-    sha, spent, to_review, to_team,
+    numbers_page, own_memory_full, place, pr_id, replies_put_away, repo_page, report, rules_page,
+    settling, sha, spent, to_review, to_team,
 };
 use crate::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, WhyLeftOut};
 use crate::domain::half_merge::{
@@ -49,6 +49,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Hints(_)
         | Subject::Replies(_)
         | Subject::Split(_)
+        | Subject::Rules(_)
         | Subject::ToReview { .. }
         | Subject::Repo(_)
         | Subject::Repos
@@ -82,6 +83,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Hints(_)
         | Content::Replies(_)
         | Content::Split(_)
+        | Content::Rules(_)
         | Content::ToReview(_)
         | Content::Report(_)
         | Content::Noticed(_)
@@ -202,6 +204,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Hints(pr_id()),
         Subject::Replies(pr_id()),
         Subject::Split(pr_id()),
+        Subject::Rules(REPO.into()),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
@@ -279,6 +282,7 @@ pub fn contents() -> Vec<Content> {
         [None, Some(known_split()), Some(changed_split())]
             .map(|split| Content::Split(split.map(Box::new))),
     )
+    .chain([Content::Rules(Box::new(rules_page()))])
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])

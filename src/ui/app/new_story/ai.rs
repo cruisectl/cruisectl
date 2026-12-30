@@ -101,6 +101,9 @@ impl Request {
                 | AiRequest::Hints { .. }
                 | AiRequest::Replies { .. }
                 | AiRequest::Split { .. }
+                | AiRequest::Rules { .. }
+                | AiRequest::DeclineRule { .. }
+                | AiRequest::TakeBackRule { .. }
                 | AiRequest::Report { .. }
                 | AiRequest::Slides { .. }
         )
@@ -743,9 +746,16 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             head,
             agreed: Some(target),
         },
+        AiRequest::Rules { id, repo, .. } => AiRequest::Rules {
+            id,
+            repo,
+            agreed: Some(target),
+        },
         none @ (AiRequest::CountChecks { .. }
         | AiRequest::CheckMany { .. }
         | AiRequest::StopChecks
+        | AiRequest::DeclineRule { .. }
+        | AiRequest::TakeBackRule { .. }
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
         | AiRequest::ChangeSplit(_)

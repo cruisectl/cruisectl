@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::replies::PutReplyAway;
 use super::report::PageToTell;
+use super::rule::RuleSuggestion;
 use super::{PrId, ProposedPart, PutAway, Sha, SplitChange, StoryKey};
 
 /// The most stories that one request may make.
@@ -145,6 +146,24 @@ pub enum AiRequest {
     },
     /// Puts a hint of [`AiRequest::Hints`] away, or brings it back. No AI hears of it.
     PutAway(Box<PutAway>),
+    /// Looks for rules that would make comments of reviews in this repo unnecessary. The
+    /// answer is only for this user, see [`Subject::Rules`](super::Subject::Rules).
+    Rules {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        repo: String,
+        agreed: Option<AiTarget>,
+    },
+    /// Never suggests this for the repo again. The newest answer has to have it.
+    DeclineRule {
+        repo: String,
+        rule: Box<RuleSuggestion>,
+    },
+    /// Takes back [`AiRequest::DeclineRule`].
+    TakeBackRule {
+        repo: String,
+        rule: Box<RuleSuggestion>,
+    },
     /// The same for an answer of [`AiRequest::Replies`].
     PutReplyAway(Box<PutReplyAway>),
     /// Keeps the parts of a proposed split as the user has changed them. No AI hears of it.
@@ -154,7 +173,8 @@ pub enum AiRequest {
     /// Takes back [`AiRequest::Reject`].
     Restore { title: String },
     /// Stops the AI that writes this draft, or that looks for stories, checks one,
-    /// improves one, looks at a pull request, tells a report or writes slides under this ID. The note stays.
+    /// improves one, looks at a pull request or a repo, tells a report or writes slides under
+    /// this ID. The note stays.
     Stop { id: Uuid },
     /// Deletes a story that was made from this draft, if nobody changed it.
     TakeBack { id: Uuid, confirmed: bool },

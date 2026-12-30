@@ -11,6 +11,7 @@
 mod answer;
 mod guide;
 mod kept;
+mod known;
 #[cfg(test)]
 mod tests;
 
@@ -26,7 +27,10 @@ use super::work::FindingId;
 use super::{FilePlace, Likeness, PrId, RemarkId};
 use crate::clean::clean_draft;
 pub use answer::{NoRuleSuggestions, read_suggestions};
-pub use kept::{CommentHand, CommentHands, KeptComment, comments_to_keep, finding_to_keep};
+pub use kept::{
+    CommentHand, CommentHands, CommentedPr, KeptComment, comments_to_keep, finding_to_keep,
+};
+pub use known::{RepoRules, RuleAnswer, RuleGaps, RulesPage};
 
 /// A pattern has to come from at least so many comments.
 pub const LEAST_COMMENTS: usize = 3;
@@ -97,6 +101,8 @@ pub struct RuleQuestion<'a> {
     /// Those that would have counted too.
     left_out: usize,
     guide: &'a [GuideFile],
+    /// Files of the guide that couldn't be read.
+    missing: usize,
     declined: &'a [RuleSuggestion],
 }
 
@@ -229,8 +235,19 @@ impl<'a> RuleQuestion<'a> {
             comments,
             left_out,
             guide,
+            missing: 0,
             declined,
         }
+    }
+
+    /// The guide has so many more files, which nobody could read.
+    #[must_use]
+    pub fn without_files(self, missing: usize) -> Self {
+        Self { missing, ..self }
+    }
+
+    pub fn missing_files(&self) -> usize {
+        self.missing
     }
 
     /// With their numbers.
@@ -278,6 +295,28 @@ impl RuleSuggestion {
         match self {
             Self::Removal(removal) => Some(removal),
             Self::Rule(_) => None,
+        }
+    }
+
+    /// Whether the user has decided about this already.
+    fn is_again(&self, declined: &Self) -> bool {
+        match (self, declined) {
+            (Self::Rule(it), Self::Rule(old)) => it.is_again(old),
+            (Self::Removal(it), Self::Removal(old)) => it.is_again(old),
+            (Self::Rule(_), Self::Removal(_)) | (Self::Removal(_), Self::Rule(_)) => false,
+        }
+    }
+}
+
+impl RuleSuggestions {
+    /// Takes out what the user has decided about since the AI was asked.
+    pub fn drop_declined(&mut self, declined: &[RuleSuggestion]) {
+        let before = self.good.len();
+        self.good
+            .retain(|it| !declined.iter().any(|old| it.is_again(old)));
+        let gone = before - self.good.len();
+        if gone > 0 {
+            *self.dropped.entry(WhyRuleDropped::Declined).or_default() += gone;
         }
     }
 }
