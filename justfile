@@ -75,7 +75,7 @@ sandbox: (need "bwrap" "the package bubblewrap")
 
 # Run the tests and measure how many lines they reach
 coverage: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest")
-    cargo llvm-cov nextest --locked --no-tests=fail --failure-mode all {{ coverage_rules }}
+    cargo llvm-cov nextest {{ test_build }} --locked --no-tests=fail --failure-mode all {{ coverage_rules }}
 
 # CI measures the coverage in parts and joins them. With `%1m`, all processes of a
 # program add their numbers to one file, in turn: a file of 7 MB for each test takes
