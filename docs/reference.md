@@ -434,9 +434,9 @@ Behind the model you can say how hard it thinks, as in `"codex: gpt-6-sol#medium
 | `agy` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
 | `claude`, `codex` | `low`, `medium`, `high`, `xhigh`, `max` |
 | `copilot` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
-| `opencode` | the variants that OpenCode has for the model |
+| `opencode` | the variants that OpenCode has for the model, none for a model of Ollama |
 
-Not every model has all levels. If yours lacks the one in your settings, the agent stops and says so. Some names of `agy`, such as `gemini-4-neon-high`, have the level in them already and take no other one. Without a level, the program chooses one itself, which can be `low`. The level is part of the name in the form before the start, in the pull request and in `:numbers`, so you can compare levels there.
+Not every model has all levels. If yours lacks the one in your settings, the agent stops and says so. Only Claude Code goes on without a word, with a lower level or none, so the name can show a level that it didn't use. Some names of `agy`, such as `gemini-4-neon-high`, have the level in them already and take no other one. Without a level, the program chooses one itself, which can be `low`. The level is part of the name in the form before the start, in the pull request and in `:numbers`, so you can compare levels there.
 
 For OpenCode:
 

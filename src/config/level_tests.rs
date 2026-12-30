@@ -62,11 +62,31 @@ fn a_level_that_a_program_does_not_know_is_a_mistake() {
 /// Which levels there are depends on the model, and the usual one can change with an update.
 #[test]
 fn a_level_needs_the_name_of_one_model() {
-    let message = "A thinking level needs the full name of a model, like \"codex: model#high\".";
-    for model in ["#high", "gpt-*#high"] {
-        let text = with_agent(&format!("codex: {model}"));
-        assert_eq!(problems(&text), one(3, message), "{model}");
+    for (agent, model) in [
+        ("codex", "#high"),
+        ("codex", "gpt-*#high"),
+        ("opencode", "anthropic/*#high"),
+    ] {
+        let message = format!(
+            "A thinking level needs the full name of a model, like \"{agent}: model#high\"."
+        );
+        let text = with_agent(&format!("{agent}: {model}"));
+        assert_eq!(problems(&text), one(3, &message), "{model}");
     }
+}
+
+/// Without the user's own settings, which no agent gets, these models have no levels.
+#[test]
+fn an_agent_has_no_level_for_a_model_of_ollama() {
+    assert_eq!(
+        problems(&with_agent("opencode: ollama/qwen3:8b#high")),
+        one(
+            3,
+            "An agent can't set a thinking level for a model of Ollama. Leave out \"#high\"."
+        )
+    );
+    // Writing stories does get them.
+    assert!(parse("[ai]\nprograms = [\"opencode: ollama/qwen3:8b#high\"]\n").is_ok());
 }
 
 #[test]

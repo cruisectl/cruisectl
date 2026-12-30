@@ -438,6 +438,27 @@ async fn a_level_that_the_model_does_not_have_is_named() {
     assert_eq!(end.end, expected);
 }
 
+/// An answer of the service says more than what stands beside it.
+#[tokio::test]
+async fn only_a_failure_is_explained_by_the_standard_error() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::new();
+    let level = "echo 'Error: Reasoning effort \"max\" is not supported for model \"x\".' >&2";
+    for errors in [REFUSED, level] {
+        stage.play_only(&format!(
+            "{errors}
+             echo '{{\"type\":\"session.error\",\"data\":{{\"errorType\":\"quota\"}}}}'
+             echo '{{\"type\":\"result\",\"exitCode\":1}}'; exit 1"
+        ));
+
+        let end = stage.0.run(step()).await;
+
+        assert_eq!(end.end, StepEnd::UsageLimit { until: None });
+    }
+}
+
 /// Copilot says that only to its standard error, before it begins.
 #[tokio::test]
 async fn a_token_that_github_refuses_is_asked_for_again() {
