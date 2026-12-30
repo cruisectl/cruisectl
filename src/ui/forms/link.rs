@@ -9,6 +9,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 
+use super::notices::NO_PR;
 use super::start::list::{draw_text, is_arrow};
 use super::{Form, FormStep, Opened};
 use crate::domain::{Deed, Link, Pr, PrId, Snapshot, Story, StoryKey};
@@ -29,7 +30,7 @@ const GAP: &str = "  ";
 /// For `:link`.
 pub fn open(id: &PrId, s: &Snapshot) -> Result<Opened, String> {
     let pr = s.prs.iter().find(|pr| pr.id == *id);
-    let pr = pr.ok_or("This pull request isn't in the list any more.")?;
+    let pr = pr.ok_or(NO_PR)?;
     // The form keeps the stories that it opens with.
     if let Some(why) = not_loaded("The stories aren't", s) {
         return Err(why);

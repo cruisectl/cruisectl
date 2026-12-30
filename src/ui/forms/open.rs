@@ -5,6 +5,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::fields::{EDIT, Fields};
+use super::notices::NO_TITLE;
 use super::start::list::{Entry, List};
 use super::start::page::{LEAST_INSIDE, Page, draw_long_trouble, hint};
 use super::{Form, FormStep, NO_REPO, Opened};
@@ -27,7 +28,6 @@ const STATES: [&str; 2] = ["Draft", "Ready for review"];
 
 const NO_RIGHT: &str = "You may not open pull requests in any of your repos. Ask for write access.";
 const NO_BRANCH: &str = "Type the name of a branch first.";
-const NO_TITLE: &str = "Write a title first.";
 const NO_BASE: &str = "Name the branch that it goes into first.";
 const SAME_BRANCH: &str = "A branch can't go into itself. Name another one.";
 

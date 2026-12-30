@@ -6,6 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::fields::Fields;
+use super::notices::NO_TEXT;
 use super::posting::{OLDER, Source, ToPost, names_another};
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep, Opened};
@@ -36,7 +37,6 @@ const NOBODY_WAITS: &str = "Nobody waits for an answer here.";
 const OF_PERSON: &str = "A person wrote this. Answer it with {comment}.";
 const RESOLVED: &str = "This is resolved already.";
 
-const EMPTY: &str = "Write something first.";
 const NO_REASON: &str = "Say why first.";
 const TOO_LONG: &str = "GitHub takes at most 65,536 characters. Make it shorter.";
 const BELOW: &str = "Your text goes below the pull request, where others read it at once.";
@@ -377,7 +377,7 @@ impl TextForm {
         let text = self.text.text(TEXT);
         self.problem = match text.trim().is_empty() {
             true if is_reason => Some(NO_REASON),
-            true => Some(EMPTY),
+            true => Some(NO_TEXT),
             false if text.chars().count() > MOST => Some(TOO_LONG),
             false => return FormStep::Send(Box::new(self.deed().into())),
         };

@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::fields::{EDIT, Fields};
 use super::reader::{Reader, is_plain};
+use super::reason::{NOT_READ, REASON, ROWS_OF_REASON, reason_field, why_empty};
 use super::settle::{Text, of_change, ours, quoted};
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
@@ -18,10 +19,6 @@ use crate::ui::screens::View;
 use crate::ui::screens::words::count;
 use crate::ui::text::clean;
 
-/// For the reason, with a row above it that says who reads it, and an empty one.
-const ROWS_OF_REASON: u16 = 4;
-/// The name of the only field.
-const REASON: &str = "Reason";
 const SEND: &str = "Push";
 /// For the title, the problem, the keys and an empty one.
 const FIXED_ROWS: u16 = 4;
@@ -37,8 +34,6 @@ const AGAIN: &str = "The answer to an earlier push was lost. If somebody has del
 
 const SAY_YES: &str = "Press y to push.";
 const ACCEPT_FIRST: &str = "Press a to accept it. Then write why.";
-const NOT_READ: &str = "Read it to the end first.";
-const EMPTY: &str = "Write why this is fine.";
 const TOO_LONG: &str = "A reason has at most 300 characters. Make it shorter.";
 const CHANGED: &str = "Something else would be pushed now. Read it before you say yes.";
 
@@ -68,9 +63,7 @@ pub fn open(session: Uuid, name: String) -> Box<dyn Form> {
         facts: None,
         texts: Vec::new(),
         reader: Reader::default(),
-        reason: Fields::default()
-            .long_or(REASON, "", "Say why this is fine.")
-            .and_send(),
+        reason: reason_field(""),
         is_writing: false,
         problem: None,
         is_new: false,
@@ -162,8 +155,8 @@ impl PushForm {
             Some(NOT_READ)
         } else if !self.needs_reason() {
             None
-        } else if !clean(reason).contains(char::is_alphanumeric) {
-            Some(EMPTY)
+        } else if let Some(why) = why_empty(reason) {
+            Some(why)
         } else if reason.chars().count() > PushOrder::LONGEST_REASON {
             Some(TOO_LONG)
         } else {
