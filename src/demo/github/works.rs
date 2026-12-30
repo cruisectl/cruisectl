@@ -39,7 +39,7 @@ const TEST: &str = "a_failed_webhook_is_sent_again";
 const ALERT: &str = "self.alerts.raise(";
 
 /// What the user asked for when they had looked at it.
-const ORDER: &str = "Wait longer after each failure.";
+const ORDER: &str = "Wait longer after each failure";
 const PLAN: &str = "\
 1. `src/webhook/retry.rs`: send a webhook again after a failure, up to `max_retries` times.
 2. Wait before each try, longer every time, with the `backoff` that the client has already.

@@ -924,7 +924,10 @@ fn an_agent_at_work_in_the_demo_has_its_turn() {
 /// The page above says what to do about it.
 #[test]
 fn an_unclear_story_isnt_called_free() {
-    let ui = why(snapshot(), story(157));
+    let mut data = snapshot();
+    data.prs
+        .retain(|pr| pr.story != Some(StoryKey("PAY-157".into())));
+    let ui = why(data, story(157));
     assert!(!ui.shows("Nothing holds it up"), "{}", ui.text());
     assert!(
         ui.shows("No reason in Jira or GitHub, but the check found the story unclear."),
