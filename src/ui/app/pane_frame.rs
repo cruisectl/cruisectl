@@ -108,7 +108,7 @@ impl Panes {
         pane: Option<&Pane>,
         theme: Theme,
     ) -> Vec<Span<'static>> {
-        let ended = || Span::styled("ENDED", theme.warning().bold().reversed());
+        let ended = || Span::styled("ENDED", theme.badge());
         let ended = pane.filter(|pane| pane.has_ended()).map(|_| ended());
         let hidden = head.hidden.map(|(place, all)| {
             let text = format!("{place} of {all} panes");
@@ -132,7 +132,7 @@ impl Panes {
         } else {
             "CHOSEN"
         };
-        Some(Span::styled(text, theme.here().reversed()))
+        Some(Span::styled(text, theme.together()))
     }
 
     pub(super) fn head_of(&self, pane: &Pane, head: &Head, theme: Theme) -> Vec<Span<'static>> {
@@ -140,8 +140,7 @@ impl Panes {
         let named = session.and_then(|id| self.session_name(id));
         let mut parts = Self::first_parts(head, Some(pane), theme);
         if !head.is_alone && named.as_ref().is_some_and(|(_, state)| needs_user(state)) {
-            let style = theme.warning().bold().reversed();
-            parts.push(Span::styled("NEEDS YOU", style));
+            parts.push(Span::styled("NEEDS YOU", theme.badge()));
         }
         parts.extend(session.and_then(|id| self.choice(id, head, theme)));
         match named {
