@@ -550,14 +550,14 @@ If the repo also allows another agent and names no `reviewer`, OpenCode with thi
 
 An AI can look through the review comments in a repo for things that come up again and again, and suggest rules for them. `:rules` lists the repos of your settings. `Enter` opens one of them, and `r` asks an AI, or stops it. It needs at least three comments from two pull requests, and before it gets any, cruisectl asks you.
 
-The comments are those that cruisectl has kept while it read your pull requests, not all that there are on GitHub.
+The comments are those that cruisectl has kept while it read pull requests, and what its own reviewer has found, not all that there are on GitHub.
 
 Each suggestion says how the rule could be kept:
 
 - **Linter:** a linter could find it.
 - **Test:** a test could find it.
 - **Sentence:** it needs a sentence in the guide for agents, such as `AGENTS.md`.
-- **Remove:** a line of the guide could go, since another one says the same. You see both lines. That they say the same is only what the AI says.
+- **Remove:** lines of the guide could go, since others say the same or they are out of date. If others say the same, you see both. Whether it is so is only what the AI says.
 
 `Enter` on a suggestion shows the comments that it comes from, and `o` on a comment opens its pull request. If the AI didn't get everything, or some of its suggestions were left out, the end of the list says so.
 
