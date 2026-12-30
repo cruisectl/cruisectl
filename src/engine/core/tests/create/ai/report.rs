@@ -69,12 +69,12 @@ fn page_of(story: Option<&str>, all: Vec<Done>) -> PageToTell {
     }
 }
 
-fn page() -> PageToTell {
+pub(super) fn page() -> PageToTell {
     let moved = Done::Moved(To::Status("Done".into()));
     page_of(Some("PAY-1"), vec![merged("shop/pay", 7, "Retry"), moved])
 }
 
-fn asking(page: PageToTell) -> AiRequest {
+pub(super) fn asking(page: PageToTell) -> AiRequest {
     AiRequest::Report {
         id: RUN,
         page: Box::new(page),
@@ -82,7 +82,7 @@ fn asking(page: PageToTell) -> AiRequest {
     }
 }
 
-fn said(text: &str, from: &[usize]) -> Answer {
+pub(super) fn said(text: &str, from: &[usize]) -> Answer {
     Answer::Checked(json!({"sentences": [{"text": text, "from": from}]}))
 }
 
