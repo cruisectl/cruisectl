@@ -1,6 +1,7 @@
 use std::io::Write;
 use std::path::Path;
 
+use rustix::fs::{XattrFlags, setxattr};
 use tempfile::TempDir;
 use tokio::time::timeout;
 
@@ -130,6 +131,43 @@ async fn a_group_that_goes_right_after_the_end_is_noticed() {
         says.send_replace(State::Over);
         let full = timeout(Duration::from_secs(20), following).await;
         assert_eq!(full.expect("it ends").expect("no panic"), Some(OWN_END));
+    }
+}
+
+/// The counts say nothing about it, not even afterwards.
+#[tokio::test]
+async fn a_group_that_the_desktop_ended_is_noticed() {
+    let Some(played) = Played::new() else { return };
+    let file = played.file();
+    let group = file.parent().expect("a folder");
+    let mark = |times: &str| {
+        let flags = XattrFlags::empty();
+        setxattr(group, MARK_OF_OOMD, times.as_bytes(), flags).is_ok()
+    };
+    if !mark("0") {
+        // Older systems can't mark a folder for temporary files.
+        return;
+    }
+    let computer = Some(MemoryFull::Computer);
+    for (times, counts, expected) in [
+        ("0", NOTHING, None),
+        ("odd", NOTHING, None),
+        ("1", NOTHING, computer),
+        // It had also reached its own limit once, but that isn't why all of it is gone.
+        ("2", OWN, computer),
+    ] {
+        change(&file, counts);
+        let (says, state) = watch::channel(State::Runs);
+        let following = tokio::spawn(played.counted.clone().follow(us(), state));
+        sleep(PAUSE * 12).await;
+        assert!(mark(times));
+        says.send_replace(State::Over);
+        let full = timeout(Duration::from_secs(20), following).await;
+        assert_eq!(
+            full.expect("it ends").expect("no panic"),
+            expected,
+            "{times}"
+        );
     }
 }
 

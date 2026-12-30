@@ -645,7 +645,9 @@ fn work_pages() -> Vec<WorkPage> {
             | TestsEnd::Code(_)
             | TestsEnd::Signal
             | TestsEnd::TimeUp
-            | TestsEnd::OutOfMemory(OutOfMemory::Own { .. } | OutOfMemory::Shared) => {}
+            | TestsEnd::OutOfMemory(
+                OutOfMemory::Own { .. } | OutOfMemory::Shared | OutOfMemory::Computer,
+            ) => {}
         }
     };
     let ends = [
@@ -709,6 +711,7 @@ fn work_pages() -> Vec<WorkPage> {
         TestsEnd::TimeUp,
         TestsEnd::OutOfMemory(own_memory_full()),
         TestsEnd::OutOfMemory(OutOfMemory::Shared),
+        TestsEnd::OutOfMemory(OutOfMemory::Computer),
     ];
     let others = others.map(|how| WorkPage {
         tests: Some(tests(how)),

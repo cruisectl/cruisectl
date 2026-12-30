@@ -22,8 +22,6 @@ const VERSION: u32 = 1;
 const MOST_OUTPUT: usize = 64 * 1024;
 /// In bytes, for a reviewer.
 const MOST_NAMES: usize = 64 * 1024;
-/// More memory would not help then, and only the user can see that.
-const MAYBE_OF_CODE: &str = ". If the code itself takes too much, tell the agent";
 
 /// Older notes don't say it, since there was no setup.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,14 +113,19 @@ pub(super) fn why_not_known(run: &TestRun) -> Option<String> {
 /// Why a trial says nothing about the app. For the question to the user.
 pub fn why_app_not_known(full: OutOfMemory) -> String {
     let advice = full.advice("They");
-    let of_code = match full {
-        OutOfMemory::Own { .. } => MAYBE_OF_CODE,
-        OutOfMemory::Shared => "",
-    };
+    let of_code = maybe_of_code(full);
     format!(
         "the memory ran out while the app and its agent ran, so nobody knows whether the app \
          works. {advice}{of_code}"
     )
+}
+
+/// More memory would not help then, and only the user can see that.
+fn maybe_of_code(full: OutOfMemory) -> &'static str {
+    match full {
+        OutOfMemory::Own { .. } => ". If the code itself takes too much, tell the agent",
+        OutOfMemory::Shared | OutOfMemory::Computer => "",
+    }
 }
 
 fn out_of_memory(run: &TestRun, full: OutOfMemory) -> String {
@@ -131,10 +134,7 @@ fn out_of_memory(run: &TestRun, full: OutOfMemory) -> String {
         return format!("the memory ran out during your setup. {advice}");
     }
     let advice = full.advice("They");
-    let of_code = match full {
-        OutOfMemory::Own { .. } => MAYBE_OF_CODE,
-        OutOfMemory::Shared => "",
-    };
+    let of_code = maybe_of_code(full);
     format!(
         "the memory ran out during your tests, so nobody knows whether the code is fine. \
          {advice}{of_code}"
@@ -458,6 +458,36 @@ mod tests {
         assert_eq!(said_about(&notes, &now), None);
         assert_eq!(named(&notes, &now), Named::NotRun);
         assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
+    }
+
+    /// An agent can't do anything about what else runs on the computer.
+    #[test]
+    fn only_what_the_tests_take_themselves_is_for_an_agent() {
+        let own = OutOfMemory::Own {
+            most_mb: 8192,
+            can_grow: true,
+        };
+        let others = [OutOfMemory::Shared, OutOfMemory::Computer];
+        let others = others.map(|full| (full, false));
+        for (full, is_told) in others.into_iter().chain([(own, true)]) {
+            let run = TestRun {
+                command: "make test".into(),
+                is_setup: false,
+                end: TestEnd {
+                    how: TestStop::OutOfMemory(full),
+                    code: None,
+                    output: String::new(),
+                    tests: Vec::new(),
+                    is_whole: true,
+                    is_memory_open: false,
+                    blocked: Vec::new(),
+                },
+            };
+            let of_tests = why_not_known(&run).expect("a reason");
+            for why in [of_tests, why_app_not_known(full)] {
+                assert_eq!(why.contains("tell the agent"), is_told, "{why}");
+            }
+        }
     }
 
     /// Whoever reads it has to see what really ran.

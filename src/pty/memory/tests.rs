@@ -242,6 +242,48 @@ async fn what_was_ended_for_its_memory_is_noticed() {
     }
 }
 
+/// This does what `systemd-oomd` does. The group is gone right afterwards.
+#[tokio::test]
+async fn what_the_desktop_has_ended_is_noticed() {
+    let Some(real) = Real::find() else { return };
+    let group = find_with(&real.0, MOST, soon()).expect("it worked before");
+    let mut command = tokio::process::Command::new(&group.program);
+    command.args(&group.arguments).args(["/bin/sleep", "1000"]);
+    command.env_clear().envs(group.variables);
+    let mut child = command.spawn().expect("should start");
+    let id = child.id().and_then(|id| Pid::from_raw(id.try_into().ok()?));
+    let id = id.expect("an ID");
+    let place = format!("/proc/{}/cgroup", id.as_raw_nonzero());
+    let begun = Instant::now();
+    let folder = loop {
+        let groups = std::fs::read_to_string(&place).expect("its groups");
+        let own = groups.lines().find_map(|line| line.strip_prefix("0::/"));
+        let own = own.expect("a group");
+        if own.ends_with(&group.counted.scope) {
+            break real.0.groups.join(own);
+        }
+        assert!(begun.elapsed() < Duration::from_secs(10), "{own}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    let (says, state) = watch::channel(State::Runs);
+    let following = tokio::spawn(group.counted.follow(id, state));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    let flags = rustix::fs::XattrFlags::empty();
+    rustix::fs::setxattr(&folder, "user.oomd_ooms", b"1", flags).expect("a mark");
+    std::fs::write(folder.join("cgroup.kill"), "1").expect("should end all");
+    child.wait().await.expect("should end");
+    let gone = Instant::now();
+    while folder.exists() {
+        assert!(gone.elapsed() < Duration::from_secs(10), "it stays");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    says.send_replace(State::Over);
+
+    let full = following.await.expect("no panic");
+    assert_eq!(full, Some(MemoryFull::Computer));
+}
+
 /// Otherwise the advice would be to raise what can't be raised.
 #[test]
 fn whoever_has_the_most_that_is_possible_can_not_get_more() {

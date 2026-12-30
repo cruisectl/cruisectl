@@ -657,6 +657,7 @@ fn a_run_without_enough_memory_says_what_helps() {
         (own(true), true),
         (own(false), false),
         (OutOfMemory::Shared, false),
+        (OutOfMemory::Computer, false),
     ] {
         let full = Some(TestsEnd::OutOfMemory(full));
         for (setup, tests) in [(full, None), (None, full)] {
