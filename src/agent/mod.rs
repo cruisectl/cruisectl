@@ -43,6 +43,7 @@ mod run;
 mod runner;
 #[cfg(test)]
 pub(crate) mod samples;
+mod seen;
 mod start;
 mod steps;
 mod strange;
