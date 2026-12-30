@@ -168,8 +168,9 @@ pub(super) fn saved_rules() -> [SavedRules; 2] {
         rules,
     };
     let before = RepoRules {
-        // The sample has this one from a time before the field.
+        // The sample has this one from a time before these fields.
         tried: None,
+        looked: None,
         ..repo_rules()
     };
     [of("shop/pay", before), of("shop/web", repo_rules())]

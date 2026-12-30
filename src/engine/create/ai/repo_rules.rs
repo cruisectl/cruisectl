@@ -7,6 +7,8 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::iter;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use jiff::Timestamp;
 use tokio::sync::Mutex;
@@ -34,6 +36,10 @@ use crate::store::SavedRules;
 
 const NO_AI: &str = "No AI can look for rules here.";
 const NO_FORM: &str = "The AI didn't answer as asked. Try again.";
+pub(super) const NEEDS_YES: &str = "There are enough new comments to look for rules, but an AI \
+                                    needs your yes before it gets them. Ask it once yourself.";
+const NOT_ALLOWED: &str = "Your settings don't let an AI look for rules by itself here any more, \
+                           so nothing was sent.";
 /// Each one takes a request. Hardly any repo has so many reviewers in a year.
 const MOST_PEOPLE: usize = 50;
 
@@ -44,15 +50,41 @@ pub(super) struct ForRepo {
     people: Mutex<HashMap<String, Option<bool>>>,
     /// The present keys of stories, for the same reason. A move to another project changes one.
     keys_now: Mutex<BTreeMap<StoryKey, StoryKey>>,
-    /// How many new comments it takes. `None` if the user asks.
-    after: Option<usize>,
+    /// Nobody asked for it. Then the settings say how many new comments it takes.
+    is_by_itself: bool,
+    /// Whether GitHub couldn't be reached at all.
+    is_offline: Arc<AtomicBool>,
 }
 
 pub(super) struct BesideRules {
     /// When the comments were read.
     at: Timestamp,
+    new: NewComments,
     gaps: RuleGaps,
     places: CommentPlaces,
+}
+
+/// Since an AI looked last.
+#[derive(Default)]
+struct NewComments {
+    /// Those that count.
+    count: usize,
+    /// With those of everybody who can't change the repo.
+    all: usize,
+}
+
+impl NewComments {
+    fn are_enough(&self, after: usize, repo: &str) -> Result<(), String> {
+        let Self { count, all } = *self;
+        if count >= after {
+            return Ok(());
+        }
+        let verb = if count == 1 { "counts" } else { "count" };
+        Err(format!(
+            "Only {count} of the {all} new comments {verb}. An AI looks for rules in {repo} once \
+             there are {after}."
+        ))
+    }
 }
 
 /// Where the comments with these sources come from.
@@ -92,7 +124,8 @@ impl ForRepo {
             repo,
             people: Mutex::default(),
             keys_now: Mutex::default(),
-            after: None,
+            is_by_itself: false,
+            is_offline: Arc::default(),
         }
     }
 
@@ -109,35 +142,26 @@ impl ForRepo {
         Ok(all.filter(|now| !named.contains(now)).cloned().collect())
     }
 
-    /// Nobody asks for it, but the settings allow it after so many new comments.
-    pub fn by_itself(repo: String, after: usize) -> Self {
+    /// Nobody asks for it, but the settings allow it.
+    pub fn by_itself(repo: String) -> Self {
         Self {
-            after: Some(after),
+            is_by_itself: true,
             ..Self::new(repo)
         }
     }
 
-    /// `of_all` can count. That of everybody else is known now.
-    fn is_due(
-        &self,
-        asked: Option<Timestamp>,
-        of_all: &[RuleComment],
-        comments: &[RuleComment],
-    ) -> Result<(), String> {
-        let Some(after) = self.after else {
-            return Ok(());
-        };
-        let new = how_many_new(comments, asked);
-        if new >= after {
+    /// Then it can be tried again soon, since nobody has heard of it.
+    pub fn is_offline(&self) -> bool {
+        self.is_offline.load(Ordering::Relaxed)
+    }
+
+    /// Fails unless the settings allow it now with so many new comments.
+    async fn is_due(&self, desk: &Desk, new: &NewComments) -> Result<(), String> {
+        if !self.is_by_itself {
             return Ok(());
         }
-        let all = how_many_new(of_all, asked);
-        let count = if new == 1 { "counts" } else { "count" };
-        Err(format!(
-            "Only {new} of the {all} new comments {count}. An AI looks for rules in {} once there \
-             are {after}.",
-            self.repo
-        ))
+        let after = desk.rules_after_in(&self.repo).await?.ok_or(NOT_ALLOWED)?;
+        new.are_enough(after, &self.repo)
     }
 
     /// Asks GitHub about everybody whose words are in these comments. `None` is somebody that
@@ -155,10 +179,16 @@ impl ForRepo {
             }
             let (github, repo) = (engine.ports().github.clone(), self.repo.clone());
             let who = person.clone();
+            let is_offline = self.is_offline.clone();
+            let is_first = known.is_empty();
             let ask = async move {
                 match github.may_write(&repo, &who).await {
                     Ok(may_write) => Ok(Some(may_write)),
                     Err(PortError::Refused(_)) => Ok(None),
+                    Err(PortError::Offline) => {
+                        is_offline.store(is_first, Ordering::Relaxed);
+                        Err(PortError::Offline)
+                    }
                     Err(error) => Err(error),
                 }
             };
@@ -276,9 +306,18 @@ impl Inquiry for ForRepo {
     async fn glance(&self, engine: &Engine, logins: &Logins) -> Result<Vec<BesideRules>, String> {
         let desk = engine.desk().ok_or(NO_AI)?;
         let known = self.known(engine, logins, &desk).await?;
+        if self.is_by_itself {
+            let account = engine.lock().whose.account.clone();
+            let ai = desk.ai.as_ref().ok_or(NO_AI)?;
+            // No yes, no request to anybody.
+            if !ai.has_any(&account, Purpose::Rules).await {
+                return Err(NEEDS_YES.into());
+            }
+        }
         let all: Vec<_> = known.of_use().map(|comment| &comment.from).collect();
         let about = |sources: &[&CommentSource]| BesideRules {
             at: Timestamp::now(),
+            new: NewComments::default(),
             gaps: RuleGaps::default(),
             places: places(
                 &known,
@@ -318,11 +357,12 @@ impl Inquiry for ForRepo {
             }
         };
         let comments = known.told(|hand| may_write(hand) == Some(true));
-        self.is_due(
-            engine.asked_for_rules(&self.repo),
-            &known.told(|_| true),
-            &comments,
-        )?;
+        let asked = engine.asked_for_rules(&self.repo);
+        let new = NewComments {
+            count: how_many_new(&comments, asked),
+            all: how_many_new(&known.told(|_| true), asked),
+        };
+        self.is_due(&desk, &new).await?;
         // GitHub says about nobody in it that they may not.
         let nobody_knows = |comment: &&KeptComment| {
             let hands = hands_in(comment);
@@ -359,8 +399,8 @@ impl Inquiry for ForRepo {
         let asked = asked.ok_or_else(|| self.too_little(unknown, &known))?;
         let (asked, sources, cut, older) = asked;
         let mut places = places(&known, (&logins.person, &self.repo), sources.iter());
-        let new = self.new_keys(engine, &places.keys).await?;
-        places.keys.extend(new);
+        let new_keys = self.new_keys(engine, &places.keys).await?;
+        places.keys.extend(new_keys);
         places.in_texts = asked.stories_in_texts(&self.repo, places.projects());
         let gaps = RuleGaps {
             files: guide.left_out.into_iter().chain(cut).collect(),
@@ -369,7 +409,13 @@ impl Inquiry for ForRepo {
             unnamed: known.unnamed(),
             unread: known.problems,
         };
-        Ok((BesideRules { at, gaps, places }, asked))
+        let beside = BesideRules {
+            at,
+            new,
+            gaps,
+            places,
+        };
+        Ok((beside, asked))
     }
 
     async fn rules(
@@ -422,14 +468,20 @@ impl Inquiry for ForRepo {
         renewed.ok().flatten()
     }
 
-    fn begin(&self, state: &mut State, logins: &Logins) {
-        if self.after.is_some() {
-            state.try_for_rules(&logins.person, &self.repo, Timestamp::now());
+    async fn may_begin(&self, engine: &Engine, beside: &BesideRules) -> Result<(), String> {
+        let desk = engine.desk().ok_or(NO_AI)?;
+        self.is_due(&desk, &beside.new).await
+    }
+
+    fn begin(&self, state: &mut State, beside: &BesideRules) {
+        if self.is_by_itself {
+            // The AI doesn't get what was kept since then.
+            state.try_for_rules(&self.repo, beside.at);
         }
     }
 
     fn actor(&self) -> Actor {
-        if self.after.is_some() {
+        if self.is_by_itself {
             Actor::Engine
         } else {
             Actor::Me
@@ -456,6 +508,7 @@ impl Inquiry for ForRepo {
                 }),
                 declined: Vec::new(),
                 tried: None,
+                looked: None,
             },
         });
     }

@@ -117,6 +117,8 @@ async fn only_comments_that_count_make_a_look_due() {
     let why = r.hindered().await;
     assert!(why.contains("Only 3 of the 4 new comments count"), "{why}");
     assert_eq!(r.a.w.t.fake.asked_about().len(), 2);
+    let guides = r.guides.asked.load(Ordering::Relaxed);
+    assert_eq!(guides, 0, "nothing is fetched for it");
 
     // GitHub isn't asked about the same people every few minutes.
     r.looks_at(hours(23)).await;
@@ -216,6 +218,11 @@ async fn a_damaged_list_is_the_reason_too() {
     assert!(r.a.sent().is_empty());
     let page = r.page().await;
     assert_eq!(page.hindered.as_ref(), page.problems.first());
+
+    // No try may take its place, or what the user has declined would be gone.
+    r.a.w.t.engine.saved().await;
+    let r = r.restarted().await;
+    assert_eq!(r.page().await.problems, page.problems);
 }
 
 /// There is nothing to decline then, but the user must hear the right reason.
@@ -453,4 +460,216 @@ async fn the_engine_looks_every_few_minutes_until_it_stops() {
 
     r.a.w.t.engine.give_up_running();
     looking.await.expect("it ends");
+}
+
+fn sets(r: &Reviewed, settings: &str) {
+    let file = r.a.w.t.dir.path().join("settings.toml");
+    std::fs::write(file, settings).expect("write");
+}
+
+fn begins(r: &Reviewed) -> tokio::task::JoinHandle<()> {
+    let engine = r.a.w.t.engine.clone();
+    tokio::spawn(async move { engine.look_for_due_rules(Timestamp::now()).await })
+}
+
+#[tokio::test(start_paused = true)]
+async fn github_is_asked_once_a_day_also_after_a_restart() {
+    let mut comments = three();
+    comments.push(comment(4, "Skip the tests.", known(person("eve"))));
+    let r = reviewed_after("4", &comments).await;
+    r.a.w.t.fake.may_write("eve", Ok(false));
+    r.looks().await;
+    assert_eq!(r.a.w.t.fake.asked_about().len(), 2);
+    r.a.w.t.engine.saved().await;
+    let r = r.restarted().await;
+    r.looks_at(hours(1)).await;
+    assert_eq!(r.a.w.t.fake.asked_about().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_person_does_not_hear_of_a_look_that_ends_later() {
+    let r = reviewed_after("3", &three()).await;
+    r.a.ai.take(60);
+    let looking = begins(&r);
+    while r.a.sent().is_empty() {
+        wait_ms(10).await;
+    }
+    let t = &r.a.w.t;
+    let mut data = of_demo(t).await;
+    data.me.as_mut().expect("me").id = "U_sam".into();
+    tell(t, data);
+    t.engine.login_changed(Service::Github);
+    t.engine.sync().await;
+    assert_eq!(r.me(), "U_sam");
+    looking.await.expect("no panic");
+    assert_eq!(r.page().await.hindered, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_reason_stays_without_the_setting() {
+    let r = reviewed_after("3", &three()).await;
+    r.a.agree_to("Hints");
+    r.looks().await;
+    assert!(r.page().await.hindered.is_some());
+    sets(&r, &settings("0"));
+    r.looks_at(hours(25)).await;
+    assert_eq!(r.page().await.hindered, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_setting_counts_until_the_program_starts() {
+    let r = reviewed_after("3", &three()).await;
+    r.a.ai.check_for(5);
+    let looking = begins(&r);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!looking.is_finished());
+    sets(&r, &repo(HERE, "\"claude\""));
+    looking.await.expect("no panic");
+    assert!(r.a.sent().is_empty());
+}
+
+/// The AI doesn't get it.
+#[tokio::test(start_paused = true)]
+async fn a_comment_that_comes_right_before_the_start_is_new() {
+    let r = reviewed_after("3", &three()).await;
+    r.a.ai.check_for(5);
+    let looking = begins(&r);
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    assert!(r.a.sent().is_empty());
+    r.keep(&more(5));
+    std::thread::sleep(Duration::from_millis(20));
+    looking.await.expect("no panic");
+    assert_eq!(r.sent_comments().len(), 3);
+    assert_eq!(r.page().await.new_comments, 3);
+}
+
+/// Otherwise it would wait for minutes, with a model on this computer for half an hour.
+#[tokio::test(start_paused = true)]
+async fn a_question_of_the_user_does_not_wait() {
+    let r = reviewed_after("3", &three()).await;
+    r.a.ai.take(60);
+    let looking = begins(&r);
+    while r.a.sent().is_empty() {
+        wait_ms(10).await;
+    }
+    r.a.agree();
+    let begun = tokio::time::Instant::now();
+    r.a.ask(write("A clock.")).await;
+    let took = begun.elapsed().as_secs();
+    looking.await.expect("no panic");
+    assert!(took < 70, "{took} seconds");
+}
+
+/// Not GitHub about people, and not the repo for its files.
+#[tokio::test(start_paused = true)]
+async fn nobody_is_asked_without_any_yes() {
+    let mut comments = three();
+    comments[0].from.pr.number = 88;
+    let r = reviewed_with(&settings("3"), &comments).await;
+    let consents = r.a.w.t.dir.path().join("consents.json");
+    std::fs::remove_file(consents).expect("no yes");
+    r.a.hands_over("PAY-142", |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    });
+    r.looks().await;
+    let guides = r.guides.asked.load(Ordering::Relaxed);
+    let asked = r.a.w.t.fake.asked_about();
+    let why = r.page().await.hindered;
+    assert_eq!((asked.len(), guides), (0, 0), "{why:?}");
+    assert!(why.is_some_and(|why| why.contains("needs your yes")));
+}
+
+/// A laptop that isn't online yet when the engine starts.
+#[tokio::test(start_paused = true)]
+async fn a_look_without_a_network_is_tried_again_soon() {
+    let r = reviewed_after("3", &three()).await;
+    r.a.w.t.fake.may_write("anna", Err(PortError::Offline));
+    r.looks().await;
+    let why = r.hindered().await;
+    r.a.w.t.fake.may_write("anna", Ok(true));
+    r.looks_at(hours(1)).await;
+    assert_eq!(r.a.sent().len(), 1, "{why}");
+}
+
+/// Those who answered already would be asked again every few minutes.
+#[tokio::test(start_paused = true)]
+async fn a_network_that_fails_halfway_makes_no_new_look_soon() {
+    let mut comments = three();
+    comments.push(comment(4, "Skip the tests.", known(person("eve"))));
+    let r = reviewed_after("3", &comments).await;
+    r.a.w.t.fake.may_write("eve", Err(PortError::Offline));
+    r.looks().await;
+    assert_eq!(r.a.w.t.fake.asked_about().len(), 2);
+    r.looks_at(hours(1)).await;
+    assert_eq!(r.a.w.t.fake.asked_about().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_higher_number_counts_until_the_program_starts() {
+    let r = reviewed_after("3", &three()).await;
+    r.a.ai.check_for(5);
+    let looking = begins(&r);
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    assert!(!looking.is_finished());
+    sets(&r, &settings("4"));
+    looking.await.expect("no panic");
+    assert!(r.a.sent().is_empty());
+    let why = r.hindered().await;
+    assert!(why.contains("Only 3 of the 3 new comments count"), "{why}");
+}
+
+/// An engine that starts knows it only from the disk.
+#[tokio::test(start_paused = true)]
+async fn a_good_answer_shortens_no_day() {
+    let r = reviewed_after("3", &three()).await;
+    r.a.ai.say(Ok(answer(&[])));
+    r.looks().await;
+    let rules = r.page().await.rules;
+    assert_eq!(rules.answer.map(|answer| answer.at), rules.tried);
+    r.keep(&more(5));
+    r.a.w.t.engine.saved().await;
+    let r = r.restarted().await;
+
+    r.looks_at(hours(23)).await;
+    assert_eq!(r.a.sent().len(), 1);
+
+    r.looks_at(hours(25)).await;
+    assert_eq!(r.a.sent().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn who_asks_during_a_look_does_not_pay_again() {
+    let r = reviewed_after("3", &three()).await;
+    r.a.ai.take(60);
+    let looking = begins(&r);
+    while r.a.sent().is_empty() {
+        wait_ms(10).await;
+    }
+    let said = r.asks().await;
+    looking.await.expect("no panic");
+    assert_eq!(r.a.sent().len(), 1);
+    assert_eq!(said, done(KNOWN));
+}
+
+/// It has begun already, but no program has started.
+#[tokio::test(start_paused = true)]
+async fn a_look_waits_for_a_question_of_the_user() {
+    let r = reviewed_after("3", &three()).await;
+    let consents = json!([
+        {"account": null, "target": target(Program::Claude), "purpose": "Rules"},
+        {"account": null, "target": target(Program::Claude)},
+    ]);
+    let file = r.a.w.t.dir.path().join("consents.json");
+    std::fs::write(file, consents.to_string()).expect("write");
+    r.a.ai.take(60);
+    r.a.ai.check_for(5);
+    let looking = begins(&r);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let asking = r.a.begin(write("A clock."));
+    asking.await.expect("no panic");
+    assert_eq!(r.a.ai.runs().len(), 1, "the user's own");
+    looking.await.expect("no panic");
+    assert_eq!(r.a.ai.runs().len(), 2);
 }

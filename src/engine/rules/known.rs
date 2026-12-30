@@ -55,7 +55,7 @@ pub struct RulesOfRepos {
 /// What came of the looks for rules that nobody asked for, by the repo in lowercase.
 #[derive(Default)]
 struct LooksByItself {
-    /// When the last one began. The disk only knows those that got to an AI.
+    /// When the last one began, also if the disk can't have that.
     began: HashMap<String, Timestamp>,
     /// Why there was none.
     hindered: HashMap<String, String>,
@@ -123,6 +123,11 @@ impl Engine {
             (me, rules.unwrap_or_default(), hindered)
         };
         let unread = self.has_readable_rules(repo).err();
+        // Without the setting, nobody expects one.
+        let hindered = match hindered {
+            Some(why) if self.may_look_by_itself(repo).await => Some(why),
+            _ => None,
+        };
         let known = self.known_comments(&me, repo).await?;
         let new_comments = known.how_many_new(rules.asked_last());
         let problems = unread.into_iter().chain(known.problems);
@@ -180,18 +185,7 @@ impl Engine {
 
     /// Fails if what is known about the rules for this repo can't be read.
     pub(in crate::engine) fn has_readable_rules(&self, repo: &str) -> Result<(), String> {
-        let state = self.lock();
-        if state.rules.are_unknown {
-            return Err(NOT_LOADED.into());
-        }
-        let mut unread = state.rules.unread.iter();
-        let is_it = |it: &UnreadRules| {
-            state.github_id() == Some(&it.whose) && it.repo.eq_ignore_ascii_case(repo)
-        };
-        if unread.any(is_it) {
-            return Err(unreadable(repo));
-        }
-        Ok(())
+        self.lock().has_readable_rules(repo)
     }
 
     /// How many of the user's comments in this repo can be new. `None` if nobody knows.
@@ -245,16 +239,35 @@ fn unreadable(repo: &str) -> String {
 }
 
 impl State {
+    fn has_readable_rules(&self, repo: &str) -> Result<(), String> {
+        if self.rules.are_unknown {
+            return Err(NOT_LOADED.into());
+        }
+        let mut unread = self.rules.unread.iter();
+        let is_it = |it: &UnreadRules| {
+            self.github_id() == Some(&it.whose) && it.repo.eq_ignore_ascii_case(repo)
+        };
+        if unread.any(is_it) {
+            return Err(unreadable(repo));
+        }
+        Ok(())
+    }
+
     /// When cruisectl looked there last without being asked.
     pub fn looked_for_rules(&self, repo: &str) -> Option<Timestamp> {
         let began = self.rules.by_itself.began.get(&repo.to_lowercase());
-        let tried = self.rules_of(repo).and_then(|known| known.rules.tried);
-        began.copied().max(tried)
+        let known = self.rules_of(repo).and_then(|known| known.rules.looked);
+        began.copied().max(known)
     }
 
-    pub fn begin_look_for_rules(&mut self, repo: &str, now: Timestamp) {
+    /// A look begins now, or the last one was none.
+    pub fn set_look_for_rules(&mut self, repo: &str, at: Option<Timestamp>) {
         let began = &mut self.rules.by_itself.began;
-        began.insert(repo.to_lowercase(), now);
+        match at {
+            Some(at) => began.insert(repo.to_lowercase(), at),
+            None => began.remove(&repo.to_lowercase()),
+        };
+        self.change_rules(repo, |rules| rules.looked = at);
     }
 
     /// `None` if nothing did.
@@ -267,16 +280,27 @@ impl State {
         };
     }
 
-    /// An AI begins now, without being asked by the user.
-    pub fn try_for_rules(&mut self, me: &str, repo: &str, now: Timestamp) {
+    /// An AI begins now, without being asked by the user. It gets the comments of that time.
+    pub fn try_for_rules(&mut self, repo: &str, read_at: Timestamp) {
+        self.change_rules(repo, |rules| rules.tried = Some(read_at));
+    }
+
+    fn change_rules(&mut self, repo: &str, change: impl FnOnce(&mut RepoRules)) {
+        // What nobody can read stays as it is.
+        if self.has_readable_rules(repo).is_err() {
+            return;
+        }
+        let Some(me) = self.github_id().map(String::from) else {
+            return;
+        };
         let known = self.rules_of(repo).cloned();
         let mut known = known.unwrap_or_else(|| SavedRules {
-            whose: me.into(),
+            whose: me,
             repo: repo.into(),
             asked: None,
             rules: RepoRules::default(),
         });
-        known.rules.tried = Some(now);
+        change(&mut known.rules);
         self.keep_rules(&known);
     }
 

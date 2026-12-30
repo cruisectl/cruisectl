@@ -779,6 +779,13 @@ impl Desk {
         .await
     }
 
+    /// The same for one repo. `None` if they may not do that there.
+    pub(super) async fn rules_after_in(&self, repo: &str) -> Result<Option<usize>, String> {
+        let mut all = self.rules_after().await?.into_iter();
+        let is_it = |(name, _): &(String, usize)| name.eq_ignore_ascii_case(repo);
+        Ok(all.find(is_it).map(|(_, after)| after))
+    }
+
     /// The names of the AIs whose reviews the user trusts.
     pub(super) async fn ai_reviewers(&self) -> Result<Vec<String>, String> {
         self.read(|config| config.github.ai_reviewers).await

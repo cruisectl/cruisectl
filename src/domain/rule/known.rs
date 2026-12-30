@@ -16,10 +16,13 @@ pub struct RepoRules {
     pub answer: Option<RuleAnswer>,
     /// What the user doesn't want, the newest last. Those of the answer stay in it too.
     pub declined: Vec<RuleSuggestion>,
-    /// When an AI began to look without being asked last. That can cost usage, also if it
-    /// fails, so the same comments aren't enough for another time.
+    /// When the comments were read that an AI got last without being asked. That can cost usage,
+    /// also if it fails, so the same comments aren't enough for another time.
     #[serde(default)]
     pub tried: Option<Timestamp>,
+    /// When cruisectl last began to look without being asked, also if no AI got anything.
+    #[serde(default)]
+    pub looked: Option<Timestamp>,
 }
 
 /// The newest answer of an AI.
@@ -135,6 +138,7 @@ mod tests {
             }),
             declined: Vec::new(),
             tried: None,
+            looked: None,
         }
     }
 

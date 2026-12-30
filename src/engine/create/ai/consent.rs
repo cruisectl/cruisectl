@@ -316,6 +316,14 @@ impl AiDesk {
         known.is_ok_and(|known| known.contains(&consent))
     }
 
+    /// Whether the user has said yes to any program for this.
+    pub(super) async fn has_any(&self, account: &Account, purpose: Purpose) -> bool {
+        let file = self.consents.clone();
+        let known = on_disk(move || read(&file)).await.unwrap_or_default();
+        let mut known = known.iter();
+        known.any(|yes| yes.account == *account && yes.purpose == purpose)
+    }
+
     /// If this fails, the user is only asked again.
     async fn remember(&self, consent: Consent) {
         let _turn = self.files.lock().await;

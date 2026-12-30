@@ -545,7 +545,7 @@ If the repo also allows another agent and names no `reviewer`, OpenCode with thi
 
 ## Look for rules by itself
 
-cruisectl can't show rules yet, so it doesn't look for them by itself either. This section tells how it will work, and the setting is read already.
+cruisectl can't show rules yet, and there is no way to give the yes that an AI needs for them. So with this setting, it only counts the comments on your computer. This section tells how it will work.
 
 An AI can look through the review comments in a repo for things that come up again and again, and suggest rules for them. With `rules_after`, it does so without being asked, once there are enough new comments:
 
@@ -557,12 +557,13 @@ agents = ["claude"]
 rules_after = 30 # new comments, at most 200; 0 is off, as without the line
 ```
 
-**With this, you allow all later looks at once, and each one costs usage**, also one that finds nothing or fails. Between two looks at the same repo there are at least 24 hours. Comments that an AI has seen once don't count as new again.
+**With this, you allow all later looks at once, and each one costs usage**, also one that finds nothing or fails. Between two looks at the same repo there are at least 24 hours, also if no AI got anything. Only while you are offline, cruisectl tries again after some minutes. Comments that an AI has seen once don't count as new again.
 
-- Only comments that can lead to a rule count, for example those of people who may change the repo. If fewer count than you set, nothing is sent.
+- Only comments that can lead to a rule count, for example those of people who may change the repo. If fewer count than you set, nothing is sent. An AI also needs at least three comments from two pull requests.
 - Each folder of a repo needs the line, and the highest number counts. While one of the folders is missing or the settings have a mistake, no AI looks.
-- An AI needs your yes once before it gets the comments of reviews. cruisectl never gives it for you.
-- No AI looks for rules while one works on a question of yours.
+- An AI needs your yes once before it gets the comments of reviews. cruisectl never gives it for you, and without it, it asks nobody else about them either.
+- If you take the line out, no look begins any more, also not one that is getting ready.
+- No look begins while an AI works on a question of yours. If you ask an AI something during a look, it answers at the same time. Only a question about rules waits for the look.
 
 [What is sent to whom](data-and-access.md#what-is-sent-to-whom) says what the AI gets.
 

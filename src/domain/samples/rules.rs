@@ -94,6 +94,7 @@ pub fn repo_rules() -> RepoRules {
     RepoRules {
         declined: vec![good[0].clone(), good[3].clone()],
         tried: Some(at(4)),
+        looked: Some(at(3)),
         answer: Some(RuleAnswer {
             by: "Claude Code".into(),
             at: at(5),

@@ -80,6 +80,8 @@ pub(super) struct AiDesk {
     files: Mutex<()>,
     /// Held while a program writes: one after the other.
     turn: Mutex<()>,
+    /// Held while one looks for rules, also if the user didn't ask for that.
+    rules_turn: Mutex<()>,
 }
 
 impl AiDesk {
@@ -90,6 +92,7 @@ impl AiDesk {
             consents,
             files: Mutex::default(),
             turn: Mutex::default(),
+            rules_turn: Mutex::default(),
         }
     }
 }
