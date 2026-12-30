@@ -589,11 +589,12 @@ impl App {
             Answer::Leave(leaving) => self.leave(leaving),
             Answer::ReplaceFile(file) => {
                 self.front.dialogs.pop_front();
-                self.write(*file)
+                vec![self.reports.write(*file, &mut self.front)]
             }
             Answer::WriteAnew => {
                 self.front.dialogs.pop_front();
-                self.write_text()
+                let wish = self.report().write_text();
+                self.grant_told(wish)
             }
             Answer::OtherLogin(both) => {
                 self.front.dialogs.pop_front();

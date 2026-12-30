@@ -11,6 +11,7 @@ use ratatui::layout::Position;
 use super::dialogs::Dialog;
 use super::possible::{cmd_of, is_general, is_move};
 use super::shown::was_before;
+use super::told::ToldWish;
 use super::{App, Effect, around};
 use crate::ui::Cmd;
 use crate::ui::command;
@@ -421,14 +422,23 @@ impl App {
                 self.open_news(&about);
                 Vec::new()
             }
-            Target::SaveReport(format) => self.save_report(format),
-            Target::SaveSlides(path, agents) => self.write_slides(path, agents),
-            Target::CopySlides(agents) => self.copy_slides(agents),
-            Target::WriteSlides { also_own } => self.let_ai_write_slides(also_own),
-            Target::OpenSlides(of) => {
-                self.read_slides(Some(of));
-                Vec::new()
+            Target::SaveReport(format) => {
+                let wish = self.report().save(format);
+                self.grant_told(wish)
             }
+            Target::SaveSlides(path, agents) => {
+                let wish = self.slides().write(path, agents);
+                self.grant_told(wish)
+            }
+            Target::CopySlides(agents) => {
+                let wish = self.slides().copy(agents);
+                self.grant_told(wish)
+            }
+            Target::WriteSlides { also_own } => {
+                let wish = self.slides().let_ai_write(also_own);
+                self.grant_told(wish)
+            }
+            Target::OpenSlides(of) => self.grant_told(ToldWish::OpenSlides(Some(of))),
             Target::Folder(folder) => self.start_shell(folder),
             Target::NewPane(at, what) => self.open_new_pane(at, what),
             Target::Row(row, link) => self.on_row(&row, link.filter(|_| is_double), is_double),
