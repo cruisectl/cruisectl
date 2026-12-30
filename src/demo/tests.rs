@@ -1,6 +1,8 @@
 use jiff::{SignedDuration, Timestamp, civil::date};
 
 use super::ports;
+use crate::agent::check_terminal;
+use crate::ai::Program;
 use crate::domain::samples::deeds;
 use crate::domain::{
     Deed, ItemRef, Mute, SessionState, Snapshot, StoryKey, StoryService, WorkItem, WorkList,
@@ -148,7 +150,7 @@ async fn demo_fills_every_group() {
     );
     assert_eq!(
         reasons(&work.agents_working),
-        expected(&[("PAY-148", "copilot works"), ("PAY-151", "claude works")])
+        expected(&[("PAY-148", "codex works"), ("PAY-151", "claude works")])
     );
     assert_eq!(
         reasons(&work.waiting),
@@ -228,10 +230,20 @@ async fn demo_has_the_whole_cast() {
         sessions,
         [
             ("claude", "PAY-151", SessionState::Working),
-            ("copilot", "PAY-148", SessionState::Working),
+            ("codex", "PAY-148", SessionState::Working),
             ("claude", "PAY-142", SessionState::Finished),
         ]
     );
+}
+
+#[tokio::test]
+async fn every_session_is_of_a_program_that_works_in_a_terminal() {
+    let snapshot = snapshot(&ports(now())).await;
+    assert!(!snapshot.sessions.is_empty());
+    for session in snapshot.sessions {
+        let program = Program::named(&session.agent).expect("a program");
+        assert!(check_terminal(program).is_ok(), "{}", session.agent);
+    }
 }
 
 #[tokio::test]
