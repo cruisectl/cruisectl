@@ -11,7 +11,7 @@ use super::Host;
 use super::branches::{UntoldInBranch, start_of_branches};
 use super::live::{SAVED, preparing};
 use super::reviewer::review_after;
-use super::settings::{copilot_effort, plans_checks};
+use super::settings::copilot_effort;
 use super::sources::{hides_key, tells_everybody};
 use crate::agent::agent_programs;
 use crate::ai::Program;
@@ -172,7 +172,6 @@ impl Engine {
             reader: second,
             files: known_secrets.clone(),
         });
-        let skips_checks = !plans_checks(&config, &name);
         let new = NewWork {
             story: story.key,
             repo: name,
@@ -186,7 +185,7 @@ impl Engine {
                 kind: Some(story.kind),
                 words,
                 only_here: order.only_here || stays_here(&config, &order.story),
-                skips_checks,
+                skips_checks: !order.plans_checks,
                 known_secrets,
                 trial_secrets,
                 ..Beside::default()

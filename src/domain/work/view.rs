@@ -297,6 +297,9 @@ pub struct HandOver {
     pub words: Option<OwnWords>,
     /// Whether Copilot reviews too, which can cost money.
     pub asks_copilot: bool,
+    /// Whether the agents agree first on how to check each criterion. What the settings say
+    /// was only where the form began.
+    pub plans_checks: bool,
     /// Whether they were told that only models on this computer get the code.
     pub only_here: bool,
     /// What happens in the work folder before an agent starts, as they saw it, with the setup

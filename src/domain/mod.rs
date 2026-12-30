@@ -140,7 +140,7 @@ pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart,
     AgentToAllow, AgentYes, Alone, ByItself, CopiedFile, LocalNote, LostStories, OpenWork,
-    Preparing, Price, RepoToAllow, Reviewer, with_provider,
+    Preparing, Price, RepoChecks, RepoToAllow, Reviewer, with_provider,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
