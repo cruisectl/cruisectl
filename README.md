@@ -17,7 +17,7 @@ cruisectl is in early development, so expect errors and changes.
 
 ### Issues
 
-Move, rank and plan issues on a board and in a backlog. Write and edit them, comment, log time, and start and complete sprints. Every action works with the keyboard and with the mouse, and the keys are those of Vim where they can be.
+Move, rank and plan issues on a board and in a backlog. Write and edit them, comment, log time, and start and complete sprints. Every action works with the keyboard and with the mouse. You move around with the keys of Vim or with the arrow keys.
 
 ### Pull requests
 
