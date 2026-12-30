@@ -54,15 +54,15 @@ version: --version
 version with: RUST_LOG=off
 if it doesn't know an option: Update cruisectl, or choose another AI program.
 
-Gemini: Gemini CLI, gemini
+Antigravity: Antigravity CLI, agy
 asked without being named: false
-login: gemini
+login: agy
 a login of its own for us: false
 goes to: Google
 or to the provider of its model: false
-gets: GEMINI_CLI_HOME
+gets: 
 left out: 
 other services: 
 version: --version
-version with: GEMINI_CLI_NO_RELAUNCH=true
+version with: AGY_CLI_DISABLE_AUTO_UPDATE=true
 if it doesn't know an option: Update it and try again.

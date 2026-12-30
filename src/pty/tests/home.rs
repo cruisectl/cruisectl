@@ -245,8 +245,8 @@ async fn a_program_can_start_in_an_empty_folder_that_it_can_not_change() {
         ..AgentHome::new(folder.clone())
     };
     let script = format!(
-        "pwd; ls -A; ls -A ..; cat ../rules; echo x >x; mkdir ../.git; mv ../own ../away; \
-         echo x >../own/x; echo kept >../own/files/kept; echo made >{}/made; echo end",
+        "pwd; ls -A; ls -A1 ..; cat ../rules; echo x >x; mkdir ../.git; mv ../own ../away; \
+         echo x >../own/x; echo kept >../own/files/kept; echo made >'{}/made'; echo end",
         fake.folder.display()
     );
 

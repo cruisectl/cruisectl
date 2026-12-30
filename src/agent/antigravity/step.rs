@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::fault::{Fault, is_lost};
-use super::settings::{AGENT, tools};
+use super::settings::{AGENT, is_ours};
 use super::{NAME, failed};
 use crate::agent::answer;
 use crate::agent::doing::Doing;
@@ -79,8 +79,6 @@ impl Pieces {
 pub(crate) struct Antigravity {
     /// The JSON Schema of the answer, if there has to be one.
     shape: Option<Value>,
-    /// All that it may use.
-    tools: Vec<&'static str>,
     /// Antigravity CLI has no limit for them itself.
     most_turns: u64,
     /// The folder in which it has to start, once that is known.
@@ -117,7 +115,6 @@ impl Antigravity {
     pub fn new(job: &StepJob) -> Self {
         Self {
             shape: job.shape.clone(),
-            tools: tools(job.rights).collect(),
             most_turns: job.limits.turns.into(),
             starts_in: None,
             start: Start::Untold,
@@ -269,7 +266,7 @@ impl Antigravity {
         self.has_answered = false;
         self.begun.remove(&number);
         let tool = result["tool_name"].as_str().unwrap_or_default();
-        if self.tools.contains(&tool) {
+        if is_ours(tool) {
             return Sign::Alive;
         }
         // The model can ask for any name. Only one that did something is wrong.

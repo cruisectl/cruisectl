@@ -314,13 +314,8 @@ fn it_is_stopped_at_once_if_it_did_not_start_as_we_asked() {
 
 #[test]
 fn a_tool_that_should_not_be_there_stops_it() {
-    for (job, tool) in [
-        (writer(), "search_web"),
-        (writer(), "call_mcp_tool"),
-        (reader(), "write_file"),
-        (reader(), "edit_file"),
-    ] {
-        let (signs, end) = read(&job, &using(tool, "DONE"), Some(0));
+    for tool in ["search_web", "call_mcp_tool"] {
+        let (signs, end) = read(&writer(), &using(tool, "DONE"), Some(0));
         let is_strange = |sign: &&Sign| matches!(sign, Sign::Strange(_));
         assert_eq!(signs.iter().filter(is_strange).count(), 1, "{tool}");
         let why = format!("Antigravity CLI used the tool \"{tool}\"");
@@ -428,7 +423,8 @@ fn a_step_reaches_only_the_service_of_google() {
 
 #[test]
 fn a_long_task_is_cut_into_parts_with_nothing_left_out() {
-    let task = "é1\n".repeat(30_000);
+    // The first cut would be in the middle of an é.
+    let task = "1é234\n".repeat(20_000);
     let parts = parts(&task);
     assert_eq!(parts.len(), 4);
     assert!(parts.iter().all(|part| part.len() <= 40_000));
@@ -611,7 +607,7 @@ fn it_tells_what_it_does_while_it_runs() {
 /// Else the user would only read that it uses a tool.
 #[test]
 fn every_tool_has_words_for_the_user() {
-    for tool in super::settings::tools(Rights::Write).filter(|tool| *tool != "manage_task") {
+    for tool in super::settings::TOOLS {
         assert_ne!(Deed::of_tool(tool), Deed::Other, "{tool}");
     }
 }

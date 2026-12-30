@@ -207,7 +207,7 @@ async fn it_starts_in_an_empty_folder_and_its_commands_in_the_work_folder() {
         "{{ ls -A; pwd; }} >\"$TMPDIR/seen\"; echo x 2>/dev/null >hooks.json
          mkdir ../.agents 2>/dev/null; ls -A . .. >\"$TMPDIR/after\"
          {}{}",
-        of_agent("pwd; echo $HOME; echo \"key: $GEMINI_API_KEY\"; bash -c \"cd /; pwd\"")
+        of_agent("pwd; echo $HOME; echo \"key: $GEMINI_API_KEY$GODEBUG\"; bash -c \"cd /; pwd\"")
             .replace('\n', " >\"$TMPDIR/command\"\n"),
         of_agent("echo made >made"),
     ));

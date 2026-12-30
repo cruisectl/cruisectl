@@ -49,6 +49,9 @@ pub(super) struct StepHome {
     used: String,
     /// Where the conversation of a step is kept.
     own: Option<PathBuf>,
+    /// What Antigravity CLI takes for the home folder. A conversation remembers it, and runs its
+    /// commands from there. So for a step it is the same one each time, beside the conversation.
+    around: PathBuf,
 }
 
 pub(super) struct Opened {
@@ -76,6 +79,7 @@ impl StepHome {
     /// meanwhile, so that one that didn't work was only an old one.
     pub fn close(self) -> bool {
         delete(&self.folder);
+        delete(&self.around);
         let login = plain::read(&self.folders.login.join(LOGIN));
         let now = login.ok().and_then(|login| KEY.find(&login));
         now.is_some_and(|(key, _)| digest(key.as_bytes()) != self.used)
@@ -123,12 +127,14 @@ pub(super) fn open(data_dir: &Path, wanted: &Wanted) -> Result<(Opened, LoginVal
     };
     let (of_step, lock) = steps::begin(&folders)?;
     drop(all);
+    let around = own.as_ref().unwrap_or(&of_step).join(steps::HOME);
     let step = StepHome {
         folders,
         folder: of_step,
         _lock: lock.clone(),
         used: digest(key.as_bytes()),
         own,
+        around,
     };
     match fill(&step, key, wanted, lock) {
         Ok(home) => {
@@ -196,7 +202,11 @@ fn fill(step: &StepHome, key: String, wanted: &Wanted, lock: HomeLock) -> io::Re
         home: of_user,
         ..
     } = wanted;
-    let around = step.folder.join(steps::HOME);
+    let around = &step.around;
+    // An earlier step can have ended together with cruisectl.
+    if around.symlink_metadata().is_ok() {
+        delete_folder(around)?;
+    }
     let own = around.join(OWN);
     let empty = around.join(EMPTY);
     let text = |path: &Path| path.to_str().map(String::from).ok_or(io::ErrorKind::Other);
@@ -232,7 +242,7 @@ fn fill(step: &StepHome, key: String, wanted: &Wanted, lock: HomeLock) -> io::Re
     Ok(AgentHome {
         own: kept,
         fixed: vec![(SETTINGS, ours)],
-        variables: variables(&text(&around)?, &text(&before_place)?),
+        variables: variables(&text(around)?, &text(&before_place)?),
         elsewhere: vec![
             (config.join(format!("agents/{AGENT}.md")), agent),
             (config.join("projects/default-cli-project.json"), project),
@@ -263,6 +273,9 @@ fn variables(home: &str, before_commands: &str) -> Vec<(String, String)> {
         ("ANTIGRAVITY_DISABLE_TELEMETRY", "true"),
         // Otherwise it goes on for a long time without a word when its service refuses.
         ("AGY_CLI_MODEL_API_MAX_RETRIES", "3"),
+        // It is written in Go, which adds a hidden name to each connection. Nobody can check
+        // that one, so our proxy would refuse all of them.
+        ("GODEBUG", "tlsechgrease=0"),
     ];
     all.map(|(name, value)| (name.into(), value.into())).into()
 }

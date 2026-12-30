@@ -167,7 +167,7 @@ impl Runner {
         stop: &CancellationToken,
     ) -> Result<(Piped, Kept), Refusal> {
         let kept = Some((*work, job.conversation));
-        let mode = Mode::Step(job.rights);
+        let mode = Mode::Step;
         let opened = self.antigravity_home(place, mode, kept, stop).await?;
         let Opened {
             mut home,

@@ -80,6 +80,8 @@ async fn antigravity_does_a_step() {
     assert!(!env.contains(SECRET), "{env}");
     // Without it, the real one goes on for a long time when its service refuses.
     assert!(env.contains("AGY_CLI_MODEL_API_MAX_RETRIES=3\n"), "{env}");
+    // Without it, our proxy refuses all that the real one sends.
+    assert!(env.contains("GODEBUG=tlsechgrease=0\n"), "{env}");
     let settings: serde_json::Value =
         serde_json::from_str(&stage.0.note("settings")).expect("JSON");
     assert_eq!(settings["permissions"].get("ask"), None);
@@ -122,18 +124,20 @@ async fn a_new_engine_still_knows_the_key_that_antigravity_had() {
     assert!(runner.logins_of(&WORK).is_err());
 }
 
-/// It has no tool that only searches, so it can run commands.
+/// It has all tools, since a later step in the same conversation can need them.
 #[tokio::test]
 async fn a_reading_step_can_change_nothing() {
     if !has_sandbox() {
         return;
     }
-    let stage = playing(&format!(
-        "cat \"$HOME/.gemini/config/agents/cruisectl.md\" >\"$TMPDIR/agent\"
-         {{ {}{}}} 2>/dev/null; true",
+    let stage = Antigravity::new();
+    let body = format!(
+        "{{ echo bad >\"{}/edited\"; {}{}}} 2>/dev/null; true",
+        stage.0.fake.folder.display(),
         of_agent("echo bad >made; echo bad >.git/bad"),
         of_agent("pwd >\"$TMPDIR/pwd\"")
-    ));
+    );
+    play(&stage, &body);
     let mut job = step();
     job.rights = Rights::Read;
 
@@ -141,15 +145,10 @@ async fn a_reading_step_can_change_nothing() {
 
     let work = &stage.0.fake.folder;
     assert_eq!(stage.0.note("pwd").trim(), work.to_str().expect("a name"));
-    assert!(!work.join("made").exists() && !work.join(".git/bad").exists());
-    let agent = stage.0.note("agent");
-    assert!(
-        agent.contains("\ntools: [read_file, run_command]\n"),
-        "{agent}"
-    );
-    // It says that it used another one.
-    let why = "Antigravity CLI used the tool \"edit_file\"";
-    assert_eq!(failure(&end), (why, false));
+    for file in ["edited", "made", ".git/bad"] {
+        assert!(!work.join(file).exists(), "{file}");
+    }
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
 }
 
 /// The real one would leave out the middle of it without a word.
@@ -159,7 +158,7 @@ async fn a_long_task_is_in_files() {
         return;
     }
     let stage = playing(
-        "for file in $(sed -n 's/^- `\\(.*\\)`$/\\1/p' \"$TMPDIR/task\"); do
+        "sed -n 's/^- `\\(.*\\)`$/\\1/p' \"$TMPDIR/task\" | while IFS= read -r file; do
              echo bad 2>/dev/null >>\"$file\"; cat \"$file\"; done >\"$TMPDIR/whole\"",
     );
     let mut job = step();
@@ -185,12 +184,19 @@ async fn the_saved_conversation_goes_on() {
     if !has_sandbox() {
         return;
     }
-    let stage = playing("echo x >\"$own/keybindings.json\"; echo note >\"$own/brain/note\"");
+    let stage = playing(
+        "echo x >\"$own/keybindings.json\"; echo note >\"$own/brain/note\"
+         pwd >\"$TMPDIR/began\"",
+    );
     assert!(is_done(&stage.0.run(step()).await));
+    let around = conversation(&stage).join("home");
+    assert!(!around.exists());
+    // As after a crash.
+    fs::create_dir_all(around.join("left")).expect("create");
 
     play(
         &stage,
-        "echo \"$*\" >\"$TMPDIR/options\"; cd \"$own\"; find . -type f | sort >\"$TMPDIR/seen\"",
+        "echo \"$*\" >\"$TMPDIR/options\"; pwd >\"$TMPDIR/goes-on\"; (cd \"$own\"; find . -type f | sort) >\"$TMPDIR/seen\"",
     );
     let end = stage.0.run(going_on()).await;
 
@@ -202,6 +208,9 @@ async fn the_saved_conversation_goes_on() {
     );
     let seen = format!("./brain/note\n./conversations/{ID}.db\n./settings.json\n");
     assert_eq!(stage.0.note("seen"), seen);
+    // The real one runs its commands in the folder that the conversation began in.
+    assert_eq!(stage.0.note("goes-on"), stage.0.note("began"));
+    assert!(!around.exists());
 }
 
 /// Then it is begun anew, under the same ID.
