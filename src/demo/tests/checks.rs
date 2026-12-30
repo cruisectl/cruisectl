@@ -6,6 +6,7 @@ use super::*;
 use crate::ai::{Answer, Choice, Program};
 use crate::demo::programs;
 use crate::domain::Readiness;
+use crate::domain::pr_text::KnownLogins;
 use crate::ready::{read_answer, ready_job, rules};
 
 #[tokio::test(start_paused = true)]
@@ -26,7 +27,7 @@ async fn some_stories_are_ready_and_others_have_questions() {
         if rules(&details).is_some() {
             continue;
         }
-        let job = ready_job(&details, None);
+        let job = ready_job(&details, None, &KnownLogins::none());
         let reply = programs.run(&choice, &job, &cancel);
         let Answer::Checked(value) = reply.await.expect("an answer").answer else {
             panic!("an answer in the form that was asked for");

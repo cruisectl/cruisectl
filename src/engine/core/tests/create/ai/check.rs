@@ -6,6 +6,7 @@ use super::consent::consent;
 use super::*;
 use crate::domain::{Holds, Readiness, ReadyBy, StoryKey, StoryMark};
 use crate::ports::{NewComment, NewPost};
+use crate::secrets::{Hidden, Secret};
 
 const CHECK: Uuid = Uuid::from_u128(9);
 /// It has a text and criteria, so that only an AI can tell.
@@ -111,6 +112,22 @@ async fn an_answer_is_told_and_stands_on_the_board() {
     assert_eq!(mark.holds, Holds::Yes);
     let data = &a.ai.runs()[0].1;
     assert!(data["description"].as_str().is_some_and(|x| !x.is_empty()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_login_that_cruisectl_knows_is_hidden_from_who_checks() {
+    let a = checker().await;
+    let hidden = Hidden::default();
+    hidden.add(vec![Secret::new("cards")]);
+    a.w.t.engine.hide_in_comments(hidden);
+    a.change(WHOLE).await;
+    a.ai.say(Ok(answer("ready", "", &[])));
+
+    done(a.ask(check(WHOLE)).await);
+
+    let data = &a.ai.runs()[0].1;
+    let comments = data["comments"].to_string();
+    assert!(comments.contains("Only (hidden) for now."), "{comments}");
 }
 
 #[tokio::test(start_paused = true)]
