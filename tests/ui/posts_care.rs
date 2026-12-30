@@ -188,7 +188,7 @@ fn a_comment_of_jira_whose_text_was_deleted_still_asks() {
 }
 
 /// Logged time as the engine opens it, with the time of now as its start.
-fn time_page() -> PostPage {
+pub fn time_page() -> PostPage {
     let mut page = page(PostKind::Time);
     page.input.started = "2026-12-28 04:00".into();
     page
