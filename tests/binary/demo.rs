@@ -96,10 +96,10 @@ fn a_moved_card_is_still_there_after_a_restart_of_the_ui() {
     ui.quit();
 }
 
-/// The keys from "The demo" in the guide, in the smallest window.
+/// The keys from "The demo" in the first steps, in the smallest window.
 #[test]
 fn the_first_steps_in_the_guide_work() {
-    let steps = include_str!("../../docs/guide.md");
+    let steps = include_str!("../../docs/first-steps.md");
     let steps = steps
         .lines()
         .find(|line| line.starts_with("The demo needs"));

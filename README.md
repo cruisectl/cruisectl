@@ -49,7 +49,7 @@ You choose issues from your backlog, and agents work on them by themselves. The 
 
 Agents run in a sandbox. They can't read your home folder or your SSH keys, and they reach only their own AI service and the servers you allow. Every issue has a limit for time, and one for cost, or for tokens if the agent doesn't tell its price. You can pause an agent, or take over its work by hand.
 
-You can also [work with an agent in a terminal](docs/guide.md#an-agent-for-a-story). Then you check, push and open the pull request yourself.
+You can also [work with an agent in a terminal](docs/agent-in-a-terminal.md). Then you check, push and open the pull request yourself.
 
 ## Install
 
@@ -74,15 +74,17 @@ nix run github:cruisectl/cruisectl -- --demo
 ## Docs
 
 - [Setup](docs/setup.md): connect Jira and GitHub
-- [Guide](docs/guide.md): issues, sprints, pull requests, and agents in a terminal
-- [Reference](docs/reference.md): keys, commands, settings, files, and agents that work by themselves
+- [First steps](docs/first-steps.md): the demo, and how to find your way
+- [Keys and commands](docs/keys.md)
+- [Agents that work by themselves](docs/agents.md)
 - [Data and access](docs/data-and-access.md): what is stored, what agents can reach and what is sent
+- [All pages](docs/README.md)
 
 ## Roadmap
 
 | | Supported | Planned |
 |---|---|---|
-| Issues | Jira Cloud, and [GitHub Issues in part](docs/guide.md#issues-on-github) | The rest of GitHub Issues, also with agents, GitLab Issues, Linear |
+| Issues | Jira Cloud, and [GitHub Issues in part](docs/github-issues.md) | The rest of GitHub Issues, also with agents, GitLab Issues, Linear |
 | Pull requests and pipelines | GitHub | GitLab |
 | Coding agents | Antigravity CLI, Claude Code, Codex, GitHub Copilot CLI, OpenCode, and local models through OpenCode | GitHub Copilot CLI in a terminal |
 | Systems | Linux | macOS |

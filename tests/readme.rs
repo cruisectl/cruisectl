@@ -1,5 +1,8 @@
 //! What the README and the pages in `docs` promise about keys, commands and settings.
 
+use std::fs;
+use std::path::PathBuf;
+
 use cruisectl::config::{Config, DEFAULT_BRANCH, TokenFrom};
 use cruisectl::domain::StoryKey;
 use cruisectl::story_draft::{Sources, Template, TemplateFile};
@@ -10,8 +13,10 @@ use cruisectl::ui::pane::way_out::WayOut;
 
 const README: &str = include_str!("../README.md");
 const SETUP: &str = include_str!("../docs/setup.md");
-const GUIDE: &str = include_str!("../docs/guide.md");
-const REFERENCE: &str = include_str!("../docs/reference.md");
+const KEYS: &str = include_str!("../docs/keys.md");
+const REPOS: &str = include_str!("../docs/repos.md");
+const STORIES: &str = include_str!("../docs/stories.md");
+const TERMINALS: &str = include_str!("../docs/terminals.md");
 
 /// The cells of the table with this heading, without the heading itself.
 fn table(page: &'static str, heading: &str) -> Vec<(&'static str, &'static str)> {
@@ -26,12 +31,12 @@ fn table(page: &'static str, heading: &str) -> Vec<(&'static str, &'static str)>
 
 #[test]
 fn the_keys_are_the_default_keys() {
-    compare(&table(REFERENCE, "| Key | What it does |"));
+    compare(&table(KEYS, "| Key | What it does |"));
 }
 
 #[test]
 fn all_keys_for_panes_are_there() {
-    let rows = table(GUIDE, "| Key | What it does with panes |");
+    let rows = table(TERMINALS, "| Key | What it does with panes |");
     compare(&rows);
     let keymap = KeyMap::default();
     let actions = keymap.bindings().iter().map(|binding| &binding.action);
@@ -58,7 +63,7 @@ fn compare(rows: &[(&str, &str)]) {
 
 #[test]
 fn the_commands_exist() {
-    let rows = table(REFERENCE, "| Command | What it does |");
+    let rows = table(KEYS, "| Command | What it does |");
     assert!(rows.len() > 5, "{rows:?}");
 
     for typed in rows.iter().flat_map(|(commands, _)| commands.split(" or ")) {
@@ -77,14 +82,13 @@ fn example(page: &str, heading: &str) -> String {
 
 #[test]
 fn the_example_for_own_keys_works() {
-    let config =
-        Config::parse(&example(REFERENCE, "## Your own keys"), None).expect("valid settings");
+    let config = Config::parse(&example(KEYS, "## Your own keys"), None).expect("valid settings");
     assert!(config.keys.len() > 1, "{:?}", config.keys);
     KeyMap::with(&config.keys).expect("valid keys");
 
     let list = "src/ui/actions.rs";
-    assert!(REFERENCE.contains(&format!("](../{list})")));
-    let actions = std::fs::read_to_string(list).expect("the linked file");
+    assert!(KEYS.contains(&format!("](../{list})")));
+    let actions = fs::read_to_string(list).expect("the linked file");
     for name in config.keys.keys() {
         assert!(actions.contains(&format!("\"{name}\"")), "{name}");
     }
@@ -92,7 +96,7 @@ fn the_example_for_own_keys_works() {
 
 #[test]
 fn the_example_for_the_way_out_works() {
-    let config = Config::parse(&example(GUIDE, "## Terminals"), None).expect("valid settings");
+    let config = Config::parse(&example(TERMINALS, "# Terminals"), None).expect("valid settings");
     let way_out = config.leave_terminal.expect("a key");
     assert_eq!(WayOut::parse(&way_out).map(WayOut::shown), Ok("F9".into()));
 }
@@ -100,8 +104,8 @@ fn the_example_for_the_way_out_works() {
 #[test]
 fn the_example_for_the_network_works() {
     let home = tempfile::tempdir().expect("temp dir");
-    std::fs::create_dir_all(home.path().join("work/web")).expect("create");
-    let text = example(REFERENCE, "## What agents and tests can reach");
+    fs::create_dir_all(home.path().join("work/web")).expect("create");
+    let text = example(REPOS, "## What agents and tests can reach");
     let config = Config::parse(&text, Some(home.path())).expect("valid settings");
     let network = &config.repos[0].network;
     assert!(!network.hosts.is_empty() && network.local_port.is_some());
@@ -116,7 +120,7 @@ fn the_example_for_jira_works() {
 #[test]
 fn the_example_for_github_works() {
     let home = tempfile::tempdir().expect("temp dir");
-    std::fs::create_dir_all(home.path().join("work/pay")).expect("create");
+    fs::create_dir_all(home.path().join("work/pay")).expect("create");
     let text = example(SETUP, "## Connect GitHub");
     let config = Config::parse(&text, Some(home.path())).expect("valid settings");
     assert_eq!(config.github.user.as_deref(), Some("alex"));
@@ -139,11 +143,11 @@ fn block_with(page: &str, line: &str) -> String {
 fn the_example_for_templates_works() {
     let home = tempfile::tempdir().expect("temp dir");
     let docs = home.path().join("work/web/docs");
-    std::fs::create_dir_all(&docs).expect("create");
-    let head = block_with(GUIDE, "title:");
-    std::fs::write(docs.join("story.md"), format!("{head}## Story\n")).expect("write");
+    fs::create_dir_all(&docs).expect("create");
+    let head = block_with(STORIES, "title:");
+    fs::write(docs.join("story.md"), format!("{head}## Story\n")).expect("write");
 
-    let text = example(GUIDE, "## New stories");
+    let text = example(STORIES, "## New stories");
     let config = Config::parse(&text, Some(home.path())).expect("valid settings");
     let file = TemplateFile::find(&config, "PAY", "Story").expect("a file");
     let bug = TemplateFile::find(&config, "PAY", "Bug").expect("a file");
@@ -165,8 +169,8 @@ fn the_example_for_templates_works() {
 #[test]
 fn the_example_for_agents_has_the_usual_branch_and_names_an_agent() {
     let home = tempfile::tempdir().expect("temp dir");
-    std::fs::create_dir_all(home.path().join("work/web")).expect("create");
-    let text = block_with(REFERENCE, "branch =");
+    fs::create_dir_all(home.path().join("work/web")).expect("create");
+    let text = block_with(REPOS, "branch =");
     let config = Config::parse(&text, Some(home.path())).expect("valid settings");
     assert_eq!(config.repos[0].branch, DEFAULT_BRANCH);
     assert_eq!(config.repos[0].agent.as_deref(), Some("claude"));
@@ -186,22 +190,34 @@ fn the_installation_uses_the_tested_versions() {
     assert!(README.contains("cargo install --locked --git https://github.com/"));
 }
 
+/// The pages in `docs`.
+fn pages() -> Vec<PathBuf> {
+    let files = fs::read_dir("docs").expect("the pages");
+    let files = files.map(|file| file.expect("a file").path());
+    let pages: Vec<_> = files
+        .filter(|file| file.extension().is_some_and(|end| end == "md"))
+        .collect();
+    assert!(pages.len() > 10, "{pages:?}");
+    pages
+}
+
+#[test]
+fn the_list_of_pages_has_every_page() {
+    let list = fs::read_to_string("docs/README.md").expect("the list");
+    for page in pages() {
+        let name = page.file_name().expect("a name").to_string_lossy();
+        assert!(
+            name == "README.md" || list.contains(&format!("]({name})")),
+            "{name}"
+        );
+    }
+}
+
 /// Such notes are out of date soon, and nobody remembers to remove them.
 #[test]
 fn the_pages_have_no_notes_that_go_out_of_date() {
-    let pages = [
-        ("README.md", README),
-        ("CONTRIBUTING.md", include_str!("../CONTRIBUTING.md")),
-        ("SECURITY.md", include_str!("../SECURITY.md")),
-        ("setup.md", SETUP),
-        ("guide.md", GUIDE),
-        ("reference.md", REFERENCE),
-        (
-            "data-and-access.md",
-            include_str!("../docs/data-and-access.md"),
-        ),
-        ("architecture.md", include_str!("../docs/architecture.md")),
-    ];
+    let mut pages = pages();
+    pages.extend(["README.md", "CONTRIBUTING.md", "SECURITY.md"].map(PathBuf::from));
     let notes = [
         "this is new",
         "part is new",
@@ -214,7 +230,9 @@ fn the_pages_have_no_notes_that_go_out_of_date() {
         "works today",
         "no release yet",
     ];
-    for (page, text) in pages {
+    for page in pages {
+        let text = fs::read_to_string(&page).expect("a page");
+        let page = page.display();
         for (number, line) in (1..).zip(text.lines()) {
             let line = line.to_lowercase();
             for note in notes {
