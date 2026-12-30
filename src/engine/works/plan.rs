@@ -40,6 +40,7 @@ const LEFT_OUT: &str = "\u{20} Name a check also for a criterion that the user d
 /// Whether the answer has to name checks.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Checks {
+    /// Not asked for, but an answer that has them anyway isn't refused, and they are read.
     NotAsked,
     /// An answer that lacks most of them is none. If the user has said how to check one, an
     /// answer that lacks any is none.
@@ -80,7 +81,12 @@ pub(super) fn shape(checks: Checks) -> Value {
         "additionalProperties": false,
     });
     match checks {
-        Checks::NotAsked => {}
+        // The agent repeats what it was asked for before, and a refusal for that would lose the
+        // plan. Whether the checks are good is decided when they are read.
+        Checks::NotAsked => {
+            shape["properties"]["checks"] = json!({});
+            shape["properties"]["places"] = json!({});
+        }
         Checks::Whole => {
             shape["properties"]["checks"] = checks_shape();
             shape["required"] = json!(["steps", "tests", "risks", "checks", "cannot"]);

@@ -1220,7 +1220,8 @@ fn a_plan_without_checks_is_not_asked_for_places() {
         let (task, shape) = order(checks);
         let is_asked = checks != Checks::NotAsked;
         assert_eq!(task.contains("`places`"), is_asked);
-        assert_eq!(shape["properties"].get("places").is_some(), is_asked);
+        // Not asked for, but accepted in any form.
+        assert_eq!(shape["properties"]["places"] == json!({}), !is_asked);
     }
 }
 

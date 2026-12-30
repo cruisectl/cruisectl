@@ -94,7 +94,10 @@ fn is_asked(job: &StepJob) -> bool {
         job.data.get("criteria").is_some(),
         job.instructions.contains("- `checks`: "),
         job.instructions.contains("- `criteria`: "),
-        shape["properties"].get("checks").is_some(),
+        // Without being asked for, `checks` is only let through, in any form.
+        shape["properties"]
+            .get("checks")
+            .is_some_and(|checks| *checks != json!({}) || job.data.get("criteria").is_some()),
     ];
     assert!(
         is_in.iter().all(|is| *is == is_in[0]),
