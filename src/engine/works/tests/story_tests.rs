@@ -6,7 +6,7 @@ use super::*;
 use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS};
 use crate::ai::{Choice, Program};
 use crate::domain::weakened::{ControlFile, Controls};
-use crate::domain::work::OwnWords;
+use crate::domain::work::{OutOfMemory, OwnWords};
 use crate::domain::{Linked, StoryKey, samples};
 use crate::engine::works::words::{cannot, limits_of};
 
@@ -264,6 +264,35 @@ async fn no_change_is_never_done() {
     assert_eq!(hold, Hold::Needs(Need::NoChange));
     assert_nothing_is_out(&stage);
     assert_eq!(commits(&stage), 1);
+}
+
+/// Otherwise it starts the same program once more, and pays for it once more.
+#[tokio::test(start_paused = true)]
+async fn the_next_agent_hears_that_the_memory_ran_out() {
+    for full in [None, Some(OutOfMemory::Shared)] {
+        let plan = Plan {
+            tests_want: Some("+repair".into()),
+            agents_out_of_memory: full,
+            ..plan()
+        };
+        let turns = ["+a", "+b", "+c"].map(Turn::builds);
+        let turns = [Turn::plans()].into_iter().chain(turns);
+        let (stage, id) = office(plan, turns).await;
+
+        stage.until_held(id).await;
+
+        let jobs = jobs(&stage);
+        // Whoever plans starts no programs.
+        let (first, others) = jobs.split_at(2);
+        for job in first {
+            assert_eq!(job.data.get("memory_ran_out"), None);
+        }
+        for job in others {
+            let is_told = job.instructions.contains("`memory_ran_out`");
+            assert_eq!(is_told, full.is_some());
+            assert_eq!(job.data.get("memory_ran_out").is_some(), full.is_some());
+        }
+    }
 }
 
 #[tokio::test(start_paused = true)]

@@ -46,8 +46,12 @@ pub(super) struct Group {
 /// How much memory may be taken, in bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Most {
-    /// By one agent with all its children, unless the user wants something else.
+    /// By one agent with all its children, unless the user wants something else or it may use
+    /// what is free.
     each: u64,
+    /// By one that may use what is free. Half of a computer with 32 GB is too little for one
+    /// large build.
+    free: u64,
     /// By all agents together, also those of another engine.
     all: u64,
     /// What the user wants for one.
@@ -63,16 +67,22 @@ struct MostForOne {
 }
 
 impl Most {
-    /// Half of the computer's memory for one, and three quarters for all, so that
-    /// the user can still work.
+    /// Half of the computer's memory for one, and three quarters for all, so that the user can
+    /// still work. If more is free, up to five eighths for one: whatever runs beside it has to
+    /// get along with the rest, and if that is too little, the system may end the small one.
     fn of(info: &str) -> Option<Self> {
-        let mut lines = info.lines();
-        let all = lines.find_map(|line| line.strip_prefix("MemTotal:"))?;
-        let all: u64 = all.trim().strip_suffix(" kB")?.parse().ok()?;
+        let kb = |name: &str| {
+            let line = info.lines().find_map(|line| line.strip_prefix(name))?;
+            line.trim().strip_suffix(" kB")?.parse::<u64>().ok()
+        };
+        let all = kb("MemTotal:")?;
+        // An old system doesn't say it. Then the half has to do.
+        let free = kb("MemAvailable:").unwrap_or_default();
         // In whole MB, since the system rounds to its pages.
         let part = |kb: u64| kb / 1024 * 1024 * 1024;
         Some(Self {
             each: part(all / 2),
+            free: part(free.saturating_sub(all / 8).min(all / 8 * 5)),
             all: part(all / 4 * 3),
             wanted: None,
         })
@@ -82,7 +92,8 @@ impl Most {
     /// would leave the user nothing as soon as two of them take it.
     fn for_one(self, together: bool) -> MostForOne {
         let top = if together { self.all } else { self.each };
-        let bytes = self.wanted.unwrap_or(self.each).min(top);
+        let usual = self.each.max(self.free);
+        let bytes = self.wanted.unwrap_or(usual).min(top);
         MostForOne {
             bytes,
             can_grow: bytes < top,
@@ -96,19 +107,32 @@ pub(super) fn bus(env: &[(String, String)]) -> Variables {
     env.iter().filter(is_part).cloned().collect()
 }
 
-/// A group that may take only a part of the computer's memory, `wanted` in bytes or the
-/// half. `None` if that doesn't work here. This asks systemd, so it takes a moment.
+/// How much something that starts now may take with all its children, in bytes: `wanted`, or
+/// what [`Most`] gives, with what is free only if it `may_grow`. `None` if nothing limits it.
+/// This asks systemd, so it takes a moment.
+pub fn most_memory(env: &[(String, String)], wanted: Option<u64>, may_grow: bool) -> Option<u64> {
+    let mut most = most_now(wanted)?;
+    if !may_grow {
+        most.free = 0;
+    }
+    find(&bus(env), most).map(|group| group.counted.most)
+}
+
+/// A group that may take only a part of the computer's memory, `wanted` in bytes or what
+/// [`Most`] gives. `None` if that doesn't work here. This asks systemd, so it takes a moment.
 pub(super) fn group(bus: &[(String, String)], wanted: Option<u64>) -> Option<Group> {
+    find(bus, most_now(wanted)?)
+}
+
+fn most_now(wanted: Option<u64>) -> Option<Most> {
     let info = fs::read_to_string("/proc/meminfo").ok()?;
+    let most = Most::of(&info)?;
+    Some(Most { wanted, ..most })
+}
+
+fn find(bus: &[(String, String)], most: Most) -> Option<Group> {
     let systemd = Systemd::find(bus, NAME)?;
-    find_with(
-        &systemd,
-        Most {
-            wanted,
-            ..Most::of(&info)?
-        },
-        Instant::now() + MOST_TIME,
-    )
+    find_with(&systemd, most, Instant::now() + MOST_TIME)
 }
 
 fn find_with(systemd: &Systemd, most: Most, deadline: Instant) -> Option<Group> {

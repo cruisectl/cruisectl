@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::super::evidence::tests::png;
 use super::decision_tests::until_clean_or_held;
 use super::proof_tests::{around, page};
-use super::review_tests::{finds_nothing, jobs, notes, plan, rejects};
+use super::review_tests::{finds_nothing, finds_one, jobs, notes, plan, rejects, says};
 use super::*;
 use crate::agent::live::HIDDEN_WORDS;
 use crate::ai::Program;
@@ -60,7 +60,15 @@ pub(super) fn with_app(app: AppPlan) -> Plan {
 
 /// The story is built, the settings say how its app starts, and these are the turns after that.
 pub(super) async fn office(plan: Plan, turns: impl IntoIterator<Item = Turn>) -> (Stage, WorkId) {
-    let first = [Turn::plans(), Turn::builds("+form")];
+    office_that_builds(Turn::builds("+form"), plan, turns).await
+}
+
+async fn office_that_builds(
+    build: Turn,
+    plan: Plan,
+    turns: impl IntoIterator<Item = Turn>,
+) -> (Stage, WorkId) {
+    let first = [Turn::plans(), build];
     let team = Team::new(first.into_iter().chain(turns));
     *team.has_app.lock().expect("settings") = Ok(true);
     let stage = Stage::with_team(plan, settings(), Some(team));
@@ -485,6 +493,60 @@ async fn a_trial_without_enough_memory_is_a_question_unless_all_is_well() {
         stage.until_phase(id, Phase::Clean).await;
         let (trial, _) = trial(&stage, id);
         assert_eq!(trial.criteria[0].outcome, TrialOutcome::Works);
+    }
+}
+
+/// Between two agents that run programs, there is mostly one that only reads.
+#[tokio::test(start_paused = true)]
+async fn whoever_runs_programs_next_hears_that_the_memory_ran_out() {
+    let own = OutOfMemory::Own {
+        most_mb: 16 * 1024,
+        can_grow: true,
+    };
+    let no_start = Turn {
+        has_no_start: true,
+        ..Turn::ends(StepEnd::Failed {
+            why: "it could not start".into(),
+            again: true,
+        })
+    };
+    let fixed = [Turn::fixes("+yen"), says("gone"), all_works()];
+    let (none, told) = (None, Some(json!({ "most": "16 GB" })));
+    let finds = finds_one().without_memory(OutOfMemory::Shared);
+    let begins = [none.clone(), none.clone(), none.clone(), told.clone()];
+    for (full, turns, expected) in [
+        (own, vec![finds_nothing(), all_works()], begins.to_vec()),
+        (
+            OutOfMemory::Shared,
+            vec![finds_nothing(), all_works()],
+            [&begins[..3], &[Some(json!({ "most": null }))]].concat(),
+        ),
+        (
+            own,
+            [vec![finds.clone()], fixed.to_vec()].concat(),
+            // The fix did well, so the trial hears nothing.
+            [&begins[..], &[none.clone(), none.clone()]].concat(),
+        ),
+        (
+            own,
+            [vec![finds, no_start], fixed.to_vec()].concat(),
+            [&begins[..], &[told, none.clone(), none]].concat(),
+        ),
+    ] {
+        let build = Turn::builds("+form").without_memory(full);
+        let (stage, id) = office_that_builds(build, with_app(AppPlan::Starts), turns).await;
+        stage.until_phase(id, Phase::Clean).await;
+
+        let jobs = jobs(&stage).into_iter();
+        let heard = jobs.map(|job| {
+            let what = job.data.get("memory_ran_out").cloned();
+            assert_eq!(
+                job.instructions.contains("`memory_ran_out`"),
+                what.is_some()
+            );
+            what
+        });
+        assert_eq!(heard.collect::<Vec<_>>(), expected);
     }
 }
 

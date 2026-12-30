@@ -42,7 +42,40 @@ impl OutOfMemory {
                 .into(),
         }
     }
+
+    /// The limit that was reached, if it was one of its own.
+    #[must_use]
+    pub fn limit(self) -> Option<String> {
+        match self {
+            Self::Own { most_mb, .. } => Some(in_gb(most_mb)),
+            Self::Shared => None,
+        }
+    }
 }
+
+/// What an agent has to know about its memory before it starts anything. Its programs show it
+/// all of the computer's, and they don't say why the system ended one of them.
+#[must_use]
+pub fn memory_rule(most_mb: u64) -> String {
+    format!(
+        "All that you start may take at most {} of memory together, and there is no swap. `free` \
+         and other programs show the whole computer, so don't go by them. If a program is ended \
+         with signal 9 (SIGKILL) or exit code 137, the memory most likely ran out: yours, or \
+         that of the computer, which other work shares with you. That says nothing about the \
+         code. Don't just repeat the same command: do less at once, for example with fewer jobs, \
+         without debug information, or only a part of it. If that doesn't help, say so in your \
+         answer instead of trying on.",
+        in_gb(most_mb)
+    )
+}
+
+/// What the next agent has to know if that happened to the last one that could run programs. The
+/// user may have changed the limit since then.
+pub const MEMORY_RAN_OUT: &str = "- `memory_ran_out`: while an agent worked on this story before \
+    you, the system ended one of its programs because the memory ran out. `most` is how much all \
+    of its programs could take together. If you may take more, or if it is null because too much \
+    else ran on this computer, the same can work now. If not, don't start it in the same way \
+    again.\n";
 
 fn in_gb(mb: u64) -> String {
     match (mb / 1024, mb % 1024 * 10 / 1024) {
@@ -54,6 +87,14 @@ fn in_gb(mb: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rule_names_the_limit() {
+        let rule = memory_rule(20_480);
+        for part in ["at most 20 GB of memory", "137", "`free`", "other work"] {
+            assert!(rule.contains(part), "{part}: {rule}");
+        }
+    }
 
     #[test]
     fn the_advice_fits_to_what_the_settings_can_change() {

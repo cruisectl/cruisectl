@@ -92,6 +92,7 @@ impl Beside {
             prices: reader.part("prices"),
             sent: reader.part("sent"),
             last_run: reader.part("last_run"),
+            memory_ran_out: reader.part("memory_ran_out"),
             told: reader.part("told"),
             weakened: reader.part("weakened"),
             check: reader.part("check"),
