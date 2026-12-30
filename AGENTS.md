@@ -56,6 +56,7 @@ One program, two processes. The engine in the background owns all state and talk
 - Messages for users are short, plain and say what to do next.
 - The name of a new type says whose it is: `BranchPlace`, not one more `Place`.
 - `App` and `State` get no new loose fields. Put what belongs together into a type of its own.
+- What is new in the window is no new `impl App`, but a type like `Sprints` in `src/ui/app/sprints.rs`. `tests/app_size.rs` stops `App` from growing.
 
 ## Easy to get wrong
 
