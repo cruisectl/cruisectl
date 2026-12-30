@@ -422,6 +422,26 @@ fn a_run_without_its_end_is_a_failure() {
     assert_eq!((spent.turns, spent.tokens), (None, None));
 }
 
+#[test]
+fn a_run_that_did_nothing_says_so_with_each_exit_code() {
+    let last = BUILD.lines().last().expect("an end");
+    let nothing_done = format!("{}{last}\n", begun(2));
+    for code in [Some(0), Some(1), None] {
+        let (_, end) = read(&writer(), &nothing_done, code);
+        assert_eq!(failure(&end), (true, "Codex ended without doing anything"));
+    }
+    for (code, why) in [
+        (
+            Some(1),
+            "Codex gave a result, but then failed (exit code 1)",
+        ),
+        (None, "Codex gave a result, but then failed"),
+    ] {
+        let (_, end) = read(&writer(), BUILD, code);
+        assert_eq!(failure(&end), (true, why));
+    }
+}
+
 /// Such as one that a service has put into its answer.
 #[test]
 fn the_words_of_an_error_can_not_change_the_terminal() {
