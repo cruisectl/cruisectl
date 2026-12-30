@@ -5,12 +5,13 @@ use cruisectl::domain::work::Noted;
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, Input, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
+use cruisectl::ui::keymap::KeyMap;
 use uuid::Uuid;
 
 use super::detail_support::*;
 use super::folder_notes::{draft, found, known, note, older};
 use super::support::*;
-use super::telling_sessions::{MARKS, page, terminal_shows, working};
+use super::telling_sessions::{MARKS, page, page_with, terminal_shows, working};
 use super::terminal_support::ID;
 use super::works_support::{draft_ask, has_notes};
 
@@ -41,8 +42,13 @@ fn has_files(ui: &mut Ui, found: Option<FolderChanges>) -> Vec<Effect> {
 }
 
 fn form(notes: ReviewDraft) -> Ui {
-    let mut ui = page(noted(notes.clone()));
-    ui.keys("C");
+    form_with(KeyMap::default(), "C", notes)
+}
+
+/// `answer` is the key that opens it.
+fn form_with(keymap: KeyMap, answer: &str, notes: ReviewDraft) -> Ui {
+    let mut ui = page_with(keymap, noted(notes.clone()));
+    ui.keys(answer);
     let effects = has_files(&mut ui, Some(found()));
     assert_eq!(draft_ask(&effects).1, DraftRequest::Read(notes.of.clone()));
     has_notes(&mut ui, &effects, Some(notes));
@@ -307,6 +313,41 @@ fn a_note_that_no_agent_has_is_deleted_in_the_changes() {
         matches!(request, DraftRequest::Forget { .. }),
         "{request:?}"
     );
+}
+
+/// `None` is an action without a key.
+fn own_keys(answer: &str, comment: Option<&str>) -> KeyMap {
+    let comment = comment.map(ToString::to_string).into_iter().collect();
+    let own = [
+        ("answer".to_string(), vec![answer.to_string()]),
+        ("comment".to_string(), comment),
+    ];
+    KeyMap::with(&own.into()).expect("valid keys")
+}
+
+#[test]
+fn deleting_a_note_in_the_changes_names_your_own_key() {
+    for (comment, says) in [
+        (Some("I"), "go to it in the Changes tab. Press I there."),
+        (None, "go to it in the Changes tab."),
+    ] {
+        let notes = draft(vec![known("Why public?")]);
+        let mut ui = form_with(own_keys("Z", comment), "Z", notes);
+        ui.keys("x");
+        assert!(ui.shows(says), "{}", ui.text());
+        assert_eq!(ui.shows("Press"), comment.is_some(), "{}", ui.text());
+    }
+}
+
+#[test]
+fn notes_that_changed_name_your_own_key_to_see_them() {
+    let notes = draft(vec![known("Why public?")]);
+    let mut ui = form_with(own_keys("Z", Some("I")), "Z", notes);
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    show(&mut ui, noted(draft(Vec::new())));
+    ui.keys("y");
+    assert!(ui.shows("Look at them again with Z."), "{}", ui.text());
 }
 
 #[test]

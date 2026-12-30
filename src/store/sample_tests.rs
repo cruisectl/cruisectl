@@ -91,7 +91,7 @@ fn current() -> Value {
         "last_look": [last_look()],
         "review_hints": all_hints(),
         "prepared_replies": all_replies(),
-        "proposed_splits": [saved_split()],
+        "proposed_splits": all_splits(),
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
         "own_session": saved_sessions(),
@@ -121,6 +121,11 @@ fn all_hints() -> [SavedSaid<ReviewHints>; 2] {
 /// Older versions knew nothing of answers that were put away.
 fn all_replies() -> [SavedSaid<Replies>; 2] {
     [saved_replies(), saved_said(replies_put_away())]
+}
+
+/// Older versions knew nothing of parts that the user has changed.
+fn all_splits() -> [SavedSaid<ProposedSplit>; 2] {
+    [saved_split(), saved_said(changed_split())]
 }
 
 fn setup_answers() -> [SavedSetupAnswer; 3] {
@@ -502,7 +507,7 @@ fn rows_of_every_version_can_be_read() {
         let replies = store.said::<Replies>();
         assert_keeps(&replies, sample.known(&all_replies(), "prepared_replies"));
         let splits = store.said::<ProposedSplit>();
-        assert_keeps(&splits, sample.known(&[saved_split()], "proposed_splits"));
+        assert_keeps(&splits, sample.known(&all_splits(), "proposed_splits"));
         assert_keeps(&store.works(), sample.known(&saved_works(), "work"));
         let steps = store.work_steps(work_id(1));
         assert_keeps(&steps, sample.known(&step_lines(), "work_step"));

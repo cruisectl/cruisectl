@@ -13,6 +13,7 @@ mod ui {
     mod below;
     mod browser;
     mod busy;
+    mod changed_split;
     mod changes;
     mod changes_rows;
     mod choosing;
@@ -175,6 +176,7 @@ mod ui {
     mod sub_tasks;
     mod support;
     mod tab_bar;
+    mod taken_keys;
     mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;

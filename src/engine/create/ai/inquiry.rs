@@ -90,6 +90,12 @@ pub(super) trait Inquiry: Sync {
         asked: &Asked<Self::Said>,
     ) -> Option<StoryAnswer>;
 
+    /// Whether a new answer may take the place of the one that is kept. The user can have
+    /// changed that.
+    fn may_replace(&self, _: &State) -> Result<(), String> {
+        Ok(())
+    }
+
     fn keep(&self, state: &mut State, beside: Self::Beside, answered: Answered<Self::Said>);
 }
 
@@ -290,8 +296,10 @@ impl Engine {
             said,
         };
         self.keep_for(account, &logins, |state| {
+            wish.may_replace(state)?;
             wish.keep(state, beside, answered);
-        })?;
+            Ok::<_, String>(())
+        })??;
         Ok(StoryAnswer::Done(wish.done(program)))
     }
 
@@ -314,24 +322,27 @@ impl Engine {
         if self.logins_now(&self.lock()).as_ref() != Some(logins) {
             return Err(OTHER_LOGIN.into());
         }
-        let known = wish.known(self, (account, logins), &beside, &asked);
-        Ok(known.map_or_else(|| First::Ask(Box::new((beside, asked))), First::Known))
+        if let Some(known) = wish.known(self, (account, logins), &beside, &asked) {
+            return Ok(First::Known(known));
+        }
+        // Before anybody pays for an answer that would go nowhere.
+        wish.may_replace(&self.lock())?;
+        Ok(First::Ask(Box::new((beside, asked))))
     }
 
     /// Nobody gets to see what an AI said about the texts of another login.
-    pub(super) fn keep_for(
+    pub(super) fn keep_for<R>(
         &self,
         account: &Account,
         logins: &Logins,
-        keep: impl FnOnce(&mut State),
-    ) -> Result<(), String> {
+        keep: impl FnOnce(&mut State) -> R,
+    ) -> Result<R, String> {
         let mut state = self.lock();
         let now = self.logins_now(&state);
         if state.whose.account != *account || now.as_ref() != Some(logins) {
             return Err(LOGIN_CHANGED.into());
         }
-        keep(&mut state);
-        Ok(())
+        Ok(keep(&mut state))
     }
 
     /// Without any text of GitHub or the AI, as the log is kept.

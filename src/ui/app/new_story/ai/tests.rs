@@ -59,6 +59,7 @@ fn that_need_a_yes() -> [AiRequest; 10] {
             pr: pr.clone(),
             head,
             agreed: agreed.clone(),
+            gives_up: Some(Vec::new()),
         },
         AiRequest::Report {
             id,
@@ -103,6 +104,7 @@ fn yes_in(request: &mut AiRequest) -> Option<&mut Option<AiTarget>> {
         | AiRequest::StopChecks
         | AiRequest::DeclineRule { .. }
         | AiRequest::TakeBackRule { .. }
+        | AiRequest::ChangeSplit(_)
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
         | AiRequest::Reject { .. }

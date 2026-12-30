@@ -510,9 +510,10 @@ fn about_what_is_there() -> Vec<Question> {
     vec![
         Question::replace_file(file, None),
         Question::write_anew(),
+        Question::new(vec!["Ask it anyway?".into()], Answer::SplitAnew(Vec::new())),
         Question::other_login(lena(), errand()),
         Question::drop_text(),
-        Question::drop_unkept(),
+        Question::drop_unkept("Throw your text away?"),
         Question::with_secrets(SecretsIn::Text, Answer::TellAsItIs(Box::new(tell))),
         Question::with_secrets(SecretsIn::Notes, Answer::StartAsItIs(None)),
         Question::new(vec!["Put back feat/PAY-142?".into()], aside(false)),
@@ -541,6 +542,7 @@ fn group(answer: &Answer) -> &'static str {
         | Answer::Leave(_) => "programs",
         Answer::ReplaceFile(_)
         | Answer::WriteAnew
+        | Answer::SplitAnew(_)
         | Answer::OtherLogin(_)
         | Answer::DropText
         | Answer::DropWords
@@ -614,6 +616,8 @@ fn each_other_question_names_its_answers() {
         Keep it | Replace
     Let an AI write it anew, without your changes?
         Keep it | Write it anew
+    Ask it anyway?
+        Keep my changes | Ask the AI anew
     Go on with this login?
         Not now | Go on
     Throw your text away?

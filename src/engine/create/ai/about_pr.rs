@@ -34,6 +34,11 @@ pub(super) trait Wish: Sync {
     /// What this program has done.
     fn done(&self, program: &str) -> String;
 
+    /// Whether a new answer may take the place of this one. The user can have changed it.
+    fn may_replace(&self, _known: &Self::Said) -> Result<(), String> {
+        Ok(())
+    }
+
     /// See [`Inquiry::read`].
     fn question(
         &self,
@@ -140,20 +145,28 @@ impl<W: Wish> Inquiry for W {
         asked: &Asked<Self::Said>,
     ) -> Option<StoryAnswer> {
         let pr = self.pr();
-        let known: Option<SavedSaid<Self::Said>> = engine.lock().said_about(pr).cloned();
-        let mut known = known.filter(|known| known.asked == asked.print())?;
-        let text = format!(
-            "Nothing has changed since {} looked at {pr}.",
-            known.told.by
-        );
-        let before = known.told.clone();
-        known.told.head = beside.head.clone();
-        asked.renew(&mut known.told.said);
-        if known.told != before {
-            let keep = |state: &mut State| state.keep_said(known);
-            engine.keep_for(account, logins, keep).ok()?;
-        }
-        Some(StoryAnswer::Done(text))
+        // The user can't change it until it is kept.
+        let renewed = engine.keep_for(account, logins, |state| {
+            let known: Option<SavedSaid<Self::Said>> = state.said_about(pr).cloned();
+            let mut known = known.filter(|known| known.asked == asked.print())?;
+            let text = format!(
+                "Nothing has changed since {} looked at {pr}.",
+                known.told.by
+            );
+            let before = known.told.clone();
+            known.told.head = beside.head.clone();
+            asked.renew(&mut known.told.said);
+            if known.told != before {
+                state.keep_said(known);
+            }
+            Some(StoryAnswer::Done(text))
+        });
+        renewed.ok().flatten()
+    }
+
+    fn may_replace(&self, state: &State) -> Result<(), String> {
+        let known = state.said_about::<Self::Said>(self.pr());
+        known.map_or(Ok(()), |known| Wish::may_replace(self, &known.told.said))
     }
 
     fn keep(&self, state: &mut State, beside: BesidePr, answered: Answered<Self::Said>) {

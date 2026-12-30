@@ -395,18 +395,21 @@ impl Inquiry for ForRepo {
         beside: &BesideRules,
         asked: &Asked<RuleSuggestions>,
     ) -> Option<StoryAnswer> {
-        let known = engine.lock().rules_of(&self.repo).cloned();
-        let mut known = known.filter(|known| known.asked.as_deref() == Some(asked.print()))?;
-        let answer = known.rules.answer.as_mut()?;
-        let text = format!(
-            "Nothing has changed since {} looked at the review comments of {}.",
-            answer.by, self.repo
-        );
-        answer.at = beside.at;
-        answer.gaps = beside.gaps.clone();
-        let keep = |state: &mut State| state.keep_answer_about_rules(known);
-        engine.keep_for(account, logins, keep).ok()?;
-        Some(StoryAnswer::Done(text))
+        // The user can't decline one of them until it is kept.
+        let renewed = engine.keep_for(account, logins, |state| {
+            let known = state.rules_of(&self.repo).cloned();
+            let mut known = known.filter(|known| known.asked.as_deref() == Some(asked.print()))?;
+            let answer = known.rules.answer.as_mut()?;
+            let text = format!(
+                "Nothing has changed since {} looked at the review comments of {}.",
+                answer.by, self.repo
+            );
+            answer.at = beside.at;
+            answer.gaps = beside.gaps.clone();
+            state.keep_answer_about_rules(known);
+            Some(StoryAnswer::Done(text))
+        });
+        renewed.ok().flatten()
     }
 
     fn keep(&self, state: &mut State, beside: BesideRules, answered: Answered<RuleSuggestions>) {

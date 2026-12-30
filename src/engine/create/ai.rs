@@ -135,8 +135,9 @@ impl Engine {
                 pr,
                 head,
                 agreed,
+                gives_up,
             } => {
-                let wanted = ForSplit { pr, head };
+                let wanted = ForSplit { pr, head, gives_up };
                 Box::pin(self.ask_about_code(account, id, &wanted, agreed.as_ref())).await
             }
             AiRequest::Replies { id, pr, agreed } => {
@@ -169,6 +170,7 @@ impl Engine {
             }
             AiRequest::PutAway(wish) => self.put_away(&wish),
             AiRequest::PutReplyAway(wish) => self.put_reply_away(&wish),
+            AiRequest::ChangeSplit(change) => self.change_split(*change),
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,

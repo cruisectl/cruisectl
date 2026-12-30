@@ -165,7 +165,7 @@ impl Work {
     pub fn why_not_noted(&self, notes: &[Noted]) -> Option<NotNoted> {
         let all = || notes_in(&self.open).chain(notes);
         let letters = |one: &Noted| one.note.body.chars().count();
-        if !self.takes_orders() || self.phase.is_before_build() {
+        if !self.takes_orders() || self.phase.is_before_build() || self.is_split() {
             Some(NotNoted::NotNow)
         } else if all().count() > MOST_NOTED {
             Some(NotNoted::TooMany)
