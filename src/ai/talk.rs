@@ -1,6 +1,7 @@
 //! All the starts of a program that belong together.
 
 use std::ffi::OsString;
+use std::fs::File;
 use std::path::PathBuf;
 
 use tokio::time::{Instant, sleep_until};
@@ -8,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::environment::may_pass;
 use super::place::{Place, look};
-use super::process::{End, Start, start};
+use super::process::{End, Start, start, turn_of};
 use super::services::{check, in_environment};
 use super::{AiError, Choice, Host, Launch, Output, Program, Writer};
 
@@ -66,11 +67,25 @@ impl<'a> Talk<'a> {
     pub async fn ask(&self, launch: &Launch) -> Result<Output, AiError> {
         let deadline = Instant::now() + self.host.limits.status;
         let deadline = deadline.min(self.end.deadline);
-        self.start_until(launch, deadline).await
+        self.start_until(launch, None, deadline).await
     }
 
-    pub async fn start(&self, launch: &Launch) -> Result<Output, AiError> {
-        self.start_until(launch, self.end.deadline).await
+    /// If another answer of the same program has to be done first, the wait takes nothing of the
+    /// time for this one.
+    pub async fn start(&mut self, launch: &Launch) -> Result<Output, AiError> {
+        let begun = Instant::now();
+        let limits = &self.host.limits;
+        // The other one can take all of its time, and then it is stopped.
+        let most = limits.answer + limits.interrupt + limits.terminate;
+        let end = End {
+            deadline: begun + most,
+            ..self.end
+        };
+        let turn = turn_of(self.program, launch, end).await?;
+        let waited = begun.elapsed();
+        self.began += waited;
+        self.end.deadline += waited;
+        self.start_until(launch, turn, self.end.deadline).await
     }
 
     /// Waits for something that is no start of the program, but no longer than for one.
@@ -83,7 +98,12 @@ impl<'a> Talk<'a> {
         }
     }
 
-    async fn start_until(&self, launch: &Launch, deadline: Instant) -> Result<Output, AiError> {
+    async fn start_until(
+        &self,
+        launch: &Launch,
+        turn: Option<File>,
+        deadline: Instant,
+    ) -> Result<Output, AiError> {
         let what = Start {
             host: self.host,
             program: self.program,
@@ -93,6 +113,7 @@ impl<'a> Talk<'a> {
         start(
             what,
             launch,
+            turn,
             End {
                 deadline,
                 ..self.end

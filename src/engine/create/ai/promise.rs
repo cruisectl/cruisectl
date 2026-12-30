@@ -3,7 +3,7 @@
 //! That stays true, whatever the settings say later, for as long as cruisectl knows the work.
 //! For comments of reviews, it stays true as long as cruisectl has them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Account, Engine};
 use crate::domain::{PrId, StoryKey};
@@ -196,10 +196,12 @@ impl Engine {
 
     /// The same for stories whose works cruisectl has forgotten. For the comments of pull
     /// requests that name such a story, what it said still counts, by whichever key they do.
+    /// `keys_now` has what Jira has said so far, and gets the rest.
     pub(super) async fn promise_of_forgotten(
         &self,
         account: &Account,
         named: &[StoryKey],
+        keys_now: &mut BTreeMap<StoryKey, StoryKey>,
     ) -> Result<Option<String>, String> {
         let read = self.book().call(|store| store.promised_stories()).await;
         let forgotten: Vec<PromisedStory> = read.map_err(|error| unreadable(&error))?;
@@ -209,10 +211,11 @@ impl Engine {
         if let Some(story) = stories.iter().find(|story| has_key(named, story)) {
             return Ok(Some(kept_promise(story)));
         }
-        Ok(match self.one_with_new_key(stories, named).await {
-            Ok(old) => old.as_ref().map(kept_promise),
-            Err(story) => Some(unknown_key(&story)),
-        })
+        if let Err(story) = self.learn_keys(&stories, keys_now).await {
+            return Ok(Some(unknown_key(&story)));
+        }
+        let moved = |story: &&StoryKey| keys_now.get(story).is_some_and(|now| has_key(named, now));
+        Ok(stories.iter().find(moved).map(kept_promise))
     }
 
     /// The first of these stories that has one of these keys by now, or the first whose key

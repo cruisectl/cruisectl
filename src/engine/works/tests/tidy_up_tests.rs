@@ -280,8 +280,10 @@ fn what_opencode_says_about_a_tidy_up_is_read() {
         assert_eq!(find(&answer, &shape).as_ref(), Some(&answer));
         answer["nothing"] = json!(1);
         assert_eq!(find(&answer, &shape), None);
+        // A missing part that may be null counts as null.
         answer.as_object_mut().expect("parts").remove("nothing");
-        assert_eq!(find(&answer, &shape), None);
+        let found = find(&answer, &shape).expect("an answer");
+        assert_eq!(found["nothing"], Value::Null);
     }
 }
 

@@ -171,6 +171,8 @@ async fn serve(
         tokio::spawn(async move { notifying.tell_desktop(&desktop, &speaker).await });
         let telling = engine.clone();
         tokio::spawn(async move { telling.tell_windows().await });
+        let looking = engine.clone();
+        tokio::spawn(async move { looking.look_for_rules().await });
         let engine = engine.clone();
         // It ends with the works when the server closes.
         tokio::spawn(async move { engine.run_works().await });

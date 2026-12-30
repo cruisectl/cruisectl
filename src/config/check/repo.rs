@@ -14,7 +14,7 @@ const OF_GOOGLE: [&str; 2] = ["gemini", "antigravity"];
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
 const GITHUB_REVIEWER: &str = "copilot";
 const LIST_MESSAGE: &str = "\"repos\" must be a list of tables, like [[repos]].";
-const FIELDS: [&str; 32] = [
+const FIELDS: [&str; 33] = [
     "path",
     "github",
     "quick_environments",
@@ -47,6 +47,7 @@ const FIELDS: [&str; 32] = [
     "memory_gb",
     "tidy",
     "tidy_topics",
+    "rules_after",
 ];
 
 impl Checker<'_> {
@@ -141,6 +142,7 @@ impl Checker<'_> {
             prepare: self.prepare(table),
             memory_gb: self.memory_gb(table),
             tidy_ups: self.tidy_ups(table),
+            rules_after: self.rules_after(table),
             agents,
             path: path?,
         })

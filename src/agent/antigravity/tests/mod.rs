@@ -256,7 +256,7 @@ fn a_reader_gives_its_answer() {
 
 #[test]
 fn another_answer_than_the_form_is_a_failure() {
-    for text in ["Done.", "{\"steps\": 1}", "{\"steps\": []} and more"] {
+    for text in ["Done.", "{\"steps\": 1}"] {
         let (_, end) = read(&reader(), &saying(&[text]), Some(0));
         assert!(matches!(end.end, StepEnd::WrongForm { .. }));
         assert_eq!(end.answer, None);

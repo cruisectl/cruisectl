@@ -17,7 +17,7 @@ use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
 use crate::ai::{Answer, Choice, Job, for_each_text};
-use crate::domain::{AiTarget, StoryAnswer, StoryKey};
+use crate::domain::{Actor, AiTarget, StoryAnswer, StoryKey};
 use crate::engine::create::desk::Desk;
 use crate::engine::state::State;
 use crate::engine::text::Label;
@@ -96,7 +96,25 @@ pub(super) trait Inquiry: Sync {
         Ok(())
     }
 
+    /// The last thing before the program starts. Since the question was read, the program has
+    /// said who gets the texts, which can take a while.
+    fn may_begin(
+        &self,
+        _: &Engine,
+        _: &Self::Beside,
+    ) -> impl Future<Output = Result<(), String>> + Send {
+        async { Ok(()) }
+    }
+
+    /// The program starts now, which can cost usage, whatever comes of it.
+    fn begin(&self, _: &mut State, _: &Self::Beside) {}
+
     fn keep(&self, state: &mut State, beside: Self::Beside, answered: Answered<Self::Said>);
+
+    /// Who wants to know it, for the log.
+    fn actor(&self) -> Actor {
+        Actor::Me
+    }
 }
 
 /// Whose texts they are. After a logout, the account can still look the same.
@@ -261,8 +279,18 @@ impl Engine {
             return Ok(needs_yes(first));
         }
         drop(question);
+        // Whoever asks for rules waits for a look that does the same, and pays only once.
+        let rules = async {
+            match I::KIND {
+                LookKind::Rules => Ok::<_, String>(Some(ai.rules_turn.lock().await)),
+                _ => Ok(None),
+            }
+        };
+        let _rules = unless_stopped(cancel, rules).await?;
         let turn = async { Ok::<_, String>(ai.turn.lock().await) };
-        let _turn = unless_stopped(cancel, turn).await?;
+        let turn = unless_stopped(cancel, turn).await?;
+        // It waits for the questions of the user, but none of them waits for it.
+        let _turn = (wish.actor() == Actor::Me).then_some(turn);
         // It can have waited for long: the commit, the texts and the settings may be others
         // by now, and somebody else may have asked the same.
         let question = match unless_stopped(cancel, read()).await? {
@@ -276,6 +304,9 @@ impl Engine {
         let (beside, asked) = *question;
         let program = choice.program.name();
         let print = asked.print.clone();
+        unless_stopped(cancel, wish.may_begin(self, &beside)).await?;
+        let begun = self.keep_for(account, &logins, |state| wish.begin(state, &beside));
+        begun.map_err(|_| OTHER_LOGIN)?;
         let said = match answer_to(ai, &choice, asked, I::unreadable, cancel).await {
             _ if cancel.is_cancelled() => {
                 self.log_inquiry(wish, program, "stopped");
@@ -304,7 +335,7 @@ impl Engine {
     }
 
     /// `None` as long as GitHub hasn't said who is logged in.
-    fn logins_now(&self, state: &State) -> Option<Logins> {
+    pub(super) fn logins_now(&self, state: &State) -> Option<Logins> {
         Some(Logins {
             jira: *self.logins().borrow(),
             github: *self.github_logins().borrow(),
@@ -352,7 +383,7 @@ impl Engine {
             target: Some(wish.target()),
             done: String::new(),
         };
-        self.change(|state| state.log_action(&label, result));
+        self.change(|state| state.log_event(wish.actor(), &label, state.site(), result));
     }
 }
 

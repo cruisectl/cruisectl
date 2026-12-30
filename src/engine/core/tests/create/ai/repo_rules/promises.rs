@@ -156,7 +156,7 @@ async fn comments_do_not_count_if_nobody_knows_what_their_pull_request_names() {
 }
 
 /// Damages what is known about this many pull requests.
-fn damages(r: &Reviewed, which: &str, many: usize) {
+pub(super) fn damages(r: &Reviewed, which: &str, many: usize) {
     let disk = rusqlite::Connection::open(database(&r.a.w.t.dir)).expect("open");
     let sql = format!("UPDATE commented_prs SET json = '{{}}' WHERE {which}");
     assert_eq!(disk.execute(&sql, []).expect("damage"), many);
@@ -515,6 +515,26 @@ async fn nothing_goes_out_if_nobody_knows_the_key_of_a_forgotten_story() {
 
     assert!(why.contains("OPS-7 was handed over"), "{why}");
     assert!(r.a.sent().is_empty());
+}
+
+/// The question is read twice, before and after the wait for its turn.
+#[tokio::test(start_paused = true)]
+async fn jira_is_asked_only_once_about_a_forgotten_story() {
+    let r = reviewed(&with_named()).await;
+    // One is still there, and one is gone.
+    moves(&r.a, "OPS-7", "OPS-8");
+    for story in ["OPS-7", "GONE-1"] {
+        hands_over_elsewhere(&r, story, None);
+        forgets_the_work(&r).await;
+    }
+    r.a.w.t.fake.details_of.lock().expect("lock").clear();
+
+    assert_eq!(r.asks().await, done(LOOKED));
+
+    let mut asked = r.a.w.t.fake.details_of.lock().expect("lock").clone();
+    asked.sort();
+    let keys = ["GONE-1", "OPS-7", "PAY-142"];
+    assert_eq!(asked, keys.map(|key| StoryKey(key.into())));
 }
 
 /// Whoever names it in a comment knows only its new key.
