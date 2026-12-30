@@ -1,6 +1,8 @@
 //! Asks for an answer in a form, and finds it in what the agent said last. For programs that
 //! can't check the form, or not each of ours.
 
+mod again;
+
 use std::collections::HashSet;
 use std::fmt;
 
@@ -9,6 +11,7 @@ use serde::de::{
 };
 use serde_json::{Map, Value, de::Deserializer as Stream};
 
+use self::again::is_answered_again;
 use crate::agent::words::shown;
 use crate::ai;
 use crate::domain::must_say::is_marked;
@@ -27,7 +30,8 @@ pub(super) fn ask_for(shape: &Value) -> String {
 /// answer. An agent can also try out an answer first, or quote one, such as from a repo. So if
 /// more than one object has the form, there is none, unless they are the same. The one has to
 /// begin a line, and has no name twice: only the last of the two would be read, and nobody
-/// would hear of the other one.
+/// would hear of the other one. It is none either if the agent answers once more after it and
+/// that can't be read, see [`is_answered_again`].
 pub(super) fn find(text: &str, shape: &Value) -> Option<Value> {
     let mut fitting = ai::objects_in(text)
         .into_iter()
@@ -40,7 +44,9 @@ pub(super) fn find(text: &str, shape: &Value) -> Option<Value> {
         }
         raw.push(object);
     }
-    begins_a_line(text, &raw).then(|| shown(&answer))
+    let end = last_end(text, &raw)?;
+    let is_last = !is_answered_again(&text[end..], &answer, shape);
+    is_last.then(|| shown(&answer))
 }
 
 /// The object with the form, if it has it after the slips that don't matter: a part that may be
@@ -98,27 +104,35 @@ fn is_list_of_texts(shape: &Value) -> bool {
         && shape["items"]["type"] == "string"
 }
 
-/// Whether one of the objects is in the text where a line begins, and none of those there has a
-/// name twice.
-fn begins_a_line(text: &str, objects: &[Value]) -> bool {
+/// Where the last of these objects ends in the text, if it begins a line there. `None` also if one
+/// of them has a name twice.
+fn last_end(text: &str, objects: &[Value]) -> Option<usize> {
     let mut start = 0;
-    let mut is_there = false;
+    let mut end = None;
     for line in text.split_inclusive('\n') {
-        let rest = &text[start..];
+        let (at, rest) = (start, &text[start..]);
         start += line.len();
-        let is_one = line.trim_start().starts_with('{')
-            && first::<Value>(rest).is_some_and(|object| objects.contains(&object));
-        if is_one && first::<Unambiguous>(rest).is_none() {
-            return false;
+        if !line.trim_start().starts_with('{') {
+            continue;
         }
-        is_there |= is_one;
+        let Ok((object, length)) = first::<Value>(rest) else {
+            continue;
+        };
+        if objects.contains(&object) {
+            first::<Unambiguous>(rest).ok()?;
+            end = Some(at + length);
+        }
     }
-    is_there
+    end
 }
 
-/// What the text begins with, whatever comes after it.
-fn first<T: DeserializeOwned>(text: &str) -> Option<T> {
-    Stream::from_str(text).into_iter().next()?.ok()
+/// What the text begins with, whatever comes after it, and how long that is.
+fn first<T: DeserializeOwned>(text: &str) -> Result<(T, usize), serde_json::Error> {
+    let mut values = Stream::from_str(text).into_iter();
+    let value = values
+        .next()
+        .unwrap_or_else(|| Err(Error::custom("nothing")))?;
+    Ok((value, values.byte_offset()))
 }
 
 /// The last message as a list of the parts of its answer, for somebody who reads it. The answer
@@ -514,8 +528,7 @@ left out:
             format!("{ANSWER}\nThat is all."),
             format!("{ANSWER}\n```\nThat is all."),
             format!("```json\n{ANSWER}\n```\nI also ran the tests."),
-            format!("{ANSWER}\n{{\"steps\": 1}}"),
-            format!("{ANSWER}\n{{\"steps\": [\"x\"], \"cannot"),
+            format!("{ANSWER}\n{{\"other\": 1}}"),
             format!("{ANSWER}\nIt says {{}}.\n{ANSWER}"),
         ] {
             assert_eq!(find(&text, &shape()), answer, "{text}");

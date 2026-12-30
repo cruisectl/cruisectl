@@ -1,0 +1,132 @@
+//! What an agent writes after an answer. Mostly these are words, but the answer can also have been
+//! a draft, and the real one after it can't be read. Then the draft must not count.
+
+use serde_json::{Map, Value};
+
+use super::{first, fix_slips};
+
+/// Whether it answers once more: with an object that is cut off, with a part of the form in one
+/// that can't be read, or with another value for a part.
+pub(super) fn is_answered_again(after: &str, answer: &Value, shape: &Value) -> bool {
+    let Some(parts) = shape["properties"].as_object() else {
+        return false;
+    };
+    let last_part = last_part(after, parts);
+    let mut start = 0;
+    while let Some(next) = after[start..].find('{') {
+        let at = start + next;
+        start = match first::<Value>(&after[at..]) {
+            Ok((object, _)) if says_else(&object, answer, parts) => return true,
+            Ok((_, length)) => at + length,
+            Err(error) if error.is_eof() || last_part > Some(at) => return true,
+            // Such as code.
+            Err(_) => at + 1,
+        };
+    }
+    false
+}
+
+/// Where a name of the form is followed by a colon for the last time, with or without quotes.
+fn last_part(text: &str, parts: &Map<String, Value>) -> Option<usize> {
+    let is_quote_or_space = |c: char| c.is_whitespace() || "\"'".contains(c);
+    let last = |name: &String| {
+        let mut places = text.rmatch_indices(name.as_str());
+        let place = places.find(|(at, _)| {
+            let rest = &text[at + name.len()..];
+            rest.trim_start_matches(is_quote_or_space).starts_with(':')
+        });
+        place.map(|(at, _)| at)
+    };
+    parts.keys().filter_map(last).max()
+}
+
+/// Some put their answer into another object.
+fn says_else(value: &Value, answer: &Value, parts: &Map<String, Value>) -> bool {
+    match value {
+        Value::Object(fields) => fields.iter().any(|(name, value)| {
+            let Some(shape) = parts.get(name) else {
+                return says_else(value, answer, parts);
+            };
+            let mut mended = value.clone();
+            fix_slips(&mut mended, shape);
+            answer.get(name) != Some(&mended)
+        }),
+        Value::Array(items) => items.iter().any(|item| says_else(item, answer, parts)),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use serde_json::json;
+
+    use super::super::find;
+    use super::*;
+
+    fn shape() -> Value {
+        json!({
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["steps", "cannot"],
+            "properties": {
+                "steps": {"type": "array", "items": {"type": "string"}},
+                "cannot": {"type": ["string", "null"]},
+            },
+        })
+    }
+
+    const DRAFT: &str = "{\"steps\": \"a\", \"cannot\": null}";
+
+    #[test]
+    fn a_draft_does_not_count_if_the_real_answer_can_not_be_read() {
+        for real in [
+            "{\"cannot\": \"The comment is wr",
+            "{",
+            "{\"steps\": [\"a\"], \"cannot\": \"It says \"no\" there\"}",
+            "{'steps': ['a'], 'cannot' : 'No'}",
+            "{cannot: \"No\"}",
+            "{'cannot' : 'No'}",
+            "{\"cannot\": \"No\", \"why\": 1}",
+            "{\"cannot\": [\"No\"]}",
+            "{\"steps\": 1}",
+            "{\"answer\": {\"cannot\": \"No\"}}",
+            "{\"answers\": [{\"cannot\": \"No\"}]}",
+            "It is {\"cannot\": \"No\", }",
+        ] {
+            let text = format!("Such as\n{DRAFT}\nMy answer:\n{real}");
+            assert_eq!(find(&text, &shape()), None, "{real}");
+            // What counts is the last one.
+            let answer = Some(json!({"steps": ["a"], "cannot": null}));
+            for text in [format!("{real}\n{DRAFT}"), format!("{text}\n{DRAFT}")] {
+                assert_eq!(find(&text, &shape()), answer, "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn code_and_words_after_an_answer_are_no_other_one() {
+        for after in [
+            "I cannot say more: the steps are done.",
+            "fn pay() { a(1); }\nfn b()\n{\n  steps();\n}",
+            "It says {} and {\"a\": {\"b\": [1]}}.",
+            "{\"steps\": \"a\"}",
+            "{\"steps\": \"a\", \"cannot\": null, \"more\": 1}",
+            "Steps:\n- a\ncannot: none\nif x { y }",
+        ] {
+            let text = format!("{DRAFT}\n{after}");
+            assert!(find(&text, &shape()).is_some(), "{after}");
+        }
+    }
+
+    #[test]
+    fn a_long_text_after_an_answer_is_read_in_time() {
+        let began = Instant::now();
+        for part in ["{\"x\": [", "{ steps ", "{\"x\": 1}", "{cannot "] {
+            let text = format!("{DRAFT}\n{}]", part.repeat(256 * 1024 / part.len()));
+            find(&text, &shape());
+        }
+        assert!(began.elapsed() < Duration::from_secs(10));
+    }
+}
