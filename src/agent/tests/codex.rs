@@ -130,8 +130,8 @@ END
     }
 
     /// Runs it to its end, and gives back what it wrote.
-    async fn see(&self) -> String {
-        let Opened { launch, login } = self.open(live_job()).await.expect("opens");
+    async fn see(&self, job: LiveJob) -> String {
+        let Opened { launch, login } = self.open(job).await.expect("opens");
         let started = tokio::task::spawn_blocking(move || pty::start(launch)).await;
         let running = started.expect("no panic").expect("should start");
         let (said, ended) = finish(&running).await;
@@ -239,6 +239,25 @@ async fn codex_in_a_terminal_gets_its_task_its_key_and_no_secret() {
     assert_eq!(stage.steps(), 0);
 }
 
+/// In a terminal it has no option for that.
+#[tokio::test]
+async fn how_hard_codex_thinks_in_a_terminal_is_in_its_settings() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Codex::in_terminal("cat \"$CODEX_HOME/config.toml\" >\"$TMPDIR/settings\"");
+    for (model, level) in [("gpt-6-sol#high", Some("high")), ("gpt-6-sol", None)] {
+        let mut job = live_job();
+        job.choice.model = Some(model.into());
+
+        stage.see(job).await;
+
+        let settings: toml::Table = stage.0.note("settings").parse().expect("settings");
+        let found = settings.get("model_reasoning_effort");
+        assert_eq!(found.and_then(toml::Value::as_str), level);
+    }
+}
+
 #[tokio::test]
 async fn the_key_is_nowhere_but_in_its_file() {
     if !has_sandbox() {
@@ -250,7 +269,7 @@ async fn the_key_is_nowhere_but_in_its_file() {
     more["tokens"] = json!({"refresh_token": "made-up-key-of-an-account"});
     write(&stage.login(), &more.to_string());
 
-    stage.see().await;
+    stage.see(live_job()).await;
 
     assert_eq!(stage.0.note("files"), "./auth.json\n");
     // Also once the user has given another one.
@@ -271,7 +290,7 @@ async fn a_step_can_not_change_the_login() {
          done
          cat auth.json >\"$TMPDIR/left\"; cat config.toml >\"$TMPDIR/after\"",
     );
-    stage.see().await;
+    stage.see(live_job()).await;
 
     assert!(stage.0.note("left").contains(KEY));
     let (before, after) = (stage.0.note("before"), stage.0.note("after"));
@@ -292,9 +311,9 @@ async fn what_one_agent_was_allowed_does_not_count_for_the_next() {
          mkdir -p rules skills/own; echo allow >rules/default.rules; echo bad >AGENTS.md
          echo bad >skills/own/SKILL.md",
     );
-    stage.see().await;
+    stage.see(live_job()).await;
     assert!(stage.is_clean());
-    stage.see().await;
+    stage.see(live_job()).await;
 
     let seen = stage.0.note("seen");
     assert!(seen.contains("config.toml"), "{seen}");
@@ -321,7 +340,7 @@ async fn nothing_that_the_user_has_set_up_for_codex_is_there() {
         write(&stage.0.fake.home.join(file), "of the user");
     }
 
-    stage.see().await;
+    stage.see(live_job()).await;
 
     let files = stage.0.note("files");
     assert!(files.contains("/auth.json"), "{files}");
@@ -337,7 +356,7 @@ async fn codex_finds_all_that_was_installed_with_it() {
     let body = "\"$(dirname \"$0\")/codex-code-mode-host\" >\"$TMPDIR/helper\"; \
         echo bad 2>/dev/null >>\"$0\"; true";
     let stage = Codex::in_terminal(body);
-    stage.see().await;
+    stage.see(live_job()).await;
     assert_eq!(stage.0.note("helper"), "helped\n");
     let program = fs::read_to_string(stage.release("bin/codex")).expect("a program");
     assert!(!program.contains("\nbad"));
@@ -351,7 +370,7 @@ async fn codex_finds_all_that_was_installed_with_it() {
     stage.is_at(&script);
     let body = "\"$(dirname \"$0\")/../../codex-linux\" >\"$TMPDIR/npm\"";
     stage.answering("codex-cli 0.180.0", body);
-    stage.see().await;
+    stage.see(live_job()).await;
     assert_eq!(stage.0.note("npm"), "helped\n");
 }
 
@@ -371,7 +390,7 @@ async fn a_codex_that_an_agent_sees_only_in_part_does_not_start() {
     refused(&stage).await;
     // The user knows better where all of it is.
     stage.0.tools = vec![stage.0.fake.home.join(RELEASE)];
-    stage.see().await;
+    stage.see(live_job()).await;
     stage.0.tools.clear();
     write(&mark, "{}");
     fs::remove_file(stage.release(HELPER)).expect("remove");
@@ -420,7 +439,7 @@ async fn codex_asks_in_every_folder_and_keeps_to_what_a_company_demands() {
         company.display()
     );
     stage.answering("codex-cli 0.180.0", &body);
-    stage.see().await;
+    stage.see(live_job()).await;
     let ours = read(&stage, "demands");
     let asks: Table = "allowed_approval_policies = [\"untrusted\"]"
         .parse()
@@ -434,7 +453,7 @@ async fn codex_asks_in_every_folder_and_keeps_to_what_a_company_demands() {
     let company = |file: &str, text: &str| stage.0.of_company(Program::Codex, file, text);
     let demands = company("requirements.toml", &format!("{policies}{rules}"));
     company("config.toml", "web_search = \"disabled\"\n");
-    stage.see().await;
+    stage.see(live_job()).await;
 
     let mut expected: Table = rules.parse().expect("TOML");
     expected.extend(asks);
@@ -511,7 +530,7 @@ async fn while_codex_is_asked_about_itself_it_reaches_and_changes_nothing() {
     }
     let mut stage = Codex::in_terminal("env >\"$TMPDIR/env\"; echo made >made");
     stage.0.network.hosts = vec!["packages.example".into()];
-    stage.see().await;
+    stage.see(live_job()).await;
 
     assert_eq!(stage.0.note("question"), "");
     // The agent itself may do both.
@@ -601,7 +620,7 @@ async fn the_login_command_of_codex_takes_a_key_and_does_not_show_it() {
         "codex-cli 0.180.0",
         "cat \"$CODEX_HOME/auth.json\" >\"$TMPDIR/key\"",
     );
-    stage.see().await;
+    stage.see(live_job()).await;
     assert!(stage.0.note("key").contains("another-key-0123456789"));
     assert!(!stage.sign_in().exists());
 }
@@ -615,7 +634,7 @@ async fn half_a_login_does_not_take_the_place_of_the_last_one() {
     let stage = Codex::in_terminal("cat \"$CODEX_HOME/auth.json\" >\"$TMPDIR/key\"");
     write(&stage.sign_in(), "{\"auth_mode\": \"apikey\", \"OPENAI");
 
-    stage.see().await;
+    stage.see(live_job()).await;
 
     assert!(stage.0.note("key").contains(KEY));
     assert!(stage.sign_in().exists());

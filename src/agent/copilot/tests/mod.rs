@@ -542,6 +542,18 @@ fn a_step_that_goes_on_names_its_conversation_and_model() {
     assert!(!call.input.contains("JSON Schema"));
 }
 
+#[test]
+fn how_hard_it_thinks_is_an_option_of_each_step() {
+    for mut job in [writer(), going_on()] {
+        job.choice.model = Some("gpt-6-sol#medium".into());
+
+        let call = call(&job);
+
+        let expected = ["--model=gpt-6-sol", "--reasoning-effort=medium"];
+        assert_eq!(options(&call)[2..], expected);
+    }
+}
+
 /// GitHub's own server, its telemetry and `github.com` with its Git are not among them.
 #[test]
 fn a_step_reaches_only_the_service_of_copilot() {
@@ -691,6 +703,26 @@ fn a_refused_token_is_a_login_only_before_the_model_was_asked() {
     assert!(!is_login(&run(&events, 1), &refused("401")));
     assert!(!is_login(&before, &refused("500")));
     assert!(!is_login(&before, "Error: something else"));
+}
+
+/// It says that only on its standard error too.
+#[test]
+fn a_refused_level_is_one_only_before_the_model_was_asked() {
+    let is_level = |output: &str, errors: &str| {
+        let mut program = Copilot::new(&writer());
+        feed(&mut program, output);
+        program.has_bad_level(errors)
+    };
+    let before = run(&[], 1);
+    for errors in [
+        "Error: Reasoning effort \"max\" is not supported for model \"gpt-5.6-sol\".",
+        "Warning: x\nError: Model \"auto\" does not support reasoning effort configuration \
+         (requested: \"high\").",
+    ] {
+        assert!(is_level(&before, errors), "{errors}");
+        assert!(!is_level(BUILD, errors), "{errors}");
+    }
+    assert!(!is_level(&before, "Error: something else"));
 }
 
 /// GitHub answers that with 403 too, and another token wouldn't help.

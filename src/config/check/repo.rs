@@ -6,7 +6,7 @@ use super::{Checker, Value, suggestion};
 use crate::config::{
     AgentEntry, AiProject, DEFAULT_BRANCH, MissingFolder, MissingRepo, RepoConfig, expand_home,
 };
-use crate::domain::RepoChecks;
+use crate::domain::{RepoChecks, split_level};
 
 pub const AGENTS: [&str; 5] = ["agy", "claude", "codex", "copilot", "opencode"];
 /// The one before Antigravity CLI, and the name of the new one that isn't its command.
@@ -196,7 +196,10 @@ impl Checker<'_> {
         let entries = self.entries(table, "agents");
         let mut agents = Vec::new();
         for (entry, at) in entries {
-            if AGENTS.contains(&entry.name.as_str()) {
+            if let Some(level) = level_of_ollama(&entry) {
+                let text = "An agent can't set a thinking level for a model of Ollama. Leave out";
+                self.report(at, format!("{text} \"#{level}\"."));
+            } else if AGENTS.contains(&entry.name.as_str()) {
                 agents.push(entry);
             } else {
                 self.unknown_agent(&entry.name, at);
@@ -215,6 +218,10 @@ impl Checker<'_> {
             };
             if name.is_empty() || model == Some("") {
                 self.report(at, "An agent is a name, or \"name: model-pattern\".");
+                continue;
+            }
+            if let Some(mistake) = model.and_then(|model| wrong_level(name, model)) {
+                self.report(at, mistake);
                 continue;
             }
             let entry = AgentEntry {
@@ -269,4 +276,43 @@ impl Checker<'_> {
             default
         })
     }
+}
+
+/// Only the user's own settings give such a model levels, and no agent gets those.
+fn level_of_ollama(agent: &AgentEntry) -> Option<&str> {
+    let model = agent
+        .model
+        .as_deref()
+        .filter(|_| agent.name == "opencode")?;
+    split_level(model.strip_prefix("ollama/")?).1
+}
+
+/// What is wrong with how hard the model should think. Claude Code would only warn about a level
+/// that it doesn't know, and Codex hands on every word to its service.
+fn wrong_level(agent: &str, model: &str) -> Option<String> {
+    let (name, level) = split_level(model);
+    let level = level?;
+    if name.is_empty() || name.contains('*') {
+        return Some(format!(
+            "A thinking level needs the full name of a model, like \"{agent}: model#high\"."
+        ));
+    }
+    let (known, use_one): (&[&str], _) = match agent {
+        "agy" => (
+            &["none", "low", "medium", "high", "xhigh", "max"],
+            "none, low, medium, high, xhigh or max",
+        ),
+        "claude" | "codex" => (
+            &["low", "medium", "high", "xhigh", "max"],
+            "low, medium, high, xhigh or max",
+        ),
+        "copilot" => (
+            &["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+            "none, minimal, low, medium, high, xhigh or max",
+        ),
+        // The provider and the user's own settings decide which ones OpenCode has.
+        _ => return None,
+    };
+    let is_known = known.contains(&level);
+    (!is_known).then(|| format!("\"{level}\" is not a thinking level for {agent}. Use {use_one}."))
 }

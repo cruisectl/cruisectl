@@ -8,6 +8,7 @@ use tokio_util::sync::CancellationToken;
 use super::prompt::{draft, judge};
 use super::talk::{Talk, agreed, agreed_place, place};
 use super::{AiError, Answer, Choice, Host, Job, Program, Reply, Writer};
+use crate::domain::split_level;
 
 /// Asks the chosen program, and never another one.
 pub async fn run(
@@ -97,4 +98,13 @@ pub(super) fn writer(host: &Host, choice: &Choice) -> Result<Arc<dyn Writer>, Ai
 pub(crate) fn is_model(name: &str) -> bool {
     let is_allowed = |c: char| c.is_ascii_alphanumeric() || "._:/@#+-[]".contains(c);
     name.starts_with(|c: char| c.is_ascii_alphanumeric()) && name.chars().all(is_allowed)
+}
+
+/// The model of the settings as options of a program, whose option for how hard it thinks is
+/// `level`. Each is one argument, so that no name can become an option.
+pub(crate) fn model_options(model: Option<&str>, level: &str) -> impl Iterator<Item = String> {
+    let (name, wanted) = model.map(split_level).unzip();
+    let name = name.map(|name| format!("--model={name}"));
+    let wanted = wanted.flatten().map(|wanted| format!("{level}={wanted}"));
+    name.into_iter().chain(wanted)
 }

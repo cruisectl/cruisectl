@@ -124,3 +124,13 @@ pub(super) fn is_refused_login(errors: &str) -> bool {
     };
     status.is_some_and(is_refused) || errors.contains("No authentication information found")
 }
+
+/// Whether the model can't think as hard as the settings say. Copilot looks at that before it
+/// asks the model, and writes it only to its standard error.
+pub(super) fn is_refused_level(errors: &str) -> bool {
+    errors.lines().any(|line| {
+        let error = line.strip_prefix("Error: ").unwrap_or_default();
+        error.starts_with("Reasoning effort ")
+            || error.contains("does not support reasoning effort")
+    })
+}

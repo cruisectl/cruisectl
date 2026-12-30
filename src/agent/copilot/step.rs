@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::fault::{Fault, is_refused_login};
+use super::fault::{Fault, is_refused_level, is_refused_login};
 use super::meter::{Used, micro_dollars};
 use super::start::tools;
 use super::{NAME, failed};
@@ -334,6 +334,10 @@ impl Program for Copilot {
     /// Once the model was asked, an agent could have written that.
     fn has_bad_login(&self, errors: &str) -> bool {
         self.model == ModelState::NotAsked && is_refused_login(errors)
+    }
+
+    fn has_bad_level(&self, errors: &str) -> bool {
+        self.model == ModelState::NotAsked && is_refused_level(errors)
     }
 }
 

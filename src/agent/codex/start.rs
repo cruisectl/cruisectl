@@ -26,7 +26,7 @@ use crate::agent::start::add_variables;
 use crate::agent::task::task;
 use crate::agent::verdict::Verdict;
 use crate::agent::{AgentPlace, Runner, StepJob};
-use crate::ai;
+use crate::ai::{self, model_options};
 use crate::domain::Price;
 use crate::domain::work::WorkId;
 use crate::pty::{AgentHome, Piped};
@@ -82,7 +82,7 @@ impl Agent for CodexAgent {
         place: &AgentPlace,
         job: &LiveJob,
     ) -> Result<(AgentHome, Box<dyn Care>), Refusal> {
-        let opened = runner.codex_in_terminal(place, job.conversation);
+        let opened = runner.codex_in_terminal(place, job);
         let (home, step) = opened.await?;
         Ok((home, Box::new(Kept { step, meter: None })))
     }
@@ -231,9 +231,8 @@ pub(super) fn command(
         "--strict-config".into(),
         "--json".into(),
     ];
-    // In one argument, so that no name can become an option.
-    let model = program.model.as_ref();
-    arguments.extend(model.map(|model| format!("--model={model}")));
+    // A conversation that goes on doesn't keep the level.
+    arguments.extend(model_options(program.model.as_deref(), "--effort"));
     if let Some(thread) = thread {
         arguments.extend(["resume".into(), thread.id.to_string()]);
     }

@@ -3,6 +3,7 @@
 
 use super::{NAME, failed};
 use crate::agent::Sign;
+use crate::agent::ending::NO_SUCH_LEVEL;
 use crate::agent::words::Words;
 use crate::ai;
 use crate::domain::work::StepEnd;
@@ -38,7 +39,9 @@ const UNKNOWN: Kind = again("stopped with an error");
 const LOST: [&str; 2] = ["conversation \"", "\" not found"];
 
 /// What it says, in this order.
-const KNOWN: [(&str, Kind); 13] = [
+const KNOWN: [(&str, Kind); 14] = [
+    // It names both options if they don't fit together, before it asks its service.
+    ("\" --effort \"", once(NO_SUCH_LEVEL)),
     ("API key not valid", Kind::Login),
     ("API key expired", Kind::Login),
     ("API key was reported as leaked", Kind::Login),

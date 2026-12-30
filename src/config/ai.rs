@@ -1,6 +1,7 @@
 //! Which AI programs may read stories, and what happens to what they write.
 
 use super::AgentEntry;
+use crate::domain::split_level;
 
 /// The settings about AI. Text of a story goes to no other program.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -79,10 +80,13 @@ impl AiConfig {
 
 impl AgentEntry {
     /// Whether this agent, perhaps with a pattern such as `ollama/*` for its models,
-    /// stands for this program and its model.
+    /// stands for this program and its model. How hard the model thinks changes nothing about
+    /// who gets the code.
     pub fn allows(&self, program: &Self) -> bool {
         let is_model = |pattern: &String| {
+            let (pattern, _) = split_level(pattern);
             program.model.as_ref().is_some_and(|model| {
+                let (model, _) = split_level(model);
                 let start = pattern.strip_suffix('*');
                 start.map_or(model == pattern, |start| model.starts_with(start))
             })

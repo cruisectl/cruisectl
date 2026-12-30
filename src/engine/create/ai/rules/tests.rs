@@ -413,6 +413,21 @@ fn is_told(settings: &str, other: &str, agents: &[(&str, Option<&str>)]) -> bool
 }
 
 #[test]
+fn how_hard_a_model_thinks_does_not_change_where_it_runs() {
+    let is_local = |model: &str| {
+        are_all_local(&[AgentEntry {
+            name: "opencode".into(),
+            model: Some(model.into()),
+        }])
+    };
+    for level in ["", "#high"] {
+        assert!(is_local(&format!("ollama/qwen3:8b{level}")));
+        assert!(!is_local(&format!("ollama/qwen3:480b-cloud{level}")));
+        assert!(!is_local(&format!("openai/gpt-6-sol{level}")));
+    }
+}
+
+#[test]
 fn the_title_of_a_linked_story_follows_the_limits_of_its_own_project() {
     let claude = [("claude", None)];
     let local = [("opencode", Some("ollama/qwen3:8b"))];

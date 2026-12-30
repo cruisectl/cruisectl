@@ -2,7 +2,7 @@
 //! [`Agent::check_terminal`](crate::agent::agents::Agent::check_terminal).
 
 use crate::agent::live::{Adapter, Ask, Command, LiveError};
-use crate::ai::{AiError, Program, Version};
+use crate::ai::{AiError, Program, Version, model_options};
 
 /// The oldest one whose options were looked at.
 const FIRST: Version = Version(1, 0, 116);
@@ -51,7 +51,7 @@ impl Adapter for Terminal {
         arguments.extend(
             ["read", "write"].map(|tool| format!("--deny-tool={tool}({home}/config.json)")),
         );
-        arguments.extend(ask.model.map(|model| format!("--model={model}")));
+        arguments.extend(model_options(ask.model, "--reasoning-effort"));
         let id = ask.conversation.id;
         arguments.push(if ask.conversation.is_started {
             format!("--resume={id}")

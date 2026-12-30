@@ -502,6 +502,11 @@ fn other_errors_say_what_helps() {
             false,
         ),
         (
+            r#"{"error": {"message": "Unsupported value: 'max'", "param": "reasoning.effort"}}"#,
+            "Codex can't use this model with the thinking level in your settings",
+            false,
+        ),
+        (
             r#"{"error": {"message": "Invalid value: tools", "code": "invalid_value"}}"#,
             "Codex sent a request that was refused",
             false,
@@ -584,6 +589,23 @@ fn success_with_an_error_is_no_success() {
 
     assert_eq!(failure(&end), (true, "Codex stopped with an error"));
     assert_eq!(end.words, "Something broke");
+}
+
+/// A conversation that goes on without it would think as hard as the program does by itself.
+#[test]
+fn how_hard_it_thinks_is_an_option_of_each_step() {
+    let mut job = writer();
+    job.choice.model = Some("gpt-6-sol#medium".into());
+    let id = Uuid::from_u128(7);
+    let home = AgentHome::new("/agents/codex".into());
+    for thread in [None, Some(Thread::new(id, None))] {
+        let goes_on = thread.is_some();
+        let call = command(&Codex::new(&job, &place()), thread, &job, &home);
+
+        let options = &call.arguments[3..5];
+        assert_eq!(options, ["--model=gpt-6-sol", "--effort=medium"]);
+        assert_eq!(call.arguments.iter().any(|one| one == "resume"), goes_on);
+    }
 }
 
 #[test]

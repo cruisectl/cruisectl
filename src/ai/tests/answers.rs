@@ -237,6 +237,26 @@ async fn only_an_allowed_and_installed_program_is_started() {
 }
 
 #[tokio::test]
+async fn how_hard_the_model_thinks_is_handed_on() {
+    for kind in Kind::ALL {
+        let fake = Fake::new(kind);
+        let mut choice = fake.choice();
+        choice.model = Some("vendor/some-model#high".into());
+
+        let result = run(&fake.host(), &choice, &job(), &CancellationToken::new()).await;
+
+        result.expect("should answer");
+        let arguments = fake.get("args-1");
+        let expected = match kind {
+            Kind::Claude | Kind::Codex => "\n--model=vendor/some-model\n--effort=high\n",
+            Kind::Copilot => "\n--model=vendor/some-model\n--reasoning-effort=high\n",
+            Kind::OpenCode1 | Kind::OpenCode2 => "\n--model=vendor/some-model#high\n",
+        };
+        assert!(arguments.contains(expected), "{arguments}");
+    }
+}
+
+#[tokio::test]
 async fn the_model_is_handed_on_but_no_option_can_hide_in_it() {
     for kind in Kind::ALL {
         let fake = Fake::new(kind);

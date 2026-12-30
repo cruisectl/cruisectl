@@ -533,6 +533,16 @@ fn a_step_reaches_only_the_service_of_google() {
 }
 
 #[test]
+fn how_hard_it_thinks_is_an_option_of_each_step() {
+    let mut job = writer();
+    job.choice.model = Some("gemini-4-neon#low".into());
+    for goes_on in [None, Some(CONVERSATION)] {
+        let arguments = command(&job, goes_on).arguments;
+        assert!(arguments.ends_with(&["--model=gemini-4-neon".into(), "--effort=low".into()]));
+    }
+}
+
+#[test]
 fn a_long_task_is_cut_into_parts_with_nothing_left_out() {
     // The first cut would be in the middle of an é.
     let task = "1é234\n".repeat(20_000);
@@ -612,6 +622,13 @@ fn other_errors_say_what_helps() {
             of_service(403, "Your project has been denied access.", "x"),
             false,
             "may not use its service with this key",
+        ),
+        (
+            "invalid model selection (--model \"gemini-4-neon\" --effort \"max\"): gemini-4-neon has \
+             no \"max\" effort (available: low, medium, high, xhigh)"
+                .into(),
+            false,
+            "can't use this model with the thinking level in your settings",
         ),
         (
             of_service(400, "User location is not supported for the API use.", "x"),

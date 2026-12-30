@@ -3,6 +3,7 @@
 
 use super::HOSTS;
 use crate::agent::live::{Adapter, Ask, Command, LiveError};
+use crate::domain::split_level;
 
 pub(super) struct Terminal;
 
@@ -14,7 +15,9 @@ impl Adapter for Terminal {
             // A setting that this version doesn't know is an error, and not left out.
             "--strict-config".into(),
         ];
-        arguments.extend(ask.model.map(|model| format!("--model={model}")));
+        // How hard it thinks is in its settings, since it has no option for that here.
+        let model = ask.model.map(|model| split_level(model).0);
+        arguments.extend(model.map(|model| format!("--model={model}")));
         // Codex doesn't read them itself in a folder without trust.
         let rules = "Before you change anything, read the rules of the repo in `AGENTS.md`, if it \
                      has that file.";

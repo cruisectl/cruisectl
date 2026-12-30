@@ -24,7 +24,7 @@ use crate::agent::start::crashed;
 use crate::agent::task::task;
 use crate::agent::verdict::Verdict;
 use crate::agent::{AgentPlace, Rights, Runner, StepJob};
-use crate::ai::Program;
+use crate::ai::{Program, model_options};
 use crate::domain::Price;
 use crate::domain::work::WorkId;
 use crate::pty::{AgentHome, Piped};
@@ -247,9 +247,8 @@ pub(super) fn command(job: &StepJob, home: &AgentHome, meter: &Meter) -> Result<
     arguments.push(format!("{option}={}", conversation.id));
     let credits = job.limits.dollars.map(|dollars| meter.credits(dollars));
     arguments.extend(credits.map(|credits| format!("--max-ai-credits={credits}")));
-    // In one argument, so that no name can become an option.
-    let model = job.choice.model.as_ref();
-    arguments.extend(model.map(|model| format!("--model={model}")));
+    let model = job.choice.model.as_deref();
+    arguments.extend(model_options(model, "--reasoning-effort"));
     let mut environment = vec![
         ("COPILOT_HOME", folder.into()),
         ("COPILOT_CACHE_HOME", format!("{folder}/cache").into()),

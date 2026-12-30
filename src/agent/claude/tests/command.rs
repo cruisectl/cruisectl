@@ -127,6 +127,17 @@ fn limits_and_the_model_are_named() {
 }
 
 #[test]
+fn how_hard_it_thinks_is_an_option_of_each_step() {
+    for mut job in [job(), going_on()] {
+        job.choice.model = Some("opus[1m]#high".into());
+        let call = call(&job);
+
+        assert!(has(&call, "--model=opus[1m]"));
+        assert!(has(&call, "--effort=high"));
+    }
+}
+
+#[test]
 fn the_environment_holds_the_home_and_switches() {
     let call = call(&job());
 

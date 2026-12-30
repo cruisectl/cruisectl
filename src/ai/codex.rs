@@ -10,6 +10,7 @@ use super::codex_company::check_company;
 use super::error::explain;
 use super::events::{candidate, events};
 use super::prompt::prompt;
+use super::run::model_options;
 use super::version::Version;
 use super::{
     AiError, Candidate, Choice, Environment, Host, Job, Launch, Login, Output, Program, RunFile,
@@ -214,7 +215,7 @@ impl Writer for Codex {
         let options = OPTIONS.into_iter().map(String::from);
         launch.arguments.extend(options.chain(settings()));
         launch.arguments.extend(self.store.clone());
-        let model = self.model.as_ref().map(|model| format!("--model={model}"));
+        let model = model_options(self.model.as_deref(), "--effort");
         launch.arguments.extend(model);
         // The prompt comes from the standard input.
         launch.arguments.push("-".into());

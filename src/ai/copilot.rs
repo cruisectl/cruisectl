@@ -12,6 +12,7 @@ use super::about::{About, UPDATE};
 use super::error::explain;
 use super::events::{candidate, events};
 use super::prompt::prompt;
+use super::run::model_options;
 use super::services::in_settings;
 use super::user_settings::read_file;
 use super::version::Version;
@@ -223,7 +224,7 @@ impl Writer for Copilot {
         let servers = servers(answers.get(1))?.into_iter();
         let servers = servers.map(|name| format!("--disable-mcp-server={name}"));
         launch.arguments.extend(servers);
-        let model = self.model.as_ref().map(|model| format!("--model={model}"));
+        let model = model_options(self.model.as_deref(), "--reasoning-effort");
         launch.arguments.extend(model);
         launch.input = prompt(job, true, problem);
         let providers = self.providers.as_ref().map(Value::to_string);

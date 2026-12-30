@@ -32,6 +32,7 @@ pub mod half_merge;
 mod hint;
 mod issue_gap;
 mod last_look;
+mod level;
 mod likeness;
 mod live;
 mod merging;
@@ -137,6 +138,7 @@ pub use hint::{
 };
 pub use issue_gap::IssueGap;
 pub use last_look::{LastLook, SeenCommit};
+pub use level::split_level;
 pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart,

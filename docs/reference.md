@@ -426,7 +426,20 @@ Once a pull request is merged, or you drop a story, cruisectl forgets the agent'
 - A story counts in the month in which it was merged. If you dropped it before and handed it over again, the numbers of each story are about all tries together. `Cost of all` is what the tries cost that ended in this month, so a single story can have cost more.
 - `Corrected by the team` counts stories whose pull request needed people again after cruisectl had called it clean for the first time: a commit, also one of yours, a comment on a line, a review that asks for changes, or something that you gave the agent to change: with `C`, with `s` on a comment, or by saying that a point has to be fixed after all. Merges, empty commits, bots and AIs don't count. Neither do general comments that you don't give to the agent, because they can also be praise, nor what somebody writes after the merge. If cruisectl found nothing but couldn't read all of it, that is `unknown`. So it is if somebody has dismissed a review, because GitHub doesn't say what it had asked for, and if nobody can tell whether you or the agent has changed something.
 
-Claude Code, OpenCode, Codex, Antigravity CLI and GitHub Copilot CLI can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
+Claude Code, OpenCode, Codex, Antigravity CLI and GitHub Copilot CLI can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one.
+
+Behind the model you can say how hard it thinks, as in `"codex: gpt-6-sol#medium"`. A higher level often gives better work, but takes longer and costs more. The level counts for every step and in a terminal, and you can name one in `programs` under `[ai]` too. If several folders of the repo name this model, all have to name the same level.
+
+| Agent | Levels |
+|---|---|
+| `agy` | `none`, `low`, `medium`, `high`, `xhigh`, `max` |
+| `claude`, `codex` | `low`, `medium`, `high`, `xhigh`, `max` |
+| `copilot` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
+| `opencode` | the variants that OpenCode has for the model, none for a model of Ollama |
+
+Not every model has all levels. If yours lacks the one in your settings, the agent stops and says so. Only Claude Code goes on without a word, with a lower level or none, so the name can show a level that it didn't use. Some names of `agy`, such as `gemini-4-neon-high`, have the level in them already and take no other one. Without a level, the program chooses one itself, which can be `low`. The level is part of the name in the form before the start, in the pull request and in `:numbers`, so you can compare levels there.
+
+For OpenCode:
 
 - You need version 2, from 2.2.6 on.
 - Name a model with its service, such as `agents = ["opencode: anthropic/claude-sonnet-5"]`. The service can be `anthropic`, `openai`, `opencode`, `openrouter` or, for a model on this computer, `ollama`.

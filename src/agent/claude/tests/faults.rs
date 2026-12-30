@@ -105,6 +105,15 @@ fn another_try_only_follows_if_it_may_help() {
     }
 }
 
+#[test]
+fn a_level_that_the_model_does_not_have_is_named() {
+    let text = "API Error: 400 output_config.effort: 'max' is not supported by this model";
+    let end = failed_with("invalid_request", text);
+
+    let why = "Claude Code can't use this model with the thinking level in your settings";
+    assert_eq!(failure(&end), (false, why));
+}
+
 /// A run that stopped in the middle, after these events.
 fn cut_after(events: &[Value]) -> AgentEnd {
     let (start, _) = BUILD.split_once('\n').expect("lines");

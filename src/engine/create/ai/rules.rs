@@ -6,7 +6,7 @@ use crate::ai::local::is_of_cloud;
 use crate::ai::{Choice, Program};
 use crate::clean::clean;
 use crate::config::{AgentEntry, AiStories, Config};
-use crate::domain::{StoryDetails, StoryKey, is_github_repo};
+use crate::domain::{StoryDetails, StoryKey, is_github_repo, split_level};
 use crate::engine::create::desk::{Desk, on_disk};
 use crate::engine::github_account::{names, with_names};
 use crate::engine::hosting::{self, folders_of, repos_of};
@@ -628,7 +628,7 @@ pub(in crate::engine) fn are_all_local(agents: &[AgentEntry]) -> bool {
     let is_local = |agent: &AgentEntry| {
         let model = agent.model.as_deref();
         let model = model.and_then(|model| model.strip_prefix("ollama/"));
-        model.is_some_and(|model| !is_of_cloud(model))
+        model.is_some_and(|model| !is_of_cloud(split_level(model).0))
     };
     !agents.is_empty() && agents.iter().all(is_local)
 }

@@ -9,6 +9,7 @@ use super::about::{About, IsSet, UPDATE};
 use super::error::explain;
 use super::events::candidate;
 use super::prompt::{RULES, prompt};
+use super::run::model_options;
 use super::{AiError, Candidate, Choice, Host, Job, Launch, Login, Output, Program, Writer};
 
 pub(super) const ABOUT: About = About {
@@ -134,7 +135,7 @@ impl Writer for Claude {
 
     fn command(&self, job: &Job, _: &[Output], problem: Option<&str>) -> Result<Launch, AiError> {
         let schema = job.shape.schema().to_string();
-        let model = self.model.as_ref().map(|model| format!("--model={model}"));
+        let model = model_options(self.model.as_deref(), "--effort");
         let ours = ["--json-schema", &schema, "--system-prompt", RULES];
         let arguments = [&["-p"], WITHOUT_EXTRAS.as_slice(), &OPTIONS, &ours].concat();
         Ok(Launch {

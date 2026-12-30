@@ -17,6 +17,7 @@ use super::local::Source;
 use crate::agent::home::HomeError;
 use crate::agent::refusal::Refusal;
 use crate::agent::{AgentPlace, Runner};
+use crate::domain::split_level;
 use crate::pty::AgentHome;
 
 /// The service in our settings. `OpenCode` has none with this name.
@@ -53,7 +54,7 @@ impl Source {
             // models of OpenAI, it takes other limits than under the name of the service.
             "canonical": service.name,
             "settings": key_from(home),
-            "models": { without_effort(name): {} },
+            "models": { split_level(name).0: {} },
         }});
         settings
     }
@@ -74,7 +75,7 @@ impl Runner {
                 .lines()
                 .map(str::trim)
                 .filter(|line| !line.is_empty());
-            Ok(models.all(|model| model == without_effort(&ours)))
+            Ok(models.all(|model| model == split_level(&ours).0))
         };
         if self.ask_until(&question, place, home, stop, read).await? {
             Ok(())
@@ -89,9 +90,4 @@ fn model_of(home: &AgentHome) -> Option<String> {
     let (_, settings) = variables.find(|(name, _)| name == SETTINGS)?;
     let settings: Value = serde_json::from_str(settings).ok()?;
     settings["model"].as_str().map(Into::into)
-}
-
-/// How much the model should think can stand behind its name, as in `gpt-5#high`.
-fn without_effort(model: &str) -> &str {
-    model.split('#').next().unwrap_or(model)
 }
