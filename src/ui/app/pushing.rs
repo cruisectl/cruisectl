@@ -82,8 +82,7 @@ impl App {
             return Vec::new();
         }
         let effect = self.send_to_agents(request);
-        self.last_id += 1;
-        let id = self.last_id;
+        let id = self.front.next_id();
         if let Some(form) = self.form() {
             form.waits_for = Some(id);
         }
