@@ -21,6 +21,7 @@ mod posts;
 mod replies;
 mod report;
 mod sprints;
+mod works;
 
 fn now() -> Timestamp {
     "2026-03-10T12:00:00Z".parse().expect("valid timestamp")

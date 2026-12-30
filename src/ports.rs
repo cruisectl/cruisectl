@@ -11,6 +11,7 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::domain::report::Facts;
+use crate::domain::work::WorkView;
 use crate::domain::{
     BoardId, BoardKind, Changed, Column, Created, Denied, FieldAnswer, HistoryMark, IssueId,
     JiraAccount, Landed, NewStory, OpenStory, Person, PostKind, Session, Spot, Sprint,
@@ -518,6 +519,11 @@ pub trait Agents: Send + Sync {
     /// The agents of a demo, which start with it in this folder. Nothing else
     /// ever starts one without being asked to.
     fn of_demo(&self, _folder: &Path) -> Vec<DemoAgent> {
+        Vec::new()
+    }
+
+    /// What agents of a demo have done by themselves. No program runs for these.
+    fn works_of_demo(&self) -> Vec<WorkView> {
         Vec::new()
     }
 

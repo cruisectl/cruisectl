@@ -19,7 +19,7 @@ use crate::engine::works::{Around, Failure, Guide, WorkState};
 /// Whoever sends something to the team waits for that.
 const LONGEST_LOOK: Duration = Duration::from_secs(20);
 const BEFORE_NEXT_TRY: Duration = Duration::from_secs(10);
-const NOTHING_ASIDE: &str = "The demo puts nothing aside.";
+const MADE_UP: &str = "In the demo, saved work is only made up, so nothing was changed.";
 const NO_REPOS: &str = "The demo has no repos on this computer.";
 const NO_WORKS: &str = "The demo has no works of agents.";
 
@@ -77,7 +77,7 @@ impl Engine {
     pub(super) fn aside(&self) -> Result<Arc<dyn AsideFolders>, String> {
         let host = self.host();
         let aside = host.and_then(|host| host.aside.clone());
-        aside.ok_or_else(|| NOTHING_ASIDE.into())
+        aside.ok_or_else(|| MADE_UP.into())
     }
 
     /// With what others may read of the reasons for which an agent has rejected remarks.
@@ -114,6 +114,10 @@ impl Engine {
     /// Lets nothing begin for the work before [`Self::end_of_sending`]. An error is for the
     /// user, and then nothing may go out.
     pub(in crate::engine) async fn stand_still(&self, work: WorkId) -> Result<(), String> {
+        // In the demo, nobody works on it.
+        if self.has_made_up_repos() {
+            return Ok(());
+        }
         let host = self.host().ok_or(NO_WORKS)?;
         host.works.stand_still(work).await
     }

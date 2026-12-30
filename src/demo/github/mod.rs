@@ -11,12 +11,15 @@ mod prs;
 mod pulls;
 mod readiness;
 mod runs;
+mod saved;
 mod talk;
 mod workflows;
+mod works;
 
 use jiff::Timestamp;
 
 pub(super) use activity::{activity, merged};
+pub(super) use works::all as works;
 
 use super::data::{ago, key};
 use crate::domain::{
@@ -150,14 +153,29 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
                 Content::ToTeam(Box::new(ToTeam {
                     owners,
                     size,
-                    work: None,
+                    work: works::about(&pr.id, data),
                 }))
             })
         }
-        Subject::Work(_)
-        | Subject::Proofs(_)
-        | Subject::Proof(..)
-        | Subject::ToReview { .. }
+        Subject::Work(work) => {
+            let page = works::page_of(*work, site.now);
+            page.map(|page| Content::Work(Box::new(page)))
+        }
+        Subject::Proofs(work) => works::proofs_of(*work, data).map(Content::Proofs),
+        Subject::Proof(work, criterion) => {
+            works::proof_of(*work, criterion, data).map(Content::Proof)
+        }
+        Subject::PutAside => Some(Content::PutAside(saved::all(site.now))),
+        Subject::OnlyAside(id) => {
+            let only = saved::only_in(id, site.now);
+            only.map(|only| Content::OnlyAside(Box::new(only)))
+        }
+        // Most work folders have none.
+        Subject::HalfMerge(at) => {
+            let folder = works::merge_at(at, site.now);
+            Some(Content::HalfMerge(folder.map(Box::new)))
+        }
+        Subject::ToReview { .. }
         | Subject::Hints(_)
         | Subject::Replies(_)
         | Subject::Split(_)
@@ -165,10 +183,7 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
         | Subject::Noticed
         | Subject::Numbers(_)
         | Subject::Report(_)
-        | Subject::Slides(_)
-        | Subject::PutAside
-        | Subject::OnlyAside(_)
-        | Subject::HalfMerge(_) => None,
+        | Subject::Slides(_) => None,
         Subject::FolderChanges(of) => {
             let changes = changes::of_folder(*of);
             changes.map(|changes| Content::FolderChanges(Some(Box::new(changes))))

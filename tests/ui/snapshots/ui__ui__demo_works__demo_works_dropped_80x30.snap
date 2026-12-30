@@ -1,0 +1,34 @@
+---
+source: tests/ui/demo_works.rs
+expression: ui.text()
+---
+ My work / PAY-157  Improve errors               To Do   DEMO   5 more need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
+────────────────────────────────────────────────────────────────────────────────
+❯claude   – dropped   2d   shop/billing-api
+
+ ! A merge of the main branch isn't finished here. Open this to see it.
+
+ Story         Improve errors
+ Step          dropped
+
+ Steps  31m 0s, $1.63
+ ! merging the main branch    1m 0s           2d ago
+   │ conflicts in src/import.rs
+ ✓ testing                    4m 0s           2d ago
+ ✓ building the story        21m 0s   $1.26   2d ago
+ ✓ planning                   8m 0s   $0.48   2d ago
+ ✓ making the work folder     1m 0s           2d ago
+
+ Where it works
+ Branch        PAY-157-improve-errors
+ Work folder   /demo/work/shop/billing-api/PAY-157-improve-errors
+
+ Plan  2d ago
+ │ 1. `src/import.rs`: name the row and the column in each error of the import.
+ │ 2. Show all errors of a file at once instead of only the first one.
+
+
+
+
+ 2 See what is unclear   Esc Back   x Forget   Space Menu   ? Keys

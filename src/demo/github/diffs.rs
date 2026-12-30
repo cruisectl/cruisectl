@@ -119,3 +119,19 @@ pub const WITH_RATE_LIMIT: &str = "\
  mod router;
  mod server;
 ";
+
+pub const IMPORT_FILE: &str = "src/import.rs";
+
+/// With the marks of a merge.
+pub const IMPORT: &str = "\
+@@ -27,5 +27,9 @@ pub fn import_customers(file: &Path) -> Result<Report> {
+     for row in rows(file)? {
++<<<<<<< HEAD
++        let customer = parse(&row).map_err(|error| error.in_row(row.number))?;
++=======
+         let customer = parse(&row).or_else(|error| report.skip(&row, error))?;
++>>>>>>> origin/main
+         store.save(customer)?;
+     }
+     Ok(report)
+";

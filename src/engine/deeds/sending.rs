@@ -62,8 +62,9 @@ impl Engine {
         let size = known.size.with_most(most);
         Ok(ToTeam {
             size,
-            work,
-            ..known
+            // Only the GitHub of the demo knows it, whose works are made up.
+            work: work.or(known.work),
+            owners: known.owners,
         })
     }
 }

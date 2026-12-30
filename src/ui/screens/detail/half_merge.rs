@@ -20,8 +20,7 @@ const UNREAD_KEPT: &str = "cruisectl couldn't read all that was kept in the work
     this to see why.";
 const UNREAD: &str = "cruisectl couldn't see whether a merge waits in the work folder.";
 
-/// Where to look for one. `None` while cruisectl itself works there, or if nobody ever has. The
-/// demo has no work folders.
+/// Where to look for one. `None` while cruisectl itself works there, or if nobody ever has.
 pub(super) fn place(work: &WorkView, s: &Snapshot) -> Option<MergeAt> {
     let is_of_user = work.phase.is_over() || work.hold == Some(Hold::TakenOver);
     // A story that was dropped and handed over again has the folder of the newer work.
@@ -31,7 +30,7 @@ pub(super) fn place(work: &WorkView, s: &Snapshot) -> Option<MergeAt> {
         other.id != work.id && is_same && is_newer
     };
     let is_gone = s.works.iter().flatten().any(has_folder);
-    (work.has_begun && is_of_user && !is_gone && !s.demo).then(|| MergeAt {
+    (work.has_begun && is_of_user && !is_gone).then(|| MergeAt {
         repo: work.repo.clone(),
         branch: work.branch.clone(),
     })

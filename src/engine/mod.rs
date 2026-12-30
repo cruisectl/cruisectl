@@ -28,6 +28,7 @@ pub(crate) mod lock;
 pub(crate) mod log;
 mod login;
 mod look;
+mod made_up;
 mod marks;
 mod muting;
 mod noticed;
