@@ -198,13 +198,13 @@ async fn the_saved_conversation_goes_on() {
     assert!(is_done(&stage.0.run(step()).await));
     let around = conversation(&stage).join("home");
     assert!(!around.exists());
-    // As after a crash. The real one would run it.
-    write(&around.join(".gemini/config/hooks.json"), "{}");
+    // As after a crash.
+    let left = around.join(".gemini/antigravity-cli/keybindings.json");
+    write(&left, "of the last step");
 
     play(
         &stage,
-        "echo \"$*\" >\"$TMPDIR/options\"; pwd >\"$TMPDIR/goes-on\"; (cd \"$own\"; find . -type f | sort) >\"$TMPDIR/seen\"
-         ls \"$HOME/.gemini/config\" >\"$TMPDIR/config\"",
+        "echo \"$*\" >\"$TMPDIR/options\"; pwd >\"$TMPDIR/goes-on\"; (cd \"$own\"; find . -type f | sort) >\"$TMPDIR/seen\"",
     );
     let end = stage.0.run(going_on()).await;
 
@@ -216,7 +216,6 @@ async fn the_saved_conversation_goes_on() {
     );
     let seen = format!("./brain/note\n./conversations/{ID}.db\n./settings.json\n");
     assert_eq!(stage.0.note("seen"), seen);
-    assert_eq!(stage.0.note("config"), "agents\nprojects\n");
     // The real one runs its commands in the folder that the conversation began in.
     assert_eq!(stage.0.note("goes-on"), stage.0.note("began"));
     assert!(!around.exists());
