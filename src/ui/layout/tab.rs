@@ -38,7 +38,6 @@ impl Tab {
         self.focused
     }
 
-    #[cfg(test)]
     pub fn last_focused(&self) -> Option<PaneId> {
         self.used.first().copied()
     }

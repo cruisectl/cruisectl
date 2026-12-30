@@ -357,14 +357,13 @@ fn from_a_story_beside_the_agents_the_list_comes_back_at_its_own() {
         ui.keys(key);
         ui.buffer();
     };
-    window(&mut ui, "v");
     ui.keys("ggj");
-    ui.key(ENTER);
+    window(&mut ui, "v");
     // In the other pane, the cursor of the list goes to the other agent.
-    window(&mut ui, "l");
+    window(&mut ui, "h");
     ui.keys("gg");
     assert!(ui.shows("A question about PAY-151?"), "{}", ui.text());
-    window(&mut ui, "h");
+    window(&mut ui, "l");
     ui.keys("gs");
     assert!(ui.shows("1 Overview"), "{}", ui.text());
     assert!(ui.shows("PAY-148  "), "{}", ui.text());
@@ -392,14 +391,14 @@ fn beside_another(shows_own: bool) -> Split {
     let mut ui = Ui::showing(two_ask());
     ui.size = (160, 45);
     let mut split = Split::of(ui);
+    split.keys("gg");
     split.window("v");
     if shows_own {
-        split.keys("ggj");
+        split.window("h");
+        split.keys("j");
         split.key(ENTER);
+        split.window("l");
     }
-    split.window("l");
-    split.keys("gg");
-    split.key(ENTER);
     split
 }
 
@@ -457,8 +456,7 @@ fn from_a_story_its_terminal_is_found_in_another_tab() {
     split.keys("ggj");
     split.key(ENTER);
     split.window("t");
-    split.keys("gg");
-    split.key(ENTER);
+    split.pick("claude on PAY-151");
     agent_of(&mut split.ui, 148);
     split.ui.command(":agents");
     split.tick();

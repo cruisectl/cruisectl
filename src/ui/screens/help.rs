@@ -404,6 +404,30 @@ mod tests {
     }
 
     #[test]
+    fn keys_that_begin_alike_stand_below_each_other() {
+        let groups = all_groups(BoardKind::Columns, StoryService::Jira);
+        let keys_of = |what: &str| {
+            let rows = groups.iter().flat_map(|group| &group.rows);
+            let rows = rows.filter(|row| row.what == what);
+            rows.map(|row| &row.keys[..]).collect::<Vec<_>>()
+        };
+        assert_eq!(keys_of("Close the pane"), ["Ctrl+w q", "Ctrl+w c"]);
+        assert_eq!(keys_of("Next change"), ["), ]c"]);
+    }
+
+    #[test]
+    fn no_key_is_cut() {
+        let groups = all_groups(BoardKind::Columns, StoryService::Jira);
+        let column = Column::new(&groups);
+        let lines = column.lines(Theme::default()).into_iter();
+        let shown: Vec<_> = lines.map(|(line, _)| line.to_string()).collect();
+        for row in column.rows() {
+            let whole = format!("{}  ", row.keys);
+            assert!(shown.iter().any(|line| line.starts_with(&whole)), "{whole}");
+        }
+    }
+
+    #[test]
     fn more_room_gives_more_columns() {
         let groups = all_groups(BoardKind::Sprints, StoryService::Jira);
 

@@ -317,7 +317,7 @@ fn beside(text: &str) -> Split {
     let mut split = Split::of(ui);
     split.open("alpha");
     split.write("alpha", "here is alpha");
-    split.window("vL");
+    split.list_beside('v');
     tell(&mut split.ui, text);
     split.keys("gm");
     split.window("h");

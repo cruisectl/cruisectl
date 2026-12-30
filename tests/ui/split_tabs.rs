@@ -8,8 +8,7 @@ use super::support::*;
 /// Two shells in the first tab and one in the second, which is open.
 fn two_tabs() -> Split {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
-    split.window("t");
-    split.open("coral");
+    split.beside('t', "coral");
     split
 }
 
@@ -18,10 +17,10 @@ fn a_new_tab_has_an_arrangement_of_its_own() {
     let mut split = two_tabs();
     assert_eq!(split.titles(), ["coral"], "{}", split.ui.text());
     assert!(!split.is_open("alpha"), "nobody sees it");
-    split.window("n");
+    split.go_to_tab('t');
     assert_eq!(split.titles(), ["alpha", "bravo"]);
     assert!(split.is_open("alpha") && !split.is_open("coral"));
-    split.window("p");
+    split.go_to_tab('T');
     assert_eq!(split.titles(), ["coral"]);
 }
 
@@ -30,8 +29,36 @@ fn a_pane_moves_to_a_tab_of_its_own() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
     split.window("T");
     assert_eq!(split.titles(), ["bravo"]);
-    split.window("n");
+    split.go_to_tab('t');
     assert_eq!(split.titles(), ["alpha"]);
+}
+
+/// They are for panes, as in Vim.
+#[test]
+fn next_and_previous_stay_in_the_tab() {
+    let mut split = two_tabs();
+    split.window("w");
+    assert!(split.ui.shows("There is only one pane here."));
+    assert_eq!(split.titles(), ["coral"]);
+    split.window("p");
+    assert_eq!(split.titles(), ["coral"]);
+}
+
+#[test]
+fn what_is_open_in_another_tab_is_shown_there() {
+    let mut split = two_tabs();
+    split.list_beside('v');
+    split.keys("/alpha");
+    split.key(ENTER);
+    split.window("v");
+    assert!(
+        split
+            .ui
+            .shows("This is open already, so you are there now.")
+    );
+    assert_eq!(split.titles(), ["alpha", "bravo"]);
+    split.keys("ix");
+    assert_eq!(split.typed(), text_of(&[("alpha", "x")]));
 }
 
 #[test]
@@ -52,7 +79,7 @@ fn a_tab_closes_with_its_last_pane() {
     let mut split = two_tabs();
     split.window("q");
     assert_eq!(split.titles(), ["alpha", "bravo"]);
-    split.window("n");
+    split.go_to_tab('t');
     assert!(split.ui.shows("There is only one tab."));
 }
 

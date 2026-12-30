@@ -85,14 +85,14 @@ fn q_closes_one_pane_after_the_other() {
     assert_eq!(split.titles(), ["alpha"]);
     assert!(!quits(&mut split, ":q"));
     assert_eq!(split.titles(), [""; 0]);
-    assert!(split.ui.shows("Filter: bravo"), "{}", split.ui.text());
+    assert!(split.ui.shows("Filter: alpha"), "{}", split.ui.text());
     assert!(quits(&mut split, ":q"));
 }
 
 #[test]
 fn q_closes_a_pane_together_with_its_story() {
     let mut split = two_shells();
-    split.window("v");
+    split.list_beside('v');
     split.keys("/PAY-151");
     split.key(ENTER);
     split.keys("gs");
@@ -106,7 +106,7 @@ fn q_closes_a_pane_together_with_its_story() {
 fn q_closes_a_tab_of_panes_first() {
     let mut split = Split::new((160, 40));
     split.open("alpha");
-    split.window("t");
+    split.list_beside('t');
     assert_eq!(split.titles(), [""; 0]);
     assert!(!quits(&mut split, ":q"));
     assert_eq!(split.titles(), ["alpha"]);
