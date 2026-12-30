@@ -208,6 +208,12 @@ mod tests {
                     again: true,
                 }
             }),
+            with(|end| {
+                end.end = StepEnd::WrongForm {
+                    why: text(),
+                    again: true,
+                }
+            }),
         ];
         for (at, end) in ends.into_iter().enumerate() {
             let end = checked(end, Ok(logins()));

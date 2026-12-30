@@ -103,7 +103,11 @@ async fn after_another_failure_a_message_is_an_order_again() {
     tell(&stage, id, "Use a list").await;
     stage.until_phase(id, Phase::Clean).await;
 
-    assert_eq!(jobs(&stage)[8].data["orders"], json!(["Use a list"]));
+    let jobs = jobs(&stage);
+    assert_eq!(jobs[8].data["orders"], json!(["Use a list"]));
+    // It was about the answer of the reviewer.
+    assert_eq!(jobs[8].data["answer_guidance"], json!(null));
+    assert_eq!(jobs[9].data["answer_guidance"], json!([GUIDANCE]));
 }
 
 /// Another try must not become a job that may change files.
@@ -189,7 +193,13 @@ async fn words_about_an_answer_are_known_as_the_agent_got_them() {
 /// It's no answer to a question about the story, since nobody has judged that yet.
 #[tokio::test(start_paused = true)]
 async fn whoever_checks_the_story_hears_how_the_answer_has_to_look() {
-    for bad in [refused, || Turn::judges("maybe", "", &[])] {
+    let tries: [fn() -> Turn; 4] = [
+        refused,
+        || Turn::ends(StepEnd::Done(Yield::Nothing)),
+        || Turn::answers(json!({})),
+        || Turn::judges("maybe", "", &[]),
+    ];
+    for bad in tries {
         let checks = [bad(), bad(), bad(), bad(), Turn::judges("ready", "", &[])];
         let (stage, id) = check::office(checks, 1).await;
         let hold = stage.until_held(id).await;

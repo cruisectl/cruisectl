@@ -210,6 +210,36 @@ async fn an_agent_that_ended_without_enough_memory_says_so() {
     );
 }
 
+/// Whoever reads why there is no answer needs all that is known about it.
+#[tokio::test]
+async fn an_answer_without_the_form_is_explained_like_any_failure() {
+    if !has_sandbox() {
+        return;
+    }
+    let mut stage = Stage::new();
+    let said = r#"{"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"I am done."}"#;
+    stage.play_only(&format!("echo '{said}'; echo '{LOST}' >&2"));
+    let full = MemoryFull::Own {
+        most: 2 * 1024 * 1024 * 1024,
+        can_grow: true,
+    };
+    stage.runner.start =
+        Arc::new(move |launch, input| Ok(start_piped(launch, input)?.pretend_full(full)));
+    let mut job = job();
+    job.shape = Some(serde_json::json!({"type": "object"}));
+    job.conversation.is_started = true;
+    job.conversation.id = Uuid::from_u128(9);
+
+    let end = stage.run(job).await;
+
+    let StepEnd::WrongForm { why, again: true } = &end.end else {
+        panic!("{:?}", end.end);
+    };
+    assert!(why.contains("The memory ran out"), "{why}");
+    assert!(end.words.contains(LOST), "{}", end.words);
+    assert!(end.is_conversation_lost);
+}
+
 /// The limit of the settings reaches the sandbox.
 #[test]
 fn a_place_can_have_its_own_limit_for_the_memory() {

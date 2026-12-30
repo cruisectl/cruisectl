@@ -86,6 +86,7 @@ fn after_any_other_end_it_stays_for_the_next_try() {
 
 #[test]
 fn a_pause_does_not_lose_it() {
+    let mut holds = Vec::new();
     for end in [StepEnd::Stopped, refused(), broken()] {
         let asked = asked_after(queued(), Step::Build, &refused());
         let trying = until(tell(&asked, "Name the steps"), Step::Build);
@@ -94,7 +95,33 @@ fn a_pause_does_not_lose_it() {
         assert_eq!(guidance(&stopped), ["Name the steps"]);
         // Nobody knows whether that answer would have had the form.
         assert!(stopped.answer_retry.is_some_and(|retry| !retry.is_refused));
+        holds.push((stopped.hold.expect("a pause"), stopped.counts.failed));
     }
+    assert!(holds.iter().all(|hold| *hold == holds[0]), "{holds:?}");
+}
+
+/// The answer that comes can be a good one, and then nobody would hear it.
+#[test]
+fn while_the_next_try_runs_a_message_is_an_order() {
+    let trying = until(queued(), Step::Build);
+    let once = send(&trying, &ends(&trying, refused())).work;
+    let paused = wish(&until(once, Step::Build), Wish::Pause).work;
+    assert!(paused.step.is_some());
+    let told = tell(&paused, "Use a list");
+    assert_eq!(guidance(&told), [""; 0]);
+    assert!(told.open.contains(&order(1, "Use a list")));
+}
+
+/// Somebody only looks at the folder in between.
+#[test]
+fn a_look_at_the_folder_does_not_change_what_a_message_is_about() {
+    let trying = until(queued(), Step::Build);
+    let looking = send(&trying, &ends(&trying, refused())).work;
+    let looking = until(looking, Step::ReadFolder);
+    let paused = wish(&looking, Wish::Pause).work;
+    let paused = send(&paused, &well(&paused)).work;
+    let told = tell(&paused, "Name the steps");
+    assert_eq!(guidance(&told), ["Name the steps"]);
 }
 
 #[test]
