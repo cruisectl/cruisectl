@@ -3,7 +3,7 @@ source: tests/ui/session_notes.rs
 expression: ui.text()
 ---
  My work 7  Board  Backlog  Pipelines [Agents 2] Log                                                                              DEMO   Sprint 42, 4 days left
-─ NAVIGATION ─ claude on PAY-155 ─ ✗ failed ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+━ claude on PAY-155 ━ ✗ failed ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 the last words
 
 

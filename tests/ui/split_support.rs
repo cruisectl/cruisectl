@@ -281,7 +281,7 @@ impl Split {
 
     /// How many panes show the list.
     pub fn lists(&self) -> usize {
-        let titles = self.ui.places_of("─ Sessions ─").len();
+        let titles = self.titles_with("Sessions ").len();
         // A pane that is alone has no title.
         let headings = [" Needs you  ", " Running  ", " Ended  "];
         let is_there = headings.iter().any(|heading| self.ui.shows(heading));
@@ -311,7 +311,13 @@ impl Split {
 
     /// Not the names of the tabs.
     fn titles_of(&self, name: &str) -> Vec<(u16, u16)> {
-        let places = self.ui.places_of(&format!("─ shell in {name}")).into_iter();
+        self.titles_with(&format!("shell in {name}"))
+    }
+
+    /// Where a title begins like this. The line before it is thick if the pane has the keys.
+    fn titles_with(&self, text: &str) -> Vec<(u16, u16)> {
+        let of = |line| self.ui.places_of(&format!("{line} {text}")).into_iter();
+        let places = of('─').chain(of('━'));
         places.map(|(x, y)| (x + 2, y)).collect()
     }
 
@@ -349,6 +355,9 @@ impl Split {
             if key.held.has(cruisectl::terminal::Held::CTRL) {
                 text.push('^');
             }
+            if key.held.has(cruisectl::terminal::Held::ALT) {
+                text.push_str("M-");
+            }
             match key.name {
                 KeyName::Character(c) => text.push(c),
                 other => *text = format!("{text}<{other:?}>"),
@@ -363,4 +372,13 @@ pub fn text_of(typed: &[(&'static str, &str)]) -> BTreeMap<&'static str, String>
         .iter()
         .map(|(name, text)| (*name, (*text).to_string()))
         .collect()
+}
+
+/// The titles with a thick line before them, whatever has it.
+pub fn thick(split: &Split) -> Vec<String> {
+    let text = split.ui.text();
+    let rows = text.lines().flat_map(|row| row.split('│'));
+    let thick = rows.filter_map(|part| part.trim_start().strip_prefix("━ "));
+    let title = |rest: &str| rest.split(" ━").next().unwrap_or_default().to_string();
+    thick.map(title).collect()
 }
