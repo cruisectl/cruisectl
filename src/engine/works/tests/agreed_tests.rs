@@ -7,6 +7,7 @@ use super::readiness_tests::unclear;
 use super::*;
 use crate::domain::agreed::{Agreed, State, Way};
 use crate::domain::proof::CriterionId;
+use crate::domain::samples::key_edge;
 
 pub(super) const VISA: &str = "Visa works";
 pub(super) const AMEX: &str = "Amex works";
@@ -479,6 +480,21 @@ async fn a_third_try_gets_the_numbers_as_they_are_now() {
             (YEN.into(), settled("The yen")),
             (VISA.into(), settled("The form"))
         ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_key_that_goes_through_several_criteria_reaches_no_third_try() {
+    let (begin, inside) = (key_edge("BEGIN"), "c2hvcA==");
+    let turns = [cut(), cut(), Turn::plans(), Turn::builds("+form")];
+    let (stage, team, id) = office(&[&begin, inside], turns).await;
+    stage.until_held(id).await;
+
+    let hidden = |number: u8| json!({ "number": number, "text": "(hidden)" });
+    let third = &team.jobs()[2];
+    assert_eq!(
+        third.data["numbered_criteria"],
+        json!([hidden(1), hidden(2)])
     );
 }
 

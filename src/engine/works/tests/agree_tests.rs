@@ -616,6 +616,45 @@ async fn an_answer_about_one_check_leaves_the_others() {
     assert_eq!(list(&stage, id)[0].1, State::AsTold(way("The form")));
 }
 
+/// It knows the check that the user has refused from its conversation, and nobody reads again what
+/// it makes of their words.
+#[tokio::test(start_paused = true)]
+async fn a_third_try_knows_what_the_words_of_the_user_are_about() {
+    let cut = || {
+        Turn::ends(StepEnd::Failed {
+            why: "The answer has no end".into(),
+            again: true,
+        })
+    };
+    // The first one is settled, and the agent names it all the same.
+    let checks = json!([look(1, "The form"), look(2, "The receipt")]);
+    let third = Turn::plans_with(checks).with_checked_form();
+    let (stage, team, id) = disputed([cut(), cut(), third, Turn::builds("+form")]).await;
+    let words = "Look at the receipt, not at the list";
+    stage.wish(id, Wish::SendBack(words.into())).await;
+    until_built(&stage, id).await;
+
+    let [.., second, third, _] = &team.jobs()[..] else {
+        panic!("too few");
+    };
+    assert_eq!(second.data["criteria"][0]["number"], 2);
+    assert_eq!(third.data["numbered_criteria"], second.data["criteria"]);
+    let known = &third.data["numbered_criteria"][0];
+    assert_eq!(known["check_before"]["what"], "The list");
+    assert_eq!(known["objection"], "Too short.");
+    assert_eq!(third.data["orders"], second.data["orders"]);
+    assert!(third.data["orders"].to_string().contains(words));
+    let rule = "If they say there how they want to check this criterion, name that.";
+    assert!(third.instructions.contains(rule));
+    assert_eq!(
+        list(&stage, id),
+        [
+            (VISA.into(), State::Settled(way("The form"))),
+            (AMEX.into(), State::AsTold(way("The receipt")))
+        ]
+    );
+}
+
 /// The plan has to follow the words, and only the one that plans gets them.
 #[tokio::test(start_paused = true)]
 async fn words_during_a_pause_lead_to_another_plan() {

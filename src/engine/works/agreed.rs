@@ -22,7 +22,8 @@ use super::outside::{Book, Failure, NoJob, Reading};
 use super::plan::{self, Checks};
 use super::words::{Briefing, Words, refused, unread};
 use crate::domain::agreed::{
-    Agreed, Answers, Left, Point, State, Way, accepted, read_checks, told, unanswered,
+    Agreed, Answers, Left, Point, State, Way, accepted, read_checks, read_repeated_checks, told,
+    unanswered,
 };
 use crate::domain::proof::{CriterionId, SeenCheck, Target};
 use crate::domain::review::Said;
@@ -48,15 +49,18 @@ const NO_CRITERION: &str = "The story doesn't have this criterion any more, so n
     changed. Look at the story again.";
 
 const CRITERIA: &str = "- `criteria`: the criteria of the story that need a check, each with its \
-    `number`. If one has a `check_before`, the user has read that check, maybe with the `objection` \
+    `number`.";
+/// Nobody asks for checks any more, but an agent goes on in its conversation and can repeat them.
+/// The story can have changed since it was asked.
+const NUMBERED: &str = "- `numbered_criteria`: the criteria of the story that still have no check, \
+    each with its `number` as it is now. You aren't asked for `checks` any more, so don't think of \
+    new ones by yourself. If you have named some before for these criteria, you can repeat them in \
+    `checks`, with these numbers. Name none for any other criterion.";
+/// Belongs to both.
+const CHECK_BEFORE: &str = " If one has a `check_before`, the user has read that check, maybe with the `objection` \
     of another agent, and has answered in `orders`. If they say there how they want to check this \
     criterion, name that. If they say nothing about it, name the `check_before` again, exactly as \
     it is, also if there is an `objection`.\n";
-/// Nobody asks for checks any more, but an agent goes on in its conversation and can repeat them.
-/// The story can have changed since it was asked.
-const NUMBERED: &str = "- `numbered_criteria`: the criteria of the story, each with its `number` as \
-    it is now. You aren't asked for `checks` any more, so don't think of new ones. If you have \
-    named some before, you can repeat them in `checks`, with these numbers.\n";
 const AGREED: &str = "- `agreed`: how each criterion will be checked once the story is built. That \
     was settled before, partly by the user. Build the story so that these checks can be made, and \
     write each `test` that shows its `what`, in the file at `path` if there is one. A `run` is a run \
@@ -532,24 +536,17 @@ impl Words {
         if is_left_out(saved, &list) || list.left() != Left::Check {
             return Ok(nothing);
         }
-        let checks = match record.attempt.cmp(&TRIES) {
-            Ordering::Less => Checks::Whole,
-            Ordering::Equal => Checks::Any,
+        let (checks, name, words) = match record.attempt.cmp(&TRIES) {
+            Ordering::Less => (Checks::Whole, "criteria", CRITERIA),
+            Ordering::Equal => (Checks::Any, "criteria", CRITERIA),
             // The answers can have been without an end because of them. The list still says
             // that they are missing.
-            Ordering::Greater => {
-                let safe = SafeCriteria::in_list(&list, briefing);
-                let numbered = (1..)
-                    .zip(&safe.0)
-                    .map(|(number, text): (u64, _)| json!({ "number": number, "text": text }));
-                briefing.explain("numbered_criteria", &numbered.collect(), NUMBERED);
-                return Ok((Checks::NotAsked, Some(list)));
-            }
+            Ordering::Greater => (Checks::NotAsked, "numbered_criteria", NUMBERED),
         };
         let open = list.waiting_for(Left::Check).into_iter();
         let safe = SafeCriteria::in_list(&list, briefing);
         let open = open.map(|point| without_check(point, &safe));
-        briefing.explain("criteria", &open.collect(), CRITERIA);
+        briefing.explain(name, &open.collect(), &format!("{words}{CHECK_BEFORE}"));
         Ok((checks, Some(list)))
     }
 
@@ -565,7 +562,12 @@ pub(super) fn read_plan(attempt: u8, asked: Option<&Agreed>, answer: &Value) -> 
         (Reading::Plan { text, .. }, Some(asked)) => (text, asked),
         (reading, _) => return reading,
     };
-    let answers = match read_checks(&answer["checks"], asked) {
+    let read = if attempt > TRIES {
+        read_repeated_checks
+    } else {
+        read_checks
+    };
+    let answers = match read(&answer["checks"], asked) {
         Ok(answers) => answers,
         Err(checks) if attempt < TRIES && !checks.said.is_half(asked, Left::Check) => {
             return refused(checks);
