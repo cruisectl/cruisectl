@@ -196,4 +196,15 @@ fn the_user_can_know_what_a_message_is_about() {
     assert_eq!(asked.message_is(), MessageIs::AboutAnswer);
     let broke = asked_after(queued(), Step::Build, &broken());
     assert_eq!(broke.message_is(), MessageIs::Order);
+
+    // Only the last answer counts.
+    let mut trying = until(queued(), Step::Build);
+    trying.answer_retries = asked_after(queued(), Step::Review, &refused()).answer_retries;
+    let building = send(&trying, &ends(&trying, refused())).work;
+    let refused_steps = building
+        .answer_retries
+        .iter()
+        .filter(|retry| retry.is_refused);
+    let steps: Vec<_> = refused_steps.map(|retry| retry.step).collect();
+    assert_eq!(steps, [Step::Build]);
 }
