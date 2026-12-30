@@ -231,10 +231,7 @@ impl StepRunner for Runner {
                 }
                 is_new = true;
             }
-            if teller.look(program, is_new) {
-                // It can work without telling anything itself.
-                watch.heard();
-            }
+            teller.look(program, is_new, watch);
             !is_over
         });
         let over = CancellationToken::new();
@@ -399,9 +396,8 @@ impl<'a> Teller<'a> {
         }
     }
 
-    /// `has_line` says whether the program has told something since the last look. This says
-    /// whether the model has answered since then.
-    fn look(&mut self, program: &dyn Program, has_line: bool) -> bool {
+    /// `has_line` says whether the program has told something since the last look.
+    fn look(&mut self, program: &dyn Program, has_line: bool, watch: &mut Watch) {
         let now = program.now();
         let act = if self.waits {
             Some(Act::Waits)
@@ -414,9 +410,11 @@ impl<'a> Teller<'a> {
         } else if now != self.last {
             (self.tell)(now, News::Count);
         }
-        let has_answer = now.turns > self.last.turns;
+        if now.turns > self.last.turns {
+            // The model can answer without a line of the program.
+            watch.heard();
+        }
         self.last = now;
-        has_answer
     }
 }
 
