@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 
+use super::former;
 use super::had::{self, Unknown, file_of};
 use super::home::Folders;
 use super::leak::{self, LoginValues, Seen};
@@ -52,8 +53,7 @@ impl Runner {
     /// for no reason, but it lets nothing through.
     pub fn all_logins(&self) -> Result<LoginValues, String> {
         let mut all = LoginValues::default();
-        for program in Program::ALL {
-            let folders = Folders::new(&self.data_dir, program);
+        for folders in homes(&self.data_dir) {
             let had = had::of_all(&folders).map_err(|unknown| match unknown {
                 Unknown::Unreadable(file, error) => format!(
                     "Nobody can tell whether a login is in the commits, since cruisectl can't read \
@@ -90,11 +90,16 @@ impl Runner {
 pub(crate) const OR_DROP_IT: &str =
     ". If you can't put that right, drop this work, and hand the story over again";
 
+/// Also those of programs that can't be agents: they may have been, and nobody can forget a new
+/// one.
+fn homes(data_dir: &Path) -> impl Iterator<Item = Folders> {
+    let now = Program::ALL.map(|program| Folders::new(data_dir, program));
+    now.into_iter().chain(former::homes(data_dir))
+}
+
 fn logins_of(data_dir: &Path, seen: &Mutex<Seen>, work: &WorkId) -> Result<LoginValues, String> {
     let mut all = LoginValues::default();
-    // Also those that can't be agents: they may have been, and nobody can forget a new one.
-    for program in Program::ALL {
-        let folders = Folders::new(data_dir, program);
+    for folders in homes(data_dir) {
         let had = had::of_work(&folders, work).map_err(|error| {
             format!(
                 "Nobody can tell whether a login is in the work, since cruisectl can't read which \

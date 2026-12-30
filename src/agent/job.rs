@@ -31,13 +31,14 @@ pub struct StepJob {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rights {
     /// Can look at files, but not change them. Claude Code and `OpenCode` get no way to run
-    /// a command either. Codex has no other way to read a file, so it can run all that is in
-    /// the sandbox, also programs of the repo, and send something to its service.
+    /// a command either. Codex and Antigravity CLI have no other way to find a file, so they can
+    /// run all that is in the sandbox, also programs of the repo, and send something to their
+    /// service.
     Read,
     /// Runs programs, such as an app that it tries out, but gets no tool to change files,
-    /// and can't commit. Codex always has such a tool, so its step ends if it uses it on the
-    /// files of the work. A program can still write to them, as a build does, so this needs a
-    /// place that is a copy, see [`AgentPlace::is_copy`].
+    /// and can't commit. Codex and Antigravity CLI always have such a tool, so their step ends if
+    /// they use it on the files of the work. A program can still write to them, as a build does, so
+    /// this needs a place that is a copy, see [`AgentPlace::is_copy`].
     ///
     /// [`AgentPlace::is_copy`]: super::AgentPlace::is_copy
     Try,

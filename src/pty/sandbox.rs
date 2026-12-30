@@ -122,6 +122,10 @@ impl Sandbox {
     /// What isn't for all agents lies on top of the shared folder. Nothing that
     /// something is mounted on can be renamed or deleted in there.
     fn show_home(&mut self, home: &AgentHome) {
+        let around = home.starts_in.as_deref().and_then(Path::parent);
+        if let Some(around) = around {
+            self.memory(around);
+        }
         self.show("--bind", &home.folder, &home.folder);
         for (name, path) in &home.own {
             self.bind("--bind", path, &home.folder.join(name));
@@ -137,6 +141,10 @@ impl Sandbox {
         }
         for (place, file) in &home.elsewhere {
             self.bind("--ro-bind", file, place);
+        }
+        if let Some((around, empty)) = around.zip(home.starts_in.as_deref()) {
+            self.add([OsStr::new("--dir"), empty.as_os_str()]);
+            self.add([OsStr::new("--remount-ro"), around.as_os_str()]);
         }
     }
 

@@ -291,7 +291,7 @@ async fn a_program_that_is_not_installed_says_so() {
     let agents = &asked(&offer).agents;
     let ids: Vec<_> = agents.iter().map(|agent| &*agent.id).collect();
     // The one that could start is the first one, and none is hidden.
-    assert_eq!(ids, ["codex", "claude", "copilot", "opencode", "gemini"]);
+    assert_eq!(ids, ["codex", "claude", "copilot", "opencode", "agy"]);
     assert_eq!(agents[0].why_not, None);
     let why = agents[1].why_not.as_deref().expect("a reason");
     assert!(why.contains("can't find Claude Code"), "{why}");
@@ -475,7 +475,7 @@ async fn the_question_says_for_which_stories_no_program_is_left() {
         "jira_projects = [\"PAY\", \"SHOP\"]\nagents = []",
     );
     // For the stories of SHOP, nobody is there today either.
-    let other = entry("api", "jira_projects = [\"SHOP\"]\nagents = [\"gemini\"]");
+    let other = entry("api", "jira_projects = [\"SHOP\"]\nagents = [\"agy\"]");
     let other = other.replace(REPO, "shop/api");
     let of = |offer: &AgentOffer, id: &str| choice(asked(offer), id).leaves_none.clone();
 
@@ -483,7 +483,7 @@ async fn the_question_says_for_which_stories_no_program_is_left() {
     stage.fake.now().installed = Some(vec![Program::Claude, Program::Codex]);
     let offer = stage.look().await;
     assert_eq!(of(&offer, "claude"), [""; 0], "it can write them itself");
-    assert_eq!(of(&offer, "gemini"), ["PAY"]);
+    assert_eq!(of(&offer, "agy"), ["PAY"]);
 
     let programs = "[ai]\nprograms = [\"claude: opus\"]\n";
     set(&stage, &[programs, &*repo].concat());

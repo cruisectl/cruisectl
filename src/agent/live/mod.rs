@@ -118,10 +118,10 @@ fn describe(
 ) -> Result<LiveStart, LiveError> {
     let choice = &job.choice;
     check(choice)?;
-    let temp = name(&places.temp)?;
+    let temp = folder_name(&places.temp)?;
     let places = Names {
-        folder: name(&places.folder)?,
-        home: name(&places.home)?,
+        folder: folder_name(&places.folder)?,
+        home: folder_name(&places.home)?,
     };
     let task = job.brief.as_ref().map(|brief| task(brief, &temp));
     let task = task.transpose()?;
@@ -201,7 +201,7 @@ fn check(choice: &Choice) -> Result<(), LiveError> {
 
 /// The folder as text. It becomes a part of rules, settings and the first words,
 /// and each program reads these in its own way.
-fn name(folder: &Path) -> Result<String, LiveError> {
+pub(super) fn folder_name(folder: &Path) -> Result<String, LiveError> {
     let is_up = |part| part == Component::ParentDir;
     if !folder.is_absolute() || folder.components().any(is_up) {
         return Err(LiveError::PartOfPath {

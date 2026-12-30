@@ -23,7 +23,7 @@ fn a_model_that_agents_can_not_use_is_refused() {
     assert_eq!(check(None), Err(LiveError::NoModel(Program::OpenCode)));
     assert_eq!(check_model(Program::Claude, None), Ok(()));
     assert_eq!(check_model(Program::Codex, None), Ok(()));
-    assert_eq!(check_model(Program::Gemini, None), Ok(()));
+    assert_eq!(check_model(Program::Antigravity, None), Ok(()));
 }
 
 /// Another program could have the name by now, or a model on the internet.
@@ -52,7 +52,7 @@ fn copilot_does_not_start_in_a_terminal() {
         (Program::Claude, CLAUDE),
         (Program::OpenCode, ""),
         (Program::Codex, ""),
-        (Program::Gemini, ""),
+        (Program::Antigravity, ""),
     ] {
         assert!(live_start(&job(program), &places(), version, None).is_ok());
     }

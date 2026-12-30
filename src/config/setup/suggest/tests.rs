@@ -473,9 +473,7 @@ fn no_program_is_started() {
     let bin = home.path("bin");
     fs::create_dir(&bin).expect("create");
     let mark = home.path("started");
-    for program in [
-        "gh", "git", "claude", "copilot", "opencode", "codex", "gemini",
-    ] {
+    for program in ["gh", "git", "claude", "copilot", "opencode", "codex", "agy"] {
         let file = bin.join(program);
         let script = format!("#!/bin/sh\necho {program} >>'{}'\n", mark.display());
         fs::write(&file, script).expect("write");
@@ -502,7 +500,7 @@ fn no_program_is_started() {
             Program::Claude,
             Program::OpenCode,
             Program::Codex,
-            Program::Gemini,
+            Program::Antigravity,
         ],
     };
     assert_eq!(Installed::look(&path(&bin)), some);

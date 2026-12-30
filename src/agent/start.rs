@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::about;
 use super::agents::{Agent, Running, Step, agent_of, agent_programs};
 use super::copy::StepCopy;
+use super::former;
 use super::home::{self, Folders, HomeError};
 use super::keeper::{Keeper, Settled, settle};
 use super::program::Call;
@@ -105,6 +106,10 @@ impl Runner {
     /// The same for every program. Those with a key come first, since a service has to be
     /// asked about the others.
     pub async fn settle_all_logins(&self) -> Logins {
+        let data_dir = self.data_dir.clone();
+        if let Err(error) = spawn_blocking(move || former::delete_left(&data_dir)).await {
+            tracing::warn!("could not look for former agents: {error}");
+        }
         let renews = |program: &ai::Program| agent_of(*program).is_ok_and(Agent::renews_login);
         let (renewed, keys): (Vec<_>, Vec<_>) = agent_programs().partition(renews);
         let mut all = Logins::default();
