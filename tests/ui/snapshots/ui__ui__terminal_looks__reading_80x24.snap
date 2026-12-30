@@ -3,7 +3,7 @@ source: tests/ui/terminal_looks.rs
 expression: look(size).ui.text()
 ---
  My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
-─ NAVIGATION ─ shell in api ─ ● running ─ 36 lines below ─ "~/work/api" ────────
+━ shell in api ━ ● running ━ 36 lines below ━ "~/work/api" ━━━━━━━━━━━━━━━━━━━━━
 row 45
 row 46
 row 47

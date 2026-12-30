@@ -24,10 +24,10 @@ fn a_late_second_ctrl_q_is_not_for_the_program() {
     let mut open = Running::typing("$ ", SMALL);
     way_out(&mut open, 1_000);
     assert_eq!(way_out(&mut open, 2_100), []);
-    assert!(open.ui.shows("NAVIGATION"), "{}", open.ui.text());
+    assert!(open.ui.shows("i Type"), "{}", open.ui.text());
     // Nor does it count as a first one.
     assert_eq!(way_out(&mut open, 2_500), []);
-    assert!(open.ui.shows("NAVIGATION"));
+    assert!(open.ui.shows("i Type"));
 }
 
 /// What the user does between two presses.
@@ -56,7 +56,7 @@ fn whatever_happens_between_ends_the_wait() {
         way_out(&mut open, 1_000);
         act(&mut open);
         assert_eq!(way_out(&mut open, 1_400), [], "{what}");
-        assert!(open.ui.shows("NAVIGATION"), "{what}: {}", open.ui.text());
+        assert!(open.ui.shows("i Type"), "{what}: {}", open.ui.text());
     }
 }
 
@@ -77,11 +77,11 @@ fn the_user_can_choose_the_way_out() {
     assert_eq!(typed(&open.ui.ctrl('q')), "^q");
     assert!(open.ui.shows("TYPING"));
     open.ui.key(KeyCode::F(12));
-    assert!(open.ui.shows("NAVIGATION"), "{}", open.ui.text());
+    assert!(open.ui.shows("i Type"), "{}", open.ui.text());
     open.ui.keys("i");
     open.ui.ctrl('\\');
     open.ui.ctrl('n');
-    assert!(open.ui.shows("NAVIGATION"), "{}", open.ui.text());
+    assert!(open.ui.shows("i Type"), "{}", open.ui.text());
 
     open.ui.keys("i");
     open.signal(Signal::Copy("text".into()));
@@ -97,7 +97,7 @@ fn a_russian_layout_has_the_same_ways_out() {
         for key in way {
             assert_eq!(open.ui.ctrl(*key), []);
         }
-        assert!(open.ui.shows("NAVIGATION"), "{way:?}");
+        assert!(open.ui.shows("i Type"), "{way:?}");
     }
 }
 

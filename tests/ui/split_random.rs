@@ -205,10 +205,11 @@ impl Walk {
         let before = self.split.ui.text();
         self.take(step);
         // A window that is too small says nothing.
-        if before.contains(" NAV") && !step.may_begin_typing(&before) {
+        let is_readable = !before.contains("Please make the window");
+        if is_readable && !before.contains("TYPING to ") && !step.may_begin_typing(&before) {
             let after = self.split.ui.text();
             let why = || format!("round {round}: {:?}\n{after}", self.done);
-            assert!(!after.contains(" TYPING"), "{}", why());
+            assert!(!after.contains("TYPING to "), "{}", why());
         }
         self.check(round);
         if is_probed {
@@ -429,16 +430,17 @@ fn pasted(told: &[ToEngine]) -> Vec<(Uuid, u64)> {
 
 /// How many sessions get the next key, as the screen says it.
 fn said(text: &str) -> usize {
-    if let Some((_, rest)) = text.split_once("TYPING IN ") {
-        let number = rest.split(' ').next().expect("a number");
-        return number.parse().expect("a number");
+    let Some((_, rest)) = text.split_once("TYPING to ") else {
+        return 0;
+    };
+    if is_starting(text) {
+        return 0;
     }
-    usize::from(text.contains(" TYPING ") && !is_starting(text))
+    let number = rest.split(" sessions ").next().and_then(|x| x.parse().ok());
+    number.unwrap_or(1)
 }
 
 /// What is typed for a shell that is starting has to wait.
 fn is_starting(text: &str) -> bool {
-    let title = text.split_once(" TYPING ").map(|(_, rest)| rest);
-    let title = title.and_then(|rest| rest.split(['│', '\n']).next());
-    title.is_some_and(|title| title.contains("new shell"))
+    text.contains("TYPING to new shell")
 }

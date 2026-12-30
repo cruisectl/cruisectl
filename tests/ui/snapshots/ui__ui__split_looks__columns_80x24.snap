@@ -3,7 +3,7 @@ source: tests/ui/split_looks.rs
 expression: look(size).ui.text()
 ---
  My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
-─ NAVIGATION ─ 2 of 2 panes ─ shell in bravo ─ ● running ───────────────────────
+━ 2 of 2 panes ━ shell in bravo ━ ● running ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 $ cargo test
 all fine in bravo
 $
