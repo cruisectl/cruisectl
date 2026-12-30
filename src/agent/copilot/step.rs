@@ -44,6 +44,8 @@ pub(crate) struct Copilot {
     most_turns: u64,
     /// It should go on with a conversation, and hasn't said yet that it does.
     is_unread: bool,
+    /// The model was asked at least once.
+    was_asked: bool,
     /// Answers of the model.
     turns: u64,
     /// The next message belongs to a new answer.
@@ -82,6 +84,7 @@ impl Copilot {
             tools: tools(job.rights).collect(),
             most_turns: job.limits.turns.into(),
             is_unread: job.conversation.is_started,
+            was_asked: false,
             turns: 0,
             is_asked: false,
             is_over: false,
@@ -116,6 +119,7 @@ impl Copilot {
     /// Copilot asks the model.
     fn ask(&mut self) -> Vec<Sign> {
         self.doing.end_all();
+        self.was_asked = true;
         if self.turns >= self.most_turns {
             self.is_over = true;
             return vec![Sign::Over];
@@ -235,8 +239,12 @@ impl Copilot {
             tokens: used.map(|used| used.tokens.all),
             cached: used.and_then(|used| used.tokens.cached),
             micro_dollars: price,
-            // Without the file, some answers may be missing.
+            // Without the file, some answers may be missing. And an agent could have changed it,
+            // so Copilot itself has to tell a sum too. It does that only at its end, and never
+            // for an earlier step that is owed.
             is_price_complete: price.is_some()
+                && self.nano.is_some()
+                && self.owed.is_none()
                 && self.used.is_some_and(|used| used.has_all(self.turns))
                 && used.is_some_and(|used| used.is_price_complete()),
             unpriced: None,
@@ -317,7 +325,7 @@ impl Program for Copilot {
 
     /// Once the model was asked, an agent could have written that.
     fn has_bad_login(&self, errors: &str) -> bool {
-        self.turns == 0 && self.begun.is_empty() && is_refused_login(errors)
+        !self.was_asked && is_refused_login(errors)
     }
 }
 

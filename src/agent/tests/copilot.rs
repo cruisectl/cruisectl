@@ -2,15 +2,16 @@
 
 use std::os::unix::fs::{PermissionsExt, symlink};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
+use super::super::disks::Space;
 use super::company::RAN;
 use super::results::{is_refused, knows, new_runner};
 use super::*;
 use crate::ai::{Choice, Program};
 use crate::domain::work::LimitKind;
 use crate::pty::tests::fake::{SECRET, finish, read_until};
-use crate::pty::{self, Limits};
+use crate::pty::{self, Limits, start_piped};
 
 const TOKEN: &str = "github_pat_made0up0token0123456789";
 const OTHER_TOKEN: &str = "github_pat_another0token0123456789";
@@ -152,8 +153,19 @@ async fn copilot_does_a_step() {
     assert_eq!(tokens.collect::<Vec<_>>(), [&only]);
     assert!(!env.contains(SECRET), "{env}");
     assert_eq!(stage.0.note("files"), "");
-    let settings = stage.0.note("settings");
-    assert!(settings.contains("\"disableAllHooks\":true"), "{settings}");
+    // Each keeps something away that a repo or an agent could start, or that Copilot would do.
+    let settings: Value = serde_json::from_str(&stage.0.note("settings")).expect("JSON");
+    let expected = json!({
+        "disableAllHooks": true,
+        "extensions": {"enabled": false},
+        "autoUpdate": false,
+        "experimental": false,
+        "includeCoAuthoredBy": false,
+        "memory": false,
+        "ide": {"autoConnect": false},
+        "remoteExport": false,
+    });
+    assert_eq!(settings, expected);
     assert_eq!((stage.steps(), stage.0.running()), (0, 0));
     assert!(stage.0.holds(WORK, &format!("The token is {TOKEN}.")));
 }
@@ -222,6 +234,39 @@ async fn a_copilot_that_only_reads_can_change_nothing() {
     // It says that it used one of the others.
     let why = "Copilot CLI used the tool \"apply_patch\"";
     assert_eq!(failure(&end), (why, false));
+}
+
+/// It counts from the start, also if something else deletes the note of it.
+#[tokio::test]
+async fn an_engine_remembers_the_token_that_copilot_had() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing("");
+    done(&stage.0.run(step()).await);
+    write(&stage.login(), &login(OTHER_TOKEN));
+    fs::remove_dir_all(stage.folder().join("works")).expect("delete");
+
+    assert!(stage.0.holds(WORK, &format!("The token is {TOKEN}.")));
+}
+
+/// Such as after a crash, or if the task is too large. The settings and the conversation would
+/// stay there.
+#[tokio::test]
+async fn homes_of_copilot_that_nobody_needs_are_deleted() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing("");
+    write(&stage.folder().join("steps/left/env"), "x");
+    done(&stage.0.run(step()).await);
+    assert_eq!(stage.steps(), 0);
+
+    let mut job = step();
+    job.data = "a".repeat(10_000_000).into();
+    let end = stage.0.run(job).await;
+    assert!(failure(&end).0.contains("10 MB"), "{:?}", end.end);
+    assert_eq!(stage.steps(), 0);
 }
 
 /// What an agent sets up there could start programs in the next step.
@@ -299,6 +344,78 @@ async fn a_step_of_copilot_without_a_token_says_how_to_get_one() {
     assert_eq!(stage.steps(), 0);
 }
 
+/// What a step took that ended together with cruisectl, and nothing else of it.
+#[tokio::test]
+async fn a_conversation_of_copilot_that_begins_again_only_keeps_what_it_cost() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing("");
+    done(&stage.0.run(step()).await);
+    write(&stage.events(), EVENTS);
+    write(&stage.events().with_file_name("other"), "of the old one");
+    stage.play("ls \"$kept\" >\"$TMPDIR/kept\"");
+
+    let end = stage.0.run(step()).await;
+
+    done(&end);
+    assert_eq!(stage.0.note("kept"), "events.jsonl\n");
+    let old = fs::read_to_string(stage.events()).expect("events");
+    assert_eq!(old, "{}\n");
+    assert_eq!(end.spent.micro_dollars, Some(160_000));
+}
+
+/// Each next step in it would fail in the same way.
+#[tokio::test]
+async fn a_conversation_of_copilot_that_got_too_long_is_left() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::new();
+    let error = json!({"type": "session.error", "data": {
+        "errorType": "query", "providerErrorCode": "model_max_prompt_tokens_exceeded",
+    }});
+    stage.play_only(&format!("{KEEPS}\n{}\nexit 1", says(&error.to_string())));
+
+    let end = stage.0.run(step()).await;
+
+    assert!(failure(&end).0.contains("got too long"), "{:?}", end.end);
+    assert!(!stage.events().exists());
+}
+
+/// What GitHub says about a token that it refuses, as Copilot tells it.
+const REFUSED: &str = "echo 'Error: Authentication token found but could not be validated.' >&2
+    echo '  Failed to fetch PAT user login (401): GitHub returned: x' >&2";
+
+/// An agent that still runs, or did until we ended it, could have written that.
+#[tokio::test]
+async fn only_a_copilot_that_ended_by_itself_can_ask_for_a_token() {
+    if !has_sandbox() {
+        return;
+    }
+    let mut stage = Copilot::new();
+    stage.0.runner.room = |place| {
+        let is_full = place.join("full").exists();
+        let free = if is_full { 1000 } else { 1_000_000 };
+        Some(Space {
+            free,
+            all: 1_000_000,
+            free_files: free,
+            files: 1_000_000,
+        })
+    };
+    stage.play_only(&format!("{REFUSED}\ntouch full; exec sleep 60"));
+    let end = stage.0.run(step()).await;
+    assert!(failure(&end).0.contains("nearly full"), "{:?}", end.end);
+
+    fs::remove_file(stage.0.fake.folder.join("full")).expect("remove");
+    stage.play_only(&format!("{REFUSED}\nexit 1"));
+    stage.0.runner.start = Arc::new(|launch, input| Ok(start_piped(launch, input)?.pretend_left()));
+    let end = stage.0.run(step()).await;
+    let why = failure(&end).0;
+    assert!(why.contains("could not be ended"), "{why}");
+}
+
 /// Copilot says that only to its standard error, before it begins.
 #[tokio::test]
 async fn a_token_that_github_refuses_is_asked_for_again() {
@@ -307,10 +424,12 @@ async fn a_token_that_github_refuses_is_asked_for_again() {
     }
     let stage = Copilot::playing("");
     done(&stage.0.run(step()).await);
-    let refused = "echo 'Error: Authentication token found but could not be validated.' >&2
-         echo '  Failed to fetch PAT user login (401): GitHub returned: x' >&2
-         echo '{\"type\":\"result\",\"exitCode\":1}'; exit 1";
-    let body = format!("cat >/dev/null; touch \"$TMPDIR/runs\"; sleep 1; {refused}");
+    // It may have lost the conversation too, but only the token can be helped.
+    let body = format!(
+        "cat >/dev/null; touch \"$TMPDIR/runs\"; rm -rf \"$COPILOT_HOME/session-state/\"*
+         sleep 1; {REFUSED}
+         echo '{{\"type\":\"result\",\"exitCode\":1}}'; exit 1"
+    );
     stage.answering(VERSION, &body);
     for job in [going_on(), step()] {
         let end = stage.0.run(job).await;
@@ -422,6 +541,43 @@ async fn a_copilot_that_can_not_be_shown_says_what_helps() {
     assert!(!again);
 }
 
+/// The one beside `@github` alone doesn't have to stop it.
+#[tokio::test]
+async fn copilot_does_not_see_a_package_with_a_login_of_the_user() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing(
+        "cat \"$(dirname \"$0\")/../../detect-libc/config.json\" >\"$TMPDIR/own\" 2>&1; true",
+    );
+    let packages = by_npm(&stage, "tools/node_modules");
+    let libc = packages.join("detect-libc");
+    write(&libc.join("config.json"), SECRET);
+    symlink(&libc, stage.0.fake.home.join(".copilot")).expect("link");
+
+    done(&stage.0.run(step()).await);
+
+    let own = stage.0.note("own");
+    assert!(!own.contains(SECRET) && !own.is_empty(), "{own}");
+}
+
+/// Node.js can be in a folder that an agent doesn't see.
+#[tokio::test]
+async fn a_copilot_without_its_node_says_what_helps() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::new();
+    let program = stage.0.fake.root.join("bin/copilot");
+    for text in ["#!/usr/bin/env no-such-node\n", "#!/bin/sh\nexit 1\n"] {
+        script(&program, text);
+        let end = stage.0.run(step()).await;
+        let (why, again) = failure(&end);
+        assert!(why.contains("can't see all that Copilot needs"), "{why}");
+        assert!(!again);
+    }
+}
+
 #[tokio::test]
 async fn a_step_of_copilot_that_is_cut_keeps_its_conversation_and_price() {
     if !has_sandbox() {
@@ -437,7 +593,8 @@ async fn a_step_of_copilot_that_is_cut_keeps_its_conversation_and_price() {
 
     assert_eq!(end.end, StepEnd::Limit(LimitKind::Time));
     assert_eq!(end.spent.micro_dollars, Some(80_000));
-    assert!(end.spent.is_price_complete);
+    // The agent could have changed the file that tells it.
+    assert!(!end.spent.is_price_complete);
     assert_eq!((stage.steps(), stage.0.running()), (0, 0));
     // The limit for the money counts from the begin of the conversation.
     stage.play("echo \"$*\" >\"$TMPDIR/options\"");

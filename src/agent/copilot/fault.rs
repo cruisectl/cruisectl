@@ -117,9 +117,10 @@ pub(super) fn is_refused_login(errors: &str) -> bool {
     let refused = "Failed to fetch PAT user login (";
     let status = errors.split_once(refused).map(|(_, status)| status);
     let is_refused = |status: &str| {
-        ["401", "403", "404"]
-            .iter()
-            .any(|no| status.starts_with(no))
+        let line = status.lines().next().unwrap_or_default();
+        // GitHub says that with 403 too, and another token wouldn't help.
+        let is_limit = line.to_ascii_lowercase().contains("rate limit");
+        !is_limit && ["401", "403", "404"].iter().any(|no| line.starts_with(no))
     };
     status.is_some_and(is_refused) || errors.contains("No authentication information found")
 }

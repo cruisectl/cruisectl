@@ -230,7 +230,8 @@ fn answer(line: &[u8]) -> Option<Used> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::fs::{self, OpenOptions};
+    use std::io::Write as _;
 
     use serde_json::json;
     use tempfile::TempDir;
@@ -389,6 +390,19 @@ mod tests {
         fs::remove_file(kept.events()).expect("remove");
         assert_eq!(meter.end(), None);
         assert_eq!(kept.owed(), None);
+    }
+
+    /// Else an agent could take all the memory with it. Holes in a file cost it nothing.
+    #[test]
+    fn only_the_begin_of_a_huge_file_is_read() {
+        let kept = Kept::new(&[answer(Some(2)), String::new()]);
+        let file = OpenOptions::new().append(true).open(kept.events());
+        let mut file = file.expect("open");
+        file.set_len(MOST).expect("grow");
+        let more = format!("\n{}", answer(Some(3)));
+        file.write_all(more.as_bytes()).expect("write");
+
+        assert_eq!(cents(read(&kept.events()).ok()), Some(2));
     }
 
     #[test]

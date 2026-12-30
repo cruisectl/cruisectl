@@ -1,11 +1,14 @@
 //! The recorded lines come from the real GitHub Copilot CLI 1.0.129, which got them from a
 //! made-up GitHub without a network. The errors are those that it wrote for answers of that one.
 
+use std::ffi::OsString;
+use std::fs;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tempfile::TempDir;
 
-use super::meter::{Conversations, Meter};
+use super::meter::{Conversations, Meter, Used};
 use super::start::{command, tools};
 use super::step::Copilot;
 use crate::agent::lines::{Lines, MOST_LINE};
@@ -18,6 +21,7 @@ use crate::pty::AgentHome;
 
 const TOOK: Duration = Duration::from_millis(95_900);
 const BUILD: &str = include_str!("lines/build.jsonl");
+const EVENTS: &str = include_str!("lines/events.jsonl");
 
 fn writer() -> StepJob {
     let mut job = job();
@@ -143,17 +147,10 @@ fn a_clean_result_is_done() {
 fn an_answer_that_the_file_lacks_leaves_the_price_open() {
     let mut program = Copilot::new(&writer());
     feed(&mut program, BUILD);
-    let folder = tempfile::tempdir().expect("a folder");
-    let events = folder.path().join("events.jsonl");
-    let meter = Meter::new(Conversations {
-        this: (events.clone(), folder.path().into()),
-        others: Vec::new(),
-    });
-    let answers = include_str!("lines/events.jsonl").lines();
+    let answers = EVENTS.lines();
     let answers = answers.filter(|line| line.contains("session.usage_record"));
     let three: Vec<_> = answers.take(3).collect();
-    std::fs::write(&events, three.join("\n")).expect("write");
-    program.measure(0, meter.end(), None);
+    program.measure(0, used(&three.join("\n")), None);
 
     let spent = program.end(None, TOOK).spent;
 
@@ -178,22 +175,46 @@ fn the_price_is_that_of_the_step_alone() {
 
 #[test]
 fn the_file_of_the_conversation_makes_the_price_complete() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let events = folder.path().join("events.jsonl");
-    let meter = Meter::new(Conversations {
-        this: (events.clone(), folder.path().into()),
-        others: Vec::new(),
-    });
-    std::fs::write(&events, include_str!("lines/events.jsonl")).expect("write");
     let mut program = Copilot::new(&writer());
     feed(&mut program, BUILD);
-    program.measure(0, meter.end(), None);
+    program.measure(0, used(EVENTS), None);
 
     let spent = program.end(Some(0), TOOK).spent;
 
     assert_eq!(spent.micro_dollars, Some(80_000));
     assert!(spent.is_price_complete);
     assert_eq!((spent.tokens, spent.cached), (Some(4200), Some(1600)));
+}
+
+/// An agent can write there. Copilot tells its own sum only at its end.
+#[test]
+fn a_price_that_only_the_file_tells_is_not_complete() {
+    let (cut, _) = BUILD
+        .split_once("{\"type\":\"session.usage_checkpoint\"")
+        .expect("a sum");
+    let spent = |output, owed| {
+        let mut program = Copilot::new(&writer());
+        feed(&mut program, output);
+        program.measure(0, used(EVENTS), owed);
+        let spent = program.end(None, TOOK).spent;
+        (spent.micro_dollars, spent.is_price_complete)
+    };
+    assert_eq!(spent(cut, None), (Some(80_000), false));
+    // What a step before took that ended together with cruisectl.
+    assert_eq!(spent(BUILD, used(EVENTS)), (Some(160_000), false));
+}
+
+/// Else it would look as if that answer was free.
+#[test]
+fn an_answer_without_a_price_leaves_the_price_open() {
+    let status = "\"aiCreditsStatus\":\"complete\"";
+    let events = EVENTS.replacen(status, "\"aiCreditsStatus\":\"missing\"", 1);
+    assert_ne!(events, EVENTS);
+    let mut program = Copilot::new(&writer());
+    feed(&mut program, BUILD);
+    program.measure(0, used(&events), None);
+
+    assert!(!program.end(Some(0), TOOK).spent.is_price_complete);
 }
 
 #[test]
@@ -368,6 +389,22 @@ fn a_run_without_its_end_is_a_failure() {
     }
 }
 
+/// Of a conversation in this folder, which has nothing in it.
+fn meter(folder: &TempDir) -> Meter {
+    Meter::new(Conversations {
+        this: (folder.path().join("events.jsonl"), folder.path().into()),
+        others: Vec::new(),
+    })
+}
+
+/// What the file of a conversation with these lines tells about a step.
+fn used(lines: &str) -> Option<Used> {
+    let folder = tempfile::tempdir().expect("a folder");
+    let meter = meter(&folder);
+    fs::write(folder.path().join("events.jsonl"), lines).expect("write");
+    meter.end()
+}
+
 /// The options of a call, without those that are always there.
 fn options(call: &Call) -> Vec<&str> {
     let all = call.arguments.iter().map(String::as_str);
@@ -377,7 +414,49 @@ fn options(call: &Call) -> Vec<&str> {
 
 fn call(job: &StepJob) -> Call {
     let home = AgentHome::new("/home".into());
-    command(job, &home, None).ok().expect("a call")
+    let folder = tempfile::tempdir().expect("a folder");
+    command(job, &home, &meter(&folder)).ok().expect("a call")
+}
+
+/// Each of them keeps something away that a repo, an agent or the setup of the user could start.
+/// If one is missing, nothing else would show it.
+#[test]
+fn every_step_has_all_of_our_options_and_variables() {
+    let call = call(&reader());
+
+    let fixed = call.arguments.iter().map(String::as_str);
+    let fixed = fixed.take_while(|option| !option.starts_with("--available-tools"));
+    let expected = [
+        "--output-format=json",
+        "--stream=off",
+        "--no-ask-user",
+        "--no-custom-instructions",
+        "--no-auto-update",
+        "--sync-session=off",
+        "--log-level=none",
+        "--disable-client-telemetry",
+        "--disable-builtin-mcps",
+        "--disable-mcp-server=computer-use",
+        "--no-color",
+        "--allow-all-tools",
+        "--allow-all-paths",
+        "--allow-all-urls",
+    ];
+    assert_eq!(fixed.collect::<Vec<_>>(), expected);
+    let of_all: [(&str, OsString); 5] = [
+        ("COPILOT_HOME", "/home".into()),
+        ("COPILOT_CACHE_HOME", "/home/cache".into()),
+        ("COPILOT_AUTO_UPDATE", "false".into()),
+        ("COPILOT_PLUGIN_DIR_ONLY", "true".into()),
+        ("COPILOT_DISABLE_LOGIN_SHELL_ENV", "1".into()),
+    ];
+    // The branch could name files that its search then leaves out.
+    let of_readers: [(&str, OsString); 2] = [
+        ("RIPGREP_CONFIG_PATH", "/home/ripgreprc".into()),
+        ("USE_TGREP", "false".into()),
+    ];
+    assert_eq!(call.environment, [&of_all[..], &of_readers].concat());
+    assert_eq!(self::call(&writer()).environment, of_all);
 }
 
 #[test]
@@ -395,9 +474,8 @@ fn each_step_only_has_the_tools_that_it_may_use() {
     ] {
         let call = call(&with_rights(rights));
         assert_eq!(options(&call), [&*expected, &session]);
-        // The branch could name files that its search then leaves out.
-        let file = ("RIPGREP_CONFIG_PATH", "/home/ripgreprc".into());
-        let has_file = call.environment.contains(&file);
+        let has_file = |(name, _): &(&str, _)| *name == "RIPGREP_CONFIG_PATH";
+        let has_file = call.environment.iter().any(has_file);
         assert_eq!(has_file, rights != Rights::Write);
         // Nothing else tells the form of the answer.
         assert!(call.input.contains("JSON Schema"));
@@ -430,31 +508,14 @@ fn a_step_reaches_only_the_service_of_copilot() {
         "api.enterprise.githubcopilot.com",
     ];
     assert_eq!(call.hosts, expected);
-    for option in [
-        "--disable-builtin-mcps",
-        "--disable-client-telemetry",
-        "--no-custom-instructions",
-        "--sync-session=off",
-    ] {
-        assert!(call.arguments.iter().any(|one| one == option), "{option}");
-    }
-    // With this exact value, Copilot trusts the folder.
-    let trusts = |(name, _): &(&str, _)| *name == "COPILOT_ALLOW_ALL";
-    assert!(!call.environment.iter().any(trusts));
 }
 
 #[test]
 fn the_limit_for_the_money_is_told_in_credits() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let meter = Meter::new(Conversations {
-        this: (folder.path().join("none"), folder.path().into()),
-        others: Vec::new(),
-    });
     let mut job = writer();
     job.limits.dollars = Some(2.5);
-    let home = AgentHome::new("/home".into());
 
-    let call = command(&job, &home, Some(&meter)).ok().expect("a call");
+    let call = call(&job);
 
     assert_eq!(options(&call).last(), Some(&"--max-ai-credits=250"));
 }
@@ -579,8 +640,28 @@ fn a_refused_token_is_a_login_only_before_the_model_was_asked() {
         &before,
         "Error: No authentication information found."
     ));
+    // The model was asked, and a command of the agent ran, but nobody could read the answer.
+    let events = [asks(), json!("x".repeat(MOST_LINE))];
+    assert!(!is_login(&run(&events, 1), &refused("401")));
     assert!(!is_login(&before, &refused("500")));
     assert!(!is_login(&before, "Error: something else"));
+}
+
+/// GitHub answers that with 403 too, and another token wouldn't help.
+#[test]
+fn too_many_requests_are_no_refused_token() {
+    for limit in [
+        "API rate limit exceeded for user ID 1",
+        "You have exceeded a secondary rate limit",
+    ] {
+        let errors = format!("  Failed to fetch PAT user login (403): GitHub returned: {limit}\n");
+        let mut program = Copilot::new(&writer());
+        feed(&mut program, &run(&[], 1));
+
+        assert!(!program.has_bad_login(&errors), "{limit}");
+        let end = program.end(Some(1), TOOK);
+        assert_eq!(failure(&end), (true, "Copilot CLI failed (exit code 1)"));
+    }
 }
 
 /// It says that it goes on once it could read it.
@@ -597,6 +678,17 @@ fn a_conversation_that_can_not_go_on_is_forgotten() {
     assert_eq!(state(&writer(), ""), (false, false));
     let long = json!({"providerErrorCode": "model_max_prompt_tokens_exceeded"});
     assert_eq!(state(&writer(), &failing(&long)), (false, true));
+}
+
+/// Only its start arrives here, and that can look like a whole event.
+#[test]
+fn a_line_that_is_too_long_is_not_read() {
+    let long = format!("{}{}", result(0), " ".repeat(MOST_LINE));
+    let output = format!("{}{}\n{}\n{long}\n", begun(), asks(), says("Done."));
+
+    let why =
+        "Copilot CLI wrote a line that cruisectl can't read, and then no result (exit code 0)";
+    assert_eq!(failure(&end(&output)), (true, why));
 }
 
 #[test]

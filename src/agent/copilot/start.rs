@@ -20,6 +20,7 @@ use crate::agent::keeper::Finished;
 use crate::agent::live::{LiveError, LiveJob};
 use crate::agent::program::Call;
 use crate::agent::refusal::Refusal;
+use crate::agent::start::crashed;
 use crate::agent::task::task;
 use crate::agent::verdict::Verdict;
 use crate::agent::{AgentPlace, Rights, Runner, StepJob};
@@ -212,15 +213,17 @@ impl Runner {
         let place = &self.place_of_copilot(place).await?;
         let opened = self.copilot_home(*work, job.conversation, job.rights, place, stop);
         let Opened { home, step } = opened.await?;
-        // Before the agent writes there.
         let conversations = step.conversations();
-        let meter = spawn_blocking(move || Meter::new(conversations)).await.ok();
-        let started = match command(job, &home, meter.as_ref()) {
-            Ok(call) => self.start_in(home, place, job, call).await,
-            Err(refusal) => Err(refusal),
+        let starting = async {
+            // Before the agent writes there. Without it, nothing would limit the price.
+            let meter = spawn_blocking(move || Meter::new(conversations)).await;
+            let meter = meter.map_err(crashed)?;
+            let call = command(job, &home, &meter)?;
+            let piped = self.start_in(home, place, job, call).await?;
+            Ok((piped, Some(meter)))
         };
-        match started {
-            Ok(piped) => Ok((piped, Kept { step, meter })),
+        match starting.await {
+            Ok((piped, meter)) => Ok((piped, Kept { step, meter })),
             Err(refusal) => {
                 // Whether there is another token by now doesn't matter here.
                 let _ = spawn_blocking(move || step.close()).await;
@@ -230,11 +233,7 @@ impl Runner {
     }
 }
 
-pub(super) fn command(
-    job: &StepJob,
-    home: &AgentHome,
-    meter: Option<&Meter>,
-) -> Result<Call, Refusal> {
+pub(super) fn command(job: &StepJob, home: &AgentHome, meter: &Meter) -> Result<Call, Refusal> {
     let folder = home.folder.to_str().ok_or_else(|| unusable(ODD_FOLDER))?;
     let conversation = job.conversation;
     let option = if conversation.is_started {
@@ -246,8 +245,7 @@ pub(super) fn command(
     let mut arguments: Vec<String> = OPTIONS.map(String::from).into();
     arguments.push(format!("--available-tools={}", tools.join(",")));
     arguments.push(format!("{option}={}", conversation.id));
-    let credits = job.limits.dollars.zip(meter);
-    let credits = credits.map(|(dollars, meter)| meter.credits(dollars));
+    let credits = job.limits.dollars.map(|dollars| meter.credits(dollars));
     arguments.extend(credits.map(|credits| format!("--max-ai-credits={credits}")));
     // In one argument, so that no name can become an option.
     let model = job.choice.model.as_ref();
