@@ -1,0 +1,125 @@
+//! What the user does with the rules that an AI suggests for a repo.
+
+use uuid::Uuid;
+
+use super::{App, Effect};
+use crate::domain::{AiRequest, Subject};
+use crate::ui::Cmd;
+use crate::ui::browser;
+use crate::ui::screens::rules::{RuleWish, RulesScreen};
+
+const GOES_DOWN: &str = "It goes to “Declined”, further down. Press {stop} there to take it back.";
+const NO_SUGGESTION: &str = "Go to a suggestion first.";
+const NO_COMMENT: &str = "Go to a comment first. Press {open} on a suggestion to see them.";
+
+impl App {
+    /// The rules, if nothing lies on top of them.
+    pub(super) fn open_rules(&self) -> Option<&RulesScreen> {
+        if self.detail.is_some() || self.is_covered() {
+            return None;
+        }
+        self.pages.get(self.open)?.screen.rules()
+    }
+
+    /// `None` if the command isn't for the rules, or if the screen can do it by itself.
+    pub(super) fn run_on_rules(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+        let screen = self.open_rules()?;
+        match cmd {
+            Cmd::Rerun => {
+                let repo = screen.repo()?;
+                Some(self.look_for_rules(repo))
+            }
+            Cmd::Stop => {
+                let wish = screen.repo().zip(screen.wish());
+                Some(self.decide_about_rule(wish))
+            }
+            Cmd::Browser => {
+                let link = screen.is_on_comment().then(|| screen.link());
+                Some(self.open_commented_pr(link))
+            }
+            _ => None,
+        }
+    }
+
+    /// The same key again stops it.
+    fn look_for_rules(&mut self, repo: String) -> Vec<Effect> {
+        if let Some(id) = self.rules_under_way(&repo) {
+            return self.stop_ai(id);
+        }
+        let (id, agreed) = (Uuid::new_v4(), None);
+        let account = self.account();
+        self.send_to_ai(account, AiRequest::Rules { id, repo, agreed })
+    }
+
+    fn rules_under_way(&self, of: &str) -> Option<Uuid> {
+        self.request_under_way(|wanted| match wanted {
+            AiRequest::Rules { id, repo, .. } if repo == of => Some(*id),
+            _ => None,
+        })
+    }
+
+    fn decide_about_rule(&mut self, wish: Option<(String, RuleWish)>) -> Vec<Effect> {
+        let Some((repo, wish)) = wish else {
+            self.messages.inform(NO_SUGGESTION);
+            return Vec::new();
+        };
+        let at = Subject::Rules(repo.clone());
+        let is_declined = matches!(wish, RuleWish::Decline(_));
+        let request = match wish {
+            RuleWish::Decline(rule) => AiRequest::DeclineRule { repo, rule },
+            RuleWish::TakeBack(rule) => AiRequest::TakeBackRule { repo, rule },
+        };
+        let effects = self.ask_about_said(at, request, "The rule");
+        if is_declined && !effects.is_empty() {
+            let text = self.with_keys(GOES_DOWN.into());
+            self.messages.inform(&text);
+        }
+        effects
+    }
+
+    /// Only a page of GitHub is opened, wherever the address comes from.
+    fn open_commented_pr(&mut self, link: Option<Option<String>>) -> Vec<Effect> {
+        let Some(link) = link else {
+            let text = self.with_keys(NO_COMMENT.into());
+            self.messages.inform(&text);
+            return Vec::new();
+        };
+        if self.demo {
+            self.messages
+                .inform("The pull requests of the demo have no page.");
+            return Vec::new();
+        }
+        let Some(page) = link.as_deref().and_then(browser::page_on_github) else {
+            self.messages
+                .inform("The page of this pull request isn't known.");
+            return Vec::new();
+        };
+        self.messages.inform("Opening the page in the browser.");
+        vec![Effect::Browse(page)]
+    }
+
+    pub(super) fn name_in_rules(&self, cmd: Cmd) -> Option<&'static str> {
+        let screen = self.open_rules()?;
+        if cmd != Cmd::Rerun {
+            return screen.name_of(cmd);
+        }
+        let at_work = self.rules_under_way(&screen.repo()?);
+        Some(if at_work.is_some() {
+            "Stop the AI"
+        } else {
+            "Ask an AI"
+        })
+    }
+
+    /// Why the command has no use here.
+    pub(super) fn not_in_rules(&self, cmd: Cmd) -> Option<&'static str> {
+        self.open_rules()?;
+        Some(match cmd {
+            Cmd::Rerun | Cmd::Reload => "go to a repo first",
+            Cmd::Stop => "go to a suggestion first",
+            Cmd::Copy => "nothing here is to copy",
+            Cmd::Browser => "go to a comment first",
+            _ => return None,
+        })
+    }
+}

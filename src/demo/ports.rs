@@ -17,8 +17,9 @@ use super::{create, data, github};
 use crate::domain::report::{Day, Facts};
 use crate::domain::{
     Changed, Choice, Content, Created, Deed, Denied, FieldAsk, HistoryMark, IssueId, Landed, Made,
-    NewStory, OpenStory, PostKind, Pr, PrId, Session, Sha, Spot, SprintContents, SprintFacts,
-    SprintStory, Status, Story, StoryChange, StoryDetails, StoryForm, StoryKey, Subject, ranked,
+    NewStory, OpenStory, Person, PostKind, Pr, PrId, Session, Sha, Spot, SprintContents,
+    SprintFacts, SprintStory, Status, Story, StoryChange, StoryDetails, StoryForm, StoryKey,
+    Subject, ranked,
 };
 use crate::ports::{
     Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched,
@@ -370,6 +371,11 @@ impl GitHub for Demo {
 
     fn site(&self) -> Option<String> {
         Some("https://github.com".into())
+    }
+
+    /// The demo has only people of the team.
+    async fn may_write(&self, _: &str, _: &Person) -> Result<bool, PortError> {
+        Ok(true)
     }
 
     async fn activity(&self, time: Range<Timestamp>) -> Result<GitHubActivity, PortError> {

@@ -60,6 +60,7 @@ mod questions;
 mod reading;
 mod ready;
 mod ready_many;
+mod repo_rules;
 mod reports;
 mod repos;
 mod review_hints;

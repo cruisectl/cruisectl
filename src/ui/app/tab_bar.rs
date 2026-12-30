@@ -56,7 +56,8 @@ impl App {
             | ScreenId::Noticed
             | ScreenId::Numbers
             | ScreenId::PutAside
-            | ScreenId::Repos => false,
+            | ScreenId::Repos
+            | ScreenId::Rules => false,
             _ => true,
         };
         self.pages.iter().enumerate().filter(is_shown)

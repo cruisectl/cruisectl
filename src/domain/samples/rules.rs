@@ -142,5 +142,6 @@ pub fn rules_page() -> RulesPage {
         new_comments: 7,
         hindered: Some("Claude Code isn't logged in.".into()),
         problems: vec!["1 comment of a review couldn't be read.".into()],
+        site: Some("https://github.com".into()),
     }
 }

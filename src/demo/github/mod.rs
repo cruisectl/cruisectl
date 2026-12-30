@@ -10,6 +10,7 @@ mod plans;
 mod prs;
 mod pulls;
 mod readiness;
+pub(super) mod reviews;
 mod runs;
 mod talk;
 mod workflows;
@@ -210,7 +211,7 @@ fn person(login: &str, name: &str) -> Person {
     }
 }
 
-fn alex() -> Person {
+pub(super) fn alex() -> Person {
     person("alex", "Alex")
 }
 

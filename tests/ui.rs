@@ -140,6 +140,7 @@ mod ui {
     mod reviewing;
     mod reviewing_team;
     mod rows;
+    mod rules;
     mod runs;
     mod said_in_code;
     mod same_moves;

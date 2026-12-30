@@ -2,6 +2,7 @@
 //! only a program that may see the code gets them, and what the user declined stays away.
 
 mod by_itself;
+mod in_demo;
 mod promises;
 
 use std::sync::Mutex;
@@ -256,6 +257,7 @@ fn nothing() -> RulesPage {
         new_comments: 0,
         hindered: None,
         problems: Vec::new(),
+        site: None,
     }
 }
 

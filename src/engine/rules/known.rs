@@ -141,6 +141,7 @@ impl Engine {
             new_comments,
             hindered,
             problems: problems.collect(),
+            site: self.ports().github.site(),
         })
     }
 

@@ -1,0 +1,554 @@
+//! Which rules an AI suggests for a repo, and what the user makes of them.
+
+use cruisectl::domain::review::Said;
+use cruisectl::domain::rule::{
+    CommentHand, CommentHands, CommentSource, CommentSourceId, GuideEntry, GuideRemoval,
+    KeptComment, RepoRules, RuleAnswer, RuleGaps, RuleSuggestion, RuleSuggestions, RuleWay,
+    RulesPage, SuggestedRule, WhyRuleDropped,
+};
+use cruisectl::domain::{
+    AiRequest, AiTarget, Content, FilePlace, Person, PrId, RemarkId, StoryAnswer, StoryRequest,
+    Subject,
+};
+use cruisectl::protocol::ToUi;
+use cruisectl::ui::app::Effect;
+
+use super::lists::*;
+use super::new_story_support::{answer, asked};
+use super::support::*;
+
+const PAY: &str = "shop/pay";
+const WEB: &str = "shop/web";
+const CLOCK: &str = "Find calls of `Instant::now` in src/domain.";
+const UNIT: &str = "Name the unit of a number, such as `wait_seconds`.";
+const REMOVED: &str = "- Run the tests before each commit";
+const SAME: &str = "- Before a commit, run all tests";
+const PASS_IT: &str = "Please pass the time in, or the test can't set it.";
+
+fn said(text: &str) -> Said {
+    Said::of(text).expect("words")
+}
+
+fn source(pr: u32, nth: usize) -> CommentSource {
+    CommentSource {
+        pr: PrId {
+            repo: PAY.into(),
+            number: pr,
+        },
+        id: CommentSourceId::Remark(RemarkId(format!("{pr}/{nth}"))),
+    }
+}
+
+fn rule(way: RuleWay, words: &str) -> RuleSuggestion {
+    RuleSuggestion::Rule(SuggestedRule {
+        way,
+        words: said(words),
+        comments: vec![source(85, 0), source(88, 0), source(88, 1)],
+    })
+}
+
+fn clock() -> RuleSuggestion {
+    rule(RuleWay::Linter, CLOCK)
+}
+
+fn unit() -> RuleSuggestion {
+    let why = said("A tool can't know what a number counts.");
+    rule(RuleWay::Sentence { why }, UNIT)
+}
+
+fn entry(first: usize, line: &str) -> GuideEntry {
+    GuideEntry {
+        first,
+        lines: vec![line.into()],
+    }
+}
+
+fn removal() -> RuleSuggestion {
+    RuleSuggestion::Removal(GuideRemoval {
+        file: "AGENTS.md".into(),
+        entry: entry(3, REMOVED),
+        same_as: Some(entry(17, SAME)),
+        why: said("Both ask for the same."),
+    })
+}
+
+fn comment(from: CommentSource, words: &str) -> KeptComment {
+    KeptComment {
+        from,
+        words: said(words),
+        place: Some(FilePlace {
+            path: "src/domain/due.rs".into(),
+            line: Some(7),
+        }),
+        at: ago(3 * 24 * 60),
+        is_rejected: false,
+        hands: CommentHands::Known {
+            author: CommentHand {
+                who: Person {
+                    id: "7".into(),
+                    name: "lena".into(),
+                },
+                is_bot: false,
+            },
+            others: Vec::new(),
+        },
+    }
+}
+
+fn answered(good: Vec<RuleSuggestion>) -> RulesPage {
+    RulesPage {
+        rules: RepoRules {
+            answer: Some(RuleAnswer {
+                by: "Claude Code".into(),
+                at: ago(120),
+                said: RuleSuggestions {
+                    good,
+                    ..RuleSuggestions::default()
+                },
+                gaps: RuleGaps::default(),
+            }),
+            ..RepoRules::default()
+        },
+        comments: vec![
+            comment(source(85, 0), PASS_IT),
+            comment(source(88, 0), "Same here: take the time from outside."),
+        ],
+        new_comments: 7,
+        hindered: None,
+        problems: Vec::new(),
+        site: Some("https://github.com".into()),
+    }
+}
+
+fn suggested() -> RulesPage {
+    answered(vec![clock(), unit(), removal()])
+}
+
+fn unasked() -> RulesPage {
+    RulesPage {
+        rules: RepoRules::default(),
+        comments: Vec::new(),
+        ..suggested()
+    }
+}
+
+type Told<'a> = &'a [(&'a str, Result<RulesPage, &'a str>)];
+
+fn tell(ui: &mut Ui, repos: Told) {
+    while let Some((ask, at)) = ui.looks_for(now()) {
+        let answer = match &at {
+            Subject::Repos => {
+                let names = repos.iter().map(|(name, _)| (*name).to_owned());
+                Ok(Box::new(Content::Repos(names.collect())))
+            }
+            Subject::Rules(repo) => {
+                let page = repos.iter().find(|(name, _)| name == repo);
+                let page = page.expect("a known repo").1.clone();
+                let page = page.map(|page| Box::new(Content::Rules(Box::new(page))));
+                page.map_err(str::to_owned)
+            }
+            other => panic!("{other:?}"),
+        };
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+    }
+}
+
+fn list_of(repos: Told) -> Ui {
+    let mut ui = open(":rules", real_snapshot());
+    tell(&mut ui, repos);
+    ui
+}
+
+/// The page of one repo.
+fn page_of(page: RulesPage) -> Ui {
+    let mut ui = list_of(&[(PAY, Ok(page.clone()))]);
+    ui.key(ENTER);
+    tell(&mut ui, &[(PAY, Ok(page))]);
+    ui
+}
+
+#[track_caller]
+fn wanted(effects: &[Effect]) -> (u64, AiRequest) {
+    match asked(effects) {
+        (ask, StoryRequest::Ai(request)) => (ask, request),
+        other => panic!("a question about an AI, not {other:?}"),
+    }
+}
+
+fn rows_with(ui: &Ui, text: &str) -> Vec<String> {
+    let lines = ui.lines().into_iter();
+    lines.filter(|line| line.contains(text)).collect()
+}
+
+#[test]
+fn the_list_says_for_each_repo_what_waits_there() {
+    let nothing_left = RulesPage {
+        rules: RepoRules {
+            declined: vec![clock()],
+            ..answered(vec![clock()]).rules
+        },
+        new_comments: 0,
+        ..suggested()
+    };
+    let ui = list_of(&[
+        (PAY, Ok(suggested())),
+        (WEB, Ok(unasked())),
+        ("shop/app", Ok(nothing_left)),
+        ("shop/old", Err("The comments of reviews couldn't be read.")),
+    ]);
+
+    assert!(cursor_row(&ui).contains("3 suggestions"), "{}", ui.text());
+    assert_shows(&ui, &["7 new comments", "2h"]);
+    assert!(rows_with(&ui, WEB)[0].contains("Not asked yet"));
+    assert!(rows_with(&ui, "shop/app")[0].contains("Nothing to decide"));
+    let unread = &rows_with(&ui, "shop/old")[0];
+    assert!(unread.contains("Not read"), "{unread}");
+    assert!(!unread.contains("Nothing"), "{unread}");
+    insta::assert_snapshot!("rules_80x24", ui.text());
+}
+
+#[test]
+fn a_page_shows_each_rule_and_who_could_watch_over_it() {
+    let mut ui = page_of(suggested());
+    assert_shows(
+        &ui,
+        &[
+            PAY,
+            "Claude Code looked 2h ago",
+            "7 comments are new since",
+            "Linter",
+            "Sentence",
+            "Remove",
+            "A linter could find this",
+            "3 comments in 2 pull requests",
+        ],
+    );
+    // Whoever reads it must not think that cruisectl has written it anywhere.
+    assert_shows(&ui, &["cruisectl doesn't change the repo"]);
+    insta::assert_snapshot!("rules_page_80x24", ui.text());
+
+    go_to(&mut ui, "Name the unit");
+    assert_shows(
+        &ui,
+        &[
+            "A sentence for the guide",
+            "A tool can't know what a number",
+        ],
+    );
+}
+
+/// Such words could pass for a sentence of ours.
+#[test]
+fn what_others_wrote_has_a_bar() {
+    let mut ui = page_of(suggested());
+    for (row, words) in [
+        ("Linter", "Find calls of"),
+        ("Sentence", "Name the unit"),
+        ("Sentence", "A tool can't know"),
+        ("Remove", "Both ask for the same"),
+    ] {
+        go_to(&mut ui, row);
+        let barred = format!("│ {words}");
+        assert!(ui.shows(&barred), "{barred}\n{}", ui.text());
+    }
+}
+
+#[test]
+fn a_rule_to_remove_shows_both_lines_and_whose_word_it_is() {
+    let mut ui = page_of(suggested());
+    go_to(&mut ui, "Remove");
+    assert_shows(
+        &ui,
+        &[
+            "AGENTS.md, line 3",
+            &format!("│ {REMOVED}"),
+            "The AI says that line 17 says the same",
+            &format!("│ {SAME}"),
+        ],
+    );
+    insta::assert_snapshot!("rules_removal_80x24", ui.text());
+
+    let outdated = RuleSuggestion::Removal(GuideRemoval {
+        file: "AGENTS.md".into(),
+        entry: entry(3, REMOVED),
+        same_as: None,
+        why: said("The tests run by themselves now."),
+    });
+    let mut ui = page_of(answered(vec![outdated]));
+    go_to(&mut ui, "Remove");
+    assert_shows(&ui, &["The AI says that it is out of date"]);
+}
+
+#[test]
+fn enter_shows_the_comments_behind_a_rule() {
+    let mut ui = page_of(suggested());
+    assert!(!ui.shows("#85"), "{}", ui.text());
+    ui.key(ENTER);
+    assert_shows(&ui, &["#85", "#88"]);
+
+    ui.keys("j");
+    assert_shows(&ui, &["lena", "src/domain/due.rs:7", "3d ago"]);
+    assert_shows(&ui, &[&format!("│ {PASS_IT}")]);
+    insta::assert_snapshot!("rules_comment_80x24", ui.text());
+
+    // The third one is gone, and nobody hides that.
+    ui.keys("jj");
+    assert_shows(&ui, &["cruisectl doesn't have this comment any more"]);
+
+    go_to(&mut ui, "Linter");
+    ui.key(ENTER);
+    assert!(!ui.shows("#85"), "{}", ui.text());
+}
+
+#[test]
+fn a_comment_leads_to_its_pull_request() {
+    let mut ui = page_of(suggested());
+    ui.key(ENTER);
+    ui.keys("j");
+    let effects = ui.keys("o");
+    let page = "https://github.com/shop/pay/pull/85";
+    assert_eq!(effects, [Effect::Browse(page.into())]);
+
+    // Its address is made of what the engine tells, and only GitHub is opened.
+    for site in [None, Some("https://evil.example"), Some("file:///etc")] {
+        let mut ui = page_of(RulesPage {
+            site: site.map(String::from),
+            ..suggested()
+        });
+        ui.key(ENTER);
+        ui.keys("j");
+        assert_eq!(ui.keys("o"), [], "{site:?}");
+        assert!(ui.bottom().contains("isn't known"), "{}", ui.bottom());
+    }
+}
+
+#[test]
+fn no_comment_goes_to_an_ai_before_a_yes() {
+    let target = AiTarget {
+        program: "claude".into(),
+        provider: None,
+        services: Vec::new(),
+        secrets: Vec::new(),
+    };
+    let question = StoryAnswer::NeedsAiConsent {
+        question: "May Claude Code look for rules in shop/pay?".into(),
+        target: Box::new(target.clone()),
+        unsaved: Vec::new(),
+    };
+    let mut ui = page_of(unasked());
+    let (ask, request) = wanted(&ui.keys("r"));
+    let AiRequest::Rules { repo, agreed, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!((repo.as_str(), agreed), (PAY, None));
+    assert_shows(&ui, &["AI looks for rules"]);
+
+    answer(&mut ui, ask, question.clone());
+    assert_shows(&ui, &["May Claude Code look for rules"]);
+    let (_, request) = wanted(&ui.keys("y"));
+    let AiRequest::Rules { repo, agreed, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!((repo.as_str(), agreed), (PAY, Some(target)));
+
+    let mut ui = page_of(unasked());
+    let (ask, _) = wanted(&ui.keys("r"));
+    answer(&mut ui, ask, question);
+    assert_eq!(ui.keys("n"), []);
+    assert_shows(&ui, &["Nothing was sent."]);
+}
+
+#[test]
+fn looking_at_the_page_asks_no_ai() {
+    let mut ui = page_of(unasked());
+    let sent = format!("{:?}", ui.app.on_tick(now()));
+    assert!(!sent.contains("NewStory"), "{sent}");
+    assert_shows(&ui, &["No AI has looked", "7 comments"]);
+}
+
+#[test]
+fn the_same_key_stops_the_ai_of_this_repo_only() {
+    let both: Told = &[(PAY, Ok(suggested())), (WEB, Ok(unasked()))];
+    let mut ui = list_of(both);
+    let (_, request) = wanted(&ui.keys("r"));
+    let AiRequest::Rules { id, .. } = request else {
+        panic!("{request:?}");
+    };
+    // The other repo has a question of its own.
+    ui.keys("j");
+    let (_, request) = wanted(&ui.keys("r"));
+    assert!(matches!(&request, AiRequest::Rules { repo, .. } if repo == WEB));
+
+    ui.keys("k");
+    let (_, request) = wanted(&ui.keys("r"));
+    assert_eq!(request, AiRequest::Stop { id });
+}
+
+#[test]
+fn a_new_answer_shows_at_once() {
+    let mut ui = page_of(unasked());
+    let (ask, _) = wanted(&ui.keys("r"));
+    assert_eq!(ui.looks_for(now()), None, "nothing is due yet");
+    let done = "Claude Code has looked at the review comments of shop/pay.";
+    answer(&mut ui, ask, StoryAnswer::Done(done.into()));
+    assert_shows(&ui, &["Claude Code has looked", ":rules shows"]);
+
+    tell(&mut ui, &[(PAY, Ok(suggested()))]);
+    assert_shows(&ui, &["Linter"]);
+}
+
+#[test]
+fn a_failure_says_why_and_reads_the_page_again() {
+    let mut ui = page_of(unasked());
+    let (ask, _) = wanted(&ui.keys("r"));
+    answer(
+        &mut ui,
+        ask,
+        StoryAnswer::Failed("No AI is allowed here.".into()),
+    );
+    assert!(ui.bottom().contains("No AI is allowed here."));
+    assert!(ui.looks_for(now()).is_some());
+}
+
+#[test]
+fn a_declined_rule_goes_down_and_comes_back() {
+    let mut ui = page_of(suggested());
+    let (ask, request) = wanted(&ui.keys("x"));
+    let rule = Box::new(clock());
+    let repo = PAY.to_owned();
+    assert_eq!(request, AiRequest::DeclineRule { repo, rule });
+
+    let mut now = suggested();
+    now.rules.declined.push(clock());
+    answer(&mut ui, ask, StoryAnswer::Done(String::new()));
+    tell(&mut ui, &[(PAY, Ok(now))]);
+    // The next one is what the user decides about now.
+    assert!(cursor_row(&ui).contains("Name the unit"), "{}", ui.text());
+    assert_shows(&ui, &["Declined"]);
+
+    go_to(&mut ui, "Linter");
+    assert_shows(&ui, &["You declined this"]);
+    let (_, request) = wanted(&ui.keys("x"));
+    let (repo, rule) = (PAY.to_owned(), Box::new(clock()));
+    assert_eq!(request, AiRequest::TakeBackRule { repo, rule });
+}
+
+#[test]
+fn what_stands_behind_a_rule_is_not_declined() {
+    let mut ui = page_of(suggested());
+    ui.key(ENTER);
+    ui.keys("j");
+    assert_eq!(ui.keys("x"), []);
+    assert_shows(&ui, &["Go to a suggestion first."]);
+}
+
+#[test]
+fn copy_takes_the_whole_text() {
+    let mut ui = page_of(suggested());
+    assert_eq!(ui.keys("y"), [Effect::Copy(CLOCK.into())]);
+    go_to(&mut ui, "Remove");
+    assert_eq!(ui.keys("y"), [Effect::Copy(REMOVED.into())]);
+}
+
+#[test]
+fn what_the_answer_lacks_stands_at_the_end() {
+    let mut page = suggested();
+    page.hindered = Some("Claude Code isn't logged in.".into());
+    page.problems = vec!["1 comment of a review couldn't be read.".into()];
+    let answer = page.rules.answer.as_mut().expect("an answer");
+    answer.gaps = RuleGaps {
+        files: vec!["CLAUDE.md, since it isn't a text".into()],
+        older: 2,
+        unknown: 1,
+        unnamed: 3,
+        unread: vec!["2 comments of a review can't be read.".into()],
+    };
+    answer.said.dropped = [(WhyRuleDropped::TooFew, 2), (WhyRuleDropped::MadeUp, 1)].into();
+    let mut ui = page_of(page);
+    assert_shows(&ui, &["Not all of it is here"]);
+    ui.size = (120, 50);
+    assert_shows(
+        &ui,
+        &[
+            "No AI has looked by itself: Claude Code isn't logged in.",
+            "1 comment of a review couldn't be read.",
+            "all of CLAUDE.md, since it isn't a text. It can suggest what stands there",
+            "2 older comments",
+            "2 comments of a review can't be read.",
+            "3 suggestions of the AI were left out",
+        ],
+    );
+    insta::assert_snapshot!("rules_gaps_120x50", ui.text());
+}
+
+#[test]
+fn a_page_that_cannot_be_read_is_never_empty() {
+    let why = "What an AI suggested for shop/pay can't be read any more.";
+    let mut ui = list_of(&[(PAY, Err(why))]);
+    ui.key(ENTER);
+    assert_shows(&ui, &[PAY, why]);
+    assert!(!ui.shows("No AI has looked"), "{}", ui.text());
+}
+
+#[test]
+fn nothing_from_outside_reaches_the_terminal_as_it_is() {
+    let evil = "Fine\u{1b}[2J\u{202e}hidden";
+    let mut page = answered(vec![RuleSuggestion::Removal(GuideRemoval {
+        file: format!("AGENTS{evil}.md"),
+        entry: entry(3, evil),
+        same_as: Some(entry(4, evil)),
+        why: said("Fine."),
+    })]);
+    page.hindered = Some(evil.into());
+    page.problems = vec![evil.into()];
+    let mut ui = page_of(page);
+    ui.key(ENTER);
+    ui.size = (120, 50);
+    let text = ui.text();
+    assert!(text.contains("Fine"), "{text}");
+    assert!(!text.contains(['\u{1b}', '\u{202e}']), "{text:?}");
+}
+
+#[test]
+fn the_mouse_does_it_all_too() {
+    let mut ui = page_of(suggested());
+    ui.click("Name the unit");
+    assert!(cursor_row(&ui).contains("Name the unit"), "{}", ui.text());
+    ui.double_click("Name the unit");
+    assert_shows(&ui, &["#85"]);
+    let effects = ui.click("Decline");
+    assert!(matches!(wanted(&effects).1, AiRequest::DeclineRule { .. }));
+    let effects = ui.click("Ask an AI");
+    assert!(matches!(wanted(&effects).1, AiRequest::Rules { .. }));
+    ui.key(ESC);
+    assert!(ui.shows("Repos"), "{}", ui.text());
+}
+
+#[test]
+fn esc_goes_one_step_out() {
+    let mut ui = page_of(suggested());
+    ui.keys("/unit");
+    ui.key(ENTER);
+    assert!(!ui.shows("Find calls"), "{}", ui.text());
+    ui.key(ESC);
+    assert_shows(&ui, &["Find calls"]);
+    ui.key(ESC);
+    assert_shows(&ui, &["3 suggestions"]);
+}
+
+#[test]
+fn settings_without_a_repo_say_what_to_do() {
+    let ui = list_of(&[]);
+    assert_shows(&ui, &["Your settings name no repo."]);
+}
+
+#[test]
+fn nothing_is_asked_without_the_engine() {
+    let mut ui = page_of(suggested());
+    ui.app.on_disconnect();
+    for key in ["r", "x"] {
+        let effects = ui.keys(key);
+        let is_sent = |effect: &Effect| matches!(effect, Effect::Send(_));
+        assert!(!effects.iter().any(is_sent), "{key}: {effects:?}");
+    }
+}

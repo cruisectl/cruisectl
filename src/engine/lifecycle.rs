@@ -29,7 +29,7 @@ use crate::paths::{Paths, Profile, SocketTooLong};
 use crate::ports::Ports;
 use crate::pty::clear_leftovers;
 use crate::secrets::{Hidden, encoded_forms, from_env};
-use crate::store::{Store, StoreError, WayBack};
+use crate::store::{CommentsOfPr, Store, StoreError, WayBack};
 use crate::story_draft::DraftStore;
 
 /// How long one call may take that blocks its thread, such as one to the
@@ -139,10 +139,13 @@ async fn serve(
     if demo {
         delete_database(&paths.database)?;
     }
-    let store = Store::open(&paths.database).map_err(|error| match error {
+    let mut store = Store::open(&paths.database).map_err(|error| match error {
         StoreError::Newer => EngineError::Newer(WayBack::find(&paths.database)),
         error => error.into(),
     })?;
+    if demo {
+        keep_comments_of_demo(&mut store)?;
+    }
     let engine = engine_that_hides(&hidden, ports, store, demo);
     let drafts = DraftStore::new(paths);
     if demo {
@@ -201,6 +204,22 @@ fn engine_that_hides(hidden: &Hidden, ports: Ports, store: Store, demo: bool) ->
     let engine = Engine::new(ports, store, demo);
     engine.hide_in_comments(hidden.clone());
     engine
+}
+
+/// As if the user had read these pull requests before, so that an AI finds rules in them.
+pub(in crate::engine) fn keep_comments_of_demo(store: &mut Store) -> Result<(), StoreError> {
+    let now = Timestamp::now();
+    for (pr, comments) in demo::review_comments(now) {
+        store.keep_comments(&CommentsOfPr {
+            whose: demo::me().id,
+            pr,
+            comments,
+            is_whole: true,
+            named: Some(Vec::new()),
+            read_at: now,
+        })?;
+    }
+    Ok(())
 }
 
 /// The demo starts no program.

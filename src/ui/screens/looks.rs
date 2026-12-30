@@ -15,6 +15,7 @@ use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::put_aside::{AsideId, AsideList, OnlyAside};
 use crate::domain::repo_check::RepoPage;
 use crate::domain::report::Report;
+use crate::domain::rule::RulesPage;
 use crate::domain::slides::DemoMaterial;
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
@@ -419,6 +420,14 @@ impl Looks {
     pub fn repos(&self) -> Option<&[String]> {
         match self.content(&Subject::Repos)? {
             Content::Repos(names) => Some(names),
+            _ => None,
+        }
+    }
+
+    /// What an AI suggests for this repo, and what the user made of it.
+    pub fn rules(&self, repo: &str) -> Option<&RulesPage> {
+        match self.content(&Subject::Rules(repo.into()))? {
+            Content::Rules(page) => Some(page),
             _ => None,
         }
     }

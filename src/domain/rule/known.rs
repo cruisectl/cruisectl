@@ -67,6 +67,8 @@ pub struct RulesPage {
     pub hindered: Option<String>,
     /// What of all this can't be read any more, for the user.
     pub problems: Vec<String>,
+    /// Where the pull requests are, such as `https://github.com`. `None` if that isn't known.
+    pub site: Option<String>,
 }
 
 impl RepoRules {

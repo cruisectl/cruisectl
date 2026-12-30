@@ -87,6 +87,7 @@ enum SavedPage {
     Numbers,
     PutAside,
     Repos,
+    Rules,
 }
 
 impl Tabs {
