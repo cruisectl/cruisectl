@@ -86,6 +86,16 @@ pub fn reviewed(answer: &ReviewAnswer, shown: Shown, told: &dyn Fn(&str) -> Stri
     Reviewed { count, text }
 }
 
+/// How many findings there are, and what became of them.
+pub fn count_of<'a>(findings: impl IntoIterator<Item = &'a AiFinding>) -> Count {
+    let mut count = Count::default();
+    for finding in findings {
+        count.found += 1;
+        state(finding, &mut count);
+    }
+    count
+}
+
 /// What became of a finding.
 struct State<'a> {
     /// Without a full stop.

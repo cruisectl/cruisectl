@@ -120,6 +120,24 @@ fn an_opener_that_works_is_nothing_to_talk_about() {
     assert!(folder.path().join("seen").exists());
 }
 
+#[test]
+fn a_picture_that_nothing_opens_leads_to_a_message_with_its_place() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    let (mut app, link, inputs) = open_story(opener(&folder, 1));
+    let picture = "/data/trials/1/total one.png";
+
+    link.on_effect(Effect::ShowPicture(picture.into()));
+
+    let input = inputs.recv_timeout(Duration::from_secs(10));
+    let input = input.expect("the link should say that it failed");
+    handle(&mut app, input).expect("should work");
+    for text in ["The picture could not be opened", picture] {
+        assert!(screen(&app).contains(text), "{}", screen(&app));
+    }
+    let seen = fs::read_to_string(folder.path().join("seen")).expect("it ran");
+    assert_eq!(seen, format!("1,{picture},"), "one argument, and no shell");
+}
+
 /// One that hangs would go on for ever, since the end of the terminal doesn't reach it.
 #[test]
 fn closing_ends_pandoc() {

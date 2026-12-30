@@ -104,6 +104,7 @@ for a person to tick.
 
 * The tests passed on the computer of the person who started the agent.
 * No other agent has reviewed it yet.
+* Nobody tried the running app, because cruisectl knows no command to start it.
 
 ### What the agent says
 

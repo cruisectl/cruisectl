@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::findings::Findings;
 use super::outside::Failure;
 use super::seen_notes::seen_notes;
+use super::seen_trial::seen_trial;
 use super::settle::{safe_review, to_settle};
 use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines, cut_after};
@@ -33,6 +34,8 @@ const LONGEST_LOOK: Duration = Duration::from_secs(5);
 const LONGEST_COMPARISON: Duration = Duration::from_secs(30);
 
 const NO_FINDINGS: &str = "Some of what the review has found can't be read any more.";
+const NO_WORDS_ABOUT_TRIAL: &str =
+    "Some of what was said about the last trial of the app can't be read any more.";
 const LOST_WORDS: &str = "What you told the agent when you handed the story over can't be read \
     any more, so no agent gets it.";
 const NO_TESTS: &str = "What the last run of the tests said can't be read any more.";
@@ -55,7 +58,18 @@ impl Works {
         let findings = book.notes(NoteKind::Finding, work).await;
         let findings = findings.map_err(|error| error.to_string())?;
         let (seen, earlier) = seen_notes(&saved.work, &steps.items);
+        let trial = seen_trial(&saved.work, &findings, &steps.items);
         let mut page = page(&saved.beside, steps, &notes);
+        let known = Findings::of(&findings, &saved.work);
+        match trial {
+            Ok(trial) => {
+                page.trial = trial;
+                let is_lost = known.has_lost_words_about_trial();
+                page.unread
+                    .extend(is_lost.then(|| NO_WORDS_ABOUT_TRIAL.into()));
+            }
+            Err(lost) => page.unread.push(lost),
+        }
         (page.notes, page.earlier_notes) = (seen, earlier);
         let lost = match &saved.work.hold {
             Some(Hold::Needs(Need::LinesLost { .. })) => {
@@ -67,16 +81,14 @@ impl Works {
             }
             _ => Ok(LostInMerge::default()),
         };
-        page.review = Findings::of(&findings, &saved.work)
-            .seen_review(&saved.work)
-            .map(safe_review);
+        page.review = known.seen_review(&saved.work).map(safe_review);
         page.to_settle = to_settle(&saved, &findings, &lost);
         let asked = page.to_settle.as_ref().map(|asked| &asked.what);
         let has_findings = matches!(
             asked,
             Some(Unsettled::Disputed(_) | Unsettled::WrongWords(_))
         );
-        if has_findings && !Findings::of(&findings, &saved.work).is_complete {
+        if has_findings && !known.is_review_whole {
             page.unread.push(NO_FINDINGS.into());
         }
         match folder {
@@ -135,6 +147,7 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         plan,
         setup,
         tests,
+        trial: None,
         notes: Vec::new(),
         earlier_notes: 0,
         folder: None,
