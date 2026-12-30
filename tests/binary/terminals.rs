@@ -21,7 +21,8 @@ fn shell(home: &Home) -> Ui {
 
 fn leave(ui: &mut Ui) {
     ui.press(WAY_OUT);
-    ui.wait_for(&["NAVIGATION"]);
+    // A question of the program may be open then.
+    ui.wait_until("navigation", |screen| !screen.contains("TYPING"));
 }
 
 #[test]
@@ -36,7 +37,7 @@ fn a_shell_keeps_running_after_the_ui_is_closed() {
     ui.wait_for(&["DEMO", "PAY-155"]);
     // It is in its pane again.
     ui.command(":agents");
-    ui.wait_for(&["NAVIGATION", "ready"]);
+    ui.wait_for(&["i Type", "ready"]);
     ui.press("i");
     ui.wait_for(&["TYPING"]);
     ui.press("echo \"it is $kept\"\r");
@@ -77,7 +78,7 @@ fn exact_keys_reach_the_program_and_lead_out() {
     ui.wait_for(&["^A^[x"]);
     ui.press("\x1b[99;5u");
     ui.press("\x1b[113;5u\x1b[113;5:3u");
-    ui.wait_for(&["NAVIGATION"]);
+    ui.wait_for(&["i Type"]);
     ui.quit();
 }
 
@@ -166,7 +167,7 @@ fn a_shell_that_died_with_its_engine_takes_no_keys() {
     });
 
     ui.wait_until("the end of the shell", |screen| {
-        !screen.contains("NAVIGATION") && !screen.contains("TYPING")
+        !screen.contains("i Type") && !screen.contains("TYPING")
     });
     // If the new engine tells first which sessions there are, the list is back
     // instead of the last text, and the key would be for another program.
@@ -195,7 +196,7 @@ fn the_key_in_the_settings_leads_out() {
     ui.press("\r");
     ui.wait_for(&["^Q", "TYPING"]);
     ui.press("\x1b[24~");
-    ui.wait_for(&["NAVIGATION"]);
+    ui.wait_for(&["i Type"]);
     ui.quit();
 }
 
@@ -212,7 +213,7 @@ fn two_shells(home: &Home) -> Ui {
     ui.wait_for(&["What opens on the right?", "The list of sessions"]);
     // The last entry. The next shell takes its place.
     ui.answer("G\r");
-    ui.wait_for(&["─ shell in", "─ Sessions"]);
+    ui.wait_for(&["─ shell in", "━ Sessions"]);
     ui.command(":shell");
     ui.wait_for(&["TYPING"]);
     ui.press("echo se''cond\r");
@@ -234,7 +235,7 @@ fn panes_are_there_again_after_a_restart() {
     let mut ui = home.open_sized(&["--demo"], 160, 45);
     ui.wait_for(&["DEMO", "PAY-155"]);
     ui.command(":agents");
-    ui.wait_for(&["first", "second", "NAVIGATION", "│"]);
+    ui.wait_for(&["first", "second", "i Type", "│"]);
     ui.quit();
 }
 

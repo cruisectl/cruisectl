@@ -60,8 +60,12 @@ impl App {
     fn draw_placed(&self, frame: &mut Frame, placed: &Placed, view: Option<&View>) {
         let pane = placed.pane;
         if let Some(title) = placed.title {
-            let parts = self.title_of(pane, title.width);
-            draw_head(frame.buffer_mut(), title, self.theme, parts);
+            let parts = self.title_of(pane);
+            // Without a title, it looks like the other screens. A question has the keys
+            // while it is open.
+            let is_free = !parts.is_empty() && self.dialog().is_none();
+            let has_keys = is_free && pane == self.panes.focused();
+            draw_head(frame.buffer_mut(), title, self.theme, has_keys, parts);
             if !self.panes.is_alone() {
                 self.hits.add(title, Target::Title(pane));
             }
@@ -92,7 +96,7 @@ impl App {
     }
 
     /// Who is there, how it is, and whether it needs the user.
-    fn title_of(&self, pane: PaneId, room: u16) -> Vec<Span<'static>> {
+    fn title_of(&self, pane: PaneId) -> Vec<Span<'static>> {
         let terminal = self.panes.terminal_in(pane);
         let terminal = terminal.filter(|_| self.story_in(pane).is_none());
         let is_alone = self.panes.is_alone();
@@ -103,13 +107,12 @@ impl App {
             is_focused: pane == self.panes.focused(),
             is_typing: self.is_typing(),
             is_alone,
-            room,
             hidden: self.panes.place_among_hidden(pane),
         };
         if let Some(terminal) = terminal {
             return self.panes.head_of(terminal, &head, self.theme);
         }
-        let mut parts = self.panes.first_parts(&head, None, self.theme);
+        let mut parts = Panes::first_parts(&head, None, self.theme);
         parts.push(Span::styled(self.pane_name(pane), self.theme.title()));
         parts
     }

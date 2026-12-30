@@ -3,7 +3,7 @@ source: tests/ui/telling_sessions.rs
 expression: ui.text()
 ---
  My work 6  Board  Backlog  Pipelines [Agents 1] Log         DEMO   4 days left
-─ NAVIGATION ─ claude on PAY-151 ─ ● working ───────────────────────────────────
+─ claude on PAY-151 ─ ● working ────────────────────────────────────────────────
 >
 
 

@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::split_support::*;
 use super::support::*;
 
-const BADGE: &str = "TYPING IN 2 SESSIONS";
+const BADGE: &str = "TYPING to 2 sessions";
 
 /// Three shells, of which the first two are chosen. The second one has the
 /// focus.

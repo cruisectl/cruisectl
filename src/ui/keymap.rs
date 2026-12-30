@@ -13,6 +13,8 @@ use super::suggest::closest;
 pub struct Binding {
     pub action: &'static Action,
     pub keys: Vec<Vec<Key>>,
+    /// Whether they are from the user's settings.
+    pub is_own: bool,
 }
 
 /// A mistake in the changed keys.
@@ -126,6 +128,7 @@ fn default_binding(action: &'static Action) -> Binding {
         action,
         // A test compares these with the expected keys, so none gets lost here.
         keys: keys.filter_map(|text| parse_sequence(text).ok()).collect(),
+        is_own: false,
     }
 }
 
@@ -149,7 +152,12 @@ fn custom_binding(action: &'static Action, typed: &[String]) -> (Binding, Vec<Ke
     if typed.is_empty() && needs_key(action) {
         report(format!("{name} needs a key."));
     }
-    (Binding { action, keys }, problems)
+    let binding = Binding {
+        action,
+        keys,
+        is_own: true,
+    };
+    (binding, problems)
 }
 
 fn unknown_actions(overrides: &BTreeMap<String, Vec<String>>) -> Vec<KeyProblem> {

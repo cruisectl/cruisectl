@@ -1,4 +1,4 @@
-//! Draws the open terminal with a line above it that says where the keys go.
+//! Draws the open terminal, and the title in the line above it.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -18,9 +18,6 @@ use crate::ui::theme::Theme;
 /// How `Ctrl+\` is shown as long as it waits for the next key.
 pub(super) const HELD: &str = "Ctrl+\\";
 
-/// Below this, a title says less.
-const NARROW: u16 = 60;
-
 /// What the title depends on besides the pane.
 pub(super) struct Head {
     pub is_focused: bool,
@@ -28,8 +25,6 @@ pub(super) struct Head {
     pub is_typing: bool,
     /// Whether there is no other pane and no other tab.
     pub is_alone: bool,
-    /// The columns of the title.
-    pub room: u16,
     /// The number of the pane and of all, if some are out of view.
     pub hidden: Option<(usize, usize)>,
 }
@@ -61,13 +56,15 @@ impl App {
         frame.render_widget(Span::styled(text, self.theme.dim()), body);
     }
 
-    /// The only hint while typing, which is also the way out for the mouse.
+    /// The way out, also for the mouse, and what leads to the panes beside.
     pub(super) fn typing_hints(&self) -> Vec<Hint> {
         let leave = |keys: &str, what| Hint::new(keys, what, Target::Cmd(Cmd::LeaveTyping));
         if self.is_pane_dead() {
             return vec![leave("Esc", "Stop typing")];
         }
-        vec![leave(&self.panes.way_out.shown(), "Stop typing")]
+        let mut hints = vec![leave(&self.panes.way_out.shown(), "Stop typing")];
+        hints.extend(self.side_hints());
+        self.beside_name(hints)
     }
 
     /// What works in a terminal in navigation mode, the most useful first.
@@ -105,40 +102,19 @@ impl App {
 }
 
 impl Panes {
-    /// What comes before the name: where the keys go, and what the user should
-    /// see first.
+    /// What comes before the name, as the user should see it first.
     pub(super) fn first_parts(
-        &self,
         head: &Head,
         pane: Option<&Pane>,
         theme: Theme,
     ) -> Vec<Span<'static>> {
-        let mode = match pane {
-            Some(pane) if pane.has_ended() => {
-                Some(Span::styled("ENDED", theme.warning().bold().reversed()))
-            }
-            Some(_) if head.is_focused && head.is_typing => {
-                let text = match self.recipients().len() {
-                    0 | 1 => "TYPING".into(),
-                    count => format!("TYPING IN {count} SESSIONS"),
-                };
-                Some(Span::styled(text, theme.typing()))
-            }
-            _ if head.is_focused => {
-                let text = if head.room < NARROW {
-                    "NAV"
-                } else {
-                    "NAVIGATION"
-                };
-                Some(Span::styled(text, theme.selected()))
-            }
-            _ => None,
-        };
+        let ended = || Span::styled("ENDED", theme.warning().bold().reversed());
+        let ended = pane.filter(|pane| pane.has_ended()).map(|_| ended());
         let hidden = head.hidden.map(|(place, all)| {
             let text = format!("{place} of {all} panes");
             Span::styled(text, theme.warning())
         });
-        mode.into_iter().chain(hidden).collect()
+        ended.into_iter().chain(hidden).collect()
     }
 
     /// Whether it was chosen for typing into several at once.
@@ -162,7 +138,7 @@ impl Panes {
     pub(super) fn head_of(&self, pane: &Pane, head: &Head, theme: Theme) -> Vec<Span<'static>> {
         let session = pane.session();
         let named = session.and_then(|id| self.session_name(id));
-        let mut parts = self.first_parts(head, Some(pane), theme);
+        let mut parts = Self::first_parts(head, Some(pane), theme);
         if !head.is_alone && named.as_ref().is_some_and(|(_, state)| needs_user(state)) {
             let style = theme.warning().bold().reversed();
             parts.push(Span::styled("NEEDS YOU", style));

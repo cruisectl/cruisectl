@@ -5,7 +5,7 @@ use super::Live;
 use super::order::{Listed, RepoOrder};
 use super::prepare::preparing;
 use crate::agent::live::{Brief, INSTRUCTIONS, LiveError};
-use crate::agent::{check_model, check_program};
+use crate::agent::{check_model, check_terminal};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, MissingFolder, RepoConfig};
@@ -442,7 +442,7 @@ fn may_start(
     program: Option<Program>,
 ) -> Result<Option<String>, String> {
     let program = program.ok_or_else(|| LiveError::NotYet(clean(id)).to_string())?;
-    check_program(program).map_err(|error| error.to_string())?;
+    check_terminal(program).map_err(|error| error.to_string())?;
     may_work(config, repo, id)?;
     let model = model_for(config, repo, Some(story), id)?;
     check_model(program, model.as_deref()).map_err(|error| error.to_string())?;

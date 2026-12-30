@@ -98,7 +98,7 @@ fn a_key_goes_on_with_an_agent_and_opens_its_terminal() {
     answer(&mut ui, ask, AgentAnswer::Started(NEW));
     assert!(terminal_is_open(&mut ui, NEW), "{}", ui.text());
     // What is still on its way from the keyboard was meant for something else.
-    assert!(ui.shows("NAVIGATION"), "{}", ui.text());
+    assert!(ui.shows("i Type"), "{}", ui.text());
     assert!(!ui.shows("TYPING"), "{}", ui.text());
 }
 

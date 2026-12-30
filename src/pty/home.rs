@@ -5,9 +5,12 @@
 //! there, and the agent can change it. What it may not change, or what has to stay
 //! for its next step, lies on top of it.
 
+use std::fmt;
 use std::fs::File;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+
+use zeroize::Zeroizing;
 
 use super::places::{keep_apart, keep_plain, open, real};
 
@@ -34,8 +37,25 @@ pub struct AgentHome {
     pub elsewhere: Vec<(PathBuf, PathBuf)>,
     /// The program gets these whatever they are called. None may be secret.
     pub variables: Vec<(String, String)>,
+    /// The same for a login that the program takes in no other way. Its own user can read
+    /// them, but no argument has them.
+    pub secrets: Vec<HomeSecret>,
     /// As long as somebody has it, nobody tidies up the folder.
     pub lock: Option<HomeLock>,
+}
+
+/// A variable that nobody may see. It can't be printed by accident, and its memory is wiped in
+/// the end.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HomeSecret {
+    pub name: &'static str,
+    pub value: Zeroizing<String>,
+}
+
+impl fmt::Debug for HomeSecret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}=***", self.name)
+    }
 }
 
 /// An open file that is locked.
@@ -68,6 +88,7 @@ impl AgentHome {
             reads: Vec::new(),
             elsewhere: Vec::new(),
             variables: Vec::new(),
+            secrets: Vec::new(),
             lock: None,
         }
     }

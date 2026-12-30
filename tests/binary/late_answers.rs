@@ -81,7 +81,7 @@ fn late_answers_in_pieces_type_nothing_into_a_program() {
 
     ui.wait_for(&["beforeafter^[^[]1"]);
     ui.press("\x11");
-    ui.wait_for(&["NAVIGATION"]);
+    ui.wait_for(&["i Type"]);
     ui.quit();
 }
 

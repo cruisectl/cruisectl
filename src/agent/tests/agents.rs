@@ -6,10 +6,11 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use crate::agent::agents::{Agent, agent_of};
-use crate::agent::home::{Folders, needs, prepare};
+use crate::agent::home::{Folders, needs};
 use crate::agent::live::LiveError;
 use crate::agent::{
-    agent_programs, check_model, check_program, goes_on_in_terminal, price_of, receiver_of,
+    agent_programs, check_model, check_program, check_terminal, goes_on_in_terminal, price_of,
+    receiver_of,
 };
 use crate::ai::Program;
 use crate::domain::Price;
@@ -18,23 +19,32 @@ use crate::domain::Price;
 #[test]
 fn only_programs_with_known_rights_are_agents() {
     let able: Vec<_> = agent_programs().collect();
-    let (claude, open_code) = (Program::Claude, Program::OpenCode);
-    assert_eq!(able, [claude, open_code, Program::Codex, Program::Gemini]);
+    let all = [
+        Program::Claude,
+        Program::Copilot,
+        Program::OpenCode,
+        Program::Codex,
+        Program::Gemini,
+    ];
+    assert_eq!(able, all);
     for program in Program::ALL {
         assert_eq!(check_program(program).is_ok(), able.contains(&program));
     }
 }
 
+/// There, it would start what a repo names.
 #[test]
-fn one_that_is_refused_says_why_whatever_is_asked_about_it() {
-    let refused = || Err(LiveError::UnknownRights(Program::Copilot));
-    assert_eq!(check_program(Program::Copilot), refused());
-    assert_eq!(check_model(Program::Copilot, Some("gpt-5")), refused());
-    assert!(!goes_on_in_terminal(Program::Copilot));
-    assert_eq!(price_of(Program::Copilot, None), Price::Told);
-    let data = tempfile::tempdir().expect("a folder");
-    assert!(prepare(data.path(), Program::Copilot).is_err());
-    assert!(!data.path().join("agent-homes").exists());
+fn only_copilot_can_not_work_in_a_terminal() {
+    for program in Program::ALL {
+        let refused = Err(LiveError::OnlyByItself(program));
+        let expected = if program == Program::Copilot {
+            refused
+        } else {
+            Ok(())
+        };
+        assert_eq!(check_terminal(program), expected);
+    }
+    assert_eq!(check_model(Program::Copilot, Some("gpt-5")), Ok(()));
 }
 
 /// The service of Claude Code is asked whose login a renewed one is. No key of another
@@ -63,6 +73,7 @@ fn it_is_known_which_agents_say_what_they_cost() {
     assert_eq!(price(Program::Codex, "gpt-6-sol"), Price::Untold);
     assert_eq!(price_of(Program::Codex, None), Price::Untold);
     assert_eq!(price_of(Program::Gemini, None), Price::Untold);
+    assert_eq!(price_of(Program::Copilot, None), Price::TellsSome);
     let open_code = |model| price(Program::OpenCode, model);
     assert_eq!(open_code("openai/gpt-6-sol"), Price::TellsSome);
     // Nobody pays for that one.
@@ -75,6 +86,7 @@ fn it_is_known_which_service_gets_the_code_from_an_agent() {
     assert_eq!(receiver_of(Program::Claude, None), Some("Anthropic"));
     assert_eq!(receiver_of(Program::Codex, None), Some("OpenAI"));
     assert_eq!(receiver_of(Program::Gemini, None), Some("Google"));
+    assert_eq!(receiver_of(Program::Copilot, None), Some("GitHub"));
     let open_code = |model| receiver_of(Program::OpenCode, Some(model));
     assert_eq!(open_code("anthropic/claude-opus-5"), Some("Anthropic"));
     assert_eq!(open_code("openai/gpt-6-sol"), Some("OpenAI"));
@@ -82,12 +94,11 @@ fn it_is_known_which_service_gets_the_code_from_an_agent() {
     assert_eq!(open_code("openrouter/some/model"), Some("OpenRouter"));
     // Only Ollama can say where that one runs.
     assert_eq!(open_code("ollama/qwen3:8b"), None);
-    // These never start.
+    // It never starts.
     assert_eq!(open_code("unknown/model"), None);
-    assert_eq!(receiver_of(Program::Copilot, None), None);
 }
 
-const TOKEN: &str = "made-up-key-0123456789";
+const TOKEN: &str = "made_up_key_0123456789";
 
 fn put(file: &Path, text: &str) {
     fs::create_dir_all(file.parent().expect("a folder")).expect("a folder");
@@ -105,6 +116,8 @@ fn login_of_open_code(service: &str) -> Value {
 
 const OF_CODEX: &str = "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.";
 const OF_GEMINI: &str = "Gemini CLI needs an API key of Google. An account of Google doesn't work.";
+const OF_COPILOT: &str = "GitHub Copilot CLI needs a fine-grained token of GitHub that only has \
+                          the permission \"Copilot Requests\". Another login doesn't work.";
 const OF_OPEN_CODE: &str =
     "OpenCode needs an API key for anthropic. An account there doesn't work.";
 const FOR_ANTHROPIC: Option<&str> = Some("anthropic/claude-sonnet-5");
@@ -120,7 +133,7 @@ fn a_missing_login_is_named_before_the_start() {
     let of_open_code = needs(Program::OpenCode, FOR_ANTHROPIC);
     assert_eq!(of_open_code.as_deref(), Some(OF_OPEN_CODE));
     assert_eq!(needs(Program::OpenCode, Some("ollama/qwen3:8b")), None);
-    assert_eq!(needs(Program::Copilot, None), None, "it is refused anyway");
+    assert_eq!(needs(Program::Copilot, None).as_deref(), Some(OF_COPILOT));
     assert!(!data.path().join("agent-homes").exists(), "it only looks");
 }
 
@@ -134,7 +147,10 @@ fn only_a_login_that_a_start_would_take_is_there() {
     let for_this = login_of_open_code("anthropic").to_string();
     let of_google = json!({"GEMINI_API_KEY": TOKEN}).to_string();
     let strange = json!({"GEMINI_API_KEY": format!("{TOKEN}\nX=1")}).to_string();
+    let of_github =
+        |start: &str| json!({"COPILOT_GITHUB_TOKEN": format!("{start}{TOKEN}")}).to_string();
     let codex = (Program::Codex, "auth.json", None);
+    let copilot = (Program::Copilot, "key.json", None);
     let gemini = (Program::Gemini, "key.json", None);
     let open_code = (Program::OpenCode, ".credentials.json", FOR_ANTHROPIC);
     for (name, (program, file, model), text, is_there) in [
@@ -148,6 +164,15 @@ fn only_a_login_that_a_start_would_take_is_there() {
         ("a key with a second line", gemini, &strange, false),
         ("half a key of Google", gemini, &of_google[..20], false),
         ("a key of Google", gemini, &of_google, true),
+        // These may do far more on GitHub.
+        ("a classic token", copilot, &of_github("ghp_"), false),
+        ("a login of gh", copilot, &of_github("gho_"), false),
+        (
+            "a fine-grained token",
+            copilot,
+            &of_github("github_pat_"),
+            true,
+        ),
     ] {
         let data = tempfile::tempdir().expect("a folder");
         let folders = Folders::new(data.path(), program);
