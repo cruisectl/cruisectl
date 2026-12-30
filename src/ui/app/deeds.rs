@@ -398,7 +398,7 @@ impl App {
             text: errand.text.or(text),
             ..errand
         };
-        let id = self.last_id + 1;
+        let id = self.front.last_id + 1;
         let asked = Asked {
             id,
             me,
@@ -407,7 +407,7 @@ impl App {
         };
         let effects = self.send_deed(asked, Consent::None);
         if !effects.is_empty() {
-            self.last_id = id;
+            self.front.last_id = id;
         }
         effects
     }
