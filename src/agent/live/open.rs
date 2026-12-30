@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::{LiveError, LiveJob, LiveStart, Places, live_start};
 use crate::agent::about::About;
-use crate::agent::agents::{Care, agent_of};
+use crate::agent::agents::{Care, agent_of, check_terminal};
 use crate::agent::home::{
     Folders, HomeError, delete_unused, is_conversation_gone, login_command, needs,
 };
@@ -114,6 +114,7 @@ impl LiveAgents for Runner {
 impl Runner {
     async fn open_live(&self, place: &AgentPlace, job: LiveJob) -> Result<Opened, Refusal> {
         let (program, conversation) = (job.choice.program, job.conversation.id);
+        check_terminal(program).map_err(|error| unusable(&error))?;
         self.check_company(program).await?;
         let agent = agent_of(program).map_err(|error| unusable(&error))?;
         let place = &agent.place(self, place).await?;
