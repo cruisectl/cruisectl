@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::new_story::What;
 use super::ready_many::AT_WORK;
-use super::{App, Effect};
+use super::{App, Effect, around};
 use crate::domain::{
     AiRequest, Holds, Readiness, ReadyBy, Story, StoryKey, StoryMark, StoryRequest, is_unstarted,
 };
@@ -97,7 +97,7 @@ impl App {
             Some(mark) => Ok(mark.answer.questions_as_comment()),
         };
         match questions {
-            Ok(text) => self.write_questions(key, text),
+            Ok(text) => self.posts.write_questions(key, text, &mut around!(self)),
             Err(why) => {
                 self.front.messages.inform(&why);
                 Vec::new()

@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::dialogs::Dialog;
 use super::menu::Menu;
+use super::posts::unsaved_hours;
 use super::questions::Question;
 use super::{App, Effect, NewFile, SavedFile, reports, slides};
 use crate::domain::report::{ReportOf, ToldPage};
@@ -166,7 +167,7 @@ impl App {
         let report = pages.find_map(|page| page.screen.report());
         [
             slides.and_then(slides::unsaved),
-            self.unsaved_hours(),
+            report.and_then(unsaved_hours),
             report.and_then(reports::unsaved_text),
         ]
     }

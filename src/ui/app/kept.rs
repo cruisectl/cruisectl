@@ -3,8 +3,9 @@
 
 use uuid::Uuid;
 
-use super::App;
+use super::messages::Messages;
 use super::new_story::Asked;
+use super::{App, posts};
 use crate::domain::{EditStage, JiraAccount, PostStage, Snapshot, StoryKey, UnsavedStage};
 
 const SAVING: &str = "Saving...";
@@ -43,30 +44,75 @@ impl Rest {
     }
 }
 
+/// The snapshot, if it shows all that this account has.
+pub(super) fn all_of<'a>(
+    snapshot: Option<&'a Snapshot>,
+    account: Option<&JiraAccount>,
+) -> Option<&'a Snapshot> {
+    let snapshot = snapshot.filter(|s| !s.is_cut);
+    snapshot.filter(|s| s.account.as_ref() == account)
+}
+
+/// Where a comment or a log entry is.
+pub(super) fn rest_of_post(
+    snapshot: Option<&Snapshot>,
+    account: Option<&JiraAccount>,
+    id: Uuid,
+) -> Rest {
+    let Some(snapshot) = all_of(snapshot, account) else {
+        return Rest::Unknown;
+    };
+    match snapshot.posts.iter().find(|post| post.id == id) {
+        None => Rest::Gone,
+        Some(post) if post.stage == PostStage::Sending => Rest::OnItsWay,
+        Some(post) if post.stage == PostStage::Arrived => Rest::InJira,
+        Some(post) if post.is_on_disk => Rest::OnDisk,
+        Some(_) => Rest::InMemory,
+    }
+}
+
+/// What to say as long as the engine saves the text of a closed form. `later`
+/// gets the words for then.
+pub(super) fn wait_for_save(kept: String, later: &mut Option<String>) -> String {
+    *later = Some(kept);
+    SAVING.into()
+}
+
+/// The engine has saved the text of a closed form, but maybe not as the user
+/// thinks: `moved` says why. `is_saving` is whether it still saves that of another one.
+pub(super) fn say_kept(
+    kept: Option<&str>,
+    moved: Option<&str>,
+    is_foreign: bool,
+    is_saving: bool,
+    messages: &mut Messages,
+) {
+    if let Some(why) = moved {
+        end_saving(is_saving, messages);
+        messages.fail(why);
+    } else if let Some(kept) = kept.filter(|_| !is_saving) {
+        let text = if is_foreign { ELSEWHERE } else { kept };
+        messages.go_on(SAVING, text);
+    }
+}
+
+/// Something else became of the text of a closed form. `is_saving` is as in [`say_kept`].
+pub(super) fn end_saving(is_saving: bool, messages: &mut Messages) {
+    if !is_saving {
+        messages.take_back(SAVING);
+    }
+}
+
+/// The engine ended before it said whether it saved the text.
+pub(super) fn say_unknown_save(messages: &mut Messages) {
+    messages.take_back(SAVING);
+    messages.fail(UNKNOWN);
+}
+
 impl App {
-    /// The snapshot, if it shows all that this account has.
-    pub(super) fn all_of(&self, account: Option<&JiraAccount>) -> Option<&Snapshot> {
-        let snapshot = self.snapshot.as_ref().filter(|s| !s.is_cut);
-        snapshot.filter(|s| s.account.as_ref() == account)
-    }
-
-    /// Where a comment or a log entry is.
-    pub(super) fn rest_of_post(&self, account: Option<&JiraAccount>, id: Uuid) -> Rest {
-        let Some(snapshot) = self.all_of(account) else {
-            return Rest::Unknown;
-        };
-        match snapshot.posts.iter().find(|post| post.id == id) {
-            None => Rest::Gone,
-            Some(post) if post.stage == PostStage::Sending => Rest::OnItsWay,
-            Some(post) if post.stage == PostStage::Arrived => Rest::InJira,
-            Some(post) if post.is_on_disk => Rest::OnDisk,
-            Some(_) => Rest::InMemory,
-        }
-    }
-
-    /// The same for a new story.
+    /// Where a new story is.
     pub(super) fn rest_of_story(&self, account: Option<&JiraAccount>, id: Uuid) -> Rest {
-        let Some(snapshot) = self.all_of(account) else {
+        let Some(snapshot) = all_of(self.snapshot.as_ref(), account) else {
             return Rest::Unknown;
         };
         match snapshot.unsaved.iter().find(|story| story.id == id) {
@@ -83,7 +129,7 @@ impl App {
     /// The same for a change of this story. A story has one sign for all its
     /// changes, and none if they leave it as it is.
     pub(super) fn rest_of_edit(&self, account: Option<&JiraAccount>, key: &StoryKey) -> Rest {
-        let Some(snapshot) = self.all_of(account) else {
+        let Some(snapshot) = all_of(self.snapshot.as_ref(), account) else {
             return Rest::Unknown;
         };
         match snapshot.edits.iter().find(|edit| edit.key == *key) {
@@ -98,7 +144,8 @@ impl App {
     /// new story.
     pub(super) fn are_open_texts_there(&mut self) -> [bool; 2] {
         let is_there = |rest| matches!(rest, Rest::OnDisk | Rest::InMemory | Rest::OnItsWay);
-        [self.rest_of_open_post(), self.rest_of_open_story()].map(is_there)
+        let post = posts::rest_of_open(&self.front, self.snapshot.as_ref());
+        [post, self.rest_of_open_story()].map(is_there)
     }
 
     /// After a lost answer, cruisectl can find in Jira what is still open in a form. That
@@ -106,9 +153,9 @@ impl App {
     pub(super) fn tell_gone(&mut self, were_there: [bool; 2]) {
         let is_gone = |rest| matches!(rest, Rest::Gone | Rest::InJira);
         let [post, story] = were_there;
-        if post && is_gone(self.rest_of_open_post()) {
-            let text = self.says(GONE_POST);
-            self.tell_saved_post(&text);
+        let snapshot = self.snapshot.as_ref();
+        if post && is_gone(posts::rest_of_open(&self.front, snapshot)) {
+            posts::tell_saved(&self.says(GONE_POST), &mut self.front);
         }
         if story && is_gone(self.rest_of_open_story()) {
             let text = self.says(GONE_STORY);
@@ -116,40 +163,8 @@ impl App {
         }
     }
 
-    /// What to say as long as the engine saves the text of a closed form. `later`
-    /// gets the words for then.
-    pub(super) fn wait_for_save(kept: String, later: &mut Option<String>) -> String {
-        *later = Some(kept);
-        SAVING.into()
-    }
-
-    /// The engine has saved the text of a closed form, but maybe not as the user
-    /// thinks: `moved` says why.
-    pub(super) fn say_kept(&mut self, kept: Option<&str>, moved: Option<&str>, is_foreign: bool) {
-        if let Some(why) = moved {
-            self.end_saving();
-            self.front.messages.fail(why);
-        } else if let Some(kept) = kept.filter(|_| !self.is_saving()) {
-            let text = if is_foreign { ELSEWHERE } else { kept };
-            self.front.messages.go_on(SAVING, text);
-        }
-    }
-
     /// Whether the engine still saves the text of another closed form.
-    fn is_saving(&self) -> bool {
+    pub(super) fn is_saving(&self) -> bool {
         self.asked.iter().any(Asked::is_saving) || self.posts.is_saving()
-    }
-
-    /// Something else became of the text of a closed form.
-    pub(super) fn end_saving(&mut self) {
-        if !self.is_saving() {
-            self.front.messages.take_back(SAVING);
-        }
-    }
-
-    /// The engine ended before it said whether it saved the text.
-    pub(super) fn say_unknown_save(&mut self) {
-        self.front.messages.take_back(SAVING);
-        self.front.messages.fail(UNKNOWN);
     }
 }

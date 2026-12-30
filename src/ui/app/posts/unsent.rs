@@ -3,11 +3,13 @@
 
 use std::collections::HashSet;
 
+use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::{App, Dialog, Effect, title};
+use super::{App, Around, CHANGED, Dialog, Effect, Posts, title};
 use crate::domain::{PostRequest, PostStage, StoryService, UnsentPost};
 use crate::ui::app::menu::Menu;
+use crate::ui::app::subject::Subject;
 use crate::ui::hits::Target;
 use crate::ui::text::clean;
 
@@ -16,55 +18,63 @@ const TOO_MUCH: &str = "It's not known whether Jira has all your comments: there
                         to show.";
 const NO_DATA: &str = "It's not known yet whether Jira has all your comments.";
 
-impl App {
-    /// Lists them all, also those of stories that no screen shows any more.
-    pub(in crate::ui::app) fn show_unsent(&mut self) {
-        let posts = self.snapshot.iter().flat_map(|s| &s.posts);
-        let entries = posts.map(|x| (label(x, self.service()), Target::Post(x.id)));
-        let entries: Vec<_> = entries.collect();
-        let posts = self.snapshot.iter().flat_map(|s| &s.posts);
-        let menu = Menu::new(heading(posts), entries, self.subject());
-        if menu.is_none() {
-            let text = match &self.snapshot {
-                Some(snapshot) if snapshot.is_cut => TOO_MUCH,
-                Some(_) => NONE,
-                None => NO_DATA,
-            };
-            self.front.messages.inform(&self.says(text));
-        }
-        self.front.dialogs.extend(menu.map(Dialog::Menu));
-    }
-
-    /// Goes on with one of them.
-    pub(in crate::ui::app) fn open_unsent(&mut self, id: Uuid) -> Vec<Effect> {
-        let mut posts = self.snapshot.iter().flat_map(|s| &s.posts);
-        let Some(post) = posts.find(|post| post.id == id).cloned() else {
-            self.say_changed();
-            return Vec::new();
+/// Lists them all, also those of stories that no screen shows any more.
+pub(in crate::ui::app) fn show_unsent(around: &mut Around, subject: Subject) {
+    let service = around.service();
+    let posts = around.snapshot.iter().flat_map(|s| &s.posts);
+    let entries = posts
+        .clone()
+        .map(|x| (label(x, service), Target::Post(x.id)));
+    let entries: Vec<_> = entries.collect();
+    let menu = Menu::new(heading(posts), entries, subject);
+    if menu.is_none() {
+        let text = match around.snapshot {
+            Some(snapshot) if snapshot.is_cut => TOO_MUCH,
+            Some(_) => NONE,
+            None => NO_DATA,
         };
-        if post.stage == PostStage::Sending {
-            self.front
-                .messages
-                .inform(&self.says("This is on its way to Jira."));
-            return Vec::new();
-        }
-        let heading = title(&post.key.0, &post.kind);
-        self.open_post(PostRequest::Open { id }, &heading)
+        around.front.messages.inform(&service.says(text));
     }
+    around.front.dialogs.extend(menu.map(Dialog::Menu));
+}
 
+impl App {
     /// The unsent one in the row with the cursor.
     pub(in crate::ui::app) fn unsent_at_cursor(&self) -> Option<Uuid> {
         self.detail.as_ref()?.unsent(self.snapshot.as_ref()?)
     }
+}
 
-    /// Says once that there are some, also after a new start.
-    pub(in crate::ui::app) fn tell_unsent(&mut self) {
+impl Posts {
+    /// Goes on with one of them.
+    pub(in crate::ui::app) fn open_unsent(&mut self, id: Uuid, around: &mut Around) -> Vec<Effect> {
+        let mut posts = around.snapshot.iter().flat_map(|s| &s.posts);
+        let Some(post) = posts.find(|post| post.id == id) else {
+            around.front.messages.inform(CHANGED);
+            return Vec::new();
+        };
+        if post.stage == PostStage::Sending {
+            let text = around.says("This is on its way to Jira.");
+            around.front.messages.inform(&text);
+            return Vec::new();
+        }
+        let heading = title(&post.key.0, &post.kind);
+        self.open(PostRequest::Open { id }, &heading, around)
+    }
+
+    /// Says once that there are some, also after a new start. `is_first` is whether no snapshot
+    /// came before this one, and `started` is when the window did.
+    pub(in crate::ui::app) fn tell_unsent(
+        &mut self,
+        is_first: bool,
+        started: Option<Timestamp>,
+        around: &mut Around,
+    ) {
         // The first snapshot tells about all.
-        let is_first = self.snapshots == 1;
         let is_open = |post: &&UnsentPost| {
             // The window before this one may have closed while the disk still wrote.
-            let is_from_before = self.started.is_some_and(|started| post.since < started);
-            let is_late = is_from_before && !self.posts.seen.contains(&post.id);
+            let is_from_before = started.is_some_and(|started| post.since < started);
+            let is_late = is_from_before && !self.seen.contains(&post.id);
             // The user has just written the others.
             let is_left = matches!(
                 post.stage,
@@ -75,20 +85,20 @@ impl App {
             );
             is_first || is_late || is_left
         };
-        let posts = self.snapshot.iter().flat_map(|s| &s.posts);
+        let posts = around.snapshot.iter().flat_map(|s| &s.posts);
         let open: HashSet<_> = posts
+            .clone()
             .filter(is_open)
             .map(|post| (post.id, post.stage == PostStage::Arrived))
             .collect();
-        if !open.is_subset(&self.posts.told) {
+        if !open.is_subset(&self.told) {
             let to_check = open.iter().filter(|(_, is_to_check)| *is_to_check).count();
-            let text = news(open.len() - to_check, to_check, self.service());
+            let text = news(open.len() - to_check, to_check, around.service());
             let offer = Some(Target::Typed(":unsent"));
-            self.front.messages.inform_with(&text, offer);
+            around.front.messages.inform_with(&text, offer);
         }
-        self.posts.told = open;
-        let posts = self.snapshot.iter().flat_map(|s| &s.posts);
-        self.posts.seen.extend(posts.map(|post| post.id));
+        self.told = open;
+        self.seen.extend(posts.map(|post| post.id));
     }
 }
 
