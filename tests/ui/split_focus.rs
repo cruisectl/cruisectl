@@ -154,6 +154,20 @@ fn going_to_the_list_ends_typing() {
     assert_eq!(split.typed(), text_of(&[]));
 }
 
+/// Letters are commands there, so nobody types on.
+#[test]
+fn the_hint_says_where_a_story_is() {
+    let mut split = Split::columns(LARGE, &["alpha"]);
+    split.list_beside('v');
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    split.keys("gs");
+    split.window("h");
+    split.keys("i");
+    let row = split.ui.hints();
+    assert!(row.contains("Alt+l Story"), "{row}");
+}
+
 /// The mouse can do it too.
 #[test]
 fn a_click_on_the_hint_goes_there() {
@@ -221,23 +235,48 @@ fn where_esc_and_a_letter_look_the_same_the_program_gets_them() {
     assert_eq!(thick(&split), ["shell in bravo"]);
 }
 
+/// Zellij goes to its own panes with these keys. Locked, it lets them through.
+#[test]
+fn keys_that_zellij_takes_are_not_shown_but_work() {
+    let zellij = Outer {
+        takes_alt: true,
+        ..Outer::default()
+    };
+    let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
+    split.inside(zellij.clone());
+    split.keys("i");
+    assert!(!split.ui.hints().contains("Alt"), "{}", split.ui.hints());
+    split.alt('h');
+    split.keys("x");
+    assert_eq!(split.typed(), text_of(&[("alpha", "x")]));
+
+    // Whoever sets a key knows that it arrives.
+    for (own, shown) in [("alt+b", "Alt+b Left"), ("alt+h", "Alt+h Left")] {
+        let mut split = typing_with_left_on(own);
+        split.inside(zellij.clone());
+        assert!(split.ui.hints().contains(shown), "{}", split.ui.hints());
+    }
+}
+
+/// Types in the right one of two shells, with this key for the pane on the left.
+fn typing_with_left_on(key: &str) -> Split {
+    let own = [("pane_left".to_string(), vec![key.to_string()])];
+    let keymap = KeyMap::with(&own.into()).expect("valid keys");
+    let mut ui = Ui::with(App::new(keymap));
+    ui.size = LARGE;
+    ui.app.on_message(same_version());
+    ui.app.on_message(ToUi::Snapshot(Box::new(with_shells(6))));
+    let mut split = Split::of(ui);
+    split.open("alpha");
+    split.beside('v', "bravo");
+    split.keys("i");
+    split
+}
+
 /// Anything without `Alt` is for the program.
 #[test]
 fn keys_of_your_own_with_alt_work_while_typing() {
-    let keys = |key: &str| {
-        let own = [("pane_left".to_string(), vec![key.to_string()])];
-        let keymap = KeyMap::with(&own.into()).expect("valid keys");
-        let mut ui = Ui::with(App::new(keymap));
-        ui.size = LARGE;
-        ui.app.on_message(same_version());
-        ui.app.on_message(ToUi::Snapshot(Box::new(with_shells(6))));
-        let mut split = Split::of(ui);
-        split.open("alpha");
-        split.beside('v', "bravo");
-        split.keys("i");
-        split
-    };
-    let mut split = keys("alt+b");
+    let mut split = typing_with_left_on("alt+b");
     assert!(
         split.ui.hints().contains("Alt+b Left"),
         "{}",
@@ -248,7 +287,7 @@ fn keys_of_your_own_with_alt_work_while_typing() {
     split.keys("x");
     assert_eq!(split.typed(), text_of(&[("alpha", "x"), ("bravo", "M-h")]));
 
-    let mut split = keys("%");
+    let mut split = typing_with_left_on("%");
     assert!(!split.ui.hints().contains("Left"), "{}", split.ui.hints());
     split.keys("%");
     assert_eq!(split.typed(), text_of(&[("bravo", "%")]));

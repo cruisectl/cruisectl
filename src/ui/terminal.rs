@@ -125,6 +125,7 @@ pub fn run(
     let theme = kind::theme(variable, &answers.outer.colors);
     let outer = Outer {
         joins_escape: kind::joins_escape(variable),
+        takes_alt: is_in_zellij(),
         ..answers.outer
     };
     let mut app = app.with_theme(theme).with_outer(outer);

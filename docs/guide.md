@@ -619,7 +619,7 @@ cruisectl can't tell when OpenCode, Codex or Gemini CLI has reached a usage limi
 
 `:agents` can show several sessions, shells and stories side by side, so you can follow them at once. The keys are those of Vim. The thick line stands above the pane that has them. Press `Ctrl+w` and look at the last line: it says what can follow. You may keep `Ctrl` pressed for the second key.
 
-While you type, `Ctrl+w` goes to the program. `Alt` with `h`, `j`, `k` or `l` goes to the pane on that side then as well, and you type on there. If only one pane is on show, the program gets these keys too. Inside of tmux and GNU Screen it always does, because there an `Esc` with an `h` soon after it can look like `Alt+h`: press `Ctrl+q` first. If a program needs one of these keys, give `pane_left`, `pane_down`, `pane_up` or `pane_right` [another key](reference.md#your-own-keys) with `Alt`.
+While you type, `Ctrl+w` goes to the program. `Alt` with `h`, `j`, `k` or `l` goes to the pane on that side then as well, and you type on there. On a side without a pane, nothing happens and the program doesn't get the key either. If only one pane is on show, the program gets these keys. In tmux, in GNU Screen and over SSH it gets them too, because an `Esc` with an `h` soon after it can look like `Alt+h` there: press `Ctrl+q` first. Only a terminal that tells the two apart, such as Kitty, keeps the short way. If a program needs one of these keys, give `pane_left`, `pane_down`, `pane_up` or `pane_right` [another key](reference.md#your-own-keys) with `Alt`.
 
 To see two sessions side by side, choose the first one in the list and press `Ctrl+w v`. Go back with `Ctrl+w h`, choose the next one and press `Ctrl+w v` again.
 

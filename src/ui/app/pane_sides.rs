@@ -8,12 +8,12 @@ use ratatui::text::{Line, Span};
 use super::App;
 use super::commands::direction;
 use super::hints::Hint;
-use super::panes::{LIST, Panes};
+use super::panes::Panes;
 use crate::ui::Cmd;
 use crate::ui::hits::Target;
 use crate::ui::key::{Key, display};
 use crate::ui::keymap::Press;
-use crate::ui::layout::{Direction, PaneId};
+use crate::ui::layout::{Direction, PaneId, Shows};
 use crate::ui::text::{fit, width};
 
 const SIDES: [(Cmd, &str); 4] = [
@@ -49,16 +49,24 @@ impl App {
         let hint = |(cmd, side)| {
             let keys = self.alt_key_for(cmd)?;
             let pane = self.panes.beside(direction(cmd)?)?;
-            let is_list = self.panes.tabs.shows(pane) == Some(&LIST);
-            let what = if is_list { "List" } else { side };
+            // Nobody types on there, so the hint says what it is.
+            let what = match self.panes.tabs.shows(pane) {
+                Some(Shows::Page(_)) => "List",
+                Some(Shows::Item(_)) => "Story",
+                _ => side,
+            };
             Some(Hint::new(keys, what, Target::Cmd(cmd)))
         };
         SIDES.into_iter().filter_map(hint).collect()
     }
 
+    /// Whoever set a key knows that it arrives.
     fn alt_key_for(&self, cmd: Cmd) -> Option<String> {
         let mut bindings = self.keymap.bindings().iter();
         let binding = bindings.find(|binding| binding.action.cmd == cmd)?;
+        if self.panes.outer.takes_alt && !binding.is_own {
+            return None;
+        }
         let mut keys = binding.keys.iter();
         let has_alt = |keys: &&Vec<Key>| matches!(keys[..], [key] if key.has_alt());
         keys.find(has_alt).map(|keys| display(keys))
