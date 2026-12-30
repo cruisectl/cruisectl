@@ -62,13 +62,11 @@ impl Deed {
     /// By the names that the programs have for their tools.
     pub fn of_tool(name: &str) -> Self {
         match name {
-            "Read" | "read" | "read_file" | "read_background_output" | "view" => Self::Read,
-            "Glob" | "Grep" | "glob" | "grep" | "rg" | "grep_search" | "list_directory" => {
-                Self::Search
-            }
-            "Edit" | "Write" | "edit" | "write" | "patch" | "replace" | "write_file"
+            "Read" | "read" | "read_file" | "view" => Self::Read,
+            "Glob" | "Grep" | "glob" | "grep" | "rg" => Self::Search,
+            "Edit" | "Write" | "edit" | "write" | "patch" | "edit_file" | "write_file"
             | "apply_patch" | "create" => Self::Change,
-            "Bash" | "bash" | "shell" | "run_shell_command" | "write_bash" => Self::Run,
+            "Bash" | "bash" | "shell" | "run_command" | "write_bash" => Self::Run,
             _ => Self::Other,
         }
     }

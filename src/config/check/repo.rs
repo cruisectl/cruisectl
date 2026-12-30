@@ -8,7 +8,9 @@ use crate::config::{
 };
 use crate::domain::RepoChecks;
 
-pub const AGENTS: [&str; 5] = ["claude", "codex", "copilot", "gemini", "opencode"];
+pub const AGENTS: [&str; 5] = ["agy", "claude", "codex", "copilot", "opencode"];
+/// The one before Antigravity CLI, and the name of the new one that isn't its command.
+const OF_GOOGLE: [&str; 2] = ["gemini", "antigravity"];
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
 const GITHUB_REVIEWER: &str = "copilot";
 const LIST_MESSAGE: &str = "\"repos\" must be a list of tables, like [[repos]].";
@@ -224,8 +226,11 @@ impl Checker<'_> {
 
     fn unknown_agent(&mut self, name: &str, at: usize) {
         let advice = match suggestion(name, &AGENTS) {
+            _ if OF_GOOGLE.contains(&name) => {
+                "Google's agent is Antigravity CLI. Write \"agy\" instead.".to_string()
+            }
             Some(meant) => format!("Did you mean \"{meant}\"?"),
-            None => "Use claude, codex, copilot, gemini or opencode.".to_string(),
+            None => "Use agy, claude, codex, copilot or opencode.".to_string(),
         };
         self.report(at, format!("\"{name}\" is not a known agent. {advice}"));
     }

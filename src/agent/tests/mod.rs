@@ -2,11 +2,11 @@
 //! the program, so nothing here talks to a provider.
 
 mod agents;
+mod antigravity;
 mod app;
 mod codex;
 mod company;
 mod copilot;
-mod gemini;
 mod home;
 mod leftover;
 mod limits;

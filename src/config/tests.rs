@@ -170,10 +170,10 @@ fn a_relative_folder_is_refused() {
 #[test]
 fn the_agent_must_be_listed() {
     assert_eq!(
-        problems(&repo("agents = [\"claude\"]\nagent = \"gemini\"")),
+        problems(&repo("agents = [\"claude\"]\nagent = \"agy\"")),
         one(
             4,
-            "\"gemini\" is not in \"agents\". Add it there or pick a listed one."
+            "\"agy\" is not in \"agents\". Add it there or pick a listed one."
         )
     );
     assert_eq!(
@@ -188,7 +188,7 @@ fn the_agent_must_be_listed() {
 #[test]
 fn the_reviewer_must_be_listed_unless_it_is_copilot() {
     assert!(parse(&repo("reviewer = \"copilot\"")).is_ok());
-    assert!(parse(&repo("agents = [\"gemini\"]\nreviewer = \"gemini\"")).is_ok());
+    assert!(parse(&repo("agents = [\"agy\"]\nreviewer = \"agy\"")).is_ok());
     assert_eq!(
         problems(&repo("reviewer = \"claude\"")),
         one(
@@ -218,9 +218,22 @@ fn an_unknown_agent_gets_a_suggestion() {
         problems(&repo("agents = [\"xyz: m\"]")),
         one(
             3,
-            "\"xyz\" is not a known agent. Use claude, codex, copilot, gemini or opencode."
+            "\"xyz\" is not a known agent. Use agy, claude, codex, copilot or opencode."
         )
     );
+    // The CLI that Google had before, and the name of the new one.
+    for name in ["gemini", "antigravity"] {
+        assert_eq!(
+            problems(&repo(&format!("agents = [\"{name}: x\"]"))),
+            one(
+                3,
+                &format!(
+                    "\"{name}\" is not a known agent. Google's agent is Antigravity CLI. Write \
+                     \"agy\" instead."
+                )
+            )
+        );
+    }
     assert_eq!(
         problems(&repo("agents = [\"opencode:\"]")),
         one(3, "An agent is a name, or \"name: model-pattern\".")

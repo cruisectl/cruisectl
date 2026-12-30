@@ -216,7 +216,8 @@ fn for_agent(
         variables.push((name, value));
     }
     let mut sandbox = Sandbox::for_agent(bwrap, &places, *access);
-    sandbox.go_to(&folder);
+    let empty = agent_home.as_ref().and_then(|home| home.starts_in.as_ref());
+    sandbox.go_to(empty.unwrap_or(&folder));
     Ok(sandbox)
 }
 
