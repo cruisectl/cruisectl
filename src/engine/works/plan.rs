@@ -37,9 +37,14 @@ const LEFT_OUT: &str = "\u{20} Name a check also for a criterion that the user d
     other criteria: say in `what` what they cover together, and give the file with most of them as \
     `path`.";
 
+/// About a part that an earlier try can have had.
+const NOT_ASKED: &str = "Only if you were asked for it before. Otherwise leave it out.";
+
 /// Whether the answer has to name checks.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Checks {
+    /// An answer that has them all the same is no wrong one: the agent can repeat them from
+    /// before.
     NotAsked,
     /// An answer that lacks most of them is none. If the user has said how to check one, an
     /// answer that lacks any is none.
@@ -80,7 +85,12 @@ pub(super) fn shape(checks: Checks) -> Value {
         "additionalProperties": false,
     });
     match checks {
-        Checks::NotAsked => {}
+        Checks::NotAsked => {
+            // The agent reads this form.
+            let any = json!({ "description": NOT_ASKED });
+            shape["properties"]["checks"] = any.clone();
+            shape["properties"]["places"] = any;
+        }
         Checks::Whole => {
             shape["properties"]["checks"] = checks_shape();
             shape["required"] = json!(["steps", "tests", "risks", "checks", "cannot"]);

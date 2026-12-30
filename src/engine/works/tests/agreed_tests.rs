@@ -3,9 +3,11 @@
 use serde_json::{Value, json};
 
 use super::draft_tests::with_message;
+use super::readiness_tests::unclear;
 use super::*;
 use crate::domain::agreed::{Agreed, State, Way};
 use crate::domain::proof::CriterionId;
+use crate::domain::samples::key_edge;
 
 pub(super) const VISA: &str = "Visa works";
 pub(super) const AMEX: &str = "Amex works";
@@ -94,7 +96,10 @@ fn is_asked(job: &StepJob) -> bool {
         job.data.get("criteria").is_some(),
         job.instructions.contains("- `checks`: "),
         job.instructions.contains("- `criteria`: "),
-        shape["properties"].get("checks").is_some(),
+        // The form always takes them, but it says so if nobody asks for them.
+        shape["properties"]
+            .get("checks")
+            .is_some_and(|checks| checks.get("description").is_none()),
     ];
     assert!(
         is_in.iter().all(|is| *is == is_in[0]),
@@ -387,12 +392,6 @@ async fn checks_in_a_wrong_form_cost_one_more_try_at_most() {
 /// With very many criteria, an answer can be too long to come to its end.
 #[tokio::test(start_paused = true)]
 async fn a_third_try_is_only_about_the_plan() {
-    let cut = || {
-        Turn::ends(StepEnd::Failed {
-            why: "The answer has no end".into(),
-            again: true,
-        })
-    };
     let plans = Turn::plans().with_checked_form();
     let turns = [cut(), cut(), plans, Turn::builds("+form")];
     let (stage, team, id) = office(&[VISA, AMEX], turns).await;
@@ -406,6 +405,108 @@ async fn a_third_try_is_only_about_the_plan() {
         list(&stage, id),
         [(VISA.into(), State::Without), (AMEX.into(), State::Without)]
     );
+}
+
+fn cut() -> Turn {
+    Turn::ends(StepEnd::Failed {
+        why: "The answer has no end".into(),
+        again: true,
+    })
+}
+
+/// An agent that has named them before does it again, in the same conversation.
+#[tokio::test(start_paused = true)]
+async fn a_third_try_keeps_the_checks_that_it_has() {
+    let checks = json!([look(1, "The form"), look(2, "The list")]);
+    let plan = Turn::plans_with(checks).with_checked_form();
+    let turns = [cut(), cut(), plan, Turn::builds("+form")];
+    let (stage, team, id) = office(&[VISA, AMEX], turns).await;
+    until_built(&stage, id).await;
+
+    assert!(!is_asked(&team.jobs()[2]));
+    assert_eq!(
+        list(&stage, id),
+        [
+            (VISA.into(), settled("The form")),
+            (AMEX.into(), settled("The list"))
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_third_try_counts_without_checks_in_a_wrong_form() {
+    for bad in [json!("I look at it"), json!([{ "number": 1 }]), json!(null)] {
+        let plan = Turn::plans_with(bad.clone()).with_checked_form();
+        let turns = [cut(), cut(), plan, Turn::builds("+form")];
+        let (stage, team, id) = office(&[VISA, AMEX], turns).await;
+        go_on_without(&stage, id, is_open).await;
+        until_built(&stage, id).await;
+
+        assert_eq!(team.jobs().len(), 4, "{bad}");
+        let states = [VISA, AMEX].map(|text| (text.into(), State::Without));
+        assert_eq!(list(&stage, id), states, "{bad}");
+    }
+}
+
+/// Once the user has said that the story is ready, a change of it begins nothing anew. So the
+/// number that the agent knows from before can be the one of another criterion by now.
+#[tokio::test(start_paused = true)]
+async fn a_third_try_gets_the_numbers_as_they_are_now() {
+    let checks = json!([look(1, "The yen"), look(2, "The form")]);
+    let plan = Turn::plans_with(checks).with_checked_form();
+    let turns = [cut(), cut(), plan, Turn::builds("+form")];
+    let (stage, team, id) = office(&[VISA, AMEX], turns).await;
+    team.checks.lock().expect("checks").push_back(unclear());
+    stage.until_held(id).await;
+    let writer = team.clone();
+    stage.world.truth().at_place = Some(Box::new(move |_| {
+        // The second try has its job by then.
+        if writer.jobs().len() == 1 {
+            writer.change_story(|story| story.criteria = texts(&[YEN, VISA]));
+        }
+    }));
+    stage.wish(id, Wish::Go).await;
+    until_built(&stage, id).await;
+
+    let jobs = team.jobs();
+    let first = json!([{ "number": 1, "text": VISA }, { "number": 2, "text": AMEX }]);
+    assert_eq!(asked(&jobs[1]), first);
+    let third = json!([{ "number": 1, "text": YEN }, { "number": 2, "text": VISA }]);
+    assert_eq!(jobs[2].data["numbered_criteria"], third);
+    assert!(jobs[2].instructions.contains("- `numbered_criteria`: "));
+    assert_eq!(
+        list(&stage, id),
+        [
+            (YEN.into(), settled("The yen")),
+            (VISA.into(), settled("The form"))
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_key_that_goes_through_several_criteria_reaches_no_third_try() {
+    let (begin, end) = (key_edge("BEGIN"), key_edge("END"));
+    let turns = [cut(), cut(), Turn::plans(), Turn::builds("+form")];
+    let (stage, team, id) = office(&[&begin, "c2hvcA==", &end], turns).await;
+    stage.until_held(id).await;
+
+    let hidden = |number: u8| json!({ "number": number, "text": "(hidden)" });
+    let third = &team.jobs()[2];
+    assert_eq!(
+        third.data["numbered_criteria"],
+        json!([hidden(1), hidden(2), hidden(3)])
+    );
+}
+
+/// Nobody has asked for them, so they are no reason to refuse the plan, and nothing comes of them.
+#[tokio::test(start_paused = true)]
+async fn checks_that_a_small_story_does_not_need_are_ignored() {
+    let plan = Turn::plans_with(json!([look(1, "The form")])).with_checked_form();
+    let (stage, team, id) = office(&[VISA], [plan, Turn::builds("+form")]).await;
+    until_built(&stage, id).await;
+
+    assert_eq!(team.jobs().len(), 2);
+    assert_eq!(note(&stage, id), None);
 }
 
 #[tokio::test(start_paused = true)]

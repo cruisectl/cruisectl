@@ -275,6 +275,22 @@ fn what_opencode_says_about_a_trial_is_read() {
     }
 }
 
+/// An agent repeats what it was asked for before.
+#[test]
+fn a_plan_may_have_parts_that_nobody_asks_for_any_more() {
+    let shape = plan::shape(Checks::NotAsked);
+    let mut answer = json!({ "steps": ["a"], "tests": [], "risks": [], "cannot": null });
+    for part in ["checks", "places"] {
+        for value in [json!([{ "number": 1 }]), json!("a"), json!(null)] {
+            answer[part] = value;
+            assert_eq!(find(&answer, &shape).as_ref(), Some(&answer));
+        }
+    }
+    // No plan has ever had this one.
+    answer["more"] = json!(1);
+    assert_eq!(find(&answer, &shape), None);
+}
+
 /// What an agent has noticed is never worth another try, whatever its form is.
 #[test]
 fn an_answer_of_opencode_counts_whatever_it_has_noticed() {

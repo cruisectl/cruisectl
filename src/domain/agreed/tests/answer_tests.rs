@@ -199,6 +199,29 @@ fn an_agent_only_speaks_about_what_it_was_asked() {
     assert_eq!(not_whole.why, NoAnswer::NotAsked);
 }
 
+/// An agent that repeats everything says nothing new about what is settled.
+#[test]
+fn a_repeated_check_only_counts_where_one_is_missing() {
+    let list = replied(&kept()).for_story(&criteria(&[VISA, LOG, LOOKS, "Amex works"]));
+    let amex = json!({ "number": 4, "check": a_test("pays with Amex") });
+    let mut all = checks();
+    all.as_array_mut().expect("a list").push(amex.clone());
+    assert_eq!(
+        read_repeated_checks(&all, &list),
+        read_checks(&json!([amex]), &list)
+    );
+    assert!(read_repeated_checks(&json!([amex]), &list).is_ok());
+
+    // The numbers can be from before the story changed.
+    let other = with_change(&all, |answer| answer[0]["check"]["what"] = json!("pays"));
+    let unknown = with_change(&all, |answer| answer[0]["number"] = json!(5));
+    for bad in [other, unknown] {
+        let not_whole = read_repeated_checks(&bad, &list).expect_err("no answer");
+        assert_eq!(not_whole.why, NoAnswer::NotAsked);
+        assert_eq!(not_whole.said, Answers::default());
+    }
+}
+
 #[test]
 fn a_check_needs_its_words_and_a_test_its_place() {
     let check = |index: usize, part: &str, value: Value| {

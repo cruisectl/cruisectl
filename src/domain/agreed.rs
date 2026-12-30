@@ -26,7 +26,7 @@ use super::proof::{CheckBy, CriterionId, Fit, SeenCheck, Target};
 use super::review::Said;
 pub use answers::{
     Answers, NoAnswer, NotWhole, accepted, checks_shape, objections_shape, read_checks,
-    read_objections, read_replies, replies_shape, told, unanswered,
+    read_objections, read_repeated_checks, read_replies, replies_shape, told, unanswered,
 };
 pub use way::{NoWay, Way};
 
