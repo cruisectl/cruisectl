@@ -29,6 +29,8 @@ pub enum ScreenId {
     PutAside,
     /// What each repo lacks before agents work in it.
     Repos,
+    /// The rules that an AI suggests for each repo.
+    Rules,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -370,6 +372,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the saved work"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
     command(Cmd::Show(ScreenId::Repos), &["repos"], "What repos lack for agents"),
+    command(Cmd::Show(ScreenId::Rules), &["rules"], "Open the suggested rules"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Pane(PaneCmd::Split(Flow::Row)), &["vs", "vsplit"], "Split side by side"),
     command(Cmd::Pane(PaneCmd::Split(Flow::Column)), &["sp"], "Split above and below"),
@@ -559,6 +562,7 @@ mod tests {
             (":saved", Cmd::Show(ScreenId::PutAside)),
             (":log", Cmd::Show(ScreenId::Log)),
             (":repos", Cmd::Show(ScreenId::Repos)),
+            (":rules", Cmd::Show(ScreenId::Rules)),
             (":link", Cmd::Link),
             (":run", Cmd::StartRun),
             (":help", Cmd::Help),
@@ -784,6 +788,7 @@ mod tests {
                 "ready",
                 "report",
                 "repos",
+                "rules",
                 "run",
                 "saved",
                 "settings",

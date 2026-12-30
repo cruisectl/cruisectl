@@ -7,6 +7,7 @@ use tokio::time::{sleep, timeout};
 
 use super::AsideFolders;
 use crate::clean::clean;
+use crate::demo;
 use crate::domain::proof::{CriterionId, ProofFile, ProofPage};
 use crate::domain::put_aside::{AsideEntry, AsideId, AsideList, OnlyAside};
 use crate::domain::work::{Wish, WorkId, WorkPage, WorkView};
@@ -65,6 +66,12 @@ impl Engine {
 
     /// What a repo tells everybody who works in it, as its main branch has it now.
     pub(in crate::engine) async fn guide_of(&self, repo: &str) -> Result<Guide, Failure> {
+        if self.has_made_up_repos() {
+            return Ok(Guide {
+                files: demo::guide(repo).into_iter().collect(),
+                left_out: Vec::new(),
+            });
+        }
         let host = self.host();
         let guides = host.and_then(|host| host.guides.clone());
         let guides = guides.ok_or_else(|| Failure {

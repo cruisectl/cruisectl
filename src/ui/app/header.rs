@@ -128,7 +128,8 @@ pub(super) fn count(id: ScreenId, view: &View) -> Option<usize> {
         | ScreenId::Noticed
         | ScreenId::Numbers
         | ScreenId::PutAside
-        | ScreenId::Repos => 0,
+        | ScreenId::Repos
+        | ScreenId::Rules => 0,
     };
     (count > 0).then_some(count)
 }

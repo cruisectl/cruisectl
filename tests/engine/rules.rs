@@ -5,6 +5,7 @@ use cruisectl::domain::{Content, Person, PrId, Subject};
 use cruisectl::paths::Profile;
 use cruisectl::store::{CommentsOfPr, Store};
 use jiff::Timestamp;
+use rusqlite::Connection;
 use serde_json::{from_value, json};
 
 use super::*;
@@ -83,4 +84,11 @@ async fn an_engine_that_starts_looks_for_rules_by_itself() {
 
     assert!(why.contains("so nothing was sent"), "{why}");
     assert_stopped(&world.run(&["stop"]).await);
+    // Those of the demo are made up, so they never get to a real one.
+    let disk = Connection::open(&world.paths.database).expect("open");
+    let count = "SELECT count(*) FROM review_comments";
+    let kept: i64 = disk
+        .query_row(count, [], |row| row.get(0))
+        .expect("a number");
+    assert_eq!(kept, 1);
 }

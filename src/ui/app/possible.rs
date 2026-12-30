@@ -416,7 +416,10 @@ impl App {
             return why;
         }
         let why = self.not_in_slides(cmd);
-        if let Some(why) = why.or_else(|| self.not_in_repos(cmd)) {
+        if let Some(why) = why
+            .or_else(|| self.not_in_repos(cmd))
+            .or_else(|| self.not_in_rules(cmd))
+        {
             return why;
         }
         match cmd {

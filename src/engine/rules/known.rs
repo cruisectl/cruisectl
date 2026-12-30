@@ -130,7 +130,7 @@ impl Engine {
         };
         let known = self.known_comments(&me, repo).await?;
         let new_comments = known.how_many_new(rules.asked_last());
-        let problems = unread.into_iter().chain(known.problems);
+        let (unnamed, problems) = (known.unnamed(), known.problems);
         let sources: HashSet<_> = rules.sources().cloned().collect();
         let of_use = known.comments.into_iter().map(|(comment, _)| comment);
         let known = of_use.chain(known.others);
@@ -138,9 +138,12 @@ impl Engine {
         Ok(RulesPage {
             comments: comments.collect(),
             rules,
+            unread,
             new_comments,
+            unnamed,
             hindered,
-            problems: problems.collect(),
+            problems,
+            site: self.ports().github.site(),
         })
     }
 

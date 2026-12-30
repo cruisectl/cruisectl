@@ -103,7 +103,7 @@ impl App {
                 if let What::Back(id) = what {
                     self.settle_made(id);
                 }
-                match ai.as_ref().and_then(Request::about_pr) {
+                match ai.as_ref().and_then(Request::shown_at) {
                     Some(at) => self.on_said(&at, &text),
                     None => self.messages.inform(&text),
                 }
@@ -129,7 +129,7 @@ impl App {
     fn read_what_was_said(&mut self, asked: &Asked, ai: Option<&Request>) {
         let at = match &asked.what {
             What::Said(at) => Some(at.clone()),
-            _ => ai.and_then(Request::about_pr),
+            _ => ai.and_then(Request::shown_at),
         };
         if let Some(at) = at {
             self.read_in_all(&at);

@@ -1,0 +1,54 @@
+---
+source: tests/ui/rules.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Rules]                                     Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ shop/pay
+
+ Claude Code looked 2h ago. 7 comments are new since.
+ ! Not all of it is here. The end of the list says what is missing.
+
+ Suggestions
+ ❯ ▸ Linter      Find calls of `Instant::now` in src/domain.                                                 3 comments
+   ▸ Sentence    Name the unit of a number, such as `wait_seconds`.                                          3 comments
+   ▸ Remove      - Run the tests before each commit                                                              line 3
+
+ Last look by itself
+   !             It came to nothing: Claude Code isn't logged in.
+
+ Not complete
+   !             1 comment of a review couldn't be read.
+   !             The AI didn't get all of CLAUDE.md, since it isn't a text, so it can suggest what is in…
+   !             The AI didn't get 2 older comments. It gets only the newest ones.
+   !             The AI didn't get 1 comment, since cruisectl couldn't find out whether everybody whose …
+   !             The AI didn't get 3 comments, since cruisectl didn't know which issues their pull reque…
+   !             2 comments of a review can't be read.
+   !             3 suggestions of the AI were left out: something in it isn't there (1), too few comment…
+
+ A linter could find this:
+ │ Find calls of `Instant::now` in src/domain.
+ It comes from 3 comments in 2 pull requests.
+ cruisectl doesn't change the repo. If you want the rule, copy it and add it yourself.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Esc Back   Enter Show comments   x Decline   r Ask an AI   y Copy   / Filter   R Reload   Space Menu   ? Keys

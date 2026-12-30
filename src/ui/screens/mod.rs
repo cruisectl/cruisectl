@@ -26,6 +26,7 @@ pub(super) mod put_aside;
 pub(in crate::ui) mod queue;
 pub(super) mod report;
 pub(super) mod repos;
+pub(super) mod rules;
 pub(super) mod slides;
 pub(super) mod start_agent;
 mod table;
@@ -213,6 +214,11 @@ pub trait Screen {
         None
     }
 
+    /// So have the rules that an AI suggests.
+    fn rules(&self) -> Option<&rules::RulesScreen> {
+        None
+    }
+
     /// So have the slides for a demo.
     fn slides(&self) -> Option<&slides::SlidesScreen> {
         None
@@ -288,5 +294,6 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Numbers, "Numbers", numbers::screen()),
         Page::new(ScreenId::PutAside, "Saved work", put_aside::screen()),
         Page::new(ScreenId::Repos, "Repos", repos::screen()),
+        Page::new(ScreenId::Rules, "Rules", rules::screen()),
     ]
 }
