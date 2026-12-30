@@ -12,9 +12,12 @@ expression: ui.text()
  Story         Improve errors
  Step          dropped
 
- Steps  31m 0s, $1.63
+ Steps  42m 0s, $2.04
  ! merging the main branch    1m 0s           2d ago
    │ conflicts in src/import.rs
+ ✓ reviewing the change       5m 0s   $0.30   2d ago
+ ✓ opening the draft          1m 0s           2d ago
+ ✓ pushing the branch         1m 0s           2d ago
  ✓ testing                    4m 0s           2d ago
  ✓ building the story        21m 0s   $1.26   2d ago
  ✓ planning                   8m 0s   $0.48   2d ago
@@ -23,12 +26,9 @@ expression: ui.text()
  Where it works
  Branch        PAY-157-improve-errors
  Work folder   /demo/work/shop/billing-api/PAY-157-improve-errors
+ Pull request  shop/billing-api#82
 
  Plan  2d ago
- │ 1. `src/import.rs`: name the row and the column in each error of the import.
- │ 2. Show all errors of a file at once instead of only the first one.
-
-
-
+                                                                     1-24 of 26
 
  2 See what is unclear   Esc Back   x Forget   Space Menu   ? Keys
