@@ -126,8 +126,7 @@ fn last_end(text: &str, objects: &[Value]) -> Result<usize, &'static str> {
             continue;
         };
         if objects.contains(&object) {
-            let twice = |_| "The agent's answer has the same name twice";
-            first::<Unambiguous>(rest).map_err(twice)?;
+            first::<Unambiguous>(rest).map_err(|_| flaw::TWICE)?;
             end = Some(at + length);
         }
     }

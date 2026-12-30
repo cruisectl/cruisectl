@@ -3,11 +3,12 @@
 
 use serde_json::{Map, Value};
 
-use super::flaw::{self, BROKEN, CUT};
-use super::{first, fix_slips};
+use super::flaw::{self, BROKEN, CUT, TWICE};
+use super::{Unambiguous, first, fix_slips};
 
 /// What is wrong with the next answer, if it answers once more: with an object that is cut off,
-/// with a part of the form in one that can't be read, or with another value for a part.
+/// with a part of the form in one that can't be read or has a name twice, or with another value
+/// for a part.
 pub(super) fn flaw_of_next(after: &str, answer: &Value, shape: &Value) -> Option<String> {
     let parts = shape["properties"].as_object()?;
     let last_part = last_part(after, parts);
@@ -15,10 +16,17 @@ pub(super) fn flaw_of_next(after: &str, answer: &Value, shape: &Value) -> Option
     while let Some(next) = after[start..].find('{') {
         let at = start + next;
         start = match first::<Value>(&after[at..]) {
-            Ok((object, length)) if says_else(&object, answer, parts) => {
-                return Some(flaw::of(&after[at..at + length], shape));
+            Ok((object, length)) => {
+                let end = at + length;
+                let next = &after[at..end];
+                if has_part_twice(next, parts) {
+                    return Some(TWICE.into());
+                }
+                if says_else(&object, answer, parts) {
+                    return Some(flaw::of(next, shape));
+                }
+                end
             }
-            Ok((_, length)) => at + length,
             Err(error) if error.is_eof() => return Some(CUT.into()),
             Err(_) if last_part > Some(at) => return Some(BROKEN.into()),
             // Such as code.
@@ -40,6 +48,11 @@ fn last_part(text: &str, parts: &Map<String, Value>) -> Option<usize> {
         place.map(|(at, _)| at)
     };
     parts.keys().filter_map(last).max()
+}
+
+/// Whether an object with a part of the form has a name twice. Only the last of the two is read.
+fn has_part_twice(object: &str, parts: &Map<String, Value>) -> bool {
+    first::<Unambiguous>(object).is_err() && last_part(object, parts).is_some()
 }
 
 /// Some put their answer into another object.
@@ -119,6 +132,20 @@ mod tests {
         let text = format!("{DRAFT}\n{{\"steps\": 1}}\n{{\"steps\": {{}}, \"cannot\": null}}");
         let why = "The agent's answer has a number in `steps` instead of a list";
         assert_eq!(check(&text, &shape()), Err(why.into()));
+    }
+
+    #[test]
+    fn a_name_twice_after_an_answer_is_another_one() {
+        for real in [
+            "{\"cannot\": \"No\", \"cannot\": null, \"why\": 1}",
+            "It is {\"cannot\": \"No\", \"cannot\": null}.",
+            "{\"answer\": {\"cannot\": \"No\"}, \"answer\": {}}",
+        ] {
+            let text = format!("{DRAFT}\n{real}");
+            assert_eq!(check(&text, &shape()), Err(TWICE.into()), "{real}");
+        }
+        let other = format!("{DRAFT}\nIt says {{\"a\": 1, \"a\": 2}}.");
+        assert!(check(&other, &shape()).is_ok());
     }
 
     #[test]

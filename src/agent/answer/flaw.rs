@@ -7,6 +7,7 @@ use crate::agent::words;
 use crate::ai;
 
 const NO_JSON: &str = "The agent's answer has no JSON";
+pub(super) const TWICE: &str = "The agent's answer has the same name twice";
 pub(super) const CUT: &str = "The agent's answer ends too early";
 /// It would fit, but that much isn't read as an answer.
 const TOO_LONG: &str = "The agent's answer is too long";
