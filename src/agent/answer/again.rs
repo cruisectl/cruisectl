@@ -115,6 +115,13 @@ mod tests {
     }
 
     #[test]
+    fn it_is_the_next_answer_whose_flaw_is_named() {
+        let text = format!("{DRAFT}\n{{\"steps\": 1}}\n{{\"steps\": {{}}, \"cannot\": null}}");
+        let why = "The agent's answer has a number in `steps` instead of a list";
+        assert_eq!(check(&text, &shape()), Err(why.into()));
+    }
+
+    #[test]
     fn code_and_words_after_an_answer_are_no_other_one() {
         for after in [
             "I cannot say more: the steps are done.",
