@@ -9,6 +9,7 @@ use super::past::{Line, Past};
 use crate::protocol::HISTORY_PAGE;
 use crate::terminal::{Page, Size, View};
 use crate::ui::Cmd;
+use crate::ui::blocks::{paragraph_end, paragraph_start};
 
 /// A place in the text. Its order is that of the text.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -27,8 +28,39 @@ pub enum Unit {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Goal {
     Top,
-    /// The next match above this line.
-    Match(usize),
+    /// So many matches further up.
+    Match {
+        before: Place,
+        times: usize,
+    },
+    /// So many starts of paragraphs further up. The first one is that of this line.
+    Paragraph {
+        from: usize,
+        times: usize,
+    },
+    Climb(Climb),
+}
+
+/// The same step up again and again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Climb {
+    step: Step,
+    times: usize,
+    /// The numbers of the first line in view and of the one with the cursor, and its
+    /// column, from before the first step. Each try begins there, so it ends where it
+    /// would have if all lines had been here.
+    top: u64,
+    line: u64,
+    column: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Line,
+    /// The view moves by so many lines, and the cursor only to stay in it.
+    View(usize),
+    /// Both move by so many lines.
+    Page(usize),
 }
 
 #[derive(Debug)]
@@ -62,6 +94,9 @@ pub enum Did {
 const MOST_WRAPS: usize = 100;
 const NO_OLDER: &str = "There is no older match.";
 const NO_NEWER: &str = "There is no newer match.";
+const ALL_IN_VIEW: &str = "Everything is in view.";
+const AT_THE_END: &str = "This is the end.";
+const NOT_FURTHER: &str = "The view can't move further.";
 const NO_SEARCH: &str = "No search is on.";
 
 impl Reader {
@@ -154,8 +189,10 @@ impl Reader {
             if let Some(start) = &mut self.search_start {
                 start.line += new;
             }
-            if let Some(Goal::Match(line)) = &mut self.goal {
-                *line += new;
+            match &mut self.goal {
+                Some(Goal::Match { before, .. }) => before.line += new,
+                Some(Goal::Paragraph { from, .. }) => *from += new,
+                Some(Goal::Top | Goal::Climb(_)) | None => {}
             }
         }
         self.follow_goal(search)
@@ -169,21 +206,115 @@ impl Reader {
                 self.go_to(Place::default());
                 None
             }
-            Goal::Match(before) => {
-                let from = Place {
-                    line: before,
-                    column: 0,
-                };
-                if let Some(place) = self.match_before(from, search) {
-                    self.goal = None;
-                    self.go_to(place);
-                    return None;
+            Goal::Match { before, times } => self.follow_matches(before, times, search),
+            Goal::Paragraph { from, times } => {
+                self.follow_paragraphs(from, times);
+                None
+            }
+            Goal::Climb(climb) => {
+                self.climb(climb);
+                None
+            }
+        }
+    }
+
+    fn follow_matches(
+        &mut self,
+        mut before: Place,
+        times: usize,
+        search: &str,
+    ) -> Option<&'static str> {
+        self.goal = None;
+        for done in 0..times {
+            let Some(place) = self.match_before(before, search) else {
+                if !self.past.has_more() {
+                    return Some(NO_OLDER);
                 }
-                if self.past.has_more() {
-                    return None;
-                }
-                self.goal = None;
-                Some(NO_OLDER)
+                // There is none in the lines that are here.
+                self.goal = Some(Goal::Match {
+                    before: Place::default(),
+                    times: times - done,
+                });
+                return None;
+            };
+            self.go_to(place);
+            before = place;
+        }
+        None
+    }
+
+    fn follow_paragraphs(&mut self, mut from: usize, times: usize) {
+        self.goal = None;
+        for done in 0..times {
+            let start = paragraph_start(|line| self.is_empty(line), from);
+            if start.is_none() && self.past.has_more() {
+                // All lines up to here belong to it.
+                self.goal = Some(Goal::Paragraph {
+                    from: 0,
+                    times: times - done,
+                });
+                return;
+            }
+            from = start.unwrap_or(0);
+            self.go_to(Place {
+                line: from,
+                column: 0,
+            });
+        }
+    }
+
+    /// One step more, after those that still wait for older lines.
+    fn step_up(&mut self, step: Step, waiting: Option<Goal>) {
+        let climb = match waiting {
+            Some(Goal::Climb(climb)) if climb.step == step => Climb {
+                times: climb.times + 1,
+                ..climb
+            },
+            _ => Climb {
+                step,
+                times: 1,
+                top: self.number_of(self.top),
+                line: self.number_of(self.cursor.line),
+                column: self.cursor.column,
+            },
+        };
+        self.climb(climb);
+    }
+
+    /// Goes as far as there are lines, and on once older ones are here.
+    fn climb(&mut self, climb: Climb) {
+        let (Some(top), Some(start)) = (
+            self.place_of(climb.top, 0),
+            self.place_of(climb.line, climb.column),
+        ) else {
+            self.goal = None;
+            return;
+        };
+        (self.top, self.cursor) = (top.line, start);
+        let mut is_short = false;
+        for _ in 0..climb.times {
+            is_short |= match climb.step {
+                Step::Line => self.cursor.line == 0,
+                Step::View(lines) | Step::Page(lines) => self.top < lines,
+            };
+            self.take_step(climb.step);
+        }
+        let is_waiting = is_short && self.past.has_more();
+        self.goal = is_waiting.then_some(Goal::Climb(climb));
+    }
+
+    fn take_step(&mut self, step: Step) {
+        let Place { line, column } = self.cursor;
+        let to = |lines| Place {
+            line: line.saturating_sub(lines),
+            column,
+        };
+        match step {
+            Step::Line => self.go_to(to(1)),
+            Step::View(lines) => self.move_view(-lines.cast_signed()),
+            Step::Page(lines) => {
+                self.move_view(-lines.cast_signed());
+                self.go_to(to(lines));
             }
         }
     }
@@ -214,9 +345,22 @@ impl Reader {
         self.top = self.top.clamp(first, self.cursor.line);
     }
 
+    /// Gives up what waits for older lines.
+    pub fn stay(&mut self) {
+        self.goal = None;
+    }
+
     /// Scrolls down, or up if negative. The cursor stays in view.
     pub fn scroll(&mut self, lines: isize) {
-        self.goal = None;
+        let waiting = self.goal.take();
+        if lines < 0 {
+            self.step_up(Step::View(lines.unsigned_abs()), waiting);
+        } else {
+            self.move_view(lines);
+        }
+    }
+
+    fn move_view(&mut self, lines: isize) {
         self.top = self.top.saturating_add_signed(lines).min(self.last_top());
         let last = self.top + usize::from(self.size.rows).saturating_sub(1);
         self.cursor.line = self.cursor.line.clamp(self.top, last);
@@ -224,20 +368,56 @@ impl Reader {
     }
 
     pub fn on_cmd(&mut self, cmd: Cmd, search: &str) -> Did {
-        self.goal = None;
+        let waiting = self.goal.take();
         let Place { line, column } = self.cursor;
         let to = |line, column| Place { line, column };
         let half = usize::from(self.size.rows / 2).max(1);
+        // Two lines stay in view, as in Vim.
+        let page = usize::from(self.size.rows.saturating_sub(2)).max(1);
         match cmd {
             Cmd::MoveDown => self.go_to(to(line + 1, column)),
-            Cmd::MoveUp => self.go_to(to(line.saturating_sub(1), column)),
+            Cmd::MoveUp => self.step_up(Step::Line, waiting),
             Cmd::MoveLeft => self.go_to(to(line, column.saturating_sub(1))),
             Cmd::MoveRight => self.go_to(to(line, self.after(self.cursor))),
-            Cmd::HalfDown | Cmd::HalfUp => {
-                let half = half.cast_signed();
-                let lines = if cmd == Cmd::HalfDown { half } else { -half };
-                self.scroll(lines);
-                self.go_to(to(line.saturating_add_signed(lines), column));
+            Cmd::HalfDown | Cmd::PageDown => {
+                let lines = if cmd == Cmd::HalfDown { half } else { page };
+                self.move_view(lines.cast_signed());
+                self.go_to(to(line + lines, column));
+            }
+            Cmd::HalfUp => self.step_up(Step::Page(half), waiting),
+            Cmd::PageUp => self.step_up(Step::Page(page), waiting),
+            Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center
+                if self.last_top() == 0 && !self.past.has_more() =>
+            {
+                return Did::Said(ALL_IN_VIEW);
+            }
+            Cmd::ScrollDown if self.top == self.last_top() => return Did::Said(AT_THE_END),
+            Cmd::ScrollUp if self.top == 0 && !self.past.has_more() => {
+                return Did::Said(NOT_FURTHER);
+            }
+            Cmd::ScrollDown => self.move_view(1),
+            Cmd::ScrollUp => self.step_up(Step::View(1), waiting),
+            Cmd::Center => {
+                let above = usize::from(self.size.rows / 2);
+                let top = line.saturating_sub(above).min(self.last_top());
+                if top == self.top {
+                    return Did::Said(NOT_FURTHER);
+                }
+                self.top = top;
+            }
+            Cmd::NextBlock => {
+                let last = self.past.lines().len().saturating_sub(1);
+                let end = paragraph_end(|line| self.is_empty(line), line, last);
+                // Without an empty line behind it, the paragraph has all of its last line.
+                let column = if self.is_empty(end) { 0 } else { u16::MAX };
+                self.go_to(to(end, column));
+            }
+            Cmd::PreviousBlock => {
+                let (from, times) = match waiting {
+                    Some(Goal::Paragraph { from, times }) => (from, times + 1),
+                    _ => (line, 1),
+                };
+                self.follow_paragraphs(from, times);
             }
             Cmd::Top => {
                 self.goal = Some(Goal::Top);
@@ -250,10 +430,15 @@ impl Reader {
                 return Did::Said(NO_SEARCH);
             }
             Cmd::NextMatch => return self.go_to_newer(search),
-            Cmd::PreviousMatch => return self.go_to_older(search),
+            Cmd::PreviousMatch => return self.go_to_older(waiting, search),
             _ => return Did::Nothing,
         }
         Did::Moved
+    }
+
+    fn is_empty(&self, number: usize) -> bool {
+        let line = self.line(number);
+        line.is_none_or(|line| line.row.text().trim().is_empty())
     }
 
     /// The column behind the character at the place.
@@ -273,16 +458,13 @@ impl Reader {
         }
     }
 
-    fn go_to_older(&mut self, search: &str) -> Did {
-        if let Some(place) = self.match_before(self.cursor, search) {
-            self.go_to(place);
-            return Did::Moved;
-        }
-        if !self.past.has_more() {
-            return Did::Said(NO_OLDER);
-        }
-        self.goal = Some(Goal::Match(0));
-        Did::Moved
+    fn go_to_older(&mut self, waiting: Option<Goal>, search: &str) -> Did {
+        let (before, times) = match waiting {
+            Some(Goal::Match { before, times }) => (before, times + 1),
+            _ => (self.cursor, 1),
+        };
+        let told = self.follow_matches(before, times, search);
+        told.map_or(Did::Moved, Did::Said)
     }
 
     /// While the user types a search: the newest match up to where it began, or
@@ -299,7 +481,10 @@ impl Reader {
         match found {
             Some(place) => self.go_to(place),
             None if !search.is_empty() && self.past.has_more() => {
-                self.goal = Some(Goal::Match(0));
+                self.goal = Some(Goal::Match {
+                    before: Place::default(),
+                    times: 1,
+                });
             }
             None => self.go_to(start),
         }
@@ -338,11 +523,13 @@ impl Reader {
 
     /// Selects from one place to another, as the mouse does.
     pub fn select(&mut self, from: Place, to: Place) {
+        self.stay();
         self.anchor = Some((from, Unit::Characters));
         self.go_to(to);
     }
 
     pub fn clear_selection(&mut self) {
+        self.stay();
         self.anchor = None;
     }
 

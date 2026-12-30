@@ -409,6 +409,8 @@ impl Detail {
             Cmd::MoveLeft | Cmd::MoveRight if self.tab_beside(cmd, subject).is_some() => {
                 return None;
             }
+            // The text knows whether there is more of it.
+            Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center => return None,
             Cmd::MoveLeft | Cmd::MoveRight if tabs.len() < 2 => ONLY_TAB,
             Cmd::MoveLeft => "This is the first tab.",
             Cmd::MoveRight => "This is the last tab.",
@@ -434,6 +436,10 @@ impl Detail {
             Cmd::PreviousMatch => {
                 let rows = matches();
                 rows.iter().rfind(|row| **row < at).or(rows.last()).copied()
+            }
+            _ if pager.has_nothing_for(cmd, &doc) => {
+                self.notice = words::notice(cmd, false);
+                return;
             }
             _ => return pager.on_cmd(cmd, &doc),
         };

@@ -17,6 +17,8 @@ use crate::ui::theme::Theme;
 
 const MOST_COLUMNS: usize = 3;
 const GAP: usize = 3;
+/// Between keys and what they do.
+const GAP_IN_ROW: usize = 2;
 /// Wider keys stand in a row of their own, or else two columns wouldn't fit into 80.
 const WIDEST_KEYS: usize = 14;
 
@@ -205,35 +207,58 @@ fn key_rows(binding: &Binding, what: &str) -> Vec<Row> {
 }
 
 /// Groups below each other.
-struct Column<'a>(&'a [Group]);
+struct Column<'a> {
+    groups: &'a [Group],
+    /// Where the texts begin, but behind keys that are wider.
+    keys_width: usize,
+}
 
-impl Column<'_> {
-    fn keys_width(&self) -> usize {
+impl<'a> Column<'a> {
+    /// As narrow as its widest row. Up to there, the texts begin below each other.
+    fn new(groups: &'a [Group]) -> Self {
+        let mut column = Self {
+            groups,
+            keys_width: 0,
+        };
+        let widest = column.width();
+        let rooms = column
+            .rows()
+            .map(|row| widest - GAP_IN_ROW - width(&row.what));
+        let room = rooms.min().unwrap_or(0);
+        column.keys_width = room.min(column.widest_keys());
+        column
+    }
+
+    fn widest_keys(&self) -> usize {
         let keys = self.rows().map(|row| width(&row.keys));
         keys.max().unwrap_or(0)
     }
 
     fn width(&self) -> usize {
-        let texts = self.rows().map(|row| width(&row.what));
-        self.keys_width() + 2 + texts.max().unwrap_or(0)
+        let rows = self.rows().map(|row| {
+            let keys = width(&row.keys).max(self.keys_width);
+            keys + GAP_IN_ROW + width(&row.what)
+        });
+        rows.max().unwrap_or(0)
     }
 
-    fn rows(&self) -> impl Iterator<Item = &Row> {
-        self.0.iter().flat_map(|group| &group.rows)
+    fn rows(&self) -> impl Iterator<Item = &'a Row> {
+        self.groups.iter().flat_map(|group| &group.rows)
     }
 
     /// Each with what a click on it does.
     fn lines(&self, theme: Theme) -> Vec<(Line<'static>, Option<Target>)> {
-        let keys_width = self.keys_width();
         let mut lines = Vec::new();
-        for group in self.0 {
+        for group in self.groups {
             if !lines.is_empty() {
                 lines.push((Line::default(), None));
             }
             lines.push((Line::styled(group.name, theme.title()), None));
             for row in &group.rows {
-                let keys = Span::styled(pad(&row.keys, keys_width), theme.key());
-                let line = Line::from(vec![keys, Span::raw(format!("  {}", row.what))]);
+                let room = self.keys_width.max(width(&row.keys));
+                let keys = Span::styled(pad(&row.keys, room), theme.key());
+                let gap = " ".repeat(GAP_IN_ROW);
+                let line = Line::from(vec![keys, Span::raw(format!("{gap}{}", row.what))]);
                 lines.push((line, Some(row.target.clone())));
             }
         }
@@ -244,15 +269,23 @@ impl Column<'_> {
 /// The columns that fit into the width, as low as possible. Those that are about equally high
 /// can be too wide, because a long name makes all of its column wider.
 fn arrange(groups: &[Group], limit: usize) -> Vec<Column<'_>> {
-    let fits = |columns: &Vec<Column>| {
+    let width_of = |columns: &[Column]| {
         let widths = columns.iter().map(|column| column.width() + GAP);
-        columns.len() <= MOST_COLUMNS && widths.sum::<usize>() <= limit + GAP
+        widths.sum::<usize>().saturating_sub(GAP)
     };
     let total: usize = groups.iter().map(|group| group.height() + 1).sum();
-    (1..=total)
+    let mut columns = (1..=total)
         .map(|height| fill(groups, height))
-        .find(fits)
-        .unwrap_or_else(|| vec![Column(groups)])
+        .find(|columns| columns.len() <= MOST_COLUMNS && width_of(columns) <= limit)
+        .unwrap_or_else(|| vec![Column::new(groups)]);
+    // What is left helps the texts to begin below each other.
+    let mut left = limit.saturating_sub(width_of(&columns));
+    for column in &mut columns {
+        let more = left.min(column.widest_keys() - column.keys_width);
+        column.keys_width += more;
+        left -= more;
+    }
+    columns
 }
 
 /// Starts a new column whenever a group would go beyond the height.
@@ -261,12 +294,12 @@ fn fill(groups: &[Group], height: usize) -> Vec<Column<'_>> {
     let (mut start, mut used) = (0, 0);
     for (index, group) in groups.iter().enumerate() {
         if index > start && used + 1 + group.height() > height {
-            columns.push(Column(&groups[start..index]));
+            columns.push(Column::new(&groups[start..index]));
             (start, used) = (index, 0);
         }
         used += group.height() + usize::from(index > start);
     }
-    columns.push(Column(&groups[start..]));
+    columns.push(Column::new(&groups[start..]));
     columns
 }
 
@@ -323,6 +356,51 @@ mod tests {
             heights.iter().all(|height| height * 3 < all * 2),
             "{heights:?}"
         );
+    }
+
+    fn group(rows: &[(&str, &str)]) -> Group {
+        let row = |(keys, what): &(&str, &str)| Row {
+            keys: (*keys).into(),
+            what: (*what).into(),
+            target: Target::Cmd(Cmd::Help),
+        };
+        Group {
+            name: "Keys",
+            rows: rows.iter().map(row).collect(),
+        }
+    }
+
+    fn drawn(column: &Column) -> Vec<String> {
+        let lines = column.lines(Theme::default()).into_iter().skip(1);
+        lines.map(|(line, _)| line.to_string()).collect()
+    }
+
+    /// One name with a short text must not take the room of all others.
+    #[test]
+    fn long_keys_move_only_their_own_text() {
+        let groups = [group(&[("a", "a rather long text"), ("Ctrl+w g", "short")])];
+        let narrow = arrange(&groups, 21);
+        assert_eq!(
+            drawn(&narrow[0]),
+            ["a  a rather long text", "Ctrl+w g  short"]
+        );
+        assert_eq!(narrow[0].width(), 21);
+    }
+
+    #[test]
+    fn with_room_the_texts_begin_below_each_other() {
+        let groups = [group(&[("a", "a rather long text"), ("Ctrl+w g", "short")])];
+        let some = arrange(&groups, 23);
+        assert_eq!(
+            drawn(&some[0]),
+            ["a    a rather long text", "Ctrl+w g  short"]
+        );
+        let wide = arrange(&groups, 60);
+        assert_eq!(
+            drawn(&wide[0]),
+            ["a         a rather long text", "Ctrl+w g  short"]
+        );
+        assert_eq!(wide[0].width(), 28);
     }
 
     #[test]

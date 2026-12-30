@@ -38,7 +38,7 @@ const IN_THE_WAY: OwnRefusal = OwnRefusal {
     in_menu: "the page says why",
 };
 const NOT_DROPPED: OwnRefusal = OwnRefusal {
-    says: "Drop the work first, with x on the Agent tab.",
+    says: "Drop the work first, on the Agent tab.",
     in_menu: "drop the work first",
 };
 const WHAT_HELPS: &str = "Undo puts all files back to how they were before the merge, and keeps \
