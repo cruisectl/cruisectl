@@ -96,7 +96,13 @@ async fn too_many_names_are_left_out() {
     let end = stage
         .test("seq 10005 | sed 's/.*/test t& ... ok/'", LONG)
         .await;
-    assert_eq!(names_of_passed(&end.tests).len(), 10_000);
+    assert_eq!(names_of_passed(&end.tests).len(), 10_005);
+    assert!(end.is_whole);
+    let end = stage
+        .test("seq 100005 | sed 's/.*/test t& ... ok/'", LONG)
+        .await;
+    assert_eq!(names_of_passed(&end.tests).len(), 100_000);
+    assert!(!end.is_whole);
     // So nobody knows which ones have failed.
     let script = "echo 'test a ... ok'; seq 10005 | sed 's/.*/test t& ... FAILED/'";
     let end = stage.test(script, LONG).await;

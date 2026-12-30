@@ -234,7 +234,7 @@ async fn what_ci_has_not_said_yet_leaves_it_open() {
     };
     let silent = || log(&["Hello"]);
     // More tests than anybody remembers. One of the others can have failed.
-    let others = (0..10_001).map(|n| format!("test other_{n} ... ok"));
+    let others = (0..100_001).map(|n| format!("test other_{n} ... ok"));
     let lines: Vec<String> = ["test pays ... ok".into()]
         .into_iter()
         .chain(others)

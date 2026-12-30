@@ -1,5 +1,7 @@
 //! What our tests said about the files of a work, as it is kept.
 
+use std::collections::HashSet;
+
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -208,7 +210,7 @@ pub(super) fn state(notes: &Loaded<Note>, files: Option<&Tree>) -> TestsRun {
 
 /// What the last run said, for a reviewer of exactly these files. `None` if it was about
 /// others, if nobody can read it, or if the tests didn't run after a failed setup.
-pub(super) fn said_about(notes: &Loaded<Note>, files: &Tree) -> Option<Value> {
+pub(super) fn said_about(notes: &Loaded<Note>, files: &Tree, first: &First) -> Option<Value> {
     let note = notes.items.iter().find(|note| note.id == ID)?;
     let note = (note.version == VERSION).then(|| note.json.clone())?;
     let kept: Kept = serde_json::from_value(note).ok()?;
@@ -221,13 +223,48 @@ pub(super) fn said_about(notes: &Loaded<Note>, files: &Tree) -> Option<Value> {
         size <= MOST_NAMES
     };
     let all = [kept.names, names_of_passed(&kept.tests)].concat();
-    let names: Vec<&String> = all.iter().take_while(fits).collect();
+    // Only the order of a list for a reviewer: a doubtful name goes first all the same.
+    let (mut ordered, rest): (Vec<&String>, Vec<&String>) =
+        all.iter().partition(|name| first.has(name));
+    ordered.extend(rest);
+    let names: Vec<&String> = ordered.into_iter().take_while(fits).collect();
     Some(json!({
         "command": kept.command,
         "passed": kept.passed,
         "names": names,
         "more_names": all.len() - names.len(),
     }))
+}
+
+/// The words of the tests that a reviewer has to see first: those in the files that the story
+/// has changed, in the files that its planned checks name, and the tests that earlier
+/// proofs name. The runners write no file with a name, so a name belongs to them if its
+/// words, or those of its last part, are all among these.
+#[derive(Default)]
+pub(super) struct First {
+    words: HashSet<String>,
+}
+
+impl First {
+    pub(super) fn add(&mut self, text: &str) {
+        self.words.extend(words(text).map(String::from));
+    }
+
+    fn has(&self, name: &str) -> bool {
+        let last = name.rsplit_once("::").map_or(name, |(_, last)| last);
+        let last = last.rsplit_once(" > ").map_or(last, |(_, last)| last);
+        let last = last.rsplit_once(['.', '/']).map_or(last, |(_, last)| last);
+        [name, last].into_iter().any(|text| {
+            let mut own = words(text).peekable();
+            own.peek().is_some() && own.all(|word| self.words.contains(word))
+        })
+    }
+}
+
+/// Numbers are no words: they come from tables and counts.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    let words = text.split(|c: char| !(c.is_alphanumeric() || c == '_'));
+    words.filter(|word| !word.is_empty() && word.chars().any(|c| !c.is_ascii_digit()))
 }
 
 /// What our own tests say about single tests.
@@ -416,7 +453,7 @@ mod tests {
                 seen.is_setup
             };
             assert!(!is_setup(&notes));
-            assert!(said_about(&notes, &now).is_some());
+            assert!(said_about(&notes, &now, &First::default()).is_some());
             // As older notes are.
             let old = notes.items[0].json.as_object_mut().expect("an object");
             old.remove("what").expect("what it was");
@@ -426,7 +463,7 @@ mod tests {
             old.insert("what".into(), json!(What::Setup));
             assert!(is_setup(&notes));
             assert_eq!(named(&notes, &now), Named::NotRun);
-            assert_eq!(said_about(&notes, &now), None);
+            assert_eq!(said_about(&notes, &now, &First::default()), None);
             assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
         }
     }
@@ -457,7 +494,7 @@ mod tests {
         let seen = seen(&notes).expect("readable").expect("a run");
         assert_eq!(seen.how, TestsEnd::OutOfMemory(full));
         assert_eq!(failure(&notes), Ok(None));
-        assert_eq!(said_about(&notes, &now), None);
+        assert_eq!(said_about(&notes, &now, &First::default()), None);
         assert_eq!(named(&notes, &now), Named::NotRun);
         assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
     }
@@ -592,7 +629,7 @@ mod tests {
             has_dots: false,
         };
         assert_eq!(named(&passed, &now), unknown);
-        let said = said_about(&passed, &now).expect("it is about these files");
+        let said = said_about(&passed, &now, &First::default()).expect("it is about these files");
         assert_eq!(said["names"], json!(["pays"]));
         passed.items[0].version += 1;
         assert_eq!(named(&passed, &now), Named::Unread);
@@ -619,9 +656,45 @@ mod tests {
             problems: Vec::new(),
         };
 
-        let said = said_about(&notes, &tree).expect("it is about these files");
+        let said = said_about(&notes, &tree, &First::default()).expect("it is about these files");
 
         assert_eq!(said["names"], json!(vec![name; 64]));
         assert_eq!(said["more_names"], 6);
+    }
+
+    #[test]
+    fn names_of_tests_in_changed_files_come_first_within_the_limit() {
+        let tree = Tree("t1".into());
+        let tested = Tested {
+            tree: tree.clone(),
+            run: None,
+        };
+        let mut note = note(&tested, Timestamp::UNIX_EPOCH);
+        let filler = "a".repeat(1024);
+        let mut names = vec![filler; 70];
+        names.insert(69, "shop::money::pays_late".into());
+        names.push("adds money".into());
+        note.json["names"] = json!(names);
+        let notes = Loaded {
+            items: vec![note],
+            problems: Vec::new(),
+        };
+        let mut first = First::default();
+        first.add("#[test]\nfn pays_late() {}\n it('adds money', () => {})");
+
+        let said = said_about(&notes, &tree, &first).expect("it is about these files");
+
+        assert_eq!(said["names"][0], "shop::money::pays_late");
+        assert_eq!(said["names"][1], "adds money");
+        let shown = said["names"].as_array().expect("a list").len();
+        assert!(shown < 70);
+        assert_eq!(said["more_names"], 72 - shown);
+        let size: usize = said["names"]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .map(|name| name.as_str().map_or(0, str::len))
+            .sum();
+        assert!(size <= MOST_NAMES);
     }
 }

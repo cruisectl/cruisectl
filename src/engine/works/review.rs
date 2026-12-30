@@ -27,17 +27,17 @@ use crate::agent::{Rights, StepJob, start_of};
 use crate::ai::{length, quote};
 use crate::clean::clean;
 use crate::domain::agreed::Way;
-use crate::domain::proof::CriterionId;
+use crate::domain::proof::{CriterionId, Target};
 use crate::domain::review::{
     AiFinding, AskedReview, Decision, FindingPlace, FindingState, PlaceFound, Reply, Said,
     read_review, shape as review_shape,
 };
-use crate::domain::weakened::{FilePair, Text};
+use crate::domain::weakened::{FilePair, Text, can_have_tests};
 use crate::domain::work::{Conversation, Step, StepRecord, Work, WorkPlace};
 use crate::domain::{Fingerprint, PrId, Remark, RemarkId, Same, Sha, Talk, Thread};
 use crate::ports::PrTexts;
 use crate::secrets::Hidden;
-use crate::store::{NoteKind, SavedWork};
+use crate::store::{Loaded, Note, NoteKind, SavedWork};
 
 /// In bytes, of the changes of one file and of all together, as the agent gets them. An agent hardly keeps more in
 /// mind, and it can read the rest in its folder.
@@ -65,7 +65,9 @@ const FACTS: &str = "Another agent has built a story of a software team. You rev
     - `guide`: the rules of this repo for everybody who works in it, as its main branch has \
     them.\n";
 const TESTS: &str = "- `tests`: what the tests of the repo said about exactly these files, with the \
-    names of those that passed.\n";
+    names of those that passed. \
+    The list has a limit, and `more_names` is how many are left out. A name that is missing \
+    doesn't mean that its test didn't run.\n";
 const EARLIER: &str = "- `earlier`: what earlier reviews have found and other AIs have remarked, \
     each with its number. `state` says how far it is. `reason` is why the writer thinks that it is \
     wrong. `user` is what the user has decided about it, and that counts.\n";
@@ -197,6 +199,63 @@ fn add_tests(briefing: &mut Briefing, mut tests: Value) {
 }
 
 impl Words {
+    /// What a reviewer has to see first of the tests that ran. A file that can't be read
+    /// only means a different order of the list.
+    async fn tests_said(
+        &self,
+        proof: &Loaded<Note>,
+        (place, commit): (&WorkPlace, &Sha),
+        changed: &outside::Changed,
+        (planned, known): (&Planned, &Findings),
+    ) -> Option<Value> {
+        let first = self
+            .tests_to_see_first(place, commit, &changed.files, planned, known)
+            .await;
+        test_run::said_about(proof, &changed.tree, &first)
+    }
+
+    async fn tests_to_see_first(
+        &self,
+        place: &WorkPlace,
+        commit: &Sha,
+        changes: &[FilePair],
+        planned: &Planned,
+        known: &Findings,
+    ) -> test_run::First {
+        let mut first = test_run::First::default();
+        let is_changed = |path: &str| changes.iter().any(|file| file.path == path);
+        for file in changes {
+            if let (Some(Text::Whole(text)), true) = (&file.now, can_have_tests(&file.path)) {
+                first.add(text);
+            }
+        }
+        let planned: Vec<String> = planned
+            .settled()
+            .into_values()
+            .filter_map(|way| match way {
+                Way::Test { path, .. } => path.map(|path| path.as_str().to_string()),
+                Way::Run { .. } | Way::Look { .. } => None,
+            })
+            .filter(|path| !is_changed(path))
+            .collect();
+        if !planned.is_empty()
+            && let Ok(texts) = self.folders.texts_at(place, commit, &planned).await
+        {
+            for text in texts.into_iter().flatten() {
+                if let Text::Whole(text) = text {
+                    first.add(&text);
+                }
+            }
+        }
+        let review = known.review();
+        for answer in review.iter().flat_map(|review| &review.criteria) {
+            if let Some(Target::Test { name, .. }) = &answer.proposal.target {
+                first.add(name);
+            }
+        }
+        first
+    }
+
     pub(super) async fn review_job(
         &self,
         saved: &SavedWork,
@@ -235,8 +294,9 @@ impl Words {
             .without(&echoes.iter().collect());
         let proof = self.book.notes(NoteKind::Proof, work.id).await;
         let proof = proof.map_err(|error| unread(&error))?;
-        let tests = test_run::said_about(&proof, &changed.tree);
         let planned = Planned::of(&proof, &story.criteria);
+        let tests = self.tests_said(&proof, (&place, &commit), &changed, (&planned, &known));
+        let tests = tests.await;
 
         let print = Fingerprint::of_details(&story);
         let before = known.reviewed_for(&print);
