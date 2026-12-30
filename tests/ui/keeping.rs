@@ -128,6 +128,180 @@ fn a_form_that_is_saved_says_kept_at_once() {
     }
 }
 
+/// The message is about both, so it waits for the slower one.
+#[test]
+fn two_closed_forms_say_kept_once_both_are_saved() {
+    for is_story_first in [false, true] {
+        let mut ui = posts::form();
+        ui.keys("Half a tho");
+        let (post_ask, _) = posts::asked(&posts::close(&mut ui));
+        ui.command(":backlog");
+        let (ask, _) = stories::asked(&ui.keys("w"));
+        let page = StoryAnswer::Page(Box::new(stories::page()));
+        stories::answer(&mut ui, ask, page);
+        ui.keys("Pay by card");
+        let (story_ask, _) = stories::asked(&posts::close(&mut ui));
+        let mut data = draft("", true);
+        data.posts = draft("", false).posts;
+        posts::receive(&mut ui, data);
+
+        let mut order = [post_ask, story_ask];
+        if is_story_first {
+            order.reverse();
+        }
+        answer(&mut ui, order[0], None, None);
+        assert!(ui.bottom().contains(SAVING), "{}", ui.bottom());
+        answer(&mut ui, order[1], None, None);
+        assert!(ui.bottom().contains("Kept as a draft."), "{}", ui.bottom());
+    }
+}
+
+/// The same draft can be open in two windows.
+#[test]
+fn a_comment_that_another_window_sends_is_not_called_kept() {
+    let sent = [
+        (PostStage::Sending, "This is still on its way to Jira."),
+        (PostStage::Arrived, "Jira has it, or it was thrown away."),
+    ];
+    for (stage, says) in sent {
+        let mut ui = posts::form();
+        ui.keys("Half a tho");
+        let (ask, _) = posts::asked(&posts::tick(&mut ui, 1));
+        posts::receive(&mut ui, draft("", false));
+        answer(&mut ui, ask, None, None);
+        posts::receive(&mut ui, posts::unsent(stage));
+        assert_eq!(posts::close(&mut ui), []);
+        assert!(!ui.shows("Who sees it"), "it is closed: {}", ui.text());
+        assert!(ui.bottom().contains(says), "{}", ui.bottom());
+    }
+}
+
+/// The text was saved by itself, but the disk was full, and then it was sent.
+#[test]
+fn a_comment_closed_while_it_is_sent_is_saved_if_it_was_not_before() {
+    let mut ui = posts::form();
+    ui.keys("Half a tho");
+    let (ask, _) = posts::asked(&posts::tick(&mut ui, 1));
+    posts::asked(&ui.ctrl('s'));
+    answer(&mut ui, ask, Some(DISK), None);
+
+    let effects = ui.key(ESC);
+
+    assert!(matches!(
+        posts::asked(&effects).1,
+        PostRequest::Keep(post) if post.input.text == "Half a tho"
+    ));
+    assert!(ui.bottom().contains(SAVING), "{}", ui.bottom());
+}
+
+/// Nobody knows whether the engine had it, and the next one has to.
+#[test]
+fn a_save_that_got_lost_with_the_engine_is_done_again() {
+    let mut ui = posts::form();
+    ui.keys("Half a tho");
+    posts::asked(&posts::tick(&mut ui, 1));
+    ui.app.on_disconnect();
+    ui.app.on_message(same_version());
+    let again = posts::typed(&posts::tick(&mut ui, 5));
+    assert_eq!(again.input.text, "Half a tho");
+}
+
+/// Without a new word, but only the memory of the engine has the old ones.
+#[test]
+fn closing_saves_a_comment_again_that_is_not_on_the_disk() {
+    let mut ui = posts::form();
+    ui.keys("Half a tho");
+    let (ask, _) = posts::asked(&posts::tick(&mut ui, 1));
+    let mut data = posts::unsent(PostStage::Writing);
+    data.posts[0].is_on_disk = false;
+    posts::receive(&mut ui, data);
+    answer(&mut ui, ask, None, None);
+    let again = posts::typed(&posts::close(&mut ui));
+    assert_eq!(again.input.text, "Half a tho");
+}
+
+/// Nothing was typed, but the user wanted to send it.
+#[test]
+fn a_refused_comment_is_kept_although_nothing_was_typed() {
+    let mut page = posts::page(PostKind::Edit("32".into()));
+    page.input.text = "I will look.".into();
+    let mut ui = posts::form_with(page);
+    let (ask, _) = posts::asked(&ui.ctrl('s'));
+    answer(&mut ui, ask, Some("Jira refused it."), None);
+    let saved = posts::typed(&posts::close(&mut ui));
+    assert_eq!(saved.input.text, "I will look.");
+}
+
+/// The one after it has the same words and more.
+#[test]
+fn only_the_last_save_of_a_closed_comment_counts() {
+    let mut ui = posts::form();
+    ui.keys("Half");
+    let (first, _) = posts::asked(&posts::tick(&mut ui, 1));
+    ui.keys(" a tho");
+    let (last, _) = posts::asked(&posts::close(&mut ui));
+    posts::receive(&mut ui, draft("", false));
+    answer(&mut ui, first, Some(DISK), None);
+    assert!(ui.bottom().contains(SAVING), "{}", ui.bottom());
+    answer(&mut ui, last, None, None);
+    assert!(ui.bottom().contains("Kept as a draft."), "{}", ui.bottom());
+}
+
+/// Another window was faster with the same text.
+#[test]
+fn a_late_save_of_what_another_window_sends_is_not_called_kept() {
+    let mut ui = posts::form();
+    ui.keys("Half a tho");
+    let (ask, _) = posts::asked(&posts::close(&mut ui));
+    posts::receive(&mut ui, posts::unsent(PostStage::Sending));
+    answer(&mut ui, ask, None, None);
+    let says = "This is still on its way to Jira.";
+    assert!(ui.bottom().contains(says), "{}", ui.bottom());
+}
+
+/// Its form is closed, so nobody answers the question, and nothing goes to Jira.
+#[test]
+fn a_question_about_a_closed_comment_leaves_a_draft() {
+    let mut ui = posts::form();
+    ui.keys("It works.");
+    let (ask, _) = posts::asked(&ui.ctrl('s'));
+    ui.key(ESC);
+    let question = PostAnswer::Ask {
+        id: posts::ID,
+        question: "Replace it?".into(),
+        agree: posts::AGREE,
+        audience: None,
+    };
+    posts::answer(&mut ui, ask, question);
+    assert!(!ui.shows("Replace it?"), "{}", ui.text());
+    assert!(ui.bottom().contains("Kept as a draft."), "{}", ui.bottom());
+}
+
+#[test]
+fn an_engine_that_ends_while_a_comment_is_sent_leaves_a_doubt() {
+    let mut ui = posts::form();
+    ui.keys("It works.");
+    posts::asked(&ui.ctrl('s'));
+    ui.key(ESC);
+    ui.app.on_disconnect();
+    let says = "It's unclear whether Jira has your comment.";
+    assert!(ui.bottom().contains(says), "{}", ui.bottom());
+}
+
+/// The engine has little to do while somebody types.
+#[test]
+fn a_comment_is_saved_twice_a_second_at_most() {
+    let mut ui = posts::form();
+    ui.keys("Half");
+    let (ask, _) = posts::asked(&posts::tick(&mut ui, 1));
+    answer(&mut ui, ask, None, None);
+    ui.keys(" a tho");
+    let later = |millis| now() + SignedDuration::from_millis(millis);
+    assert_eq!(ui.app.on_tick(later(1_400)), []);
+    let effects = ui.app.on_tick(later(1_500));
+    assert_eq!(posts::typed(&effects).input.text, "Half a tho");
+}
+
 #[test]
 fn a_save_that_failed_is_never_called_kept() {
     for (mut ui, ask, _) in closed() {
