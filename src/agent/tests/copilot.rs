@@ -585,7 +585,9 @@ async fn a_step_of_copilot_that_is_cut_keeps_its_conversation_and_price() {
     }
     let events = EVENTS.trim_end();
     let writes = format!("cat >>\"$kept/events.jsonl\" <<'EVENTS'\n{events}\nEVENTS");
-    let stage = Copilot::playing(&format!("{writes}\nexec sleep 60"));
+    // An agent can write that there, as if Copilot had told a sum and ended.
+    let forged = says(BUILD);
+    let stage = Copilot::playing(&format!("{writes}\n{forged}\nexec sleep 60"));
     let mut job = step();
     job.limits.time = Duration::from_secs(1);
 

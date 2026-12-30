@@ -229,7 +229,7 @@ impl Copilot {
         StepEnd::Done(Yield::Nothing)
     }
 
-    fn spent(&self, took: Duration) -> Spent {
+    fn spent(&self, code: Option<i32>, took: Duration) -> Spent {
         let told = self.nano.map(|nano| nano.saturating_sub(self.nano_before));
         let told = told.filter(|nano| *nano > 0).map(micro_dollars);
         let price = self.used.and_then(|used| used.micro_dollars()).max(told);
@@ -244,9 +244,11 @@ impl Copilot {
             micro_dollars: price,
             // Without the file, some answers may be missing. And an agent could have changed it,
             // so Copilot itself has to tell a sum too. It does that only at its end, and never
-            // for an earlier step that is owed.
+            // for an earlier step that is owed. An agent could write a sum in its place, but
+            // not give it this exit code: one that we stop has another.
             is_price_complete: price.is_some()
                 && self.nano.is_some()
+                && code == Some(0)
                 && self.owed.is_none()
                 && self.used.is_some_and(|used| used.has_all(self.turns))
                 && used.is_some_and(|used| used.is_price_complete()),
@@ -278,7 +280,8 @@ impl Program for Copilot {
             "assistant.turn_retry" => return vec![Sign::Retry { at: None }],
             "tool.execution_start" => return vec![self.begin(data)],
             "tool.execution_complete" => return vec![self.finish(data)],
-            "session.usage_checkpoint" => self.nano = data["totalNanoAiu"].as_u64().or(self.nano),
+            // The sum only grows, so a lower one is not from Copilot.
+            "session.usage_checkpoint" => self.nano = self.nano.max(data["totalNanoAiu"].as_u64()),
             "session.error" => {
                 let fault = Fault::read(data);
                 let sign = fault.sign();
@@ -314,7 +317,7 @@ impl Program for Copilot {
             answer: answer.filter(|_| matches!(end, StepEnd::Done(_))),
             words,
             refused: self.refused.clone(),
-            spent: self.spent(took),
+            spent: self.spent(code, took),
             price_of: PriceOf::Step,
             ..AgentEnd::only(end)
         }

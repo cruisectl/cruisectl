@@ -204,6 +204,32 @@ fn a_price_that_only_the_file_tells_is_not_complete() {
     assert_eq!(spent(BUILD, used(EVENTS)), (Some(160_000), false));
 }
 
+/// It can write into the output of Copilot too, but not give it the exit code of a good end.
+/// After Ctrl+C, the real one ends with 130.
+#[test]
+fn an_agent_can_not_hide_what_a_step_cost() {
+    let low = EVENTS.replace("2000000000", "1");
+    assert_ne!(low, EVENTS);
+    let forged = json!({"type": "session.usage_checkpoint", "data": {"totalNanoAiu": 5}});
+    let forged = format!("{forged}\n{}\n", result(0));
+    let spent = |output: &str, code| {
+        let mut program = Copilot::new(&writer());
+        feed(&mut program, output);
+        program.measure(0, used(&low), None);
+        let spent = program.end(code, TOOK).spent;
+        (spent.micro_dollars, spent.is_price_complete)
+    };
+    let (cut, _) = BUILD
+        .split_once("{\"type\":\"session.usage_checkpoint\"")
+        .expect("a sum");
+    for code in [None, Some(130)] {
+        assert_eq!(spent(&format!("{cut}{forged}"), code), (Some(1), false));
+    }
+    // Its own sum counts, even if something else comes after it.
+    let after = format!("{BUILD}{forged}");
+    assert_eq!(spent(&after, Some(0)), (Some(80_000), true));
+}
+
 /// Else it would look as if that answer was free.
 #[test]
 fn an_answer_without_a_price_leaves_the_price_open() {
