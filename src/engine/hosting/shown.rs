@@ -197,6 +197,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
     // While it is held, it waits for the user.
     let wait = work.wait.filter(|_| work.hold.is_none());
     let was_stopped = work.was_stopped();
+    let message_is = work.message_is();
     WorkView {
         id: work.id,
         account: beside.account,
@@ -227,6 +228,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         part: work.part,
         parts: work.parts,
         was_stopped,
+        message_is,
     }
 }
 

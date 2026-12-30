@@ -108,7 +108,7 @@ impl Turn {
         if let (Some(shape), Some(answer)) = (shape, &self.answer) {
             self.answer = find(answer, shape);
             if self.answer.is_none() {
-                self.end = StepEnd::Failed {
+                self.end = StepEnd::WrongForm {
                     why: "The agent gave no answer in the form that it was asked for".into(),
                     again: true,
                 };

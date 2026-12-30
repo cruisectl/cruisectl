@@ -21,7 +21,7 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::app_place::{AppFault, AppPlace, BrokenApp, ReadyApp, TrialRequest};
-use super::carry_out::{Task, failed, other_agent, run_notes, stopped, unknown};
+use super::carry_out::{Task, failed, other_agent, run_notes, stopped, unknown, wrong_form};
 use super::drive::Outcome;
 use super::evidence::Kept;
 use super::findings::trial_note;
@@ -351,12 +351,13 @@ async fn what_it_said(
                     let notes = vec![(NoteKind::Finding, note)];
                     return (StepEnd::Done(Yield::Tried), notes);
                 }
+                Reading::WrongForm(failure) => wrong_form(failure),
                 Reading::Failed(failure) => failed(failure),
                 _ => failed(unknown("trial")),
             }
         }
         // Many programs fail when somebody ends them, such as the engine that closes.
-        StepEnd::Failed { .. } if task.stop.is_cancelled() => StepEnd::Stopped,
+        end if end.failure().is_some() && task.stop.is_cancelled() => StepEnd::Stopped,
         other => other.clone(),
     };
     (end, Vec::new())
@@ -523,7 +524,7 @@ impl Task {
         let stop = self.stop.clone();
         let mut ended = outside.runner.run(&id, place, job, stop, &tell).await;
         // The user has handed the story to another program, maybe, and it isn't that one.
-        if let StepEnd::Failed { why, .. } = &mut ended.end {
+        if let Some(why) = ended.end.failure_mut() {
             *why = format!("{}: {why}", program.name());
         }
         // To go on for as much time again wouldn't help, since the settings hold this limit.
@@ -667,23 +668,18 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, end: &AgentEnd) -> Readin
         Some(Err(why)) => why.to_string(),
         None => "the agent gave no answer".into(),
     };
-    Reading::Failed(Failure {
-        why,
-        again: attempt < 2,
-    })
+    let again = attempt < 2;
+    Reading::WrongForm(Failure { why, again })
 }
 
 /// The agent was told not to write them, but it can have copied an output.
 fn without_secrets(end: AgentEnd, hidden: &Hidden) -> AgentEnd {
     let hide = |text: String| hidden.redact(&text);
     let hide_all = |all: Vec<String>| all.into_iter().map(hide).collect();
-    let said = match end.end {
-        StepEnd::Failed { why, again } => StepEnd::Failed {
-            why: hide(why),
-            again,
-        },
-        other => other,
-    };
+    let mut said = end.end;
+    if let Some(why) = said.failure_mut() {
+        *why = hide(std::mem::take(why));
+    }
     AgentEnd {
         end: said,
         answer: end.answer.map(|answer| hidden_in(answer, hidden)),

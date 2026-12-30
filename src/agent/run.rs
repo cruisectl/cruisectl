@@ -285,7 +285,7 @@ impl StepRunner for Runner {
             ..end
         };
         let errors = piped.errors().await;
-        let is_failure = matches!(end.end, StepEnd::Failed { .. });
+        let is_failure = end.end.failure().is_some();
         let is_lost = is_failure && program.has_lost(&errors) && self.is_gone(*work, &job).await;
         let is_bad_login = is_failure && has_ended(&followed) && program.has_bad_login(&errors);
         let mut end = AgentEnd {
@@ -431,15 +431,16 @@ fn is_last(sign: &Sign) -> bool {
 
 /// Trying again fails the same way if nobody knows what the limit was. If the system ended the
 /// agent itself, another one right after it would most likely end like that too, and cost money.
-fn with_memory(end: StepEnd, full: Option<OutOfMemory>, was_ended: bool) -> StepEnd {
-    let (StepEnd::Failed { why, again }, Some(full)) = (&end, full) else {
-        return end;
-    };
-    let advice = full.advice("It");
-    StepEnd::Failed {
-        why: format!("{why}. The memory ran out while it worked. {advice}"),
-        again: *again && !was_ended,
+fn with_memory(mut how: StepEnd, full: Option<OutOfMemory>, was_ended: bool) -> StepEnd {
+    let Some(full) = full else { return how };
+    if let Some(why) = how.failure_mut() {
+        let advice = full.advice("It");
+        *why = format!("{why}. The memory ran out while it worked. {advice}");
     }
+    if let StepEnd::Failed { again, .. } = &mut how {
+        *again &= !was_ended;
+    }
+    how
 }
 
 /// What the user should know, also about logins that were left before.
@@ -479,7 +480,7 @@ fn explain(end: AgentEnd, errors: &str) -> AgentEnd {
     let answer = end.answer.filter(|_| matches!(end.end, StepEnd::Done(_)));
     let errors = without_codes(errors);
     let errors = errors.trim();
-    let words = if matches!(end.end, StepEnd::Failed { .. }) && !errors.is_empty() {
+    let words = if end.end.failure().is_some() && !errors.is_empty() {
         [end.words.as_str(), &Words::of(errors).text()]
             .join("\n\n")
             .trim()

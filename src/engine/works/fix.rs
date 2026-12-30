@@ -10,7 +10,7 @@ use super::outside::{Built, Failure, NoJob, Reading};
 use super::people::Withheld;
 use super::reword::{ForWords, is_worth_a_review};
 use super::saying;
-use super::words::{CANNOT, Words, cannot, no_answer, unread};
+use super::words::{CANNOT, Words, cannot, no_answer, refused, unread};
 use crate::clean::clean;
 use crate::domain::review::AiFinding;
 use crate::domain::work::{
@@ -216,7 +216,7 @@ impl Words {
             };
         }
         if answer.get("cannot").is_none() {
-            return no_answer("the agent gave no answer");
+            return refused("the agent gave no answer");
         }
         let mut built = Built {
             not_told: given.not_told.clone(),
@@ -233,7 +233,7 @@ impl Words {
         let findings: Vec<AiFinding> = known.all().cloned().collect();
         let read = match read_answers(answer, &given.asked, &findings) {
             Ok(read) => read,
-            Err(why) => return no_answer(&why.to_string()),
+            Err(why) => return refused(why),
         };
         let is_note = |answer: &Answer| matches!(answer.point, Open::Noted { .. });
         // What the user has noted and what came of it is only for them, so no reviewer hears

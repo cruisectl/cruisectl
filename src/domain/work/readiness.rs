@@ -70,7 +70,10 @@ impl CheckWord {
         let question = question_of(before)?.clone();
         let answer = match event {
             Event::User(Wish::Go) => None,
-            Event::User(Wish::SendBack(_)) => Some(before.next_order),
+            // What they say about a refused answer is no order, and answers nothing.
+            Event::User(Wish::SendBack(_)) if before.next_order != after.next_order => {
+                Some(before.next_order)
+            }
             _ => return None,
         };
         (!is_asked(after)).then_some(Self {

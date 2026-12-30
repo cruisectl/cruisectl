@@ -278,7 +278,9 @@ pub(super) fn how_ended(result: StepResult) -> HowEnded {
     let failed = |why: &str| HowEnded::Failed(cut_after(clean_lines(why).trim(), MOST_WORDS));
     match result {
         StepResult::Said(StepEnd::Done(what)) | StepResult::Seen(what) => what_it_found(&what),
-        StepResult::Said(StepEnd::Failed { why, .. }) => failed(&why),
+        StepResult::Said(StepEnd::Failed { why, .. } | StepEnd::WrongForm { why, .. }) => {
+            failed(&why)
+        }
         StepResult::Said(StepEnd::Limit(kind)) => failed(match kind {
             LimitKind::Time => "it reached its time limit",
             LimitKind::Turns => "it reached its turn limit",

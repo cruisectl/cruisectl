@@ -431,6 +431,7 @@ pub fn work_views() -> Vec<WorkView> {
         part: None,
         parts: Vec::new(),
         was_stopped: true,
+        message_is: MessageIs::AboutAnswer,
     };
     let phases = [
         Phase::Queued,
@@ -483,6 +484,7 @@ pub fn work_views() -> Vec<WorkView> {
         left: None,
         conflict: Vec::new(),
         was_stopped: false,
+        message_is: MessageIs::Order,
         ..first.clone()
     });
     let rest: Vec<_> = rest.collect();

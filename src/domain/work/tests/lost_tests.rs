@@ -710,3 +710,21 @@ fn only_so_many_lines_are_shown_of_all_files() {
     assert_eq!((all[0].more, all[1].more), (15, 7));
     assert!(all[1].places.is_empty(), "it stays with its name");
 }
+
+/// The agent is still at it, and the user has only said how it has to answer.
+#[test]
+fn a_message_about_a_refused_answer_keeps_what_the_merge_lacks() {
+    let refused = StepEnd::WrongForm {
+        why: "no answer in the form".into(),
+        again: true,
+    };
+    let mut work = goes_back(&solved(), &["a.rs"]);
+    let lost = work.counts.lost;
+    while work.hold.is_none() {
+        work = until(work, Step::Fix);
+        work = send(&work, &ends(&work, refused.clone())).work;
+    }
+    let told = wish(&work, Wish::SendBack("Name the file".into())).work;
+    assert_eq!(told.counts.lost, lost);
+    assert_eq!(before(&until(told, Step::Fix)), [point("a.rs")]);
+}

@@ -85,6 +85,12 @@ pub(super) fn failed(Failure { why, again }: Failure) -> StepEnd {
     StepEnd::Failed { why, again }
 }
 
+/// The same for an answer that doesn't have the form.
+pub(super) fn wrong_form(Failure { why, again }: Failure) -> StepEnd {
+    let why = clean(&why);
+    StepEnd::WrongForm { why, again }
+}
+
 pub(super) async fn carry_out(mut task: Task) -> Outcome {
     let _runs = task.hub.runs(task.saved.work.id, task.record.step);
     // This clock stands still while the computer sleeps.
@@ -663,7 +669,9 @@ impl Task {
         }
         let (mut end, model) = self.run_job(&agent_place, job).await?;
         // The user has handed the story to another program, maybe, and it isn't that one.
-        if let (true, StepEnd::Failed { why, .. }) = (record.step.is_by_reviewer(), &mut end.end) {
+        if record.step.is_by_reviewer()
+            && let Some(why) = end.end.failure_mut()
+        {
             *why = format!("{}: {why}", program.name());
         }
         let told = Told {
@@ -711,7 +719,9 @@ impl Task {
     async fn result(&self, place: &WorkPlace, given: Option<&Given>, end: &AgentEnd) -> Heard {
         match &end.end {
             StepEnd::Done(_) => {}
-            StepEnd::Failed { .. } if self.stop.is_cancelled() => return StepEnd::Stopped.into(),
+            end if end.failure().is_some() && self.stop.is_cancelled() => {
+                return StepEnd::Stopped.into();
+            }
             other => return other.clone().into(),
         }
         let outside = &self.hub.outside;
@@ -781,6 +791,7 @@ impl Task {
                 ..StepEnd::Done(Yield::Tried).into()
             },
             Reading::GaveUp(words) => StepEnd::GaveUp(words).into(),
+            Reading::WrongForm(failure) => wrong_form(failure).into(),
             Reading::Failed(failure) => failed(failure).into(),
         }
     }

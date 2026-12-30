@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use super::part::{is_waiting, waits_for_work};
 use super::{
-    CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OutOfMemory, OwnWords,
-    Part, PartOf, Phase, Picked, Running, Spent, Step, Waiting, WeakId, WorkId,
+    CopilotView, Hold, LeftOver, LostFile, LostSeal, MessageIs, Need, Noted, Open, OutOfMemory,
+    OwnWords, Part, PartOf, Phase, Picked, Running, Spent, Step, Waiting, WeakId, WorkId,
 };
 use crate::domain::agreed::Way;
 use crate::domain::noticed::NoticedPutAway;
@@ -71,6 +71,7 @@ pub struct WorkView {
     /// Whether the user has stopped the step that is still open while its program ran. Otherwise
     /// nobody knows why it has no end.
     pub was_stopped: bool,
+    pub message_is: MessageIs,
 }
 
 /// Its texts must not get into a log.

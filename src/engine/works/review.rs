@@ -446,10 +446,10 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
             let note = with_checks(note, &given.checks);
             Reading::Reviewed(vec![with_story(note, &given.story)])
         }
-        Err(why) => Reading::Failed(Failure {
-            why,
-            again: attempt < 2,
-        }),
+        Err(why) => {
+            let again = attempt < 2;
+            Reading::WrongForm(Failure { why, again })
+        }
     }
 }
 

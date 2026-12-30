@@ -290,3 +290,21 @@ fn what_the_user_says_to_the_question_is_known() {
     let word = CheckWord::of(&paused, &Event::User(Wish::Go), &gone_on, at(9));
     assert_eq!(word, None);
 }
+
+/// Nobody has judged the story yet, so it says nothing about it.
+#[test]
+fn what_the_user_says_about_a_refused_answer_is_no_word_on_the_story() {
+    let mut asked = judging();
+    while asked.hold.is_none() {
+        asked = until(asked, Step::Readiness);
+        let why = "no answer in the form".into();
+        let end = StepEnd::WrongForm { why, again: true };
+        asked = send(&asked, &ends(&asked, end)).work;
+    }
+    assert!(matches!(asked.hold, Some(Hold::Needs(Need::NotChecked(_)))));
+    let said = Wish::SendBack("Name the readiness".into());
+    let after = wish(&asked, said.clone()).work;
+    assert_eq!(after.phase, Phase::Doing(Step::Readiness));
+    let word = CheckWord::of(&asked, &Event::User(said), &after, at(9));
+    assert_eq!(word, None);
+}

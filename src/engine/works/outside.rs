@@ -495,6 +495,8 @@ pub enum Reading {
     Tried(Note),
     /// It can't go on, in its words.
     GaveUp(String),
+    /// Its answer doesn't have the form that it was asked for.
+    WrongForm(Failure),
     Failed(Failure),
 }
 
