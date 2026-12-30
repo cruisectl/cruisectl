@@ -69,6 +69,8 @@ pub(super) struct Outcome {
     /// What the conversation has cost by now.
     pub price: Option<(Uuid, PriceBefore)>,
     pub run: Option<RunNotes>,
+    /// The agent of this run could start programs, and did begin.
+    pub ran_programs: bool,
     /// The model of an agent that could write files, or plan them.
     pub model: Option<Model>,
     /// The story that the agent was told.
@@ -98,6 +100,7 @@ impl From<Event> for Outcome {
             event,
             price: None,
             run: None,
+            ran_programs: false,
             model: None,
             story: None,
             weakened: None,

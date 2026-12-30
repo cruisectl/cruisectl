@@ -41,6 +41,8 @@ pub struct Turn {
     pub is_unpriced: bool,
     /// The program didn't start, so no agent did anything.
     pub has_no_start: bool,
+    /// The system ended one of its programs because of that.
+    pub out_of_memory: Option<OutOfMemory>,
     pub form: Form,
     /// What it leaves in the folder for its own files.
     pub leaves: Vec<(&'static str, Vec<u8>)>,
@@ -57,6 +59,7 @@ impl Turn {
             micro_dollars: None,
             is_unpriced: false,
             has_no_start: false,
+            out_of_memory: None,
             form: Form::Any,
             leaves: Vec::new(),
         }
@@ -83,6 +86,13 @@ impl Turn {
         let checks = job.data["checks"].as_array().expect("checks").iter();
         let checks = checks.map(|check| json!({ "number": check["number"], "objection": null }));
         Self::answers(json!({ "checks": checks.collect::<Vec<_>>() }))
+    }
+
+    pub fn without_memory(self, full: OutOfMemory) -> Self {
+        Self {
+            out_of_memory: Some(full),
+            ..self
+        }
     }
 
     pub fn with_checked_form(self) -> Self {
@@ -150,6 +160,7 @@ impl Turn {
             micro_dollars: None,
             is_unpriced: false,
             has_no_start: false,
+            out_of_memory: None,
             form: Form::Any,
             leaves: Vec::new(),
         }
@@ -492,7 +503,7 @@ impl StepRunner for Crew {
             conversation_micro_dollars: turn.micro_dollars,
             is_total_saved: turn.micro_dollars.is_some(),
             is_conversation_lost: is_lost,
-            out_of_memory: truth.plan.agents_out_of_memory,
+            out_of_memory: turn.out_of_memory.or(truth.plan.agents_out_of_memory),
             ..ended(turn.end)
         }
     }

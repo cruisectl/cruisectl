@@ -344,11 +344,11 @@ impl Briefing {
         self.explain("test_command", &command.into(), words);
     }
 
-    /// Whether the memory ran out while the last agent worked.
-    fn add_memory(&mut self, saved: &SavedWork) {
-        let last = saved.beside.last_run.as_ref();
-        if last.is_some_and(|last| last.out_of_memory.is_some()) {
-            self.explain("memory_ran_out", &true.into(), MEMORY_RAN_OUT);
+    /// For an agent that runs programs, if the memory ran out for the last one that did.
+    pub(super) fn add_memory(&mut self, saved: &SavedWork) {
+        if let Some(full) = saved.beside.memory_ran_out {
+            let what = json!({ "most": full.limit() });
+            self.explain("memory_ran_out", &what, MEMORY_RAN_OUT);
         }
     }
 

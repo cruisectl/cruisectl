@@ -569,24 +569,28 @@ async fn let_agent(task: &Task) -> Outcome {
         end: told,
         spent,
     };
+    let builds = rights_of(task.record.step, given.as_ref()) == Rights::Write;
     Outcome {
-        event,
         price: Some((conversation.id, end.price_after(task.price))),
         run: Some(run_notes(step, &end)),
+        ran_programs: builds && spent != nothing,
         // A reviewer only reads what another one has written, and a program that didn't start
         // has written nothing.
         model: (!task.record.step.is_apart() && spent != nothing).then_some(model),
         story: story.filter(|_| has_answered),
-        weakened: None,
-        checked: None,
-        text: None,
         about_checks,
         notes,
-        has_lost: false,
-        new_secrets: Vec::new(),
-        trial_secrets: None,
         noticed: task.noticed(&folder, &end).await,
         found_places,
+        ..event.into()
+    }
+}
+
+fn rights_of(step: Step, given: Option<&Given>) -> Rights {
+    let is_about_words = matches!(given, Some(Given::Fix(given)) if given.is_about_words());
+    match step {
+        Step::Build | Step::Fix if !is_about_words => Rights::Write,
+        _ => Rights::Read,
     }
 }
 
@@ -641,11 +645,7 @@ impl Task {
         } = assignment;
         // These two are never a matter of words.
         job.conversation = conversation;
-        let is_about_words = matches!(&given, Some(Given::Fix(given)) if given.is_about_words());
-        job.rights = match record.step {
-            Step::Build | Step::Fix if !is_about_words => Rights::Write,
-            _ => Rights::Read,
-        };
+        job.rights = rights_of(record.step, given.as_ref());
         let program = job.choice.program;
         let agent_place = match record.step {
             Step::Review => {

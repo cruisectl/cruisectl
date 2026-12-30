@@ -36,7 +36,7 @@ use crate::config::{AppSettings, PORT_OF_STORY};
 use crate::domain::review::Said;
 use crate::domain::trial::{AskedTrial, TrialAnswer, TrialFinding, read_trial, shape};
 use crate::domain::work::{
-    Conversation, Event, LimitKind, Step, StepEnd, StepRecord, WorkPlace, Yield,
+    Conversation, Event, LimitKind, Spent, Step, StepEnd, StepRecord, WorkPlace, Yield,
 };
 use crate::domain::{Sha, with_provider};
 use crate::engine::create::{on_disk, projects_beside};
@@ -204,6 +204,7 @@ impl Words {
             let what = "some of what earlier trials have found, which can't be read any more";
             briefing.left_out.push(what.into());
         }
+        briefing.add_memory(saved);
         let (instructions, data) = briefing.end(TASK);
         Ok(Assignment {
             job: StepJob {
@@ -317,12 +318,14 @@ pub(super) async fn try_it(
     // Any other end can have come before it read the story.
     let has_answered = matches!(said, StepEnd::Done(_) | StepEnd::GaveUp(_));
     let step = task.record.id;
+    let spent = end.spent_since(task.price);
     let event = Event::Ended {
         step,
         end: said,
-        spent: end.spent_since(task.price),
+        spent,
     };
     let outcome = Outcome {
+        ran_programs: spent != Spent::NO_AGENT,
         // No other step goes on with its conversation, so nobody has to know its price.
         run: Some(run_notes(step, &end)),
         story: story.filter(|_| has_answered),

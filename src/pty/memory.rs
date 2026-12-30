@@ -46,11 +46,11 @@ pub(super) struct Group {
 /// How much memory may be taken, in bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Most {
-    /// By one agent with all its children, unless the user wants something else or more is
-    /// free.
+    /// By one agent with all its children, unless the user wants something else or it may use
+    /// what is free.
     each: u64,
-    /// By one, as long as that much is free. Half of a computer with 32 GB is too little for
-    /// one large build.
+    /// By one that may use what is free. Half of a computer with 32 GB is too little for one
+    /// large build.
     free: u64,
     /// By all agents together, also those of another engine.
     all: u64,
@@ -67,8 +67,9 @@ struct MostForOne {
 }
 
 impl Most {
-    /// Half of the computer's memory for one, or all that is free but an eighth, and three
-    /// quarters for all, so that the user can still work.
+    /// Half of the computer's memory for one, and three quarters for all, so that the user can
+    /// still work. If more is free, up to five eighths for one: whatever runs beside it has to
+    /// get along with the rest, and if that is too little, the system may end the small one.
     fn of(info: &str) -> Option<Self> {
         let kb = |name: &str| {
             let line = info.lines().find_map(|line| line.strip_prefix(name))?;
@@ -81,7 +82,7 @@ impl Most {
         let part = |kb: u64| kb / 1024 * 1024 * 1024;
         Some(Self {
             each: part(all / 2),
-            free: part(free.saturating_sub(all / 8)),
+            free: part(free.saturating_sub(all / 8).min(all / 8 * 5)),
             all: part(all / 4 * 3),
             wanted: None,
         })
@@ -106,24 +107,32 @@ pub(super) fn bus(env: &[(String, String)]) -> Variables {
     env.iter().filter(is_part).cloned().collect()
 }
 
-/// How much something that starts now may take with all its children, in bytes. See [`group`].
-pub fn most_memory(env: &[(String, String)], wanted: Option<u64>) -> Option<u64> {
-    group(&bus(env), wanted).map(|group| group.counted.most)
+/// How much something that starts now may take with all its children, in bytes: `wanted`, or
+/// what [`Most`] gives, with what is free only if it `may_grow`. `None` if nothing limits it.
+/// This asks systemd, so it takes a moment.
+pub fn most_memory(env: &[(String, String)], wanted: Option<u64>, may_grow: bool) -> Option<u64> {
+    let mut most = most_now(wanted)?;
+    if !may_grow {
+        most.free = 0;
+    }
+    find(&bus(env), most).map(|group| group.counted.most)
 }
 
 /// A group that may take only a part of the computer's memory, `wanted` in bytes or what
 /// [`Most`] gives. `None` if that doesn't work here. This asks systemd, so it takes a moment.
 pub(super) fn group(bus: &[(String, String)], wanted: Option<u64>) -> Option<Group> {
+    find(bus, most_now(wanted)?)
+}
+
+fn most_now(wanted: Option<u64>) -> Option<Most> {
     let info = fs::read_to_string("/proc/meminfo").ok()?;
+    let most = Most::of(&info)?;
+    Some(Most { wanted, ..most })
+}
+
+fn find(bus: &[(String, String)], most: Most) -> Option<Group> {
     let systemd = Systemd::find(bus, NAME)?;
-    find_with(
-        &systemd,
-        Most {
-            wanted,
-            ..Most::of(&info)?
-        },
-        Instant::now() + MOST_TIME,
-    )
+    find_with(&systemd, most, Instant::now() + MOST_TIME)
 }
 
 fn find_with(systemd: &Systemd, most: Most, deadline: Instant) -> Option<Group> {

@@ -26,8 +26,11 @@ pub(super) fn learned(beside: &Beside, before: &Work, outcome: Option<&Outcome>)
     if let Some((conversation, price)) = outcome.price {
         beside.set_price(conversation, price);
     }
-    if outcome.run.is_some() {
-        beside.last_run.clone_from(&outcome.run);
+    if let Some(run) = &outcome.run {
+        beside.last_run = Some(run.clone());
+        if outcome.ran_programs {
+            beside.memory_ran_out = run.out_of_memory;
+        }
     }
     if outcome.story.is_some() {
         beside.told.clone_from(&outcome.story);
