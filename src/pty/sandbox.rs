@@ -12,9 +12,8 @@ use super::go_ahead::{GoAhead, WITH_FILTER, WITH_LIMIT};
 use super::network::WayOut;
 use super::places::{Places, SHORT_TEMP};
 use super::{AgentHome, helper, own_sockets};
+use crate::paths::find_bwrap;
 
-/// Where `bwrap` may be. A `PATH` could lead to another program.
-const BWRAP: [&str; 3] = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"];
 /// The first version that has all the options we use, `--disable-userns` above all.
 const NEEDED: (u32, u32) = (0, 8);
 const BASH: &str = "/bin/bash";
@@ -65,18 +64,12 @@ pub(super) struct Sandbox {
     sockets: UnixSockets,
 }
 
-pub(crate) fn find() -> Option<PathBuf> {
-    let is_linux = cfg!(target_os = "linux");
-    let mut paths = BWRAP.iter().map(PathBuf::from).filter(|_| is_linux);
-    paths.find(|path| path.is_file())
-}
-
 /// Whether every sandbox shows this path, which has to be one without links.
 pub fn is_of_system(path: &Path) -> bool {
     SYSTEM.iter().any(|folder| path.starts_with(folder))
 }
 
-/// Why there is no sandbox if `find` finds none.
+/// Why there is no sandbox if none is found.
 pub(super) fn missing() -> String {
     if cfg!(target_os = "linux") {
         "bubblewrap isn't installed. Install the package bubblewrap.".into()
@@ -88,7 +81,7 @@ pub(super) fn missing() -> String {
 /// Whether agents can run here. If not, it says why. This takes a moment, so it
 /// may not be called where others wait.
 pub fn sandbox_works() -> Result<(), String> {
-    let bwrap = find().ok_or_else(missing)?;
+    let bwrap = find_bwrap().ok_or_else(missing)?;
     Sandbox::empty(&bwrap).try_out(Instant::now() + MOST_TIME)
 }
 

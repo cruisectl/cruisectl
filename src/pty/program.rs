@@ -12,8 +12,8 @@ use rustix::fs::{Access, access};
 
 use super::StartError;
 
-/// Where to look without a `PATH`.
-const USUAL: &str = "/usr/local/bin:/usr/bin:/bin";
+/// Where the system has its programs. Also where to look without a `PATH`.
+pub(super) const PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 /// The kernel reads no more of the first line either.
 const FIRST_LINE: u64 = 256;
 /// The part of an ELF file that names its loader.
@@ -44,7 +44,7 @@ fn find_by_name(
     path: Option<&str>,
     is_visible: &dyn Fn(&Path) -> bool,
 ) -> Option<PathBuf> {
-    let folders = split_paths(path.unwrap_or(USUAL));
+    let folders = split_paths(path.unwrap_or(PATH));
     let mut files = folders.map(|folder| folder.join(name));
     files.find(|file| file.is_absolute() && is_runnable(file) && is_visible(file))
 }

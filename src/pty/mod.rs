@@ -89,9 +89,10 @@ pub(crate) use piped::start_piped_with;
 pub use piped::{Piped, start_piped};
 pub(crate) use places::SHORT_TEMP;
 pub use quiet::{Question, QuestionError, Reply, ask};
-pub(crate) use sandbox::find as find_bwrap;
 pub use sandbox::{Access, is_of_system, sandbox_works};
 pub(crate) use tail::Tail;
+
+use crate::paths::find_bwrap;
 
 /// What to start. It has no `Debug`, since variables can hold secrets.
 pub struct Launch {
@@ -223,5 +224,5 @@ impl From<io::Error> for StartError {
 /// Starts a program. This needs a runtime of tokio, and it takes a moment, so
 /// it may not be called where others wait. The thread may end afterwards.
 pub fn start(launch: Launch) -> Result<Running, StartError> {
-    start::start_with(launch, sandbox::find().as_deref())
+    start::start_with(launch, find_bwrap().as_deref())
 }

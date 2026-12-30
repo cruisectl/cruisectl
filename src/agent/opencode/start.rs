@@ -372,15 +372,8 @@ fn for_questions(home: &AgentHome, program: &OpenCode, source: &Source) -> Agent
 
 /// Refuses versions that nobody has looked at, since they may not keep to our settings.
 fn check_version(text: &str) -> Result<(), AiError> {
-    let version = Version::find(text);
-    if version.is_some_and(|version| version >= FIRST_OF_2 && version < AFTER_2) {
-        return Ok(());
-    }
-    Err(AiError::WrongVersion {
-        program: PROGRAM,
-        version: version.map(|version| version.to_string()),
-        advice: "Agents need OpenCode 2, from 2.2.6 on.",
-    })
+    let advice = "Agents need OpenCode 2, from 2.2.6 on.";
+    Version::check(text, &(FIRST_OF_2..AFTER_2), PROGRAM, advice)
 }
 
 #[cfg(test)]

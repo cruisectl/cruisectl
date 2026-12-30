@@ -57,13 +57,6 @@ pub(super) fn unusable(why: &str) -> Refusal {
 
 /// Refuses versions that nobody has looked at, since they may not keep to our settings.
 fn check_version(text: &str) -> Result<(), AiError> {
-    let version = Version::find(text);
-    if version.is_some_and(|version| version >= FIRST && version < AFTER) {
-        return Ok(());
-    }
-    Err(AiError::WrongVersion {
-        program: PROGRAM,
-        version: version.map(|version| version.to_string()),
-        advice: "Agents need GitHub Copilot CLI 1.0.129 or newer, but not 2.0 yet.",
-    })
+    let advice = "Agents need GitHub Copilot CLI 1.0.129 or newer, but not 2.0 yet.";
+    Version::check(text, &(FIRST..AFTER), PROGRAM, advice)
 }

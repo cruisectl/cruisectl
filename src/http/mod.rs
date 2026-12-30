@@ -2,6 +2,7 @@
 
 pub(crate) mod address;
 pub(crate) mod aside;
+pub(crate) mod labels;
 pub(crate) mod login;
 pub(crate) mod outdated;
 pub(crate) mod text;

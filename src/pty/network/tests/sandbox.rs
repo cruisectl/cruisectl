@@ -24,7 +24,7 @@ fn in_bash(fake: &Fake, script: &str, limits: Limits) -> Launch {
 }
 
 fn piped(launch: Launch, input: &str, outside: Arc<dyn Outside>) -> Piped {
-    let bwrap = crate::pty::sandbox::find();
+    let bwrap = crate::paths::find_bwrap();
     let started = start_piped_with(launch, input.into(), bwrap.as_deref(), outside);
     started.expect("should start")
 }
