@@ -485,16 +485,16 @@ async fn a_third_try_gets_the_numbers_as_they_are_now() {
 
 #[tokio::test(start_paused = true)]
 async fn a_key_that_goes_through_several_criteria_reaches_no_third_try() {
-    let (begin, inside) = (key_edge("BEGIN"), "c2hvcA==");
+    let (begin, end) = (key_edge("BEGIN"), key_edge("END"));
     let turns = [cut(), cut(), Turn::plans(), Turn::builds("+form")];
-    let (stage, team, id) = office(&[&begin, inside], turns).await;
+    let (stage, team, id) = office(&[&begin, "c2hvcA==", &end], turns).await;
     stage.until_held(id).await;
 
     let hidden = |number: u8| json!({ "number": number, "text": "(hidden)" });
     let third = &team.jobs()[2];
     assert_eq!(
         third.data["numbered_criteria"],
-        json!([hidden(1), hidden(2)])
+        json!([hidden(1), hidden(2), hidden(3)])
     );
 }
 
