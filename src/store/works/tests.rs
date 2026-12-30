@@ -74,11 +74,7 @@ fn full() -> Work {
         carried_out: vec![wish()],
         begun: vec![OrderId(1)],
         next_order: OrderId(3),
-        answer_retry: Some(AnswerRetry {
-            step: Step::Fix,
-            is_refused: true,
-            guidance: vec!["Name each comment".into()],
-        }),
+        answer_retry: None,
         rejected: vec![Rejection {
             point: wish(),
             reason: "It is on purpose".into(),
@@ -540,6 +536,25 @@ fn is_about_tokens(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::TokensUsed { .. }))
 }
 
+/// The user has said how the answer has to look, and it was wrong once more.
+fn with_refused_answer() -> SavedWork {
+    let step = Step::Fix;
+    let why = "The agent gave no answer in the form that it was asked for".into();
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(step),
+            hold: Some(Hold::Needs(Need::StepFailed { step, why })),
+            answer_retry: Some(AnswerRetry {
+                step,
+                is_refused: true,
+                guidance: vec!["Name each comment".into()],
+            }),
+            ..queued(148)
+        },
+        beside: Beside::default(),
+    }
+}
+
 /// The user has allowed more of them before.
 fn with_used_tokens() -> SavedWork {
     let work = queued(147);
@@ -931,7 +946,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_lost_end(),
     ];
     let newest = [with_trial_secrets()].into_iter().chain(works_with_parts());
-    let newest = newest.chain([with_used_tokens()]);
+    let newest = newest.chain([with_used_tokens(), with_refused_answer()]);
     works.chain(last).chain(newest).collect()
 }
 

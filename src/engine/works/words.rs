@@ -502,6 +502,16 @@ impl Words {
         let safe = |text: &String| code_without_secrets(&self.hidden.redact(&clean_but_tabs(text)));
         texts.map(safe).collect()
     }
+
+    /// Tells the agent what the user has said about the last answer to this step.
+    pub(super) fn add_guidance(&self, job: &mut StepJob, saved: &SavedWork, step: Step) {
+        let retry = saved.work.answer_retry.as_ref();
+        let guidance = self.guidance(&saved.work);
+        if retry.is_some_and(|retry| retry.step == step) && !guidance.is_empty() {
+            job.data["answer_guidance"] = json!(guidance);
+            job.instructions.push_str(ANSWER_GUIDANCE);
+        }
+    }
 }
 
 fn add_new<'a>(texts: &mut Vec<String>, new: impl Iterator<Item = &'a str>) {
@@ -785,12 +795,7 @@ impl Script for Words {
             }
             _ => Ok(not_yet()?),
         }?;
-        let retry = saved.work.answer_retry.as_ref();
-        let guidance = self.guidance(&saved.work);
-        if retry.is_some_and(|retry| retry.step == record.step) && !guidance.is_empty() {
-            assignment.job.data["answer_guidance"] = json!(guidance);
-            assignment.job.instructions.push_str(ANSWER_GUIDANCE);
-        }
+        self.add_guidance(&mut assignment.job, saved, record.step);
         Ok(assignment)
     }
 

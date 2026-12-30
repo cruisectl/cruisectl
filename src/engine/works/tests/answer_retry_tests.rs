@@ -3,6 +3,7 @@
 use serde_json::json;
 
 use super::fix_tests::about_words;
+use super::readiness_tests as check;
 use super::review_tests::{finds_nothing, jobs, office, review, says};
 use super::reword_tests::rewords_all;
 use super::try_tests::{self, all_works, with_app};
@@ -36,7 +37,13 @@ fn guided(stage: &Stage) -> Vec<bool> {
 /// We read the answer of this one ourselves, and its failure names its program.
 #[tokio::test(start_paused = true)]
 async fn whoever_tried_the_app_hears_how_the_answer_has_to_look() {
-    for bad in [refused, || Turn::answers(json!({ "all": "fine" }))] {
+    let unread = || Turn::answers(json!({ "all": "fine" }));
+    let tries: [(fn() -> Turn, _); 2] = [
+        (refused, [false, false, false, true]),
+        // After this one, the user is asked one try sooner.
+        (unread, [false, false, true, true]),
+    ];
+    for (bad, told) in tries {
         let turns = [finds_nothing(), bad(), bad(), bad(), all_works()];
         let (stage, id) = try_tests::office(with_app(AppPlan::Starts), turns).await;
         stage.until_held(id).await;
@@ -44,7 +51,7 @@ async fn whoever_tried_the_app_hears_how_the_answer_has_to_look() {
         tell(&stage, id, GUIDANCE).await;
         stage.until_phase(id, Phase::Clean).await;
 
-        assert_eq!(guided(&stage)[5..], [false, true]);
+        assert_eq!(guided(&stage)[3..], told);
         assert_eq!(jobs(&stage).len(), 7, "nobody was told to fix anything");
     }
 }
@@ -154,13 +161,22 @@ async fn a_plan_without_steps_is_told_once() {
 async fn words_about_an_answer_are_known_as_the_agent_got_them() {
     let key = ["ghp", "_", &"a1B2".repeat(9)].concat();
     let text = format!("Our customer in Berne writes {key} in every single form.");
-    let turns = [refused(), refused(), refused(), finds_nothing()];
-    let (stage, id) = office(turns).await;
+    let turns = [
+        refused(),
+        refused(),
+        refused(),
+        Turn::plans(),
+        Turn::builds("form"),
+        finds_nothing(),
+    ];
+    let stage = Stage::with_team(review_tests::plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
     stage.until_held(id).await;
     tell(&stage, id, &text).await;
     stage.until_phase(id, Phase::Clean).await;
 
-    let job = &jobs(&stage)[5];
+    let job = &jobs(&stage)[3];
     let told = job.data["answer_guidance"][0].as_str().expect("a text");
     assert!(!told.contains("a1B2"), "{told}");
     let known = stage.saved(id).beside.told.expect("a story").texts;
@@ -168,4 +184,32 @@ async fn words_about_an_answer_are_known_as_the_agent_got_them() {
         known.iter().any(|known| told.contains(known.as_str())),
         "{known:?}"
     );
+}
+
+/// It's no answer to a question about the story, since nobody has judged that yet.
+#[tokio::test(start_paused = true)]
+async fn whoever_checks_the_story_hears_how_the_answer_has_to_look() {
+    for bad in [refused, || Turn::judges("maybe", "", &[])] {
+        let checks = [bad(), bad(), bad(), bad(), Turn::judges("ready", "", &[])];
+        let (stage, id) = check::office(checks, 1).await;
+        let hold = stage.until_held(id).await;
+        assert!(matches!(hold, Hold::Needs(Need::NotChecked(_))), "{hold:?}");
+        let tried = stage.saved(id).beside.check.expect("a check");
+
+        tell(&stage, id, GUIDANCE).await;
+        assert_eq!(stage.until_held(id).await, check::planned());
+
+        let jobs = check::team(&stage).check_jobs();
+        let told = jobs.iter().map(|job| &job.data["answer_guidance"]);
+        let told: Vec<_> = told.map(|told| *told == json!([GUIDANCE])).collect();
+        assert_eq!(told, [false, false, false, true, true]);
+        assert_eq!(jobs[3].rights, Rights::Read);
+        let saved = stage.saved(id);
+        let now = saved.beside.check.expect("a check");
+        assert_eq!(now.word, None);
+        // What the refused tries have cost doesn't count for these.
+        assert_ne!(now.before, tried.before);
+        assert_eq!(saved.work.answer_retry, None);
+        assert_eq!(saved.work.open, []);
+    }
 }

@@ -93,7 +93,14 @@ fn names(open: &[Open], item: &Mark) -> bool {
 
 /// The orders that the user has just given. The work has to know them at once.
 fn new_orders(before: &Work, wish: &Wish, after: &Work) -> Vec<Mark> {
+    let told = |work: &Work| {
+        work.answer_retry
+            .as_ref()
+            .map_or(0, |retry| retry.guidance.len())
+    };
     let count = match (wish, &before.hold) {
+        // It's about the last answer, and the next try hears it.
+        (Wish::SendBack(_), _) if told(after) == told(before) + 1 => 0,
         (Wish::SendBack(_) | Wish::Pick(_), _) => 1,
         (Wish::SendNotes { notes, .. }, _) => 1 + notes.len(),
         (Wish::Undo, Some(Hold::Weakened(ids))) => ids.len(),

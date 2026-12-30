@@ -152,7 +152,7 @@ impl Judge for World {
         _: &Asked,
         _: &AgentEnd,
         _: &CancellationToken,
-    ) -> Result<ReadyAnswer, Failure> {
+    ) -> Result<ReadyAnswer, StepEnd> {
         let left = self.truth().plan.unclear_checks;
         if left > 0 {
             self.truth().plan.unclear_checks = left - 1;

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
-use super::carry_out::{Task, failed, other_agent, run_notes};
+use super::carry_out::{Task, failed, other_agent, run_notes, wrong_form};
 use super::drive::Outcome;
 use super::found_places;
 use super::outside::{Book, Failure, Guide, NoJob};
@@ -78,7 +78,7 @@ pub trait Judge: Send + Sync {
         asked: &Asked,
         end: &AgentEnd,
         stop: &CancellationToken,
-    ) -> Result<ReadyAnswer, Failure>;
+    ) -> Result<ReadyAnswer, StepEnd>;
 }
 
 /// Carries out the step. `unspent` is its end if no agent did anything.
@@ -125,7 +125,7 @@ pub(super) async fn look(
     let said = match &end.end {
         StepEnd::Done(_) => match judge.judged(&task.saved, &asked, &end, &task.stop).await {
             Ok(answer) => StepEnd::Done(Yield::Judged(answer)),
-            Err(failure) => failed(failure),
+            Err(end) => end,
         },
         end if end.failure().is_some() && task.stop.is_cancelled() => StepEnd::Stopped,
         // Another try would cost something again, and the story can go on without it.
@@ -188,26 +188,27 @@ impl Judge for Words {
             Ok(limits) => limits,
             Err(why) => return Ok(FirstLook::Known(print, Err(why))),
         };
+        let mut job = StepJob {
+            choice: means.choice,
+            conversation,
+            rights: Rights::Read,
+            instructions: format!(
+                "{}\n\n{IN_THE_FOLDER} {READ_LITTLE}\n\nBeside the rest, your answer has {}",
+                job.instructions,
+                found_places::task(Step::Readiness)
+            ),
+            data: job.data,
+            shape: Some(shape),
+            limits,
+            beside: projects_beside(&saved.work.story, &story),
+        };
+        self.add_guidance(&mut job, saved, Step::Readiness);
         Ok(FirstLook::Ask(Box::new(Asked {
             story: print,
             updated: story.updated,
             left_out: left_out(&story, text.as_deref()),
             known,
-            job: StepJob {
-                choice: means.choice,
-                conversation,
-                rights: Rights::Read,
-                instructions: format!(
-                    "{}\n\n{IN_THE_FOLDER} {READ_LITTLE}\n\nBeside the rest, your answer has \
-                    {}",
-                    job.instructions,
-                    found_places::task(Step::Readiness)
-                ),
-                data: job.data,
-                shape: Some(shape),
-                limits,
-                beside: projects_beside(&saved.work.story, &story),
-            },
+            job,
         })))
     }
 
@@ -217,13 +218,13 @@ impl Judge for Words {
         asked: &Asked,
         end: &AgentEnd,
         stop: &CancellationToken,
-    ) -> Result<ReadyAnswer, Failure> {
+    ) -> Result<ReadyAnswer, StepEnd> {
         let answer = end.answer.as_ref();
-        let answer = answer.ok_or_else(|| again("the agent gave no answer"))?;
+        let answer = answer.ok_or_else(|| wrong_form(again("the agent gave no answer")))?;
         let answer = read_answer(&found_places::without_part(answer))
-            .map_err(|_| again("the agent's answer can't be used"))?;
+            .map_err(|_| wrong_form(again("the agent's answer can't be used")))?;
         if answer.readiness == Readiness::Unknown {
-            return Err(again("the agent's answer can't be used"));
+            return Err(wrong_form(again("the agent's answer can't be used")));
         }
         let print = asked.story.clone();
         let program = asked.job.choice.program.name().into();
@@ -240,7 +241,7 @@ impl Judge for Words {
         };
         // If nobody can look now, whoever plans it reads the story anyway.
         if now.is_some_and(|story| has_changed(&story, &print)) {
-            return Err(again("the story has changed while it was checked"));
+            return Err(failed(again("the story has changed while it was checked")));
         }
         Ok(answer)
     }

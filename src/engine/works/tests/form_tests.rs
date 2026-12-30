@@ -113,9 +113,8 @@ fn what_opencode_says_about_notes_after_building_is_read() {
     assert_eq!(built.answers, [Answer { point, how }]);
     // The agent would be asked again, and what it did to the files stays.
     let unknown = with(json!([{ "number": 2, "how": "fixed", "reason": null }]));
-    for bad in [&without, &unknown] {
-        assert!(matches!(build::read(bad, &told), Reading::Failed(why) if why.again));
-    }
+    assert!(matches!(build::read(&without, &told), Reading::WrongForm(why) if why.again));
+    assert!(matches!(build::read(&unknown, &told), Reading::Failed(why) if why.again));
 }
 
 #[test]

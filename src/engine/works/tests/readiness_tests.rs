@@ -12,7 +12,7 @@ use crate::engine::works::words::LOOK;
 
 const WHY: &str = "Nobody says who pays.";
 
-fn unclear() -> Turn {
+pub(super) fn unclear() -> Turn {
     Turn::judges("unclear", WHY, &["Who pays?"])
 }
 
@@ -46,7 +46,10 @@ fn for_good(why: &str) -> StepEnd {
 
 /// Agents for so many plans, of which none can go on. So each work ends in a question once
 /// it is planned.
-async fn office(checks: impl IntoIterator<Item = Turn>, plans: usize) -> (Stage, WorkId) {
+pub(super) async fn office(
+    checks: impl IntoIterator<Item = Turn>,
+    plans: usize,
+) -> (Stage, WorkId) {
     let cannot = json!({"steps": [], "tests": [], "risks": [], "cannot": "Planned."});
     let team = Team::new((0..plans).map(|_| Turn::answers(cannot.clone())));
     *team.checks.lock().expect("checks") = checks.into_iter().collect();
@@ -56,11 +59,11 @@ async fn office(checks: impl IntoIterator<Item = Turn>, plans: usize) -> (Stage,
     (stage, id)
 }
 
-fn planned() -> Hold {
+pub(super) fn planned() -> Hold {
     Hold::Needs(Need::GaveUp("Planned.".into()))
 }
 
-fn team(stage: &Stage) -> &Team {
+pub(super) fn team(stage: &Stage) -> &Team {
     stage.team.as_ref().expect("a team")
 }
 

@@ -149,7 +149,12 @@ pub(super) fn with_word(
     at: Timestamp,
 ) -> Beside {
     let mut beside = beside;
-    let is_wanted = event == Some(&Event::User(Wish::CheckAgain)) && before != after;
+    let is_wanted = match event {
+        Some(Event::User(Wish::CheckAgain)) => before != after,
+        // They said how the answer has to look.
+        Some(Event::User(Wish::SendBack(_))) => before.hold.is_some() && after.hold.is_none(),
+        _ => false,
+    };
     let is_check = after.phase == Phase::Doing(Step::Readiness);
     if is_check && (is_wanted || before.phase != after.phase) {
         // Another check begins, which has nothing to do with the last one.

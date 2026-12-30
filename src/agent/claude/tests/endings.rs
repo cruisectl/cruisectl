@@ -55,6 +55,7 @@ fn a_missing_answer_is_a_failure() {
     for output in [without, empty] {
         let (_, end) = read(&reader(), output.as_bytes(), Some(0));
 
+        assert!(matches!(end.end, StepEnd::WrongForm { .. }));
         assert!(failure(&end).0);
         assert_eq!(end.answer, None);
     }

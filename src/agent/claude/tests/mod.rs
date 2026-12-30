@@ -96,7 +96,7 @@ fn result(fields: &Value) -> String {
 
 /// Whether another try may help, and why it failed.
 fn failure(end: &AgentEnd) -> (bool, &str) {
-    let StepEnd::Failed { why, again } = &end.end else {
+    let (StepEnd::Failed { why, again } | StepEnd::WrongForm { why, again }) = &end.end else {
         panic!("not failed: {end:?}");
     };
     // The question to the user has all of it.
