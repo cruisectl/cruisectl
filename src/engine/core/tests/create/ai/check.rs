@@ -499,6 +499,9 @@ async fn a_story_that_moved_to_a_project_that_does_not_allow_it_is_not_sent() {
         let answer = a.ask(check(BARE)).await;
 
         assert_eq!(a.ai.runs().len(), usize::from(is_sent), "{answer:?}");
+        // By its new key. Something in it can't be read here.
+        let line = by_claude("OPS-9", "unclear");
+        assert_eq!(check_lines(&a), is_sent.then_some(line).as_slice());
         if !is_sent {
             let StoryAnswer::Failed(why) = answer else {
                 panic!("a failure, not {answer:?}")
@@ -545,6 +548,19 @@ async fn a_check_by_ai_is_logged_with_its_program_and_result() {
         // Nobody is logged in here, so there is no site to name.
         assert_eq!(a.w.t.now().log[0].site, None);
     }
+}
+
+/// The AI can't tell whether what it didn't get stops the story.
+#[tokio::test(start_paused = true)]
+async fn the_log_says_unclear_like_the_board_if_the_ai_did_not_get_all() {
+    let a = checker().await;
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title = "long ".repeat(20_000);
+    a.ai.say(Ok(answer("ready", "", &[])));
+
+    let text = done(a.ask(check(WHOLE)).await);
+
+    assert!(text.contains("PAY-155 is unclear"), "{text}");
+    assert_eq!(check_lines(&a), [by_claude(WHOLE, "unclear")]);
 }
 
 /// The story went to the AI, whatever becomes of the rest.

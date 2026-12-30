@@ -391,7 +391,7 @@ impl Engine {
         let job = ready_job(&readable, None, &known);
         let program = choice.program.name();
         let reply = ai.programs.run(choice, &job, cancel).await;
-        let answer = reply.map_err(Trouble::from).and_then(|reply| {
+        let record = reply.map_err(Trouble::from).and_then(|reply| {
             let Answer::Checked(value) = reply.answer else {
                 return Err(Trouble::bad_answer());
             };
@@ -399,22 +399,22 @@ impl Engine {
             if answer.readiness == Readiness::Unknown {
                 return Err(Trouble::bad_answer());
             }
-            Ok(answer)
+            Ok(ReadyRecord::by_agent(
+                story.print.clone(),
+                program.into(),
+                answer,
+                left_out(&readable, None, &known),
+                Timestamp::now(),
+            ))
         });
-        let result = match &answer {
-            Ok(answer) => readiness_result(&answer.readiness),
+        let result = match &record {
+            Ok(record) => readiness_result(&record.answer.readiness),
             Err(_) if cancel.is_cancelled() => "stopped",
             Err(_) => "failed",
         };
         // At once, since the story went out, whatever becomes of the answer.
         self.log_check(story, Some(program), result);
-        Ok(ReadyRecord::by_agent(
-            story.print.clone(),
-            program.into(),
-            answer?,
-            left_out(&readable, None, &known),
-            Timestamp::now(),
-        ))
+        record
     }
 
     /// Without any text of the story or the AI, as the log is kept.
