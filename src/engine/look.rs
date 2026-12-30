@@ -17,6 +17,10 @@ impl Engine {
     /// but a plan for a merge, whose question needs it, and that nobody may ask now: an open
     /// view asks again and again. The error is for the user.
     pub async fn look_at(&self, at: Subject) -> Result<Box<Content>, String> {
+        // The demo makes up what is on this computer too, beside its GitHub.
+        if is_here(&at) && self.has_made_up_repos() {
+            return self.look_on_github(at).await;
+        }
         match &at {
             Subject::Work(work) => {
                 let page = self.work_page(*work).await?;
@@ -54,12 +58,11 @@ impl Engine {
                 let page = self.numbers_page(filter.clone()).await?;
                 return Ok(Box::new(Content::Numbers(Box::new(page))));
             }
-            // The demo makes up both.
-            Subject::Repo(repo) if !self.has_made_up_repos() => {
+            Subject::Repo(repo) => {
                 let page = self.repo_page(repo).await?;
                 return Ok(Box::new(Content::Repo(Box::new(page))));
             }
-            Subject::Repos if !self.has_made_up_repos() => {
+            Subject::Repos => {
                 return Ok(Box::new(Content::Repos(self.names_of_repos().await?)));
             }
             _ => {}
@@ -128,8 +131,7 @@ impl Engine {
             Subject::HalfMerge(at) => {
                 Content::HalfMerge(self.merge_folder(at).await?.map(Box::new))
             }
-            // The demo makes them up.
-            Subject::FolderChanges(of) if !self.has_made_up_repos() => {
+            Subject::FolderChanges(of) => {
                 Content::FolderChanges(self.folder_changes(*of).await?.map(Box::new))
             }
             _ => return Ok(None),
@@ -172,4 +174,20 @@ impl Engine {
         self.sources().turns(Feed::GitHub).close(why.clone());
         self.publish(&mut state);
     }
+}
+
+/// Whether only this computer knows it: the works, their folders and the settings.
+fn is_here(at: &Subject) -> bool {
+    matches!(
+        at,
+        Subject::Work(_)
+            | Subject::Proofs(_)
+            | Subject::Proof(..)
+            | Subject::PutAside
+            | Subject::OnlyAside(_)
+            | Subject::HalfMerge(_)
+            | Subject::FolderChanges(_)
+            | Subject::Repo(_)
+            | Subject::Repos
+    )
 }

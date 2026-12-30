@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::diffs;
 use super::runs::head;
-use super::{MAIN, REPO};
+use super::{MAIN, REPO, works};
 use crate::domain::folder_changes::{FolderChanges, FolderOwner};
 use crate::domain::put_aside::FirstOf;
 use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Pr, Row, RowKind, Sha, Since};
@@ -36,6 +36,7 @@ pub(super) fn since(pr: &Pr, from: &Sha) -> Since {
 
 pub(super) fn of(pr: &Pr) -> Option<Changes> {
     let files: &[(&str, &str)] = match pr.id.number {
+        works::ERRORS_PR => &[(diffs::IMPORT_FILE, diffs::IMPORT)],
         83 => &[("src/audit.rs", diffs::AUDIT)],
         85 => &[
             ("src/export.rs", diffs::EXPORT),
@@ -61,10 +62,13 @@ pub(super) fn of(pr: &Pr) -> Option<Changes> {
     })
 }
 
-/// What the agent on the rate limit has changed so far. It has no pull request yet.
+/// What the agent on the rate limit has changed so far, which has no pull request yet, and what
+/// is in the folder of a work.
 pub(super) fn of_folder(owner: FolderOwner) -> Option<FolderChanges> {
-    if owner != FolderOwner::Session(Uuid::from_u128(151)) {
-        return None;
+    match owner {
+        FolderOwner::Work(work) => return works::changes_of(work),
+        FolderOwner::Session(id) if id != Uuid::from_u128(151) => return None,
+        FolderOwner::Session(_) => {}
     }
     let new = FileChange {
         kind: ChangeKind::Added,
@@ -132,7 +136,7 @@ fn without_lines() -> [FileChange; 2] {
 }
 
 /// A changed file; its line counts are those of the patch.
-fn file(path: &str, text: &str) -> FileChange {
+pub(super) fn file(path: &str, text: &str) -> FileChange {
     let hunks = patch(text);
     let rows: Vec<&Row> = hunks
         .iter()

@@ -10,7 +10,7 @@ use super::shown::whole;
 use crate::domain::half_merge::{MergeAt, MergeEnd, MergeEnded, MergeFolder};
 use crate::engine::Engine;
 
-const NO_FOLDERS: &str = "The demo has no work folders.";
+const MADE_UP: &str = "In the demo, this merge is only made up, so nothing was changed.";
 
 impl Engine {
     /// Only looks, also beside an agent. An error is for the user.
@@ -39,6 +39,6 @@ impl Engine {
 
     fn merges(&self) -> Result<Arc<dyn HalfMerges>, String> {
         let merges = self.host().and_then(|host| host.merges.clone());
-        merges.ok_or_else(|| NO_FOLDERS.into())
+        merges.ok_or_else(|| MADE_UP.into())
     }
 }

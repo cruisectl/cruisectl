@@ -18,6 +18,8 @@ The demo needs no login and no network. Type `:board`, move a card with `L`, and
 
 `:ai pay by invoice` shows how a story is written. The AI of the demo is made up.
 
+So is what agents have done there by themselves. The Overview of `PAY-142` names what proves each criterion, and `Enter` on one opens its test or its line. On the Agent tab of `PAY-157`, a merge of the main branch isn't finished. `:saved` lists work that was put aside.
+
 To go on with your own stories, type `:connect`. It closes the demo and opens [the setup](setup.md).
 
 ## New stories

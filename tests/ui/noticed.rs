@@ -737,12 +737,12 @@ fn loading_nothing_and_a_failure_do_not_look_the_same() {
 }
 
 #[test]
-fn a_demo_says_that_no_agent_works_by_itself() {
+fn a_demo_has_no_notes_and_says_so() {
     let mut ui = Ui::demo();
     ui.command(":noticed");
 
     assert!(
-        ui.shows("In a demo, no agent builds a story by itself."),
+        ui.shows("The demo has no notes of agents."),
         "{}",
         ui.text()
     );

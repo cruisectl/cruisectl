@@ -101,17 +101,10 @@ async fn a_look_into_an_entry_says_what_only_that_has_or_why_nobody_knows() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_engine_without_folders_has_put_nothing_aside() {
-    let t = synced_engine().await;
-    let content = t.engine.look_at(Subject::PutAside).await;
-    assert_eq!(content, Err("The demo puts nothing aside.".into()));
-}
-
-#[tokio::test(start_paused = true)]
 async fn an_engine_without_folders_puts_nothing_back() {
     let t = synced_engine().await;
     let id = sample().0.entries[0].id.clone();
-    let nothing = "The demo puts nothing aside.";
+    let nothing = "In the demo, saved work is only made up, so nothing was changed.";
     assert_eq!(t.engine.put_back(&id).await, Err(nothing.into()));
     let deleted = t.engine.delete_aside(&id, None).await;
     assert_eq!(deleted, Err(nothing.into()));

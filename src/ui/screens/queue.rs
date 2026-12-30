@@ -29,7 +29,6 @@ const COLUMNS: [Column; 6] = [
     Column::Right,
 ];
 const NONE: &str = "No agent builds a story by itself.";
-pub(super) const NONE_IN_DEMO: &str = "In a demo, no agent builds a story by itself.";
 pub(in crate::ui) const UNKNOWN: &str = "It isn't known yet what agents do by themselves.";
 /// For the question and an empty row above it.
 const FOOT: u16 = 2;
@@ -140,7 +139,6 @@ impl Screen for Queue {
             ..area
         };
         let empty = match &s.works {
-            _ if s.demo => NONE_IN_DEMO,
             None => UNKNOWN,
             Some(_) => NONE,
         };

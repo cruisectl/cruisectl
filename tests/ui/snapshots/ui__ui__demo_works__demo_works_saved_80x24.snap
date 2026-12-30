@@ -1,0 +1,28 @@
+---
+source: tests/ui/demo_works.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Queue 1  Log [Saved work DEMO
+────────────────────────────────────────────────────────────────────────────────
+ Put aside  2
+ ❯   PAY-148  PAY-148-fix-date-par…  commits      while needed  billing-api  1d
+     PAY-157  PAY-157-improve-erro…  work folder  until 21 Mar  billing-api  3d
+
+
+
+
+
+
+
+
+
+ PAY-148-fix-date-parsing in shop/billing-api
+ What an agent has committed, put aside 1d ago.
+ It stays while it has work that is nowhere else.
+ /demo/trash/shop/billing-api/1773050400000~PAY-148-fix-date-parsing
+ Nowhere else, going by what was last loaded from GitHub: 1 commit of the
+ agent.
+
+
+
+ Enter Open   r Put back   x Delete   / Filter   Space Menu   ? Keys

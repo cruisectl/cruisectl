@@ -186,11 +186,11 @@ async fn no_agent_starts_while_a_merge_ends() {
 }
 
 #[tokio::test]
-async fn the_demo_has_no_work_folders() {
+async fn the_demo_ends_no_merge() {
     let stage = Stage::without_agents().await;
-    let why = "The demo has no work folders.";
+    let why = "In the demo, this merge is only made up, so nothing was changed.";
     let looked = stage.engine.look_at(Subject::HalfMerge(on(BRANCH))).await;
-    assert_eq!(looked, Err(why.into()));
+    assert_eq!(looked, Ok(Box::new(Content::HalfMerge(None))));
     let ended = stage.engine.end_merge(&on(BRANCH), &MergeEnd::Undo).await;
     assert_eq!(ended, Err(why.into()));
 }

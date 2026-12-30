@@ -2,13 +2,13 @@
 
 use jiff::Timestamp;
 
-use super::{ACTIONS, MAIN, PAGE, REPO, SHOP, TRUNK, ago, pr_id};
+use super::{ACTIONS, MAIN, PAGE, REPO, SHOP, TRUNK, ago, pr_id, works};
 use crate::domain::{Check, CheckState, Job, Need, Run, RunState, Sha, StepState, Workflow};
 
 /// The checks that the rules of the repo name.
 const REQUIRED: [&str; 2] = ["build", "unit tests"];
 /// The newest commit of each branch.
-const HEADS: [(&str, &str); 6] = [
+const HEADS: [(&str, &str); 7] = [
     (
         "PAY-133-audit-log-endpoint",
         "5d1c0a7f3be94c21a6f0d8e47b9352cc10e4fa86",
@@ -28,6 +28,10 @@ const HEADS: [(&str, &str); 6] = [
     (
         "PAY-129-token-refresh",
         "e80d47b1c62f9a53d7048be1f59c36a204d8b71c",
+    ),
+    (
+        works::ERRORS_BRANCH,
+        "6ab3f07d92e1c84b5d70a6e3f8129c4db05e7a31",
     ),
     ("v2.14.0", "2a95cf7e108b4d36f1e7a05c9d82b64e730fc1a9"),
 ];

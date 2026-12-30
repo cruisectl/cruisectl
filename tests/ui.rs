@@ -32,6 +32,7 @@ mod ui {
     mod closing;
     mod conversations;
     mod counts;
+    mod demo_works;
     mod deploying;
     mod detail;
     mod detail_answers;
