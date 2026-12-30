@@ -620,7 +620,7 @@ impl App {
             }
             Answer::Aside(wish) => {
                 self.front.dialogs.pop_front();
-                self.ask_about_aside(*wish)
+                self.saved_work.ask(*wish, &mut self.front)
             }
             Answer::TellAsItIs(request) => {
                 self.front.dialogs.pop_front();
@@ -632,7 +632,7 @@ impl App {
             }
             Answer::EndMerge(wish) => {
                 self.front.dialogs.pop_front();
-                self.end_merge(*wish)
+                self.merges.end(*wish, &mut self.front)
             }
             Answer::Seen(doubt) => self.settle_doubt(*doubt, true),
             Answer::Known => {

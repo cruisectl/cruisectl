@@ -918,7 +918,7 @@ fn an_agent_at_work_in_the_demo_has_its_turn() {
     let mut ui = why(snapshot(), story(148));
     assert_in_order(&below(&ui), &["● Still a draft"]);
     ui.keys("j");
-    assert!(ui.shows("copilot is at it."), "{}", ui.text());
+    assert!(ui.shows("codex is at it."), "{}", ui.text());
 }
 
 /// The page above says what to do about it.

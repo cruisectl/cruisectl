@@ -200,7 +200,7 @@ impl App {
         self.sprints.lose_answers(&mut self.front);
         self.lose_agent_answers();
         self.lose_push_answers();
-        self.opening = None;
+        self.to_open.lose_answer();
         if self.deeds.iter().any(|asked| asked.is_agreed) {
             self.front.messages.fail(UNKNOWN_DEED);
         }
@@ -213,8 +213,8 @@ impl App {
         }
         self.sent.clear();
         self.lose_works();
-        self.lose_aside_wishes();
-        self.lose_merge_wishes();
+        self.saved_work.lose_answers(&mut self.front);
+        self.merges.lose_answers(&mut self.front);
         self.lose_deeds();
         self.undo = None;
         self.panes.lose(&mut self.front.messages);

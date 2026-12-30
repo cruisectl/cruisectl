@@ -32,7 +32,7 @@ fn asking(stories: &[&str]) -> AiRequest {
     }
 }
 
-fn both() -> AiRequest {
+pub(super) fn both() -> AiRequest {
     asking(&["PAY-142", "PAY-130"])
 }
 
@@ -45,7 +45,7 @@ fn after_yes(target: AiTarget) -> AiRequest {
     request
 }
 
-fn said(numbers: &[u64]) -> Answer {
+pub(super) fn said(numbers: &[u64]) -> Answer {
     let slide =
         |number| json!({"number": number, "better": BETTER, "for_whom": "Shops", "show": ["Pay"]});
     let slides: Vec<_> = numbers.iter().map(slide).collect();
@@ -560,6 +560,18 @@ async fn a_slow_answer_of_jira_mixes_up_no_stories() {
 
     let title = first.expect("a story").title;
     assert_eq!(a.sent()[0]["stories"][0]["title"], *title);
+}
+
+/// Each story costs a request to Jira.
+#[tokio::test(start_paused = true)]
+async fn without_a_wait_each_story_is_read_only_once() {
+    let a = writer_with("").await;
+    let asked = || a.w.t.fake.details_of.lock().expect("lock").len();
+    let before = asked();
+
+    written(a.ask(both()).await);
+
+    assert_eq!(asked() - before, 2);
 }
 
 /// Two at once would be too much for a model on this computer. What waited is read anew.

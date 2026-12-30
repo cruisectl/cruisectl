@@ -12,7 +12,7 @@ expression: ui.text()
 
  Agents working  2
    ● PAY-151  Add rate limit for customers wi…  claude works                12m
-   ● PAY-148  Fix date parsing for customers …  copilot works                4m
+   ● PAY-148  Fix date parsing for customers …  codex works                  4m
 
  Waiting for others  1
    ○ PAY-133  Audit log endpoint for customer…  waiting for Lena, late       5d

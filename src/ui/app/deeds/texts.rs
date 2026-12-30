@@ -205,7 +205,7 @@ impl App {
             return Vec::new();
         }
         let effects = self.send_new(me, errand);
-        let id = (!effects.is_empty()).then_some(self.last_id);
+        let id = (!effects.is_empty()).then_some(self.front.last_id);
         if let Some(form) = self.form() {
             form.waits_for = id;
         }

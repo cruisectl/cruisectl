@@ -3,9 +3,9 @@
 
 use super::dialogs::Dialog;
 use super::questions::{Answer, Question};
-use super::{App, Effect};
+use super::{App, Effect, Front};
 use crate::domain::half_merge::{
-    ForgottenMerge, LateInMerge, MergeEnd, MergeEnded, OpenInMerge, UndoneMerge,
+    ForgottenMerge, LateInMerge, MergeAt, MergeEnd, MergeEnded, OpenInMerge, UndoneMerge,
 };
 use crate::domain::put_aside::FirstOf;
 use crate::domain::work::{LostChange, LostWhat};
@@ -31,50 +31,53 @@ const FORGET_UNKNOWN: &str = "The engine stopped before it answered, so the merg
 #[derive(Debug, Default)]
 pub(super) struct MergeWishes(Vec<(u64, MergeWish)>);
 
-impl App {
+impl MergeWishes {
     /// An undo takes files back, so it needs a yes. For the other way, the engine first says what
     /// is still open.
-    pub(super) fn want_end_of_merge(&mut self, wish: MergeWish) -> Vec<Effect> {
+    pub(super) fn want(&mut self, wish: MergeWish, front: &mut Front) -> Vec<Effect> {
         if wish.how != MergeEnd::Undo {
-            return self.end_merge(wish);
+            return self.end(wish, front);
         }
         let question = Question::new(ask_to_undo(&wish), Answer::EndMerge(Box::new(wish)));
-        self.front.dialogs.push_front(Dialog::Question(question));
+        front.dialogs.push_front(Dialog::Question(question));
         Vec::new()
     }
 
     /// Without an engine nothing is sent, and the user hears why.
-    pub(super) fn end_merge(&mut self, wish: MergeWish) -> Vec<Effect> {
-        if !self.front.finds_engine() {
+    pub(super) fn end(&mut self, wish: MergeWish, front: &mut Front) -> Vec<Effect> {
+        if !front.finds_engine() {
             return Vec::new();
         }
-        if self.merges.0.iter().any(|(_, asked)| asked.at == wish.at) {
-            self.front.messages.inform(STILL_AT_IT);
+        if self.0.iter().any(|(_, asked)| asked.at == wish.at) {
+            front.messages.inform(STILL_AT_IT);
             return Vec::new();
         }
-        let ask = self.front.next_ask();
-        self.front.messages.inform(says(&wish.how));
+        let ask = front.next_ask();
+        front.messages.inform(says(&wish.how));
         let (at, how) = (wish.at.clone(), wish.how.clone());
-        self.merges.0.push((ask, wish));
+        self.0.push((ask, wish));
         vec![Effect::Send(ToEngine::EndMerge { ask, at, how })]
     }
 
-    pub(super) fn on_merge_end(&mut self, ask: u64, answer: Result<Box<MergeEnded>, String>) {
-        let place = self.merges.0.iter().position(|(number, _)| *number == ask);
-        let Some((_, wish)) = place.map(|place| self.merges.0.remove(place)) else {
-            return;
-        };
-        self.front.messages.take_back(says(&wish.how));
-        let at = Subject::HalfMerge(wish.at.clone());
-        self.read_merge_again(&at);
+    /// Says which merge it was about, because what is known about that is old now.
+    fn on_answer(
+        &mut self,
+        ask: u64,
+        answer: Result<Box<MergeEnded>, String>,
+        front: &mut Front,
+    ) -> Option<MergeAt> {
+        let place = self.0.iter().position(|(number, _)| *number == ask)?;
+        let (_, wish) = self.0.remove(place);
+        front.messages.take_back(says(&wish.how));
+        let at = wish.at.clone();
         match answer.map(|ended| *ended) {
             Ok(MergeEnded::Undone(undone)) => {
-                self.front.messages.inform(&what_it_did(&undone));
-                self.name_rescued(&wish, &undone.late.rescued);
+                front.messages.inform(&what_it_did(&undone));
+                name_rescued(&wish, &undone.late.rescued, front);
             }
             Ok(MergeEnded::Forgotten(forgotten)) => {
-                self.front.messages.inform(&what_is_left(&forgotten));
-                self.name_rescued(&wish, &forgotten.late.rescued);
+                front.messages.inform(&what_is_left(&forgotten));
+                name_rescued(&wish, &forgotten.late.rescued, front);
             }
             Ok(MergeEnded::Asks { open, mark }) => {
                 let is_again = wish.how != MergeEnd::Forget(None);
@@ -82,37 +85,34 @@ impl App {
                 let how = MergeEnd::Forget(Some(mark));
                 let wish = MergeWish { how, ..wish };
                 let question = Question::new(lines, Answer::EndMerge(Box::new(wish)));
-                self.front.ask_later(question);
+                front.ask_later(question);
             }
-            Err(why) => self.front.messages.fail(&why),
+            Err(why) => front.messages.fail(&why),
         }
+        Some(at)
     }
 
-    /// Files that no screen names later. A message would go with the next key.
-    fn name_rescued(&mut self, wish: &MergeWish, rescued: &FirstOf<String>) {
-        if rescued.is_empty() {
-            return;
+    /// Nobody answers any more.
+    pub(super) fn lose_answers(&mut self, front: &mut Front) {
+        for (_, wish) in std::mem::take(&mut self.0) {
+            match wish.how {
+                MergeEnd::Undo => front.messages.fail(UNDO_UNKNOWN),
+                MergeEnd::Forget(Some(_)) => front.messages.fail(FORGET_UNKNOWN),
+                // It forgets at once if nothing is open.
+                MergeEnd::Forget(None) => {
+                    front.messages.take_back(LOOKS);
+                    front.messages.fail(FORGET_UNKNOWN);
+                }
+            }
         }
-        let mut lines = vec![
-            format!("Somebody wrote to files in {} meanwhile.", name(&wish.at)),
-            String::new(),
-            which(wish),
-            "What they wrote is beside those files. Take over what you need, because cruisectl \
-             doesn't name them again."
-                .into(),
-            String::new(),
-        ];
-        lines.push(format!("{}:", count(rescued.total, "file", "files")));
-        // All that are known, because this is the only place for them.
-        let names = rescued.first.iter();
-        lines.extend(names.map(|name| format!("- {}", clean(name))));
-        let more = rescued.total.saturating_sub(rescued.first.len());
-        if more > 0 {
-            let how = "Their names end in \".cruisectl-\" and a number.";
-            lines.extend([format!("- and {more} more"), String::new(), how.into()]);
+    }
+}
+
+impl App {
+    pub(super) fn on_merge_end(&mut self, ask: u64, answer: Result<Box<MergeEnded>, String>) {
+        if let Some(at) = self.merges.on_answer(ask, answer, &mut self.front) {
+            self.read_merge_again(&Subject::HalfMerge(at));
         }
-        let question = Question::new(lines, Answer::Known);
-        self.front.ask_later(question);
     }
 
     /// What is known about it is old now, wherever it is shown.
@@ -127,21 +127,33 @@ impl App {
             top.looks_mut().read_again(at);
         }
     }
+}
 
-    /// Nobody answers any more.
-    pub(super) fn lose_merge_wishes(&mut self) {
-        for (_, wish) in std::mem::take(&mut self.merges).0 {
-            match wish.how {
-                MergeEnd::Undo => self.front.messages.fail(UNDO_UNKNOWN),
-                MergeEnd::Forget(Some(_)) => self.front.messages.fail(FORGET_UNKNOWN),
-                // It forgets at once if nothing is open.
-                MergeEnd::Forget(None) => {
-                    self.front.messages.take_back(LOOKS);
-                    self.front.messages.fail(FORGET_UNKNOWN);
-                }
-            }
-        }
+/// Files that no screen names later. A message would go with the next key.
+fn name_rescued(wish: &MergeWish, rescued: &FirstOf<String>, front: &mut Front) {
+    if rescued.is_empty() {
+        return;
     }
+    let mut lines = vec![
+        format!("Somebody wrote to files in {} meanwhile.", name(&wish.at)),
+        String::new(),
+        which(wish),
+        "What they wrote is beside those files. Take over what you need, because cruisectl \
+         doesn't name them again."
+            .into(),
+        String::new(),
+    ];
+    lines.push(format!("{}:", count(rescued.total, "file", "files")));
+    // All that are known, because this is the only place for them.
+    let names = rescued.first.iter();
+    lines.extend(names.map(|name| format!("- {}", clean(name))));
+    let more = rescued.total.saturating_sub(rescued.first.len());
+    if more > 0 {
+        let how = "Their names end in \".cruisectl-\" and a number.";
+        lines.extend([format!("- and {more} more"), String::new(), how.into()]);
+    }
+    let question = Question::new(lines, Answer::Known);
+    front.ask_later(question);
 }
 
 fn says(how: &MergeEnd) -> &'static str {
