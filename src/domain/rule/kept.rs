@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::{CommentSource, CommentSourceId, CommentSpeaker, RuleComment};
 use crate::domain::pr_text::{code_without_secrets, without_secrets};
 use crate::domain::review::{About, AiFinding, Decision, FindingState, PlaceFound, Reply, Said};
-use crate::domain::{Answered, FilePlace, Person, PrId, Remark, Talk, ThreadKind};
+use crate::domain::{Answered, FilePlace, Person, PrId, Remark, StoryKey, Talk, ThreadKind};
 
 /// A comment about code that somebody may make a rule of later.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +24,19 @@ pub struct KeptComment {
     pub at: Timestamp,
     pub is_rejected: bool,
     pub hands: CommentHands,
+}
+
+/// What cruisectl knows about a pull request with such comments.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommentedPr {
+    pub pr: PrId,
+    /// All that looked like the key of a story in it, whenever somebody read it. `None` if
+    /// nobody knows. Then its comments must not go to an AI, since the settings or a promise
+    /// can be about its story.
+    pub named: Option<Vec<StoryKey>>,
+    /// The stories whose code goes to no AI service, as the user was told. It stays true once
+    /// cruisectl has forgotten their works.
+    pub stays_here: Vec<StoryKey>,
 }
 
 /// Whose words can be in a comment.
@@ -147,6 +160,51 @@ fn hands_in(remark: &Remark, author: Option<&Person>, talk: &Talk) -> CommentHan
         author: CommentHand::author(remark),
         others: each_once(others),
     }
+}
+
+impl CommentedPr {
+    pub fn new(pr: PrId, named: Option<Vec<StoryKey>>) -> Self {
+        Self {
+            pr,
+            named,
+            stays_here: Vec::new(),
+        }
+    }
+
+    /// GitHub doesn't tell `shop/pay` from `Shop/Pay`.
+    pub fn is_of(&self, pr: &PrId) -> bool {
+        self.pr.number == pr.number && self.pr.repo.eq_ignore_ascii_case(&pr.repo)
+    }
+
+    pub fn names(&self, story: &StoryKey) -> bool {
+        has_key(self.named.as_deref().unwrap_or_default(), story)
+    }
+
+    /// Together with what somebody has read in it now.
+    #[must_use]
+    pub fn naming(mut self, keys: &[StoryKey]) -> Self {
+        let named = self.named.get_or_insert_default();
+        for key in keys {
+            if !has_key(named, key) {
+                named.push(key.clone());
+            }
+        }
+        self
+    }
+
+    #[must_use]
+    pub fn promised(mut self, story: &StoryKey) -> Self {
+        if !has_key(&self.stays_here, story) {
+            self.stays_here.push(story.clone());
+        }
+        self
+    }
+}
+
+/// The repo of an issue can be written in another way.
+fn has_key(keys: &[StoryKey], key: &StoryKey) -> bool {
+    keys.iter()
+        .any(|known| known.0.eq_ignore_ascii_case(&key.0))
 }
 
 fn each_once(mut hands: Vec<CommentHand>) -> Vec<CommentHand> {

@@ -46,6 +46,10 @@ impl Engine {
                 let page = self.noticed_page().await?;
                 return Ok(Box::new(Content::Noticed(Box::new(page))));
             }
+            Subject::Rules(repo) => {
+                let page = self.rules_page(repo).await?;
+                return Ok(Box::new(Content::Rules(Box::new(page))));
+            }
             Subject::Numbers(filter) => {
                 let page = self.numbers_page(filter.clone()).await?;
                 return Ok(Box::new(Content::Numbers(Box::new(page))));

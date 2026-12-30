@@ -309,6 +309,18 @@ impl State {
     pub fn named_by_pr(&self, id: &PrId) -> Option<NamedByPr> {
         let mut prs = self.github.shown_prs().into_iter();
         let pr = prs.find(|pr| pr.id == *id && pr.is_open())?;
+        Some(self.named_by(pr))
+    }
+
+    /// The keys that this one names, if GitHub's list has it. It can be merged.
+    pub fn keys_in_pr(&self, id: &PrId) -> Option<Vec<StoryKey>> {
+        let mut prs = self.github.shown_prs().into_iter();
+        let pr = prs.find(|pr| pr.id == *id)?;
+        Some(self.named_by(pr).keys)
+    }
+
+    fn named_by(&self, pr: Pr) -> NamedByPr {
+        let id = &pr.id;
         let said = self.links.said_with(id, self.service());
         let mut keys = Vec::new();
         let texts = named(&pr.branch, &pr.title, &pr.also).into_iter();
@@ -337,7 +349,7 @@ impl State {
         {
             keys.push(story.clone());
         }
-        Some(NamedByPr { story, keys })
+        NamedByPr { story, keys }
     }
 
     fn story_among(&self, pr: Pr, keys: &[StoryKey]) -> StoryOfPr {

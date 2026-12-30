@@ -48,6 +48,7 @@ pub(in crate::engine) enum LookKind {
     Hints,
     Replies,
     Split,
+    Rules,
     Report,
     Slides,
 }

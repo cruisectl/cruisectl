@@ -9,7 +9,7 @@ use crate::config::{AgentEntry, AiStories, Config};
 use crate::domain::{StoryDetails, StoryKey, is_github_repo};
 use crate::engine::create::desk::{Desk, on_disk};
 use crate::engine::github_account::with_names;
-use crate::engine::hosting::folders_of;
+use crate::engine::hosting::{self, folders_of};
 use crate::engine::linking::{NamedByPr, StoryOfPr};
 
 pub(super) struct Rules {
@@ -24,21 +24,24 @@ pub(super) struct Rules {
     pub refusal: Option<String>,
 }
 
-/// What a pull request names, by the projects or the repos of issues.
+/// What a pull request names, or the settings for a repo, by the projects or the repos of issues.
+#[derive(Clone)]
 pub(super) struct NamedProjects {
     /// Their limits count also if no entry in the settings names them: that of its story,
     /// whose text can go along. All of them as long as nobody can tell which one that is.
-    pub of_story: Vec<String>,
-    pub mentioned: Vec<String>,
+    /// Each with what it has to do with the code.
+    of_story: Vec<(String, &'static str)>,
+    mentioned: Vec<(String, &'static str)>,
 }
 
 impl NamedProjects {
     /// `now` has the present keys of those that were asked about.
     pub fn of(named: &NamedByPr, now: &BTreeMap<StoryKey, StoryKey>) -> Self {
-        let of = |key: &StoryKey| projects_of(key, now.get(key).unwrap_or(key));
+        let of = |key: &StoryKey| projects_of(key, now.get(key).unwrap_or(key)).into_iter();
+        let of = |key: &StoryKey| of(key).map(|project| (project, NAMED));
         let mentioned: Vec<_> = named.keys.iter().flat_map(of).collect();
         let of_story = match &named.story {
-            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => of(key),
+            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => of(key).collect(),
             StoryOfPr::None | StoryOfPr::Unsure => Vec::new(),
             StoryOfPr::Unread => mentioned.clone(),
         };
@@ -47,6 +50,41 @@ impl NamedProjects {
             mentioned,
         }
     }
+
+    pub fn of_story(&self) -> impl Iterator<Item = &String> {
+        names_in(&self.of_story)
+    }
+
+    /// Counts these too, which the texts about a pull request name.
+    pub fn also_in_pr(&mut self, stories: &[StoryKey]) {
+        self.mentioned.extend(projects_in(stories, NAMED));
+    }
+
+    fn of_repo(config: &Config, repo: &str) -> Self {
+        let of_repo = hosting::projects_of(config, repo).into_iter();
+        Self {
+            of_story: Vec::new(),
+            mentioned: of_repo.map(|project| (project, OF_REPO)).collect(),
+        }
+    }
+
+    /// What one of these projects has to do with the code.
+    fn why(&self, project: &str) -> &'static str {
+        let mut all = self.of_story.iter().chain(&self.mentioned);
+        all.find(|(known, _)| known == project)
+            .map_or(NAMED, |(_, why)| why)
+    }
+}
+
+fn names_in<'a>(projects: &'a [(String, &'static str)]) -> impl Iterator<Item = &'a String> {
+    projects.iter().map(|(project, _)| project)
+}
+
+/// Of the stories with these keys, each once.
+fn projects_in(keys: &[StoryKey], why: &'static str) -> Vec<(String, &'static str)> {
+    let projects: BTreeSet<&str> = keys.iter().filter_map(StoryKey::project).collect();
+    let projects = projects.into_iter();
+    projects.map(|project| (project.into(), why)).collect()
 }
 
 /// The projects whose limits count for a story: that of the key by which it was asked, and that
@@ -118,7 +156,7 @@ impl Rules {
                 where_to_look(config, other)
             )
         };
-        rules.narrow(config, (others.iter().copied(), &[]), why);
+        rules.narrow(config, (others.iter().copied(), std::iter::empty()), why);
         for other in others {
             let programs = &mut rules.programs;
             programs.retain(|(of, model)| may_read(config, other, &[entry_of(*of, model.clone())]));
@@ -160,8 +198,10 @@ impl Rules {
             };
             rules.refusal = Some(why);
         }
-        let projects = (named.of_story.iter(), &*named.mentioned);
-        rules.narrow(config, projects, |project| not_for_project(repo, project));
+        let projects = (names_in(&named.of_story), names_in(&named.mentioned));
+        rules.narrow(config, projects, |project| {
+            not_for_project(repo, project, named.why(project))
+        });
         if folders.iter().any(|(_, agents)| are_all_local(agents)) {
             rules.stays_here = Some(only_here(repo));
         }
@@ -173,12 +213,15 @@ impl Rules {
     fn narrow<'a>(
         &mut self,
         config: &Config,
-        (own, mentioned): (impl Iterator<Item = &'a String>, &'a [String]),
+        (own, mentioned): (
+            impl Iterator<Item = &'a String>,
+            impl Iterator<Item = &'a String>,
+        ),
         why: impl Fn(&str) -> String,
     ) {
         // Everybody can mention an issue of a project that isn't theirs. Nothing of it is sent.
         let is_foreign = |project: &&String| RepoLimits::of(config, project).is_guess;
-        let mentioned = mentioned.iter().filter(|x| !is_foreign(x));
+        let mentioned = mentioned.filter(|x| !is_foreign(x));
         for project in own.chain(mentioned) {
             let of_project = Self::of(config, project);
             let theirs = &of_project.programs;
@@ -197,7 +240,7 @@ impl Rules {
             rules.refusal = Some(ALL_OFF.into());
             return rules;
         }
-        let projects = (places.own.iter(), &*places.mentioned);
+        let projects = (places.own.iter(), places.mentioned.iter());
         rules.narrow(config, projects, not_for_all_slides);
         rules
     }
@@ -209,7 +252,7 @@ impl Rules {
             rules.refusal = Some(ALL_OFF.into());
             return rules;
         }
-        let projects = (places.own.iter(), &*places.mentioned);
+        let projects = (places.own.iter(), places.mentioned.iter());
         rules.narrow(config, projects, not_for_whole_page);
         if places.is_unsure {
             let limits = RepoLimits::of_all(config);
@@ -400,6 +443,10 @@ impl<'a> RepoLimits<'a> {
     }
 }
 
+const NAMED: &str = "which this pull request names";
+const OF_REPO: &str = "whose code is in it";
+const IN_COMMENTS: &str = "which pull requests of these comments name";
+const IN_TEXTS: &str = "which these comments or rules name";
 const ALL_OFF: &str = "Your settings turn off all AI programs, so nothing was sent. Name one in \
                        \"programs\" under [ai] first.";
 
@@ -452,11 +499,10 @@ fn not_for_whole_page(place: &str) -> String {
     )
 }
 
-fn not_for_project(repo: &str, project: &str) -> String {
+fn not_for_project(repo: &str, project: &str, why_theirs: &str) -> String {
     format!(
-        "No AI program that may see the code of {repo} may also read stories of {project}, which \
-         this pull request names, so nothing was sent. Look at \"agents\" of the repos of \
-         {project}."
+        "No AI program that may see the code of {repo} may also read stories of {project}, \
+         {why_theirs}, so nothing was sent. Look at \"agents\" of the repos of {project}."
     )
 }
 
@@ -684,6 +730,37 @@ impl Desk {
     pub(super) async fn rules_for_slides(&self, places: ReportPlaces) -> Result<Rules, String> {
         let read = move |config| Rules::of_slides(&with_names(config), &places);
         self.read(read).await
+    }
+
+    /// The same for what was said about the code of a whole repo. It can be about stories of
+    /// each project that the settings name for it, and `named` are those that are in the pull
+    /// requests. `in_texts` are those that the AI would only read about.
+    pub(super) async fn rules_for_repo(
+        &self,
+        repo: &str,
+        named: &[StoryKey],
+        in_texts: &[StoryKey],
+    ) -> Result<Rules, String> {
+        if self.settings.is_none() {
+            return self.rules("").await;
+        }
+        let repo = repo.to_string();
+        let named = projects_in(named, IN_COMMENTS);
+        let in_texts = projects_in(in_texts, IN_TEXTS);
+        let read = move |config| {
+            let config = with_names(config);
+            let mut projects = NamedProjects::of_repo(&config, &repo);
+            // What was kept doesn't say which of them the pull request was about.
+            projects.of_story.extend(named);
+            projects.mentioned.extend(in_texts);
+            Rules::of_code(&config, &repo, &projects)
+        };
+        self.read(read).await
+    }
+
+    /// The names of the AIs whose reviews the user trusts.
+    pub(super) async fn ai_reviewers(&self) -> Result<Vec<String>, String> {
+        self.read(|config| config.github.ai_reviewers).await
     }
 
     async fn read<T: Send + 'static>(

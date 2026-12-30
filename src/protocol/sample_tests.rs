@@ -138,6 +138,9 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
         | AiRequest::Split { .. }
+        | AiRequest::Rules { .. }
+        | AiRequest::DeclineRule { .. }
+        | AiRequest::TakeBackRule { .. }
         | AiRequest::Report { .. }
         | AiRequest::Slides { .. }
         | AiRequest::Suggest { .. }
@@ -317,7 +320,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 20] {
+fn ai_requests() -> [AiRequest; 23] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -377,6 +380,19 @@ fn ai_requests() -> [AiRequest; 20] {
             agreed: Some(target()),
             gives_up: Some(changed_split().said.parts),
         },
+        AiRequest::Rules {
+            id,
+            repo: pr_id().repo,
+            agreed: Some(target()),
+        },
+        AiRequest::DeclineRule {
+            repo: pr_id().repo,
+            rule: Box::new(repo_rules().declined.remove(0)),
+        },
+        AiRequest::TakeBackRule {
+            repo: pr_id().repo,
+            rule: Box::new(repo_rules().declined.remove(0)),
+        },
         AiRequest::Report {
             id,
             page: Box::new(page_to_tell()),
@@ -388,18 +404,8 @@ fn ai_requests() -> [AiRequest; 20] {
             stories: vec![StoryKey("PAY-1".into())],
             agreed: Some(target()),
         },
-        AiRequest::PutAway(Box::new(PutAway {
-            pr: pr_id(),
-            head: Sha("c0ffee".into()),
-            place: hints_with_lines().said.places.remove(0),
-            is_away: true,
-        })),
-        AiRequest::PutReplyAway(Box::new(PutReplyAway {
-            pr: pr_id(),
-            thread: ThreadId("PRRT_1".into()),
-            what: Proposed::Reply("One call can fail.".into()),
-            is_away: true,
-        })),
+        AiRequest::PutAway(Box::new(put_away())),
+        AiRequest::PutReplyAway(Box::new(put_reply_away())),
         AiRequest::ChangeSplit(Box::new(split_change())),
         AiRequest::Reject {
             title: "Pay by card".into(),
@@ -413,6 +419,24 @@ fn ai_requests() -> [AiRequest; 20] {
             confirmed: true,
         },
     ]
+}
+
+fn put_away() -> PutAway {
+    PutAway {
+        pr: pr_id(),
+        head: Sha("c0ffee".into()),
+        place: hints_with_lines().said.places.remove(0),
+        is_away: true,
+    }
+}
+
+fn put_reply_away() -> PutReplyAway {
+    PutReplyAway {
+        pr: pr_id(),
+        thread: ThreadId("PRRT_1".into()),
+        what: Proposed::Reply("One call can fail.".into()),
+        is_away: true,
+    }
 }
 
 fn page_to_tell() -> PageToTell {

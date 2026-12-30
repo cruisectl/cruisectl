@@ -30,13 +30,15 @@ use tokio_util::sync::CancellationToken;
 use self::branches::BranchCodes;
 use self::checks::RepoChecks;
 use self::finished::FinishedLooks;
-pub(super) use self::folders::{AsideFolders, ChangedFolders, FinishedFolders, HalfMerges};
+pub(super) use self::folders::{
+    AsideFolders, ChangedFolders, FinishedFolders, HalfMerges, RepoGuides,
+};
 use self::live::{Live, SaveSetup, SaveYes};
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
-pub(super) use self::requests::folders_of;
 #[cfg(test)]
 pub(super) use self::requests::model_of;
+pub(super) use self::requests::{folders_of, projects_of};
 pub use self::settings::ReadSettings;
 pub(super) use self::settings::Reader;
 use self::shown::view;
@@ -80,6 +82,8 @@ pub struct Host {
     save_yes: Option<SaveYes>,
     /// What was put aside. Without it, nothing ever is.
     aside: Option<Arc<dyn AsideFolders>>,
+    /// What the repos tell everybody who works in them. Without it, nobody knows.
+    guides: Option<Arc<dyn RepoGuides>>,
     /// The merges that wait in work folders. Without it, none ever does.
     merges: Option<Arc<dyn HalfMerges>>,
     /// The work folders that can go some day. Without it, none ever does.
@@ -107,6 +111,7 @@ impl Host {
             save_setup: None,
             save_yes: None,
             aside: None,
+            guides: None,
             merges: None,
             finished: None,
             changed: None,
@@ -144,6 +149,14 @@ impl Host {
     pub(super) fn with_aside(self, aside: Arc<dyn AsideFolders>) -> Self {
         Self {
             aside: Some(aside),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub(super) fn with_guides(self, guides: Arc<dyn RepoGuides>) -> Self {
+        Self {
+            guides: Some(guides),
             ..self
         }
     }

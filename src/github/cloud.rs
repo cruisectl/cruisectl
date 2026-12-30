@@ -117,9 +117,9 @@ impl GitHubCloud {
             Subject::Repo(_) | Subject::Repos => {
                 Err(Failed::NotSent("GitHub doesn't know the settings.".into()))
             }
-            Subject::Hints(_) | Subject::Replies(_) | Subject::Split(_) => Err(Failed::NotSent(
-                "GitHub doesn't know what an AI said.".into(),
-            )),
+            Subject::Hints(_) | Subject::Replies(_) | Subject::Split(_) | Subject::Rules(_) => Err(
+                Failed::NotSent("GitHub doesn't know what an AI said.".into()),
+            ),
             Subject::Numbers(_) => Err(Failed::NotSent(
                 "GitHub doesn't know how agents get on.".into(),
             )),

@@ -13,6 +13,7 @@ use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::put_aside::{AsideId, AsideList, OnlyAside};
 use super::repo_check::RepoPage;
 use super::report::{Report, ReportOf};
+use super::rule::RulesPage;
 use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
 use super::{Input, KnownHints, KnownReplies, KnownSplit, PrId, Sha, StoryKey, ToReview, ToTeam};
@@ -89,6 +90,8 @@ pub enum Subject {
     Replies(PrId),
     /// How an AI would split it. The engine has this too.
     Split(PrId),
+    /// What an AI suggested last as rules for this repo. The engine has this too.
+    Rules(String),
     /// Where the story goes once a pull request of this repo is with the team. The engine
     /// asks Jira.
     ToReview {
@@ -145,6 +148,7 @@ pub enum Content {
     Replies(Option<Box<KnownReplies>>),
     /// The same.
     Split(Option<Box<KnownSplit>>),
+    Rules(Box<RulesPage>),
     ToReview(ToReview),
     Report(Box<Report>),
     Noticed(Box<NoticedPage>),

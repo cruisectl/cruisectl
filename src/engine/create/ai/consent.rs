@@ -9,6 +9,7 @@ use super::rules::Rules;
 use super::secrets::ShownSecrets;
 use super::{Account, AiDesk};
 use crate::ai::{AiError, Choice, Login, Place, Program, Service, Status};
+use crate::domain::rule::MOST_COMMENTS;
 use crate::domain::{AiTarget, StoryService};
 use crate::engine::create::desk::on_disk;
 use crate::files;
@@ -35,16 +36,30 @@ pub(super) enum Purpose {
     /// Whether a story can be started.
     Check,
     Improve,
-    /// What a reviewer should look at. This one and the next ones get code.
+    /// What a reviewer should look at. This one and all below get code.
     Hints,
     /// Answers to the comments of colleagues.
     Replies,
     /// How to split a change that is too big.
     Split,
+    /// Which rules would make review comments unnecessary.
+    Rules,
     /// Sentences about what the user did.
     Report,
     /// What finished stories have made better, for a demo.
     Slides,
+}
+
+fn about_rules((name, project): (&str, &str), cost: &str) -> String {
+    format!(
+        "May {name} look for rules in the review comments of {project}? It gets up to \
+         {MOST_COMMENTS} of those that cruisectl keeps on this computer, the names of the files \
+         that they are about, the numbers of their pull requests, the texts of CLAUDE.md, \
+         GEMINI.md and AGENTS.md in this repo, and the suggestions that you didn't want. \
+         cruisectl leaves out who wrote them, tokens, and what looks like a key or a login, but \
+         it doesn't recognize every password, and names can stay in the texts. A yes counts for \
+         all repos that let {name} see their code.{cost}"
+    )
 }
 
 impl Purpose {
@@ -151,12 +166,16 @@ impl Purpose {
                      you see the text until you give it to somebody.{cost}"
                 )
             }
+            Self::Rules => about_rules((name, project), &cost("time")),
         }
     }
 
     /// Why no program of the settings may do it, if the rules don't know it better.
     fn refusal(self, project: &str) -> String {
-        if matches!(self, Self::Hints | Self::Replies | Self::Split) {
+        if matches!(
+            self,
+            Self::Hints | Self::Replies | Self::Split | Self::Rules
+        ) {
             return format!(
                 "Your settings don't let the program that you said yes to see the code of \
                  {project} any more, so nothing was sent. Ask again."
