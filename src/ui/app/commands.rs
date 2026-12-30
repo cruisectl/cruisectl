@@ -437,8 +437,12 @@ impl App {
     }
 
     pub(super) fn inform_with_keys(&mut self, notice: &str) {
+        self.inform_with_keys_and(notice, None);
+    }
+
+    pub(super) fn inform_with_keys_and(&mut self, notice: &str, offer: Option<Target>) {
         let text = self.with_keys(notice.into());
-        self.front.messages.inform(&text);
+        self.front.messages.inform_with(&text, offer);
     }
 
     /// What a notice tells the user to use: the action that it names as

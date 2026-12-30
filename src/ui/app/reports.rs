@@ -155,7 +155,12 @@ impl ReportPart<'_> {
 
     pub(super) fn run(&mut self, cmd: ReportCmd) -> ToldWish {
         match cmd {
-            ReportCmd::Open => return ToldWish::OpenReport(usual_report(&self.around), false),
+            ReportCmd::Open => {
+                return ToldWish::OpenReport {
+                    of: usual_report(&self.around),
+                    has_all: false,
+                };
+            }
             ReportCmd::Save => return self.offer_files(),
             ReportCmd::Client => self.show(Detail::ForClient),
             ReportCmd::Full => self.show(Detail::All),
@@ -175,7 +180,10 @@ impl ReportPart<'_> {
     pub(super) fn run_typed(&mut self, command: Result<DaysCommand, String>) -> ToldWish {
         match command {
             Ok(DaysCommand::Days(first, last)) => match days(first, last, &mut self.around) {
-                Some(of) => ToldWish::OpenReport(Some(of), first != last),
+                Some(of) => ToldWish::OpenReport {
+                    of: Some(of),
+                    has_all: first != last,
+                },
                 None => ToldWish::Nothing,
             },
             Ok(DaysCommand::Save(name)) => self.save_as(&name),

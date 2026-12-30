@@ -25,8 +25,11 @@ pub(super) enum ToldWish {
     Choose(String, Vec<(String, Target)>),
     /// The page of a row, if it has one.
     Browse(Option<String>),
-    /// The second one says whether the page of all days comes first.
-    OpenReport(Option<ReportOf>, bool),
+    OpenReport {
+        of: Option<ReportOf>,
+        /// Whether the page of all days comes first.
+        has_all: bool,
+    },
     OpenSlides(Option<ReportOf>),
     LetAi(AiRequest),
     StopAi(Uuid),
@@ -68,10 +71,10 @@ impl App {
         match wish {
             ToldWish::Nothing => {}
             ToldWish::Do(effect) => return vec![effect],
-            ToldWish::Say(text, offer) => self.say_with_keys(text, offer),
+            ToldWish::Say(text, offer) => self.inform_with_keys_and(&text, offer),
             ToldWish::Choose(title, entries) => self.list_choices(&title, entries),
             ToldWish::Browse(link) => return self.open_deed(link),
-            ToldWish::OpenReport(of, has_all) => {
+            ToldWish::OpenReport { of, has_all } => {
                 self.show(ScreenId::Report);
                 if let Some(of) = of {
                     self.report().read(of, has_all);
@@ -90,11 +93,6 @@ impl App {
             ToldWish::StopAi(id) => return self.stop_ai(id),
         }
         Vec::new()
-    }
-
-    fn say_with_keys(&mut self, text: String, offer: Option<Target>) {
-        let text = self.with_keys(text);
-        self.front.messages.inform_with(&text, offer);
     }
 
     fn list_choices(&mut self, title: &str, entries: Vec<(String, Target)>) {
@@ -130,7 +128,7 @@ impl App {
 
     pub(super) fn on_slides_written(&mut self, written: SlidesByAi) {
         if let Some((text, offer)) = self.slides().on_written(written) {
-            self.say_with_keys(text, offer);
+            self.inform_with_keys_and(&text, offer);
         }
     }
 
