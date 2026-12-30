@@ -59,6 +59,47 @@ impl Written {
         self.name.get(..end).unwrap_or(&self.name)
     }
 
+    /// The file that some runners write before the name. It begins at a folder of the run.
+    pub fn file(&self) -> Option<&str> {
+        let around = match self.form {
+            Form::Cargo => " - ",
+            Form::Word => "::",
+            Form::Mark | Form::Numbered | Form::Tap => " > ",
+            Form::Nextest | Form::Go | Form::Unnamed | Form::Unittest => return None,
+        };
+        let (file, _) = self.name.split_once(around)?;
+        (Runner::of(file) != Runner::Other).then_some(file)
+    }
+
+    /// Its own name, likely without what the runner writes around it. That is no proof, since
+    /// the name could have the same signs.
+    pub fn own_name(&self) -> &str {
+        let name = self.short();
+        match self.form {
+            Form::Cargo | Form::Nextest => {
+                let test = match self.file() {
+                    // `src/money.rs - money::adds (line 3)`
+                    Some(file) => name[file.len()..].trim_start_matches(" - "),
+                    None => last_of(name.split(" - ").next().unwrap_or(name), " "),
+                };
+                last_of(test.split(" (").next().unwrap_or(test), "::")
+            }
+            Form::Go => name.split('/').next().unwrap_or(name),
+            Form::Unittest => name.split(" (").next().unwrap_or(name),
+            Form::Word if name.contains("::") => {
+                last_of(name.split('[').next().unwrap_or(name), "::")
+            }
+            Form::Word => {
+                // `MoneyTest > adds(String) > [1] yen`
+                let mut parts = name.rsplit(" > ").filter(|part| !part.starts_with('['));
+                let part = parts.next().unwrap_or(name);
+                part.split('(').next().unwrap_or(part)
+            }
+            Form::Mark | Form::Numbered | Form::Tap => last_of(name, " > "),
+            Form::Unnamed => name,
+        }
+    }
+
     /// Whether it leaves no doubt that a test has failed. Other tools put the same marks
     /// before a sum of what they found.
     pub fn is_failure(&self) -> bool {
@@ -69,6 +110,10 @@ impl Written {
         };
         is_test && self.end == TestEnd::Failed
     }
+}
+
+fn last_of<'a>(text: &'a str, around: &str) -> &'a str {
+    text.rsplit_once(around).map_or(text, |(_, last)| last)
 }
 
 /// Splits what looks like a time from the end, such as ` 5ms` or ` (1.2 s)`. It is empty if
@@ -255,8 +300,8 @@ fn rust<'a>(written: &str, name: &str, is_pass: bool) -> Option<Around<'a>> {
         let mut letters = part.chars();
         !part.is_empty() && letters.all(|letter| letter.is_alphanumeric() || letter == '_')
     };
-    let parts = test.split("::");
-    let is_it = parts.clone().all(is_word) && parts.last() == Some(name);
+    // First what rules out nearly all of the many tests of a large repo.
+    let is_it = last_of(test, "::") == name && test.split("::").all(is_word);
     is_it.then(Around::default)
 }
 

@@ -135,6 +135,8 @@ pub struct Plan {
     pub mistake: Option<WorkId>,
     /// One more test that passes.
     pub test_name: Option<String>,
+    /// A file that no work changes, with its text.
+    pub old_file: Option<(&'static str, &'static str)>,
     /// How the tests are started, if not as usual.
     pub test_command: Option<String>,
     /// Our own code panics when it reads what an agent of this work said.

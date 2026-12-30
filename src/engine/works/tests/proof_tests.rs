@@ -271,6 +271,40 @@ async fn what_ci_has_not_said_yet_leaves_it_open() {
     }
 }
 
+/// Nearly all of them pass, and each could have stood where a run was cut.
+#[tokio::test(start_paused = true)]
+async fn a_test_of_a_large_repo_is_a_proof_wherever_it_stands() {
+    let plan = Plan {
+        has_no_tests: true,
+        ..with_test()
+    };
+    let others: Vec<String> = (0..20_000)
+        .map(|n| format!("test other_{n} ... ok"))
+        .collect();
+    let ci = CiJob {
+        check: "build".into(),
+        job: Some(1),
+        url: None,
+    };
+    for at in [0, 10_000, 20_000] {
+        for (end, state) in [
+            ("ok", seen_by(RunBy::Ci(ci.clone()))),
+            ("ignored", ProofState::Missing(Why::Skipped)),
+            ("FAILED", ProofState::Missing(Why::Failed)),
+        ] {
+            let ours = format!("test pays ... {end}");
+            let mut lines: Vec<&str> = others.iter().map(String::as_str).collect();
+            lines.insert(at, &ours);
+            let (stage, id) = clean(plan.clone()).await;
+            stage.world.truth().plan.logs.insert(1, log(&lines));
+
+            let proof = look(&stage, id, vec![job("build", CheckState::Passed, 1)]).await;
+
+            assert_eq!(proof.state, state, "{end} at {at}");
+        }
+    }
+}
+
 /// What isn't here yet must not look as if CI had said nothing.
 #[tokio::test(start_paused = true)]
 async fn logs_that_nobody_has_read_leave_it_open() {

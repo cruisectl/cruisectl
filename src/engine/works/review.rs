@@ -18,11 +18,13 @@ use super::answers::{Texts, older_fixes};
 use super::bots::NotKnown;
 use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note, with_checks, with_story};
+use super::first_tests::FirstTests;
 use super::noticed;
+use super::outside;
 use super::outside::{Assignment, Failure, NoJob, Reading};
 use super::people::Below;
+use super::test_run::said_about;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
-use super::{outside, test_run};
 use crate::agent::{Rights, StepJob, start_of};
 use crate::ai::{length, quote};
 use crate::clean::clean;
@@ -32,7 +34,7 @@ use crate::domain::review::{
     AiFinding, AskedReview, Decision, FindingPlace, FindingState, PlaceFound, Reply, Said,
     read_review, shape as review_shape,
 };
-use crate::domain::weakened::{FilePair, Text, can_have_tests};
+use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work, WorkPlace};
 use crate::domain::{Fingerprint, PrId, Remark, RemarkId, Same, Sha, Talk, Thread};
 use crate::ports::PrTexts;
@@ -66,7 +68,7 @@ const FACTS: &str = "Another agent has built a story of a software team. You rev
     them.\n";
 const TESTS: &str = "- `tests`: what the tests of the repo said about exactly these files, with the \
     names of those that passed. \
-    The list has a limit, and `more_names` is how many are left out. A name that is missing \
+    The list has a limit, and at least `more_names` others are left out. So a name that is missing \
     doesn't mean that its test didn't run.\n";
 const EARLIER: &str = "- `earlier`: what earlier reviews have found and other AIs have remarked, \
     each with its number. `state` says how far it is. `reason` is why the writer thinks that it is \
@@ -199,61 +201,37 @@ fn add_tests(briefing: &mut Briefing, mut tests: Value) {
 }
 
 impl Words {
-    /// What a reviewer has to see first of the tests that ran. A file that can't be read
-    /// only means a different order of the list.
-    async fn tests_said(
+    /// Which tests come first in the list, still without the changes. If nobody can read the
+    /// text of a planned file, only the order is another one.
+    async fn first_tests(
         &self,
-        proof: &Loaded<Note>,
         (place, commit): (&WorkPlace, &Sha),
-        changed: &outside::Changed,
+        changed: &[FilePair],
         (planned, known): (&Planned, &Findings),
-    ) -> Option<Value> {
-        let first = self
-            .tests_to_see_first(place, commit, &changed.files, planned, known)
-            .await;
-        test_run::said_about(proof, &changed.tree, &first)
-    }
-
-    async fn tests_to_see_first(
-        &self,
-        place: &WorkPlace,
-        commit: &Sha,
-        changes: &[FilePair],
-        planned: &Planned,
-        known: &Findings,
-    ) -> test_run::First {
-        let mut first = test_run::First::default();
-        let is_changed = |path: &str| changes.iter().any(|file| file.path == path);
-        for file in changes {
-            if let (Some(Text::Whole(text)), true) = (&file.now, can_have_tests(&file.path)) {
-                first.add(text);
-            }
+    ) -> FirstTests {
+        let paths = planned.settled().into_values().filter_map(|way| match way {
+            Way::Test { path, .. } => path.map(|path| path.as_str().to_string()),
+            Way::Run { .. } | Way::Look { .. } => None,
+        });
+        let is_changed = |path: &String| changed.iter().any(|file| file.path == *path);
+        let paths: Vec<String> = paths.filter(|path| !is_changed(path)).collect();
+        let texts = if paths.is_empty() {
+            Vec::new()
+        } else {
+            let texts = self.folders.texts_at(place, commit, &paths).await;
+            texts.unwrap_or_else(|_| vec![None; paths.len()])
+        };
+        let review = known.review().into_iter();
+        let answers = review.flat_map(|review| &review.criteria);
+        let named = answers.filter_map(|answer| match &answer.proposal.target {
+            Some(Target::Test { name, .. }) => Some(name.clone()),
+            _ => None,
+        });
+        FirstTests {
+            named: named.collect(),
+            planned: paths.into_iter().zip(texts).collect(),
+            changed: Vec::new(),
         }
-        let planned: Vec<String> = planned
-            .settled()
-            .into_values()
-            .filter_map(|way| match way {
-                Way::Test { path, .. } => path.map(|path| path.as_str().to_string()),
-                Way::Run { .. } | Way::Look { .. } => None,
-            })
-            .filter(|path| !is_changed(path))
-            .collect();
-        if !planned.is_empty()
-            && let Ok(texts) = self.folders.texts_at(place, commit, &planned).await
-        {
-            for text in texts.into_iter().flatten() {
-                if let Text::Whole(text) = text {
-                    first.add(&text);
-                }
-            }
-        }
-        let review = known.review();
-        for answer in review.iter().flat_map(|review| &review.criteria) {
-            if let Some(Target::Test { name, .. }) = &answer.proposal.target {
-                first.add(name);
-            }
-        }
-        first
     }
 
     pub(super) async fn review_job(
@@ -295,21 +273,20 @@ impl Words {
         let proof = self.book.notes(NoteKind::Proof, work.id).await;
         let proof = proof.map_err(|error| unread(&error))?;
         let planned = Planned::of(&proof, &story.criteria);
-        let tests = self.tests_said(&proof, (&place, &commit), &changed, (&planned, &known));
-        let tests = tests.await;
+        let first = self.first_tests((&place, &commit), &changed.files, (&planned, &known));
+        let first = first.await;
+        let (tests, changes) = tests_said(proof, changed, first).await?;
 
         let print = Fingerprint::of_details(&story);
         let before = known.reviewed_for(&print);
-        let repairs = self
-            .repairs(&place, before, &commit, &changed.files)
-            .await?;
+        let repairs = self.repairs(&place, before, &commit, &changes).await?;
 
         let given = Given {
             by: means.choice.program.command(),
             fixed_before: known.only_fixed_before(&commit),
             earlier: known.earlier(work, &commit, comments),
             criteria: story.criteria.clone(),
-            changes: changed.files,
+            changes,
             story: print,
             commit,
             texts: of_comments,
@@ -511,6 +488,23 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
             Reading::WrongForm(Failure { why, again })
         }
     }
+}
+
+/// What the tests said about these files, and the changes again.
+async fn tests_said(
+    proof: Loaded<Note>,
+    changed: outside::Changed,
+    first: FirstTests,
+) -> Result<(Option<Value>, Vec<FilePair>), Failure> {
+    let outside::Changed { tree, files } = changed;
+    in_background(move || {
+        let first = FirstTests {
+            changed: files,
+            ..first
+        };
+        (said_about(&proof, &tree, &first), first.changed)
+    })
+    .await
 }
 
 pub(super) async fn in_background<T: Send + 'static>(

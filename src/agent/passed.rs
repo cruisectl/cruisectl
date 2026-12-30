@@ -11,12 +11,11 @@ use crate::domain::LogLine;
 use crate::domain::proof::{CUT, Form, TestEnd, Written, is_duration, split_time};
 pub use unittest::is_unittest_sum;
 
-/// More names than that help nobody. It is the limit for each way to end.
+/// Of those that failed, and of those that were left out. More names than that help nobody.
 const MOST: usize = 10_000;
-/// Passed tests are far more than the others in a large repo, and without one of them in the
-/// list nothing can be proven. So they have more room, but in bytes too, to bound the memory.
+/// Nearly all tests of a large repo pass, and once one is lost, the run proves nothing.
 const MOST_PASSED: usize = 100_000;
-/// In bytes, for all names of passed tests together.
+/// In bytes, for the names of all that passed.
 const MOST_PASSED_BYTES: usize = 8 * 1024 * 1024;
 /// In bytes, for a name.
 const MOST_NAME: usize = 500;
@@ -91,16 +90,16 @@ impl Names {
             TestEnd::Failed => (&mut self.failed, MOST),
             TestEnd::Skipped => (&mut self.skipped, MOST),
         };
-        let is_full = test.end == TestEnd::Passed
-            && self.passed_bytes.saturating_add(test.name.len()) > MOST_PASSED_BYTES;
-        if *known >= most || is_full {
+        let mut bytes = self.passed_bytes;
+        if test.end == TestEnd::Passed {
+            bytes += test.name.len();
+        }
+        if *known >= most || bytes > MOST_PASSED_BYTES {
             self.ran.is_cut = true;
             return;
         }
         *known += 1;
-        if test.end == TestEnd::Passed {
-            self.passed_bytes += test.name.len();
-        }
+        self.passed_bytes = bytes;
         self.note(&test, left_out);
         self.ran.tests.push(test);
     }
@@ -135,17 +134,24 @@ impl Names {
     }
 }
 
-/// The names of those that passed and never failed. None if more have failed than we can
-/// remember, since any of them could be among those.
-pub fn names_of_passed(tests: &[Written]) -> Vec<String> {
+/// Those that passed and never failed. None if more have failed than we can remember, since any
+/// of them could be among those.
+pub fn surely_passed(tests: &[Written]) -> Vec<&Written> {
     let of = |end| tests.iter().filter(move |test| test.end == end);
     let failed: HashSet<&str> = of(TestEnd::Failed).map(Written::short).collect();
     if of(TestEnd::Failed).count() >= MOST {
         return Vec::new();
     }
-    let passed = of(TestEnd::Passed).map(Written::short);
-    let passed = passed.filter(|name| !failed.contains(name));
-    passed.map(Into::into).collect()
+    let passed = of(TestEnd::Passed);
+    passed
+        .filter(|test| !failed.contains(test.short()))
+        .collect()
+}
+
+#[cfg(test)]
+pub fn names_of_passed(tests: &[Written]) -> Vec<String> {
+    let passed = surely_passed(tests).into_iter();
+    passed.map(|test| test.short().into()).collect()
 }
 
 /// The tests that the lines of a log name.

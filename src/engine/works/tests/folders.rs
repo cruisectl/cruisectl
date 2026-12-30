@@ -632,12 +632,13 @@ impl Folders for World {
             return Err(missing());
         }
         let code = truth.plan.code.clone();
+        let old_file = truth.plan.old_file.filter(|(its, _)| *its == path);
         let mut commits = truth.folder(work).commits.iter();
         let its = commits.find(|one| one.sha == *commit).ok_or_else(missing)?;
         Ok(match path {
             PAY => Some(text_of(code.as_ref(), &its.files)),
             LOGO => Some(Text::NotText("its hash".into())),
-            _ => None,
+            _ => old_file.map(|(_, text)| Text::Whole(text.into())),
         })
     }
 

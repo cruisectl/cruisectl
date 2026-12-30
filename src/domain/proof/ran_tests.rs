@@ -281,3 +281,60 @@ fn unittest_only_runs_files_of_python() {
     let line = of_unittest("test_visa (src.pay.TestPay.test_visa)", PASSED);
     assert_eq!(test_results(&[line], &tests), []);
 }
+
+/// Only for the order of a list: see [`read`] for what a proof needs.
+#[test]
+fn what_a_runner_writes_around_a_name_is_taken_away() {
+    let of = |form, name: &str| {
+        let test = Written {
+            form,
+            name: name.into(),
+            time: 0,
+            end: PASSED,
+        };
+        (test.own_name().to_string(), test.file().map(String::from))
+    };
+    for (form, name, own, file) in [
+        (Form::Cargo, "adds", "adds", None),
+        (Form::Cargo, "money::adds - should panic", "adds", None),
+        (
+            Form::Cargo,
+            "src/money.rs - money::adds (line 3)",
+            "adds",
+            Some("src/money.rs"),
+        ),
+        (Form::Nextest, "shop::pay money::adds", "adds", None),
+        (Form::Go, "TestMoney/takes_visa", "TestMoney", None),
+        (
+            Form::Word,
+            "a/test_money.py::TestMoney::test_adds[b::c]",
+            "test_adds",
+            Some("a/test_money.py"),
+        ),
+        (Form::Word, "MoneyTest > Sums > adds()", "adds", None),
+        (
+            Form::Word,
+            "MoneyTest > adds(String) > [1] yen",
+            "adds",
+            None,
+        ),
+        (
+            Form::Unittest,
+            "test_adds (a.test_money.TestMoney.test_adds)",
+            "test_adds",
+            None,
+        ),
+        (
+            Form::Mark,
+            "src/money.test.ts > sums > adds money",
+            "adds money",
+            Some("src/money.test.ts"),
+        ),
+        (Form::Mark, "sums > adds money", "adds money", None),
+        (Form::Tap, "adds money", "adds money", None),
+        (Form::Unnamed, "a/test_money.py", "a/test_money.py", None),
+    ] {
+        let expected = (own.to_string(), file.map(String::from));
+        assert_eq!(of(form, name), expected, "{name}");
+    }
+}
