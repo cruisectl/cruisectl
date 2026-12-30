@@ -12,7 +12,7 @@ use crate::config::DEFAULT_BRANCH;
 use crate::domain::repo_check::GuideStory;
 use crate::domain::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, JiraAccount, OpenWork,
-    Preparing, StoryKey,
+    Preparing, RepoChecks, StoryKey,
 };
 use crate::engine::Engine;
 use crate::engine::sessions::NewSession;
@@ -78,6 +78,7 @@ impl Engine {
             why_first: None,
             has_tests: false,
             asks_copilot: false,
+            checks: RepoChecks::Planned,
             prepare: Preparing::default(),
             has_servers: false,
             idea: None,
