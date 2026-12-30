@@ -557,7 +557,7 @@ agents = ["claude"]
 rules_after = 30 # new comments, at most 200; 0 is off, as without the line
 ```
 
-**With this, you allow all later looks at once, and each one costs usage**, also one that finds nothing or fails. Between two looks at the same repo there are at least 24 hours, also if no AI got anything. Only if you are offline when it begins, cruisectl tries again after some minutes. Comments that an AI has seen once don't count as new again.
+**With this, you allow all later looks at once, and each one costs usage**, also one that finds nothing or fails. Between two looks at the same repo there are at least 24 hours, also if no AI got anything. Only if it couldn't reach GitHub or fetch the repo, and GitHub hasn't said yet who may change the repo, cruisectl tries again after some minutes. Comments that an AI has seen once don't count as new again.
 
 - Only comments that can lead to a rule count, for example those of people who may change the repo. If fewer count than you set, nothing is sent. An AI also needs at least three comments from two pull requests.
 - Each folder of a repo needs the line, and the highest number counts. While one of the folders is missing or the settings have a mistake, no AI looks.
