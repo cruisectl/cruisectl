@@ -857,7 +857,7 @@ fn drafts() -> ([ToEngine; 9], [ToUi; 4]) {
 }
 
 /// What the UI says and asks about the code of a pull request.
-fn for_code() -> [ToEngine; 2] {
+fn for_code() -> [ToEngine; 3] {
     let wish = FileWish {
         pr: pr_id(),
         head: sha(),
@@ -874,7 +874,17 @@ fn for_code() -> [ToEngine; 2] {
             ask: 1,
             wish: Box::new(wish),
         },
+        ToEngine::OpenPicture {
+            ask: 1,
+            work: work::WorkId(Uuid::from_u128(1)),
+            name: "total.png".into(),
+        },
     ]
+}
+
+fn found_pictures() -> [ToUi; 2] {
+    let answers = [Ok("/data/total.png".into()), Err("It's gone.".into())];
+    answers.map(|answer| ToUi::Picture { ask: 1, answer })
 }
 
 fn found_files() -> [ToUi; 2] {
@@ -1015,6 +1025,7 @@ fn a_changed_format_needs_a_new_sample() {
             json!(answers_to_end_merge()),
             json!(drafted),
             json!(found_files()),
+            json!(found_pictures()),
             json!(terminal::to_ui()),
             json!(story_answers().map(|answer| ToUi::NewStory { ask: 1, answer })),
             json!(post::to_ui()),

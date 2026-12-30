@@ -21,9 +21,11 @@ use crate::domain::put_aside::{
     FirstOf, OnlyAside, PutBack, RescuedWork, UnreadAside,
 };
 use crate::domain::report::{ReportOf, Zone};
+use crate::domain::trial::TrialOutcome;
 use crate::domain::work::{
-    HowEnded, LostWhat, NoteEnd, OutOfMemory, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests,
-    Step, TestsEnd, ToSettle, Tried, WorkId, WorkPage,
+    AboutTrial, FindingNow, HowEnded, LostWhat, NoteEnd, OutOfMemory, PastEnd, PastStep,
+    SeenCriterion, SeenNote, SeenPlan, SeenTests, SeenTrial, SeenTrialFinding, Step, TestsEnd,
+    ToSettle, Tried, WorkId, WorkPage,
 };
 use crate::domain::*;
 use jiff::Timestamp;
@@ -689,6 +691,7 @@ fn work_pages() -> Vec<WorkPage> {
         }),
         setup: Some(tests(TestsEnd::Passed)),
         tests: Some(tests(TestsEnd::Code(1))),
+        trial: Some(seen_trial()),
         notes: seen_notes(),
         earlier_notes: 4,
         folder: Some("/home/alex/work/feat-pay-1".into()),
@@ -712,6 +715,46 @@ fn work_pages() -> Vec<WorkPage> {
         ..WorkPage::default()
     });
     [first].into_iter().chain(others).chain(asking).collect()
+}
+
+/// With everything that can be known of one.
+fn seen_trial() -> SeenTrial {
+    let criterion = |outcome| SeenCriterion {
+        words: Some("Takes Visa".into()),
+        outcome,
+        says: Some("It took the card.".into()),
+    };
+    let outcomes = [
+        TrialOutcome::Works,
+        TrialOutcome::Fails,
+        TrialOutcome::NotTried,
+    ];
+    let states = [
+        FindingNow::Open,
+        FindingNow::Wanted,
+        FindingNow::SaidFixed,
+        FindingNow::Rejected { is_agreed: true },
+        FindingNow::Left,
+    ];
+    let finding = |state| SeenTrialFinding {
+        words: "The total is wrong.".into(),
+        state,
+        steps: vec!["Open /pay".into()],
+        output: Some("12".into()),
+        picture: Some("total.png".into()),
+    };
+    SeenTrial {
+        by: Some("Claude Code".into()),
+        commit: "1a2b3c4".into(),
+        is_old: true,
+        at: Some(at(2)),
+        about: Some(about_trial()),
+        criteria: outcomes.map(criterion).into(),
+        findings: states.map(finding).into(),
+        gone: 1,
+        left_out: 2,
+        checked: vec!["Paid with a card".into()],
+    }
 }
 
 /// With every end that a note can have.
@@ -1011,4 +1054,14 @@ fn inputs() -> Vec<Input> {
         default: Some(given()),
     };
     kinds.map(input).into()
+}
+
+pub fn about_trial() -> AboutTrial {
+    AboutTrial {
+        has_started: true,
+        has_browser: true,
+        changed: Some(vec!["src/pay.rs".into()]),
+        more_changed: 2,
+        lost_pictures: 1,
+    }
 }

@@ -29,6 +29,16 @@ impl Engine {
         host.works.page(work).await
     }
 
+    /// Where a picture is that an agent has made while it tried an app. An error is for the user.
+    pub(in crate::engine) async fn picture(
+        &self,
+        work: WorkId,
+        name: &str,
+    ) -> Result<String, String> {
+        let host = self.host().ok_or(NO_WORKS)?;
+        host.works.picture(work, name).await
+    }
+
     /// What was put aside in all repos, with its stories.
     pub(in crate::engine) async fn put_aside(&self) -> Result<AsideList, String> {
         let mut list = self.aside()?.put_aside().await.map_err(|why| whole(&why))?;
