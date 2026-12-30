@@ -71,6 +71,8 @@ pub enum Input {
     LateEngine,
     /// This address could not be opened.
     NoBrowser(String),
+    /// The same for the picture at this path.
+    NoViewer(String),
     /// What became of a file that the user wanted. The error is for the user.
     Saved(Box<NewFile>, Result<SavedFile, String>),
     /// The arrangement of the panes could not be kept, and why.
@@ -293,6 +295,7 @@ pub(super) fn handle(app: &mut App, input: Input) -> io::Result<Vec<Effect>> {
         Input::NotRestarted(why) => app.on_failed_restart(&why),
         Input::LateEngine => app.on_late_engine(),
         Input::NoBrowser(address) => app.on_no_browser(&address),
+        Input::NoViewer(path) => app.on_no_viewer(&path),
         Input::Saved(file, saved) => app.on_saved(*file, saved),
         Input::NotKept(why) => app.on_not_kept(&why),
         Input::Broken(error) => return Err(error),

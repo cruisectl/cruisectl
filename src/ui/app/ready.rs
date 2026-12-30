@@ -15,7 +15,7 @@ use crate::ui::hits::Target;
 use crate::ui::text::clean;
 
 const NO_STORY: &str = "Open a story first, or go to one in a list.";
-const ONE_AT_A_TIME: &str = "This works for one story at a time. Press Esc to end the \
+const ONE_AT_A_TIME: &str = "This works for one story at a time. Press {back} to end the \
                              selection, and go to the story.";
 
 /// For the menu that a right click opens.
@@ -33,7 +33,7 @@ impl App {
             ReadyCmd::Sprint => self.check_sprint(),
             ReadyCmd::Check if is_several => self.check_selection(),
             _ if is_several => {
-                self.messages.inform(ONE_AT_A_TIME);
+                self.inform_with_keys(ONE_AT_A_TIME);
                 Vec::new()
             }
             ReadyCmd::Check => self.with_story(Self::check_story),

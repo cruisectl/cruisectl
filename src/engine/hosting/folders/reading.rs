@@ -6,8 +6,8 @@ use async_trait::async_trait;
 
 use super::failure::{failed, question};
 use super::{
-    GitFolders, commit_of, inspect, is_folder_quiet, look_at_programs, lost, main_of, part_start,
-    paths_of, quiet, sha, template, tree_of, untouched, without_stop,
+    GitFolders, commit_of, guide, inspect, is_folder_quiet, look_at_programs, lost, main_of,
+    part_start, paths_of, quiet, sha, template, tree_of, untouched, without_stop,
 };
 use crate::agent::LoginValues;
 use crate::clean::clean;
@@ -21,10 +21,7 @@ use crate::engine::create::on_disk;
 use crate::engine::works::{
     Changed, Failure, Folders, Guide, Newest, PartStart, RepoTemplate, Start,
 };
-use crate::git::{GitError, Missing, PartOfChange};
-
-/// Where a repo says how to work in it.
-const GUIDES: [&str; 3] = ["CLAUDE.md", "GEMINI.md", "AGENTS.md"];
+use crate::git::{Missing, PartOfChange};
 
 #[async_trait]
 impl Folders for GitFolders {
@@ -141,21 +138,7 @@ impl Folders for GitFolders {
     }
 
     async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure> {
-        let folders = self.linked.folders(&work.repo).await?;
-        let main = main_of(&folders).await?;
-        let mut guide = Guide::default();
-        for name in GUIDES {
-            match folders.store().file_at(&main, name).await {
-                Ok(Some(text)) => guide.files.push((name.into(), text)),
-                Ok(None) => {}
-                Err(GitError::File { why, .. }) => {
-                    let why = without_stop(&why);
-                    guide.left_out.push(format!("{name}, since {why}"));
-                }
-                Err(error) => return Err(failed(error)),
-            }
-        }
-        Ok(guide)
+        guide::read(&self.linked.folders(&work.repo).await?).await
     }
 
     async fn template(

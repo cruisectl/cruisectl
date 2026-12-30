@@ -11,6 +11,7 @@ mod finished;
 mod fix;
 mod fix_place;
 mod given_values;
+mod guide;
 mod half_merge;
 mod inspect;
 mod linked;
@@ -47,6 +48,7 @@ pub(super) use self::changes::FolderPlace;
 use self::failure::{failed, question};
 pub(super) use self::finished::REST;
 pub(in crate::engine) use self::finished::{FinishedFolders, MadeFolder};
+pub(in crate::engine) use self::guide::RepoGuides;
 pub(in crate::engine) use self::half_merge::HalfMerges;
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
@@ -70,7 +72,7 @@ use crate::domain::work::{AgreedLoss, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
     AppPlace, ChangedFiles, Cut, Failure, FileStamps, FolderHands, Folders, LoopCommit, PartStart,
-    Readied, Start, TestRun, Tested, TrialRequest,
+    Pictures, Readied, Start, TestRun, Tested, TrialRequest,
 };
 use crate::git::{
     AgentGit, Agreed, AgreedFiles, Commit, Committed, GitError, Head, LostLook, MainMerged,
@@ -88,6 +90,7 @@ pub(super) struct GitFolders {
     linked: Linked,
     runner: Arc<Runner>,
     temps: Temps,
+    pictures: Pictures,
     home: Option<PathBuf>,
     waits: RemoteWaits,
     /// What a merge lacked at the last look. An open page asks for it again and again.
@@ -101,6 +104,7 @@ impl GitFolders {
             linked: Linked::new(data_dir, settings),
             runner,
             temps: Temps::new(data_dir),
+            pictures: Pictures::new(data_dir),
             home: std::env::home_dir(),
             waits: RemoteWaits::default(),
             lost: Mutex::default(),

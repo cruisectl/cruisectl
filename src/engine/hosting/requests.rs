@@ -11,7 +11,7 @@ use super::Host;
 use super::branches::{UntoldInBranch, start_of_branches};
 use super::live::{SAVED, preparing};
 use super::reviewer::review_after;
-use super::settings::{copilot_effort, plans_checks};
+use super::settings::copilot_effort;
 use super::sources::{hides_key, tells_everybody};
 use crate::agent::agent_programs;
 use crate::ai::Program;
@@ -172,7 +172,6 @@ impl Engine {
             reader: second,
             files: known_secrets.clone(),
         });
-        let skips_checks = !plans_checks(&config, &name);
         let new = NewWork {
             story: story.key,
             repo: name,
@@ -186,7 +185,7 @@ impl Engine {
                 kind: Some(story.kind),
                 words,
                 only_here: order.only_here || stays_here(&config, &order.story),
-                skips_checks,
+                skips_checks: !order.plans_checks,
                 known_secrets,
                 trial_secrets,
                 ..Beside::default()
@@ -450,6 +449,16 @@ pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<F
     let missing = missing_of(config, name);
     let missing = missing.map(|other| (other.folder.clone(), &*other.agents));
     there.chain(missing).collect()
+}
+
+/// The projects whose code is in the repo, by the settings of all its folders.
+pub(in crate::engine) fn projects_of(config: &Config, name: &str) -> Vec<String> {
+    let there = repos_of(config, name).flat_map(|repo| &repo.jira_projects);
+    let missing = missing_of(config, name).flat_map(|other| &other.jira_projects);
+    let mut projects: Vec<_> = there.chain(missing).cloned().collect();
+    projects.sort();
+    projects.dedup();
+    projects
 }
 
 /// All agents that may see the code of a repo, whoever works there in the end.

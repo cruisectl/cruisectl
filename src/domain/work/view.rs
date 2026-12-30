@@ -141,7 +141,7 @@ impl WorkView {
         is_asking && !self.phase.is_over()
     }
 
-    /// Whether the user can say that all that the reviewer has found is good enough as it is.
+    /// Whether the user can say that all that our agents have found is good enough.
     /// Findings about the title or the description have a page of their own.
     pub fn can_leave_rest(&self) -> bool {
         let has_some = |hold: &Hold| !hold.findings_to_leave().is_empty();
@@ -305,6 +305,9 @@ pub struct HandOver {
     pub words: Option<OwnWords>,
     /// Whether Copilot reviews too, which can cost money.
     pub asks_copilot: bool,
+    /// Whether the agents agree first on how to check each criterion. What the settings say
+    /// was only where the form began.
+    pub plans_checks: bool,
     /// Whether they were told that only models on this computer get the code.
     pub only_here: bool,
     /// What happens in the work folder before an agent starts, as they saw it, with the setup

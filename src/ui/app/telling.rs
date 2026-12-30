@@ -10,7 +10,7 @@ use crate::domain::work::Noted;
 use crate::domain::{Session, SessionState, Wants, notes_in_words};
 use crate::protocol::{DraftRequest, MAX_INPUT};
 use crate::terminal::shown_paste;
-use crate::ui::forms::tell_session::{self, Giving};
+use crate::ui::forms::tell_session::{self, Giving, NOT_GIVEN};
 use crate::ui::text::clean;
 
 const ENDED: &str = "This agent has ended. Go on with it in :agents first.";
@@ -26,7 +26,7 @@ const TOO_LONG: &str = "These notes are too long for one message. Leave some out
 const NOT_SEEN: &str =
     "Its terminal wasn't on the screen yet, so nothing was pasted. Please try again.";
 const CHANGED: &str = "These notes were changed or given in another window meanwhile, so nothing \
-    was pasted. Press C again to see them.";
+    was pasted. Look at them again with {answer}.";
 const NO_MARKS: &str = "It would take each line for Enter now, so nothing was pasted. Try again \
     once it waits for your text.";
 const NOTHING_PASTED: &str = "Nothing was pasted. Your notes are still on the list.";
@@ -83,7 +83,11 @@ impl App {
             None => return Vec::new(),
             Some((session, pr)) => match why_not(session) {
                 Some(why) => Err(why),
-                None => Ok(tell_session::open(session, pr, &clean(&session.story.0))),
+                None => {
+                    let not_given = self.reason_with_keys(NOT_GIVEN);
+                    let story = clean(&session.story.0);
+                    Ok(tell_session::open(session, pr, &story, not_given))
+                }
             },
         };
         match form {
@@ -160,7 +164,8 @@ impl App {
             Some(_) => None,
         });
         if let Some(why) = refused {
-            self.messages.fail(why);
+            let why = self.with_keys(why.into());
+            self.messages.fail(&why);
             return Vec::new();
         }
         let doubt = self.agent(id).and_then(doubt_about);

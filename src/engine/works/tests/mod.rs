@@ -48,6 +48,7 @@ mod running_tests;
 mod saving_tests;
 mod seen_notes_tests;
 mod seen_review_tests;
+mod seen_trial_tests;
 mod settle_tests;
 pub(in crate::engine) mod stage;
 mod start_tests;

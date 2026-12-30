@@ -2,7 +2,9 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::folder_changes::{FolderChanges, FolderOwner};
-use cruisectl::domain::work::{Hold, Noted, Phase, Step, UserWish, WorkRequest, WorkView};
+use cruisectl::domain::work::{
+    Hold, Noted, PartState, Phase, Step, UserWish, WorkRequest, WorkView,
+};
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -12,7 +14,7 @@ use uuid::Uuid;
 use super::detail_support::*;
 use super::reviewing::{answers, asks};
 use super::support::*;
-use super::works_support::{asked_once, id, one};
+use super::works_support::{asked_once, id, one, splits};
 
 const NEW: &str = "src/http/limit.rs";
 /// Only in the new file.
@@ -873,8 +875,15 @@ fn files_of_another_branch_place_no_notes() {
 fn the_user_hears_why_an_agent_can_not_have_notes_yet() {
     type Change = fn(&mut WorkView);
     let mine = || vec![draft(vec![known("Why public?")])];
-    let cases: [(Change, &str); 5] = [
+    let cases: [(Change, &str); 6] = [
         (|work| work.hold = None, "Pause it on the Agent tab"),
+        (
+            |work| {
+                work.hold = None;
+                splits(work, PartState::Open);
+            },
+            "This work was split, so it only waits",
+        ),
         (
             |work| work.phase = Phase::Doing(Step::Plan),
             "The agent hasn't built anything yet",

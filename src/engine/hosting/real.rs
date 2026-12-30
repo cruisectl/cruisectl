@@ -15,7 +15,7 @@ use crate::agent::Runner;
 use crate::config::edit::{allow_agent, save_setup};
 use crate::config::{Config, explain};
 use crate::engine::Engine;
-use crate::engine::works::{Clock, FolderHands, Outside, RealClock, ReasonTurn, Words};
+use crate::engine::works::{Clock, FolderHands, Outside, Pictures, RealClock, ReasonTurn, Words};
 use crate::paths::Paths;
 use crate::ports::FewHands;
 use crate::secrets::Hidden;
@@ -54,6 +54,7 @@ impl Host {
         let checks = RepoChecks::new(folders.clone());
         let (aside, merges) = (folders.clone(), folders.clone());
         let (finished, changed) = (folders.clone(), folders.clone());
+        let guides = folders.clone();
         let folders: Arc<dyn FolderHands> = folders;
         let book = Arc::new(engine.book());
         let ports = engine.ports();
@@ -76,10 +77,12 @@ impl Host {
             clock,
             script: Arc::new(script),
             book,
+            pictures: Arc::new(Pictures::new(data_dir)),
         };
         let host = Self::new(outside, runner, settings);
         let host = host.with_live(live).with_checks(checks).with_aside(aside);
-        host.with_merges(merges)
+        host.with_guides(guides)
+            .with_merges(merges)
             .with_finished(FinishedLooks::new(finished, seen_clock))
             .with_changed(changed)
     }

@@ -84,6 +84,7 @@ mod recover;
 mod rules;
 mod running;
 mod saved;
+mod seen_trial;
 mod settle;
 mod stage;
 mod standing;
@@ -147,9 +148,10 @@ pub use rules::{
     TRIALS, TRIES,
 };
 pub use running::{Act, AgentNow, Deed, Running};
+pub use seen_trial::{AboutTrial, FindingNow, SeenCriterion, SeenTrial, SeenTrialFinding};
 pub use settle::{
     Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, LossNow, PersonsAnswer,
-    PersonsAnswers, ToSettle, Unsettled,
+    PersonsAnswers, PointTrial, ToSettle, Unsettled,
 };
 pub use stage::{PrNeeds, StageFacts, StagePr, StageResult, StageState, WorkStage};
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};

@@ -210,6 +210,7 @@ pub fn read_split(answer: &Value, about: &ToSplit) -> Result<ProposedSplit, BadS
         criteria,
         made_up,
         gaps,
+        by_ai: None,
     })
 }
 
@@ -244,7 +245,8 @@ impl SplitFacts {
             let file = split.files.get(*place)?;
             self.places.get(&file.path).copied()
         };
-        for part in &mut split.parts {
+        let by_ai = split.by_ai.iter_mut().flatten();
+        for part in split.parts.iter_mut().chain(by_ai) {
             part.files = part.files.iter().filter_map(place_now).collect();
         }
         split.files.clone_from(&self.files);

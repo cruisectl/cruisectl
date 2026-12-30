@@ -9,7 +9,6 @@ use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
 use crate::ui::command::vim::{self, VimWord};
 use crate::ui::command::{self, Cmd, ScreenId};
 use crate::ui::hits::Target;
-use crate::ui::key::display;
 use crate::ui::layout::Direction;
 use crate::ui::screens::detail::Detail;
 use crate::ui::screens::help::Help;
@@ -135,6 +134,7 @@ impl App {
             | Cmd::Ready(_)
             | Cmd::Hints
             | Cmd::ProposeSplit
+            | Cmd::ChangeSplit
             | Cmd::PrepareAnswers
                 if self.shows_no_item() =>
             {
@@ -349,7 +349,8 @@ impl App {
         match cmd {
             Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
             Cmd::Hints => Some(self.run_advice(Advice::Hints)),
-            Cmd::ProposeSplit => Some(self.run_advice(Advice::Split)),
+            Cmd::ProposeSplit => Some(self.propose_split()),
+            Cmd::ChangeSplit => Some(self.change_split()),
             Cmd::PrepareAnswers => Some(self.run_answers()),
             _ => self.turn_hint(cmd).or_else(|| self.turn_answer(cmd)),
         }
@@ -387,42 +388,58 @@ impl App {
     }
 
     /// Fills in the key of an action that a notice names as `{action}`, because
-    /// screens do not know the keys of the user.
+    /// screens do not know the keys of the user. Without a key, it names the menu.
     pub(super) fn with_keys(&self, notice: String) -> String {
-        self.filled(notice)
-            .unwrap_or("This key has no use here.".into())
-    }
-
-    /// The same for a reason in a form. If the user has no key for the action, only what
-    /// stands before it is left.
-    pub(super) fn reason_with_keys(&self, why: &str) -> String {
-        let reason = || why.split(" Press ").next().unwrap_or(why).into();
-        self.filled(why.into()).unwrap_or_else(reason)
-    }
-
-    /// `None` if the user has no key for the action.
-    fn filled(&self, text: String) -> Option<String> {
-        let mut bindings = self.keymap.bindings().iter();
-        let name = |action: &str| format!("{{{action}}}");
-        let Some(binding) = bindings.find(|b| text.contains(&name(b.action.name))) else {
-            return Some(text);
+        let Some((name, cmd)) = self.named_in(&notice) else {
+            return notice;
         };
-        let keys = binding.keys.first().map(|keys| display(keys))?;
-        Some(text.replace(&name(binding.action.name), &keys))
+        notice.replace(&name, &self.way_to(cmd))
+    }
+
+    /// The same for a reason in a form, where nobody can open the menu. If the user has no
+    /// key for the action, only what stands before it is left.
+    pub(super) fn reason_with_keys(&self, why: &str) -> String {
+        let Some((name, cmd)) = self.named_in(why) else {
+            return why.into();
+        };
+        let reason = || why.split(" Press ").next().unwrap_or(why).into();
+        let keys = self.keys_for(cmd);
+        keys.map_or_else(reason, |keys| why.replace(&name, &keys))
+    }
+
+    /// The action that a text names, and how it is written there.
+    fn named_in(&self, text: &str) -> Option<(String, Cmd)> {
+        let mut bindings = self.keymap.bindings().iter();
+        bindings.find_map(|binding| {
+            let name = format!("{{{}}}", binding.action.name);
+            text.contains(&name).then_some((name, binding.action.cmd))
+        })
+    }
+
+    /// What runs the command, for a sentence: its key, or its name in the menu, or else
+    /// the command to type, as for the menu itself.
+    pub(super) fn way_to(&self, cmd: Cmd) -> String {
+        let in_menu = || Some(format!("\"{}\" in the menu", self.name_in_menu(cmd)?));
+        let way = self.keys_for(cmd).or_else(in_menu);
+        way.or_else(|| self.keys_or_command(cmd))
+            .unwrap_or_default()
+    }
+
+    pub(super) fn inform_with_keys(&mut self, notice: &str) {
+        let text = self.with_keys(notice.into());
+        self.messages.inform(&text);
     }
 
     /// What a notice tells the user to use: the action that it names as
     /// `{action}`, or a command that opens something.
     pub(super) fn offer_in(&self, notice: &str) -> Option<Target> {
-        let mut bindings = self.keymap.bindings().iter();
-        let action = bindings.find(|b| notice.contains(&format!("{{{}}}", b.action.name)));
         let mut words = notice.split_whitespace();
         let screen = words.find_map(|word| {
             let name = word.strip_prefix(':')?.trim_end_matches('.');
             let cmd = command::parse(name).ok()?;
             matches!(cmd, Cmd::Show(_) | Cmd::Settings | Cmd::Shell).then_some(cmd)
         });
-        let action = action.map(|binding| binding.action.cmd);
+        let action = self.named_in(notice).map(|(_, cmd)| cmd);
         action.or(screen).map(Target::Cmd)
     }
 }

@@ -90,7 +90,7 @@ impl GitFolders {
             .map_err(|error| refused(error, &work.branch))?;
 
         say(PushStep::SearchesLogins);
-        self.check_all_logins(&folders, &folder, &found.commit)
+        self.check_all_commits(&folders, &folder, &found.commit)
             .await?;
 
         say(PushStep::LooksAtChecks);
@@ -122,7 +122,7 @@ impl GitFolders {
         let (folders, folder) = self.open(work).await.map_err(sure)?;
         let commit = commit_of(commit).map_err(sure)?;
         // An agent somewhere else can have got a new login since the look.
-        let checked = self.check_all_logins(&folders, &folder, &commit).await;
+        let checked = self.check_all_commits(&folders, &folder, &commit).await;
         checked.map_err(sure)?;
         let unclear = commits_of(unclear).map_err(sure)?;
         let checked = folders.check_before_push(&folder, &commit, &unclear).await;

@@ -16,6 +16,7 @@ mod carry_out;
 mod deeds;
 mod drive;
 mod entries;
+mod evidence;
 mod facts;
 mod farewell;
 mod findings;
@@ -41,6 +42,7 @@ pub(in crate::engine) mod review;
 mod reword;
 mod saying;
 mod seen_notes;
+mod seen_trial;
 mod sent;
 mod settle;
 mod shelf;
@@ -66,8 +68,10 @@ pub use self::app_place::{
     AppFault, AppPlace, BrokenApp, ChangedFiles, FileStamp, FileStamps, ReadyApp, TrialRequest,
 };
 pub use self::book::{StoreBook, number_of_save};
+pub(super) use self::bots::is_trusted;
 pub(super) use self::carry_out::run_notes;
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
+pub use self::evidence::{KnownPictures, Pictures};
 pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
@@ -393,7 +397,7 @@ impl Works {
         self.send(id, wish, Said::Decisions(vec![note])).await
     }
 
-    /// Leaves all that our reviewer has found, and that the question names, for this reason.
+    /// Leaves all that our agents have found, and that the question names, for this reason.
     pub async fn leave_rest(&self, id: WorkId, reason: UserWords) -> Result<(), String> {
         self.check_loaded()?;
         let states = self.states();
@@ -527,6 +531,15 @@ impl Works {
             return Err(MOVED_ON.into());
         }
         let outside = &self.hub.outside;
+        let gone = outside.pictures.forget(id).await;
+        gone.map_err(|why| {
+            let folder = outside.pictures.folder_of(id);
+            format!(
+                "The pictures of this work could not be deleted, so it stays. Try again, or delete \
+                 {} yourself first. {why}",
+                clean(&folder.to_string_lossy())
+            )
+        })?;
         let lines = farewell(&state.saved, Actor::Me, outside.clock.now());
         let forgotten = outside.book.forget(id, lines);
         forgotten.await.map_err(|error| trouble(&error))?;

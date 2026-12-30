@@ -477,7 +477,14 @@ fn a_known_split_has_the_newest_files_and_criteria() {
     now.files.retain(|file| file.path != "c.rs");
     let new = story(&["Takes cards", "Sends a receipt"]);
 
+    // The user has put them into another order since.
+    let by_ai = split.parts.iter().rev().cloned().collect();
+    split.by_ai = Some(by_ai);
+
     SplitFacts::of(&about(&now, Some(&new))).renew(&mut split);
+    split.parts.reverse();
+    assert_eq!(split.by_ai.as_ref(), Some(&split.parts));
+    split.parts.reverse();
 
     let known = |path: &str, lines| SplitFile {
         path: path.into(),

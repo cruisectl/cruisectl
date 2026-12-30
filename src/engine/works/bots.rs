@@ -62,7 +62,8 @@ impl NotKnown {
     }
 }
 
-fn is_trusted(bot: &Person, named: &[String]) -> bool {
+/// `named` are the AIs in the settings.
+pub fn is_trusted(bot: &Person, named: &[String]) -> bool {
     let login = plain_login(&bot.name);
     is_copilot(&bot.name) || named.iter().any(|name| plain_login(name) == login)
 }

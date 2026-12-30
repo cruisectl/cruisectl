@@ -167,7 +167,7 @@ pub enum Cmd {
     Edit,
     Status,
     Rerun,
-    /// What the reviewer of an agent's work has found stays as it is.
+    /// What other agents have found in an agent's work stays as it is.
     LeaveRest,
     /// The work of an agent goes on without a review by Copilot.
     WithoutCopilot,
@@ -187,6 +187,7 @@ pub enum Cmd {
     Hints,
     /// Let an AI say how the changes of a pull request could become several ones.
     ProposeSplit,
+    ChangeSplit,
     /// Let an AI prepare answers to the comments in the user's own pull request.
     PrepareAnswers,
     Redraw,
@@ -358,6 +359,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
     command(Cmd::Hints, &["hints"], "AI hints for a pull request"),
     command(Cmd::ProposeSplit, &["split"], "How to split a pull request"),
+    command(Cmd::ChangeSplit, &["split change"], "Change the parts of a split"),
     command(Cmd::PrepareAnswers, &["answers"], "Let an AI draft answers"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
@@ -484,7 +486,7 @@ pub fn meant(input: &str) -> Option<&'static str> {
 fn unknown(name: &str) -> String {
     let help = match meant(name) {
         Some(meant) => format!("Did you mean \":{meant}\"?"),
-        None => "Press ? for help.".to_string(),
+        None => ":help lists all.".to_string(),
     };
     format!("Unknown command \"{name}\". {help}")
 }
@@ -613,7 +615,7 @@ mod tests {
     fn an_unknown_command_is_named() {
         assert_eq!(
             parse(":foo"),
-            Err(r#"Unknown command "foo". Press ? for help."#.to_string())
+            Err(r#"Unknown command "foo". :help lists all."#.to_string())
         );
         assert!(parse(":board now").is_err());
         assert!(parse(":Board").is_err());
@@ -652,7 +654,7 @@ mod tests {
     fn what_is_like_no_command_gets_no_suggestion() {
         for typed in [":foo", ":z", ":", ":board now"] {
             let message = parse(typed).expect_err(typed);
-            assert!(message.ends_with("Press ? for help."), "{message}");
+            assert!(message.ends_with(":help lists all."), "{message}");
         }
     }
 

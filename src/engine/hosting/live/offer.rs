@@ -1,6 +1,6 @@
 //! What the user can start for a story, and all that the agent would be told.
 
-use super::super::settings::copilot_effort;
+use super::super::settings::{copilot_effort, repo_checks};
 use super::Live;
 use super::order::{Listed, RepoOrder};
 use super::prepare::preparing;
@@ -11,8 +11,8 @@ use crate::clean::clean;
 use crate::config::{Config, MissingFolder, RepoConfig};
 use crate::domain::work::WorkView;
 use crate::domain::{
-    AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Preparing, Story, StoryDetails,
-    StoryKey,
+    AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Preparing, RepoChecks, Story,
+    StoryDetails, StoryKey,
 };
 use crate::engine::Engine;
 use crate::engine::create::leave_out_titles;
@@ -114,6 +114,7 @@ impl Engine {
         let by_itself = ByItself {
             hours: limits.hours,
             dollars: limits.dollars,
+            million_tokens: limits.million_tokens,
         };
         let to_allow = live.questions(&config, key, &repos).await;
         let mut offer = self
@@ -288,6 +289,7 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
     Some(AgentRepo {
         agents,
         asks_copilot: copilot_effort(config, name).is_some(),
+        checks: repo_checks(config, name),
         ..without_folder(name, why)
     })
 }
@@ -312,6 +314,7 @@ fn without_folder(name: &str, why: String) -> AgentRepo {
         why_first: None,
         has_tests: true,
         asks_copilot: false,
+        checks: RepoChecks::Planned,
         prepare: Preparing::default(),
         has_servers: true,
         idea: None,
@@ -347,6 +350,7 @@ fn offer_of_repo(
         agents,
         has_tests: repo.test.is_some(),
         asks_copilot: asks_copilot(config, name, story),
+        checks: repo_checks(config, name),
         prepare: Preparing::default(),
         has_servers: !repo.network.hosts.is_empty(),
         idea: None,

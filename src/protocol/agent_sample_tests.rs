@@ -1,6 +1,7 @@
 //! The messages about agents in terminals in the sample.
 
 use super::*;
+use crate::domain::RepoChecks;
 use crate::domain::work::{SeenTests, TestsEnd};
 
 /// Fails to compile when a variant is added. Then add it to the sample too.
@@ -94,6 +95,7 @@ fn offer() -> AgentOffer {
         why_first: Some("The title names shop/pay.".into()),
         has_tests: true,
         asks_copilot: true,
+        checks: RepoChecks::Planned,
         prepare: preparing(),
         has_servers: true,
         idea: Some(idea),
@@ -126,6 +128,7 @@ fn offer() -> AgentOffer {
         by_itself: Some(ByItself {
             hours: 4,
             dollars: 20,
+            million_tokens: 30,
         }),
         local: vec![LocalNote {
             agent: "opencode".into(),

@@ -107,6 +107,7 @@ fn every_cmd() -> Vec<Cmd> {
             Improve,
             Hints,
             ProposeSplit,
+            ChangeSplit,
             PrepareAnswers,
             Redraw,
             Sync,

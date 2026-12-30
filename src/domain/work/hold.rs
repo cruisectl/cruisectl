@@ -76,8 +76,9 @@ impl Hold {
         open.iter().filter(is_point).cloned().collect()
     }
 
-    /// What our reviewer has found, if the user can say that all of it is good enough. That is
-    /// once more rounds only came to more findings, or to nothing.
+    /// What our reviewer, or the agent that tried the app, has found, if the user can say that
+    /// all of it is good enough. That is once more rounds only came to more findings, or to
+    /// nothing.
     pub fn findings_to_leave(&self) -> Vec<Open> {
         let is_finding = |open: &&Open| matches!(open, Open::Finding(_));
         match self {
@@ -150,6 +151,12 @@ pub enum Need {
     NoChange,
     /// The whole work reached its limit.
     WorkLimit(LimitKind),
+    /// Too many tokens went through models whose price nobody tells.
+    TokensUsed {
+        /// So many in the whole work.
+        used: u64,
+        limit: u64,
+    },
     RoundsUsed(Vec<Open>),
     NoProgress {
         sign: Standstill,
@@ -316,6 +323,11 @@ impl Open {
             | Self::Noted { id, .. } => Some(*id),
             _ => None,
         }
+    }
+
+    /// Whether the app has shown it, and not a look at the code.
+    pub fn is_of_trial(&self) -> bool {
+        matches!(self, Self::Finding(id) if id.is_of_trial())
     }
 
     /// Whether an agent can say of it that nothing has to be done. A check, a conflict or the
