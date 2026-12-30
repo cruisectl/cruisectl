@@ -259,7 +259,7 @@ fn a_yes_is_only_for_the_agents_that_were_named() {
         other.sessions[0].state = SessionState::Finished;
         show(&mut ui, other);
         assert_eq!(yes(&mut ui), []);
-        assert!(ui.shows("copilot (PAY-148)"), "{}", ui.text());
+        assert!(ui.shows("codex (PAY-148)"), "{}", ui.text());
         // Fewer than that are no surprise.
         let mut ui = asked();
         show(&mut ui, busy(0));

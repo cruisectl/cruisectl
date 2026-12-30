@@ -130,7 +130,7 @@ fn shutdown_asks_first_when_agents_are_working() {
         "{}",
         ui.text()
     );
-    assert!(ui.shows("copilot (PAY-148)."), "{}", ui.text());
+    assert!(ui.shows("codex (PAY-148)."), "{}", ui.text());
     assert_eq!(ui.keys("n"), []);
     assert!(!ui.shows("will end"));
 

@@ -172,10 +172,10 @@ fn a_session_without_its_story_opens_the_pull_request() {
 #[test]
 fn the_filter_leaves_matching_sessions() {
     let mut ui = agents(snapshot(), (160, 45));
-    ui.keys("/copil");
+    ui.keys("/cod");
     ui.key(ENTER);
     assert!(ui.shows("PAY-148") && !ui.shows("PAY-151"), "{}", ui.text());
-    assert!(ui.shows("Filter: copil"));
+    assert!(ui.shows("Filter: cod"));
 
     ui.keys("/nobody");
     assert!(ui.shows("Nothing matches \"nobody\"."), "{}", ui.text());
@@ -408,7 +408,7 @@ fn from_a_story_no_pane_changes_if_the_list_or_its_agent_is_there() {
     for shows_own in [false, true] {
         let mut split = beside_another(shows_own);
         let left = if shows_own {
-            "copilot on PAY-148"
+            "codex on PAY-148"
         } else {
             "Sessions"
         };

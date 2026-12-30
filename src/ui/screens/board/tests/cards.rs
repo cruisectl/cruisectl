@@ -27,7 +27,7 @@ fn a_card_shows_what_matters_now() {
         ),
         (
             "PAY-148",
-            "● PAY-148 #90 2 pts / Fix date parsing / not clean: checks failed / copilot works",
+            "● PAY-148 #90 2 pts / Fix date parsing / not clean: checks failed / codex works",
         ),
         ("PAY-151", "● PAY-151 3 pts / Add rate limit / claude works"),
         (
@@ -77,7 +77,7 @@ fn a_card_says_that_its_undo_is_not_finished() {
 fn at_100_columns_the_status_still_fits() {
     assert_eq!(
         demo_card("PAY-148", 100),
-        "● PAY-148 #90 2 pts / Fix date parsing / checks failed / copilot works"
+        "● PAY-148 #90 2 pts / Fix date parsing / checks failed / codex works"
     );
 }
 

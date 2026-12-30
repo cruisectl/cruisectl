@@ -59,7 +59,7 @@ pub(in crate::demo) fn sessions(now: Timestamp) -> Vec<Session> {
     };
     vec![
         session(151, "claude", SessionState::Working, 12, RATE_LIMIT),
-        session(148, "copilot", SessionState::Working, 4, DATE_PARSING),
+        session(148, "codex", SessionState::Working, 4, DATE_PARSING),
         session(142, "claude", SessionState::Finished, 35, WEBHOOKS),
     ]
 }

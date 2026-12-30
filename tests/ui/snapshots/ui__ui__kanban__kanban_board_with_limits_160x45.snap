@@ -17,7 +17,7 @@ expression: ui.text()
    ! PAY-157                     5 pts │   ● PAY-148                 #90  2 pts │     not proven: checks missing        │
      Improve errors                    │     Fix date parsing                   │                                       │
      unclear                           │     not clean: checks failed           │   ! PAY-129                #91  3 pts │
-                                       │     copilot works                      │     Token refresh                     │
+                                       │     codex works                        │     Token refresh                     │
    ○ PAY-164                     2 pts │                                        │     Lena · your review, 2h            │
      Remove old login page             │                                        │     not proven: checks missing        │
      nobody has it                     │                                        │                                       │

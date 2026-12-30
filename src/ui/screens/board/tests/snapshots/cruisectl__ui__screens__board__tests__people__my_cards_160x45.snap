@@ -18,7 +18,7 @@ expression: ui.text()
                                        │   ● PAY-148                 #90  2 pts │     not proven: checks missing        │
                                        │     Fix date parsing                   │                                       │
                                        │     not clean: checks failed           │                                       │
-                                       │     copilot works                      │                                       │
+                                       │     codex works                        │                                       │
                                        │                                        │                                       │
                                        │                                        │                                       │
                                        │                                        │                                       │
