@@ -264,12 +264,8 @@ impl StepRunner for Runner {
             }
             (StepEnd::Login(_), None) if login.is_outdated => renewed_elsewhere(),
             // The program itself can be what the system ended, and it can't say so.
-            (mut how, None) => {
-                if let (None, Some(why)) = (&followed.cut, how.failure_mut()) {
-                    *why = with_memory(std::mem::take(why), out_of_memory);
-                }
-                how
-            }
+            (how, None) if followed.cut.is_none() => with_memory(how, out_of_memory),
+            (how, None) => how,
         };
         let end = AgentEnd {
             end: how,
@@ -398,10 +394,12 @@ fn is_last(sign: &Sign) -> bool {
 }
 
 /// Trying again ends the same way if nobody knows what the limit was.
-fn with_memory(why: String, full: Option<OutOfMemory>) -> String {
-    let Some(full) = full else { return why };
-    let advice = full.advice("It");
-    format!("{why}. The memory ran out while it worked. {advice}")
+fn with_memory(mut how: StepEnd, full: Option<OutOfMemory>) -> StepEnd {
+    if let (Some(why), Some(full)) = (how.failure_mut(), full) {
+        let advice = full.advice("It");
+        *why = format!("{why}. The memory ran out while it worked. {advice}");
+    }
+    how
 }
 
 /// What the user should know, also about logins that were left before.
