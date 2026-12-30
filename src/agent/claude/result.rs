@@ -179,7 +179,7 @@ fn cut() -> StepEnd {
 }
 
 fn no_answer() -> StepEnd {
-    let why = "The agent gave no answer in the form that it was asked for";
+    let why = crate::domain::work::ANSWER_FORM_REJECTED;
     failed(why, true)
 }
 

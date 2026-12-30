@@ -31,6 +31,8 @@ pub struct Work {
     pub hold: Option<Hold>,
     /// The step that has begun and hasn't ended, as far as we know.
     pub step: Option<StepRecord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer_retry: Option<AnswerRetry>,
     /// The conversation of the agent that writes. A reviewer never gets it.
     pub conversation: Option<Conversation>,
     /// The commit that the branch started from. The work folder exists once
@@ -299,6 +301,12 @@ impl Counts {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnswerRetry {
+    pub step: Step,
+    pub guidance: Vec<String>,
+}
+
 impl Work {
     /// A work that waits in the queue.
     pub fn new(id: WorkId, story: StoryKey, repo: String, branch: String, now: Timestamp) -> Self {
@@ -325,6 +333,7 @@ impl Work {
             carried_out: Vec::new(),
             begun: Vec::new(),
             next_order: OrderId(1),
+            answer_retry: None,
             rejected: Vec::new(),
             agreed_losses: Vec::new(),
             left_out: Vec::new(),

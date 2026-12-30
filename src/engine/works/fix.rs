@@ -10,7 +10,7 @@ use super::outside::{Built, Failure, NoJob, Reading};
 use super::people::Withheld;
 use super::reword::{ForWords, is_worth_a_review};
 use super::saying;
-use super::words::{CANNOT, Words, cannot, no_answer, unread};
+use super::words::{CANNOT, Words, cannot, no_answer, unread, wrong_form};
 use crate::clean::clean;
 use crate::domain::review::AiFinding;
 use crate::domain::work::{
@@ -140,7 +140,11 @@ impl Words {
         not_told.retain(|point| point.order().is_none());
 
         let has_orders = told.iter().any(|point| point.order().is_some());
-        let has_task = !order.data.is_empty() || has_orders || work.counts.is_red;
+        let has_guidance = work
+            .answer_retry
+            .as_ref()
+            .is_some_and(|retry| retry.step == record.step && !retry.guidance.is_empty());
+        let has_task = !order.data.is_empty() || has_orders || work.counts.is_red || has_guidance;
         if !has_task {
             let tree = self.folders.tree(&work.place()).await?;
             // Only an agent that comes to its end can say that other files are finished.
@@ -216,7 +220,7 @@ impl Words {
             };
         }
         if answer.get("cannot").is_none() {
-            return no_answer("the agent gave no answer");
+            return wrong_form("the agent gave no answer");
         }
         let mut built = Built {
             not_told: given.not_told.clone(),
@@ -233,6 +237,7 @@ impl Words {
         let findings: Vec<AiFinding> = known.all().cloned().collect();
         let read = match read_answers(answer, &given.asked, &findings) {
             Ok(read) => read,
+            Err(why @ crate::domain::work::NoAnswers::Form) => return wrong_form(&why.to_string()),
             Err(why) => return no_answer(&why.to_string()),
         };
         let is_note = |answer: &Answer| matches!(answer.point, Open::Noted { .. });

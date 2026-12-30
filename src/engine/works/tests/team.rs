@@ -99,7 +99,7 @@ impl Turn {
             self.answer = find(answer, shape);
             if self.answer.is_none() {
                 self.end = StepEnd::Failed {
-                    why: "The agent gave no answer in the form that it was asked for".into(),
+                    why: crate::domain::work::ANSWER_FORM_REJECTED.into(),
                     again: true,
                 };
             }

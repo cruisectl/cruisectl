@@ -190,6 +190,13 @@ pub(super) fn no_answer(why: &str) -> Reading {
     Reading::Failed(Failure { why, again: true })
 }
 
+pub(super) fn wrong_form(why: &str) -> Reading {
+    no_answer(&format!(
+        "{}: {why}",
+        crate::domain::work::ANSWER_FORM_REJECTED
+    ))
+}
+
 /// Why the agent can't go on, if it says so. It becomes a question to the user.
 pub(super) fn cannot(answer: &Value) -> Option<String> {
     let why = clean_lines(answer["cannot"].as_str()?);
@@ -455,8 +462,17 @@ impl Words {
         let mut texts = before.map_or_else(Vec::new, |before| before.texts.clone());
         let words = saved.beside.words.iter().map(OwnWords::as_str);
         let words = words.chain(wanted.iter().map(String::as_str));
+        let guidance = saved
+            .work
+            .answer_retry
+            .iter()
+            .flat_map(|retry| &retry.guidance);
+        let guidance = guidance.map(|text| self.hidden.redact(text));
         add_new(&mut texts, story_texts(story).iter().map(String::as_str));
         add_new(&mut texts, words.flat_map(telling_sentences));
+        for text in guidance {
+            add_new(&mut texts, telling_sentences(&text));
+        }
         let told = ToldStory {
             title: story.title.clone(),
             print,
@@ -739,7 +755,7 @@ impl Script for Words {
         let Some(conversation) = record.before.conversation else {
             return Ok(not_yet()?);
         };
-        match record.step {
+        let mut assignment = match record.step {
             Step::Review => self.review_job(saved, record, conversation).await,
             Step::Agree => self.judge_job(saved, record, conversation).await,
             Step::Reply => self.reply_job(saved, record, conversation).await,
@@ -748,7 +764,26 @@ impl Script for Words {
                 self.writer_job(saved, record, conversation).await
             }
             _ => Ok(not_yet()?),
+        }?;
+        if let Some(retry) = saved
+            .work
+            .answer_retry
+            .as_ref()
+            .filter(|retry| retry.step == record.step)
+            && !retry.guidance.is_empty()
+        {
+            let guidance = retry
+                .guidance
+                .iter()
+                .map(|text| code_without_secrets(&self.hidden.redact(&clean_but_tabs(text))))
+                .collect::<Vec<_>>();
+            assignment.job.data["answer_guidance"] = json!(guidance);
+            assignment
+                .job
+                .instructions
+                .push_str("\nUse `answer_guidance` when writing the answer for this step.");
         }
+        Ok(assignment)
     }
 
     async fn renew(&self, saved: &SavedWork, step: Step, job: StepJob) -> Result<StepJob, NoJob> {

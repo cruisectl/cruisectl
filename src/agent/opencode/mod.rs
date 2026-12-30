@@ -189,7 +189,7 @@ impl OpenCode {
             return failed("A part of the agent's answer could not be read", true);
         }
         if self.shape.is_some() && answer.is_none() {
-            let why = "The agent gave no answer in the form that it was asked for";
+            let why = crate::domain::work::ANSWER_FORM_REJECTED;
             return failed(why, true);
         }
         StepEnd::Done(Yield::Nothing)

@@ -310,3 +310,73 @@ fn an_answer_of_opencode_counts_whatever_it_has_noticed() {
         assert_eq!(*wanted, crate::domain::noticed::shape());
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn form_guidance_survives_rejection_and_settles_after_a_valid_fix() {
+    use super::review_tests::{finds_nothing, jobs, office};
+    use super::{Hold, Need, Open, Phase, Step, Turn, Wish};
+
+    for validate_in_agent in [false, true] {
+        let bad = || {
+            let malformed = Turn::answers(json!({}));
+            if validate_in_agent {
+                malformed.with_checked_form()
+            } else {
+                malformed
+            }
+        };
+        let turns = [finds_nothing(), bad(), bad(), bad(), bad(), Turn::fixes("")];
+        let (stage, id) = office(turns).await;
+        stage.until_phase(id, Phase::Clean).await;
+        stage.wish(id, Wish::SendBack("Use a list".into())).await;
+        stage.until_held(id).await;
+        assert!(stage.saved(id).work.answer_retry.is_some());
+
+        stage
+            .wish(id, Wish::SendBack("Include the required fields".into()))
+            .await;
+        stage.until_step(id, Step::Fix).await;
+        let hold = stage.until_held(id).await;
+        assert!(matches!(hold, Hold::Needs(Need::NoProgress { open, .. })
+            if matches!(open.as_slice(), [Open::Wish { text, .. }] if text == "Use a list")));
+
+        assert!(stage.saved(id).work.answer_retry.is_none());
+        let jobs = jobs(&stage);
+        let guidance = json!(["Include the required fields"]);
+        for job in &jobs[jobs.len() - 2..] {
+            assert_eq!(job.data["answer_guidance"], guidance);
+            assert_eq!(job.data["orders"], json!(["Use a list"]));
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_valid_build_settles_form_guidance_without_a_file_change() {
+    use super::review_tests::{jobs, plan};
+    use super::{Stage, Step, Team, Turn, Wish, new_work, settings};
+
+    let bad = || Turn::answers(json!({}));
+    let turns = [Turn::plans(), bad(), bad(), bad(), Turn::builds("")];
+    let stage = Stage::with_team(plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_held(id).await;
+    assert!(stage.saved(id).work.answer_retry.is_some());
+    let files = || stage.world.truth().folders["feat/pay-1"].files.clone();
+    let before = files();
+
+    stage
+        .wish(id, Wish::SendBack("Include the required fields".into()))
+        .await;
+    stage.until_step(id, Step::Build).await;
+    stage
+        .until(id, "guidance settled", |state| {
+            state.saved.work.answer_retry.is_none()
+        })
+        .await;
+    assert_eq!(files(), before);
+    assert_eq!(
+        jobs(&stage)[4].data["answer_guidance"],
+        json!(["Include the required fields"])
+    );
+}

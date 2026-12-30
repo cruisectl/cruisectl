@@ -663,7 +663,10 @@ impl Task {
         }
         let (mut end, model) = self.run_job(&agent_place, job).await?;
         // The user has handed the story to another program, maybe, and it isn't that one.
-        if let (true, StepEnd::Failed { why, .. }) = (record.step.is_by_reviewer(), &mut end.end) {
+        if record.step.is_by_reviewer()
+            && !end.end.rejected_form()
+            && let StepEnd::Failed { why, .. } = &mut end.end
+        {
             *why = format!("{}: {why}", program.name());
         }
         let told = Told {

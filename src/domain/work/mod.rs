@@ -189,3 +189,6 @@ pub enum PrState {
     Merged,
     Closed,
 }
+
+/// The failure reason written by agent adapters when structured output is rejected.
+pub const ANSWER_FORM_REJECTED: &str = "The agent gave no answer in the form that it was asked for";

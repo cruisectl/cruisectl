@@ -39,6 +39,17 @@ impl Turn<'_> {
             return self.left(work, &record, end);
         }
         let step = record.step;
+        let mut work = work;
+        // A folder read can run between a rejection and the next agent job.
+        if !matches!(end, StepEnd::Done(Yield::Read(_))) {
+            let retry = work.answer_retry.take().filter(|retry| retry.step == step);
+            if end.rejected_form() && !record.is_stopped {
+                work.answer_retry = Some(super::state::AnswerRetry {
+                    step,
+                    guidance: retry.map_or_else(Vec::new, |retry| retry.guidance),
+                });
+            }
+        }
         let is_unpriced = step.needs_agent() && spent.micro_dollars.is_none();
         let work = match end {
             StepEnd::Unreachable | StepEnd::Stopped => work,

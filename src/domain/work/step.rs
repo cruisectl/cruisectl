@@ -142,6 +142,19 @@ pub enum StepEnd {
     Stopped,
 }
 
+impl StepEnd {
+    pub fn rejected_form(&self) -> bool {
+        let Self::Failed { why, .. } = self else {
+            return false;
+        };
+        why == super::ANSWER_FORM_REJECTED
+            || why
+                .strip_prefix(super::ANSWER_FORM_REJECTED)
+                .is_some_and(|detail| detail.starts_with(": "))
+            || why == "the reviewer gave no answer in the form that it was asked for"
+    }
+}
+
 /// What a finished step gives, as Git, our tests or GitHub show it. A step that
 /// gives something else than expected hasn't proven that it is done.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

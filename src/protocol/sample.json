@@ -1,5 +1,5 @@
 {
-  "new_meanings": [],
+  "new_meanings": ["SendBack after an answer form rejection guides the retry of that step."],
   "to_engine": [
     [
       {
