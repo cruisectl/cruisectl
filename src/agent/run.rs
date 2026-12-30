@@ -27,11 +27,15 @@ use super::words::Words;
 use super::{AgentEnd, AgentPlace, News, Rights, Sign, StepJob, StepRunner, Tell};
 use crate::ai;
 use crate::ai::local::OLLAMA_PORT;
-use crate::domain::work::{Act, AgentNow, LimitKind, OutOfMemory, StepEnd, WorkId};
-use crate::pty::{Launch, Limits, Piped, Size, StartError, start_piped};
+use crate::domain::work::{Act, AgentNow, LimitKind, OutOfMemory, StepEnd, WorkId, memory_rule};
+use crate::pty::{self, Launch, Limits, Piped, Size, StartError, start_piped};
 
 /// Starts a program, or says why not.
 type Start = Arc<dyn Fn(Launch, Vec<u8>) -> Result<Piped, StartError> + Send + Sync>;
+
+/// Tells how much memory what starts now may take, in bytes, with these variables of the user
+/// and what the user wants. `None` if nothing limits it.
+type MostMemory = Arc<dyn Fn(&[(String, String)], Option<u64>) -> Option<u64> + Send + Sync>;
 
 /// Runs agents, and the tests of a repo. There is no way to do it without the
 /// sandbox. At most one step of a conversation may run at a time.
@@ -63,6 +67,7 @@ pub struct Runner {
     pub(super) pause: Duration,
     /// Tells how much is free on a disk.
     pub(super) room: Room,
+    pub(super) most_memory: MostMemory,
     /// Where a company has the folders with its settings.
     pub(super) company: PathBuf,
     /// The port of Ollama on this computer.
@@ -84,6 +89,7 @@ impl Runner {
             pause: Duration::from_secs(2),
             about_left: Arc::default(),
             room,
+            most_memory: Arc::new(pty::most_memory),
             company: company::PLACE.into(),
             ollama: OLLAMA_PORT,
             ollama_wait: Duration::from_secs(30),
@@ -183,6 +189,7 @@ impl StepRunner for Runner {
         if stop.is_cancelled() {
             return AgentEnd::only(StepEnd::Stopped);
         }
+        let (ref place, job) = self.with_memory_rule(place, job).await;
         let step = match step_for(&job, place) {
             Ok(step) => step,
             Err(why) => return AgentEnd::only(StepEnd::Failed { why, again: false }),
@@ -289,6 +296,25 @@ impl StepRunner for Runner {
 }
 
 impl Runner {
+    /// An agent that runs programs has to know how much memory they may take. What it is told is
+    /// what it gets, also if less is free a moment later.
+    async fn with_memory_rule(&self, place: &AgentPlace, job: StepJob) -> (AgentPlace, StepJob) {
+        let (mut place, mut job) = (place.clone(), job);
+        if job.rights == Rights::Read {
+            return (place, job);
+        }
+        let (look, env) = (Arc::clone(&self.most_memory), self.env.clone());
+        let wanted = place.most_memory;
+        // Without an answer, the start still limits it.
+        let most = spawn_blocking(move || look(&env, wanted)).await;
+        if let Some(most) = most.ok().flatten() {
+            place.most_memory = Some(most);
+            let rule = memory_rule(most / 1024 / 1024);
+            job.instructions = format!("{}\n\n{rule}", job.instructions);
+        }
+        (place, job)
+    }
+
     /// Whether the conversation of this job has no file any more. The program and
     /// the agent may say what they want.
     async fn is_gone(&self, work: WorkId, job: &StepJob) -> bool {

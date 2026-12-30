@@ -31,8 +31,8 @@ use crate::domain::noticed::Claims;
 use crate::domain::pr_text::{Gaps, Hiding, code_without_secrets};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Conversation, Facts, FixOrder, LOST_PART, LoopRules, Open, OwnWords, Step, StepRecord,
-    TakeLess, WorkId, notes_order,
+    Conversation, Facts, FixOrder, LOST_PART, LoopRules, MEMORY_RAN_OUT, Open, OwnWords, Step,
+    StepRecord, TakeLess, WorkId, notes_order,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::engine::create::projects_beside;
@@ -335,6 +335,23 @@ impl Briefing {
         }
     }
 
+    fn add_tests(&mut self, command: Option<&str>) {
+        let words = if command.is_some() {
+            HAS_TESTS
+        } else {
+            NO_TESTS
+        };
+        self.explain("test_command", &command.into(), words);
+    }
+
+    /// Whether the memory ran out while the last agent worked.
+    fn add_memory(&mut self, saved: &SavedWork) {
+        let last = saved.beside.last_run.as_ref();
+        if last.is_some_and(|last| last.out_of_memory.is_some()) {
+            self.explain("memory_ran_out", &true.into(), MEMORY_RAN_OUT);
+        }
+    }
+
     pub(super) fn add_guide(&mut self, guide: Guide) {
         self.left_out.extend(guide.left_out);
         let mut files = Vec::new();
@@ -615,12 +632,7 @@ impl Words {
         let mut briefing = Briefing::new(FACTS);
         briefing.add_story(&story);
         briefing.add_guide(guide);
-        let words = if means.test.is_some() {
-            HAS_TESTS
-        } else {
-            NO_TESTS
-        };
-        briefing.explain("test_command", &means.test.clone().into(), words);
+        briefing.add_tests(means.test.as_deref());
         self.add_headings(&mut briefing, saved, step).await;
         briefing.add_first_orders(saved);
         let has_begun = self
@@ -645,6 +657,9 @@ impl Words {
         briefing.add_order(&notes);
         if let Some(fix) = &fix {
             fix.add_to(&mut briefing, &self.hidden);
+        }
+        if step != Step::Plan {
+            briefing.add_memory(saved);
         }
         let how = How {
             undo: &wanted.undo,
