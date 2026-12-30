@@ -508,58 +508,66 @@ async fn a_story_that_moved_to_a_project_that_does_not_allow_it_is_not_sent() {
     }
 }
 
-fn check_lines(a: &Author) -> Vec<(Actor, String, Option<String>, String)> {
-    a.w.t
-        .now()
-        .log
-        .iter()
-        .map(|entry: &LogEntry| {
-            (
-                entry.actor.clone(),
-                entry.what.clone(),
-                entry.target.clone(),
-                entry.result.clone(),
-            )
-        })
-        .collect()
+type Line = (Actor, String, Option<String>, String);
+
+/// Newest first.
+pub fn check_lines(a: &Author) -> Vec<Line> {
+    let line = |entry: &LogEntry| {
+        let entry = entry.clone();
+        (entry.actor, entry.what, entry.target, entry.result)
+    };
+    a.w.t.now().log.iter().map(line).collect()
+}
+
+pub fn by_claude(key: &str, result: &str) -> Line {
+    let what = "check a story with Claude Code".into();
+    (Actor::Me, what, Some(key.into()), result.into())
+}
+
+pub fn by_rules(key: &str, result: &str) -> Line {
+    let what = "check a story".into();
+    (Actor::Me, what, Some(key.into()), result.into())
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_check_by_ai_is_logged_with_its_program_and_result() {
-    for (readiness, reason, questions, expected) in [
-        ("ready", "", &[][..], "ready"),
-        (
-            "unclear",
-            "Nobody says who may pay.",
-            &["Who may pay?"][..],
-            "unclear",
-        ),
-        (
-            "too big",
-            "Too many billing flows at once.",
-            &[][..],
-            "too big",
-        ),
+    for (readiness, reason, questions) in [
+        ("ready", "", &[][..]),
+        ("unclear", "Nobody says who may pay.", &["Who may pay?"][..]),
+        ("too big", "Too many billing flows at once.", &[][..]),
     ] {
         let a = checker().await;
         a.ai.say(Ok(answer(readiness, reason, questions)));
 
         done(a.ask(check(WHOLE)).await);
 
-        assert_eq!(
-            check_lines(&a),
-            vec![(
-                Actor::Me,
-                "check a story with Claude Code".into(),
-                Some(WHOLE.into()),
-                expected.into(),
-            )]
-        );
+        assert_eq!(check_lines(&a), [by_claude(WHOLE, readiness)]);
+        // Nobody is logged in here, so there is no site to name.
+        assert_eq!(a.w.t.now().log[0].site, None);
     }
 }
 
+/// The story went to the AI, whatever becomes of the rest.
 #[tokio::test(start_paused = true)]
-async fn a_check_of_a_story_that_changes_meanwhile_says_so_in_the_log() {
+async fn an_answer_is_in_the_log_before_the_story_is_read_again() {
+    let a = checker().await;
+    a.ai.take(1);
+    a.ai.say(Ok(answer("ready", "", &[])));
+    let checking = a.start(check(WHOLE)).await;
+    let slow = (StoryKey(WHOLE.into()), Duration::from_secs(3600));
+    *a.w.t.fake.slow.lock().expect("lock") = Some(slow);
+
+    wait_ms(3000).await;
+
+    assert!(!checking.is_finished(), "it has read the story already");
+    assert_eq!(check_lines(&a), [by_claude(WHOLE, "ready")]);
+    let a = a.restarted().await;
+    assert_eq!(check_lines(&a), [by_claude(WHOLE, "ready")]);
+}
+
+/// Whether it still holds is on the board. The log says what the check has found.
+#[tokio::test(start_paused = true)]
+async fn the_log_says_what_a_check_found_also_if_the_story_changes_meanwhile() {
     let a = checker().await;
     a.ai.take(60);
     a.ai.say(Ok(answer("ready", "", &[])));
@@ -567,38 +575,13 @@ async fn a_check_of_a_story_that_changes_meanwhile_says_so_in_the_log() {
 
     a.change(WHOLE).await;
 
-    done(checking.await.expect("no panic"));
-    assert_eq!(
-        check_lines(&a),
-        vec![(
-            Actor::Me,
-            "check a story with Claude Code".into(),
-            Some(WHOLE.into()),
-            "ready, changed during the check".into(),
-        )]
-    );
-
-    // Without comments, nobody claims a change in the log either.
-    let a = checker().await;
-    a.change(WHOLE).await;
-    a.ai.take(60);
-    a.ai.say(Ok(answer("ready", "", &[])));
-    let checking = a.start(check(WHOLE)).await;
-    a.w.t.fake.hide_comments();
-    done(checking.await.expect("no panic"));
-    assert_eq!(
-        check_lines(&a),
-        vec![(
-            Actor::Me,
-            "check a story with Claude Code".into(),
-            Some(WHOLE.into()),
-            "ready".into(),
-        )]
-    );
+    let text = done(checking.await.expect("no panic"));
+    assert!(text.contains("changed it meanwhile"), "{text}");
+    assert_eq!(check_lines(&a), [by_claude(WHOLE, "ready")]);
 }
 
 #[tokio::test(start_paused = true)]
-async fn switching_sites_during_a_check_does_not_mark_the_story_as_changed() {
+async fn a_story_of_another_site_does_not_say_that_the_checked_one_has_changed() {
     let two = Two::new().await;
     let ai = FakeAi::new();
     let file = |name: &str| two.t.dir.path().join(name);
@@ -671,6 +654,7 @@ async fn a_failed_or_stopped_check_is_logged_and_a_refused_one_is_not() {
     // AI errors and unusable answers log "failed".
     for outcome in [
         Err(AiError::TooSlow(Program::Claude)),
+        Err(AiError::Offline(Program::Claude)),
         Err(AiError::Failed {
             program: Program::Claude,
             code: Some(1),
@@ -684,15 +668,7 @@ async fn a_failed_or_stopped_check_is_logged_and_a_refused_one_is_not() {
 
         failed(a.ask(check(WHOLE)).await);
 
-        assert_eq!(
-            check_lines(&a),
-            vec![(
-                Actor::Me,
-                "check a story with Claude Code".into(),
-                Some(WHOLE.into()),
-                "failed".into(),
-            )]
-        );
+        assert_eq!(check_lines(&a), [by_claude(WHOLE, "failed")]);
     }
 
     // A stopped in-flight check logs "stopped".
@@ -701,15 +677,7 @@ async fn a_failed_or_stopped_check_is_logged_and_a_refused_one_is_not() {
     let checking = a.start(check(WHOLE)).await;
     done(a.ask(AiRequest::Stop { id: CHECK }).await);
     failed(checking.await.expect("no panic"));
-    assert_eq!(
-        check_lines(&a),
-        vec![(
-            Actor::Me,
-            "check a story with Claude Code".into(),
-            Some(WHOLE.into()),
-            "stopped".into(),
-        )]
-    );
+    assert_eq!(check_lines(&a), [by_claude(WHOLE, "stopped")]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -718,18 +686,26 @@ async fn a_check_decided_by_rules_is_logged_without_an_ai() {
 
     done(a.ask(check(BARE)).await);
 
-    assert_eq!(
-        check_lines(&a),
-        vec![(
-            Actor::Me,
-            "check a story".into(),
-            Some(BARE.into()),
-            "unclear".into(),
-        )]
-    );
+    assert_eq!(check_lines(&a), [by_rules(BARE, "unclear")]);
     let log = format!("{:?}", a.w.t.now().log).to_lowercase();
     assert!(!log.contains("claude"), "{log}");
     assert!(!log.contains("codex"), "{log}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_log_has_a_finding_of_the_rules_once_for_each_text() {
+    let a = author_with("").await;
+    done(a.ask(check(BARE)).await);
+    done(a.ask(check(BARE)).await);
+    assert_eq!(check_lines(&a), [by_rules(BARE, "unclear")]);
+
+    let a = a.restarted().await;
+    done(a.ask(check(BARE)).await);
+    assert_eq!(check_lines(&a).len(), 1);
+
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title.push('!');
+    done(a.ask(check(BARE)).await);
+    assert_eq!(check_lines(&a).len(), 2);
 }
 
 #[tokio::test(start_paused = true)]
@@ -812,18 +788,8 @@ async fn older_log_entries_stay_readable_beside_check_entries() {
     assert_eq!(
         check_lines(&a),
         vec![
-            (
-                Actor::Me,
-                "check a story".into(),
-                Some(BARE.into()),
-                "unclear".into(),
-            ),
-            (
-                Actor::Me,
-                "check a story with Claude Code".into(),
-                Some(WHOLE.into()),
-                "ready".into(),
-            ),
+            by_rules(BARE, "unclear"),
+            by_claude(WHOLE, "ready"),
             (
                 Actor::Agent("claude".into()),
                 "move to Done".into(),

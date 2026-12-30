@@ -3,10 +3,10 @@
 
 use serde_json::json;
 
-use super::check::{answer, checker, done, failed};
+use super::check::{answer, by_claude, by_rules, check_lines, checker, done, failed};
 use super::*;
 use crate::domain::{
-    Actor, BoardId, ChecksUnderWay, JiraAccount, MOST_CHECKS, ManyStories, Readiness, StoryKey,
+    BoardId, ChecksUnderWay, JiraAccount, MOST_CHECKS, ManyStories, Readiness, StoryKey,
     StoryRequest,
 };
 use crate::engine::core::tests::noted::run_sql;
@@ -773,61 +773,23 @@ async fn a_batch_check_logs_each_checked_story_and_skips_known_ones() {
     let (_, stories) = asked(a.ask(many(&[FIRST, BARE, SECOND])).await);
     assert_eq!(stories, keys(&[FIRST, SECOND]));
 
-    let lines = |a: &Author| {
-        a.w.t
-            .now()
-            .log
-            .iter()
-            .map(|entry| {
-                (
-                    entry.actor.clone(),
-                    entry.what.clone(),
-                    entry.target.clone(),
-                    entry.result.clone(),
-                )
-            })
-            .collect::<Vec<_>>()
-    };
     // Only the story decided by rules is logged before the user confirms the AI checks.
-    assert_eq!(
-        lines(&a),
-        vec![(
-            Actor::Me,
-            "check a story".into(),
-            Some(BARE.into()),
-            "unclear".into(),
-        )]
-    );
+    assert_eq!(check_lines(&a), [by_rules(BARE, "unclear")]);
 
     a.ai.say(Ok(answer("ready", "", &[])));
     a.ai.say(Ok(answer("too big", "Split into two.", &[])));
     done(a.ask(agreed(&[FIRST, SECOND])).await);
 
     assert_eq!(
-        lines(&a),
+        check_lines(&a),
         vec![
-            (
-                Actor::Me,
-                "check a story with Claude Code".into(),
-                Some(SECOND.into()),
-                "too big".into(),
-            ),
-            (
-                Actor::Me,
-                "check a story with Claude Code".into(),
-                Some(FIRST.into()),
-                "ready".into(),
-            ),
-            (
-                Actor::Me,
-                "check a story".into(),
-                Some(BARE.into()),
-                "unclear".into(),
-            ),
+            by_claude(SECOND, "too big"),
+            by_claude(FIRST, "ready"),
+            by_rules(BARE, "unclear"),
         ]
     );
 
     // Repeating the batch on already-known AI checks adds no new log lines.
     done(a.ask(many(&[FIRST, SECOND])).await);
-    assert_eq!(lines(&a).len(), 3);
+    assert_eq!(check_lines(&a).len(), 3);
 }

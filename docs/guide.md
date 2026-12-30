@@ -406,7 +406,7 @@ An AI can't improve a story if you can't edit its description, or if that has mo
 
 `:ready` checks the story under the cursor, or the one that is open: is it clear, can its criteria be tested, and is it small enough for one pull request? A right click on the story has the same. What cruisectl can tell by itself, such as missing criteria, costs nothing. Otherwise it asks the first AI program that may write your stories. That program gets the text of the story, its criteria and comments, the names of its files, and the titles of its subtasks and linked stories. It doesn't see your code. cruisectl asks you before the first story goes there. `:ready` once more stops the check.
 
-The backlog then shows for each story that nobody has started whether it is ready, unclear or too big, and My work does the same for yours. On the board, only your own stories that are unclear stand out. The Story tab tells who said so, why, and which questions are open. As long as nothing about the story changes, checking it again costs nothing.
+The backlog then shows for each story that nobody has started whether it is ready, unclear or too big, and My work does the same for yours. On the board, only your own stories that are unclear stand out. The Story tab tells who said so, why, and which questions are open. As long as nothing about the story changes, checking it again costs nothing. `:log` lists each check with the program that was asked and what it found.
 
 If anything happened to the story in Jira after the check, also a comment or a move, the backlog and My work say "check again" instead. Open the story: if everything that was checked is still the same, the mark counts again without a new check.
 

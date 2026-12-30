@@ -228,9 +228,8 @@ impl Engine {
             Chosen::Ask(first) => return Ok(Checked::NeedsYes(first)),
         };
         let record = self.judge(ai, &choice, &story, cancel).await?;
-        Ok(Checked::Judged(
-            self.tell_judged(account, *story, record).await,
-        ))
+        let told = self.tell_judged(account, *story, record).await;
+        Ok(Checked::Judged(told))
     }
 
     /// The user's own word, which counts more than any other, or takes it back.
@@ -338,12 +337,13 @@ impl Engine {
                 })
             }
             Some(readiness) => {
+                // Each look at the same text finds the same, also at a whole sprint.
+                if kept.is_none_or(|kept| kept.by != ReadyBy::Rules) {
+                    self.log_check(&story, None, readiness_result(&readiness));
+                }
                 let now = Timestamp::now();
                 let found = ReadyRecord::by_rules(story.print.clone(), readiness, now);
                 let (record, is_saved) = self.keep_answer(&story, found).await;
-                if record.by == ReadyBy::Rules {
-                    self.log_check(&story, None, readiness_result(&record.answer.readiness));
-                }
                 Ok(First::Known(Told {
                     text: told(&story.key, &record),
                     readiness: record.answer.readiness,
@@ -401,24 +401,20 @@ impl Engine {
             }
             Ok(answer)
         });
-        match answer {
-            Ok(answer) => Ok(ReadyRecord::by_agent(
-                story.print.clone(),
-                program.into(),
-                answer,
-                left_out(&readable, None, &known),
-                Timestamp::now(),
-            )),
-            Err(trouble) => {
-                let result = if cancel.is_cancelled() {
-                    "stopped"
-                } else {
-                    "failed"
-                };
-                self.log_check(story, Some(program), result);
-                Err(trouble)
-            }
-        }
+        let result = match &answer {
+            Ok(answer) => readiness_result(&answer.readiness),
+            Err(_) if cancel.is_cancelled() => "stopped",
+            Err(_) => "failed",
+        };
+        // At once, since the story went out, whatever becomes of the answer.
+        self.log_check(story, Some(program), result);
+        Ok(ReadyRecord::by_agent(
+            story.print.clone(),
+            program.into(),
+            answer?,
+            left_out(&readable, None, &known),
+            Timestamp::now(),
+        ))
     }
 
     /// Without any text of the story or the AI, as the log is kept.
@@ -437,31 +433,20 @@ impl Engine {
     }
 
     async fn tell_judged(&self, account: &Account, story: Story, found: ReadyRecord) -> Told {
-        let program = match &found.by {
-            ReadyBy::Agent(name) => Some(name.clone()),
-            _ => None,
-        };
-        let checked = readiness_result(&found.answer.readiness);
         let (record, is_saved) = self.keep_answer(&story, found).await;
         let mut told = Told {
             text: told(&story.key, &record),
             readiness: record.answer.readiness.clone(),
             is_saved,
         };
-        // Whoever reads it also tells the board whether the answer still holds,
-        // but only on the site where this story was checked.
+        // Whoever reads it also tells the board whether the answer still holds. After another
+        // login, a story with this key can be another one.
         let now = self.story_of(story.key.clone(), account.as_ref()).await;
-        // Without its comments, nobody knows whether it's another one.
-        let now_print = now
-            .ok()
-            .filter(|now| now.comments_problem.is_none())
-            .map(|now| Fingerprint::of_details(&now));
-        let result = match &now_print {
-            Some(print) if *print != story.print => format!("{checked}, changed during the check"),
-            _ => checked.into(),
+        let is_other = |now: &StoryDetails| {
+            now.comments_problem.is_none() && !record.is_about(&Fingerprint::of_details(now))
         };
-        self.log_check(&story, program.as_deref(), &result);
-        if now_print.is_some_and(|print| !record.is_about(&print)) {
+        // Without its comments, nobody knows whether it's another one.
+        if now.is_ok_and(|now| is_other(&now)) {
             let but = " But somebody has changed it meanwhile. Check it again.";
             told.text.push_str(but);
             told.readiness = Readiness::Unknown;
