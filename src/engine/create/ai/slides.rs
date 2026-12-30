@@ -4,23 +4,22 @@
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use serde_json::Value;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::check::needs_yes;
-use super::consent::{Chosen, Purpose};
+use super::consent::Purpose;
 use super::report::add;
 use super::rules::ReportPlaces;
-use super::secrets::ShownSecrets;
-use super::suggest::{LookKind, unless_stopped};
-use super::{Account, Engine, STOPPED, in_background};
+use super::suggest::LookKind;
+use super::turn::{AiQuestion, AiTurn, JustRead};
+use super::{Account, Engine, in_background};
 use crate::ai::{
-    Answer, BadSlides, MOST_SLIDES, StoryForSlide, read_slides, slides_job, whole_texts_of_slides,
+    BadSlides, MOST_SLIDES, StoryForSlide, read_slides, slides_job, whole_texts_of_slides,
 };
 use crate::domain::slides::SlidesByAi;
 use crate::domain::{AiTarget, StoryAnswer, StoryDetails, StoryKey, plain_without_names};
-use crate::engine::text::Label;
 use crate::github::every_story_in;
 use crate::ports::Jira;
 
@@ -50,15 +49,7 @@ impl Engine {
     ) -> Result<StoryAnswer, String> {
         let cancel = self.begin_look(id, LookKind::Slides)?;
         let written = self.texts_for(account, wanted, agreed, &cancel).await;
-        self.end_look(id);
-        // What was paid for stays, also if the stop came a moment later.
-        written.map_err(|why| {
-            if cancel.is_cancelled() {
-                self.lock().new_stories.why_stopped().into()
-            } else {
-                why
-            }
-        })
+        self.ended_look(id, &cancel, written)
     }
 
     async fn texts_for(
@@ -78,93 +69,59 @@ impl Engine {
         }
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
-        // The question hides them.
-        let none = ShownSecrets::default();
-        // Whoever is logged in now may not know these stories.
-        let is_same_login = || {
-            let is_same = self.lock().whose.account == *account;
-            is_same.then_some(()).ok_or(OTHER_LOGIN)
+        let question = AiQuestion {
+            account,
+            cancel,
+            about: ("these slides", Purpose::Slides),
+            other_login: OTHER_LOGIN,
+            is_costly: true,
         };
         // They can have moved to another project, and their texts can name others. So which
         // program may write is only known once they were read.
-        let look = async || {
-            let read = self.read_for_slides(account, &keys).await?;
-            let about = About::new(&keys, &read, goal.as_deref());
-            let mut rules = desk.rules_for_slides(about.places).await?;
-            if rules.stays_here.is_none() {
-                rules.stays_here = self.promise_about_prs(account, &[], &about.keys).await?;
-            }
-            if rules.stays_here.is_none() {
-                rules.stays_here = self.promise_by_old_key(account, &about.keys).await?;
-            }
+        let read = || async {
+            let texts = self.read_for_slides(account, &keys).await?;
+            let About { places, keys } = About::new(&keys, &texts, goal.as_deref());
+            let rules = desk.rules_for_slides(places).await?;
             // The yes was for a program that may not read all of them any more. Another one
             // may, after a yes of its own.
             let agreed = agreed.filter(|agreed| {
                 let mut programs = rules.programs.iter();
                 programs.any(|(program, _)| program.command() == agreed.program)
             });
-            let what = ("these slides", Purpose::Slides);
-            let chosen = ai.choose(account, what, &rules, agreed, &none).await?;
-            // It can take some seconds until the program has said who gets the texts.
-            is_same_login()?;
-            Ok::<_, String>((read, chosen))
+            Ok(JustRead {
+                texts,
+                rules,
+                prs: Vec::new(),
+                keys,
+                agreed,
+            })
         };
-        // Whoever has to say yes first doesn't wait for the questions before this one.
-        let mut seen = unless_stopped(cancel, look()).await?;
-        if let (_, Chosen::Ask(first)) = seen {
-            return Ok(needs_yes(first));
-        }
-        let _turn = if let Ok(turn) = ai.turn.try_lock() {
-            turn
-        } else {
-            let turn = async { Ok::<_, String>(ai.turn.lock().await) };
-            let turn = unless_stopped(cancel, turn).await?;
-            // It can have waited for long, and all of it may be different by now.
-            seen = unless_stopped(cancel, look()).await?;
-            turn
+        let (allowed, texts) = match self.wait_for_ai(ai, &question, read).await? {
+            AiTurn::Go(allowed, texts) => (allowed, texts),
+            AiTurn::Ask(first) => return Ok(first),
         };
-        let (read, choice) = match seen {
-            (read, Chosen::Go { choice, .. }) => (read, choice),
-            (_, Chosen::Ask(first)) => return Ok(needs_yes(first)),
-        };
-        let program = choice.program.name();
-        let stories: Vec<_> = keys.into_iter().zip(&read).map(for_slide).collect();
+        let by = allowed.name();
+        let stories: Vec<_> = keys.into_iter().zip(&texts).map(for_slide).collect();
         let (job, goal, stories) = in_background(move || {
             let job = slides_job(goal.as_deref(), &stories);
             (job, goal, stories)
         })
         .await?;
-        let reply = ai.programs.run(&choice, &job, cancel).await;
-        if cancel.is_cancelled() {
-            self.log_slides(program, "stopped");
-            return Err(STOPPED.into());
-        }
-        let read = match reply {
-            Ok(reply) => match reply.answer {
-                Answer::Checked(value) => {
-                    let read = move || read_slides(&value, goal.as_deref(), &stories);
-                    in_background(read).await?.map_err(|bad| bad.to_string())
-                }
-                Answer::Raw(_) => Err(BadSlides.to_string()),
-            },
-            Err(error) => Err(error.to_string()),
-        };
-        let read = read.and_then(|read| {
+        let read = move |answer: &Value| {
+            let read = read_slides(answer, goal.as_deref(), &stories);
+            let read = read.map_err(|bad| bad.to_string())?;
             if read.texts.is_empty() {
                 return Err(NOT_READ.into());
             }
             Ok(SlidesByAi {
-                by: program.into(),
+                by: by.into(),
                 texts: read.texts,
                 left_out: read.left_out,
             })
-        });
-        let result = match &read {
-            Ok(_) => "ok",
-            Err(_) => "the AI said nothing of use",
         };
-        self.log_slides(program, result);
-        read.map(StoryAnswer::Slides)
+        let unreadable = BadSlides.to_string();
+        let written = self.answer_of(allowed, "write slides", &job, unreadable, read);
+        written.await.map(StoryAnswer::Slides)
     }
 
     /// All of them in this order, or why one can't be read. Without its text, an AI could only
@@ -196,16 +153,6 @@ impl Engine {
             }
         }
         Ok(all)
-    }
-
-    /// Without anything of the stories or the AI, as the log is kept.
-    fn log_slides(&self, program: &str, result: &str) {
-        let label = Label {
-            what: format!("write slides with {program}"),
-            target: None,
-            done: String::new(),
-        };
-        self.change(|state| state.log_action(&label, result));
     }
 }
 

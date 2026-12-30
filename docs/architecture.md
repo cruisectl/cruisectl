@@ -118,6 +118,7 @@ The code uses short, plain words, and many types have the same name in different
 
 - **A new key:** the command in `src/ui/command.rs`, its key in `src/ui/actions.rs`, then the screen that uses it.
 - **Something new from Jira or GitHub:** the type in `src/domain`, the trait in `src/ports`, then the service, the demo in `src/demo`, the engine, and the screen. In the engine, `State` keeps it, and `State::snapshot` in `src/engine/state.rs` gives it to the UI. If it is only read while somebody looks at it, it is a `Subject` instead, in `src/domain/subject.rs`. Both change the messages, so the next point holds too.
+- **Something new that an AI gets:** `Engine::wait_for_ai` in `src/engine/create/ai/turn.rs`. It asks the user, waits for the turn and looks at the settings, the login and earlier promises again before anything is sent. For code, implement `Inquiry` in `src/engine/create/ai/inquiry.rs`, which does the same and keeps the answer.
 - **A new or changed message between the UI and the engine:** `src/protocol.rs`. A test then asks for a new `src/protocol/sample.json`, see AGENTS.md.
 - **A new column in the database:** a migration in `src/store/mod.rs`.
 

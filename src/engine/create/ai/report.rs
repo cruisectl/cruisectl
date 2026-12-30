@@ -4,19 +4,18 @@
 use std::collections::{BTreeMap, HashSet};
 use std::hash::Hash;
 
+use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::check::needs_yes;
-use super::consent::{Chosen, Purpose};
+use super::consent::Purpose;
 use super::rules::{NamedProjects, ReportPlaces};
-use super::secrets::ShownSecrets;
-use super::suggest::{LookKind, unless_stopped};
-use super::{Account, Engine, STOPPED, in_background};
-use crate::ai::{Answer, BadReport, MOST_TO_TELL, read_report, report_job, whole_texts_of_report};
+use super::suggest::LookKind;
+use super::turn::{AiQuestion, AiTurn, JustRead};
+use super::{Account, Engine, in_background};
+use crate::ai::{BadReport, MOST_TO_TELL, read_report, report_job, whole_texts_of_report};
 use crate::domain::report::{PageToTell, ToldPage};
 use crate::domain::{AiTarget, PrId, StoryAnswer, StoryKey};
-use crate::engine::text::Label;
 use crate::github::every_story_in;
 
 const NO_AI: &str = "No AI can write here. The list can be copied and saved as it is.";
@@ -37,15 +36,7 @@ impl Engine {
     ) -> Result<StoryAnswer, String> {
         let cancel = self.begin_look(id, LookKind::Report)?;
         let told = self.tell_page(account, page, agreed, &cancel).await;
-        self.end_look(id);
-        // What was paid for stays, also if the stop came a moment later.
-        told.map_err(|why| {
-            if cancel.is_cancelled() {
-                self.lock().new_stories.why_stopped().into()
-            } else {
-                why
-            }
-        })
+        self.ended_look(id, &cancel, told)
     }
 
     async fn tell_page(
@@ -62,86 +53,46 @@ impl Engine {
         }
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
-        // The question hides them.
-        let none = ShownSecrets::default();
-        // Whoever is logged in now may not know these stories.
-        let is_same_login = || {
-            let is_same = self.lock().whose.account == *account;
-            is_same.then_some(()).ok_or(OTHER_LOGIN)
+        let question = AiQuestion {
+            account,
+            cancel,
+            about: ("this report", Purpose::Report),
+            other_login: OTHER_LOGIN,
+            is_costly: false,
         };
-        let choose = async || {
-            let about = About::new(self, page);
-            let mut rules = desk.rules_for_report(about.places).await?;
-            if rules.stays_here.is_none() {
-                let prs: Vec<&PrId> = about.prs.iter().collect();
-                rules.stays_here = self.promise_about_prs(account, &prs, &about.keys).await?;
-            }
-            if rules.stays_here.is_none() {
-                rules.stays_here = self.promise_by_old_key(account, &about.keys).await?;
-            }
-            let what = ("this report", Purpose::Report);
-            let chosen = ai.choose(account, what, &rules, agreed, &none).await?;
-            // It can take some seconds until the program has said who gets the texts.
-            is_same_login()?;
-            Ok::<_, String>(chosen)
+        let read = || async {
+            let About { places, prs, keys } = About::new(self, page);
+            Ok(JustRead {
+                texts: (),
+                rules: desk.rules_for_report(places).await?,
+                prs,
+                keys,
+                agreed,
+            })
         };
-        // Whoever has to say yes first doesn't wait for the questions before this one.
-        if let Chosen::Ask(first) = unless_stopped(cancel, choose()).await? {
-            return Ok(needs_yes(first));
-        }
-        let turn = async { Ok::<_, String>(ai.turn.lock().await) };
-        let _turn = unless_stopped(cancel, turn).await?;
-        // It can have waited for long, and the settings may be others by now.
-        let choice = match unless_stopped(cancel, choose()).await? {
-            Chosen::Go { choice, .. } => choice,
-            Chosen::Ask(first) => return Ok(needs_yes(first)),
+        let allowed = match self.wait_for_ai(ai, &question, read).await? {
+            AiTurn::Go(allowed, ()) => allowed,
+            AiTurn::Ask(first) => return Ok(first),
         };
-        let program = choice.program.name();
+        let by = allowed.name();
         let (job, of) = {
             let page = page.clone();
             in_background(move || (report_job(&page), page)).await?
         };
-        let reply = ai.programs.run(&choice, &job, cancel).await;
-        if cancel.is_cancelled() {
-            self.log_report(program, "stopped");
-            return Err(STOPPED.into());
-        }
-        let read = match reply {
-            Ok(reply) => match reply.answer {
-                Answer::Checked(value) => {
-                    let read = in_background(move || read_report(&value, &of)).await?;
-                    read.map_err(|bad| bad.to_string())
-                }
-                Answer::Raw(_) => Err(BadReport.to_string()),
-            },
-            Err(error) => Err(error.to_string()),
-        };
-        let read = read.and_then(|(sentences, left_out)| {
+        let read = move |answer: &Value| {
+            let (sentences, left_out) = read_report(answer, &of).map_err(|bad| bad.to_string())?;
             if sentences.is_empty() {
                 return Err(NOT_READ.into());
             }
             Ok(ToldPage {
-                by: program.into(),
+                by: by.into(),
                 sentences,
                 left_out,
             })
-        });
-        let result = match &read {
-            Ok(_) => "ok",
-            Err(_) => "the AI said nothing of use",
         };
-        self.log_report(program, result);
-        read.map(StoryAnswer::Told)
-    }
-
-    /// Without anything of the page or the AI, as the log is kept.
-    fn log_report(&self, program: &str, result: &str) {
-        let label = Label {
-            what: format!("write a report with {program}"),
-            target: None,
-            done: String::new(),
-        };
-        self.change(|state| state.log_action(&label, result));
+        let unreadable = BadReport.to_string();
+        let told = self.answer_of(allowed, "write a report", &job, unreadable, read);
+        told.await.map(StoryAnswer::Told)
     }
 }
 
