@@ -300,9 +300,7 @@ impl Turn<'_> {
         let told = &record.before.told;
         let was_told_nothing =
             !told.is_empty() && told.iter().all(|point| not_told.contains(point));
-        let is_finishing_files = work.files.is_uncommitted()
-            && (record.attempt > 1 || !work.begun.is_empty())
-            || finishes_existing_repair(work, record, result);
+        let is_finishing_files = finishes_existing_files(work, record, tree, answers, not_told);
         let needs_build = !work.open.is_empty()
             || work.counts.is_red
             || work.pushed.is_none() && !work.files.is_uncommitted();
@@ -374,7 +372,6 @@ impl Turn<'_> {
             _ => known,
         };
         let has_refused = known.refused_notes.len() > work.refused_notes.len();
-        let is_finished = finishes_existing_repair(&work, record, result);
         let counts = Counts {
             // Between two tries of a step, a look at the folder is no success.
             failed: if step == Step::ReadFolder {
@@ -396,9 +393,7 @@ impl Turn<'_> {
         match (step, result) {
             // Nobody expects a change: there was no agent, or it only had to put the files in
             // order that a try before has left.
-            (Step::Fix, _) if (was_told_nothing || is_finished) && !is_old => {
-                self.go_to(work, Step::Test)
-            }
+            (Step::Fix, _) if was_told_nothing && !is_old => self.go_to(work, Step::Test),
             (_, Yield::OnlyWords { points, says, .. }) => {
                 self.ask_for_words(work, points, says.as_deref())
             }
@@ -639,34 +634,37 @@ fn over(work: Work, kind: WaitKind) -> Work {
     Work { waited, ..work }
 }
 
-/// Whether the agent was given points that it can reject, and rejected every one.
-/// The repair has already written these files. Its answer settles the points
-/// that were still open when the previous try stopped.
-fn finishes_existing_repair(work: &Work, record: &StepRecord, result: &Yield) -> bool {
-    let Yield::Files {
-        tree,
-        answers,
-        not_told,
-        ..
-    } = result
-    else {
-        return false;
-    };
+/// An earlier attempt can leave newer files for this same task. A tree
+/// already seen at the start of a round cannot establish that it was repaired.
+fn finishes_existing_files(
+    work: &Work,
+    record: &StepRecord,
+    tree: &super::Tree,
+    answers: &[Answer],
+    not_told: &[Open],
+) -> bool {
     let told = &record.before.told;
-    record.step == Step::Fix
-        && work.files.is_uncommitted()
+    work.files.is_uncommitted()
         && !work.counts.is_red
-        && record.before.tree.as_ref() == Some(tree)
+        && !work.past.iter().any(|mark| mark.tree == *tree)
         && !told.is_empty()
         && told.iter().all(|point| {
-            point.order().is_none()
-                && (not_told.contains(point)
+            if not_told.contains(point) {
+                return true;
+            }
+            if let Some(order) = point.order() {
+                return work.begun.contains(&order);
+            }
+            record.step == Step::Fix
+                && ((!work.past.is_empty()
+                    && matches!(point, Open::Check { .. } | Open::Conflict(_)))
                     || answers
                         .iter()
                         .any(|answer| answer.point == *point && answer.how == Settled::Fixed))
         })
 }
 
+/// Whether the agent was given points that it can reject, and rejected every one.
 fn has_reasons(work: &Work, told: &[Open]) -> bool {
     let mut points = told.iter().filter(|open| open.can_be_rejected()).peekable();
     points.peek().is_some() && points.all(|point| is_rejected(work, point))

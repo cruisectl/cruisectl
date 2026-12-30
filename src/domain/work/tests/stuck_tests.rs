@@ -333,8 +333,10 @@ fn an_unchanged_repair_of_red_tests_asks_after_the_follow_up() {
         tree: last_files(&testing),
         passed: false,
     });
-    let build = until(send(&testing, &ends(&testing, red)).work, Step::Build);
+    let mut build = until(send(&testing, &ends(&testing, red)).work, Step::Build);
     assert!(build.files.is_uncommitted());
+    build.begun.push(OrderId(1));
+    build.step.as_mut().expect("a repair").attempt = 2;
     let stopped = StepEnd::Done(files(last_files(&build)));
     let continued = until(
         send(&build, &agent_ends(&build, stopped.clone())).work,
@@ -365,30 +367,90 @@ fn a_repair_can_finish_existing_files_after_its_points_were_settled() {
 }
 
 #[test]
-fn a_repair_can_confirm_a_finding_fixed_in_existing_files() {
-    let mut work = checking(queued());
+fn a_repair_can_finish_files_written_since_the_round_began() {
+    for point in [
+        Open::Finding(FindingId("a finding".into())),
+        Open::Check {
+            name: "lint".into(),
+            run: None,
+            job: None,
+        },
+        Open::Conflict(vec!["a.rs".into()]),
+    ] {
+        let (fix, tree) = repair_with_existing_files(point.clone());
+        let answers = if matches!(point, Open::Finding(_)) {
+            vec![Answer {
+                point,
+                how: Settled::Fixed,
+            }]
+        } else {
+            Vec::new()
+        };
+        let unchanged = with_answers(tree, answers);
+        let next = send(&fix, &agent_ends(&fix, StepEnd::Done(unchanged)));
+        assert_eq!(next.work.phase, Phase::Doing(Step::Test));
+        assert!(next.work.hold.is_none());
+        assert!(next.work.open.is_empty());
+    }
+}
+
+#[test]
+fn a_claim_of_fixing_a_finding_does_not_settle_the_tree_the_round_started_with() {
     let point = Open::Finding(FindingId("a finding".into()));
-    work.open.push(point.clone());
-    let mut work = wish(&work, Wish::SendBack("Use the old form".into())).work;
-    work.open.retain(|point| point.order().is_none());
-    let tree = Tree("files from an earlier repair".into());
-    work.files.trees.push(tree.clone());
-    work.past.push(RoundMark {
+    let (mut fix, tree) = repair_with_existing_files(point.clone());
+    fix.past.push(RoundMark {
         tree: tree.clone(),
         failures: Vec::new(),
         has_fix: true,
     });
-    let fix = until(work, Step::Fix);
-    let unchanged = with_answers(
+    let unchanged = StepEnd::Done(with_answers(
         tree,
         vec![Answer {
-            point,
+            point: point.clone(),
             how: Settled::Fixed,
         }],
+    ));
+    let continued = until(
+        send(&fix, &agent_ends(&fix, unchanged.clone())).work,
+        Step::Fix,
     );
-    let next = send(&fix, &agent_ends(&fix, StepEnd::Done(unchanged)));
-    assert_eq!(next.work.phase, Phase::Doing(Step::Test));
-    assert!(next.work.hold.is_none());
+    assert!(
+        continued
+            .step
+            .as_ref()
+            .expect("a repair")
+            .before
+            .automatic_continuation
+    );
+    let next = send(&continued, &agent_ends(&continued, unchanged));
+    assert_eq!(
+        need(&next.work),
+        &Need::NoProgress {
+            sign: Standstill::NothingChanged,
+            open: vec![point]
+        }
+    );
+}
+
+#[test]
+fn earlier_orders_do_not_count_as_progress_on_a_new_order() {
+    let point = order(2, "sort the rows");
+    let (mut fix, tree) = repair_with_existing_files(point.clone());
+    fix.begun = vec![OrderId(1)];
+    let unchanged = StepEnd::Done(files(tree));
+    let next = send(&fix, &agent_ends(&fix, unchanged));
+    assert_eq!(next.work.continue_unchanged, Some(Step::Fix));
+    assert_eq!(next.work.open, [point]);
+}
+
+fn repair_with_existing_files(point: Open) -> (Work, Tree) {
+    let mut work = checking(queued());
+    work.open.push(point.clone());
+    let mut work = wish(&work, Wish::SendBack("Check the repair".into())).work;
+    work.open = vec![point];
+    let tree = Tree("files from an earlier repair".into());
+    work.files.trees.push(tree.clone());
+    (until(work, Step::Fix), tree)
 }
 
 #[test]
