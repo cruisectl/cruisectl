@@ -417,12 +417,8 @@ impl Fields {
         let mut rows = area.rows().zip(margin.rows());
         for (place, field) in self.all.iter().enumerate() {
             let has_focus = place == self.focus;
-            let style = if has_focus {
-                view.theme.here()
-            } else {
-                view.theme.dim()
-            };
-            let name = Span::styled(format!("{}{GAP}", pad(field.name, names)), style);
+            let name = format!("{}{GAP}", pad(field.name, names));
+            let name = Span::styled(name, view.theme.label(has_focus));
             match &field.value {
                 Value::Line(input) => {
                     let Some((row, sign)) = rows.next() else {
@@ -625,29 +621,15 @@ fn draw_text(
     if area.is_empty() {
         return None;
     }
-    // The cursor behind the last letter needs a column too.
-    let columns = usize::from(area.width).saturating_sub(1);
-    let visible = text.view(columns, usize::from(area.height));
-    let rows = text.rows();
-    let row_at = |row: usize| Target::Input {
+    let row_at = |row, limit| Target::Input {
         text: format!("{ROW}{row}"),
-        limit: columns,
+        limit,
     };
-    view.hits.add(area, row_at(rows.len().saturating_sub(1)));
-    if text.text().is_empty() {
-        let line = Line::styled(fit(empty, columns), view.theme.dim());
-        frame.render_widget(line, area);
-    }
-    for (at, row) in visible.clone().zip(area.rows()) {
-        frame.render_widget(Line::raw(text.shown(&rows[at])), row);
-        view.hits.add(row, row_at(at));
-    }
+    let on = (view.theme, view.hits);
+    let cursor = text.draw(frame, area, empty, on, row_at).cursor;
     has_focus.then(|| {
-        let place = text.place();
-        let row = place.row.saturating_sub(visible.start);
-        let x = (area.x + to_u16(place.column)).min(area.right().saturating_sub(1));
-        frame.set_cursor_position(Position::new(x, area.y + to_u16(row)));
-        row
+        frame.set_cursor_position(cursor);
+        usize::from(cursor.y - area.y)
     })
 }
 

@@ -198,6 +198,12 @@ impl Theme {
         self.color(|palette| Some(palette.here)).bold()
     }
 
+    /// The name of a field in a form. The sign of the cursor stands before the one that has the
+    /// keys.
+    pub fn label(self, has_focus: bool) -> Style {
+        if has_focus { self.here() } else { self.dim() }
+    }
+
     /// A text in the row under the cursor. The sign of the cursor stands before it, and
     /// nothing in it is pale.
     pub fn chosen(self, style: Style) -> Style {
@@ -205,7 +211,8 @@ impl Theme {
         if is_pale { Style::new() } else { style }.bold()
     }
 
-    /// The open tab of an item, or a choice in a menu or a form.
+    /// The open tab of an item, or a choice in a menu or a form. For the name of a field, see
+    /// [`Theme::label`].
     pub fn selected(self) -> Style {
         Style::new().bold().reversed()
     }

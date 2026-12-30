@@ -1,5 +1,6 @@
 //! A text of several lines with a cursor in it. Long lines go on in the next row.
 
+mod draw;
 mod vim;
 
 pub(in crate::ui) use self::vim::VimWish;
