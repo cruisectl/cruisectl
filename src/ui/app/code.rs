@@ -3,7 +3,7 @@
 use super::messages::Messages;
 use super::{App, Effect, Front};
 use crate::domain::work::WorkId;
-use crate::domain::{FileWish, FoundFile, PrId};
+use crate::domain::{FileWish, FoundFile};
 use crate::protocol::ToEngine;
 use crate::ui::editor::Edited;
 use crate::ui::text::clean;
@@ -39,12 +39,6 @@ impl Opening {
 /// The file that the user waits for. Only the last one counts.
 #[derive(Default)]
 pub(super) struct FileToOpen(Option<Opening>);
-
-/// What the engine has found of it.
-enum Found {
-    Code(PrId, FoundFile),
-    Picture(String),
-}
 
 impl FileToOpen {
     fn open_code(
@@ -159,13 +153,10 @@ impl FileToOpen {
         }
     }
 
-    fn take_found(&mut self, messages: &mut Messages) -> Option<Found> {
+    fn take_found(&mut self, messages: &mut Messages) -> Option<Sought> {
         let opening = self.0.take_if(|opening| opening.is_found())?;
         messages.forget_news();
-        match opening.what {
-            Sought::Code { wish, found } => Some(Found::Code(wish.pr, found?)),
-            Sought::Picture { path, .. } => path.map(Found::Picture),
-        }
+        Some(opening.what)
     }
 
     /// Nobody answers any more.
@@ -191,20 +182,20 @@ impl App {
 
     pub(super) fn open_found(&mut self) -> Option<Effect> {
         match self.to_open.take_found(&mut self.front.messages)? {
-            Found::Code(pr, file) => self.view_code(&pr, file),
+            Sought::Code { wish, found } => self.view_code(&wish, found?),
             // It has a window of its own, so it takes no keys from this one.
-            Found::Picture(path) => Some(Effect::ShowPicture(path)),
+            Sought::Picture { path, .. } => path.map(Effect::ShowPicture),
         }
     }
 
     /// An editor takes all keys, so it only comes while the user still waits for it.
-    fn view_code(&mut self, pr: &PrId, found: FoundFile) -> Option<Effect> {
+    fn view_code(&mut self, wish: &FileWish, found: FoundFile) -> Option<Effect> {
         let is_busy = !self.front.dialogs.is_empty()
             || self.prompt.is_some()
             || self.is_covered()
             || self.is_typing();
         let detail = self.detail.as_ref();
-        let is_in_front = detail.is_some_and(|detail| detail.shows_changes_of(pr));
+        let is_in_front = detail.is_some_and(|detail| detail.shows_changes_of(&wish.pr));
         if is_busy || !is_in_front {
             let text = "You went on, so the file wasn't opened.";
             self.front.messages.inform(text);
