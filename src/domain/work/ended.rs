@@ -334,9 +334,12 @@ impl Turn<'_> {
             },
             ..known.counts
         };
+        // Whatever a try has left behind, it did change something.
+        let is_same = known.files.trees.last() == work.files.trees.last();
         let work = Work {
             step: None,
             wait: None,
+            sent_on: known.sent_on.filter(|_| is_same),
             counts,
             ..known
         };
@@ -469,8 +472,15 @@ impl Turn<'_> {
                 let work = self.enter(work, Phase::Doing(Step::Test));
                 self.stands_still(work, sign, later)
             }
+            // The tests would only say how the main branch is. Whatever the user has said
+            // meanwhile comes first.
+            _ if work.is_unbuilt() && later.is_empty() => self.nothing_built(work),
             _ => self.go_to(work, Step::Test),
         }
+    }
+
+    fn nothing_built(self, work: Work) -> Next {
+        self.ask(self.enter(work, Phase::Doing(Step::Build)), Need::NoChange)
     }
 
     /// Asks about the points that are open now, but not about the later ones.
@@ -518,7 +528,7 @@ impl Turn<'_> {
         // Nothing here is new, so no order has been carried out after all.
         let work = with_all_open(work);
         if work.pushed.is_none() {
-            self.ask(self.enter(work, Phase::Doing(Step::Build)), Need::NoChange)
+            self.nothing_built(work)
         } else if work.pr.is_none() {
             self.go_to(work, Step::Open)
         } else {

@@ -86,10 +86,12 @@ fn an_agent_that_builds_nothing_is_sent_on_once_in_the_same_conversation() {
     assert_eq!(conversation(&again).id, conversation(&build).id);
     assert!(conversation(&again).is_started);
 
-    let commit = until(stops(&again).work, Step::Commit);
-    let nothing = StepEnd::Done(Yield::Commit(None));
-    let work = send(&commit, &ends(&commit, nothing)).work;
-    assert_eq!(need(&work), &Need::NoChange);
+    // The tests would only say how the main branch is, and another agent would get their output
+    // if they are red there.
+    let next = stops(&again);
+    assert_eq!(need(&next.work), &Need::NoChange);
+    assert_eq!(next.order, None);
+    let work = next.work;
     // Both tries count for the limits.
     assert_eq!(work.spent.seconds, build.spent.seconds + 2);
 
@@ -215,6 +217,22 @@ fn an_order_that_the_agent_has_not_heard_of_does_not_send_it_on() {
     assert_eq!(next.work.open, [order(1, "Second")]);
 }
 
+/// Whatever the agent says about something else.
+#[test]
+fn an_order_that_came_during_an_empty_build_is_heard_before_anybody_is_asked() {
+    let build = until(queued(), Step::Build);
+    let paused = wish(&build, Wish::Pause).work;
+    let late = wish(&paused, Wish::SendBack("Second".into())).work;
+    let reason = Settled::Rejected("It is on purpose".into());
+
+    let next = says(&late, vec![answer(&finding("one"), reason)]);
+
+    assert_eq!(next.work.hold, None);
+    let build = until(next.work, Step::Build);
+    let record = build.step.as_ref().expect("an open step");
+    assert_eq!(record.before.told, [order(1, "Second")]);
+}
+
 #[test]
 fn an_agent_that_leaves_red_tests_as_they_are_is_sent_on_and_then_the_user_is_asked() {
     let build = until(tests_fail(&until(queued(), Step::Test)).work, Step::Build);
@@ -270,6 +288,27 @@ fn an_agent_that_was_sent_on_stays_so_until_it_comes_to_an_end() {
         assert!(is_sent_on(&work));
         let next = stops(&work);
         assert_eq!(need(&next.work), &nothing_changed(vec![point.clone()]));
+    }
+}
+
+/// Otherwise it hears that the last try has changed no file, and so does the user.
+#[test]
+fn a_try_that_leaves_something_behind_is_no_unchanged_one() {
+    let build = until(queued(), Step::Build);
+    let build = sent_on(stops(&build), Step::Build);
+    let fix = sent_on(stops(&repairs(vec![finding("one")])), Step::Fix);
+    for (again, step) in [(build, Step::Build), (fix, Step::Fix)] {
+        let after_crash = until(breaks_off(&again, "half").work, step);
+
+        let lost = send(&again, &finds(&again, Found::NotDone)).work;
+        let look = until(lost, Step::ReadFolder);
+        let left = StepEnd::Done(Yield::Read(Tree("half".into())));
+        let after_restart = until(send(&look, &ends(&look, left)).work, step);
+
+        for work in [after_crash, after_restart] {
+            assert!(!is_sent_on(&work), "{step:?}");
+            assert_eq!(stops(&work).work.phase, Phase::Doing(Step::Test));
+        }
     }
 }
 

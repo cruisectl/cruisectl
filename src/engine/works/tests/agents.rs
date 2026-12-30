@@ -112,7 +112,8 @@ impl Truth {
             _ => "",
         };
         folder.files = folder.files.replace("conflict", "main");
-        if !folder.files.contains(add) {
+        let tries_more = self.plan.agents_try_more && !add.is_empty();
+        if tries_more || !folder.files.contains(add) {
             folder.files.push_str(add);
         }
         let price = self.prices.entry(job.conversation.id).or_default();
