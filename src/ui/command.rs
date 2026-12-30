@@ -372,7 +372,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the saved work"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
     command(Cmd::Show(ScreenId::Repos), &["repos"], "What repos lack for agents"),
-    command(Cmd::Show(ScreenId::Rules), &["rules"], "Rules from review comments"),
+    command(Cmd::Show(ScreenId::Rules), &["rules"], "Open the suggested rules"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Pane(PaneCmd::Split(Flow::Row)), &["vs", "vsplit"], "Split side by side"),
     command(Cmd::Pane(PaneCmd::Split(Flow::Column)), &["sp"], "Split above and below"),

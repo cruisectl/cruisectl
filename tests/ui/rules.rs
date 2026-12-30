@@ -472,13 +472,17 @@ fn what_the_answer_lacks_stands_at_the_end() {
         &[
             "No AI has looked by itself: Claude Code isn't logged in.",
             "1 comment of a review couldn't be read.",
-            "all of CLAUDE.md, since it isn't a text. It can suggest what stands there",
+            "all of CLAUDE.md, since it isn't a text",
             "2 older comments",
             "2 comments of a review can't be read.",
             "3 suggestions of the AI were left out",
         ],
     );
     insta::assert_snapshot!("rules_gaps_120x50", ui.text());
+
+    // The list cuts it, but not the text below.
+    go_to(&mut ui, "all of CLAUDE.md");
+    assert_shows(&ui, &["since it isn't a text, so it can suggest what is in it."]);
 }
 
 #[test]

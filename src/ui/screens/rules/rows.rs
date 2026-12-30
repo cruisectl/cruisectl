@@ -398,7 +398,7 @@ pub fn missing(page: &RulesPage) -> Vec<String> {
     // Some have a reason behind the name.
     all.extend(gaps.files.iter().map(|file| {
         let file = clean(file);
-        format!("The AI didn't get all of {file}. It can suggest what stands there already.")
+        format!("The AI didn't get all of {file}, so it can suggest what is in it.")
     }));
     if gaps.older > 0 {
         let older = count(gaps.older, "older comment", "older comments");

@@ -257,7 +257,7 @@ fn nothing() -> RulesPage {
         new_comments: 0,
         hindered: None,
         problems: Vec::new(),
-        site: None,
+        site: Some("https://github.com".into()),
     }
 }
 
