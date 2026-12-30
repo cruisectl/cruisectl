@@ -353,27 +353,34 @@ async fn after_the_second_bad_answer_the_plan_counts_without_its_checks() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn checks_without_a_path_cost_no_other_try() {
+    let check =
+        |number: u64| json!({ "number": number, "check": { "kind": "look", "what": "The form" } });
+    let plan = Turn::plans_with(json!([check(1), check(2)])).with_checked_form();
+    let (stage, team, id) = office(&[VISA, AMEX], [plan, Turn::builds("+form")]).await;
+    until_built(&stage, id).await;
+
+    assert_eq!(team.jobs().len(), 2);
+    let states = [VISA, AMEX].map(|text| (text.into(), settled("The form")));
+    assert_eq!(list(&stage, id), states);
+}
+
 /// The program of the agent refuses such an answer as a whole, with a plan that is fine.
 #[tokio::test(start_paused = true)]
 async fn checks_in_a_wrong_form_cost_one_more_try_at_most() {
-    let without = [State::Without, State::Without];
-    for (bad, states) in [
-        (json!("I look at it"), without.clone()),
-        (json!([{ "criterion": 1 }]), without),
-    ] {
+    for bad in [json!("I look at it"), json!([{ "criterion": 1 }])] {
         let turn = || Turn::plans_with(bad.clone()).with_checked_form();
         let turns = [turn(), turn(), Turn::builds("+form")];
         let (stage, team, id) = office(&[VISA, AMEX], turns).await;
-        if states.contains(&State::Without) {
-            go_on_without(&stage, id, is_open).await;
-        }
+        go_on_without(&stage, id, is_open).await;
         until_built(&stage, id).await;
 
         let jobs = team.jobs();
         assert_eq!(jobs.len(), 3, "{bad}");
         assert!(is_asked(&jobs[0]) && is_asked(&jobs[1]));
-        let states = [VISA, AMEX].map(String::from).into_iter().zip(states);
-        assert_eq!(list(&stage, id), states.collect::<Vec<_>>(), "{bad}");
+        let states = [VISA, AMEX].map(|text| (text.into(), State::Without));
+        assert_eq!(list(&stage, id), states, "{bad}");
     }
 }
 

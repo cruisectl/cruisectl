@@ -4,7 +4,9 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
+use serde::de::{
+    Deserialize, DeserializeOwned, Deserializer, Error, MapAccess, SeqAccess, Visitor,
+};
 use serde_json::{Map, Value, de::Deserializer as Stream};
 
 use crate::agent::words::shown;
@@ -92,28 +94,31 @@ fn may_be_null(shape: &Value) -> bool {
 
 fn is_list_of_texts(shape: &Value) -> bool {
     has_type(&Value::Array(vec![]), &shape["type"])
-        && !shape["type"].is_null()
         && !has_type(&Value::String(String::new()), &shape["type"])
         && shape["items"]["type"] == "string"
 }
 
-/// Whether one of the objects is in the text where a line begins, with no name twice.
+/// Whether one of the objects is in the text where a line begins, and none of those there has a
+/// name twice.
 fn begins_a_line(text: &str, objects: &[Value]) -> bool {
     let mut start = 0;
-    text.split_inclusive('\n').any(|line| {
+    let mut is_there = false;
+    for line in text.split_inclusive('\n') {
         let rest = &text[start..];
         start += line.len();
-        line.trim_start().starts_with('{')
-            && Stream::from_str(rest)
-                .into_iter::<Value>()
-                .next()
-                .and_then(Result::ok)
-                .is_some_and(|first| objects.contains(&first))
-            && Stream::from_str(rest)
-                .into_iter::<Unambiguous>()
-                .next()
-                .is_some_and(|first| first.is_ok())
-    })
+        let is_one = line.trim_start().starts_with('{')
+            && first::<Value>(rest).is_some_and(|object| objects.contains(&object));
+        if is_one && first::<Unambiguous>(rest).is_none() {
+            return false;
+        }
+        is_there |= is_one;
+    }
+    is_there
+}
+
+/// What the text begins with, whatever comes after it.
+fn first<T: DeserializeOwned>(text: &str) -> Option<T> {
+    Stream::from_str(text).into_iter().next()?.ok()
 }
 
 /// The last message as a list of the parts of its answer, for somebody who reads it. The answer
@@ -543,7 +548,9 @@ left out:
             "either": {"why": null},
         });
         assert_eq!(find(text, &shape), Some(expected));
-        // A part that cannot be null is not made up.
+        // A part that cannot be null is not made up, and neither is one that can be anything.
+        let anything = json!({"required": ["why"], "properties": {"why": {}}});
+        assert_eq!(find("{}", &anything), None);
         assert_eq!(find(r#"{"cannot": null, "list": []}"#, &shape), None);
         assert_eq!(
             find(r#"{"steps": [], "cannot": null, "list": [{}]}"#, &shape),
@@ -574,6 +581,11 @@ left out:
         }
         let numbers = json!({"properties": {"n": {"type": "array", "items": {"type": "integer"}}}});
         assert_eq!(find(r#"{"n": "a"}"#, &numbers), None);
+        // It is asked for as it is.
+        let either = json!({"properties": {
+            "n": {"type": ["string", "array"], "items": {"type": "string"}},
+        }});
+        assert_eq!(find(r#"{"n": "a"}"#, &either), Some(json!({"n": "a"})));
     }
 
     #[test]
@@ -590,6 +602,9 @@ left out:
         for text in [
             r#"{"steps": [], "cannot": null, "cannot": "no"}"#,
             r#"{"steps": [], "steps": ["a"]}"#,
+            // Nobody knows which of the two it means.
+            "{\"steps\": [], \"cannot\": \"no\", \"cannot\": null}\n{\"steps\": []}",
+            "{\"steps\": []}\n{\"steps\": [], \"cannot\": \"no\", \"cannot\": null}",
             r#"{"steps": [], "other": 1}"#,
             r#"{"steps": "a", "other": 1}"#,
         ] {

@@ -349,6 +349,15 @@ fn an_agent_can_say_only_why_not() {
     assert_eq!(names.collect::<Vec<_>>(), ["cannot"]);
 }
 
+/// Or an empty answer would count as a change that is done.
+#[test]
+fn an_agent_has_to_say_that_nothing_stops_it() {
+    let shape = order(vec![asked("a", ANNA, "Why?")]).shape;
+    let find = |text: &str| crate::agent::opencode_answer(text, &shape);
+    assert_eq!(find("{}"), None);
+    assert_eq!(find("{\"cannot\": null}"), Some(json!({"cannot": null})));
+}
+
 #[test]
 fn an_agent_says_that_it_is_done_or_why_not() {
     // `None` if it is done.
