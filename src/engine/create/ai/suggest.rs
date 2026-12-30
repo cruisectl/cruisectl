@@ -220,6 +220,8 @@ impl Engine {
         let rejected = prepared.rejected.clone();
         let reading = self.backlog(account, (epic, read), prepared);
         let backlog = unless_stopped(cancel, reading).await?;
+        // Its examples come from Jira, which can take a while too.
+        self.check_same_login(account)?;
         let job = ideas_job(&backlog);
         let reply = ai.programs.run(&prepared.choice, &job, cancel).await;
         let reply = reply.map_err(|error| error.to_string())?;

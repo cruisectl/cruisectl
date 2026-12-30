@@ -17,7 +17,7 @@ use crate::ui::hits::{Spot, Target};
 use crate::ui::text::clean;
 
 const LINK: &str = "Link to a story (:link)";
-const CHANGED: &str = "This has changed, so nothing was done.";
+pub(super) const CHANGED: &str = "This has changed, so nothing was done.";
 
 impl App {
     /// On a selected story it is for the whole selection, and on another one

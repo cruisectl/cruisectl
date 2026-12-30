@@ -6,6 +6,7 @@ use super::ai::Request;
 use super::{App, Asked, Dialog, Engine, Form, NOT_HERE, Rest, UNKNOWN, What, Writing, Yes, edit};
 use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage, Subject};
 use crate::ui::app::dialogs::NOT_FOR_THIS_ACCOUNT;
+use crate::ui::app::kept::{end_saving, say_kept, say_unknown_save};
 use crate::ui::app::questions::{Question, ToShow};
 use crate::ui::text::{clean, fit};
 
@@ -284,7 +285,8 @@ impl App {
             let key = edits.map(|key| clean(&key.0));
             let kept = asked.kept.as_deref();
             let kept = kept.map(|kept| self.where_it_is(rest, key.as_deref(), kept));
-            self.say_kept(kept.as_deref(), moved.as_deref(), is_foreign);
+            let (kept, moved, is_saving) = (kept.as_deref(), moved.as_deref(), self.is_saving());
+            say_kept(kept, moved, is_foreign, is_saving, &mut self.front.messages);
             return;
         };
         writing.note_kept(kept, version);
@@ -331,7 +333,7 @@ impl App {
             What::Anyway(_) => why.into(),
             _ => format!("Not created: {why}{name}"),
         };
-        self.end_saving();
+        end_saving(self.is_saving(), &mut self.front.messages);
         self.front.messages.fail(&text);
     }
 
@@ -375,7 +377,7 @@ impl App {
             _ => false,
         });
         if is_unsaved {
-            self.say_unknown_save();
+            say_unknown_save(&mut self.front.messages);
         }
         if let Some(unknown) = unknown {
             self.front.messages.fail(unknown);

@@ -7,6 +7,7 @@ use uuid::Uuid;
 use super::{App, Effect, Engine, What, Writing, Yes};
 use crate::domain::{FoundText, KnownText, StoryRequest, Typing, start_of};
 use crate::story_draft::{EditedText, EditorFile};
+use crate::ui::app::posts::on_edited_post;
 use crate::ui::app::questions::Question;
 use crate::ui::editor::Edited;
 use crate::ui::screens::new_story::Wish;
@@ -188,7 +189,7 @@ impl App {
     /// What became of the text in the user's editor.
     pub fn on_edited(&mut self, edited: Edited) {
         self.redraws += 1;
-        let Some(edited) = self.on_edited_post(edited) else {
+        let Some(edited) = on_edited_post(edited, &mut self.front) else {
             return;
         };
         let Some(writing) = self.writing() else {

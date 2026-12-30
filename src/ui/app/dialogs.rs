@@ -15,7 +15,7 @@ use super::keys::is_plain;
 use super::menu::{Menu, Picked};
 use super::new_story::{NOT_HERE, Writing, Yes};
 use super::pasted::Texts;
-use super::posts::Posting;
+use super::posts::{self, Posting};
 use super::questions::{Answer, Question, ToShow};
 use super::review_hints::Advice;
 use super::sprints::SprintBox;
@@ -545,7 +545,7 @@ impl App {
             self.settle_made(id);
         }
         if let Some(id) = kept_post {
-            self.say_where_post_is(id);
+            posts::say_where_it_is(id, &mut around!(self));
         }
         if let Some(id) = refused {
             self.reopen_form(id);
@@ -589,11 +589,12 @@ impl App {
             Answer::Leave(leaving) => self.leave(leaving),
             Answer::ReplaceFile(file) => {
                 self.front.dialogs.pop_front();
-                self.write(*file)
+                vec![self.reports.write(*file, &mut self.front)]
             }
             Answer::WriteAnew => {
                 self.front.dialogs.pop_front();
-                self.write_text()
+                let wish = self.report().write_text();
+                self.grant_told(wish)
             }
             Answer::OtherLogin(both) => {
                 self.front.dialogs.pop_front();

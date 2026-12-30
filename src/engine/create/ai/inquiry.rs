@@ -15,7 +15,7 @@ use super::consent::{Chosen, Purpose};
 use super::rules::Rules;
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
-use super::{Account, AiDesk, Engine, in_background};
+use super::{Account, AiDesk, Engine, OTHER_LOGIN, in_background};
 use crate::ai::{Answer, Choice, Job, for_each_text};
 use crate::domain::{Actor, AiTarget, StoryAnswer, StoryKey};
 use crate::engine::create::desk::Desk;
@@ -26,7 +26,6 @@ use crate::github::every_story_in;
 const NO_AI: &str = "No AI can look at code here. Look at it yourself.";
 const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone. Once \
                              you are logged in, ask again.";
-const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Ask again.";
 const NO_PERSON: &str = "GitHub hasn't said yet who you are, so nothing was sent. Sync, then ask \
                          again.";
 

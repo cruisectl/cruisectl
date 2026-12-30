@@ -57,6 +57,7 @@ impl Engine {
             account,
             cancel,
             about: ("this report", Purpose::Report),
+            agreed,
             other_login: OTHER_LOGIN,
             is_costly: false,
         };
@@ -67,7 +68,6 @@ impl Engine {
                 rules: desk.rules_for_report(places).await?,
                 prs,
                 keys,
-                agreed,
             })
         };
         let allowed = match self.wait_for_ai(ai, &question, read).await? {
