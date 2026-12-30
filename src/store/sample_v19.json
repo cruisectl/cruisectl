@@ -15471,6 +15471,7 @@
               "Name each comment"
             ],
             "is_refused": true,
+            "reason": "The agent's answer lacks `cannot`",
             "step": "Fix"
           }
         ],
@@ -15519,7 +15520,7 @@
           "Needs": {
             "StepFailed": {
               "step": "Fix",
-              "why": "The agent gave no answer in the form that it was asked for"
+              "why": "The agent's answer lacks `cannot`"
             }
           }
         },

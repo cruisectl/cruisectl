@@ -28,7 +28,7 @@ use serde_json::Value;
 
 use super::agents::Known;
 use super::answer;
-use super::ending::{micro_dollars, wrong_form};
+use super::ending::{NO_ANSWER, micro_dollars, wrong_form};
 use super::program::Program;
 use super::used::UsedTokens;
 use super::words::Words;
@@ -151,7 +151,7 @@ impl OpenCode {
         self.count = count;
     }
 
-    fn step_end(&self, code: Option<i32>, answer: Option<&Value>) -> StepEnd {
+    fn step_end(&self, code: Option<i32>, answer: Option<&Result<Value, String>>) -> StepEnd {
         if let Some(why) = &self.strange {
             return failed(why.clone(), false);
         }
@@ -188,10 +188,11 @@ impl OpenCode {
         if self.shape.is_some() && self.last_text.is_none() {
             return failed("A part of the agent's answer could not be read", true);
         }
-        if self.shape.is_some() && answer.is_none() {
-            return wrong_form();
+        match answer {
+            Some(Err(why)) => wrong_form(why),
+            None if self.shape.is_some() => wrong_form(NO_ANSWER),
+            _ => StepEnd::Done(Yield::Nothing),
         }
-        StepEnd::Done(Yield::Nothing)
     }
 
     fn spent(&self, code: Option<i32>, took: Duration) -> Spent {
@@ -254,8 +255,9 @@ impl Program for OpenCode {
     fn end(&self, code: Option<i32>, took: Duration) -> AgentEnd {
         let shape = self.shape.as_ref();
         let answer = shape.zip(self.last_text.as_ref());
-        let answer = answer.and_then(|(shape, text)| answer::find(text, shape));
+        let answer = answer.map(|(shape, text)| answer::check(text, shape));
         let end = self.step_end(code, answer.as_ref());
+        let answer = answer.and_then(Result::ok);
         let list = shape.zip(self.last_text.as_ref());
         let list = list.and_then(|(shape, text)| answer::in_words(text, shape));
         let said = match list {
@@ -298,8 +300,8 @@ fn failed(why: impl Into<String>, again: bool) -> StepEnd {
 
 /// The answer in this last message, for the tests of those who make the forms.
 #[cfg(test)]
-pub(crate) fn opencode_answer(text: &str, shape: &Value) -> Option<Value> {
-    answer::find(text, shape)
+pub(crate) fn opencode_answer(text: &str, shape: &Value) -> Result<Value, String> {
+    answer::check(text, shape)
 }
 
 #[cfg(test)]

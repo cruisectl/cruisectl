@@ -1,4 +1,4 @@
-//! What the user says about an answer that was refused for its form.
+//! What was wrong with an answer that was refused for its form, and what the user says about it.
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,9 @@ pub struct AnswerRetry {
     /// Whether the last step failed for this. After any other failure, what the user says next
     /// is about something else.
     pub is_refused: bool,
+    /// What was wrong with the last answer. It can hold a name that comes from the agent.
+    #[serde(default)]
+    pub reason: Option<String>,
     /// The words of the user, the oldest first.
     pub guidance: Vec<String>,
 }
@@ -35,25 +38,34 @@ impl Work {
         if record.step == Step::ReadFolder {
             return self;
         }
+        let reason = match end {
+            StepEnd::WrongForm { why, .. } if !record.is_stopped => Some(why.clone()),
+            _ => None,
+        };
+        let is_refused = reason.is_some();
         let is_settled = matches!(end, StepEnd::Done(_) | StepEnd::GaveUp(_));
-        let is_refused = matches!(end, StepEnd::WrongForm { .. }) && !record.is_stopped;
         let is_other = |old: &AnswerRetry| old.step != record.step;
         let old = self.answer_retries.into_iter();
         let old = old.filter(|old| !is_settled || is_other(old));
         let mut answer_retries: Vec<_> = old
             .map(|old| AnswerRetry {
-                is_refused: is_refused && old.step == record.step,
+                is_refused: false,
                 ..old
             })
             .collect();
-        if is_refused && answer_retries.iter().all(is_other) {
+        let known = answer_retries.iter_mut().find(|old| !is_other(old));
+        if let Some(known) = known {
+            known.is_refused = is_refused;
+            // After another failure the last one is still the newest that is known.
+            known.reason = reason.or(known.reason.take());
+        } else if is_refused {
             answer_retries.push(AnswerRetry {
                 step: record.step,
                 is_refused,
+                reason,
                 guidance: Vec::new(),
             });
         }
-        answer_retries.retain(|retry| retry.is_refused || !retry.guidance.is_empty());
         Self {
             answer_retries,
             ..self

@@ -338,8 +338,13 @@ fn a_reader_gives_its_answer() {
 
 #[test]
 fn another_answer_than_the_form_is_a_failure() {
-    let why = "The agent gave no answer in the form that it was asked for";
-    for text in ["Done.", "{\"steps\": 1}"] {
+    for (text, why) in [
+        ("Done.", "The agent's answer has no JSON"),
+        (
+            "{\"steps\": 1}",
+            "The agent's answer has a number in `steps` instead of a list",
+        ),
+    ] {
         let (_, end) = read(&reader(), &saying(text), Some(0));
         assert!(matches!(end.end, StepEnd::WrongForm { .. }));
         assert_eq!(failure(&end), (true, why), "{text}");

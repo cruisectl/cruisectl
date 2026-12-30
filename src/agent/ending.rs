@@ -74,12 +74,13 @@ impl fmt::Debug for AgentEnd {
     }
 }
 
+/// For a program that doesn't say what is wrong with the answer.
+pub(super) const NO_ANSWER: &str = "The agent gave no answer in the form that it was asked for";
+
 /// The answer isn't what the job asked for. Another try can give one.
-pub(super) fn wrong_form() -> StepEnd {
-    StepEnd::WrongForm {
-        why: "The agent gave no answer in the form that it was asked for".into(),
-        again: true,
-    }
+pub(super) fn wrong_form(why: &str) -> StepEnd {
+    let why = why.into();
+    StepEnd::WrongForm { why, again: true }
 }
 
 fn kind(end: &StepEnd) -> &'static str {
