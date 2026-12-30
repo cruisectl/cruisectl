@@ -78,7 +78,7 @@ fn names_and_values_stand_in_columns_and_one_sign_says_where_the_keys_go() {
 /// Otherwise the user has to learn anew in each form where the keys go.
 #[test]
 fn the_name_of_the_chosen_field_looks_the_same_in_every_form() {
-    let forms = [
+    let forms = vec![
         (merging(|_| {}), "How"),
         (new_story_support::form(), "Title*"),
         (posts_support::form_with(time_page()), "Time spent"),
