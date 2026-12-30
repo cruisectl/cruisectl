@@ -86,7 +86,7 @@ pub(super) fn project() -> Value {
     json!({"id": "default-cli-project", "name": "CLI Project", "projectResources": {}})
 }
 
-/// Says that the user has seen the first questions, such as the one about colours.
+/// Says that the user has seen the first questions, such as the choice of a look.
 pub(super) fn seen() -> Value {
     json!({
         "consumerOnboardingComplete": true,
