@@ -1,5 +1,6 @@
 //! Which rules an AI suggests for a repo, and what the user makes of them.
 
+use crossterm::event::KeyCode;
 use cruisectl::domain::review::Said;
 use cruisectl::domain::rule::{
     CommentHand, CommentHands, CommentSource, CommentSourceId, GuideEntry, GuideRemoval,
@@ -417,6 +418,7 @@ fn a_declined_rule_goes_down_and_comes_back() {
     let rule = Box::new(clock());
     let repo = PAY.to_owned();
     assert_eq!(request, AiRequest::DeclineRule { repo, rule });
+    assert_shows(&ui, &["Press x there to take it back."]);
 
     let mut now = suggested();
     now.rules.declined.push(clock());
@@ -482,7 +484,10 @@ fn what_the_answer_lacks_stands_at_the_end() {
 
     // The list cuts it, but not the text below.
     go_to(&mut ui, "all of CLAUDE.md");
-    assert_shows(&ui, &["since it isn't a text, so it can suggest what is in it."]);
+    assert_shows(
+        &ui,
+        &["since it isn't a text, so it can suggest what is in it."],
+    );
 }
 
 #[test]
@@ -494,23 +499,222 @@ fn a_page_that_cannot_be_read_is_never_empty() {
     assert!(!ui.shows("No AI has looked"), "{}", ui.text());
 }
 
+/// The texts are clean when cruisectl takes them in, but this window may have got them from an
+/// engine or a database that nobody knows.
 #[test]
 fn nothing_from_outside_reaches_the_terminal_as_it_is() {
-    let evil = "Fine\u{1b}[2J\u{202e}hidden";
-    let mut page = answered(vec![RuleSuggestion::Removal(GuideRemoval {
-        file: format!("AGENTS{evil}.md"),
-        entry: entry(3, evil),
-        same_as: Some(entry(4, evil)),
-        why: said("Fine."),
-    })]);
-    page.hindered = Some(evil.into());
-    page.problems = vec![evil.into()];
+    const EVIL: &str = "Fine\u{1b}[2J\u{202e}hidden";
+    let unclean = || serde_json::from_value::<Said>(EVIL.into()).expect("a text");
+    let hand = |is_bot| CommentHand {
+        who: Person {
+            id: "9".into(),
+            name: EVIL.into(),
+        },
+        is_bot,
+    };
+    let sentence = RuleSuggestion::Rule(SuggestedRule {
+        way: RuleWay::Sentence { why: unclean() },
+        words: unclean(),
+        comments: vec![source(85, 0)],
+    });
+    let removal = RuleSuggestion::Removal(GuideRemoval {
+        file: format!("AGENTS{EVIL}.md"),
+        entry: entry(3, EVIL),
+        same_as: Some(entry(4, EVIL)),
+        why: unclean(),
+    });
+    let mut page = answered(vec![sentence, removal]);
+    page.comments = vec![KeptComment {
+        words: unclean(),
+        place: Some(FilePlace {
+            path: EVIL.into(),
+            line: None,
+        }),
+        hands: CommentHands::Known {
+            author: hand(true),
+            others: vec![hand(false)],
+        },
+        ..comment(source(85, 0), PASS_IT)
+    }];
+    page.hindered = Some(EVIL.into());
+    page.problems = vec![EVIL.into()];
+    let answer = page.rules.answer.as_mut().expect("an answer");
+    answer.by = EVIL.into();
+    answer.gaps.files = vec![EVIL.into()];
+    answer.gaps.unread = vec![EVIL.into()];
+
     let mut ui = page_of(page);
-    ui.key(ENTER);
     ui.size = (120, 50);
-    let text = ui.text();
-    assert!(text.contains("Fine"), "{text}");
-    assert!(!text.contains(['\u{1b}', '\u{202e}']), "{text:?}");
+    go_to(&mut ui, "Remove");
+    ui.key(ENTER);
+    go_to(&mut ui, "Sentence");
+    ui.key(ENTER);
+    let mut seen = 0;
+    loop {
+        let text = ui.text();
+        assert!(text.contains("Fine"), "{text}");
+        assert!(!text.contains(['\u{1b}', '\u{202e}']), "{text:?}");
+        let row = cursor_place(&ui);
+        ui.keys("j");
+        seen += 1;
+        if cursor_place(&ui) == row {
+            break;
+        }
+    }
+    // Both suggestions, what stands behind them, and four that say what is missing.
+    assert_eq!(seen, 9);
+}
+
+/// Where the cursor is, since rows can say the same.
+fn cursor_place(ui: &Ui) -> Option<usize> {
+    let rows = ui.lines().into_iter();
+    rows.enumerate()
+        .find(|(_, row)| row.trim_start().starts_with('❯'))
+        .map(|(nth, _)| nth)
+}
+
+#[test]
+fn the_list_says_what_could_not_be_read() {
+    let hindered = RulesPage {
+        hindered: Some("Claude Code isn't logged in.".into()),
+        ..suggested()
+    };
+    let unread = RulesPage {
+        problems: vec!["1 comment of a review couldn't be read.".into()],
+        ..hindered.clone()
+    };
+    let ui = list_of(&[(PAY, Ok(hindered)), (WEB, Ok(unread))]);
+    assert!(rows_with(&ui, PAY)[0].contains("No AI could look by itself"));
+    assert!(rows_with(&ui, WEB)[0].contains("Not all could be read"));
+}
+
+#[test]
+fn a_look_without_an_answer_is_told() {
+    let mut page = suggested();
+    page.rules.tried = Some(ago(30));
+    let told = "An AI got the comments 30m ago, and there is no answer to that.";
+    let mut ui = page_of(page.clone());
+    ui.size = (120, 50);
+    assert_shows(&ui, &["Claude Code looked 2h ago.", told]);
+
+    // That is over once an answer has come.
+    page.rules.tried = Some(ago(120));
+    let mut ui = page_of(page);
+    ui.size = (120, 50);
+    assert!(!ui.shows("there is no answer"), "{}", ui.text());
+}
+
+#[test]
+fn a_comment_says_whose_words_are_in_it() {
+    let hand = |name: &str, is_bot| CommentHand {
+        who: Person {
+            id: name.into(),
+            name: name.into(),
+        },
+        is_bot,
+    };
+    let bot = CommentHands::Known {
+        author: hand("helper", true),
+        others: vec![hand("ben", false), hand("mia", false)],
+    };
+    for (hands, words) in [
+        (
+            bot,
+            vec![
+                "helper (a bot), 3d ago",
+                "Words of others can be in it: ben, mia.",
+            ],
+        ),
+        (
+            CommentHands::OwnReviewer,
+            vec!["The reviewer of cruisectl, 3d ago"],
+        ),
+        (
+            CommentHands::Unknown,
+            vec!["cruisectl doesn't know whose words are in it"],
+        ),
+    ] {
+        let mut page = suggested();
+        page.comments[0].hands = hands;
+        page.comments[0].is_rejected = true;
+        let mut ui = page_of(page);
+        ui.key(ENTER);
+        ui.keys("j");
+        assert_shows(&ui, &words);
+        assert_shows(&ui, &["You or an agent said that it isn't right."]);
+    }
+}
+
+#[test]
+fn a_small_window_says_that_there_is_more() {
+    let lines = (1..40).map(|nth| format!("  part {nth}"));
+    let long = RuleSuggestion::Removal(GuideRemoval {
+        file: "AGENTS.md".into(),
+        entry: GuideEntry {
+            first: 3,
+            lines: lines.collect(),
+        },
+        same_as: None,
+        why: said("Nobody needs it."),
+    });
+    let mut ui = page_of(answered(vec![long]));
+    assert_shows(&ui, &["lines 3 to 41", "A larger window shows more."]);
+    ui.size = (80, 80);
+    assert_shows(&ui, &["part 39", "Nobody needs it."]);
+    assert!(!ui.shows("A larger window"), "{}", ui.text());
+}
+
+#[test]
+fn the_last_one_that_was_declined_comes_first() {
+    let mut page = suggested();
+    page.rules.declined = vec![clock(), unit()];
+    let ui = page_of(page);
+    let lines = ui.lines();
+    let row = |text: &str| lines.iter().position(|line| line.contains(text));
+    assert!(row("Declined") < row("Sentence"), "{}", ui.text());
+    assert!(row("Sentence") < row("Linter"), "{}", ui.text());
+}
+
+/// Two keys can come before the next frame.
+#[test]
+fn a_key_never_decides_about_the_repo_from_before() {
+    let mut ui = list_of(&[(PAY, Ok(suggested())), (WEB, Ok(answered(Vec::new())))]);
+    ui.key(ENTER);
+    tell(&mut ui, &[(PAY, Ok(suggested())), (WEB, Ok(unasked()))]);
+    let keys = [ESC, KeyCode::Char('j'), ENTER, KeyCode::Char('x')];
+    let effects = keys.into_iter().flat_map(|key| ui.blind_key(key));
+    assert_eq!(effects.collect::<Vec<_>>(), [], "{}", ui.text());
+}
+
+#[test]
+fn a_story_over_the_page_gets_the_keys() {
+    let mut ui = page_of(suggested());
+    ui.keys("gn");
+    assert!(!ui.shows("A linter could find this"), "{}", ui.text());
+    let effects = format!("{:?}", ui.keys("x"));
+    assert!(!effects.contains("DeclineRule"), "{effects}");
+}
+
+#[test]
+fn a_look_that_ended_with_the_engine_can_begin_again() {
+    let mut ui = page_of(unasked());
+    ui.keys("r");
+    ui.app.on_message(ToUi::Bye);
+    assert_shows(&ui, &["The engine stopped while an AI looked for rules."]);
+}
+
+#[test]
+fn the_demo_opens_no_page() {
+    let mut ui = Ui::demo();
+    ui.command(":rules");
+    let page = suggested();
+    tell(&mut ui, &[(PAY, Ok(page.clone()))]);
+    ui.key(ENTER);
+    tell(&mut ui, &[(PAY, Ok(page))]);
+    ui.key(ENTER);
+    ui.keys("j");
+    assert_eq!(ui.keys("o"), []);
+    assert_shows(&ui, &["The pull requests of the demo have no page."]);
 }
 
 #[test]
@@ -555,4 +759,7 @@ fn nothing_is_asked_without_the_engine() {
         let is_sent = |effect: &Effect| matches!(effect, Effect::Send(_));
         assert!(!effects.iter().any(is_sent), "{key}: {effects:?}");
     }
+    // With the engine back, nothing says that the rule was declined.
+    ui.app.on_message(same_version());
+    assert!(!ui.shows("It goes to"), "{}", ui.text());
 }
