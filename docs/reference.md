@@ -561,7 +561,7 @@ Each suggestion says how the rule could be kept:
 - **Sentence:** it needs a sentence in the guide for agents, such as `AGENTS.md`.
 - **Remove:** lines of the guide could go, since others say the same or they are out of date. If others say the same, you see both. Whether it is so is only what the AI says.
 
-`Enter` on a suggestion shows the comments that it comes from, and `o` on a comment opens its pull request. If the AI didn't get everything, or some of its suggestions were left out, the end of the list says so.
+`Enter` on a suggestion shows the comments that it comes from, and the AI's reason if it gives one. `o` on a comment opens its pull request. If the AI didn't get everything, or some of its suggestions were left out, the end of the list says so.
 
 `x` declines a suggestion. It then stands under **Declined**, and the AI is told not to suggest it again. `x` there takes that back. If the newest answer has the suggestion too, it goes up again. If not, it goes away until an AI suggests it again.
 

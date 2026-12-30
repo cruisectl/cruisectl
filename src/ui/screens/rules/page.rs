@@ -29,6 +29,9 @@ const COLUMNS: [Column; 4] = [Column::Sign, Column::Left, Column::Title, Column:
 const NOT_ALL: &str = "Not all of it is here. The end of the list says what is missing.";
 const UNREAD: &str = "What an AI suggested for it, and what you declined, can't be read.";
 const MORE: &str = "A larger window shows more.";
+const MORE_BEHIND: &str = "The rows behind it show more, and so does a larger window.";
+/// So many rows of the list stay, however long the text below is.
+const LEAST_ROWS: u16 = 4;
 const STAYS_AS_IT_IS: &str =
     "cruisectl doesn't change the repo. If you want the rule, copy it and add it yourself.";
 const REMOVE_IT_YOURSELF: &str =
@@ -62,7 +65,25 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &View, open: &OpenRules) {
     let rows = groups.iter().map(|group| group.entries.len().max(1) + 2);
     let filter = usize::from(open.rows.is_filtered());
     let rows = (rows.sum::<usize>() + filter).saturating_sub(1);
-    let height = u16::try_from(rows).unwrap_or(u16::MAX).min(area.height / 2);
+    let mut height = u16::try_from(rows).unwrap_or(u16::MAX).min(area.height / 2);
+    let mut text = Text {
+        lines: vec![Line::default()],
+        width: usize::from(area.width),
+        now: view.now,
+        theme,
+    };
+    let row = open.rows.current();
+    if let Some(row) = &row {
+        text.about(page, row);
+    }
+    let mut lines = text.lines;
+    // Only for these, since a list that moves under the mouse makes a second click hit
+    // another row.
+    if let Some(RuleRow::Behind(..) | RuleRow::Why(_)) = row {
+        let needed = u16::try_from(lines.len()).unwrap_or(u16::MAX);
+        let left = area.height.saturating_sub(needed).max(LEAST_ROWS);
+        height = height.min(left);
+    }
     let [list, below] =
         Layout::vertical([Constraint::Length(height), Constraint::Fill(1)]).areas(area);
     let table = Table {
@@ -73,21 +94,18 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &View, open: &OpenRules) {
         wraps: false,
     };
     table.draw(frame, list, view, |row| row.cells(view.now, theme));
-    let Some(row) = open.rows.current() else {
+    let Some(row) = row else {
         return;
     };
-    let mut text = Text {
-        lines: vec![Line::default()],
-        width: usize::from(below.width),
-        now: view.now,
-        theme,
-    };
-    text.about(page, &row);
-    let mut lines = text.lines;
     let room = usize::from(below.height);
     if lines.len() > room && room > 0 {
         lines.truncate(room - 1);
-        lines.push(Line::styled(MORE, theme.dim()));
+        let more = if rows::has_more(&row) {
+            MORE_BEHIND
+        } else {
+            MORE
+        };
+        lines.push(Line::styled(more, theme.dim()));
     }
     frame.render_widget(Paragraph::new(lines), below);
 }
@@ -193,6 +211,11 @@ impl Text {
             if let Some(text) = rows::missing(page).get(*nth) {
                 self.say(text, Style::new());
             }
+            return;
+        }
+        if let (RuleRow::Why(_), Some(why)) = (row, suggestion(row).and_then(rows::reason)) {
+            self.say("The reason, as the AI says:", self.theme.title());
+            self.quote_words(why.as_str());
             return;
         }
         if let Some(from) = source(row) {

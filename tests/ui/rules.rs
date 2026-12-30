@@ -604,7 +604,7 @@ fn nothing_from_outside_reaches_the_terminal_as_it_is() {
         }
     }
     // Both suggestions, what stands behind them, and four that say what is missing.
-    assert_eq!(seen, 9);
+    assert_eq!(seen, 11);
 }
 
 /// Where the cursor is, since rows can say the same.
@@ -709,7 +709,8 @@ fn everything_that_is_missing_is_told() {
                 ..none()
             },
             "The AI didn't get 1 comment, since cruisectl didn't know which issues its pull \
-             request names. Ask it again if it should look at all.",
+             request names. cruisectl can know more by now, so ask the AI again if it should look at \
+             all.",
         ),
     ];
     let gaps = gaps.map(|(gaps, says)| (with_gaps(gaps), says));
@@ -775,6 +776,25 @@ fn what_the_ai_lacked_and_still_lacks_stands_there_once() {
     ui.size = (220, 50);
     assert_eq!(rows_with(&ui, twice).len(), 1, "{}", ui.text());
     assert_eq!(rows_with(&ui, "which issues").len(), 1, "{}", ui.text());
+}
+
+/// Those that count by now were there before the answer, so nobody calls them new.
+#[test]
+fn comments_that_the_ai_could_get_now_are_told() {
+    let gaps = RuleGaps {
+        unnamed: 5,
+        ..RuleGaps::default()
+    };
+    let mut ui = page_of(RulesPage {
+        unnamed: 1,
+        ..with_gaps(gaps)
+    });
+    ui.size = (220, 50);
+    let both = [
+        "1 comment doesn't count yet",
+        "The AI didn't get 5 comments",
+    ];
+    assert_shows(&ui, &both);
 }
 
 /// cruisectl can have comments that don't count, such as those of people who may not change
@@ -889,10 +909,10 @@ fn a_small_window_says_that_there_is_more() {
         why: said("Nobody needs it."),
     });
     let mut ui = page_of(answered(vec![long]));
-    assert_shows(&ui, &["lines 3 to 41", "A larger window shows more."]);
+    assert_shows(&ui, &["lines 3 to 41", "so does a larger window."]);
     ui.size = (80, 80);
     assert_shows(&ui, &["part 39", "Nobody needs it."]);
-    assert!(!ui.shows("A larger window"), "{}", ui.text());
+    assert!(!ui.shows("larger window"), "{}", ui.text());
 }
 
 #[test]
@@ -911,12 +931,70 @@ fn all_about_a_long_removal_can_be_read_in_a_small_window() {
         why: said("Nobody needs both."),
     });
     let mut ui = page_of(answered(vec![long]));
-    assert_shows(&ui, &["│ Nobody needs both.", "A larger window"]);
+    assert_shows(&ui, &["│ Nobody needs both.", "so does a larger window"]);
     ui.key(ENTER);
-    ui.keys("j");
+    ui.keys("jj");
     assert_shows(&ui, &["goes 11"]);
     ui.keys("j");
     assert_shows(&ui, &["stays 11"]);
+}
+
+/// As long as they may be, on a page that has all else too.
+#[test]
+fn a_long_reason_can_be_read_in_a_small_window() {
+    let long = |what: &str, length: usize| {
+        let words = format!("{what} ").repeat(length);
+        said(&format!("{}the end of {what}", &words[..length - 25]))
+    };
+    let sentence = RuleSuggestion::Rule(SuggestedRule {
+        way: RuleWay::Sentence {
+            why: long("reason", 500),
+        },
+        words: long("rule", 200),
+        comments: vec![source(85, 0), source(88, 0), source(88, 1)],
+    });
+    let removal = RuleSuggestion::Removal(GuideRemoval {
+        file: "AGENTS.md".into(),
+        entry: entry(3, REMOVED),
+        same_as: Some(entry(17, SAME)),
+        why: long("reason", 500),
+    });
+    for (it, kind) in [(sentence, "Sentence"), (removal, "Remove")] {
+        let mut page = suggested();
+        let answer = page.rules.answer.as_mut().expect("an answer");
+        answer.said.good = vec![
+            it,
+            clock(),
+            rule(RuleWay::Linter, "One."),
+            rule(RuleWay::Linter, "Two."),
+            rule(RuleWay::Test, "Three."),
+        ];
+        page.unnamed = 3;
+        page.rules.tried = Some(ago(30));
+        let mut ui = page_of(page);
+        go_to(&mut ui, kind);
+        ui.key(ENTER);
+        ui.keys("j");
+        assert!(cursor_row(&ui).contains("Why"), "{}", ui.text());
+        assert_shows(&ui, &["the end of reason"]);
+        assert_eq!(ui.keys("x"), []);
+        let effects = ui.keys("y");
+        let is_reason =
+            |it: &Effect| matches!(it, Effect::Copy(text) if text.ends_with("the end of reason"));
+        assert!(effects.iter().any(is_reason), "{effects:?}");
+    }
+}
+
+/// Otherwise the second click of two would hit another row.
+#[test]
+fn the_list_stays_in_its_place_for_a_long_suggestion() {
+    let long = rule(RuleWay::Linter, &"many words ".repeat(120));
+    let others = ["One.", "Two.", "Three."].map(|words| rule(RuleWay::Test, words));
+    let good = [vec![long], others.to_vec()].concat();
+    let mut ui = page_of(answered(good));
+    assert_shows(&ui, &["larger window", "Three."]);
+    ui.double_click("many words");
+    assert_shows(&ui, &["▾ Linter"]);
 }
 
 #[test]

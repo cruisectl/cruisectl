@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use ratatui::text::Span;
 
 use crate::domain::Subject;
+use crate::domain::review::Said;
 use crate::domain::rule::{
     CommentSource, GuideEntry, KeptComment, RuleGaps, RuleSuggestion, RuleWay, RulesPage,
     WhyRuleDropped,
@@ -245,7 +246,7 @@ pub fn name_of_more(row: &RuleRow) -> &'static str {
 pub fn suggestion(row: &RuleRow) -> Option<&RuleSuggestion> {
     match row {
         RuleRow::Suggested(it) | RuleRow::Declined(it) => Some(it),
-        RuleRow::Behind(of, _) => suggestion(of),
+        RuleRow::Behind(of, _) | RuleRow::Why(of) => suggestion(of),
         RuleRow::LastLook | RuleRow::Missing(_) => None,
     }
 }
@@ -255,6 +256,17 @@ pub fn source(row: &RuleRow) -> Option<&CommentSource> {
     match (row, suggestion(row)?) {
         (RuleRow::Behind(_, nth), RuleSuggestion::Rule(rule)) => rule.comments.get(*nth),
         _ => None,
+    }
+}
+
+/// What the AI says why. A linter or a test needs no reason.
+pub fn reason(of: &RuleSuggestion) -> Option<&Said> {
+    match of {
+        RuleSuggestion::Rule(rule) => match &rule.way {
+            RuleWay::Sentence { why } => Some(why),
+            RuleWay::Linter | RuleWay::Test => None,
+        },
+        RuleSuggestion::Removal(it) => Some(&it.why),
     }
 }
 
@@ -273,6 +285,10 @@ pub fn comment<'a>(page: &'a RulesPage, from: &CommentSource) -> Option<&'a Kept
 
 /// What `Copy` takes, and what to say about it.
 pub fn copied(page: &RulesPage, row: &RuleRow) -> Option<(String, &'static str)> {
+    if let RuleRow::Why(of) = row {
+        let why = reason(suggestion(of)?)?;
+        return Some((clean_lines(why.as_str()), "Copied the reason."));
+    }
     if let Some(entry) = entry(row) {
         let lines: Vec<String> = entry.lines.iter().map(|line| clean(line)).collect();
         return Some((lines.join("\n"), "Copied these lines of the guide."));
@@ -354,8 +370,17 @@ pub fn groups(page: &RulesPage, unfolded: &[RuleRow]) -> Vec<Group<Row>> {
     all
 }
 
-/// The comments that a rule comes from, or the lines that a removal is about.
+/// The reason has a row of its own, since a small window can't show all at once.
 fn behind(page: &RulesPage, of: &RuleRow) -> Vec<Row> {
+    let why = suggestion(of).and_then(reason).map(|why| {
+        let id = RuleRow::Why(Box::new(of.clone()));
+        Row::behind(id, "Why", clean(why.as_str()))
+    });
+    why.into_iter().chain(sources(page, of)).collect()
+}
+
+/// The comments that a rule comes from, or the lines that a removal is about.
+fn sources(page: &RulesPage, of: &RuleRow) -> Vec<Row> {
     let id = |nth| RuleRow::Behind(Box::new(of.clone()), nth);
     match suggestion(of) {
         Some(RuleSuggestion::Rule(rule)) => {
@@ -457,8 +482,8 @@ pub fn missing(page: &RulesPage) -> Vec<String> {
              whose words are in {which} may change the repo."
         ));
     }
-    // If some still don't count, that says it already.
-    if gaps.unnamed > 0 && page.unnamed == 0 {
+    // If as many still don't count, that says it already.
+    if gaps.unnamed > page.unnamed {
         let unnamed = count(gaps.unnamed, "comment", "comments");
         let whose = if gaps.unnamed == 1 {
             "its pull request names"
@@ -466,8 +491,8 @@ pub fn missing(page: &RulesPage) -> Vec<String> {
             "their pull requests name"
         };
         all.push(format!(
-            "The AI didn't get {unnamed}, since cruisectl didn't know which issues {whose}. Ask \
-             it again if it should look at all."
+            "The AI didn't get {unnamed}, since cruisectl didn't know which issues {whose}. \
+             cruisectl can know more by now, so ask the AI again if it should look at all."
         ));
     }
     let gone = gaps

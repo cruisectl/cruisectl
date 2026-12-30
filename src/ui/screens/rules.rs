@@ -133,7 +133,7 @@ impl RulesScreen {
                     comes_back: newest.any(|answer| answer.said.good.contains(it)),
                 })
             }
-            RuleRow::Behind(..) | RuleRow::LastLook | RuleRow::Missing(_) => None,
+            RuleRow::Behind(..) | RuleRow::Why(_) | RuleRow::LastLook | RuleRow::Missing(_) => None,
         })
     }
 
