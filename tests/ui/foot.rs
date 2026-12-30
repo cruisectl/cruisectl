@@ -261,7 +261,7 @@ fn all_keys_that_can_follow_are_shown_or_a_sign_says_that_some_are_missing() {
     };
     for size in [(240, 60), SIZES[1]] {
         let hints = following(size);
-        assert!(hints.contains("Swap"), "{hints}");
+        assert!(hints.contains("n New"), "{hints}");
         assert!(!hints.contains('…'), "{hints}");
     }
     // The room decides, not a number. They move together before one is left out.
@@ -276,7 +276,7 @@ fn all_keys_that_can_follow_are_shown_or_a_sign_says_that_some_are_missing() {
     // At every width, also where only the sign itself has no room.
     for width in 80..=170 {
         let hints = following((width, 30));
-        let is_whole = hints.contains("x Swap");
+        let is_whole = hints.contains("n New");
         assert_ne!(is_whole, hints.contains('…'), "{width}: {hints}");
     }
 }

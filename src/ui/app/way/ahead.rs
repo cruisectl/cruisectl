@@ -11,6 +11,7 @@ use crate::ui::hits::Target;
 use crate::ui::key::display;
 use crate::ui::keymap::Press;
 use crate::ui::layout::PaneId;
+use crate::ui::pane::Pane;
 use crate::ui::screens::detail::Detail;
 
 const NOTHING_BACK: &str = "There is nothing to go back to. {menu} shows what you can do.";
@@ -191,12 +192,16 @@ impl App {
         is_open
     }
 
-    /// Shows the list instead of the program, which goes on.
+    /// Shows the list instead of the program, which goes on unless it had ended.
     pub(in crate::ui::app) fn leave_program(&mut self) {
         let was = self.stand();
         let session = self.panes.session_in(self.panes.focused());
         let ahead = std::mem::take(&mut self.way.ahead);
-        self.show_in_pane(LIST);
+        if self.panes.open().is_none_or(Pane::has_ended) {
+            self.leave_pane();
+        } else {
+            self.show_in_pane(LIST);
+        }
         self.way.ahead = ahead;
         if let Some(session) = session {
             self.note_step_back(&was, StepAhead::Program(session));

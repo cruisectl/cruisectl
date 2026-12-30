@@ -1,27 +1,28 @@
-//! Unless a comment says otherwise, Neovim 0.12 without settings does the same.
+//! Unless a comment says otherwise, Neovim 0.12 with `splitright` and `splitbelow` does
+//! the same.
 
 use super::*;
 use Direction::{Down, Left, Right, Up};
 
 #[test]
-fn a_new_pane_appears_on_the_left_or_above_and_gets_the_focus() {
+fn a_new_pane_appears_on_the_right_or_below_and_gets_the_focus() {
     let one = tab('a', pane('a'));
     let two = one.split(id('b'), Flow::Row).expect("room");
-    assert_eq!(draw(&two, 7, 1), ["BBB|aaa"]);
+    assert_eq!(draw(&two, 7, 1), ["aaa|BBB"]);
     assert_eq!(two.last_focused(), Some(id('a')));
     let three = two.split(id('c'), Flow::Row).expect("room");
-    assert_eq!(draw(&three, 11, 1), ["CCC|bbb|aaa"]);
+    assert_eq!(draw(&three, 11, 1), ["aaa|bbb|CCC"]);
     let four = two.split(id('c'), Flow::Column).expect("room");
-    assert_eq!(draw(&four, 7, 3), ["CCC|aaa", "---|aaa", "bbb|aaa"]);
+    assert_eq!(draw(&four, 7, 3), ["aaa|bbb", "aaa|---", "aaa|CCC"]);
 }
 
 #[test]
 fn a_split_makes_only_its_own_direction_equal() {
     let tab = tab('b', row([(1, pane('a')), (5, pane('b'))]));
     let below = tab.split(id('c'), Flow::Column).expect("room");
-    assert_eq!(draw(&below, 7, 3), ["a|CCCCC", "a|-----", "a|bbbbb"]);
+    assert_eq!(draw(&below, 7, 3), ["a|bbbbb", "a|-----", "a|CCCCC"]);
     let beside = tab.split(id('c'), Flow::Row).expect("room");
-    assert_eq!(draw(&beside, 8, 1), ["aa|CC|bb"]);
+    assert_eq!(draw(&beside, 8, 1), ["aa|bb|CC"]);
 }
 
 #[test]
@@ -29,7 +30,25 @@ fn rows_that_a_split_does_not_touch_keep_their_sizes() {
     let above = row([(1, pane('a')), (5, pane('b'))]);
     let tab = tab('c', column([(1, above), (1, pane('c'))]));
     let tab = tab.split(id('d'), Flow::Row).expect("room");
-    assert_eq!(draw(&tab, 7, 3), ["a|bbbbb", "-------", "DDD|ccc"]);
+    assert_eq!(draw(&tab, 7, 3), ["a|bbbbb", "-------", "ccc|DDD"]);
+}
+
+/// Neovim has nothing like it. The pane that asks stays where it is.
+#[test]
+fn a_pane_can_open_behind_all_others_of_its_split() {
+    let tab = three('a').split_behind(id('d'), Flow::Row).expect("room");
+    assert_eq!(draw(&tab, 7, 1), ["a|b|c|D"]);
+    let below = three('a').split_behind(id('d'), Flow::Column);
+    assert_eq!(
+        draw(&below.expect("room"), 5, 3),
+        ["a|b|c", "-|b|c", "D|b|c"]
+    );
+    let mixed = nested('a').split_behind(id('d'), Flow::Row).expect("room");
+    assert_eq!(draw(&mixed, 5, 3), ["a|b|D", "a|-|D", "a|c|D"]);
+    let inner = nested('b').split_behind(id('d'), Flow::Column);
+    let inner = inner.expect("room");
+    assert_eq!(draw(&inner, 3, 5), ["a|b", "a|-", "a|c", "a|-", "a|D"]);
+    assert_eq!(three('a').split_behind(id('b'), Flow::Row), None);
 }
 
 #[test]
@@ -151,6 +170,28 @@ fn only_keeps_the_focused_pane() {
     let tab = nested('a').focus_on(id('b')).only();
     assert_eq!(tab.root, pane('b'));
     assert_eq!(tab.last_focused(), None);
+}
+
+#[test]
+fn the_focus_goes_round_in_reading_order() {
+    let mut tab = nested('a');
+    for wanted in ['b', 'c', 'a'] {
+        tab = tab.focus_next();
+        assert_eq!(tab.focused(), id(wanted));
+    }
+    for wanted in ['c', 'b', 'a'] {
+        tab = tab.focus_previous();
+        assert_eq!(tab.focused(), id(wanted));
+    }
+}
+
+#[test]
+fn the_focus_goes_back_and_forth_between_the_last_two_panes() {
+    let tab = nested('a');
+    assert_eq!(tab.focus_last(), tab);
+    let tab = tab.focus_on(id('c')).focus_last();
+    assert_eq!(tab.focused(), id('a'));
+    assert_eq!(tab.focus_last().focused(), id('c'));
 }
 
 #[test]

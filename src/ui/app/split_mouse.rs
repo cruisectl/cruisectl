@@ -230,10 +230,17 @@ impl App {
     fn landed(&self, load: Load, at: Position) -> Option<(Option<Tabs>, PaneId, Zone)> {
         let (onto, zone) = self.panes.tab().drop_zone(self.panes.space(), at)?;
         let tabs = &self.panes.tabs;
+        let open = |id| self.panes.pane_with(&self.shows_of(id));
         let tabs = match load {
             Load::Pane(pane) if pane == onto => return None,
+            Load::Session(id) if open(id) == Some(onto) => return None,
             Load::Pane(pane) => Some(tabs.change(|tab| tab.drop_pane(pane, onto, zone))),
-            Load::Session(id) => tabs.drop_new(self.shows_of(id), onto, zone),
+            Load::Session(id) => {
+                // Nothing is open twice, so it leaves its old pane.
+                let left = open(id).and_then(|pane| tabs.close(pane));
+                let tabs = left.unwrap_or_else(|| tabs.clone());
+                tabs.drop_new(self.shows_of(id), onto, zone)
+            }
         };
         Some((tabs, onto, zone))
     }

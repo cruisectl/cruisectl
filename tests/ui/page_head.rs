@@ -479,7 +479,7 @@ fn a_form_over_a_story_leaves_only_the_title_above_it() {
 #[test]
 fn beside_other_panes_the_names_of_the_screens_stay() {
     let mut split = Split::columns((120, 45), &["alpha"]);
-    split.window("v");
+    split.list_beside('v');
     split.keys("/PAY-142");
     split.key(ENTER);
     split.keys("gs4");
@@ -487,15 +487,15 @@ fn beside_other_panes_the_names_of_the_screens_stay() {
     let rows = split.ui.lines();
     assert!(rows[0].contains("[Agents"), "{}", rows[0]);
     // The names of all tabs have no room there.
-    let shows = |ui: &Ui, tabs: &str| ui.lines().iter().any(|row| row.starts_with(tabs));
+    let shows = |ui: &Ui, tabs: &str| ui.lines().iter().any(|row| row.contains(tabs));
     assert!(
-        shows(&split.ui, " 1  2  3 [4 Changes] 5  6 "),
+        shows(&split.ui, " 1  2  3 [4 Changes] 5  6"),
         "{}",
         split.ui.text()
     );
-    split.ui.click("5  6 ");
+    split.ui.click("5  6");
     assert!(
-        shows(&split.ui, " 1  2  3  4 [5 Review] 6 "),
+        shows(&split.ui, " 1  2  3  4 [5 Review] 6"),
         "{}",
         split.ui.text()
     );

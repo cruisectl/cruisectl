@@ -5,8 +5,12 @@ fn everything() -> Tabs {
     let session = Shows::Session(Uuid::from_u128(1));
     let story = Shows::Item(ItemRef::Story(StoryKey("PAY-1".into())));
     let tabs = Tabs::new("work", Shows::Page(ScreenId::Board));
-    let tabs = tabs.split(Flow::Row, session).expect("room");
-    let tabs = tabs.split(Flow::Column, story).expect("room");
+    let edge = |tabs: &Tabs, shows, side| {
+        let onto = tabs.current().focused();
+        tabs.drop_new(shows, onto, Zone::Edge(side)).expect("room")
+    };
+    let tabs = edge(&tabs, session, Direction::Left);
+    let tabs = edge(&tabs, story, Direction::Up);
     let tabs = tabs.change(|tab| tab.resize(space(90, 20), Flow::Row, 7).zoom());
     let shell = Shows::Shell(Uuid::from_u128(2));
     tabs.open("", shell).expect("room").go_to(0)

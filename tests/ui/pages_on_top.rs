@@ -858,7 +858,7 @@ fn without_an_engine_the_last_line_has_its_keys() {
 #[test]
 fn it_opens_from_a_story_beside_others_too() {
     let mut split = Split::columns((160, 45), &["alpha"]);
-    split.window("v");
+    split.list_beside('v');
     split.keys("/PAY-148");
     split.key(ENTER);
     split.keys("gs6");
@@ -881,7 +881,7 @@ fn it_opens_from_a_story_beside_others_too() {
 #[test]
 fn split_waits_also_if_the_story_over_the_panes_goes_away() {
     let mut split = Split::columns((160, 45), &["alpha"]);
-    split.window("v");
+    split.list_beside('v');
     split.keys("/PAY-148");
     split.key(ENTER);
     split.keys("gs6");

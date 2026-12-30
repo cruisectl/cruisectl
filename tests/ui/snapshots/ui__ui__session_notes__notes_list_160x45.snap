@@ -46,4 +46,4 @@ expression: ui.text()
  "git add --all", "git commit -m agent", "git merge refs/agent/head".
  Its files are in /home/alexandra/.local/share/cruisectl/default/work/shop/billing-api/feat-PAY-155-cache-customer-lookup.
 
- Enter See why the agent stopped   S New shell   p Push   gs Story   / Filter   Ctrl+w v Split   Ctrl+w s Split below   Ctrl+w t New tab   Space Menu   ? Keys
+ Enter See why the agent stopped   S New shell   p Push   gs Story   / Filter   Ctrl+w v Beside   Ctrl+w s Below   Ctrl+w t New tab   Space Menu   ? Keys

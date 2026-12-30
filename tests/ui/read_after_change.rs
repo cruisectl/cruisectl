@@ -89,7 +89,7 @@ fn open_in_pane(split: &mut Split, number: u32) {
 fn two(is_side_by_side: bool) -> Split {
     let mut split = Split::new((220, 50));
     open_in_pane(&mut split, 151);
-    split.window(if is_side_by_side { "v" } else { "t" });
+    split.list_beside(if is_side_by_side { 'v' } else { 't' });
     open_in_pane(&mut split, 142);
     split
 }
@@ -264,11 +264,11 @@ fn a_slow_story_does_not_keep_its_neighbor_waiting() {
 fn a_story_in_another_tab_asks_again_once_it_shows() {
     let mut ui = two(false).ui;
     asks_for(&mut ui, 20, 142);
-    window(&mut ui, "n");
+    window(&mut ui, "gt");
     let other = asks_for(&mut ui, 21, 151);
     reply(&mut ui, other);
 
-    window(&mut ui, "n");
+    window(&mut ui, "gt");
 
     asks_for(&mut ui, 22, 142);
 }
@@ -297,10 +297,11 @@ fn the_way_back_in_another_pane_is_read_again_too() {
     let next = asks_for(&mut ui, 21, 151);
     reply(&mut ui, next);
     window(&mut ui, "v");
+    ui.click("The list of sessions");
 
     answer_form(&mut ui, sent, saved());
 
-    window(&mut ui, "l");
+    window(&mut ui, "h");
     assert_eq!(asked(&mut ui, 22), None, "PAY-151 hasn't changed");
     ui.key(ESC);
     asks_for(&mut ui, 23, 142);

@@ -76,7 +76,8 @@ fn any_zone(rng: &mut Rng) -> Zone {
 fn step(rng: &mut Rng, tabs: &Tabs, mut panes: BTreeSet<PaneId>) -> (Tabs, BTreeSet<PaneId>) {
     let shows = Shows::Shell(Uuid::from_u128(rng.u128(..)));
     let next = match rng.u8(0..18) {
-        0..=3 => tabs.split(any_flow(rng), shows),
+        0..=2 => tabs.split(any_flow(rng), shows),
+        3 => tabs.split_behind(any_flow(rng), shows),
         4 => tabs.open("", shows),
         5 | 6 => {
             let tab = rng.choice(tabs.list()).expect("a tab");

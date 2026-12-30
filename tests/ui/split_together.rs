@@ -122,7 +122,8 @@ fn it_needs_two_chosen_panes() {
 #[test]
 fn another_tab_turns_it_off() {
     let mut split = together();
-    split.window("tn");
+    split.list_beside('t');
+    split.go_to_tab('T');
     split.keys("ix");
     assert_eq!(split.typed(), text_of(&[("bravo", "x")]));
     assert!(!split.ui.shows("CHOSEN"));
@@ -133,7 +134,7 @@ fn another_tab_turns_it_off() {
 fn another_screen_turns_it_off() {
     for leave in ["Esc", "gb"] {
         let mut split = together();
-        split.window("v");
+        split.list_beside('v');
         split.key(ESC);
         assert!(!split.ui.shows("1 shown"), "{}", split.ui.text());
         let badges = split.ui.places_of("TOGETHER ─").len();
@@ -306,6 +307,12 @@ fn closing_a_pane_says_that_its_session_runs_on() {
     assert!(text.contains(off), "{text}");
     assert!(text.contains("The session runs on."), "{text}");
 
+    // It says no more than this if the others close.
+    let mut split = together();
+    split.window("o");
+    let text = split.ui.text();
+    assert!(text.contains("Typing together is off"), "{text}");
+
     // The list has taken its place.
     let mut split = together();
     split.key(ESC);
@@ -322,10 +329,7 @@ fn closing_a_pane_says_that_its_session_runs_on() {
         "{text}"
     );
 
-    // It is still in the other pane, or it has ended.
-    let mut split = Split::columns(LARGE, &["alpha", "alpha"]);
-    split.window("q");
-    assert!(!split.ui.shows("runs on"), "{}", split.ui.text());
+    // It has ended.
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
     let mut data = with_shells(6);
     data.shells[1].state = SessionState::Ended(How::Stopped);

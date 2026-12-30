@@ -289,11 +289,11 @@ fn another_account_on_github_is_not_called_one_of_jira() {
         session.account.clone_from(&data.account);
     }
     show(&mut split.ui, data.clone());
-    split.window("s");
+    split.list_beside('s');
     split.keys("/PAY-151");
     split.key(ENTER);
     split.keys("gs");
-    split.window("h");
+    split.window("k");
     assert!(split.ui.shows("1 Overview"), "{}", split.ui.text());
     data.account.clone_from(&other.account);
     show(&mut split.ui, data);

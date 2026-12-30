@@ -15,6 +15,7 @@ use crate::domain::proof::{
 };
 use crate::domain::work::{Phase, WorkId, WorkView};
 use crate::domain::{self, Snapshot};
+use crate::ui::forms::check;
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::proof::Proven;
 use crate::ui::signs;
@@ -273,7 +274,7 @@ fn draw_check(doc: &mut Doc, check: &SeenCheck) {
     }
     let who = match by {
         CheckBy::Agents => "This was agreed before the build.",
-        CheckBy::User => "You went on with this check.",
+        CheckBy::User => "You chose this check.",
         CheckBy::AfterAnswer => {
             "An agent named this check after your answer. No other agent read it before the build."
         }
@@ -373,8 +374,13 @@ fn name(target: &Target, line: Option<u32>) -> String {
 }
 
 impl Detail {
-    /// The proof under the cursor, if it opens.
-    pub(super) fn proof_at_cursor(&self, s: &Snapshot) -> Option<Proven> {
+    /// What is here about them is from before.
+    pub(in crate::ui) fn read_proofs_again(&mut self, work: WorkId) {
+        self.looks.read_again(&domain::Subject::Proofs(work));
+    }
+
+    /// The criterion under the cursor, with what is known about its proof.
+    pub(super) fn criterion_at_cursor(&self, s: &Snapshot) -> Option<Proven> {
         if self.tab != Tab::Overview {
             return None;
         }
@@ -384,10 +390,28 @@ impl Detail {
             let mut proofs = self.looks.proofs(work.id)?.criteria.iter().flatten();
             let proof =
                 proofs.find(|proof| parts(work.id, &proof.criterion).contains(&row.part))?;
-            proof.opens.is_some().then(|| Proven {
+            Some(Proven {
                 work: work.id,
                 proof: proof.clone(),
             })
+        })
+    }
+
+    /// Whether the user can say how the criterion under the cursor gets checked. `None` if
+    /// there is no criterion.
+    pub(in crate::ui) fn may_set_check(&self, s: &Snapshot) -> Option<bool> {
+        let proven = self.criterion_at_cursor(s)?;
+        Some(check::work_of(&proven, s).is_some())
+    }
+
+    /// Whether the user can go to a criterion here, to say how it gets checked.
+    pub(in crate::ui) fn has_checks_to_set(&self, s: &Snapshot) -> bool {
+        let subject = Subject::find(&self.item, s).filter(|_| self.tab == Tab::Overview);
+        let works = subject.as_ref().map(works).unwrap_or_default();
+        works.into_iter().any(|work| {
+            let page = self.looks.proofs(work.id);
+            let criteria = page.and_then(|page| page.criteria.as_ref());
+            !work.phase.is_over() && criteria.is_some_and(|all| !all.is_empty())
         })
     }
 }
