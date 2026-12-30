@@ -49,7 +49,7 @@ The most important keys. Press `?` in cruisectl for all of them. It begins with 
 | `e` | Edit a story or code |
 | `c` | Comment on the story |
 | `C` | Answer a comment |
-| `E` | Edit your comment |
+| `E` | Edit comment or check |
 | `T` | Log time |
 | `B` | Start or end a sprint |
 | `S` | Open a shell |
@@ -338,7 +338,7 @@ The Overview tab of such a story shows in one row how far it is, from the plan t
 
 The pull request says the same for colleagues, as its text is written when nothing is left to do for the agent: for each criterion what shows it and where that was seen, those without a proof first. It says what cruisectl saw at that moment, so a check that runs again later changes nothing there. If the criteria of the story change after that, cruisectl writes this anew, but doesn't start another review. If Jira doesn't answer, the text is about the criteria that the second agent had, and cruisectl writes it anew once Jira answers. Once the pull request is ready for review, it leaves the text alone. Tests, files and checks have the names that everybody can see on GitHub, also in a public repo. If such a name has something private in it, such as a secret, only the kind and the place are there.
 
-If checks were planned before the build, each criterion in the Overview tab also shows its check and who agreed to it. A proof of another kind, or a run with another name, still counts, but it stands there as `Not as agreed` with a `!`, so that you look at it. A test in another file is only mentioned. If the second agent named the proof without knowing the check, the proof gets a `!` too, because nobody has compared the two. If the check is to look at something in the app, no agent can prove it: cruisectl asks you to look, whatever the second agent names. A check that an agent named after your answer or after an objection was read by nobody else before the build, so cruisectl calls it planned, not agreed. The pull request doesn't mention the planned checks. To review the change, the second agent gets these checks too, also those that an agent made of your answer. It is told to name the planned proof if it is there and shows enough, and otherwise to say what is wrong with it.
+If checks were planned before the build, each criterion in the Overview tab also shows its check and who agreed to it. A proof of another kind, or a run with another name, still counts, but it stands there as `Not as agreed` with a `!`, so that you look at it. A test in another file is only mentioned. If the second agent named the proof without knowing the check, for example because you changed the check later, the proof gets a `!` too, because nobody has compared the two. If the check is to look at something in the app, no agent can prove it: cruisectl asks you to look, whatever the second agent names. A check that an agent named after your answer or after an objection was read by nobody else before the build, so cruisectl calls it planned, not agreed. Press `E` on a criterion, in the list or below, to say yourself how to check it. The pull request doesn't mention the planned checks. To review the change, the second agent gets these checks too, also those that an agent made of your answer. It is told to name the planned proof if it is there and shows enough, and otherwise to say what is wrong with it.
 
 A proof only says that this test passed. Whether it tests the right thing, you have to judge.
 
@@ -347,6 +347,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 | `a` | Go on after a question, on the Agent tab. It shows the whole question first. After a pause it also works in `:queue`. If you have logged in to GitHub as somebody else since the story was handed over, it asks whether the work goes on as that login. If the agent has weakened a check, two agents can't agree, the agent did nothing about a note of yours, or the title or the description of the pull request is wrong, it opens the page where you decide |
 | `r` | Check the story again while cruisectl asks whether it is ready, or have an agent try again that failed at the planned checks, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
 | `A` | Go on without Copilot in this story, after a question |
+| `O` | Call it good enough. Once the rounds are used up and an agent still finds something important, you see all of that and can leave it as it is. What is less important needs no answer, the pull request names it anyway. You can change the reason, which others can read in the pull request |
 | `p` | Send the pull request to the team, also from `:queue` |
 | `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. Your notes on lines go along. `PgDn` and `PgUp` move a long question. An agent in a terminal [gets only your notes](guide.md#an-agent-for-a-story). It also works in the Changes tab, beside the work folder of the agent |
 | `P` | Pause the work, also before it has begun. A step that runs is cut short, and `a` lets the work go on |
@@ -372,6 +373,8 @@ With `copilot_review`, cruisectl also asks Copilot on GitHub for a review of eve
 The first review reads the whole change. Each later one looks at the earlier findings and at what has changed since, so that the reviews come to an end. It reads the whole change again if the title, the description or the criteria of the story have changed, or if cruisectl can't tell what has changed since.
 
 A finding is important if a criterion isn't met, if a user or a colleague would notice it, if somebody can lose data or money or can see or do what they may not, if a test only pretends, or if the title or the description of the pull request is wrong or leaves out something important. The reviewer decides that by this rule.
+
+If something is still open once the rounds are used up, cruisectl asks you. You can let the agent go on, tell it what to do, or press `O` on the Agent tab to call it good enough. Then no agent works on these findings any more, and the pull request names them with your reason.
 
 The first agent has to fix the important findings, or say why one is wrong. Then the reviewer looks at that reason. If it doesn't agree, you decide. On the Agent tab, `a` opens the same page, which shows what each of the two says: `x` has the finding fixed, and `a` leaves it for a reason of at most 300 characters, which others can read in the pull request. The work goes on once you have decided all of them. Your decision counts more than what any agent says about it. An agent can't settle a finding by itself.
 

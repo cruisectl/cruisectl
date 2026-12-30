@@ -191,6 +191,9 @@ pub enum Wish {
         /// about it.
         is_wanted: bool,
     },
+    /// These findings of our agents are good enough as they are, see
+    /// [`Hold::findings_to_leave`].
+    LeaveRest(Vec<Open>),
     /// What the user says about a file that lacks something of the main branch.
     DecideLoss {
         file: LostFile,

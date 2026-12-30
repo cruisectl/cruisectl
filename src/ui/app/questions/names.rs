@@ -191,7 +191,7 @@ fn of_request(request: &WorkRequest) -> &'static str {
         UserWish::HandBack => "Hand back",
         UserWish::Accept { .. } => "Accept",
         UserWish::Decide { leave: None, .. } => "Fix",
-        UserWish::Decide { .. } => "Leave it",
+        UserWish::Decide { .. } | UserWish::LeaveRest(_) => "Leave it",
         UserWish::DecideLoss { agreed: None, .. } => "Put back",
         UserWish::DecideLoss { .. } => "It's fine",
         UserWish::SetCheck { .. } => "Change the check",

@@ -14,7 +14,7 @@ fn at(tab: Tab) -> Place {
         run: None,
         seen: None,
         said: None,
-        proof: None,
+        criterion: None,
         merge: None,
     }
 }

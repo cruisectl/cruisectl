@@ -86,7 +86,7 @@ impl Works {
         let asked = page.to_settle.as_ref().map(|asked| &asked.what);
         let has_findings = matches!(
             asked,
-            Some(Unsettled::Disputed(_) | Unsettled::WrongWords(_))
+            Some(Unsettled::Disputed(_) | Unsettled::WrongWords(_) | Unsettled::Left(_))
         );
         if has_findings && !known.is_review_whole {
             page.unread.push(NO_FINDINGS.into());

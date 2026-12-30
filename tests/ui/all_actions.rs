@@ -4,6 +4,7 @@ use std::fmt::Write;
 use std::sync::OnceLock;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
+use cruisectl::domain::proof::SeenCheck;
 use cruisectl::domain::work::{Hold, Phase};
 use cruisectl::domain::{
     Actor, AiRequest, AiResult, AiStory, DeedId, Denied, Doubt, How, Mute, PostStage, Right,
@@ -19,6 +20,7 @@ use ratatui::layout::Position;
 use uuid::Uuid;
 
 use super::accounts;
+use super::changing_checks::at_criterion;
 use super::clicks::{offers, split};
 use super::detail_support::{detail, open_tab, pr, show, story, tab, two_prs, with};
 use super::lists::{cursor_row, go_to, log_entry, open, with_log, without_cursor};
@@ -952,6 +954,30 @@ fn each_impossible_entry_says_why_in_a_story_and_a_pull_request() {
         ],
     );
     check_reasons(&[story_of, without_pr, run, own]);
+}
+
+#[test]
+fn each_impossible_entry_says_why_on_a_criterion() {
+    let running: Reasons = (
+        "a criterion",
+        || at_criterion(one(|_| {}), Some(SeenCheck::Open)),
+        &[("E", None)],
+    );
+    let ended: Reasons = (
+        "a criterion of a work that has ended",
+        || at_criterion(one(|work| work.phase = Phase::Merged), None),
+        &[("E", Some("its work has ended"))],
+    );
+    let beside: Reasons = (
+        "the Overview, above the criteria",
+        || {
+            let mut ui = at_criterion(one(|_| {}), Some(SeenCheck::Open));
+            ui.keys("gg");
+            ui
+        },
+        &[("E", Some("go to a criterion first"))],
+    );
+    check_reasons(&[running, ended, beside]);
 }
 
 #[test]

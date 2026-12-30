@@ -132,6 +132,7 @@ impl Subject {
                     | Cmd::Answer
                     | Cmd::Rerun
                     | Cmd::WithoutCopilot
+                    | Cmd::LeaveRest
                     | Cmd::Pause
                     | Cmd::TakeOver
                     | Cmd::Shell
