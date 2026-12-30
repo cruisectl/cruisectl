@@ -3,9 +3,11 @@
 
 use serde_json::Value;
 
-use super::{NAME, failed};
+use super::NAME;
 use crate::agent::Sign;
-use crate::agent::ending::NO_SUCH_LEVEL;
+use crate::agent::reasons::{
+    BAD_LEVEL, BAD_MODEL, BAD_REQUEST, Reason, SERVICE_PROBLEM, TASK_REFUSED, TOO_LONG, UNKNOWN,
+};
 use crate::agent::words::Words;
 use crate::ai;
 use crate::domain::work::StepEnd;
@@ -21,21 +23,8 @@ enum Kind {
     Login,
     /// The service doesn't answer any more for a while, or before somebody pays.
     Limit,
-    Other {
-        why: &'static str,
-        again: bool,
-    },
+    Other(Reason),
 }
-
-const TOO_LONG: Kind = Kind::Other {
-    why: "stopped, because the conversation got too long for the model",
-    again: false,
-};
-
-const BAD_LEVEL: Kind = Kind::Other {
-    why: NO_SUCH_LEVEL,
-    again: false,
-};
 
 impl Fault {
     pub fn read(message: &str) -> Self {
@@ -47,7 +36,7 @@ impl Fault {
         let field = error.as_ref().map(|error| &error["error"]["param"]);
         let is_level = field.is_some_and(|field| field == "reasoning.effort");
         let kind = if is_level {
-            BAD_LEVEL
+            Kind::Other(BAD_LEVEL)
         } else {
             kind(words, is_raw)
         };
@@ -58,13 +47,13 @@ impl Fault {
     }
 
     pub fn is_too_long(&self) -> bool {
-        self.kind == TOO_LONG
+        self.kind == Kind::Other(TOO_LONG)
     }
 
     pub fn sign(&self) -> Sign {
         match self.kind {
             Kind::Limit => Sign::Limit { until: None },
-            Kind::Login | Kind::Other { .. } => Sign::Alive,
+            Kind::Login | Kind::Other(_) => Sign::Alive,
         }
     }
 
@@ -73,14 +62,14 @@ impl Fault {
             Kind::Login => StepEnd::Login(ai::Program::Codex.login_command().into()),
             // It says a time only for an account, and in no form that can be read safely.
             Kind::Limit => StepEnd::UsageLimit { until: None },
-            Kind::Other { why, again } => failed(format!("{NAME} {why}"), again),
+            Kind::Other(reason) => reason.end(NAME),
         }
     }
 }
 
 fn kind(message: &str, is_raw: bool) -> Kind {
     let has = |parts: &[&str]| parts.iter().any(|part| message.contains(part));
-    let (why, again) = if has(&["401 Unauthorized"]) {
+    let reason = if has(&["401 Unauthorized"]) {
         return Kind::Login;
     } else if has(&[
         "Quota exceeded",
@@ -91,13 +80,13 @@ fn kind(message: &str, is_raw: bool) -> Kind {
     ]) {
         return Kind::Limit;
     } else if has(&["does not exist or you do not have access"]) {
-        ("can't use the model in your settings", false)
+        BAD_MODEL
     } else if has(&["ran out of room in the model's context window"]) {
-        return TOO_LONG;
+        TOO_LONG
     } else if has(&["Invalid prompt", "flagged"]) {
-        ("got no answer, because the model refused this task", false)
+        TASK_REFUSED
     } else if is_raw || has(&["400 Bad Request", "403 Forbidden"]) {
-        ("sent a request that was refused", false)
+        BAD_REQUEST
     } else if has(&[
         "high demand",
         "tream disconnected",
@@ -106,9 +95,9 @@ fn kind(message: &str, is_raw: bool) -> Kind {
         "imeout",
         "status 50",
     ]) {
-        ("got no answer, because its service has a problem", true)
+        SERVICE_PROBLEM
     } else {
-        ("stopped with an error", true)
+        UNKNOWN
     };
-    Kind::Other { why, again }
+    Kind::Other(reason)
 }

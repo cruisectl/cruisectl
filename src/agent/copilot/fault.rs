@@ -2,8 +2,11 @@
 
 use serde_json::Value;
 
-use super::{NAME, failed};
+use super::NAME;
 use crate::agent::Sign;
+use crate::agent::reasons::{
+    BAD_MODEL, BAD_REQUEST, BLOCKED, Reason, SERVICE_PROBLEM, TOO_LONG, UNKNOWN,
+};
 use crate::agent::words::Words;
 use crate::ai;
 use crate::domain::work::{LimitKind, StepEnd};
@@ -21,16 +24,9 @@ enum Kind {
     Limit,
     /// Our limit for the money.
     Price,
-    Other {
-        why: &'static str,
-        again: bool,
-    },
+    Other(Reason),
 }
 
-const TOO_LONG: Kind = Kind::Other {
-    why: "stopped, because the conversation got too long for the model",
-    again: false,
-};
 /// It says this in place of the model, and calls the end a success.
 const FILTERED: &str =
     "The model returned no content because the response was blocked by content filtering.";
@@ -48,16 +44,13 @@ impl Fault {
     /// If these words of the model are none of it.
     pub fn in_words(words: &str) -> Option<Self> {
         (words == FILTERED).then(|| Self {
-            kind: Kind::Other {
-                why: "got no answer, because its service has blocked it",
-                again: true,
-            },
+            kind: Kind::Other(BLOCKED),
             words: words.into(),
         })
     }
 
     pub fn is_too_long(&self) -> bool {
-        self.kind == TOO_LONG
+        self.kind == Kind::Other(TOO_LONG)
     }
 
     pub fn sign(&self) -> Sign {
@@ -73,7 +66,7 @@ impl Fault {
             // It only says it in a sentence.
             Kind::Limit => StepEnd::UsageLimit { until: None },
             Kind::Price => StepEnd::Limit(LimitKind::Price),
-            Kind::Other { why, again } => failed(format!("{NAME} {why}"), again),
+            Kind::Other(reason) => reason.end(NAME),
         }
     }
 }
@@ -85,28 +78,17 @@ fn kind(error: &Value, message: &str) -> Kind {
         "authorization" | "authentication" => Kind::Login,
         "quota" | "rate_limit" => Kind::Limit,
         "session_limits" => Kind::Price,
-        _ if of_service == "model_max_prompt_tokens_exceeded" => TOO_LONG,
-        _ if code == "empty_turn" => Kind::Other {
-            why: "got an empty answer from the model",
-            again: true,
-        },
-        _ if message.contains("is not available") && message.contains("Model") => Kind::Other {
-            why: "can't use the model in your settings",
-            again: false,
-        },
+        _ if of_service == "model_max_prompt_tokens_exceeded" => Kind::Other(TOO_LONG),
+        _ if code == "empty_turn" => {
+            Kind::Other(Reason::again("got an empty answer from the model"))
+        }
+        _ if message.contains("is not available") && message.contains("Model") => {
+            Kind::Other(BAD_MODEL)
+        }
         _ => match error["statusCode"].as_u64() {
-            Some(400..500) => Kind::Other {
-                why: "sent a request that was refused",
-                again: false,
-            },
-            Some(500..) => Kind::Other {
-                why: "got no answer, because its service has a problem",
-                again: true,
-            },
-            _ => Kind::Other {
-                why: "stopped with an error",
-                again: true,
-            },
+            Some(400..500) => Kind::Other(BAD_REQUEST),
+            Some(500..) => Kind::Other(SERVICE_PROBLEM),
+            _ => Kind::Other(UNKNOWN),
         },
     }
 }

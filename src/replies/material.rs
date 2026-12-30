@@ -188,18 +188,12 @@ impl<'a> Material<'a> {
 
     /// What is missing in a thread stands there.
     pub fn left_out(&self) -> Vec<String> {
-        let mut words = Vec::new();
-        let mut threads = 0;
-        for gap in &self.gaps {
-            match gap {
-                ReplyGap::Title => words.push("the end of the title".into()),
-                ReplyGap::Text => words.push("the end of the text of the pull request".into()),
-                ReplyGap::MoreComments => words.push("some comments".into()),
-                ReplyGap::Thread(_, ThreadGap::NewestUnread | ThreadGap::NoRoom) => threads += 1,
-                ReplyGap::Thread(..) => {}
-            }
-        }
-        match threads {
+        let gaps = self.gaps.iter();
+        let words = gaps.filter_map(ReplyGap::words).map(String::from);
+        let mut words: Vec<_> = words.collect();
+        let is_all_missing =
+            |gap: &&ReplyGap| matches!(gap, ReplyGap::Thread(_, gap) if gap.part().is_none());
+        match self.gaps.iter().filter(is_all_missing).count() {
             0 => {}
             1 => words.push("1 thread with comments".into()),
             many => words.push(format!("{many} threads with comments")),
@@ -284,13 +278,7 @@ impl<'a> Shown<'a> {
             .map(|one| json!({"who": one.who, "waits": one.waits, "text": one.text}));
         let left_out = self.gaps.iter().map(|gap| match gap {
             ThreadGap::NewestUnread => "the newest remarks",
-            ThreadGap::NoRoom => "everything",
-            ThreadGap::WaitingRemarks => "older remarks that wait",
-            ThreadGap::OlderRemarks => "older remarks that don't wait",
-            ThreadGap::OtherComments => "other comments below the pull request",
-            ThreadGap::LongRemark => "the end of a remark",
-            ThreadGap::Lines => "some of the lines",
-            ThreadGap::PrivateLines => "the lines, which look like a key or a login",
+            gap => gap.part().unwrap_or("everything"),
         });
         let about = self.thread.about.map(|(first, last)| {
             if first == last {

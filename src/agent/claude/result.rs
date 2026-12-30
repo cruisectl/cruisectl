@@ -2,9 +2,12 @@
 
 use serde_json::Value;
 
+use super::NAME;
 use super::fault::{BAD_LOGIN, Fault, Limit, explain};
-use super::{NAME, failed};
-use crate::agent::ending::{NO_ANSWER, NO_SUCH_LEVEL, micro_dollars, wrong_form};
+use crate::agent::ending::{NO_ANSWER, micro_dollars, wrong_form};
+use crate::agent::reasons::{
+    BAD_LEVEL, BAD_REQUEST, CUT_OFF, IDLE, Reason, SERVICE_PROBLEM, UNKNOWN, UNKNOWN_MODEL, failed,
+};
 use crate::agent::used::UsedTokens;
 use crate::agent::words::{Words, shown};
 use crate::domain::work::{LimitKind, StepEnd, Yield};
@@ -95,7 +98,7 @@ impl Outcome {
             Kind::Success | Kind::Tool => StepEnd::Done(Yield::Nothing),
             Kind::Refused => failed("The model refused this task", false),
             Kind::Cut => cut(),
-            Kind::Idle => failed(format!("{NAME} ended without doing anything"), true),
+            Kind::Idle => IDLE.end(NAME),
             Kind::MaxTurns => StepEnd::Limit(LimitKind::Turns),
             Kind::MaxBudget => StepEnd::Limit(LimitKind::Price),
             Kind::NoAnswer => wrong_form(NO_ANSWER),
@@ -114,22 +117,20 @@ impl Outcome {
                 again,
             );
         }
-        let (why, again) = match fault {
-            Some("model_not_found") => ("doesn't know the model in your settings", false),
-            Some("account_on_hold") => ("can't work, because your account is on hold", false),
-            Some("oauth_org_not_allowed") => ("isn't allowed for your organization", false),
+        let reason = match fault {
+            Some("model_not_found") => UNKNOWN_MODEL,
+            Some("account_on_hold") => Reason::once("can't work, because your account is on hold"),
+            Some("oauth_org_not_allowed") => Reason::once("isn't allowed for your organization"),
             // The field of the request that says how hard the model thinks.
             Some("invalid_request") if self.words.text().contains("output_config.effort") => {
-                (NO_SUCH_LEVEL, false)
+                BAD_LEVEL
             }
-            Some("invalid_request") => ("sent a request that was refused", false),
-            Some("cloud_credential_error") => ("found no login for your cloud", false),
-            Some("server_error" | "overloaded" | "rate_limit") => {
-                ("got no answer, because its service has a problem", true)
-            }
-            _ => ("stopped with an error", true),
+            Some("invalid_request") => BAD_REQUEST,
+            Some("cloud_credential_error") => Reason::once("found no login for your cloud"),
+            Some("server_error" | "overloaded" | "rate_limit") => SERVICE_PROBLEM,
+            _ => UNKNOWN,
         };
-        failed(format!("{NAME} {why}"), again)
+        reason.end(NAME)
     }
 }
 
@@ -181,7 +182,7 @@ fn success(event: &Value) -> Kind {
 }
 
 fn cut() -> StepEnd {
-    failed(format!("{NAME} stopped before the agent was done"), true)
+    CUT_OFF.end(NAME)
 }
 
 /// An error has a list of texts instead of one.

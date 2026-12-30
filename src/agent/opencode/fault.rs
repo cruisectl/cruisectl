@@ -3,8 +3,11 @@
 use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 
-use super::{NAME, Service, failed};
+use super::{NAME, Service};
 use crate::agent::Sign;
+use crate::agent::reasons::{
+    BAD_MODEL, BAD_REQUEST, CUT_OFF, Reason, SERVICE_PROBLEM, TASK_REFUSED, UNKNOWN, UNKNOWN_MODEL,
+};
 use crate::agent::words::Words;
 use crate::ai;
 use crate::domain::work::StepEnd;
@@ -12,8 +15,6 @@ use crate::domain::work::StepEnd;
 /// No limit lasts longer. An agent can write lines like those of its program, and that
 /// may not stop a work for years.
 const MOST_WAIT: SignedDuration = SignedDuration::from_hours(8 * 24);
-
-const REFUSED: &str = "sent a request that was refused";
 
 pub(super) struct Fault {
     kind: Kind,
@@ -28,10 +29,7 @@ enum Kind {
     Login,
     /// The service doesn't answer any more for a while, or before somebody pays.
     Limit,
-    Other {
-        why: &'static str,
-        again: bool,
-    },
+    Other(Reason),
 }
 
 impl Fault {
@@ -50,7 +48,7 @@ impl Fault {
     pub fn sign(&self) -> Sign {
         match self.kind {
             Kind::Limit => Sign::Limit { until: self.until },
-            Kind::Login | Kind::Other { .. } => Sign::Alive,
+            Kind::Login | Kind::Other(_) => Sign::Alive,
         }
     }
 
@@ -58,16 +56,16 @@ impl Fault {
         match self.kind {
             // There is no login. Our own proxy answers like that to what it doesn't let
             // through.
-            Kind::Login if service.is_local() => failed(format!("{NAME} {REFUSED}"), false),
+            Kind::Login if service.is_local() => BAD_REQUEST.end(NAME),
             Kind::Login => StepEnd::Login(ai::Program::OpenCode.login_command().into()),
             Kind::Limit => StepEnd::UsageLimit { until: self.until },
-            Kind::Other { why, again } => failed(format!("{NAME} {why}"), again),
+            Kind::Other(reason) => reason.end(NAME),
         }
     }
 }
 
 fn kind(name: &str, message: &str) -> Kind {
-    let (why, again) = match name {
+    let reason = match name {
         "provider.auth" => return Kind::Login,
         // It has tried for a while already when it says the first one.
         "provider.rate-limit"
@@ -78,26 +76,24 @@ fn kind(name: &str, message: &str) -> Kind {
         | "provider.free-limit"
         | "provider.chatgpt-workspace-limit" => return Kind::Limit,
         "provider.go-active" | "provider.go-access" => {
-            ("can't use the model in your settings with your plan", false)
+            Reason::once("can't use the model in your settings with your plan")
         }
-        "provider.invalid-request" => (REFUSED, false),
-        "provider.content-filter" => ("got no answer, because the model refused this task", false),
-        "provider.no-route" | "provider.unsupported-operation" => {
-            ("can't use the model in your settings", false)
-        }
+        "provider.invalid-request" => BAD_REQUEST,
+        "provider.content-filter" => TASK_REFUSED,
+        "provider.no-route" | "provider.unsupported-operation" => BAD_MODEL,
         "provider.internal"
         | "provider.unknown"
         | "provider.invalid-output"
         | "provider.timeout"
-        | "provider.transport" => ("got no answer, because its service has a problem", true),
-        "output-limit" => ("stopped before the agent was done", true),
+        | "provider.transport" => SERVICE_PROBLEM,
+        "output-limit" => CUT_OFF,
         _ if ["Model not found", "Model unavailable"]
             .iter()
             .any(|start| message.starts_with(start)) =>
         {
-            ("doesn't know the model in your settings", false)
+            UNKNOWN_MODEL
         }
-        _ => ("stopped with an error", true),
+        _ => UNKNOWN,
     };
-    Kind::Other { why, again }
+    Kind::Other(reason)
 }
