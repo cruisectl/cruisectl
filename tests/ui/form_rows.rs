@@ -82,18 +82,23 @@ fn the_name_of_the_chosen_field_looks_the_same_in_every_form() {
         (merging(|_| {}), "How"),
         (new_story_support::form(), "Title*"),
         (posts_support::form_with(time_page()), "Time spent"),
+        (
+            posts_support::form_with(time_page()),
+            "Comment, if you like",
+        ),
         (starting::form(), "Repo"),
+        (starting::form(), "You tell the agent"),
     ];
     let (here, dim) = (on_white().here(), on_white().dim());
     for (ui, name) in forms {
         let mut ui = in_colors(ui);
-        let chosen = look_of(&ui, name);
-        assert_eq!(
-            chosen,
-            (here.fg, here.add_modifier),
-            "{name}\n{}",
-            ui.text()
-        );
+        let is_chosen = |ui: &Ui| look_of(ui, name) == (here.fg, here.add_modifier);
+        for _ in 0..8 {
+            if !is_chosen(&ui) {
+                ui.key(KeyCode::Tab);
+            }
+        }
+        assert!(is_chosen(&ui), "{name}\n{}", ui.text());
 
         ui.key(KeyCode::Tab);
 
