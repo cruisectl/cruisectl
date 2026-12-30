@@ -504,6 +504,12 @@ impl App {
         if matches!(request, WorkRequest::PutAway(_)) {
             self.read_noticed_again();
         }
+        if let WorkRequest::Tell { work, what, .. } = &request
+            && let UserWish::SetCheck { .. } = what
+            && let Some(detail) = &mut self.detail
+        {
+            detail.read_proofs_again(*work);
+        }
         if let WorkRequest::Start(order) = request {
             return self.on_handed_over(id, &order, way, outcome);
         }

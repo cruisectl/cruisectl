@@ -129,7 +129,7 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::Stop, "stop", "Stop or reject", "Actions", &["x"]),
     action(Cmd::Comment, "comment", "Comment on the story", "Actions", &["c"]),
     action(Cmd::Answer, "answer", "Answer a comment", "Actions", &["C"]),
-    action(Cmd::EditComment, "edit_comment", "Edit your comment", "Actions", &["E"]),
+    action(Cmd::EditComment, "edit_comment", "Edit comment or check", "Actions", &["E"]),
     action(Cmd::LogTime, "log_time", "Log time", "Actions", &["T"]),
     action(Cmd::Edit, "edit", "Edit a story or code", "Actions", &["e"]),
     action(Cmd::Rerun, "rerun", "Run again or go on", "Actions", &["r"]),

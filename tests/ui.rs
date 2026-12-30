@@ -16,6 +16,7 @@ mod ui {
     mod changed_split;
     mod changes;
     mod changes_rows;
+    mod changing_checks;
     mod choosing;
     mod choosing_columns;
     mod choosing_looks;
