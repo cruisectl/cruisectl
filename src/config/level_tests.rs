@@ -36,7 +36,7 @@ fn a_level_stands_behind_the_model() {
 fn a_level_that_a_program_does_not_know_is_a_mistake() {
     for (agent, level, known) in [
         ("agy", "minimal", "none, low, medium, high, xhigh or max"),
-        ("claude", "hihg", "low, medium, high, xhigh or max"),
+        ("claude", "extreme", "low, medium, high, xhigh or max"),
         ("codex", "ultra", "low, medium, high, xhigh or max"),
         ("codex", "High", "low, medium, high, xhigh or max"),
         ("codex", "", "low, medium, high, xhigh or max"),

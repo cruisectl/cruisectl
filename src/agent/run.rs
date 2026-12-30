@@ -288,18 +288,14 @@ impl StepRunner for Runner {
         let errors = piped.errors().await;
         let is_failure = end.end.failure().is_some();
         let is_lost = is_failure && program.has_lost(&errors) && self.is_gone(*work, &job).await;
-        let is_bad_login = is_failure && has_ended(&followed) && program.has_bad_login(&errors);
-        let is_bad_level = is_failure && has_ended(&followed) && program.has_bad_level(&errors);
-        let mut end = AgentEnd {
-            is_conversation_lost: is_lost && !is_bad_login,
-            ..explain(end, &errors)
+        let told = self.told_in_errors(program.as_ref(), &errors, login.is_outdated, &job);
+        let told = told.filter(|_| is_failure && has_ended(&followed));
+        let explained = explain(end, &errors);
+        let end = AgentEnd {
+            is_conversation_lost: is_lost && told.is_none(),
+            end: told.unwrap_or(explained.end),
+            ..explained
         };
-        if is_bad_login {
-            end.end = self.after_bad_login(login.is_outdated, &job);
-        } else if is_bad_level {
-            let why = format!("{} {NO_SUCH_LEVEL}", job.choice.program.name());
-            end.end = StepEnd::Failed { why, again: false };
-        }
         self.without_login(work, end).await
     }
 }
@@ -333,12 +329,25 @@ impl Runner {
         (place, job)
     }
 
-    /// Its program said only beside its output that the service refuses the login.
-    fn after_bad_login(&self, is_outdated: bool, job: &StepJob) -> StepEnd {
-        if is_outdated {
-            return renewed_elsewhere();
+    /// Why the step ended, if its program said that only beside its output.
+    fn told_in_errors(
+        &self,
+        program: &dyn Program,
+        errors: &str,
+        is_outdated: bool,
+        job: &StepJob,
+    ) -> Option<StepEnd> {
+        if program.has_bad_login(errors) {
+            return Some(if is_outdated {
+                renewed_elsewhere()
+            } else {
+                StepEnd::Login(self.login_command(job))
+            });
         }
-        StepEnd::Login(self.login_command(job))
+        program.has_bad_level(errors).then(|| {
+            let why = format!("{} {NO_SUCH_LEVEL}", job.choice.program.name());
+            StepEnd::Failed { why, again: false }
+        })
     }
 
     /// Whether the conversation of this job has no file any more. The program and

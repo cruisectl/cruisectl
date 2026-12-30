@@ -426,7 +426,7 @@ Once a pull request is merged, or you drop a story, cruisectl forgets the agent'
 
 Claude Code, OpenCode, Codex, Antigravity CLI and GitHub Copilot CLI can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one.
 
-Behind the model you can say how hard it thinks, as in `"codex: gpt-6-sol#medium"`. A higher level often gives better work, but takes longer and costs more. The level counts for every step and in a terminal. If several folders of the repo name this model, all have to name the same level.
+Behind the model you can say how hard it thinks, as in `"codex: gpt-6-sol#medium"`. A higher level often gives better work, but takes longer and costs more. The level counts for every step and in a terminal, and you can name one in `programs` under `[ai]` too. If several folders of the repo name this model, all have to name the same level.
 
 | Agent | Levels |
 |---|---|

@@ -26,7 +26,7 @@ use crate::agent::task::task;
 use crate::agent::verdict::Verdict;
 use crate::agent::words::start_of;
 use crate::agent::{AgentPlace, Runner, StepJob};
-use crate::ai;
+use crate::ai::{self, model_options};
 use crate::domain::Price;
 use crate::domain::work::WorkId;
 use crate::pty::{AgentHome, Piped};
@@ -226,9 +226,7 @@ pub(super) fn command(job: &StepJob, goes_on: Option<Uuid>) -> Call {
         "--disable-slash-commands".into(),
     ];
     arguments.extend(goes_on.map(|id| format!("--conversation={id}")));
-    // In one argument, so that no name can become an option.
-    let model = job.choice.model.as_ref();
-    arguments.extend(model.map(|model| format!("--model={model}")));
+    arguments.extend(model_options(job.choice.model.as_deref(), "--effort"));
     Call {
         program: ai::Program::Antigravity.command(),
         arguments,

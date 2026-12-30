@@ -453,7 +453,7 @@ leave_terminal = "f9"
 [[repos]]
 path = "~/work/web"
 jira_projects = ["PAY"] # these stories find this repo first
-agents = ["claude"] # or "claude: opus" for a model
+agents = ["claude"] # or "claude: opus" for a model, and "claude: opus#high" for how hard it thinks
 ```
 
 If `agents` is missing or empty there, the form asks whether an agent may see the code of this repo. Choose one with `←` and `→`: the form says what it would see, who gets that, and what changes for your stories. `Ctrl+s` allows it and writes it into `agents`, in each folder of the repo, and the form goes on with that agent. Nothing starts until you press `Ctrl+s` once more. To take it back, take the agent out of `agents` again, in each folder of the repo. If the agent can't work on your computer, the form says why and changes nothing.
