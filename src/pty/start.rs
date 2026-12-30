@@ -210,7 +210,7 @@ fn for_agent(
     // The user may have set the same ones, for their own programs.
     let ours = agent_home.iter().flat_map(|home| home.variables.clone());
     let secrets = agent_home.iter().flat_map(|home| &home.secrets);
-    let secrets = secrets.map(|(name, value)| ((*name).into(), value.expose().into()));
+    let secrets = secrets.map(|secret| (secret.name.into(), secret.value.as_str().into()));
     for (name, value) in ours.chain(secrets).chain(network.variables()) {
         variables.retain(|(other, _)| *other != name);
         variables.push((name, value));

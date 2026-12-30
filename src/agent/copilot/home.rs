@@ -21,8 +21,7 @@ use crate::domain::work::{Conversation, WorkId};
 use crate::files;
 use crate::git::delete_folder;
 use crate::paths::create_private_dir;
-use crate::pty::{AgentHome, HomeLock};
-use crate::secrets::Secret;
+use crate::pty::{AgentHome, HomeLock, HomeSecret};
 
 /// Only such a token has rights that the user has chosen one by one. The others are logins that
 /// may do more, such as `gho_` of the GitHub CLI.
@@ -199,7 +198,10 @@ fn fill(step: &StepHome, token: String, rights: Rights, lock: HomeLock) -> io::R
         own: vec![(KEPT, step.own.join(KEPT))],
         // No file of the home has it, and Copilot keeps it from the commands of the agent. One
         // that looks for it can still find it, which is why it may only be such a token.
-        secrets: vec![(TOKEN.name, Secret::from(token))],
+        secrets: vec![HomeSecret {
+            name: TOKEN.name,
+            value: token.into(),
+        }],
         lock: Some(lock),
         ..AgentHome::new(folder)
     })

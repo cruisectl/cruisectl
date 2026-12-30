@@ -108,7 +108,7 @@ These are the services that agents reach:
 - OpenCode with a model of Ollama: only this model, on your computer
 - Codex: `api.openai.com`
 - Gemini CLI: `generativelanguage.googleapis.com`
-- GitHub Copilot CLI: `api.github.com`, `api.githubcopilot.com`, and the same with `individual`, `business` or `enterprise` before `githubcopilot.com`
+- GitHub Copilot CLI: `api.github.com`, `api.githubcopilot.com`, `api.individual.githubcopilot.com`, `api.business.githubcopilot.com` and `api.enterprise.githubcopilot.com`
 
 `:report` asks Jira and GitHub what you did on some days when you open it or press `R`. While it is open, it asks again by itself if somebody else logs in, or if the connection to the engine broke before the answer came. For that, Jira gets the ID of your account and the dates. cruisectl looks through the stories of your board's projects that changed since then, with their history, comments and logged time, also those of other people, and shows only what is yours. On GitHub it does the same with the pull requests, commits and deployments of the repos in your settings. The report isn't stored and goes to nobody, unless you copy it, save it in a file or let an AI [turn it into text](#a-report-as-text).
 

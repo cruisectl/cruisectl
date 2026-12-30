@@ -7,7 +7,6 @@ use rustix::fs::{CWD, Mode, mkfifoat};
 
 use super::super::*;
 use super::fake::{Fake, SECRET, finish, has_sandbox, write};
-use crate::secrets::Secret;
 
 /// With one place of each kind in it.
 fn home(fake: &Fake) -> AgentHome {
@@ -204,7 +203,10 @@ async fn a_secret_of_the_home_is_only_in_the_variables() {
     }
     let fake = Fake::new();
     let home = AgentHome {
-        secrets: vec![("GH_TOKEN", Secret::from("made-up".to_string()))],
+        secrets: vec![HomeSecret {
+            name: "GH_TOKEN",
+            value: "made-up".to_string().into(),
+        }],
         ..AgentHome::new(fake.login.clone())
     };
     assert!(!format!("{home:?}").contains("made-up"));

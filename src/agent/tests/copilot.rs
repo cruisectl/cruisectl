@@ -17,8 +17,6 @@ const OTHER_TOKEN: &str = "github_pat_another0token0123456789";
 const VERSION: &str = "GitHub Copilot CLI 1.0.129.";
 const BUILD: &str = include_str!("../copilot/tests/lines/build.jsonl");
 const EVENTS: &str = include_str!("../copilot/tests/lines/events.jsonl");
-/// Where npm puts it.
-const PACKAGES: &str = ".npm-global/lib/node_modules/@github";
 /// Copilot keeps its conversation in such a file.
 const KEEPS: &str = "id=$(echo \"$*\" | grep -oE '(session-id|resume)=[0-9a-f-]{36}' | cut -d= -f2)
      kept=\"$COPILOT_HOME/session-state/$id\"; mkdir -p \"$kept\"; echo '{}' >>\"$kept/events.jsonl\"";
@@ -351,40 +349,77 @@ async fn a_copilot_that_nobody_looked_at_does_not_start() {
     assert_eq!(stage.steps(), 0);
 }
 
-/// The file that the user starts loads another package.
+/// Installs the program that stands in for Copilot as npm does it in this folder.
+fn by_npm(stage: &Copilot, folder: &str) -> PathBuf {
+    let packages = stage.0.fake.home.join(folder);
+    let started = stage.0.fake.root.join("bin/copilot");
+    let program = fs::read_to_string(&started).expect("a program");
+    // The real one finds its folder without the link.
+    let program = program.replace("$0", "$(readlink -f \"$0\")");
+    let file = packages.join("@github/copilot/npm-loader.js");
+    script(&file, &program);
+    fs::remove_file(&started).expect("remove");
+    symlink(&file, &started).expect("link");
+    packages
+}
+
+/// The file that the user starts loads other packages. Installed for all of the user's work, one
+/// is inside of its own. In a folder of a project, it is beside those of GitHub.
 #[tokio::test]
 async fn copilot_finds_all_that_npm_installed_with_it() {
     if !has_sandbox() {
         return;
     }
-    let stage = Copilot::playing(
-        "cat \"$(dirname \"$0\")/../copilot-linux-x64/index.js\" >\"$TMPDIR/other\"
-         echo bad 2>/dev/null >>\"$0\"; true",
-    );
-    let packages = stage.0.fake.home.join(PACKAGES);
-    write(&packages.join("copilot-linux-x64/index.js"), "a package\n");
-    let started = stage.0.fake.root.join("bin/copilot");
-    let program = fs::read_to_string(&started).expect("a program");
-    // The real one finds its folder without the link.
-    let program = program.replace("$0", "$(readlink -f \"$0\")");
-    let file = packages.join("copilot/npm-loader.js");
-    script(&file, &program);
-    fs::remove_file(&started).expect("remove");
-    symlink(&file, &started).expect("link");
+    for (folder, libc) in [
+        (
+            ".npm-global/lib/node_modules",
+            "@github/copilot/node_modules/detect-libc",
+        ),
+        ("tools/node_modules", "detect-libc"),
+    ] {
+        let stage = Copilot::playing(&format!(
+            "all=\"$(dirname \"$0\")/../..\"
+             cat \"$all/@github/copilot-linux-x64/index.js\" \"$all/{libc}/index.js\" >\"$TMPDIR/all\"
+             cat \"$all/another/index.js\" 2>/dev/null >>\"$TMPDIR/all\"
+             echo bad 2>/dev/null >>\"$0\"; true"
+        ));
+        let packages = by_npm(&stage, folder);
+        for package in ["@github/copilot-linux-x64", libc, "another"] {
+            write(
+                &packages.join(package).join("index.js"),
+                &format!("{package}\n"),
+            );
+        }
 
-    done(&stage.0.run(step()).await);
+        done(&stage.0.run(step()).await);
 
-    assert_eq!(stage.0.note("other"), "a package\n");
-    let program = fs::read_to_string(&file).expect("a program");
-    assert!(!program.contains("\nbad"));
+        let expected = format!("@github/copilot-linux-x64\n{libc}\n");
+        assert_eq!(stage.0.note("all"), expected);
+        let program = packages.join("@github/copilot/npm-loader.js");
+        let program = fs::read_to_string(program).expect("a program");
+        assert!(!program.contains("\nbad"));
+    }
+}
 
+/// The reason is all that the user sees at first, so it has to say what to do.
+#[tokio::test]
+async fn a_copilot_that_can_not_be_shown_says_what_helps() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing("");
+    let packages = by_npm(&stage, ".npm-global/lib/node_modules");
     // The login that the user has for themselves is beside them.
-    let own = packages.join("own");
+    let own = packages.join("@github/own");
     write(&own.join("config.json"), "of the user");
     symlink(&own, stage.0.fake.home.join(".copilot")).expect("link");
+
     let end = stage.0.run(step()).await;
-    let why = "can't see all that Copilot needs";
-    assert!(end.words.contains(why), "{}", end.words);
+
+    let (why, again) = failure(&end);
+    assert!(why.contains("can't see all that Copilot needs"), "{why}");
+    assert!(why.ends_with("in `tools` in your settings"), "{why}");
+    assert!(!again);
 }
 
 #[tokio::test]

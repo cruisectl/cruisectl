@@ -147,6 +147,11 @@ impl Runner {
                 StepEnd::Login(self.login_command(job))
             }
             Refusal::Stopped => StepEnd::Stopped,
+            // Only the sentence itself says what helps.
+            Refusal::Home(HomeError::Unusable(why)) => StepEnd::Failed {
+                why: why.trim_end_matches('.').into(),
+                again: false,
+            },
             _ => {
                 let (why, again) = refusal.why();
                 let why = why.into();
