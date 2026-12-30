@@ -28,14 +28,18 @@ pub enum WhyNot {
     InBranch,
     /// So it could get into a commit.
     NotIgnored,
+    NotIgnoredOnMain,
+    NotIgnoredHere,
     /// The same, and it is in the work folder already.
     Unprotected,
+    UnprotectedOnMain,
+    UnprotectedHere,
     /// Something else than a file is there in the work folder.
     InTheWay,
 }
 
 impl WhyNot {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 16] = [
         Self::Outside,
         Self::Missing,
         Self::NoFile,
@@ -46,9 +50,22 @@ impl WhyNot {
         Self::OnMain,
         Self::InBranch,
         Self::NotIgnored,
+        Self::NotIgnoredOnMain,
+        Self::NotIgnoredHere,
         Self::Unprotected,
+        Self::UnprotectedOnMain,
+        Self::UnprotectedHere,
         Self::InTheWay,
     ];
+
+    pub(super) fn already_there(self) -> Self {
+        match self {
+            Self::NotIgnored => Self::Unprotected,
+            Self::NotIgnoredOnMain => Self::UnprotectedOnMain,
+            Self::NotIgnoredHere => Self::UnprotectedHere,
+            other => other,
+        }
+    }
 
     fn sentence(self, files: &str) -> String {
         match self {
@@ -86,15 +103,31 @@ impl WhyNot {
                  main branch: {files}. If they hold secrets, take them out there before anybody \
                  pushes. If they belong to the story, don't name them any more."
             ),
-            Self::Unprotected => format!(
-                "Already in the work folder, but not ignored by Git, so a commit could take \
-                 them: {files}. Add them to .gitignore on the main branch and in the work \
-                 folder, or delete them there."
+            Self::NotIgnoredOnMain => format!(
+                "Missing an ignore rule on the main branch: {files}. Add them to .gitignore on \
+                 the main branch."
             ),
-            Self::NotIgnored => format!(
-                "Not ignored by Git, so they could get into a commit: {files}. Add them to \
-                 .gitignore on the main branch and in the work folder."
+            Self::UnprotectedOnMain => format!(
+                "Already in the work folder and missing an ignore rule on the main branch: \
+                 {files}. Add them to .gitignore on the main branch."
             ),
+            Self::NotIgnored | Self::NotIgnoredHere | Self::Unprotected | Self::UnprotectedHere => {
+                let place = match self {
+                    Self::NotIgnoredHere | Self::UnprotectedHere => "in the work folder",
+                    _ => "on the main branch and in the work folder",
+                };
+                if self.already_there() == self {
+                    format!(
+                        "Already in the work folder, but not ignored by Git, so a commit could take \
+                         them: {files}. Add them to .gitignore {place}, or delete them from the work folder."
+                    )
+                } else {
+                    format!(
+                        "Not ignored by Git, so they could get into a commit: {files}. Add them to \
+                         .gitignore {place}."
+                    )
+                }
+            }
             Self::InTheWay => format!(
                 "In the work folder, something that isn't a file is in the way: {files}. Move \
                  it away."
@@ -114,5 +147,37 @@ impl fmt::Display for NotGiven {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NotGiven, WhyNot};
+
+    #[test]
+    fn the_message_names_where_each_rule_is_missing() {
+        for (why, place) in [
+            (WhyNot::NotIgnoredOnMain, "on the main branch"),
+            (WhyNot::NotIgnoredHere, "in the work folder"),
+            (
+                WhyNot::NotIgnored,
+                "on the main branch and in the work folder",
+            ),
+        ] {
+            let instruction = format!("Add them to .gitignore {place}");
+            let message = NotGiven(vec![("local.key".into(), why)]).to_string();
+            assert!(message.contains(&format!("{instruction}.")));
+
+            let existing = NotGiven(vec![("local.key".into(), why.already_there())]).to_string();
+            assert!(existing.contains("Already in the work folder"));
+            if why == WhyNot::NotIgnoredOnMain {
+                assert!(existing.contains(&format!("{instruction}.")));
+                assert!(!existing.contains("a commit could take"));
+            } else {
+                assert!(existing.contains(&format!(
+                    "{instruction}, or delete them from the work folder."
+                )));
+            }
+        }
     }
 }

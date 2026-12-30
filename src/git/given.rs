@@ -305,6 +305,26 @@ impl WorkFolders {
             // Then nobody has to know main.
             return Ok(Vec::new());
         }
+        let not = Box::pin(self.not_given_by_git(own, tip, paths)).await?;
+        if !not
+            .iter()
+            .any(|(_, why)| matches!(why, WhyNot::NotIgnored | WhyNot::NotIgnoredOnMain))
+        {
+            return Ok(not);
+        }
+
+        Box::pin(self.store.fetch())
+            .await
+            .map_err(|why| GitError::MainRules(Box::new(why)))?;
+        Box::pin(self.not_given_by_git(own, tip, paths)).await
+    }
+
+    async fn not_given_by_git(
+        &self,
+        own: &StandIn<'_>,
+        tip: &Commit,
+        paths: &[PathBuf],
+    ) -> Result<Vec<(PathBuf, WhyNot)>, GitError> {
         let name = &self.store.repo().default_branch;
         let main = self.store.tip(name).await?;
         let main = main.ok_or_else(|| GitError::NoCommit(name.clone()))?;
@@ -324,10 +344,13 @@ impl WorkFolders {
                 Some(WhyNot::OnMain)
             } else if in_tip.contains(path) || staged.contains(path) {
                 Some(WhyNot::InBranch)
-            } else if ignored_on_main.contains(path) && ignored_here.contains(path) {
-                None
             } else {
-                Some(WhyNot::NotIgnored)
+                match (ignored_on_main.contains(path), ignored_here.contains(path)) {
+                    (true, true) => None,
+                    (false, true) => Some(WhyNot::NotIgnoredOnMain),
+                    (true, false) => Some(WhyNot::NotIgnoredHere),
+                    (false, false) => Some(WhyNot::NotIgnored),
+                }
             }
         };
         let not = paths
@@ -494,8 +517,8 @@ fn look_for_others(
 ) -> Result<Vec<(PathBuf, WhyNot)>, GitError> {
     let here = open(root)?;
     for (path, why) in &mut not {
-        if *why == WhyNot::NotIgnored && here.has(path) {
-            *why = WhyNot::Unprotected;
+        if here.has(path) {
+            *why = why.already_there();
         }
     }
     for path in paths {

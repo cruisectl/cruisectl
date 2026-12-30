@@ -152,17 +152,74 @@ async fn a_rule_has_to_be_on_main_and_in_the_work_folder() {
     story.write(".gitignore", "*.log\n");
     assert_eq!(
         refusals(&story, &[FILE]).await,
-        [(FILE.into(), WhyNot::NotIgnored)]
+        [(FILE.into(), WhyNot::NotIgnoredHere)]
     );
 
     story.write(".gitignore", format!("{rules}*.key\n"));
     original(&story, "a.key", "key\n");
     assert_eq!(
         refusals(&story, &["a.key"]).await,
-        [("a.key".into(), WhyNot::NotIgnored)]
+        [("a.key".into(), WhyNot::NotIgnoredOnMain)]
     );
 
     give(&story, &[FILE]).await.expect("give");
+}
+
+#[tokio::test]
+async fn copying_again_reads_the_newest_main_rules() {
+    let story = story().await;
+    let rules = "*.log\n.env*\n/local\n*.key\n";
+    original(&story, "a.key", "key\n");
+    assert_eq!(
+        refusals(&story, &["a.key"]).await,
+        [("a.key".into(), WhyNot::NotIgnored)]
+    );
+    assert_eq!(story.read("a.key"), None);
+
+    story.write(".gitignore", rules);
+    assert_eq!(
+        refusals(&story, &["a.key"]).await,
+        [("a.key".into(), WhyNot::NotIgnoredOnMain)]
+    );
+    assert_eq!(story.read("a.key"), None);
+
+    original(&story, ".gitignore", rules);
+    story.world.git_in("repo", &["add", ".gitignore"]);
+    story.world.git_in("repo", &["commit", "-m", "Ignore keys"]);
+    story.world.git_in("repo", &["push", "origin", "main"]);
+
+    give(&story, &["a.key"]).await.expect("copy after retry");
+    assert_eq!(story.read("a.key").as_deref(), Some("key\n"));
+}
+
+#[tokio::test]
+async fn an_ignored_file_is_copied_when_the_remote_is_unreachable() {
+    let story = story().await;
+    fs::rename(story.world.path("remote"), story.world.path("offline")).expect("hide remote");
+
+    give(&story, &[FILE])
+        .await
+        .expect("copy using cached rules");
+    assert_eq!(story.read(FILE).as_deref(), Some(SECRET));
+}
+
+#[tokio::test]
+async fn copying_again_stops_if_main_cannot_be_fetched() {
+    let story = story().await;
+    original(&story, "a.key", "key\n");
+    assert_eq!(refusals(&story, &["a.key"]).await.len(), 1);
+    fs::rename(story.world.path("remote"), story.world.path("offline")).expect("hide remote");
+
+    let error = give(&story, &["a.key", FILE])
+        .await
+        .expect_err("fetch failed");
+    assert!(
+        error
+            .to_string()
+            .contains("Couldn't check the newest main branch")
+    );
+    assert_eq!(story.read("a.key"), None);
+    assert_eq!(story.read(FILE), None);
 }
 
 /// Whether main has the file isn't known then, and that isn't fine.
@@ -569,8 +626,8 @@ async fn a_message_does_not_hide_that_a_copy_is_in_danger() {
     assert_eq!(
         text().await,
         "No file was copied this time. Already in the work folder, but not ignored by Git, so a \
-         commit could take them: config/.env.test. Add them to .gitignore on the main branch and \
-         in the work folder, or delete them there."
+         commit could take them: config/.env.test. Add them to .gitignore in the work folder, \
+         or delete them from the work folder."
     );
 
     story.write(".gitignore", rules);
