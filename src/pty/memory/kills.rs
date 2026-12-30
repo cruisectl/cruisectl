@@ -35,9 +35,10 @@ const SHORT_PAUSE: Duration = Duration::from_millis(1);
 const LOOKS_CLOSELY: Duration = Duration::from_millis(100);
 
 /// What `systemd-oomd` writes on a group right before it ends everything in there, as a
-/// number that counts up. Desktops use it to stay quick when their memory gets short, and
+/// number that counts up. Desktops use it to stay quick when programs wait for memory, and
 /// the counts of the group say nothing about that. Its log would say it too, but a user
-/// may not be allowed to read that.
+/// may not be allowed to read that. Older versions of systemd, such as
+/// 249, leave no such mark.
 const MARK_OF_OOMD: &str = "user.oomd_ooms";
 
 /// Why the system ended a program of an agent, of a setup or of tests.
@@ -52,8 +53,13 @@ pub enum MemoryFull {
     },
     /// It was all agents together, or the computer had nothing left.
     Shared,
-    /// The whole computer had too little left, so the desktop has ended the whole group.
-    Computer,
+    /// One of these two, and nobody can tell which.
+    OwnOrShared {
+        /// In bytes.
+        most: u64,
+        /// Whether the settings can give it more.
+        can_grow: bool,
+    },
 }
 
 /// The group of one program. No other one ever gets the same name, so what it counts
@@ -70,6 +76,9 @@ pub(in crate::pty) struct Counted {
 /// What the group has counted so far.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Counts {
+    /// How often it had reached its own limit. Mostly something can be freed then, such as
+    /// files that were read.
+    reached: u64,
     /// How often it had reached its own limit, and nothing could be freed.
     full: u64,
     /// How many of its programs were ended, for whichever limit.
@@ -83,6 +92,7 @@ impl Counts {
             lines.find(|(key, _)| *key == name)?.1.parse().ok()
         };
         Some(Self {
+            reached: get("max")?,
             full: get("oom")?,
             ended: get("oom_kill")?,
         })
@@ -114,18 +124,31 @@ impl Counted {
             tracing::warn!("nobody can tell whether the memory of a program ran out");
             return None;
         };
-        let (tell, told) = watch::channel(Counts::default());
+        let (tell, told) = watch::channel(None);
         let reader = thread::Builder::new().name("memory".into());
         if let Err(error) = reader.spawn(move || read_along(file, &tell)) {
             tracing::warn!("nobody reads along how much memory a program has: {error}");
         }
         let _ = state.wait_for(State::is_over).await;
-        if was_ended_by_oomd(&group) {
-            return Some(MemoryFull::Computer);
-        }
         // The last news can still be on their way. But mostly the group is gone by now.
         let counts = read(&mut last_look).and_then(|text| Counts::of(&text));
-        self.meaning(counts.unwrap_or_else(|| *told.borrow()))
+        let counts = counts.or_else(|| *told.borrow());
+        if was_ended_by_oomd(&group) {
+            return Some(self.why_oomd(counts));
+        }
+        self.meaning(counts?)
+    }
+
+    /// `systemd-oomd` looks at how long programs wait for memory, and not at how much is free.
+    /// They also wait if a group has reached its own limit.
+    fn why_oomd(&self, counts: Option<Counts>) -> MemoryFull {
+        if counts.is_some_and(|counts| counts.reached == 0) {
+            return MemoryFull::Shared;
+        }
+        MemoryFull::OwnOrShared {
+            most: self.most,
+            can_grow: self.can_grow,
+        }
     }
 
     fn meaning(&self, counts: Counts) -> Option<MemoryFull> {
@@ -200,14 +223,14 @@ fn was_ended_by_oomd(group: &File) -> bool {
 /// has changed, since the group can be gone some milliseconds after a program in it was
 /// ended. Nothing async can wait for that without unsafe code, so this needs a thread of its
 /// own.
-fn read_along(mut file: File, tell: &watch::Sender<Counts>) {
+fn read_along(mut file: File, tell: &watch::Sender<Option<Counts>>) {
     let mut last = String::new();
     let mut changed = Instant::now();
     while let Some(text) = read(&mut file) {
         let Some(counts) = Counts::of(&text) else {
             break;
         };
-        tell.send_replace(counts);
+        tell.send_replace(Some(counts));
         if tell.is_closed() {
             break;
         }

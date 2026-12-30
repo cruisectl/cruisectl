@@ -13,8 +13,13 @@ pub enum OutOfMemory {
     },
     /// Too much ran at the same time.
     Shared,
-    /// Everything on the computer together took too much, so its desktop ended the whole run.
-    Computer,
+    /// One of these two, and nobody can tell which: the desktop ended the whole run, because
+    /// programs had waited too long for memory.
+    OwnOrShared {
+        most_mb: u64,
+        /// Whether the settings can give it more on this computer.
+        can_grow: bool,
+    },
 }
 
 impl OutOfMemory {
@@ -42,20 +47,27 @@ impl OutOfMemory {
             Self::Shared => "Too much ran at the same time on this computer. Try again when less \
                              is running"
                 .into(),
-            Self::Computer => {
-                "Your whole computer was short of memory, so the system ended this run. \
-                 Close other programs, or let less run at the same time"
-                    .into()
+            Self::OwnOrShared { most_mb, can_grow } => {
+                let more = if can_grow {
+                    "raise \"memory_gb\" for this repo in your settings"
+                } else {
+                    "let it do less at the same time"
+                };
+                format!(
+                    "{whose} needed more than the limit of {}, or too much ran at the same time \
+                     on this computer. Try again when less is running. If that doesn't help, {more}",
+                    in_gb(most_mb)
+                )
             }
         }
     }
 
-    /// The limit that was reached, if it was one of its own.
+    /// Its own limit, if that was reached or can have been.
     #[must_use]
     pub fn limit(self) -> Option<String> {
         match self {
-            Self::Own { most_mb, .. } => Some(in_gb(most_mb)),
-            Self::Shared | Self::Computer => None,
+            Self::Own { most_mb, .. } | Self::OwnOrShared { most_mb, .. } => Some(in_gb(most_mb)),
+            Self::Shared => None,
         }
     }
 }
@@ -109,18 +121,23 @@ mod tests {
         assert!(own(15_974, true).starts_with("It may take 15.5 GB of memory. "));
         assert!(own(16_384, true).starts_with("It may take 16 GB of memory. "));
         assert!(own(16_384, true).contains("\"memory_gb\""));
+        let either = |can_grow| OutOfMemory::OwnOrShared {
+            most_mb: 24_576,
+            can_grow,
+        };
         for advice in [
             own(24_576, false),
             OutOfMemory::Shared.advice("It"),
-            OutOfMemory::Computer.advice("It"),
+            either(false).advice("It"),
         ] {
             assert!(!advice.contains("memory_gb"), "{advice}");
         }
         assert!(own(24_576, false).contains("24 GB"));
-        assert!(
-            OutOfMemory::Computer
-                .advice("It")
-                .contains("whole computer")
-        );
+        // Nobody can tell which it was, so it names both.
+        for part in ["limit of 24 GB", "too much ran", "\"memory_gb\""] {
+            assert!(either(true).advice("It").contains(part), "{part}");
+        }
+        assert_eq!(either(true).limit().as_deref(), Some("24 GB"));
+        assert_eq!(OutOfMemory::Shared.limit(), None);
     }
 }

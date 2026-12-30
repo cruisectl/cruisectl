@@ -11,6 +11,9 @@ pub(super) async fn out_of_memory(piped: &Piped) -> Option<OutOfMemory> {
             can_grow,
         },
         MemoryFull::Shared => OutOfMemory::Shared,
-        MemoryFull::Computer => OutOfMemory::Computer,
+        MemoryFull::OwnOrShared { most, can_grow } => OutOfMemory::OwnOrShared {
+            most_mb: most / 1024 / 1024,
+            can_grow,
+        },
     })
 }

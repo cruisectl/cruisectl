@@ -270,7 +270,9 @@ impl StepRunner for Runner {
             }
             (StepEnd::Login(_), None) if login.is_outdated => renewed_elsewhere(),
             // The program itself can be what the system ended, and it can't say so.
-            (how, None) if followed.cut.is_none() => with_memory(how, out_of_memory),
+            (how, None) if followed.cut.is_none() => {
+                with_memory(how, out_of_memory, followed.code.is_none())
+            }
             (how, None) => how,
         };
         let end = AgentEnd {
@@ -427,15 +429,16 @@ fn is_last(sign: &Sign) -> bool {
     matches!(sign, Sign::Strange(_) | Sign::Over)
 }
 
-/// Trying again fails the same way if nobody knows what the limit was.
-fn with_memory(end: StepEnd, full: Option<OutOfMemory>) -> StepEnd {
+/// Trying again fails the same way if nobody knows what the limit was. If the system ended the
+/// agent itself, another one right after it would most likely end like that too, and cost money.
+fn with_memory(end: StepEnd, full: Option<OutOfMemory>, was_ended: bool) -> StepEnd {
     let (StepEnd::Failed { why, again }, Some(full)) = (&end, full) else {
         return end;
     };
     let advice = full.advice("It");
     StepEnd::Failed {
         why: format!("{why}. The memory ran out while it worked. {advice}"),
-        again: *again,
+        again: *again && !was_ended,
     }
 }
 

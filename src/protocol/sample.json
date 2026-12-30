@@ -12683,7 +12683,12 @@
               "left_out": [
                 "HTTPS_PROXY"
               ],
-              "out_of_memory": "Computer",
+              "out_of_memory": {
+                "OwnOrShared": {
+                  "can_grow": true,
+                  "most_mb": 16000
+                }
+              },
               "refused": [
                 "git push"
               ],
@@ -16163,7 +16168,12 @@
                   "command": "just test",
                   "failed_at": 0,
                   "how": {
-                    "OutOfMemory": "Computer"
+                    "OutOfMemory": {
+                      "OwnOrShared": {
+                        "can_grow": true,
+                        "most_mb": 16000
+                      }
+                    }
                   },
                   "is_memory_open": true,
                   "is_setup": true,

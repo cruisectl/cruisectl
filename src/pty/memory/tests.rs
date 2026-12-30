@@ -288,7 +288,8 @@ async fn what_the_desktop_has_ended_is_noticed() {
     says.send_replace(State::Over);
 
     let full = following.await.expect("no panic");
-    assert_eq!(full, Some(MemoryFull::Computer));
+    // It took nearly nothing.
+    assert_eq!(full, Some(MemoryFull::Shared));
 }
 
 /// Otherwise the advice would be to raise what can't be raised.

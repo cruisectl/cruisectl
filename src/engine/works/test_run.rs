@@ -123,8 +123,10 @@ pub fn why_app_not_known(full: OutOfMemory) -> String {
 /// More memory would not help then, and only the user can see that.
 fn maybe_of_code(full: OutOfMemory) -> &'static str {
     match full {
-        OutOfMemory::Own { .. } => ". If the code itself takes too much, tell the agent",
-        OutOfMemory::Shared | OutOfMemory::Computer => "",
+        OutOfMemory::Own { .. } | OutOfMemory::OwnOrShared { .. } => {
+            ". If the code itself takes too much, tell the agent"
+        }
+        OutOfMemory::Shared => "",
     }
 }
 
@@ -463,13 +465,12 @@ mod tests {
     /// An agent can't do anything about what else runs on the computer.
     #[test]
     fn only_what_the_tests_take_themselves_is_for_an_agent() {
-        let own = OutOfMemory::Own {
-            most_mb: 8192,
-            can_grow: true,
-        };
-        let others = [OutOfMemory::Shared, OutOfMemory::Computer];
-        let others = others.map(|full| (full, false));
-        for (full, is_told) in others.into_iter().chain([(own, true)]) {
+        let (most_mb, can_grow) = (8192, true);
+        for (full, is_told) in [
+            (OutOfMemory::Own { most_mb, can_grow }, true),
+            (OutOfMemory::OwnOrShared { most_mb, can_grow }, true),
+            (OutOfMemory::Shared, false),
+        ] {
             let run = TestRun {
                 command: "make test".into(),
                 is_setup: false,

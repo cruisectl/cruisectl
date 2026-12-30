@@ -148,13 +148,21 @@ async fn a_group_that_the_desktop_ended_is_noticed() {
         // Older systems can't mark a folder for temporary files.
         return;
     }
-    let computer = Some(MemoryFull::Computer);
+    let shared = Some(MemoryFull::Shared);
+    // Its programs can have waited for memory because of that.
+    let either = Some(MemoryFull::OwnOrShared {
+        most: MOST,
+        can_grow: true,
+    });
+    let below = NOTHING.replace("max 7", "max 0");
     for (times, counts, expected) in [
         ("0", NOTHING, None),
         ("odd", NOTHING, None),
-        ("1", NOTHING, computer),
-        // It had also reached its own limit once, but that isn't why all of it is gone.
-        ("2", OWN, computer),
+        ("1", &below, shared),
+        ("2", NOTHING, either),
+        ("3", OWN, either),
+        // Nobody could read them.
+        ("4", "", either),
     ] {
         change(&file, counts);
         let (says, state) = watch::channel(State::Runs);
