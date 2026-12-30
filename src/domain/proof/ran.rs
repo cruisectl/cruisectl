@@ -59,6 +59,58 @@ impl Written {
         self.name.get(..end).unwrap_or(&self.name)
     }
 
+    /// The file that some runners write before the name. It begins at a folder of the run.
+    pub fn file(&self) -> Option<&str> {
+        let around = match self.form {
+            Form::Cargo => " - ",
+            Form::Word => "::",
+            Form::Mark | Form::Numbered | Form::Tap => " > ",
+            Form::Nextest | Form::Go | Form::Unnamed | Form::Unittest => return None,
+        };
+        let (file, _) = self.name.split_once(around)?;
+        // Vitest writes a project before it: `|web| src/money.test.ts`
+        let project = file.strip_prefix('|').and_then(|it| it.split_once("| "));
+        let file = project.map_or(file, |(_, file)| file);
+        (Runner::of(file) != Runner::Other).then_some(file)
+    }
+
+    /// What could be its own name, without what the runner writes around it. There are several
+    /// if the name can have the same signs. That is no proof.
+    pub fn own_names(&self) -> Vec<&str> {
+        let name = self.short();
+        match self.form {
+            Form::Cargo | Form::Nextest => {
+                let test = match self.file() {
+                    // `src/money.rs - money::adds (line 3)`
+                    Some(file) => name[file.len()..].trim_start_matches(" - "),
+                    None => last_of(name.split(" - ").next().unwrap_or(name), " "),
+                };
+                vec![last_of(test.split(" (").next().unwrap_or(test), "::")]
+            }
+            // The method of a suite stands behind it: `TestPaySuite/TestVisa`
+            Form::Go => name.split('/').map(without_count).collect(),
+            Form::Unittest => vec![name.split(" (").next().unwrap_or(name)],
+            Form::Word if name.contains("::") => {
+                vec![last_of(name.split('[').next().unwrap_or(name), "::")]
+            }
+            Form::Word => {
+                // `MoneyTest > adds(String) > [1] yen`
+                let mut parts = name.rsplit(" > ").filter(|part| !part.starts_with('['));
+                let part = parts.next().unwrap_or(name);
+                vec![part.split('(').next().unwrap_or(part)]
+            }
+            // A title can be `rejects amounts > 1000`.
+            Form::Mark | Form::Numbered | Form::Tap => {
+                let title = self.file().and_then(|_| name.split_once(" > "));
+                let title = title.map_or(name, |(_, title)| title);
+                let inner = title.rmatch_indices(" > ");
+                let inner = inner.map(|(at, around)| &title[at + around.len()..]);
+                inner.chain([title]).collect()
+            }
+            Form::Unnamed => vec![name],
+        }
+    }
+
     /// Whether it leaves no doubt that a test has failed. Other tools put the same marks
     /// before a sum of what they found.
     pub fn is_failure(&self) -> bool {
@@ -69,6 +121,23 @@ impl Written {
         };
         is_test && self.end == TestEnd::Failed
     }
+}
+
+/// Of several parts with one name, Go gives each a number: `takes_visa#01`.
+fn without_count(part: &str) -> &str {
+    let split = part.rsplit_once('#');
+    let split = split.filter(|(_, count)| count.bytes().all(|byte| byte.is_ascii_digit()));
+    split.map_or(part, |(name, _)| name)
+}
+
+/// Whether Go runs a function with such a name as a test.
+pub fn is_go_test(name: &str) -> bool {
+    let mut starts = ["Test", "Fuzz", "Example"].iter();
+    starts.any(|start| name.starts_with(start))
+}
+
+fn last_of<'a>(text: &'a str, around: &str) -> &'a str {
+    text.rsplit_once(around).map_or(text, |(_, last)| last)
 }
 
 /// Splits what looks like a time from the end, such as ` 5ms` or ` (1.2 s)`. It is empty if
@@ -255,8 +324,8 @@ fn rust<'a>(written: &str, name: &str, is_pass: bool) -> Option<Around<'a>> {
         let mut letters = part.chars();
         !part.is_empty() && letters.all(|letter| letter.is_alphanumeric() || letter == '_')
     };
-    let parts = test.split("::");
-    let is_it = parts.clone().all(is_word) && parts.last() == Some(name);
+    // First what rules out nearly all of the many tests of a large repo.
+    let is_it = last_of(test, "::") == name && test.split("::").all(is_word);
     is_it.then(Around::default)
 }
 
@@ -336,11 +405,7 @@ pub const CUT: char = '…';
 /// parts with one name each has a number: `TestMoney/takes_visa#01`. So these are its cases.
 fn go<'a>(written: &'a str, name: &str, is_pass: bool) -> Option<Around<'a>> {
     let name = name.replace(' ', "_");
-    let is_test = |text: &str| {
-        let mut starts = ["Test", "Fuzz", "Example"].iter();
-        starts.any(|start| text.starts_with(start))
-    };
-    if name.is_empty() || !is_test(written) {
+    if name.is_empty() || !is_go_test(written) {
         return None;
     }
     let mut places = written.match_indices(&name).filter(|(at, _)| {

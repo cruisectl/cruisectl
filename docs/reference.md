@@ -331,6 +331,7 @@ The Overview tab of such a story shows in one row how far it is, from the plan t
 
 - A test counts if the commit has it and a run names it as passed. A skipped test is no proof, and neither is a green run that names no tests. Python's unittest names them only with `-v`, as in `test = "python3 -m unittest -v -b"`. The `-b` keeps what a test prints away from its result, which else can't be read. It doesn't help if the test starts another program that prints something. For Django, it is `-v 2`.
 - If a job of CI or the run here names it as failed, it doesn't count, even if it passed elsewhere. As long as cruisectl can't read the log of a job that failed or was cancelled, no test counts, since any of them may have failed there. A job that was cancelled before it began has no log, so start it again.
+- Of a very long log of CI, cruisectl reads only the end. A test that passed there is no proof then, since the rest can say something else about it. If a job of yours runs many thousands of tests, set `test` for the repo, so that the run here can show them.
 - If a test counts and something else is open, such as a job that was cancelled halfway or a log that names no failed test, a sentence below it says so.
 - If a line of a log can also be about another test, it counts for none of them. A test in a script whose name another tool prints with a `✓` can't be told apart from it.
 - After a new commit, or if somebody changes the text of a criterion, there is no proof until the next review.

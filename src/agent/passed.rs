@@ -11,8 +11,12 @@ use crate::domain::LogLine;
 use crate::domain::proof::{CUT, Form, TestEnd, Written, is_duration, split_time};
 pub use unittest::is_unittest_sum;
 
-/// More names than that help nobody. It is the limit for each way to end.
+/// Of those that failed, and of those that were left out. More names than that help nobody.
 const MOST: usize = 10_000;
+/// Nearly all tests of a large repo pass, and once one is lost, the run proves nothing.
+const MOST_PASSED: usize = 100_000;
+/// In bytes, for the names of all that passed.
+const MOST_PASSED_BYTES: usize = 8 * 1024 * 1024;
 /// In bytes, for a name.
 const MOST_NAME: usize = 500;
 
@@ -31,6 +35,7 @@ pub struct Ran {
 pub(super) struct Names {
     ran: Ran,
     passed: usize,
+    passed_bytes: usize,
     failed: usize,
     skipped: usize,
     left_out: LeftOut,
@@ -80,16 +85,21 @@ impl Names {
     }
 
     fn keep(&mut self, test: Written, left_out: usize) {
-        let known = match test.end {
-            TestEnd::Passed => &mut self.passed,
-            TestEnd::Failed => &mut self.failed,
-            TestEnd::Skipped => &mut self.skipped,
+        let (known, most) = match test.end {
+            TestEnd::Passed => (&mut self.passed, MOST_PASSED),
+            TestEnd::Failed => (&mut self.failed, MOST),
+            TestEnd::Skipped => (&mut self.skipped, MOST),
         };
-        if *known >= MOST {
+        let mut bytes = self.passed_bytes;
+        if test.end == TestEnd::Passed {
+            bytes += test.name.len();
+        }
+        if *known >= most || bytes > MOST_PASSED_BYTES {
             self.ran.is_cut = true;
             return;
         }
         *known += 1;
+        self.passed_bytes = bytes;
         self.note(&test, left_out);
         self.ran.tests.push(test);
     }
@@ -124,17 +134,24 @@ impl Names {
     }
 }
 
-/// The names of those that passed and never failed. None if more have failed than we can
-/// remember, since any of them could be among those.
-pub fn names_of_passed(tests: &[Written]) -> Vec<String> {
+/// Those that passed and never failed. None if more have failed than we can remember, since any
+/// of them could be among those.
+pub fn surely_passed(tests: &[Written]) -> Vec<&Written> {
     let of = |end| tests.iter().filter(move |test| test.end == end);
     let failed: HashSet<&str> = of(TestEnd::Failed).map(Written::short).collect();
     if of(TestEnd::Failed).count() >= MOST {
         return Vec::new();
     }
-    let passed = of(TestEnd::Passed).map(Written::short);
-    let passed = passed.filter(|name| !failed.contains(name));
-    passed.map(Into::into).collect()
+    let passed = of(TestEnd::Passed);
+    passed
+        .filter(|test| !failed.contains(test.short()))
+        .collect()
+}
+
+#[cfg(test)]
+pub fn names_of_passed(tests: &[Written]) -> Vec<String> {
+    let passed = surely_passed(tests).into_iter();
+    passed.map(|test| test.short().into()).collect()
 }
 
 /// The tests that the lines of a log name.
@@ -666,27 +683,54 @@ mod tests {
 
     #[test]
     fn a_run_with_too_many_names_says_so() {
-        let ran = |line: fn(usize) -> String| {
+        let ran = |most: usize, line: fn(usize) -> String| {
             let mut names = Names::default();
             names.add("test money::adds ... ok");
-            for number in 1..MOST {
+            for number in 1..most {
                 names.add(&line(number));
             }
             let is_cut = names.clone().ran().is_cut;
-            names.add(&line(MOST));
+            names.add(&line(most));
             [is_cut, names.ran().is_cut]
         };
         assert_eq!(
-            ran(|number| format!("test a{number} ... ok")),
+            ran(MOST_PASSED, |number| format!("test a{number} ... ok")),
             [false, true]
         );
         assert_eq!(
-            ran(|number| format!("test a{number} ... ignored")),
+            ran(MOST, |number| format!("test a{number} ... ignored")),
             [false; 2]
         );
         let mut names = Names::default();
         for number in 0..=MOST {
             names.add(&format!("test a{number} ... ignored"));
+        }
+        assert!(names.ran().is_cut);
+    }
+
+    #[test]
+    fn a_large_repo_can_have_more_passed_tests_than_failed_ones() {
+        let mut names = Names::default();
+        for number in 0..25_000 {
+            names.add(&format!("test a{number} ... ok"));
+        }
+        let ran = names.ran();
+        assert!(!ran.is_cut);
+        assert_eq!(ran.tests.len(), 25_000);
+
+        let mut names = Names::default();
+        for number in 0..=MOST {
+            names.add(&format!("test a{number} ... FAILED"));
+        }
+        assert!(names.ran().is_cut);
+    }
+
+    #[test]
+    fn the_names_of_passed_tests_are_bounded_in_bytes_too() {
+        let mut names = Names::default();
+        let name = "a".repeat(MOST_NAME - 1);
+        for number in 0..MOST_PASSED_BYTES / MOST_NAME + 100 {
+            names.add(&format!("test {number}{name} ... ok"));
         }
         assert!(names.ran().is_cut);
     }
