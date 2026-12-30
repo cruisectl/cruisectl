@@ -20,6 +20,7 @@ use crate::ui::theme::{Theme, Tone};
 const NOBODY_ASKED: &str = "None yet. An AI finds what reviewers say again and again, if you ask \
                             it.";
 const ALL_DECIDED: &str = "Nothing to decide.";
+const UNREAD: &str = "They can't be read.";
 
 /// A repo in the list.
 pub struct Repo {
@@ -50,7 +51,10 @@ impl Repo {
         let problem = looks.problem(&Subject::Rules(name.into()));
         let (sign, words, tone, note) = match (looks.rules(name), problem) {
             // An old page doesn't say how it is now.
-            (_, Some(why)) => (UNSURE, "Not read".into(), Tone::Ask, clean(why)),
+            (_, Some(why)) => {
+                let (sign, words, tone) = not_read();
+                (sign, words, tone, clean(why))
+            }
             (None, None) => (WAITS, LOADING.into(), Tone::Quiet, String::new()),
             (Some(page), None) => {
                 let (sign, words, tone) = standing(page);
@@ -98,6 +102,9 @@ impl Entry for Repo {
 }
 
 fn standing(page: &RulesPage) -> (&'static str, String, Tone) {
+    if page.unread.is_some() {
+        return not_read();
+    }
     let open = page.rules.open().count();
     if open > 0 {
         let words = count(open, "suggestion", "suggestions");
@@ -105,16 +112,24 @@ fn standing(page: &RulesPage) -> (&'static str, String, Tone) {
     }
     match page.rules.answer {
         Some(_) => (DONE, "Nothing to decide".into(), Tone::Quiet),
-        None => (WAITS, "Not asked yet".into(), Tone::Quiet),
+        // One can have looked and failed.
+        None => (WAITS, "No rules yet".into(), Tone::Quiet),
     }
 }
 
+fn not_read() -> (&'static str, String, Tone) {
+    (UNSURE, "Not read".into(), Tone::Ask)
+}
+
 fn note_of(page: &RulesPage) -> String {
+    if let Some(why) = &page.unread {
+        return clean(why);
+    }
     if !page.problems.is_empty() {
         return "Not all could be read".into();
     }
     if page.hindered.is_some() {
-        return "No AI could look by itself".into();
+        return "Nothing came of the last look".into();
     }
     match page.new_comments {
         0 => String::new(),
@@ -231,7 +246,7 @@ pub fn suggestion(row: &RuleRow) -> Option<&RuleSuggestion> {
     match row {
         RuleRow::Suggested(it) | RuleRow::Declined(it) => Some(it),
         RuleRow::Behind(of, _) => suggestion(of),
-        RuleRow::Missing(_) => None,
+        RuleRow::LastLook | RuleRow::Missing(_) => None,
     }
 }
 
@@ -299,6 +314,7 @@ pub fn groups(page: &RulesPage, unfolded: &[RuleRow]) -> Vec<Group<Row>> {
         note: String::new(),
         entries: open.flat_map(rows).collect(),
         empty: match page.rules.answer {
+            _ if page.unread.is_some() => UNREAD,
             Some(_) => ALL_DECIDED,
             None => NOBODY_ASKED,
         },
@@ -306,19 +322,23 @@ pub fn groups(page: &RulesPage, unfolded: &[RuleRow]) -> Vec<Group<Row>> {
     // The newest one is what somebody looks for who declined it by accident.
     let declined = page.rules.declined.iter().rev().cloned();
     let declined = declined.map(|it| RuleRow::Declined(Box::new(it)));
-    let missing = missing(page).into_iter().enumerate();
-    let missing = missing.map(|(nth, text)| Row {
-        id: RuleRow::Missing(nth),
+    let note = |id, title| Row {
+        id,
         sign: LOOK,
         tone: Tone::Ask,
         kind: String::new(),
-        title: text,
+        title,
         right: String::new(),
         at: None,
         words: Vec::new(),
-    });
+    };
+    let last_look = last_look(page).map(|why| format!("It came to nothing: {why}"));
+    let last_look = last_look.map(|text| note(RuleRow::LastLook, text));
+    let missing = missing(page).into_iter().enumerate();
+    let missing = missing.map(|(nth, text)| note(RuleRow::Missing(nth), text));
     let others = [
         ("Declined", declined.flat_map(rows).collect::<Vec<_>>()),
+        ("Last look by itself", last_look.into_iter().collect()),
         ("Not complete", missing.collect()),
     ];
     for (name, entries) in others {
@@ -382,15 +402,38 @@ pub fn lacks_something(page: &RulesPage) -> bool {
         } = gaps;
         !files.is_empty() || !unread.is_empty() || *unknown > 0 || *unnamed > 0
     });
-    has_gap || page.hindered.is_some() || !page.problems.is_empty()
+    has_gap || page.unread.is_some() || page.unnamed > 0 || !page.problems.is_empty()
+}
+
+/// Why nothing came of the last look that nobody asked for. Nothing is missing here for that.
+pub fn last_look(page: &RulesPage) -> Option<String> {
+    let why = page.hindered.as_ref();
+    // What can't be read stops each look, and stands there already.
+    let why = why.filter(|why| page.unread.as_ref() != Some(why));
+    why.map(|why| clean(why))
 }
 
 /// All that the user can't see here, or that the AI didn't get.
 pub fn missing(page: &RulesPage) -> Vec<String> {
-    let hindered = page.hindered.iter();
-    let hindered = hindered.map(|why| format!("No AI has looked by itself: {}", clean(why)));
-    let problems = page.problems.iter().map(|text| clean(text));
-    let mut all: Vec<String> = hindered.chain(problems).collect();
+    let unread = page.unread.iter().chain(&page.problems);
+    let mut all: Vec<String> = unread.map(|text| clean(text)).collect();
+    if page.unnamed > 0 {
+        let (whose, look) = if page.unnamed == 1 {
+            (
+                "comment doesn't",
+                "its pull request names. Look at the pull request again while it's",
+            )
+        } else {
+            (
+                "comments don't",
+                "their pull requests name. Look at the pull requests again while they're",
+            )
+        };
+        all.push(format!(
+            "{} {whose} count yet, since cruisectl doesn't know which issues {look} on your list.",
+            page.unnamed
+        ));
+    }
     let Some(answer) = &page.rules.answer else {
         return all;
     };
@@ -408,19 +451,30 @@ pub fn missing(page: &RulesPage) -> Vec<String> {
     }
     if gaps.unknown > 0 {
         let unknown = count(gaps.unknown, "comment", "comments");
+        let which = if gaps.unknown == 1 { "it" } else { "them" };
         all.push(format!(
-            "The AI didn't get {unknown}, since GitHub didn't say whether their authors may change \
-             the repo. Ask it again later."
+            "The AI didn't get {unknown}, since cruisectl couldn't find out whether everybody \
+             whose words are in {which} may change the repo."
         ));
     }
-    if gaps.unnamed > 0 {
+    // If some still don't count, that says it already.
+    if gaps.unnamed > 0 && page.unnamed == 0 {
         let unnamed = count(gaps.unnamed, "comment", "comments");
+        let whose = if gaps.unnamed == 1 {
+            "its pull request names"
+        } else {
+            "their pull requests name"
+        };
         all.push(format!(
-            "The AI didn't get {unnamed}, since cruisectl doesn't know yet which stories their \
-             pull requests are about."
+            "The AI didn't get {unnamed}, since cruisectl didn't know which issues {whose}. Ask \
+             it again if it should look at all."
         ));
     }
-    all.extend(gaps.unread.iter().map(|text| clean(text)));
+    let gone = gaps
+        .unread
+        .iter()
+        .filter(|text| !page.problems.contains(text));
+    all.extend(gone.map(|text| clean(text)));
     all.extend(left_out(answer.said.dropped.iter()));
     all
 }
@@ -430,12 +484,12 @@ fn left_out<'a>(dropped: impl Iterator<Item = (&'a WhyRuleDropped, &'a usize)>) 
     let all: usize = dropped.iter().map(|(_, number)| **number).sum();
     let why = dropped.iter().map(|(why, number)| {
         let why = match why {
-            WhyRuleDropped::MadeUp => "they name something that isn't there",
-            WhyRuleDropped::NoWholeEntry => "they don't take out exactly one entry",
+            WhyRuleDropped::MadeUp => "something in it isn't there",
+            WhyRuleDropped::NoWholeEntry => "not exactly one entry to take out",
             WhyRuleDropped::TooFew => "too few comments or pull requests",
-            WhyRuleDropped::InGuide => "the guide says it already",
-            WhyRuleDropped::Declined => "you declined them before",
-            WhyRuleDropped::Twice => "there twice, or against each other",
+            WhyRuleDropped::InGuide => "already in the guide",
+            WhyRuleDropped::Declined => "declined by you before",
+            WhyRuleDropped::Twice => "the same as another one, or against it",
             WhyRuleDropped::Unclear => "unclear or too long",
             WhyRuleDropped::TooMany => "too many at once",
         };

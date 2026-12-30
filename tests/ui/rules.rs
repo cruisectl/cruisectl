@@ -114,7 +114,9 @@ fn answered(good: Vec<RuleSuggestion>) -> RulesPage {
             comment(source(85, 0), PASS_IT),
             comment(source(88, 0), "Same here: take the time from outside."),
         ],
+        unread: None,
         new_comments: 7,
+        unnamed: 0,
         hindered: None,
         problems: Vec::new(),
         site: Some("https://github.com".into()),
@@ -200,7 +202,7 @@ fn the_list_says_for_each_repo_what_waits_there() {
 
     assert!(cursor_row(&ui).contains("3 suggestions"), "{}", ui.text());
     assert_shows(&ui, &["7 new comments", "2h"]);
-    assert!(rows_with(&ui, WEB)[0].contains("Not asked yet"));
+    assert!(rows_with(&ui, WEB)[0].contains("No rules yet"));
     assert!(rows_with(&ui, "shop/app")[0].contains("Nothing to decide"));
     let unread = &rows_with(&ui, "shop/old")[0];
     assert!(unread.contains("Not read"), "{unread}");
@@ -264,6 +266,8 @@ fn a_rule_to_remove_shows_both_lines_and_whose_word_it_is() {
             "AGENTS.md, line 3",
             &format!("│ {REMOVED}"),
             "The AI says that line 17 says the same",
+            "│ Both ask for the same.",
+            "This would stay:",
             &format!("│ {SAME}"),
         ],
     );
@@ -364,7 +368,10 @@ fn looking_at_the_page_asks_no_ai() {
     let mut ui = page_of(unasked());
     let sent = format!("{:?}", ui.app.on_tick(now()));
     assert!(!sent.contains("NewStory"), "{sent}");
-    assert_shows(&ui, &["No AI has looked", "7 comments"]);
+    assert_shows(
+        &ui,
+        &["No AI has suggested rules for it yet.", "7 comments"],
+    );
 }
 
 #[test]
@@ -472,7 +479,8 @@ fn what_the_answer_lacks_stands_at_the_end() {
     assert_shows(
         &ui,
         &[
-            "No AI has looked by itself: Claude Code isn't logged in.",
+            "Last look by itself",
+            "It came to nothing: Claude Code isn't logged in.",
             "1 comment of a review couldn't be read.",
             "all of CLAUDE.md, since it isn't a text",
             "2 older comments",
@@ -496,7 +504,41 @@ fn a_page_that_cannot_be_read_is_never_empty() {
     let mut ui = list_of(&[(PAY, Err(why))]);
     ui.key(ENTER);
     assert_shows(&ui, &[PAY, why]);
-    assert!(!ui.shows("No AI has looked"), "{}", ui.text());
+    assert!(!ui.shows("No AI has"), "{}", ui.text());
+}
+
+const DAMAGED: &str = "What an AI suggested for shop/pay, and what you declined there, can't be \
+                       read any more, so no AI looks for rules for it.";
+
+/// The engine still knows the comments then, so there is a page.
+#[test]
+fn saved_rules_that_cannot_be_read_are_not_called_none() {
+    let damaged = RulesPage {
+        unread: Some(DAMAGED.into()),
+        // The look by itself found out the same.
+        hindered: Some(DAMAGED.into()),
+        ..unasked()
+    };
+    let ui = list_of(&[(PAY, Ok(damaged.clone()))]);
+    let row = &rows_with(&ui, PAY)[0];
+    assert!(row.contains("Not read"), "{row}");
+    assert!(row.contains("What an AI suggested"), "{row}");
+
+    let mut ui = page_of(damaged);
+    ui.size = (120, 50);
+    assert_shows(
+        &ui,
+        &[
+            "What an AI suggested for it, and what you declined, can't be read.",
+            "Not all of it is here",
+            "They can't be read.",
+        ],
+    );
+    for wrong in ["No AI has", "None yet", "came to nothing"] {
+        assert!(!ui.shows(wrong), "{wrong}\n{}", ui.text());
+    }
+    go_to(&mut ui, "What an AI suggested for shop/pay");
+    assert_shows(&ui, &["any more, so no AI looks for rules for"]);
 }
 
 /// The texts are clean when cruisectl takes them in, but this window may have got them from an
@@ -541,7 +583,7 @@ fn nothing_from_outside_reaches_the_terminal_as_it_is() {
     let answer = page.rules.answer.as_mut().expect("an answer");
     answer.by = EVIL.into();
     answer.gaps.files = vec![EVIL.into()];
-    answer.gaps.unread = vec![EVIL.into()];
+    answer.gaps.unread = vec![format!("{EVIL} too")];
 
     let mut ui = page_of(page);
     ui.size = (120, 50);
@@ -584,8 +626,197 @@ fn the_list_says_what_could_not_be_read() {
         ..hindered.clone()
     };
     let ui = list_of(&[(PAY, Ok(hindered)), (WEB, Ok(unread))]);
-    assert!(rows_with(&ui, PAY)[0].contains("No AI could look by itself"));
+    assert!(rows_with(&ui, PAY)[0].contains("Nothing came of the last look"));
     assert!(rows_with(&ui, WEB)[0].contains("Not all could be read"));
+}
+
+/// There can be too few comments, or the user has said no yes yet.
+#[test]
+fn a_look_that_came_to_nothing_leaves_nothing_out() {
+    let why = "Only 3 of the 30 new comments count. An AI looks once there are 30.";
+    let mut ui = page_of(RulesPage {
+        hindered: Some(why.into()),
+        ..suggested()
+    });
+    assert!(!ui.shows("Not all of it is here"), "{}", ui.text());
+    assert!(!ui.shows("Not complete"), "{}", ui.text());
+    go_to(&mut ui, "It came to nothing");
+    let told = format!("The last look by itself came to nothing: {why}");
+    assert_shows(&ui, &[&told[..70]]);
+    assert_eq!(ui.keys("x"), []);
+}
+
+#[test]
+fn an_ai_that_gave_no_answer_has_got_the_comments() {
+    let mut page = unasked();
+    page.rules.tried = Some(ago(30));
+    page.new_comments = 0;
+    let ui = list_of(&[(PAY, Ok(page.clone()))]);
+    let row = &rows_with(&ui, PAY)[0];
+    assert!(row.contains("No rules yet"), "{row}");
+
+    let mut ui = page_of(page);
+    ui.size = (120, 50);
+    assert_shows(
+        &ui,
+        &[
+            "No AI has suggested rules for it yet. An AI got the comments 30m ago",
+            "No new comment",
+        ],
+    );
+}
+
+fn with_gaps(gaps: RuleGaps) -> RulesPage {
+    let mut page = suggested();
+    page.rules.answer.as_mut().expect("an answer").gaps = gaps;
+    page
+}
+
+/// Each of them alone, since all together would hide that one is forgotten.
+#[test]
+fn everything_that_is_missing_is_told() {
+    let none = RuleGaps::default;
+    let files = vec!["AGENTS.md".into()];
+    let unread = vec!["2 comments of a review can't be read.".into()];
+    let gaps = [
+        (
+            RuleGaps { files, ..none() },
+            "The AI didn't get all of AGENTS.md",
+        ),
+        (
+            RuleGaps { unread, ..none() },
+            "2 comments of a review can't be",
+        ),
+        (
+            RuleGaps {
+                unknown: 2,
+                ..none()
+            },
+            "The AI didn't get 2 comments, since cruisectl couldn't find out whether everybody \
+             whose words are in them may change the repo.",
+        ),
+        (
+            RuleGaps {
+                unknown: 1,
+                ..none()
+            },
+            "The AI didn't get 1 comment, since cruisectl couldn't find out whether everybody \
+             whose words are in it may change the repo.",
+        ),
+        (
+            RuleGaps {
+                unnamed: 1,
+                ..none()
+            },
+            "The AI didn't get 1 comment, since cruisectl didn't know which issues its pull \
+             request names. Ask it again if it should look at all.",
+        ),
+    ];
+    let gaps = gaps.map(|(gaps, says)| (with_gaps(gaps), says));
+    let now = [
+        (
+            RulesPage {
+                unread: Some(DAMAGED.into()),
+                ..unasked()
+            },
+            "What an AI suggested for shop/pay",
+        ),
+        (
+            RulesPage {
+                problems: vec!["1 comment of a review couldn't be read.".into()],
+                ..suggested()
+            },
+            "1 comment of a review couldn't be read.",
+        ),
+        (
+            RulesPage {
+                unnamed: 3,
+                ..suggested()
+            },
+            "3 comments don't count yet, since cruisectl doesn't know which issues their pull \
+             requests name. Look at the pull requests again while they're on your list.",
+        ),
+        (
+            RulesPage {
+                unnamed: 1,
+                ..suggested()
+            },
+            "1 comment doesn't count yet, since cruisectl doesn't know which issues its pull \
+             request names. Look at the pull request again while it's on your list.",
+        ),
+    ];
+    for (page, says) in gaps.into_iter().chain(now) {
+        let mut ui = page_of(page);
+        ui.size = (220, 50);
+        assert_shows(&ui, &["Not all of it is here", "Not complete", says]);
+    }
+
+    // That the AI gets only the newest ones is as it should be.
+    let older = RuleGaps { older: 2, ..none() };
+    let mut ui = page_of(with_gaps(older));
+    ui.size = (220, 50);
+    assert_shows(&ui, &["2 older comments"]);
+    assert!(!ui.shows("Not all of it is here"), "{}", ui.text());
+}
+
+#[test]
+fn what_the_ai_lacked_and_still_lacks_stands_there_once() {
+    let twice = "Could not read 1 comment of a review, so it was skipped.";
+    let page = RulesPage {
+        problems: vec![twice.into()],
+        unnamed: 2,
+        ..with_gaps(RuleGaps {
+            unnamed: 2,
+            unread: vec![twice.into()],
+            ..RuleGaps::default()
+        })
+    };
+    let mut ui = page_of(page);
+    ui.size = (220, 50);
+    assert_eq!(rows_with(&ui, twice).len(), 1, "{}", ui.text());
+    assert_eq!(rows_with(&ui, "which issues").len(), 1, "{}", ui.text());
+}
+
+/// cruisectl can have comments that don't count, such as those of people who may not change
+/// the repo.
+#[test]
+fn comments_that_do_not_count_are_not_denied() {
+    let mut ui = page_of(RulesPage {
+        new_comments: 0,
+        unnamed: 3,
+        ..unasked()
+    });
+    ui.size = (120, 50);
+    assert_shows(&ui, &["cruisectl has no comment that counts for it yet."]);
+}
+
+#[test]
+fn one_suggestion_that_was_left_out_is_one() {
+    let mut page = suggested();
+    let answer = page.rules.answer.as_mut().expect("an answer");
+    answer.said.dropped = [(WhyRuleDropped::MadeUp, 1)].into();
+    let mut ui = page_of(page);
+    ui.size = (120, 50);
+    let says = "1 suggestion of the AI was left out: something in it isn't there (1).";
+    assert_shows(&ui, &[says]);
+}
+
+/// The newest answer doesn't have it, so it doesn't go up again.
+#[test]
+fn an_old_rule_that_is_taken_back_does_not_vanish_without_a_word() {
+    let mut page = answered(vec![clock()]);
+    page.rules.declined = vec![unit(), clock()];
+    let gone = "The newest answer lacks it, so it goes away. An AI can suggest it again.";
+    let mut ui = page_of(page.clone());
+    go_to(&mut ui, "Sentence");
+    let (_, request) = wanted(&ui.keys("x"));
+    assert!(matches!(request, AiRequest::TakeBackRule { .. }));
+    assert!(ui.bottom().contains(gone), "{}", ui.bottom());
+
+    let mut ui = page_of(page);
+    go_to(&mut ui, "Linter");
+    wanted(&ui.keys("x"));
+    assert!(!ui.bottom().contains(gone), "{}", ui.bottom());
 }
 
 #[test]
@@ -662,6 +893,30 @@ fn a_small_window_says_that_there_is_more() {
     ui.size = (80, 80);
     assert_shows(&ui, &["part 39", "Nobody needs it."]);
     assert!(!ui.shows("A larger window"), "{}", ui.text());
+}
+
+#[test]
+fn all_about_a_long_removal_can_be_read_in_a_small_window() {
+    let lines = |what: &str| (1..12).map(|nth| format!("  {what} {nth}")).collect();
+    let long = RuleSuggestion::Removal(GuideRemoval {
+        file: "AGENTS.md".into(),
+        entry: GuideEntry {
+            first: 3,
+            lines: lines("goes"),
+        },
+        same_as: Some(GuideEntry {
+            first: 30,
+            lines: lines("stays"),
+        }),
+        why: said("Nobody needs both."),
+    });
+    let mut ui = page_of(answered(vec![long]));
+    assert_shows(&ui, &["│ Nobody needs both.", "A larger window"]);
+    ui.key(ENTER);
+    ui.keys("j");
+    assert_shows(&ui, &["goes 11"]);
+    ui.keys("j");
+    assert_shows(&ui, &["stays 11"]);
 }
 
 #[test]

@@ -139,7 +139,9 @@ pub fn rules_page() -> RulesPage {
     RulesPage {
         rules: repo_rules(),
         comments: comments.collect(),
+        unread: Some("What an AI suggested for shop/pay can't be read any more.".into()),
         new_comments: 7,
+        unnamed: 2,
         hindered: Some("Claude Code isn't logged in.".into()),
         problems: vec!["1 comment of a review couldn't be read.".into()],
         site: Some("https://github.com".into()),

@@ -203,6 +203,8 @@ async fn the_user_hears_why_such_comments_are_too_few() {
 
     let says = "3 comments don't count, because cruisectl doesn't know which issues";
     assert!(why.contains(says), "{why}");
+    let page = r.page().await;
+    assert_eq!((page.new_comments, page.unnamed), (0, 3));
     assert!(r.a.sent().is_empty());
 }
 
@@ -226,7 +228,7 @@ async fn the_user_hears_every_reason_why_they_are_too_few() {
     let why = failed(r.asks().await);
 
     for says in [
-        "1 comment doesn't count, because GitHub doesn't say",
+        "1 comment doesn't count, because cruisectl couldn't find out",
         "1 comment doesn't count, because cruisectl doesn't know",
     ] {
         assert!(why.contains(says), "{why}");

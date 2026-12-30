@@ -9,6 +9,7 @@ use crate::ui::browser;
 use crate::ui::screens::rules::{RuleWish, RulesScreen};
 
 const GOES_DOWN: &str = "It goes to “Declined”, further down. Press {stop} there to take it back.";
+const GOES_AWAY: &str = "The newest answer lacks it, so it goes away. An AI can suggest it again.";
 const NO_SUGGESTION: &str = "Go to a suggestion first.";
 const NO_COMMENT: &str = "Go to a comment first. Press {open} on a suggestion to see them.";
 
@@ -64,14 +65,16 @@ impl App {
             return Vec::new();
         };
         let at = Subject::Rules(repo.clone());
-        let is_declined = matches!(wish, RuleWish::Decline(_));
-        let request = match wish {
-            RuleWish::Decline(rule) => AiRequest::DeclineRule { repo, rule },
-            RuleWish::TakeBack(rule) => AiRequest::TakeBackRule { repo, rule },
+        let (request, where_to) = match wish {
+            RuleWish::Decline(rule) => (AiRequest::DeclineRule { repo, rule }, Some(GOES_DOWN)),
+            RuleWish::TakeBack { rule, comes_back } => {
+                let where_to = (!comes_back).then_some(GOES_AWAY);
+                (AiRequest::TakeBackRule { repo, rule }, where_to)
+            }
         };
         let effects = self.ask_about_said(at, request, "The rule");
-        if is_declined && !effects.is_empty() {
-            let text = self.with_keys(GOES_DOWN.into());
+        if let Some(text) = where_to.filter(|_| !effects.is_empty()) {
+            let text = self.with_keys(text.into());
             self.messages.inform(&text);
         }
         effects

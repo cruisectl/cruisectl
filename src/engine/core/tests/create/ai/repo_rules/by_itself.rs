@@ -226,12 +226,13 @@ async fn a_damaged_list_is_the_reason_too() {
 
     assert!(r.a.sent().is_empty());
     let page = r.page().await;
-    assert_eq!(page.hindered.as_ref(), page.problems.first());
+    assert!(page.unread.is_some());
+    assert_eq!(page.hindered, page.unread);
 
     // No try may take its place, or what the user has declined would be gone.
     r.a.w.t.engine.saved().await;
     let r = r.restarted().await;
-    assert_eq!(r.page().await.problems, page.problems);
+    assert_eq!(r.page().await.unread, page.unread);
 }
 
 /// There is nothing to decline then, but the user must hear the right reason.

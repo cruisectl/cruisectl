@@ -254,7 +254,9 @@ fn nothing() -> RulesPage {
     RulesPage {
         rules: RepoRules::default(),
         comments: Vec::new(),
+        unread: None,
         new_comments: 0,
+        unnamed: 0,
         hindered: None,
         problems: Vec::new(),
         site: Some("https://github.com".into()),
@@ -435,7 +437,7 @@ async fn the_user_hears_if_nobody_knows_who_may_change_the_repo() {
     }
     let r = reviewed(&comments).await;
     let why = failed(r.asks().await);
-    let says = "3 comments don't count, because GitHub doesn't say";
+    let says = "3 comments don't count, because cruisectl couldn't find out";
     assert!(why.contains(says), "{why}");
 }
 
@@ -1037,7 +1039,8 @@ async fn nobody_loses_a_damaged_list_without_a_word() {
 
     let page = r.page().await;
     assert_eq!(page.rules, RepoRules::default());
-    assert!(page.problems[0].starts_with(says), "{:?}", page.problems);
+    let unread = page.unread.expect("a reason");
+    assert!(unread.starts_with(says), "{unread}");
     for answer in [r.asks().await, r.decline(&unwanted).await] {
         let why = failed(answer);
         assert!(why.starts_with(says), "{why}");
@@ -1105,7 +1108,7 @@ async fn no_ai_is_asked_if_the_lists_could_not_be_loaded() {
 
     assert!(why.contains("couldn't be read when the engine"), "{why}");
     assert!(r.a.sent().is_empty());
-    assert_eq!(r.page().await.problems, [why]);
+    assert_eq!(r.page().await.unread, Some(why));
 }
 
 #[tokio::test(start_paused = true)]

@@ -58,14 +58,19 @@ pub struct RuleGaps {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RulesPage {
     pub rules: RepoRules,
+    /// Why nobody can read the rules, for the user. Then `rules` is empty and says nothing.
+    pub unread: Option<String>,
     /// Those that the suggestions come from, as far as cruisectl still has them.
     pub comments: Vec<KeptComment>,
     /// How many comments cruisectl has kept since somebody looked last. Some may not count,
     /// since only GitHub knows who may change the repo.
     pub new_comments: usize,
-    /// Why no AI has looked at them by itself, although the settings allow that.
+    /// How many comments don't count as long as nobody knows what their pull requests name.
+    pub unnamed: usize,
+    /// Why the last look that nobody asked for came to nothing. An AI can have got the
+    /// comments, or there were too few.
     pub hindered: Option<String>,
-    /// What of all this can't be read any more, for the user.
+    /// Which of the comments can't be read any more, for the user.
     pub problems: Vec<String>,
     /// Where the pull requests are, such as `https://github.com`. `None` if that isn't known.
     pub site: Option<String>,

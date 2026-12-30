@@ -14,22 +14,22 @@ expression: ui.text()
    ▸ Sentence    Name the unit of a number, such as `wait_seconds`.                                          3 comments
    ▸ Remove      - Run the tests before each commit                                                              line 3
 
+ Last look by itself
+   !             It came to nothing: Claude Code isn't logged in.
+
  Not complete
-   !             No AI has looked by itself: Claude Code isn't logged in.
    !             1 comment of a review couldn't be read.
    !             The AI didn't get all of CLAUDE.md, since it isn't a text, so it can suggest what is in…
    !             The AI didn't get 2 older comments. It gets only the newest ones.
-   !             The AI didn't get 1 comment, since GitHub didn't say whether their authors may change t…
-   !             The AI didn't get 3 comments, since cruisectl doesn't know yet which stories their pull…
+   !             The AI didn't get 1 comment, since cruisectl couldn't find out whether everybody whose …
+   !             The AI didn't get 3 comments, since cruisectl didn't know which issues their pull reque…
    !             2 comments of a review can't be read.
-   !             3 suggestions of the AI were left out: they name something that isn't there (1), too fe…
+   !             3 suggestions of the AI were left out: something in it isn't there (1), too few comment…
 
  A linter could find this:
  │ Find calls of `Instant::now` in src/domain.
  It comes from 3 comments in 2 pull requests.
  cruisectl doesn't change the repo. If you want the rule, copy it and add it yourself.
-
-
 
 
 

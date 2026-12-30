@@ -73,7 +73,11 @@ struct SeenRules {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleWish {
     Decline(Box<RuleSuggestion>),
-    TakeBack(Box<RuleSuggestion>),
+    TakeBack {
+        rule: Box<RuleSuggestion>,
+        /// The newest answer has it too, so the user can decide about it again.
+        comes_back: bool,
+    },
 }
 
 impl RulesScreen {
@@ -120,10 +124,16 @@ impl RulesScreen {
 
     /// What the user can decide about the row under the cursor.
     pub fn wish(&self) -> Option<RuleWish> {
-        self.at_cursor(|_, row| match row {
+        self.at_cursor(|page, row| match row {
             RuleRow::Suggested(it) => Some(RuleWish::Decline(it.clone())),
-            RuleRow::Declined(it) => Some(RuleWish::TakeBack(it.clone())),
-            RuleRow::Behind(..) | RuleRow::Missing(_) => None,
+            RuleRow::Declined(it) => {
+                let mut newest = page.rules.answer.iter();
+                Some(RuleWish::TakeBack {
+                    rule: it.clone(),
+                    comes_back: newest.any(|answer| answer.said.good.contains(it)),
+                })
+            }
+            RuleRow::Behind(..) | RuleRow::LastLook | RuleRow::Missing(_) => None,
         })
     }
 
@@ -152,7 +162,7 @@ impl RulesScreen {
         Some(match cmd {
             Cmd::Stop => match self.wish()? {
                 RuleWish::Decline(_) => "Decline",
-                RuleWish::TakeBack(_) => "Take back",
+                RuleWish::TakeBack { .. } => "Take back",
             },
             Cmd::Open => {
                 let row = self.unfolds()?;

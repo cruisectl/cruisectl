@@ -27,6 +27,7 @@ use crate::ui::theme::Theme;
 
 const COLUMNS: [Column; 4] = [Column::Sign, Column::Left, Column::Title, Column::Right];
 const NOT_ALL: &str = "Not all of it is here. The end of the list says what is missing.";
+const UNREAD: &str = "What an AI suggested for it, and what you declined, can't be read.";
 const MORE: &str = "A larger window shows more.";
 const STAYS_AS_IT_IS: &str =
     "cruisectl doesn't change the repo. If you want the rule, copy it and add it yourself.";
@@ -101,10 +102,12 @@ fn ago(now: Timestamp, at: Timestamp) -> String {
 fn who_looked(page: &RulesPage, now: Timestamp) -> String {
     let rules = &page.rules;
     let answer = rules.answer.as_ref();
-    let first = answer.map_or_else(
-        || "No AI has looked for rules here yet.".to_owned(),
-        |answer| format!("{} looked {}.", clean(&answer.by), ago(now, answer.at)),
-    );
+    let first = match answer {
+        _ if page.unread.is_some() => UNREAD.into(),
+        Some(answer) => format!("{} looked {}.", clean(&answer.by), ago(now, answer.at)),
+        // One can have looked and failed.
+        None => "No AI has suggested rules for it yet.".into(),
+    };
     // It got the comments, so they aren't new any more, but there is no answer to them.
     let tried = rules.tried.filter(|tried| {
         let answered = answer.map(|answer| answer.at);
@@ -115,8 +118,9 @@ fn who_looked(page: &RulesPage, now: Timestamp) -> String {
         format!(" An AI got the comments {when}, and there is no answer to that.")
     });
     let new = match (page.new_comments, rules.asked_last()) {
-        (0, Some(_)) => "No comment is new since.".into(),
-        (0, None) => "cruisectl has no comments of reviews for it yet.".into(),
+        // There can be some that don't count.
+        (0, Some(_)) => "No new comment counts since.".into(),
+        (0, None) => "cruisectl has no comment that counts for it yet.".into(),
         (1, Some(_)) => "1 comment is new since.".into(),
         (new, Some(_)) => format!("{new} comments are new since."),
         (new, None) => format!("There {} for it.", are(new)),
@@ -178,6 +182,13 @@ impl Text {
     }
 
     fn about(&mut self, page: &RulesPage, row: &RuleRow) {
+        if *row == RuleRow::LastLook {
+            if let Some(why) = rows::last_look(page) {
+                let text = format!("The last look by itself came to nothing: {why}");
+                self.say(&text, Style::new());
+            }
+            return;
+        }
         if let RuleRow::Missing(nth) = row {
             if let Some(text) = rows::missing(page).get(*nth) {
                 self.say(text, Style::new());
@@ -233,22 +244,25 @@ impl Text {
     }
 
     fn removal(&mut self, it: &GuideRemoval) {
-        let title = format!("{}, {}, could go:", clean(&it.file), lines_of(&it.entry));
+        let title = format!("{}, {}, could go.", clean(&it.file), lines_of(&it.entry));
         self.say(&title, self.theme.title());
+        let says = it.same_as.as_ref().map_or_else(
+            || "The AI says that it is out of date:".to_owned(),
+            |same| {
+                let verb = if same.lines.len() == 1 { "says" } else { "say" };
+                let which = lines_of(same);
+                format!("The AI says that {which} {verb} the same. Its reason:")
+            },
+        );
+        self.say(&says, Style::new());
+        // The rows behind it show the lines in a small window too, but not the reason.
+        self.quote_words(it.why.as_str());
+        self.say("This would go:", Style::new());
         self.quote_entry(&it.entry);
         if let Some(same) = &it.same_as {
-            let verb = if same.lines.len() == 1 { "says" } else { "say" };
-            let which = lines_of(same);
-            self.say(
-                &format!("The AI says that {which} {verb} the same, which stays:"),
-                Style::new(),
-            );
+            self.say("This would stay:", Style::new());
             self.quote_entry(same);
-            self.say("Its reason:", Style::new());
-        } else {
-            self.say("The AI says that it is out of date:", Style::new());
         }
-        self.quote_words(it.why.as_str());
         self.say(REMOVE_IT_YOURSELF, self.theme.dim());
     }
 

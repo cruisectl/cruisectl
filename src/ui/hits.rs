@@ -238,6 +238,8 @@ pub enum RuleRow {
     Declined(Box<RuleSuggestion>),
     /// What one of these comes from, by its place.
     Behind(Box<RuleRow>, usize),
+    /// Why the last look that nobody asked for came to nothing.
+    LastLook,
     /// What the user can't see here, by its place.
     Missing(usize),
 }
