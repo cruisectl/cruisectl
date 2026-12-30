@@ -52,6 +52,11 @@ const CRITERIA: &str = "- `criteria`: the criteria of the story that need a chec
     of another agent, and has answered in `orders`. If they say there how they want to check this \
     criterion, name that. If they say nothing about it, name the `check_before` again, exactly as \
     it is, also if there is an `objection`.\n";
+/// Nobody asks for checks any more, but an agent goes on in its conversation and can repeat them.
+/// The story can have changed since it was asked.
+const NUMBERED: &str = "- `numbered_criteria`: the criteria of the story, each with its `number` as \
+    it is now. You aren't asked for `checks` any more, so don't think of new ones. If you have \
+    named some before, you can repeat them in `checks`, with these numbers.\n";
 const AGREED: &str = "- `agreed`: how each criterion will be checked once the story is built. That \
     was settled before, partly by the user. Build the story so that these checks can be made, and \
     write each `test` that shows its `what`, in the file at `path` if there is one. A `run` is a run \
@@ -532,7 +537,14 @@ impl Words {
             Ordering::Equal => Checks::Any,
             // The answers can have been without an end because of them. The list still says
             // that they are missing.
-            Ordering::Greater => return Ok((Checks::NotAsked, Some(list))),
+            Ordering::Greater => {
+                let safe = SafeCriteria::in_list(&list, briefing);
+                let numbered = (1..)
+                    .zip(&safe.0)
+                    .map(|(number, text): (u64, _)| json!({ "number": number, "text": text }));
+                briefing.explain("numbered_criteria", &numbered.collect(), NUMBERED);
+                return Ok((Checks::NotAsked, Some(list)));
+            }
         };
         let open = list.waiting_for(Left::Check).into_iter();
         let safe = SafeCriteria::in_list(&list, briefing);

@@ -275,60 +275,20 @@ fn what_opencode_says_about_a_trial_is_read() {
     }
 }
 
-/// The agent repeats what it was asked for before, so a late plan keeps its checks.
+/// An agent repeats what it was asked for before.
 #[test]
-fn a_plan_that_is_not_asked_for_checks_keeps_those_that_it_has() {
-    use crate::engine::works::agreed::{TRIES, read_plan};
-
+fn a_plan_may_have_parts_that_nobody_asks_for_any_more() {
     let shape = plan::shape(Checks::NotAsked);
-    let check = json!({ "kind": "look", "what": "a", "path": null });
-    let entries = json!([{ "number": 1, "check": check }, { "number": 2, "check": check }]);
-    let with = |checks: Value| json!({"steps": ["a"], "tests": [], "risks": [], "checks": checks, "cannot": null});
-    let list = Agreed::of(&["a", "b"].map(String::from));
-    let late = TRIES + 1;
-
-    let good = with(entries);
-    let places = json!([{ "file": "src/a.rs", "from": null, "to": null, "why": "x" }]);
-    for answer in [good.clone(), with(json!("a")), with(json!(5))] {
-        assert_eq!(find(&answer, &shape).as_ref(), Some(&answer));
+    let mut answer = json!({ "steps": ["a"], "tests": [], "risks": [], "cannot": null });
+    for part in ["checks", "places"] {
+        for value in [json!([{ "number": 1 }]), json!("a"), json!(null)] {
+            answer[part] = value;
+            assert_eq!(find(&answer, &shape).as_ref(), Some(&answer));
+        }
     }
-    let mut answer = good.clone();
-    answer["places"] = places;
-    assert_eq!(find(&answer, &shape).as_ref(), Some(&answer));
-    let mut unknown = good.clone();
-    unknown["more"] = json!(1);
-    assert_eq!(find(&unknown, &shape), None);
-
-    let first = read_plan(1, Some(&list), &good);
-    assert!(matches!(
-        first,
-        Reading::Plan {
-            checks: Some(_),
-            ..
-        }
-    ));
-    assert!(first == read_plan(late, Some(&list), &good));
-
-    let nothing = json!({"steps": ["a"], "tests": [], "risks": [], "cannot": null});
-    let wrong = with(json!([{ "number": 1, "check": "x" }]));
-    let gone = read_plan(late, Some(&list), &nothing);
-    assert!(matches!(
-        gone,
-        Reading::Plan {
-            checks: Some(_),
-            ..
-        }
-    ));
-    assert!(gone != first);
-    let bad = read_plan(late, Some(&list), &wrong);
-    assert!(matches!(
-        bad,
-        Reading::Plan {
-            checks: Some(_),
-            ..
-        }
-    ));
-    assert!(bad != first);
+    // No plan has ever had this one.
+    answer["more"] = json!(1);
+    assert_eq!(find(&answer, &shape), None);
 }
 
 /// What an agent has noticed is never worth another try, whatever its form is.
