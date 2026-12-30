@@ -6,20 +6,21 @@ use std::path::{Path, PathBuf};
 
 use jiff::ToSpan;
 use jiff::civil::Date;
+use uuid::Uuid;
 
-use super::dialogs::Dialog;
-use super::menu::Menu;
-use super::questions::Question;
-use super::{App, Effect, NewFile, SavedFile};
+use super::told::ToldWish;
+use super::{App, Around, Effect, Front, NewFile, around, slides};
 use crate::domain::report::{Detail, Period, ReportOf, Zone};
-use crate::domain::{Person, StoryService, Subject};
-use crate::ui::browser;
+use crate::domain::{AiRequest, StoryService, Subject};
+use crate::ui::Cmd;
 use crate::ui::command::{DaysCommand, ReportCmd};
 use crate::ui::hits::Target;
-use crate::ui::saving::{FileAbout, Format, SavedGaps};
+use crate::ui::saving::{FileAbout, Format};
+use crate::ui::screens::looks::Looks;
 use crate::ui::screens::report::{NOT_HERE, ReportScreen};
 use crate::ui::text::{clean, width};
-use crate::ui::{Cmd, ScreenId};
+
+pub(super) use self::text::unsaved_text;
 
 const NOT_OPEN: &str = "Open the report first, with :report.";
 const OTHER_ENDING: &str =
@@ -31,14 +32,14 @@ const DAYS_BEFORE: i64 = 13;
 /// So much of a folder fits into the title of a list.
 const FOLDER: usize = 40;
 
-/// What reports need beside their screen.
+/// What reports and slides need beside their screens.
 pub(super) struct Reports {
     /// Where the program was started, for the files that the user names.
     folder: PathBuf,
     /// The file with the look that a presentation gets.
     pub(super) demo_template: Option<PathBuf>,
     /// The ID of who was last logged in on GitHub, while a report can be here.
-    owner: Option<String>,
+    pub(super) owner: Option<String>,
     /// How many files are being written.
     pub(super) saving: usize,
 }
@@ -54,6 +55,45 @@ impl Default for Reports {
     }
 }
 
+impl Reports {
+    /// The title of a list with names of files.
+    pub(super) fn save_in(&self) -> String {
+        format!("Save in {}", end_of(&self.folder))
+    }
+
+    /// Where a file goes that the user calls so.
+    pub(super) fn path_of(&self, name: &str, home: &Path) -> PathBuf {
+        match name.strip_prefix("~/") {
+            Some(rest) => home.join(rest),
+            None => self.folder.join(name),
+        }
+    }
+
+    pub(super) fn write(&mut self, file: NewFile, front: &mut Front) -> Effect {
+        self.saving += 1;
+        slides::tell_making(&file, front);
+        Effect::Save(Box::new(file))
+    }
+
+    pub(super) fn end_writing(&mut self, file: &NewFile, front: &mut Front) {
+        self.saving = self.saving.saturating_sub(1);
+        slides::end_making(file, front);
+    }
+}
+
+/// The report, and all that its commands work with.
+pub(super) struct ReportPart<'a> {
+    screen: Option<&'a mut ReportScreen>,
+    /// Whether nothing lies on top of it.
+    is_open: bool,
+    /// The text that an AI writes now.
+    under_way: Option<Uuid>,
+    looks: &'a mut Looks,
+    own: &'a mut Reports,
+    home: &'a Path,
+    around: Around<'a>,
+}
+
 impl App {
     /// Where files go that the user names without a folder.
     #[must_use]
@@ -67,6 +107,24 @@ impl App {
     pub fn with_demo_template(mut self, template: Option<PathBuf>) -> Self {
         self.reports.demo_template = template;
         self
+    }
+
+    pub(super) fn report(&mut self) -> ReportPart<'_> {
+        let is_open = self.open_report().is_some();
+        let under_way = self.request_under_way(|wanted| match wanted {
+            AiRequest::Report { id, .. } => Some(*id),
+            _ => None,
+        });
+        let mut pages = self.pages.iter_mut();
+        ReportPart {
+            screen: pages.find_map(|page| page.screen.report_mut()),
+            is_open,
+            under_way,
+            looks: &mut self.looks,
+            own: &mut self.reports,
+            home: &self.panes.home,
+            around: around!(self),
+        }
     }
 
     pub(super) fn report_screen(&mut self) -> Option<&mut ReportScreen> {
@@ -87,86 +145,51 @@ impl App {
         self.open_report()
             .is_some_and(|report| report.name_of_file().is_some())
     }
+}
 
-    pub(super) fn run_report(&mut self, cmd: ReportCmd) -> Vec<Effect> {
-        self.uncover();
-        match cmd {
-            ReportCmd::Open => {
-                let of = self.usual_report();
-                self.read_report(of, false);
-            }
-            ReportCmd::Save => self.offer_files(),
-            ReportCmd::Client => self.show_report(Detail::ForClient),
-            ReportCmd::Full => self.show_report(Detail::All),
-            ReportCmd::Text => return self.turn_to_text(),
-        }
-        Vec::new()
+impl ReportPart<'_> {
+    /// The report, if nothing lies on top of it.
+    fn open(&self) -> Option<&ReportScreen> {
+        self.screen.as_deref().filter(|_| self.is_open)
     }
 
-    fn show_report(&mut self, detail: Detail) {
-        if self.open_report().is_none() {
+    pub(super) fn run(&mut self, cmd: ReportCmd) -> ToldWish {
+        match cmd {
+            ReportCmd::Open => return ToldWish::OpenReport(usual_report(&self.around), false),
+            ReportCmd::Save => return self.offer_files(),
+            ReportCmd::Client => self.show(Detail::ForClient),
+            ReportCmd::Full => self.show(Detail::All),
+            ReportCmd::Text => return self.turn_to_text(),
+        }
+        ToldWish::Nothing
+    }
+
+    fn show(&mut self, detail: Detail) {
+        if !self.is_open {
             self.say_not_open();
-        } else if let Some(screen) = self.report_screen() {
+        } else if let Some(screen) = &mut self.screen {
             screen.show(detail);
         }
     }
 
-    pub(super) fn run_typed_report(&mut self, command: Result<DaysCommand, String>) -> Vec<Effect> {
-        self.uncover();
+    pub(super) fn run_typed(&mut self, command: Result<DaysCommand, String>) -> ToldWish {
         match command {
-            Ok(DaysCommand::Days(first, last)) => {
-                if let Some(of) = self.days(first, last) {
-                    self.read_report(Some(of), first != last);
-                }
-                Vec::new()
-            }
+            Ok(DaysCommand::Days(first, last)) => match days(first, last, &mut self.around) {
+                Some(of) => ToldWish::OpenReport(Some(of), first != last),
+                None => ToldWish::Nothing,
+            },
             Ok(DaysCommand::Save(name)) => self.save_as(&name),
             Err(why) => {
-                self.front.messages.fail(&why);
-                Vec::new()
+                self.around.front.messages.fail(&why);
+                ToldWish::Nothing
             }
         }
-    }
-
-    /// Says why if a report can't be about these days.
-    pub(super) fn days(&mut self, first: Date, last: Date) -> Option<ReportOf> {
-        match Period::of_days(first, last, &self.time_zone) {
-            Ok(period) => Some(ReportOf::Days(period)),
-            Err(why) => {
-                self.front.messages.fail(&why.to_string());
-                None
-            }
-        }
-    }
-
-    /// The active sprint, or the last days. `None` as long as nobody knows the sprints.
-    /// GitHub can't be asked for one sprint of a Project.
-    pub(super) fn usual_report(&self) -> Option<ReportOf> {
-        let snapshot = self.snapshot.as_ref()?;
-        let is_askable = snapshot.service == StoryService::Jira;
-        let sprint = snapshot.sprints.iter().find(|sprint| sprint.active);
-        if let Some(sprint) = sprint.filter(|_| is_askable) {
-            let zone = Zone::of(&self.time_zone);
-            return Some(ReportOf::Sprint(sprint.id, zone));
-        }
-        let today = self.today();
-        let first = today.checked_sub(DAYS_BEFORE.days()).ok()?;
-        let period = Period::of_days(first, today, &self.time_zone);
-        period.ok().map(ReportOf::Days)
-    }
-
-    fn today(&self) -> Date {
-        self.time_zone.to_datetime(self.drawn_at.get()).date()
     }
 
     /// Shows this report and reads it anew. `has_all` says whether the page of all days
     /// comes first.
-    fn read_report(&mut self, of: Option<ReportOf>, has_all: bool) {
-        self.show(ScreenId::Report);
-        let Some(of) = of else {
-            return;
-        };
-        if let Some(screen) = self.report_screen() {
+    pub(super) fn read(&mut self, of: ReportOf, has_all: bool) {
+        if let Some(screen) = &mut self.screen {
             screen.open(of.clone(), has_all);
         }
         let at = Subject::Report(of);
@@ -177,51 +200,30 @@ impl App {
 
     /// The report that the user looks at has to be about something, also before the first
     /// data and after another login.
-    pub(super) fn settle_report(&mut self) {
-        let usual = self.usual_report();
-        if let Some(screen) = self.report_screen()
+    pub(super) fn settle(&mut self) {
+        let usual = usual_report(&self.around);
+        if let Some(screen) = &mut self.screen
             && screen.of().is_none()
             && let Some(of) = usual
         {
             screen.open(of, false);
         }
-        self.settle_slides();
-    }
-
-    /// Somebody else can be logged in on GitHub now, also after a time without anybody. An
-    /// engine that has just started doesn't know the login yet.
-    pub(super) fn follow_report_owner(&mut self, me: Option<&Person>) {
-        let Some(me) = me else {
-            return;
-        };
-        let before = self.reports.owner.replace(me.id.clone());
-        if before.is_some_and(|before| before != me.id) {
-            self.forget_reports();
-            self.read_slides_anew();
-        }
     }
 
     /// It was about somebody else.
-    pub(super) fn forget_reports(&mut self) {
-        self.forget_report_texts();
-        self.front
-            .dialogs
-            .retain(|dialog| !dialog.is_about_report());
+    pub(super) fn forget(&mut self) {
+        self.forget_texts();
+        let dialogs = &mut self.around.front.dialogs;
+        dialogs.retain(|dialog| !dialog.is_about_report());
         self.looks.forget_reports();
-        if let Some(screen) = self.report_screen() {
+        if let Some(screen) = &mut self.screen {
             screen.forget();
         }
     }
 
-    /// For the pages that tell what was done.
-    pub(super) fn run_on_told(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
-        let effects = self.run_on_report(cmd);
-        effects.or_else(|| self.run_on_slides(cmd))
-    }
-
     /// `None` if the command isn't for the report, or if the report can do it by itself.
-    fn run_on_report(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
-        let screen = self.open_report()?;
+    pub(super) fn run_on(&mut self, cmd: Cmd) -> Option<ToldWish> {
+        let screen = self.open()?;
         if screen.shows_text() && matches!(cmd, Cmd::Reload | Cmd::Edit) {
             return Some(self.run_on_text(cmd));
         }
@@ -230,69 +232,48 @@ impl App {
                 let links = screen.links_in_text();
                 if screen.shows_text() && links.len() > 1 {
                     let entry = |(name, link)| (name, Target::Deed(link));
-                    self.list_choices("Which page?", links.into_iter().map(entry).collect());
-                    return Some(Vec::new());
+                    let entries = links.into_iter().map(entry).collect();
+                    return Some(ToldWish::Choose("Which page?".into(), entries));
                 }
-                let link = screen.link();
-                Some(self.open_deed(link))
+                Some(ToldWish::Browse(screen.link()))
             }
             Cmd::Reload => {
                 let at = Subject::Report(screen.of()?.clone());
-                self.read_report_again(&at);
-                Some(Vec::new())
+                self.read_again(&at);
+                Some(ToldWish::Nothing)
             }
             _ => None,
         }
     }
 
-    fn read_report_again(&mut self, at: &Subject) {
-        if !self.front.finds_engine() {
+    fn read_again(&mut self, at: &Subject) {
+        let front = &mut *self.around.front;
+        if !front.finds_engine() {
             return;
         }
         if self.looks.awaited() == Some(at) {
-            self.front
-                .messages
-                .inform("The report is on its way already.");
+            front.messages.inform("The report is on its way already.");
             return;
         }
         self.looks.read_again(at);
-        self.front
-            .messages
-            .inform("Putting the report together again.");
-    }
-
-    /// Addresses come from outside, so only pages of Jira and GitHub are opened.
-    pub(super) fn open_deed(&mut self, link: Option<String>) -> Vec<Effect> {
-        let Some(link) = link else {
-            self.front.messages.inform("This row has no page.");
-            return Vec::new();
-        };
-        if self.demo {
-            let text = "What was done in the demo has no page.";
-            self.front.messages.inform(text);
-            return Vec::new();
-        }
-        if let Some(page) = browser::page_on_github(&link) {
-            self.front
-                .messages
-                .inform("Opening the page in the browser.");
-            return vec![Effect::Browse(page)];
-        }
-        self.browse("this row", |site| browser::address(&link, site))
+        front.messages.inform("Putting the report together again.");
     }
 
     fn say_not_open(&mut self) {
         let offer = Target::Typed(":report");
-        self.front.messages.inform_with(NOT_OPEN, Some(offer));
+        let messages = &mut self.around.front.messages;
+        messages.inform_with(NOT_OPEN, Some(offer));
     }
 
     /// Lets the user choose between the kinds of file, and shows their names.
-    fn offer_files(&mut self) {
-        let Some(screen) = self.open_report() else {
-            return self.say_not_open();
+    fn offer_files(&mut self) -> ToldWish {
+        let Some(screen) = self.open() else {
+            self.say_not_open();
+            return ToldWish::Nothing;
         };
         let Some(name) = screen.name_of_file() else {
-            return self.front.messages.inform(NOT_HERE);
+            self.around.front.messages.inform(NOT_HERE);
+            return ToldWish::Nothing;
         };
         let entry = |format: Format, what: &str| {
             let label = format!("{name}.{} {what}", format.ending());
@@ -302,52 +283,34 @@ impl App {
         if !screen.shows_text() {
             entries.push(entry(Format::Csv, "(table)"));
         }
-        self.list_choices(&self.save_in(), entries);
-    }
-
-    /// The title of a list with names of files.
-    pub(super) fn save_in(&self) -> String {
-        format!("Save in {}", end_of(&self.reports.folder))
-    }
-
-    pub(super) fn list_choices(&mut self, title: &str, entries: Vec<(String, Target)>) {
-        let menu = Menu::new(title, entries, self.subject());
-        self.front.dialogs.extend(menu.map(Dialog::Menu));
-    }
-
-    /// Where a file goes that the user calls so.
-    pub(super) fn path_of(&self, name: &str) -> PathBuf {
-        match name.strip_prefix("~/") {
-            Some(rest) => self.panes.home.join(rest),
-            None => self.reports.folder.join(name),
-        }
+        ToldWish::Choose(self.own.save_in(), entries)
     }
 
     /// Under the name that the list has shown.
-    pub(super) fn save_report(&mut self, format: Format) -> Vec<Effect> {
-        let name = self.open_report().and_then(ReportScreen::name_of_file);
+    pub(super) fn save(&mut self, format: Format) -> ToldWish {
+        let name = self.open().and_then(ReportScreen::name_of_file);
         let Some(name) = name else {
-            self.front.messages.inform(NOT_HERE);
-            return Vec::new();
+            self.around.front.messages.inform(NOT_HERE);
+            return ToldWish::Nothing;
         };
         self.save_as(&format!("{name}.{}", format.ending()))
     }
 
-    fn save_as(&mut self, name: &str) -> Vec<Effect> {
-        let path = self.path_of(name);
+    fn save_as(&mut self, name: &str) -> ToldWish {
+        let path = self.own.path_of(name, self.home);
         let Some(format) = Format::of(&path).filter(|_| !name.ends_with('/')) else {
-            self.front.messages.fail(OTHER_ENDING);
-            return Vec::new();
+            self.around.front.messages.fail(OTHER_ENDING);
+            return ToldWish::Nothing;
         };
-        let Some(screen) = self.open_report() else {
+        let Some(screen) = self.open() else {
             self.say_not_open();
-            return Vec::new();
+            return ToldWish::Nothing;
         };
         let for_client = screen.is_for_client();
         if let Some((id, text)) = screen.text_to_save() {
             if format == Format::Csv {
-                self.front.messages.fail(NO_TABLE);
-                return Vec::new();
+                self.around.front.messages.fail(NO_TABLE);
+                return ToldWish::Nothing;
             }
             return self.write(NewFile {
                 path,
@@ -358,8 +321,8 @@ impl App {
         }
         let hours = screen.hours_on_page();
         let Some(text) = screen.text(format) else {
-            self.front.messages.inform(NOT_HERE);
-            return Vec::new();
+            self.around.front.messages.inform(NOT_HERE);
+            return ToldWish::Nothing;
         };
         self.write(NewFile {
             path,
@@ -369,49 +332,58 @@ impl App {
         })
     }
 
-    pub(super) fn write(&mut self, file: NewFile) -> Vec<Effect> {
-        self.reports.saving += 1;
-        self.tell_making(&file);
-        vec![Effect::Save(Box::new(file))]
+    fn write(&mut self, file: NewFile) -> ToldWish {
+        ToldWish::Do(self.own.write(file, self.around.front))
     }
 
-    /// What became of [`Effect::Save`].
-    pub fn on_saved(&mut self, file: NewFile, saved: Result<SavedFile, String>) {
-        self.reports.saving = self.reports.saving.saturating_sub(1);
-        self.end_making(&file);
-        match saved {
-            Ok(SavedFile::Done) => self.tell_saved(&file, &SavedGaps::default()),
-            Ok(SavedFile::WithGaps(gaps)) => self.tell_saved(&file, &gaps),
-            Ok(SavedFile::NeedsPandoc(why)) => self.offer_markdown(&file, &why),
-            Ok(SavedFile::IsThere(behind)) => {
-                let question = Question::replace_file(file, behind);
-                self.front.ask_later(question);
-            }
-            Err(why) => self.front.messages.fail(&why),
+    pub(super) fn on_list_saved(&mut self, path: &Path, for_client: bool, hours: &[Uuid]) {
+        if let Some(screen) = &mut self.screen {
+            screen.hours.note_saved(hours);
+        }
+        self.tell_saved(path, for_client);
+    }
+
+    /// `saved` is the ID of the text, and how it was then.
+    pub(super) fn on_text_saved(&mut self, path: &Path, for_client: bool, saved: (Uuid, &str)) {
+        if let Some(screen) = &mut self.screen {
+            screen.note_text_saved(saved.0, saved.1);
+        }
+        self.tell_saved(path, for_client);
+    }
+
+    fn tell_saved(&mut self, path: &Path, for_client: bool) {
+        let path = path.to_string_lossy();
+        let client = if for_client { " for a client:" } else { "" };
+        let messages = &mut self.around.front.messages;
+        messages.inform(&format!("Saved{client} {path}"));
+    }
+}
+
+/// Says why if a report can't be about these days.
+pub(super) fn days(first: Date, last: Date, around: &mut Around) -> Option<ReportOf> {
+    match Period::of_days(first, last, around.time_zone) {
+        Ok(period) => Some(ReportOf::Days(period)),
+        Err(why) => {
+            around.front.messages.fail(&why.to_string());
+            None
         }
     }
+}
 
-    fn tell_saved(&mut self, file: &NewFile, gaps: &SavedGaps) {
-        let path = file.path.to_string_lossy();
-        let screen = self.report_screen();
-        let for_client = match &file.about {
-            FileAbout::Report { for_client, hours } => {
-                if let Some(screen) = screen {
-                    screen.hours.note_saved(hours);
-                }
-                *for_client
-            }
-            FileAbout::ReportText { for_client, id } => {
-                if let Some(screen) = screen {
-                    screen.note_text_saved(*id, &file.text);
-                }
-                *for_client
-            }
-            FileAbout::Slides(slides) => return self.on_slides_saved(&path, slides, gaps),
-        };
-        let client = if for_client { " for a client:" } else { "" };
-        self.front.messages.inform(&format!("Saved{client} {path}"));
+/// The active sprint, or the last days. `None` as long as nobody knows the sprints.
+/// GitHub can't be asked for one sprint of a Project.
+pub(super) fn usual_report(around: &Around) -> Option<ReportOf> {
+    let snapshot = around.snapshot?;
+    let is_askable = snapshot.service == StoryService::Jira;
+    let sprint = snapshot.sprints.iter().find(|sprint| sprint.active);
+    if let Some(sprint) = sprint.filter(|_| is_askable) {
+        let zone = Zone::of(around.time_zone);
+        return Some(ReportOf::Sprint(sprint.id, zone));
     }
+    let today = around.time_zone.to_datetime(around.drawn_at).date();
+    let first = today.checked_sub(DAYS_BEFORE.days()).ok()?;
+    let period = Period::of_days(first, today, around.time_zone);
+    period.ok().map(ReportOf::Days)
 }
 
 /// The name of a folder or a file, whose end says the most.

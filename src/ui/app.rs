@@ -84,6 +84,7 @@ mod telling;
 mod terminals;
 mod tip;
 mod together;
+mod told;
 mod typed;
 mod undoing;
 mod unheard;
@@ -558,7 +559,7 @@ impl App {
         let snapshot = among_others(snapshot);
         self.panes.names.follow(&snapshot);
         self.snapshot = Some(snapshot);
-        self.settle_report();
+        self.settle_told();
         self.snapshots += 1;
         self.busy = None;
         self.follow_muting(was_muted);

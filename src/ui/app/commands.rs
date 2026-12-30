@@ -213,7 +213,7 @@ impl App {
     pub(super) fn enter_screen(&mut self, index: usize) {
         self.leave_stories();
         self.open = index;
-        self.settle_report();
+        self.settle_told();
         let page = self.pages.get(index);
         self.panes.is_shown = page.is_some_and(|page| page.id == ScreenId::Agents);
         self.take_story_out();

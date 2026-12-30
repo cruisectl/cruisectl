@@ -3,11 +3,12 @@
 
 use uuid::Uuid;
 
-use super::{App, Effect, NOT_HERE};
+use super::{Effect, NOT_HERE, ReportPart};
 use crate::domain::AiRequest;
 use crate::domain::report::ToldPage;
 use crate::ui::Cmd;
 use crate::ui::app::questions::{Answer, Question};
+use crate::ui::app::told::ToldWish;
 use crate::ui::hits::Target;
 use crate::ui::screens::report::ReportScreen;
 use crate::ui::screens::report::text::TurnToText;
@@ -19,136 +20,122 @@ const EMPTY: &str = "An empty text isn't kept, so yours is as it was.";
 const GONE: &str = "The login changed, so your text of the report is gone.";
 const TOO_LATE: &str = "The login changed meanwhile, so the text of the report is gone.";
 
-impl App {
+impl ReportPart<'_> {
     /// The same command shows a text, stops the AI that writes one, or starts it.
-    pub(super) fn turn_to_text(&mut self) -> Vec<Effect> {
-        if self.open_report().is_none() {
+    pub(super) fn turn_to_text(&mut self) -> ToldWish {
+        if !self.is_open {
             self.say_not_open();
-            return Vec::new();
+            return ToldWish::Nothing;
         }
-        let turned = self.report_screen().map(ReportScreen::turn_to_text);
+        let turned = self.screen.as_mut().map(|screen| screen.turn_to_text());
         if let Some(TurnToText::Shown) = turned {
-            return Vec::new();
+            return ToldWish::Nothing;
         }
-        if let Some(id) = self.text_under_way() {
-            return self.stop_ai(id);
+        if let Some(id) = self.under_way {
+            return ToldWish::StopAi(id);
         }
         if let Some(TurnToText::WasShown) = turned {
-            let text = self.with_keys(IS_THERE.into());
-            self.front.messages.inform(&text);
-            return Vec::new();
+            return ToldWish::Say(IS_THERE.into(), None);
         }
         self.write_text()
     }
 
-    fn text_under_way(&self) -> Option<Uuid> {
-        self.request_under_way(|wanted| match wanted {
-            AiRequest::Report { id, .. } => Some(*id),
-            _ => None,
+    /// The engine asks first if the user hasn't agreed yet.
+    pub(in crate::ui::app) fn write_text(&mut self) -> ToldWish {
+        let Some(page) = self.open().and_then(ReportScreen::to_tell) else {
+            self.around.front.messages.inform(NOT_HERE);
+            return ToldWish::Nothing;
+        };
+        if !self.around.front.finds_engine() {
+            return ToldWish::Nothing;
+        }
+        let id = Uuid::new_v4();
+        if let Some(screen) = &mut self.screen {
+            screen.note_asked(id, page.clone());
+        }
+        ToldWish::LetAi(AiRequest::Report {
+            id,
+            page: Box::new(page),
+            agreed: None,
         })
     }
 
-    /// The engine asks first if the user hasn't agreed yet.
-    pub(in crate::ui::app) fn write_text(&mut self) -> Vec<Effect> {
-        let Some(page) = self.open_report().and_then(ReportScreen::to_tell) else {
-            self.front.messages.inform(NOT_HERE);
-            return Vec::new();
-        };
-        let id = Uuid::new_v4();
-        let request = AiRequest::Report {
-            id,
-            page: Box::new(page.clone()),
-            agreed: None,
-        };
-        let account = self.account();
-        let effects = self.send_to_ai(account, request);
-        if !effects.is_empty()
-            && let Some(screen) = self.report_screen()
-        {
-            screen.note_asked(id, page);
-        }
-        effects
-    }
-
     /// Only for a text that is on the screen.
-    pub(super) fn run_on_text(&mut self, cmd: Cmd) -> Vec<Effect> {
+    pub(super) fn run_on_text(&mut self, cmd: Cmd) -> ToldWish {
         if cmd == Cmd::Edit {
-            return self.edit_report();
+            return self.edit_text();
         }
         // Only one text at a time, so the user can stop it with the same command.
-        if self.text_under_way().is_some() {
-            self.front.messages.inform(IS_WRITTEN);
-            return Vec::new();
+        if self.under_way.is_some() {
+            self.around.front.messages.inform(IS_WRITTEN);
+            return ToldWish::Nothing;
         }
-        let is_at_risk = |screen: &ReportScreen| screen.has_text_at_risk();
-        if self.open_report().is_some_and(is_at_risk) {
-            self.front.dialogs.push_back(Question::write_anew().into());
-            return Vec::new();
+        if self.open().is_some_and(ReportScreen::has_text_at_risk) {
+            let question = Question::write_anew().into();
+            self.around.front.dialogs.push_back(question);
+            return ToldWish::Nothing;
         }
         self.write_text()
     }
 
     /// Not while it is written anew, or the changes would be gone a moment later.
-    fn edit_report(&mut self) -> Vec<Effect> {
-        let under_way = self.text_under_way();
-        let Some(screen) = self.report_screen() else {
-            return Vec::new();
+    fn edit_text(&mut self) -> ToldWish {
+        let Some(screen) = &mut self.screen else {
+            return ToldWish::Nothing;
         };
-        if under_way.is_some_and(|id| screen.is_rewritten_by(id)) {
-            self.front.messages.inform(IS_WRITTEN);
-            return Vec::new();
+        if self.under_way.is_some_and(|id| screen.is_rewritten_by(id)) {
+            self.around.front.messages.inform(IS_WRITTEN);
+            return ToldWish::Nothing;
         }
-        let text = screen.edit_text();
-        text.map(Effect::EditText).into_iter().collect()
+        let text = screen.edit_text().map(Effect::EditText);
+        text.map_or(ToldWish::Nothing, ToldWish::Do)
     }
 
-    pub(in crate::ui::app) fn on_told(&mut self, id: Option<Uuid>, told: ToldPage) {
-        self.front.messages.forget_news();
-        let is_open = self.open_report().is_some();
-        let screen = self.report_screen();
+    /// Gives back what is left to say, which can name an action as `{action}`.
+    pub(in crate::ui::app) fn on_told(
+        &mut self,
+        id: Option<Uuid>,
+        told: ToldPage,
+    ) -> Option<&'static str> {
+        let messages = &mut self.around.front.messages;
+        messages.forget_news();
         let placed = id
-            .zip(screen)
+            .zip(self.screen.as_mut())
             .and_then(|(id, screen)| screen.on_told(id, told));
         match placed {
-            None => self.front.messages.fail(TOO_LATE),
-            Some((_, true)) if is_open => {
-                let text = self.with_keys(HERE.into());
-                self.front.messages.inform(&text);
-            }
+            None => messages.fail(TOO_LATE),
+            Some((_, true)) if self.is_open => return Some(HERE),
             Some((days, _)) => {
                 let text = format!("The text for {days} is ready. :report text shows it there.");
-                let offer = (!is_open).then_some(Target::Typed(":report"));
-                self.front.messages.inform_with(&text, offer);
+                let offer = (!self.is_open).then_some(Target::Typed(":report"));
+                messages.inform_with(&text, offer);
             }
         }
+        None
     }
 
     /// What came back from the user's editor. `false` if it wasn't a report.
-    pub(in crate::ui::app) fn on_report_text(&mut self, text: Option<&str>) -> bool {
-        let screen = self.report_screen();
+    pub(in crate::ui::app) fn on_edited(&mut self, text: Option<&str>) -> bool {
+        let screen = self.screen.as_mut();
         let counts = screen.and_then(|screen| screen.on_text_edited(text));
         if counts == Some(false) {
-            self.front.messages.fail(EMPTY);
+            self.around.front.messages.fail(EMPTY);
         }
         counts.is_some()
     }
 
-    /// The pages that the user worked on, and that the end of the program would lose.
-    pub(in crate::ui::app) fn unsaved_pages(&self) -> [Option<String>; 3] {
-        let mut pages = self.pages.iter();
-        let screen = pages.find_map(|page| page.screen.report());
-        let days = screen.and_then(ReportScreen::unsaved_text);
-        let text = days.map(|days| format!("Your text for {days} is in no file yet."));
-        [self.unsaved_slides(), self.unsaved_hours(), text]
-    }
-
-    pub(super) fn forget_report_texts(&mut self) {
-        self.drop_waiting_reports();
-        let screen = self.report_screen();
-        if screen.is_some_and(ReportScreen::forget_texts) {
-            self.front.messages.fail(GONE);
+    pub(super) fn forget_texts(&mut self) {
+        let screen = self.screen.as_mut();
+        if screen.is_some_and(|screen| screen.forget_texts()) {
+            self.around.front.messages.fail(GONE);
         }
     }
+}
+
+/// Why the end of the program would lose something.
+pub(in crate::ui::app) fn unsaved_text(screen: &ReportScreen) -> Option<String> {
+    let days = screen.unsaved_text()?;
+    Some(format!("Your text for {days} is in no file yet."))
 }
 
 impl Question {
