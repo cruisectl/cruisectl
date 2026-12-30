@@ -15164,13 +15164,15 @@
         "told": null
       },
       "work": {
-        "answer_retry": {
-          "guidance": [
-            "Name each comment"
-          ],
-          "is_refused": true,
-          "step": "Fix"
-        },
+        "answer_retries": [
+          {
+            "guidance": [
+              "Name each comment"
+            ],
+            "is_refused": true,
+            "step": "Fix"
+          }
+        ],
         "base": null,
         "begun": [],
         "branch": "feat/pay-148",

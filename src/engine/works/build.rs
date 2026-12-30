@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::noticed;
 use super::outside::{Built, Reading};
 use super::saying;
-use super::words::{CANNOT, How, cannot, no_answers, wrong_form};
+use super::words::{CANNOT, How, cannot, refused};
 use crate::domain::weakened::{ControlFile, SeenChange, WeakChange, excerpt};
 use crate::domain::work::{
     Open, Spent, Step, StepEnd, WeakId, Yield, answers_shape, notes_order, read_answers,
@@ -188,7 +188,7 @@ pub(super) fn read(answer: &Value, told: &[Open]) -> Reading {
         return Reading::GaveUp(why);
     }
     if answer.get("cannot").is_none() {
-        return wrong_form("the agent gave no answer");
+        return refused("the agent gave no answer");
     }
     // The numbers are those of the order, which had the same points.
     let asked = notes_order(told, &str::to_owned).asked;
@@ -200,7 +200,7 @@ pub(super) fn read(answer: &Value, told: &[Open]) -> Reading {
             answers: read.answers,
             ..Built::default()
         }),
-        Err(why) => no_answers(why),
+        Err(why) => refused(why),
     }
 }
 

@@ -74,7 +74,7 @@ fn full() -> Work {
         carried_out: vec![wish()],
         begun: vec![OrderId(1)],
         next_order: OrderId(3),
-        answer_retry: None,
+        answer_retries: Vec::new(),
         rejected: vec![Rejection {
             point: wish(),
             reason: "It is on purpose".into(),
@@ -544,11 +544,11 @@ fn with_refused_answer() -> SavedWork {
         work: Work {
             phase: Phase::Doing(step),
             hold: Some(Hold::Needs(Need::StepFailed { step, why })),
-            answer_retry: Some(AnswerRetry {
+            answer_retries: vec![AnswerRetry {
                 step,
                 is_refused: true,
                 guidance: vec!["Name each comment".into()],
-            }),
+            }],
             ..queued(148)
         },
         beside: Beside::default(),

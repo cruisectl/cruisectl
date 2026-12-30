@@ -114,7 +114,7 @@ fn what_opencode_says_about_notes_after_building_is_read() {
     // The agent would be asked again, and what it did to the files stays.
     let unknown = with(json!([{ "number": 2, "how": "fixed", "reason": null }]));
     assert!(matches!(build::read(&without, &told), Reading::WrongForm(why) if why.again));
-    assert!(matches!(build::read(&unknown, &told), Reading::Failed(why) if why.again));
+    assert!(matches!(build::read(&unknown, &told), Reading::WrongForm(why) if why.again));
 }
 
 #[test]
@@ -329,7 +329,7 @@ async fn form_guidance_survives_rejection_and_settles_after_a_valid_fix() {
         stage.until_phase(id, Phase::Clean).await;
         stage.wish(id, Wish::SendBack("Use a list".into())).await;
         stage.until_held(id).await;
-        assert!(stage.saved(id).work.answer_retry.is_some());
+        assert!(!stage.saved(id).work.answer_retries.is_empty());
 
         stage
             .wish(id, Wish::SendBack("Include the required fields".into()))
@@ -339,7 +339,7 @@ async fn form_guidance_survives_rejection_and_settles_after_a_valid_fix() {
         assert!(matches!(hold, Hold::Needs(Need::NoProgress { open, .. })
             if matches!(open.as_slice(), [Open::Wish { text, .. }] if text == "Use a list")));
 
-        assert!(stage.saved(id).work.answer_retry.is_none());
+        assert!(stage.saved(id).work.answer_retries.is_empty());
         let jobs = jobs(&stage);
         let guidance = json!(["Include the required fields"]);
         for job in &jobs[jobs.len() - 2..] {
@@ -360,7 +360,7 @@ async fn a_valid_build_settles_form_guidance_without_a_file_change() {
     stage.start().await;
     let id = stage.works.add(new_work(1)).await.expect("add");
     stage.until_held(id).await;
-    assert!(stage.saved(id).work.answer_retry.is_some());
+    assert!(!stage.saved(id).work.answer_retries.is_empty());
     let files = || stage.world.truth().folders["feat/pay-1"].files.clone();
     let before = files();
 
@@ -370,7 +370,7 @@ async fn a_valid_build_settles_form_guidance_without_a_file_change() {
     stage.until_step(id, Step::Build).await;
     stage
         .until(id, "guidance settled", |state| {
-            state.saved.work.answer_retry.is_none()
+            state.saved.work.answer_retries.is_empty()
         })
         .await;
     assert_eq!(files(), before);

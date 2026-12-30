@@ -21,7 +21,7 @@ use super::findings::{Comment, Findings, review_note, with_checks, with_story};
 use super::noticed;
 use super::outside::{Assignment, Failure, NoJob, Reading};
 use super::people::Below;
-use super::words::{Briefing, Words, also_called, limits_of, no_answer, refused, unread};
+use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
 use super::{outside, test_run};
 use crate::agent::{Rights, StepJob, start_of};
 use crate::ai::{length, quote};
@@ -29,8 +29,8 @@ use crate::clean::clean;
 use crate::domain::agreed::Way;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    AiFinding, AskedReview, Decision, FindingPlace, FindingState, NoReview, PlaceFound, Reply,
-    Said, read_review, shape as review_shape,
+    AiFinding, AskedReview, Decision, FindingPlace, FindingState, PlaceFound, Reply, Said,
+    read_review, shape as review_shape,
 };
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work, WorkPlace};
@@ -430,9 +430,9 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
     let review = match answer {
         Some(answer) => {
             let review = read_review(&noticed::without_part(answer), &asked);
-            review.map_err(|why| (why.to_string(), why == NoReview::Form))
+            review.map_err(|why| why.to_string())
         }
-        None => Err(("the reviewer gave no answer".into(), true)),
+        None => Err("the reviewer gave no answer".into()),
     };
     match review {
         Ok(review) => {
@@ -446,9 +446,9 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
             let note = with_checks(note, &given.checks);
             Reading::Reviewed(vec![with_story(note, &given.story)])
         }
-        Err((why, is_form)) => {
+        Err(why) => {
             let again = attempt < 2;
-            refused(Failure { why, again }, is_form)
+            Reading::WrongForm(Failure { why, again })
         }
     }
 }

@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::outside::Reading;
-use super::words::{CANNOT, cannot, wrong_form};
+use super::words::{CANNOT, cannot, refused};
 use super::{found_places, noticed};
 use crate::domain::agreed::checks_shape;
 use crate::domain::work::{Step, StepEnd, Yield};
@@ -102,7 +102,7 @@ pub(super) fn read(answer: &Value) -> Reading {
     }
     let steps = texts(&answer["steps"]);
     if steps.is_empty() {
-        return wrong_form("the agent gave no plan");
+        return refused("the agent gave no plan");
     }
     let list = |name: &str, lines: Vec<String>| {
         (!lines.is_empty()).then(|| format!("{name}\n{}", lines.join("\n")))
