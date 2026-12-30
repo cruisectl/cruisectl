@@ -200,7 +200,9 @@ impl App {
 
     fn read_stories_again(&mut self, at: &Subject) {
         if !self.front.finds_engine() {
-        } else if self.looks.awaited() == Some(at) {
+            return;
+        }
+        if self.looks.awaited() == Some(at) {
             self.front
                 .messages
                 .inform("The stories are on their way already.");

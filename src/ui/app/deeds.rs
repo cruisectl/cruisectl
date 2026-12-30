@@ -325,13 +325,14 @@ impl App {
     /// Whatever Jira asks about it, the user hears like after a move on the board.
     fn move_from_form(&mut self, trip: &ReviewTrip) -> Vec<Effect> {
         if !self.front.finds_engine() {
-        } else if trip.account != self.account() {
-            self.front.messages.fail(NOT_FOR_THIS_ACCOUNT);
-        } else {
-            self.close_form();
-            return self.dispatch(vec![Effect::act(trip.action())]);
+            return Vec::new();
         }
-        Vec::new()
+        if trip.account != self.account() {
+            self.front.messages.fail(NOT_FOR_THIS_ACCOUNT);
+            return Vec::new();
+        }
+        self.close_form();
+        self.dispatch(vec![Effect::act(trip.action())])
     }
 
     /// What became of the text in the user's editor.

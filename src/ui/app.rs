@@ -255,7 +255,8 @@ pub struct App {
     snapshot: Option<Snapshot>,
     /// Problems that the engine does not know, shown behind its own.
     warnings: Vec<String>,
-    front: Front,
+    /// On the heap, since the window is large enough without it.
+    front: Box<Front>,
     /// From the engine's welcome.
     engine_version: String,
     /// Running sessions according to the engine's welcome, until its first
@@ -367,7 +368,7 @@ impl App {
             fell_back: Cell::new(false),
             snapshot: None,
             warnings: Vec::new(),
-            front: Front::default(),
+            front: Box::default(),
             engine_version: String::new(),
             busy: None,
             pending: Vec::new(),

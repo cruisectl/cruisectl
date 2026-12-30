@@ -30,11 +30,13 @@ impl App {
             return self.dispatch(vec![Effect::act(undo)]);
         }
         if !self.front.finds_engine() {
-        } else if self.sent.is_empty() {
-            self.front.messages.inform(NOTHING_TO_UNDO);
-        } else {
-            self.front.messages.inform(NOT_YET);
+            return Vec::new();
         }
+        self.front.messages.inform(if self.sent.is_empty() {
+            NOTHING_TO_UNDO
+        } else {
+            NOT_YET
+        });
         Vec::new()
     }
 
