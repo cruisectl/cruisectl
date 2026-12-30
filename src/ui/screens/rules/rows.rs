@@ -193,7 +193,7 @@ impl Row {
         }
     }
 
-    fn behind(id: RuleRow, kind: String, title: String) -> Self {
+    fn behind(id: RuleRow, kind: &str, title: String) -> Self {
         Self {
             id,
             sign: "",
@@ -342,14 +342,14 @@ fn behind(page: &RulesPage, of: &RuleRow) -> Vec<Row> {
             let row = |(nth, from): (usize, &CommentSource)| {
                 let kind = format!("#{}", from.pr.number);
                 let Some(kept) = comment(page, from) else {
-                    return Row::behind(id(nth), kind, "This comment is gone.".into());
+                    return Row::behind(id(nth), &kind, "This comment is gone.".into());
                 };
                 let words = clean(kept.words.as_str());
                 let path = kept.place.iter().map(|place| place.path.clone());
                 Row {
                     at: Some(kept.at),
                     words: path.collect(),
-                    ..Row::behind(id(nth), kind, words)
+                    ..Row::behind(id(nth), &kind, words)
                 }
             };
             rule.comments.iter().enumerate().map(row).collect()
@@ -360,7 +360,7 @@ fn behind(page: &RulesPage, of: &RuleRow) -> Vec<Row> {
                 let entry = entry?;
                 Some(Row {
                     right: format!("line {}", entry.first),
-                    ..Row::behind(id(nth), kind.into(), first_line(entry))
+                    ..Row::behind(id(nth), kind, first_line(entry))
                 })
             };
             both.into_iter().enumerate().filter_map(row).collect()

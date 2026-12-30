@@ -34,8 +34,8 @@ impl App {
                 Some(self.decide_about_rule(wish))
             }
             Cmd::Browser => {
-                let link = screen.is_on_comment().then(|| screen.link());
-                Some(self.open_commented_pr(link))
+                let (is_comment, link) = (screen.is_on_comment(), screen.link());
+                Some(self.open_commented_pr(is_comment, link.as_deref()))
             }
             _ => None,
         }
@@ -78,18 +78,18 @@ impl App {
     }
 
     /// Only a page of GitHub is opened, wherever the address comes from.
-    fn open_commented_pr(&mut self, link: Option<Option<String>>) -> Vec<Effect> {
-        let Some(link) = link else {
+    fn open_commented_pr(&mut self, is_comment: bool, link: Option<&str>) -> Vec<Effect> {
+        if !is_comment {
             let text = self.with_keys(NO_COMMENT.into());
             self.messages.inform(&text);
             return Vec::new();
-        };
+        }
         if self.demo {
             self.messages
                 .inform("The pull requests of the demo have no page.");
             return Vec::new();
         }
-        let Some(page) = link.as_deref().and_then(browser::page_on_github) else {
+        let Some(page) = link.and_then(browser::page_on_github) else {
             self.messages
                 .inform("The page of this pull request isn't known.");
             return Vec::new();
