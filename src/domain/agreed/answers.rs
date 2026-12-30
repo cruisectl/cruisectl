@@ -14,6 +14,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::{Agreed, Left, NoWay, Point, State, Way};
+use crate::domain::must_say::must_say;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{Said, object};
 
@@ -157,7 +158,7 @@ pub fn checks_shape() -> Value {
 /// The form of the answer of the reviewer. `objection` says why the check doesn't show that
 /// the criterion is met, and is `null` if it does.
 pub fn objections_shape() -> Value {
-    entries_shape(&json!({ "number": number(), "objection": maybe_text() }))
+    entries_shape(&json!({ "number": number(), "objection": must_say(maybe_text()) }))
 }
 
 /// The form of the answer to the objections: another `check`, or `null` if the old one is right.
@@ -165,7 +166,8 @@ pub fn objections_shape() -> Value {
 pub fn replies_shape() -> Value {
     let mut check = check_shape();
     check["type"] = json!(["object", "null"]);
-    let parts = json!({ "number": number(), "check": check, "reason": maybe_text() });
+    // `null` says that the old check is right.
+    let parts = json!({ "number": number(), "check": must_say(check), "reason": maybe_text() });
     entries_shape(&parts)
 }
 

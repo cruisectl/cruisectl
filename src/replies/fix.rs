@@ -7,6 +7,7 @@ use super::material::{Material, cut};
 use super::{NoQuestion, ToAnswer};
 use crate::clean::{clean_lines, cut_to};
 use crate::domain::ThreadId;
+use crate::domain::must_say::must_say;
 use crate::domain::pr_text::{code_without_secrets, without_secrets};
 use crate::domain::replies::{AskedThread, ReplyGap};
 
@@ -165,7 +166,7 @@ pub fn fix_order(about: &ToAnswer, fix: &ToFix) -> Result<FixOrder, NoQuestion> 
 fn shape() -> Value {
     json!({
         "type": "object",
-        "properties": { "cannot": { "type": ["string", "null"] } },
+        "properties": { "cannot": must_say(json!({ "type": ["string", "null"] })) },
         "required": ["cannot"],
         "additionalProperties": false,
     })
