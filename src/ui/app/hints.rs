@@ -11,6 +11,7 @@ use crate::ui::entries::BOARD_OR_BACKLOG;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::key::display;
 use crate::ui::screens::prompt::Kind;
+use crate::ui::screens::report::ReportScreen;
 use crate::ui::text::width;
 use crate::ui::theme::Theme;
 use crate::ui::{Cmd, ScreenId};
@@ -370,7 +371,10 @@ impl App {
                 let mut cmds = in_order(page.screen.available(snapshot), can_open);
                 if self.story_to_comment().is_some() {
                     cmds.extend([Cmd::Comment, Cmd::LogTime]);
-                } else if self.can_enter_hours() {
+                } else if self
+                    .open_report()
+                    .is_some_and(ReportScreen::can_enter_hours)
+                {
                     cmds.push(Cmd::LogTime);
                 }
                 cmds

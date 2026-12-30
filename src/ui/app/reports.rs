@@ -127,11 +127,6 @@ impl App {
         }
     }
 
-    pub(super) fn report_screen(&mut self) -> Option<&mut ReportScreen> {
-        let mut pages = self.pages.iter_mut();
-        pages.find_map(|page| page.screen.report_mut())
-    }
-
     /// The report, if nothing lies on top of it.
     pub(super) fn open_report(&self) -> Option<&ReportScreen> {
         if self.detail.is_some() || self.is_covered() {

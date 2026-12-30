@@ -8,6 +8,10 @@ mod prefilled;
 mod saving;
 mod unsent;
 
+pub(super) use self::answers::find_engine;
+pub(super) use self::hours::{ReportHours, unsaved_hours};
+pub(super) use self::saving::on_edited as on_edited_post;
+pub(super) use self::unsent::show_unsent;
 pub(in crate::ui) use self::unsent::{heading as unsent_heading, stage as unsent_stage};
 
 use std::collections::HashSet;
@@ -23,13 +27,14 @@ use self::hours::HoursForm;
 use self::saving::Saves;
 use super::dialogs::Dialog;
 use super::hints::{Hint, place};
-use super::kept::{GONE, Rest};
+use super::kept::{GONE, Rest, rest_of_post, wait_for_save};
 use super::questions::{Answer, Question};
+use super::right_click::CHANGED;
 use super::shown::Shown;
-use super::{App, Effect, Engine};
+use super::{App, Around, Effect, Engine, Front, around};
 use crate::domain::{
-    ItemRef, JiraAccount, PostKind, PostNotice, PostRequest, RichComment, StoryKey, StoryService,
-    TypedPost,
+    ItemRef, JiraAccount, PostKind, PostNotice, PostRequest, RichComment, Snapshot, StoryKey,
+    StoryService, TypedPost,
 };
 use crate::protocol::ToEngine;
 use crate::ui::Cmd;
@@ -160,6 +165,11 @@ impl Posting {
         sheet.map(|sheet| sheet.is_alone = true).is_some()
     }
 
+    /// Whether letters go into the text of a comment.
+    pub fn is_typing(&self) -> bool {
+        self.sheet.as_ref().is_some_and(PostSheet::is_typing)
+    }
+
     fn typed(&mut self) -> Option<TypedPost> {
         let sheet = self.sheet.as_ref()?;
         Some(TypedPost {
@@ -172,41 +182,28 @@ impl Posting {
     }
 }
 
-impl Posting {
-    /// Whether letters go into the text of a comment.
-    pub fn is_typing(&self) -> bool {
-        self.sheet.as_ref().is_some_and(PostSheet::is_typing)
-    }
-}
-
-impl Posts {
-    /// Whether the engine still saves the text of a closed form.
-    pub fn is_saving(&self) -> bool {
-        self.asked.iter().any(|asked| asked.kept.is_some())
-    }
-}
-
 impl App {
     /// Begins a comment or a log entry, for the key and for the command.
     pub(super) fn write_post(&mut self, cmd: Cmd) -> Vec<Effect> {
-        if cmd == Cmd::LogTime
-            && let Some(effects) = self.enter_hours()
-        {
-            return effects;
+        if cmd == Cmd::LogTime && self.open_report().is_some() {
+            let hours = ReportHours::of(&mut self.pages, &self.looks);
+            let entered = self.posts.enter_hours(&hours, &mut around!(self));
+            return entered.unwrap_or_else(|why| {
+                self.inform_with_keys(&why);
+                Vec::new()
+            });
         }
         let Some(key) = self.story_to_comment() else {
             self.front.messages.inform(NO_STORY);
             return Vec::new();
         };
-        let kind = match self.kind_of_post(cmd) {
-            Ok(kind) => kind,
+        match self.kind_of_post(cmd) {
+            Ok(kind) => self.posts.start(key, kind, &mut around!(self)),
             Err(why) => {
                 self.front.messages.inform(&why);
-                return Vec::new();
+                Vec::new()
             }
-        };
-        let heading = title(&key.0, &kind);
-        self.open_post(PostRequest::Start { key, kind }, &heading)
+        }
     }
 
     /// The open story, or the one under the cursor.
@@ -262,17 +259,161 @@ impl App {
         self.detail.as_ref()?.comment(self.snapshot.as_ref()?)
     }
 
-    fn open_post(&mut self, request: PostRequest, heading: &str) -> Vec<Effect> {
-        if !self.front.finds_engine() {
+    pub(super) fn on_post_key(&mut self, event: KeyEvent) -> Vec<Effect> {
+        let Some(posting) = open_form(&self.front).filter(|posting| posting.shown.was_drawn())
+        else {
+            return Vec::new();
+        };
+        if posting.waits_for.is_some() || posting.sheet.is_none() {
+            if event.code == KeyCode::Esc {
+                return self.posts.stop_waiting(&mut around!(self));
+            }
             return Vec::new();
         }
-        let account = self.account();
-        let effect = self.ask_post(account.clone(), request, What::Page);
+        self.on_sheet(|sheet| sheet.on_key(event))
+    }
+
+    /// Does something with the form, unless the user has to wait.
+    pub(super) fn on_sheet(
+        &mut self,
+        change: impl FnOnce(&mut PostSheet) -> PostWish,
+    ) -> Vec<Effect> {
+        let posting = open_form_mut(&mut self.front).filter(|posting| posting.waits_for.is_none());
+        let wish = posting.and_then(|posting| Some(change(posting.sheet.as_mut()?)));
+        match wish.unwrap_or(PostWish::Nothing) {
+            PostWish::Restart if self.can_restart() => self.on_restart_key(),
+            wish => {
+                let mut hours = ReportHours::of(&mut self.pages, &self.looks);
+                self.posts.on_wish(wish, &mut hours, &mut around!(self))
+            }
+        }
+    }
+
+    pub(super) fn on_post_yes(&mut self, yes: PostYes) -> Vec<Effect> {
+        self.front.dialogs.pop_front();
+        let mut hours = ReportHours::of(&mut self.pages, &self.looks);
+        match yes {
+            PostYes::Send(number, _) => {
+                let agreed = Some(number);
+                self.posts.send(agreed, &mut hours, &mut around!(self))
+            }
+            PostYes::ThrowAway => self.posts.throw_away(&mut around!(self)),
+            PostYes::TakeOut(id) => {
+                hours.take_out(id);
+                self.posts.throw_away(&mut around!(self))
+            }
+            PostYes::Drop(request) => self.posts.drop_known(*request, &mut around!(self)),
+            PostYes::UseText => {
+                saving::use_left_text(&mut self.front);
+                Vec::new()
+            }
+            PostYes::Look(notice) => {
+                let comment = notice.comment.as_deref();
+                self.browse(&clean(&notice.key.0), |site| {
+                    page_of_comment(&notice.key, comment, site)
+                })
+            }
+        }
+    }
+}
+
+/// The form for a comment, if there is one.
+fn open_form(front: &Front) -> Option<&Posting> {
+    front.dialogs.iter().find_map(|dialog| match dialog {
+        Dialog::Post(posting) => Some(&**posting),
+        _ => None,
+    })
+}
+
+fn open_form_mut(front: &mut Front) -> Option<&mut Posting> {
+    front.dialogs.iter_mut().find_map(|dialog| match dialog {
+        Dialog::Post(posting) => Some(&mut **posting),
+        _ => None,
+    })
+}
+
+fn close_form(front: &mut Front) {
+    front
+        .dialogs
+        .retain(|dialog| !matches!(dialog, Dialog::Post(_)));
+}
+
+/// Whether `Ctrl+c` ends typing in the comment in front, as in Vim.
+pub(super) fn has_use_for_ctrl_c(front: &Front) -> bool {
+    let Some(Dialog::Post(posting)) = front.dialogs.front() else {
+        return false;
+    };
+    let sheet = posting.sheet.as_ref();
+    let sheet = sheet.filter(|_| posting.waits_for.is_none());
+    sheet.is_some_and(PostSheet::has_use_for_ctrl_c)
+}
+
+fn has_typed(front: &mut Front) {
+    if let Some(posting) = open_form_mut(front) {
+        posting.is_dirty = true;
+        posting.is_typed = true;
+    }
+}
+
+fn say_alone(front: &mut Front) {
+    if let Some(sheet) = open_form_mut(front).and_then(|posting| posting.sheet.as_mut()) {
+        sheet.problem = Some(NOT_KEPT.into());
+    }
+}
+
+/// Says something about the text of the form, if the engine had all of it.
+pub(super) fn tell_saved(text: &str, front: &mut Front) {
+    let is_saved = |posting: &&mut Posting| {
+        let is_asked = posting.waits_for.is_some() || posting.saves.last().is_some();
+        posting.is_typed && !posting.is_dirty && !is_asked
+    };
+    let posting = open_form_mut(front).filter(is_saved);
+    if let Some(sheet) = posting.and_then(|posting| posting.sheet.as_mut()) {
+        sheet.problem = Some(text.into());
+    }
+}
+
+/// Where the text of the open form is.
+pub(super) fn rest_of_open(front: &Front, snapshot: Option<&Snapshot>) -> Rest {
+    let open = open_form(front).and_then(|posting| {
+        let sheet = posting.sheet.as_ref()?;
+        Some((posting.account.as_ref(), sheet.id))
+    });
+    open.map_or(Rest::Unknown, |(account, id)| {
+        rest_of_post(snapshot, account, id)
+    })
+}
+
+/// After a no to throwing a comment away. Its form is closed already.
+pub(super) fn say_where_it_is(id: Uuid, around: &mut Around) {
+    let rest = rest_of_post(around.snapshot, around.account().as_ref(), id);
+    let text = where_it_is(rest, around.service());
+    around.front.messages.inform(&text);
+}
+
+impl Posts {
+    /// Whether the engine still saves the text of a closed form.
+    pub fn is_saving(&self) -> bool {
+        self.asked.iter().any(|asked| asked.kept.is_some())
+    }
+
+    /// Opens the form for a new one.
+    fn start(&mut self, key: StoryKey, kind: PostKind, around: &mut Around) -> Vec<Effect> {
+        let heading = title(&key.0, &kind);
+        self.open(PostRequest::Start { key, kind }, &heading, around)
+    }
+
+    fn open(&mut self, request: PostRequest, heading: &str, around: &mut Around) -> Vec<Effect> {
+        if !around.front.finds_engine() {
+            return Vec::new();
+        }
+        let account = around.account();
+        let effect = self.ask(account.clone(), request, What::Page, around);
         let posting = Posting {
             account,
             heading: clean(heading),
             sheet: None,
-            waits_for: Some(self.front.last_ask),
+            waits_for: Some(around.front.last_ask),
             saves: Saves::default(),
             is_dirty: false,
             is_typed: false,
@@ -281,19 +422,21 @@ impl App {
             hours: None,
             shown: Shown::default(),
         };
-        self.front
+        around
+            .front
             .dialogs
             .push_front(Dialog::Post(Box::new(posting)));
         vec![effect]
     }
 
-    fn ask_post(
+    fn ask(
         &mut self,
         account: Option<JiraAccount>,
         request: PostRequest,
         what: What,
+        around: &mut Around,
     ) -> Effect {
-        let ask = self.front.next_ask();
+        let ask = around.front.next_ask();
         let draft = match &request {
             PostRequest::Keep(post) | PostRequest::Send { post, .. } => Some(post.id),
             _ => None,
@@ -302,13 +445,13 @@ impl App {
             PostRequest::Open { id } => vec![*id],
             // The engine goes on with an old one, if there is one.
             PostRequest::Start { key, kind } => {
-                let posts = self.snapshot.iter().flat_map(|s| &s.posts);
+                let posts = around.snapshot.iter().flat_map(|s| &s.posts);
                 let same = posts.filter(|post| post.key == *key && post.kind == *kind);
                 same.map(|post| post.id).collect()
             }
             _ => Vec::new(),
         };
-        self.posts.asked.push(Asked {
+        self.asked.push(Asked {
             draft,
             opens,
             ask,
@@ -323,110 +466,64 @@ impl App {
         })
     }
 
-    fn posting(&mut self) -> Option<&mut Posting> {
-        self.front
-            .dialogs
-            .iter_mut()
-            .find_map(|dialog| match dialog {
-                Dialog::Post(posting) => Some(&mut **posting),
-                _ => None,
-            })
-    }
-
-    /// Whether `Ctrl+c` ends typing in the comment in front, as in Vim.
-    pub(super) fn has_comment_use_for_ctrl_c(&self) -> bool {
-        let Some(Dialog::Post(posting)) = self.front.dialogs.front() else {
-            return false;
-        };
-        let is_free = self.prompt.is_none() && posting.waits_for.is_none();
-        let sheet = posting.sheet.as_ref().filter(|_| is_free);
-        sheet.is_some_and(PostSheet::has_use_for_ctrl_c)
-    }
-
-    fn close_posting(&mut self) {
-        self.front
-            .dialogs
-            .retain(|dialog| !matches!(dialog, Dialog::Post(_)));
-    }
-
-    pub(super) fn on_post_key(&mut self, event: KeyEvent) -> Vec<Effect> {
-        let Some(posting) = self.posting().filter(|posting| posting.shown.was_drawn()) else {
-            return Vec::new();
-        };
-        if posting.waits_for.is_some() || posting.sheet.is_none() {
-            if event.code == KeyCode::Esc {
-                return self.stop_waiting_for_post();
-            }
-            return Vec::new();
-        }
-        self.on_sheet(|sheet| sheet.on_key(event))
-    }
-
     /// Closes the form although an answer is on its way.
-    fn stop_waiting_for_post(&mut self) -> Vec<Effect> {
-        let saved = self.keep_post_now();
-        let is_typed = self.posting().is_some_and(|posting| posting.is_typed);
+    fn stop_waiting(&mut self, around: &mut Around) -> Vec<Effect> {
+        let saved = self.keep_now(around);
+        let is_typed = open_form(around.front).is_some_and(|posting| posting.is_typed);
         if saved.is_some() {
-            self.close_kept_post(Rest::OnDisk);
+            self.close_kept(Rest::OnDisk, around);
         } else {
-            self.close_posting();
+            close_form(around.front);
             if is_typed {
-                self.front.messages.inform(&self.says(ON_ITS_WAY));
+                let text = around.says(ON_ITS_WAY);
+                around.front.messages.inform(&text);
             }
         }
         saved.into_iter().collect()
     }
 
-    /// Does something with the form, unless the user has to wait.
-    pub(super) fn on_sheet(
+    fn on_wish(
         &mut self,
-        change: impl FnOnce(&mut PostSheet) -> PostWish,
+        wish: PostWish,
+        hours: &mut ReportHours,
+        around: &mut Around,
     ) -> Vec<Effect> {
-        let posting = self.posting().filter(|posting| posting.waits_for.is_none());
-        let wish = posting.and_then(|posting| Some(change(posting.sheet.as_mut()?)));
-        match wish.unwrap_or(PostWish::Nothing) {
-            PostWish::Restart if self.can_restart() => return self.on_restart_key(),
+        match wish {
+            // The caller has restarted the engine, if that was possible.
             PostWish::Nothing | PostWish::Restart => {}
-            PostWish::Keep => self.has_typed_post(),
-            PostWish::Edit => return self.edit_post(),
-            PostWish::Save => return self.save_post(),
-            PostWish::Send => return self.send_post(None),
-            PostWish::OnlyHere => return self.keep_hours_here(),
-            PostWish::Close => return self.close_post(),
+            PostWish::Keep => has_typed(around.front),
+            PostWish::Edit => return self.edit(around),
+            PostWish::Save => return self.save(around),
+            PostWish::Send => return self.send(None, hours, around),
+            PostWish::OnlyHere => return self.keep_hours_here(hours, around),
+            PostWish::Close => return self.close(around),
             PostWish::Drop => {
-                let question = self.question_to_take_out();
-                if question.is_none() && self.is_post_empty() {
-                    return self.throw_post_away();
+                let question = hours.question_to_take_out(around.front);
+                if question.is_none() && dropping::is_empty(around.front) {
+                    return self.throw_away(around);
                 }
                 let question = question.unwrap_or_else(|| {
-                    Question::post(&self.drop_post_question(), PostYes::ThrowAway)
+                    let text = dropping::question(hours, around);
+                    Question::post(&text, PostYes::ThrowAway)
                 });
-                self.front.dialogs.push_front(question.into());
+                around.front.dialogs.push_front(question.into());
             }
         }
         Vec::new()
     }
 
-    fn has_typed_post(&mut self) {
-        if let Some(posting) = self.posting() {
-            posting.is_dirty = true;
-            posting.is_typed = true;
-        }
-    }
-
-    fn say_post_alone(&mut self) {
-        if let Some(sheet) = self.posting().and_then(|posting| posting.sheet.as_mut()) {
-            sheet.problem = Some(NOT_KEPT.into());
-        }
-    }
-
     /// `agreed` is the number of the question that the user said yes to.
-    fn send_post(&mut self, agreed: Option<Uuid>) -> Vec<Effect> {
-        if self.front.engine != Engine::Connected {
-            self.say_post_alone();
+    fn send(
+        &mut self,
+        agreed: Option<Uuid>,
+        hours: &mut ReportHours,
+        around: &mut Around,
+    ) -> Vec<Effect> {
+        if around.front.engine != Engine::Connected {
+            say_alone(around.front);
             return Vec::new();
         }
-        let Some(posting) = self.posting() else {
+        let Some(posting) = open_form_mut(around.front) else {
             return Vec::new();
         };
         let (account, post) = (posting.account.clone(), posting.typed());
@@ -434,10 +531,10 @@ impl App {
             return Vec::new();
         };
         let (what, id) = (What::Send(post.key.clone()), post.id);
-        let effect = self.ask_post(account, PostRequest::Send { post, agreed }, what);
-        let ask = self.front.last_ask;
-        self.send_hours(ask, id, agreed.is_some());
-        if let Some(posting) = self.posting() {
+        let effect = self.ask(account, PostRequest::Send { post, agreed }, what, around);
+        let ask = around.front.last_ask;
+        hours.send(ask, id, agreed.is_some(), around);
+        if let Some(posting) = open_form_mut(around.front) {
             posting.waits_for = Some(ask);
             posting.saves.note_sent(ask);
             posting.is_dirty = false;
@@ -450,31 +547,32 @@ impl App {
     }
 
     /// Closes the form, but doesn't save nothing over the words that were there.
-    fn close_post(&mut self) -> Vec<Effect> {
-        let sheet = self.posting().and_then(|posting| posting.sheet.as_ref());
+    fn close(&mut self, around: &mut Around) -> Vec<Effect> {
+        let posting = open_form(around.front);
+        let sheet = posting.and_then(|posting| posting.sheet.as_ref());
         let is_emptied = sheet.is_some_and(PostSheet::is_emptied);
         let is_comment = sheet.is_some_and(|sheet| sheet.page().kind != PostKind::Time);
-        if self.front.engine != Engine::Connected || !is_comment {
-            return self.leave_post();
+        if around.front.engine != Engine::Connected || !is_comment {
+            return self.leave(around);
         }
-        if self.is_post_empty() && !is_emptied {
-            return self.throw_post_away();
+        if dropping::is_empty(around.front) && !is_emptied {
+            return self.throw_away(around);
         }
-        let is_typed = self.posting().is_some_and(|posting| posting.is_typed);
+        let is_typed = posting.is_some_and(|posting| posting.is_typed);
         if is_emptied && is_typed {
-            let text = self.emptied_post_question();
+            let text = dropping::question_if_emptied(around);
             let question = Question::post(&text, PostYes::ThrowAway).after_no(BRING_BACK);
-            self.front.dialogs.push_front(question.into());
+            around.front.dialogs.push_front(question.into());
             return Vec::new();
         }
-        self.leave_post()
+        self.leave(around)
     }
 
     /// Closes the form. What was typed stays as a draft.
-    fn leave_post(&mut self) -> Vec<Effect> {
-        let is_connected = self.front.engine == Engine::Connected;
-        let rest = self.rest_of_open_post();
-        let Some(posting) = self.posting() else {
+    fn leave(&mut self, around: &mut Around) -> Vec<Effect> {
+        let is_connected = around.front.engine == Engine::Connected;
+        let rest = rest_of_open(around.front, around.snapshot);
+        let Some(posting) = open_form_mut(around.front) else {
             return Vec::new();
         };
         let is_known = posting.is_dirty || posting.saves.last().is_some();
@@ -482,81 +580,29 @@ impl App {
             posting.is_dirty = rest.needs_save();
         }
         if posting.is_dirty && !is_connected {
-            self.say_post_alone();
+            say_alone(around.front);
             return Vec::new();
         }
         if !posting.is_typed {
-            return self.throw_post_away();
+            return self.throw_away(around);
         }
-        let saved = self.keep_post_now();
-        self.close_kept_post(rest);
+        let saved = self.keep_now(around);
+        self.close_kept(rest, around);
         saved.into_iter().collect()
-    }
-
-    /// Says something about the text of the form, if the engine had all of it.
-    pub(super) fn tell_saved_post(&mut self, text: &str) {
-        let is_saved = |posting: &&mut Posting| {
-            let is_asked = posting.waits_for.is_some() || posting.saves.last().is_some();
-            posting.is_typed && !posting.is_dirty && !is_asked
-        };
-        let posting = self.posting().filter(is_saved);
-        if let Some(sheet) = posting.and_then(|posting| posting.sheet.as_mut()) {
-            sheet.problem = Some(text.into());
-        }
-    }
-
-    pub(super) fn rest_of_open_post(&mut self) -> Rest {
-        let posting = self.posting();
-        let open = posting.and_then(|posting| {
-            let sheet = posting.sheet.as_ref()?;
-            Some((posting.account.clone(), sheet.id))
-        });
-        open.map_or(Rest::Unknown, |(account, id)| {
-            self.rest_of_post(account.as_ref(), id)
-        })
     }
 
     /// Closes the form. If the engine still saves the text, its answer counts, and
     /// else `rest` does.
-    fn close_kept_post(&mut self, rest: Rest) {
-        let last = self.posting().and_then(|posting| posting.saves.last());
-        self.close_posting();
-        let mut asked = self.posts.asked.iter_mut();
+    fn close_kept(&mut self, rest: Rest, around: &mut Around) {
+        let last = open_form(around.front).and_then(|posting| posting.saves.last());
+        close_form(around.front);
+        let mut asked = self.asked.iter_mut();
         let asked = asked.find(|asked| Some(asked.ask) == last);
         let text = match asked {
-            Some(asked) => Self::wait_for_save(KEPT.into(), &mut asked.kept),
-            None => where_it_is(rest, self.service()),
+            Some(asked) => wait_for_save(KEPT.into(), &mut asked.kept),
+            None => where_it_is(rest, around.service()),
         };
-        self.front.messages.inform(&text);
-    }
-
-    /// After a no to throwing a comment away. Its form is closed already.
-    pub(super) fn say_where_post_is(&mut self, id: Uuid) {
-        let account = self.account();
-        let rest = self.rest_of_post(account.as_ref(), id);
-        self.front
-            .messages
-            .inform(&where_it_is(rest, self.service()));
-    }
-
-    pub(super) fn on_post_yes(&mut self, yes: PostYes) -> Vec<Effect> {
-        self.front.dialogs.pop_front();
-        match yes {
-            PostYes::Send(number, _) => self.send_post(Some(number)),
-            PostYes::ThrowAway => self.throw_post_away(),
-            PostYes::TakeOut(id) => self.take_hours_out(id),
-            PostYes::Drop(request) => self.drop_known_post(*request),
-            PostYes::UseText => {
-                self.use_left_text();
-                Vec::new()
-            }
-            PostYes::Look(notice) => {
-                let comment = notice.comment.as_deref();
-                self.browse(&clean(&notice.key.0), |site| {
-                    page_of_comment(&notice.key, comment, site)
-                })
-            }
-        }
+        around.front.messages.inform(&text);
     }
 }
 
