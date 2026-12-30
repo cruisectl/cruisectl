@@ -30,7 +30,7 @@ use super::agents::Known;
 use super::answer;
 use super::ending::{NO_ANSWER, micro_dollars, wrong_form};
 use super::program::Program;
-use super::reasons::{CUT_OFF, IDLE, failed, failed_after_result, no_result};
+use super::reasons::{CUT_OFF, IDLE, failed, failed_after_result, model_refused, no_result};
 use super::used::UsedTokens;
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
@@ -164,7 +164,7 @@ impl OpenCode {
         }
         match self.reason.as_deref() {
             Some("stop") => {}
-            Some("content-filter") => return failed("The model refused this task", false),
+            Some("content-filter") => return model_refused(),
             Some(_) => return CUT_OFF.end(NAME),
             None => return no_result(NAME, self.is_unreadable, code),
         }

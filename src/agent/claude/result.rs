@@ -7,6 +7,7 @@ use super::fault::{BAD_LOGIN, Fault, Limit, explain};
 use crate::agent::ending::{NO_ANSWER, micro_dollars, wrong_form};
 use crate::agent::reasons::{
     BAD_LEVEL, BAD_REQUEST, CUT_OFF, IDLE, Reason, SERVICE_PROBLEM, UNKNOWN, UNKNOWN_MODEL, failed,
+    model_refused,
 };
 use crate::agent::used::UsedTokens;
 use crate::agent::words::{Words, shown};
@@ -96,7 +97,7 @@ impl Outcome {
             }
             Kind::Tool if !wants_answer => cut(),
             Kind::Success | Kind::Tool => StepEnd::Done(Yield::Nothing),
-            Kind::Refused => failed("The model refused this task", false),
+            Kind::Refused => model_refused(),
             Kind::Cut => cut(),
             Kind::Idle => IDLE.end(NAME),
             Kind::MaxTurns => StepEnd::Limit(LimitKind::Turns),

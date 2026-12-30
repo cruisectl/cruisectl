@@ -28,6 +28,10 @@ pub(super) const CUT_OFF: Reason = Reason::again("stopped before the agent was d
 pub(super) const IDLE: Reason = Reason::again("ended without doing anything");
 pub(super) const UNKNOWN: Reason = Reason::again("stopped with an error");
 
+/// Follows the name of a program that has said that all went well, and then ended with a code that
+/// says otherwise.
+pub(super) const FAILED_AFTER_RESULT: &str = "gave a result, but then failed";
+
 impl Reason {
     /// Every other try would end the same way.
     pub const fn once(why: &'static str) -> Self {
@@ -59,13 +63,14 @@ pub(super) fn no_result(program: &str, is_unreadable: bool, code: Option<i32>) -
     failed(format!("{program} {how}{}", with_code(code)), true)
 }
 
-/// The program has said that all went well, and then ended with a code that says otherwise.
 pub(super) fn failed_after_result(program: &str, code: Option<i32>) -> StepEnd {
     let code = with_code(code);
-    failed(
-        format!("{program} gave a result, but then failed{code}"),
-        true,
-    )
+    failed(format!("{program} {FAILED_AFTER_RESULT}{code}"), true)
+}
+
+/// For a program that says it in a result, and not as an error.
+pub(super) fn model_refused() -> StepEnd {
+    failed("The model refused this task", false)
 }
 
 pub(super) fn with_code(code: Option<i32>) -> String {
