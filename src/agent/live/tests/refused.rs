@@ -214,7 +214,7 @@ fn a_folder_that_is_no_text_is_refused() {
 fn a_task_that_is_too_long_is_refused() {
     let mut job = job(Program::Claude);
     let long = "ä".repeat(200 * 1024);
-    job.brief = Some(Brief::new(long, &details()));
+    job.brief = Some(Brief::new(&long, &details(), &KnownLogins::none()));
 
     let error = error(&job, CLAUDE);
 

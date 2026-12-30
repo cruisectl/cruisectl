@@ -8,6 +8,7 @@ use super::review_tests::{finds_nothing, jobs, office, review, says};
 use super::reword_tests::rewords_all;
 use super::try_tests::{self, all_works, with_app};
 use super::*;
+use crate::secrets::Secret;
 
 const GUIDANCE: &str = "Include the required fields.";
 
@@ -167,7 +168,8 @@ async fn a_plan_without_steps_is_told_once() {
 #[tokio::test(start_paused = true)]
 async fn words_about_an_answer_are_known_as_the_agent_got_them() {
     let key = ["ghp", "_", &"a1B2".repeat(9)].concat();
-    let text = format!("Our customer in Berne writes {key} in every single form.");
+    let login = "hunter22-of-mine";
+    let text = format!("Our customer in Berne writes {key} and {login} in every single form.");
     let turns = [
         refused(),
         refused(),
@@ -176,7 +178,9 @@ async fn words_about_an_answer_are_known_as_the_agent_got_them() {
         Turn::builds("form"),
         finds_nothing(),
     ];
-    let stage = Stage::with_team(review_tests::plan(), settings(), Some(Team::new(turns)));
+    let team = Team::new(turns);
+    team.hidden.add(vec![Secret::new(login)]);
+    let stage = Stage::with_team(review_tests::plan(), settings(), Some(team));
     stage.start().await;
     let id = stage.works.add(new_work(1)).await.expect("add");
     stage.until_held(id).await;
@@ -186,6 +190,7 @@ async fn words_about_an_answer_are_known_as_the_agent_got_them() {
     let job = &jobs(&stage)[3];
     let told = job.data["answer_guidance"][0].as_str().expect("a text");
     assert!(!told.contains("a1B2"), "{told}");
+    assert!(told.contains("and (hidden) in every"), "{told}");
     let known = stage.saved(id).beside.told.expect("a story").texts;
     assert!(
         known.iter().any(|known| told.contains(known.as_str())),
