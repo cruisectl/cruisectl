@@ -13,11 +13,11 @@ If `agents` is missing or empty there, the form asks whether an agent may see th
 
 OpenCode needs version 2, the name of a model, and an API key or Ollama with a model on this computer. [OpenCode](agent-programs.md#opencode) says how to write that. In the terminal, it has only this one model, and you can't switch to another. Codex needs version 0.180.0 or newer, but below 1.0, and an API key of OpenAI; an account of ChatGPT doesn't work. Without a model, as in `"codex"`, it takes the newest one, which can change with an update and cost more; `"codex: gpt-6-sol"` avoids that. Antigravity CLI, as `"agy"`, needs version 1.6.6 or newer, but below 2.0, and an [API key of Google](https://aistudio.google.com/apikey); an account of Google doesn't work. `agy models` lists the names of its models. Without one, as in `"agy"`, it takes its own choice, which can change with an update and cost more.
 
-An agent finds Codex if it was installed with OpenAI's own installer or with npm, Antigravity CLI if it was installed with Google's installer, and GitHub Copilot CLI if it was installed with GitHub's installer or with npm. If one of them or Node.js is in another place in your home folder, such as `~/.nvm/versions/node/v22.12.0`, name that folder [in `tools`](agents.md).
+An agent finds Codex if it was installed with OpenAI's own installer or with npm, Antigravity CLI if it was installed with Google's installer, and GitHub Copilot CLI if it was installed with GitHub's installer or with npm. If one of them or Node.js is in another place in your home folder, such as `~/.nvm/versions/node/v22.12.0`, name that folder [in `tools`](agents.md#the-tests).
 
 To keep the code of a repo away from AI services, allow only a model on this computer, such as `agents = ["opencode: ollama/<model>"]`, and don't set `copilot_review`. The form before the start says who gets the code, and warns you if the model is too weak. If it says that no AI service gets the code, that holds for the whole story, also if you change your settings later: Copilot isn't asked, and cruisectl asks you before an agent with a service would get the code. The agent can still reach the servers in `package_servers`, and pull requests go to GitHub as always.
 
-In the form you can also let the agent work by itself: it then plans, builds and tests the story, opens a draft pull request and asks you when it needs you. Read [how it works](agents.md) first. The rest of this section is about an agent in a terminal.
+In the form you can also let the agent work by itself: it then plans, builds and tests the story, opens a draft pull request and asks you when it needs you. Read [how it works](agents.md) first. The rest of this page is about an agent in a terminal.
 
 ## Before the start
 
@@ -73,7 +73,7 @@ After its end, its commits get onto the branch in that folder. Files that it did
 
 ## Push its branch
 
-`p` on an agent that has ended pushes its branch, but first you see what that sends. cruisectl takes over the last commits of the agent, fetches from GitHub, and looks for the logins of your agents, for the pictures of [trials](try-the-app.md) that it still has and for [weakened checks](agents.md). The page then shows:
+`p` on an agent that has ended pushes its branch, but first you see what that sends. cruisectl takes over the last commits of the agent, fetches from GitHub, and looks for the logins of your agents, for the pictures of [trials](try-the-app.md) that it still has and for [weakened checks](agent-checks.md#weakened-checks). The page then shows:
 
 1. Each check that is weaker on the branch than on the main branch, with the text before and after. A later push of the same branch names them again. It can't find everything, so look at the tests yourself too.
 2. The titles of the newest commits that go to GitHub, and how many there are.

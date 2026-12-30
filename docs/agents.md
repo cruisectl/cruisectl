@@ -2,6 +2,8 @@
 
 An agent can take a story and work on it by itself. You can also [work with an agent in a terminal](agent-in-a-terminal.md).
 
+This page goes from the start to the tests. Then the agent [opens a pull request](agent-pull-requests.md), which is [checked and reviewed](agent-checks.md). [Follow the agents](follow-agents.md) says how to answer them and take part.
+
 Nothing begins by itself: an agent works on a story only after you hand it over. The form of `s` lets you choose whether it works in a terminal with you or by itself. It names the agent that reviews the change and shows how far it goes before it asks you. You can also tell the agent something of your own there, in at most 10,000 characters. What you write for an agent in a terminal comes along, without the instructions of cruisectl, and the other way round, unless you have written something for both. These are the limits, with the values that count if you set none:
 
 ```toml

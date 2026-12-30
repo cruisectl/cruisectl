@@ -206,8 +206,10 @@ fn the_list_of_pages_has_every_page() {
     let list = fs::read_to_string("docs/README.md").expect("the list");
     for page in pages() {
         let name = page.file_name().expect("a name").to_string_lossy();
+        // The guide is only there for old links to it.
+        let is_left_out = ["README.md", "guide.md"].contains(&name.as_ref());
         assert!(
-            name == "README.md" || list.contains(&format!("]({name})")),
+            is_left_out || list.contains(&format!("]({name})")),
             "{name}"
         );
     }

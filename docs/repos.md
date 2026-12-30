@@ -4,7 +4,7 @@ What you can set for a repo in which agents work, how the tests get what they ne
 
 ## Settings of a repo
 
-A repo can have more settings:
+A repo can have these settings:
 
 ```toml
 [[repos]]
@@ -12,24 +12,26 @@ path = "~/work/web"
 agents = ["claude", "codex"] # who may see the code; with several folders of a repo, all have to allow it
 agent = "claude" # the one of them that is chosen first when you start an agent; without it, or if it can't start, that is the first one that can
 branch = "{type}/{key}-{title}" # the names of new branches, also for agents in a terminal; this is the usual one
-plan_checks = true # settle how each acceptance criterion gets checked before a story is built, unless you choose otherwise for one; see "The check, the plan and the build"
+plan_checks = true # settle how each acceptance criterion gets checked before a story is built, unless you choose otherwise for one
 ask_before_push = true # look at the commits before anything is pushed
 setup = "npm ci" # what has to be installed before the tests can run
 setup_minutes = 15 # how long that may take, up to 120
 copy_files = [".env.test"] # files that Git ignores and the tests need; see "Prepare a repo"
 test = "npm test" # what has to pass before anything is committed
-start = "npm run dev" # starts the app; with it, an agent tries the app, see "Let an agent try the app"
+start = "npm run dev" # starts the app; with it, an agent tries the app
 ready = "http://localhost:$CRUISECTL_PORT/health" # answers once the app is ready; leave it out if the app is no server
 try_minutes = 20 # how long setting up, starting and trying the app may take together, from 5 to 120
-memory_gb = 8 # how much memory an agent, the setup or the tests may take, with the app that an agent tries; without it, that depends on how much is free, see "Memory"
+memory_gb = 8 # how much memory an agent, the setup or the tests may take, with the app that an agent tries; without it, that depends on how much is free
 copilot_review = "lite" # or "balanced"; Copilot reviews too, and each review can cost money, so it is off unless you set it
 pr_title = "{type}: {title} ({key})" # without it, titles look like the ones that the repo has
 pr_template = "docs/pr.md" # only if the repo has several templates or keeps it in an unusual place
-public_story = true # tell about the story even if everybody can see the repo; see "What the pull request says about the story"
-story_key = true # false keeps the key of the story out of branches, commits and pull requests; see "What the pull request says about the story"
-review_column = "In Review" # the status or the column where stories wait for the team; see "From a branch to a merge"
+public_story = true # tell about the story even if everybody can see the repo
+story_key = true # false keeps the key of the story out of branches, commits and pull requests
+review_column = "In Review" # the status or the column where stories wait for the team
 most_lines = 400 # a change with more lines is too big for one pull request; 0 turns this off
 ```
+
+Other pages say more about [`plan_checks`](agents.md#the-check-the-plan-and-the-build), [`start`, `ready` and `try_minutes`](try-the-app.md), [`memory_gb`](agents.md#memory), [`public_story` and `story_key`](agent-pull-requests.md#what-the-pull-request-says-about-the-story), and [`review_column`](pull-requests.md#from-a-branch-to-a-merge).
 
 For `{type}` in `branch`, bugs get `fix`, and most others `feat`. If the repo only takes lowercase names, write `{key:lower}` instead of `{key}`. A title that is too long is cut at a word.
 
@@ -105,7 +107,7 @@ The port is one that no other story of this profile has, but cruisectl doesn't l
 A repo is "Ready" only if the tests have passed on the newest commit of the main branch, with your settings of now. After a new commit or a changed setting, the last result is marked as "Old", and you can run the tests again. Without an answer from GitHub, it is "Maybe old".
 
 - `r` runs the setup and the tests once, in the sandbox and in a new copy of the main branch. That works as it does for a story, also with your `copy_files`. No agent takes part. It goes on after you close cruisectl, only one repo is tested at a time, and `x` stops it.
-- `w` or `:new` on a missing guide opens the form for a new story that asks for one, already filled in. Nothing is created before you save it. If your stories are issues on GitHub, it goes into that repo, as long as `[issues]` names it. Then give the story to an agent as usual with `s`: [the form begins with the repo in its title](agent-in-a-terminal.md). You read the guide in its pull request before you merge it.
+- `w` or `:new` on a missing guide opens the form for a new story that asks for one, already filled in. Nothing is created before you save it. If your stories are issues on GitHub, it goes into that repo, as long as `[issues]` names it. Then give the story to an agent as usual with `s`: [the form begins with the repo in its title](agent-in-a-terminal.md#before-the-start). You read the guide in its pull request before you merge it.
 - `y` copies the line for your settings that a point suggests, or the end of what the last run wrote.
 - `o` opens the repo on GitHub, or the page with its rules if the cursor is on one of these points. Changing them takes admin rights.
 - `R` asks GitHub again. Otherwise an answer counts for five minutes.
