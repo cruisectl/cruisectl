@@ -515,7 +515,7 @@ left out:
             format!("{ANSWER}\n```\nThat is all."),
             format!("```json\n{ANSWER}\n```\nI also ran the tests."),
             format!("{ANSWER}\n{{\"steps\": 1}}"),
-            format!("{ANSWER}\n{{\"steps\": [\"x\"], \"cann"),
+            format!("{ANSWER}\n{{\"steps\": [\"x\"], \"cannot"),
             format!("{ANSWER}\nIt says {{}}.\n{ANSWER}"),
         ] {
             assert_eq!(find(&text, &shape()), answer, "{text}");
