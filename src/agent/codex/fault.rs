@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::{NAME, failed};
 use crate::agent::Sign;
+use crate::agent::ending::NO_SUCH_LEVEL;
 use crate::agent::words::Words;
 use crate::ai;
 use crate::domain::work::StepEnd;
@@ -31,6 +32,11 @@ const TOO_LONG: Kind = Kind::Other {
     again: false,
 };
 
+const BAD_LEVEL: Kind = Kind::Other {
+    why: NO_SUCH_LEVEL,
+    again: false,
+};
+
 impl Fault {
     pub fn read(message: &str) -> Self {
         // It hands on some errors of the service as they came.
@@ -38,8 +44,15 @@ impl Fault {
         let inner = error.as_ref().map(|error| &error["error"]["message"]);
         let is_raw = error.as_ref().is_some_and(Value::is_object);
         let words = inner.and_then(Value::as_str).unwrap_or(message);
+        let field = error.as_ref().map(|error| &error["error"]["param"]);
+        let is_level = field.is_some_and(|field| field == "reasoning.effort");
+        let kind = if is_level {
+            BAD_LEVEL
+        } else {
+            kind(words, is_raw)
+        };
         Self {
-            kind: kind(words, is_raw),
+            kind,
             words: Words::of(words).text(),
         }
     }

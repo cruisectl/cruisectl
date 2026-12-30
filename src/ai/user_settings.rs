@@ -12,6 +12,7 @@ use super::address::has_template;
 use super::open_code::Release;
 use super::place::Form;
 use super::{AiError, Environment, LONGEST_HERE, Program, services};
+use crate::domain::split_level;
 
 const PROGRAM: Program = Program::OpenCode;
 const FILES: [&str; 2] = ["opencode.json", "opencode.jsonc"];
@@ -169,7 +170,7 @@ pub(super) fn with_one_model(provider: &Value, model: &str) -> Value {
     let models = provider.get_mut("models").and_then(Value::as_object_mut);
     if let Some(models) = models {
         // Version 2 can have a variant at the end, such as `#high`.
-        let short = model.split('#').next().unwrap_or(model);
+        let (short, _) = split_level(model);
         models.retain(|name, _| name == model || name == short);
     }
     provider

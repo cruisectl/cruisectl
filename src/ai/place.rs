@@ -13,6 +13,7 @@ use super::Program;
 use super::address::shown;
 use super::local::{LocalError, OLLAMA_PORT, runs_here};
 use super::services::{Service, in_settings};
+use crate::domain::split_level;
 
 /// How long Ollama may take to say where a model runs. The user waits for the question
 /// meanwhile, and Ollama only reads a small file for it.
@@ -211,7 +212,7 @@ pub(super) fn wanted(
     if provider != "ollama" && !is_usual {
         return None;
     }
-    let model = model.split('#').next().unwrap_or(model);
+    let (model, _) = split_level(model);
     let server = match *servers {
         _ if settings.iter().any(|(_, one)| is_renamed(model, one)) => Server::Unclear(OTHER_NAME),
         // The address of one place doesn't help against what another one sets after it.

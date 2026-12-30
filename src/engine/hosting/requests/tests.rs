@@ -171,6 +171,24 @@ fn the_model_is_the_one_that_all_folders_allow() {
     }
 }
 
+/// With another one, the agent would think harder or less than one of the folders says.
+#[test]
+fn how_hard_the_model_thinks_comes_with_its_name() {
+    let high = "agents = [\"claude: opus#high\"]";
+    let low = "agents = [\"claude: opus#low\"]";
+    let opus = "agents = [\"claude: opus\"]";
+    let start = "agents = [\"claude: op*\"]";
+
+    for other in [CLAUDE, high, start] {
+        let model = model(&[("pay", other), ("again", high)]);
+        assert_eq!(model, Ok(Some("opus#high".into())), "{other}");
+    }
+    for other in [low, opus] {
+        let refusal = model(&[("pay", other), ("again", high)]).expect_err("refused");
+        assert!(refusal.contains("no single model of claude"), "{refusal}");
+    }
+}
+
 /// It has no usual one, so a step would fail without it.
 #[test]
 fn opencode_needs_a_model_in_the_settings() {

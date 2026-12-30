@@ -86,6 +86,11 @@ pub(crate) trait Program: Send + Sync {
     fn has_bad_login(&self, _errors: &str) -> bool {
         false
     }
+
+    /// The same for how hard the model should think.
+    fn has_bad_level(&self, _errors: &str) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]

@@ -92,9 +92,13 @@ pub(super) enum Questions {
     Never,
 }
 
-/// For an agent in this folder.
-pub(super) fn settings(folder: &str, questions: Questions) -> String {
+/// For an agent in this folder, which thinks as hard as `level` says.
+pub(super) fn settings(folder: &str, questions: Questions, level: Option<&str>) -> String {
     let mut text = String::new();
+    if let Some(level) = level {
+        let level = Value::String(level.into());
+        let _ = writeln!(text, "model_reasoning_effort = {level}");
+    }
     if questions == Questions::Never {
         // Without it, everything would be refused in a folder without trust.
         text += "approval_policy = \"never\"\n";
@@ -131,7 +135,7 @@ mod tests {
     #[test]
     fn a_folder_with_any_name_has_no_trust() {
         for folder in ["/w", "/a folder/it's", "/say \"x\"", "/a.b/ä]", "/a\\b"] {
-            let settings = settings(folder, Questions::User);
+            let settings = settings(folder, Questions::User, None);
             let settings: Table = settings.parse().expect(folder);
             let trust = &settings["projects"][folder]["trust_level"];
             assert_eq!(trust.as_str(), Some("untrusted"), "{folder}");
@@ -142,7 +146,9 @@ mod tests {
 
     #[test]
     fn the_model_hears_nothing_of_the_skills_in_the_repo() {
-        let settings: Table = settings("/w", Questions::Never).parse().expect("settings");
+        let settings: Table = settings("/w", Questions::Never, None)
+            .parse()
+            .expect("settings");
         let skills = &settings["skills"];
         assert_eq!(skills["include_instructions"].as_bool(), Some(false));
         assert_eq!(skills["bundled"]["enabled"].as_bool(), Some(false));
@@ -150,7 +156,9 @@ mod tests {
 
     #[test]
     fn nobody_pays_for_a_faster_answer_without_asking_for_it() {
-        let settings: Table = settings("/w", Questions::Never).parse().expect("settings");
+        let settings: Table = settings("/w", Questions::Never, None)
+            .parse()
+            .expect("settings");
         assert_eq!(settings["service_tier"].as_str(), Some("default"));
     }
 }

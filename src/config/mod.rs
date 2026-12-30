@@ -14,6 +14,8 @@ pub mod issues;
 #[cfg(test)]
 mod issues_tests;
 #[cfg(test)]
+mod level_tests;
+#[cfg(test)]
 mod loop_tests;
 mod notifications;
 #[cfg(test)]

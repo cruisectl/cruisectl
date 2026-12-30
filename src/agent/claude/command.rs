@@ -8,7 +8,7 @@ use crate::agent::home::LOGIN;
 use crate::agent::program::Call;
 use crate::agent::task::task;
 use crate::agent::{Rights, StepJob};
-use crate::ai;
+use crate::ai::{self, model_options};
 
 /// Nobody can answer a question. Whatever the user, a folder or a repo adds is
 /// left out, but the login stays.
@@ -77,9 +77,7 @@ pub(in crate::agent) fn command(job: &StepJob, home: &Path) -> Call {
     if let Some(shape) = &job.shape {
         add("--json-schema", shape.to_string());
     }
-    // In one argument, so that no name can become an option.
-    let model = job.choice.model.as_ref();
-    arguments.extend(model.map(|model| format!("--model={model}")));
+    arguments.extend(model_options(job.choice.model.as_deref(), "--effort"));
     Call {
         program: ai::Program::Claude.command(),
         arguments,

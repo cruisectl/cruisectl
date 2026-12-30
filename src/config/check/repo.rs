@@ -6,7 +6,7 @@ use super::{Checker, Value, suggestion};
 use crate::config::{
     AgentEntry, AiProject, DEFAULT_BRANCH, MissingFolder, MissingRepo, RepoConfig, expand_home,
 };
-use crate::domain::RepoChecks;
+use crate::domain::{RepoChecks, split_level};
 
 pub const AGENTS: [&str; 5] = ["claude", "codex", "copilot", "gemini", "opencode"];
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
@@ -215,6 +215,10 @@ impl Checker<'_> {
                 self.report(at, "An agent is a name, or \"name: model-pattern\".");
                 continue;
             }
+            if let Some(mistake) = model.and_then(|model| wrong_level(name, model)) {
+                self.report(at, mistake);
+                continue;
+            }
             let entry = AgentEntry {
                 name: name.to_string(),
                 model: model.map(str::to_string),
@@ -262,4 +266,35 @@ impl Checker<'_> {
             default
         })
     }
+}
+
+/// What is wrong with how hard the model should think. Claude Code would only warn about a level
+/// that it doesn't know, and Codex hands on every word to its service.
+fn wrong_level(agent: &str, model: &str) -> Option<String> {
+    let (name, level) = split_level(model);
+    let level = level?;
+    let (known, use_one): (&[&str], _) = match agent {
+        "claude" | "codex" => (
+            &["low", "medium", "high", "xhigh", "max"],
+            "low, medium, high, xhigh or max",
+        ),
+        "copilot" => (
+            &["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+            "none, minimal, low, medium, high, xhigh or max",
+        ),
+        "gemini" => {
+            return Some(format!(
+                "cruisectl can't set a thinking level for {agent}. Leave out \"#{level}\"."
+            ));
+        }
+        // The provider and the user's own settings decide which ones OpenCode has.
+        _ => return None,
+    };
+    if name.is_empty() || name.contains('*') {
+        return Some(format!(
+            "A thinking level needs the full name of a model, like \"{agent}: model#high\"."
+        ));
+    }
+    let is_known = known.contains(&level);
+    (!is_known).then(|| format!("\"{level}\" is not a thinking level for {agent}. Use {use_one}."))
 }

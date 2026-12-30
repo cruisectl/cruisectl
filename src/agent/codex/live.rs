@@ -14,11 +14,12 @@ use super::files::HIDDEN;
 use super::home::{self, StepHome, Use};
 use super::settings::{ALWAYS, ENDLESS, OFF, Questions};
 use crate::agent::home::HomeError;
+use crate::agent::live::LiveJob;
 use crate::agent::refusal::Refusal;
 use crate::agent::start::crashed;
 use crate::agent::{AgentPlace, Runner};
 use crate::ai::{self, AiError, Version};
-use crate::domain::work::Conversation;
+use crate::domain::split_level;
 use crate::pty::{AgentHome, StartError};
 
 const PROGRAM: ai::Program = ai::Program::Codex;
@@ -41,13 +42,20 @@ impl Runner {
     pub(super) async fn codex_in_terminal(
         &self,
         place: &AgentPlace,
-        conversation: Conversation,
+        job: &LiveJob,
     ) -> Result<(AgentHome, StepHome), Refusal> {
-        if conversation.is_started {
+        if job.conversation.is_started {
             return Err(unusable(CANT_GO_ON));
         }
-        let stop = CancellationToken::new();
-        self.codex_home(place, Use::Terminal, &stop).await
+        let level = job
+            .choice
+            .model
+            .as_deref()
+            .and_then(|model| split_level(model).1);
+        let how = Use::Terminal {
+            level: level.map(Into::into),
+        };
+        self.codex_home(place, how, &CancellationToken::new()).await
     }
 
     /// Checks the version first, since others may not keep to our settings.

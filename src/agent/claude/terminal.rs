@@ -2,7 +2,7 @@
 
 use crate::agent::home::LOGIN;
 use crate::agent::live::{Adapter, Ask, Command, LiveError, limit, task_place};
-use crate::ai::Version;
+use crate::ai::{Version, model_options};
 
 /// Where it finds its service, and where it renews its login.
 const HOSTS: [&str; 2] = ["api.anthropic.com", "platform.claude.com"];
@@ -25,8 +25,7 @@ pub(super) struct Terminal;
 impl Adapter for Terminal {
     fn command(&self, ask: Ask) -> Result<Command, LiveError> {
         let mut arguments: Vec<String> = ALWAYS.map(String::from).into();
-        // In one argument, so that no name can become an option.
-        arguments.extend(ask.model.map(|model| format!("--model={model}")));
+        arguments.extend(model_options(ask.model, "--effort"));
         let mut add = |option: &str, value: String| arguments.extend([option.into(), value]);
         let version = Version::find(ask.version);
         let can_continue = version.is_some_and(|version| version >= FIRST_THAT_CONTINUES);

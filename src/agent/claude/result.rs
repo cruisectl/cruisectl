@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::fault::{BAD_LOGIN, Fault, Limit, explain};
 use super::{NAME, failed};
-use crate::agent::ending::{NO_ANSWER, micro_dollars, wrong_form};
+use crate::agent::ending::{NO_ANSWER, NO_SUCH_LEVEL, micro_dollars, wrong_form};
 use crate::agent::used::UsedTokens;
 use crate::agent::words::{Words, shown};
 use crate::domain::work::{LimitKind, StepEnd, Yield};
@@ -118,6 +118,10 @@ impl Outcome {
             Some("model_not_found") => ("doesn't know the model in your settings", false),
             Some("account_on_hold") => ("can't work, because your account is on hold", false),
             Some("oauth_org_not_allowed") => ("isn't allowed for your organization", false),
+            // The field of the request that says how hard the model thinks.
+            Some("invalid_request") if self.words.text().contains("output_config.effort") => {
+                (NO_SUCH_LEVEL, false)
+            }
             Some("invalid_request") => ("sent a request that was refused", false),
             Some("cloud_credential_error") => ("found no login for your cloud", false),
             Some("server_error" | "overloaded" | "rate_limit") => {

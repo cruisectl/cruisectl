@@ -315,6 +315,31 @@ fn codex_starts_with_its_own_home_and_a_strict_reading_of_our_settings() {
     assert_eq!(start.network.hosts, ["api.openai.com"]);
 }
 
+#[test]
+fn how_hard_the_model_thinks_is_an_option() {
+    for (program, version, expected) in [
+        (Program::Claude, "", ["--model=some-model", "--effort=high"]),
+        (
+            Program::Copilot,
+            "1.0.129",
+            ["--model=some-model", "--reasoning-effort=high"],
+        ),
+    ] {
+        for mut job in [job(program), resumed(program)] {
+            job.choice.model = Some("some-model#high".into());
+            let arguments = start(&job, version).arguments;
+            let mut pairs = arguments.windows(2);
+            assert!(pairs.any(|pair| pair == expected), "{arguments:?}");
+        }
+    }
+    // In a terminal, Codex only takes it from its settings.
+    let mut job = job(Program::Codex);
+    job.choice.model = Some("some-model#high".into());
+    let expected = ["--no-daemon", "--strict-config", "--model=some-model"];
+    assert_eq!(start(&job, "").arguments[..3], expected);
+    assert_eq!(start(&job, "").arguments.len(), 4);
+}
+
 /// Codex then takes the newest one that it knows.
 #[test]
 fn codex_needs_no_model() {

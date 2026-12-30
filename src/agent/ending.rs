@@ -75,6 +75,9 @@ impl fmt::Debug for AgentEnd {
 }
 
 /// For a program that doesn't say what is wrong with the answer.
+/// Follows the name of the program.
+pub(super) const NO_SUCH_LEVEL: &str =
+    "can't use this model with the thinking level in your settings";
 pub(super) const NO_ANSWER: &str = "The agent gave no answer in the form that it was asked for";
 
 /// The answer isn't what the job asked for. Another try can give one.

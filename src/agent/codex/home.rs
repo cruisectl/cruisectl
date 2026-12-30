@@ -37,9 +37,9 @@ const SERVICE: &str = "openai";
 const SESSIONS: &str = "sessions";
 
 /// What a home is for.
-#[derive(Clone, Copy)]
 pub(super) enum Use {
-    Terminal,
+    /// With how hard it thinks, for which it has no option there.
+    Terminal { level: Option<String> },
     /// A step in this conversation.
     Step(WorkId, Conversation),
 }
@@ -133,13 +133,13 @@ pub(super) fn open(
     let key = key::find(&login).ok_or(HomeError::NoKey(SERVICE))?;
     // One that doesn't look like a key could not be found in a result later.
     let values = leak::one(&key).ok_or(HomeError::NoKey(SERVICE))?;
-    let (questions, own, thread) = match how {
-        Use::Terminal => (Questions::User, None, None),
+    let (questions, level, own, thread) = match how {
+        Use::Terminal { level } => (Questions::User, level, None, None),
         Use::Step(work, conversation) => {
             had::note(&folders, &work, &values)?;
             let own = folders.own(&work, conversation.id);
             let thread = begin_or_go_on(&own, conversation)?;
-            (Questions::Never, Some(own), thread)
+            (Questions::Never, None, Some(own), thread)
         }
     };
     let (folder_of_step, lock) = steps::begin(&folders)?;
@@ -156,7 +156,7 @@ pub(super) fn open(
     match fill(
         &step.folder,
         &key,
-        &settings(folder, questions),
+        &settings(folder, questions, level.as_deref()),
         own,
         company,
     ) {

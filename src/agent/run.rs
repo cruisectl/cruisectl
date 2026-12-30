@@ -13,6 +13,7 @@ use super::about::About;
 use super::agents::{Step, agent_of};
 use super::company;
 use super::disks::{Room, room};
+use super::ending::NO_SUCH_LEVEL;
 use super::follow::{Cut, Followed, follow};
 use super::home::{HomeError, is_conversation_gone, login_command};
 use super::leak::Seen;
@@ -288,12 +289,16 @@ impl StepRunner for Runner {
         let is_failure = end.end.failure().is_some();
         let is_lost = is_failure && program.has_lost(&errors) && self.is_gone(*work, &job).await;
         let is_bad_login = is_failure && has_ended(&followed) && program.has_bad_login(&errors);
+        let is_bad_level = is_failure && has_ended(&followed) && program.has_bad_level(&errors);
         let mut end = AgentEnd {
             is_conversation_lost: is_lost && !is_bad_login,
             ..explain(end, &errors)
         };
         if is_bad_login {
             end.end = self.after_bad_login(login.is_outdated, &job);
+        } else if is_bad_level {
+            let why = format!("{} {NO_SUCH_LEVEL}", job.choice.program.name());
+            end.end = StepEnd::Failed { why, again: false };
         }
         self.without_login(work, end).await
     }

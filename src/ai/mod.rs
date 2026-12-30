@@ -64,8 +64,8 @@ pub use report::{
     BadReport, MOST_TO_TELL, for_each_text, read_report, report_job, whole_texts_of_report,
 };
 pub use rules::{RulesJob, read_rules, rules_job};
-pub(crate) use run::is_model;
 pub use run::run;
+pub(crate) use run::{is_model, model_options};
 pub use services::Service;
 pub use shape::{Field, Shape};
 pub use slides::{

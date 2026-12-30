@@ -416,6 +416,28 @@ async fn only_a_copilot_that_ended_by_itself_can_ask_for_a_token() {
     assert!(why.contains("could not be ended"), "{why}");
 }
 
+/// Another try would end the same way.
+#[tokio::test]
+async fn a_level_that_the_model_does_not_have_is_named() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::new();
+    stage.play_only(
+        "echo 'Error: Reasoning effort \"max\" is not supported for model \"some-model\".' >&2
+         echo '{\"type\":\"result\",\"exitCode\":1}'; exit 1",
+    );
+
+    let end = stage.0.run(step()).await;
+
+    let why = "GitHub Copilot CLI can't use this model with the thinking level in your settings";
+    let expected = StepEnd::Failed {
+        why: why.into(),
+        again: false,
+    };
+    assert_eq!(end.end, expected);
+}
+
 /// Copilot says that only to its standard error, before it begins.
 #[tokio::test]
 async fn a_token_that_github_refuses_is_asked_for_again() {
