@@ -177,7 +177,8 @@ impl Judge for Words {
 
         let guide = self.folders.guide(&saved.work.place()).await?;
         let text = text_of(&guide);
-        let mut job = ready_job(&story, text.as_deref());
+        let known_logins = self.hidden.for_agents();
+        let mut job = ready_job(&story, text.as_deref(), &known_logins);
         if let Some(parts) = job.data["left_out"].as_array_mut() {
             parts.extend(guide.left_out.into_iter().map(Into::into));
         }
@@ -191,7 +192,7 @@ impl Judge for Words {
         Ok(FirstLook::Ask(Box::new(Asked {
             story: print,
             updated: story.updated,
-            left_out: left_out(&story, text.as_deref()),
+            left_out: left_out(&story, text.as_deref(), &known_logins),
             known,
             job: StepJob {
                 choice: means.choice,

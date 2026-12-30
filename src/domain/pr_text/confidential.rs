@@ -80,6 +80,16 @@ impl KnownLogins {
     pub fn hide(&self, text: &str) -> String {
         (self.0)(text)
     }
+
+    fn hide_all(&self, texts: &[String]) -> Vec<String> {
+        let texts = texts.iter();
+        texts.map(|text| self.hide(&clean_but_tabs(text))).collect()
+    }
+
+    /// As [`all_without_secrets`], and without the known logins.
+    pub(crate) fn all_without_secrets(&self, texts: &[String]) -> (Vec<String>, bool) {
+        all_without_secrets(&self.hide_all(texts))
+    }
 }
 
 /// Hides the secrets in the texts for one agent, and remembers what it has to hear about them.
@@ -118,10 +128,7 @@ impl Hiding {
     }
 
     fn all_safe(&self, texts: &[String]) -> (Vec<String>, bool) {
-        let texts = texts
-            .iter()
-            .map(|text| self.known.hide(&clean_but_tabs(text)));
-        all_code_without_secrets(&texts.collect::<Vec<_>>())
+        all_code_without_secrets(&self.known.hide_all(texts))
     }
 
     pub fn safe(&self, text: &str) -> String {

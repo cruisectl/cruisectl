@@ -342,7 +342,10 @@ async fn a_login_that_cruisectl_knows_is_hidden_in_what_the_user_wrote() {
 async fn the_private_texts_have_the_same_marks_as_the_job() {
     let team = Team::new([Turn::plans(), Turn::builds("+form")]);
     known_to(&team);
-    team.change_story(|story| story.criteria = vec![with_known("Contoso pays each month with")]);
+    team.change_story(|story| {
+        story.criteria = vec![with_known("Contoso pays each month with")];
+        story.links[0].title = with_known("Invoices for Contoso come with");
+    });
     let stage = Stage::with_team(Plan::default(), settings(), Some(team.clone()));
     stage.start().await;
     let mut new = new_work(1);
@@ -359,6 +362,7 @@ async fn the_private_texts_have_the_same_marks_as_the_job() {
 
     for text in [
         "Contoso pays each month with (hidden) here",
+        "Invoices for Contoso come with (hidden) here",
         "Fabrikam pays only once with (hidden) here",
     ] {
         assert!(

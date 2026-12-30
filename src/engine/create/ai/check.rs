@@ -380,7 +380,8 @@ impl Engine {
     ) -> Result<ReadyRecord, Trouble> {
         let desk = self.desk().ok_or(NO_AI)?;
         let readable = desk.told_to(choice, &story.asked, &story.details).await?;
-        let job = ready_job(&readable, None);
+        let known = self.hidden_in_comments().for_agents();
+        let job = ready_job(&readable, None, &known);
         let reply = ai.programs.run(choice, &job, cancel).await?;
         let Answer::Checked(value) = reply.answer else {
             return Err(Trouble::bad_answer());
@@ -393,7 +394,7 @@ impl Engine {
             story.print.clone(),
             choice.program.name().into(),
             answer,
-            left_out(&readable, None),
+            left_out(&readable, None, &known),
             Timestamp::now(),
         ))
     }

@@ -214,6 +214,57 @@ async fn a_login_that_cruisectl_knows_is_hidden_in_the_check_and_in_the_answer()
     assert_eq!(team(&stage).jobs()[0].data["check"], check);
 }
 
+/// It is the first agent of each work, and the only one that gets the comments.
+#[tokio::test(start_paused = true)]
+async fn a_login_that_cruisectl_knows_is_hidden_from_the_one_who_checks() {
+    let known = "hunter22-of-mine";
+    let with = |text: &str| format!("{text} {known} here");
+    let plan = Plan {
+        guide: Guide {
+            files: vec![("AGENTS.md".into(), with("Test with"))],
+            left_out: Vec::new(),
+        },
+        ..Plan::default()
+    };
+    let team = Team::new([]);
+    team.hidden.add(vec![Secret::new(known)]);
+    let far = "x".repeat(39_990);
+    team.change_story(move |story| {
+        story.title = with("Pay with");
+        // The login would be cut in half.
+        story.description = text(&format!("{far} {known}"));
+        story.criteria = vec![with("Visa works with")];
+        story.comments = vec![comment(&with("Only with"))];
+        story.subtasks = vec![story.links[0].clone()];
+        story.subtasks[0].title = with("Form with");
+        story.links[0].title = with("Invoice with");
+        story.attachments[0].name = with("File with");
+    });
+    let stage = Stage::with_team(plan, settings(), Some(team.clone()));
+    stage.start().await;
+    let id = stage.works.add(handed_over(1)).await.expect("add");
+    stage
+        .until(id, "asked", |_| !team.check_jobs().is_empty())
+        .await;
+
+    let job = &team.check_jobs()[0];
+
+    let data = job.data.to_string();
+    assert!(!data.contains("hunter22"), "{data}");
+    assert_eq!(job.data["title"], "Pay with (hidden) here");
+    assert_eq!(
+        job.data["criteria"],
+        json!(["Visa works with (hidden) here"])
+    );
+    assert_eq!(job.data["comments"], json!(["Only with (hidden) here"]));
+    assert_eq!(job.data["subtasks"][0]["title"], "Form with (hidden) here");
+    assert_eq!(job.data["links"][0]["title"], "Invoice with (hidden) here");
+    let left_out = job.data["left_out"].to_string();
+    assert!(left_out.contains("File with (hidden) here"), "{left_out}");
+    let guide = job.data["guide"].as_str().expect("a guide");
+    assert!(guide.contains("Test with (hidden) here"), "{guide}");
+}
+
 /// Its own answer may depend on it, as long as the user's words are still to be done.
 #[tokio::test(start_paused = true)]
 async fn whoever_builds_hears_the_question_too() {
