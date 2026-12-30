@@ -11,6 +11,7 @@ use super::error::GitError;
 use super::files::{on_disk, private_folder};
 use super::layout::{Layout, core, quoted};
 use super::lock::Lock;
+use super::not_given::MissingRules;
 use super::program::Git;
 use super::repo::{Commit, Repo, RepoName, RepoSettings, shared_folder};
 use super::scratch::{Scratch, Temp};
@@ -35,6 +36,7 @@ pub struct Store {
     /// The data folder of the profile.
     pub(super) data: PathBuf,
     path: PathBuf,
+    pub(super) rules: Arc<MissingRules>,
 }
 
 /// A file in a commit, as Git lists it.
@@ -293,6 +295,7 @@ impl Store {
             scratch: Scratch::open(&data.join("git/scratch")).await?,
             format: "",
             path: stores.join(repo.name.as_str()),
+            rules: Arc::default(),
             data,
         })
     }
@@ -407,6 +410,7 @@ impl Store {
         written.map_err(|error| GitError::file(&temp.path, &error))?;
         Ok(Self {
             path: temp.path.clone(),
+            rules: Arc::default(),
             ..self.clone()
         })
     }

@@ -160,6 +160,8 @@ pub enum GitError {
     Refused(#[from] Refused),
     #[error(transparent)]
     NotGiven(#[from] NotGiven),
+    #[error("Couldn't check the newest main branch. No file was copied. {0}")]
+    MainRules(#[source] Box<GitError>),
     #[error("These files may hold secrets by now: {}.", listed(.0.iter().map(PathBuf::as_path)))]
     NewSecret(Vec<PathBuf>),
     #[error("{} is a link now, but a submodule belongs there. Remove it first.", .0.display())]

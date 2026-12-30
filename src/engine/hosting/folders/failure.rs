@@ -73,7 +73,7 @@ fn may_pass(error: &GitError) -> bool {
     if let GitError::Refused(Refused::Unfinished(why)) = error {
         return may_pass(why);
     }
-    if let GitError::NoNotes { why, .. } = error {
+    if let GitError::NoNotes { why, .. } | GitError::MainRules(why) = error {
         return may_pass(why);
     }
     matches!(
@@ -94,4 +94,20 @@ fn may_pass(error: &GitError) -> bool {
             | GitError::Failed(_)
             | GitError::File { .. }
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GitError, failed};
+
+    #[test]
+    fn fetching_main_keeps_the_retry_classification() {
+        for (cause, again) in [
+            (GitError::RemoteTooSlow, true),
+            (GitError::StoreBusy, true),
+            (GitError::NoCommit("main".into()), false),
+        ] {
+            assert_eq!(failed(GitError::MainRules(Box::new(cause))).again, again);
+        }
+    }
 }

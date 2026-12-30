@@ -106,6 +106,38 @@ async fn without_a_setup_only_files_are_copied() {
     assert!(!site.folder().await.join(ENV).exists());
 }
 
+/// "Go on" opens the folder anew, and what it was asked about before still counts.
+#[tokio::test]
+async fn after_a_missing_rule_the_newest_main_decides() {
+    let Some(site) = site("copy_files = [\".env.test\"]").await else {
+        return;
+    };
+    let why = async || prepare(&site).await.expect_err("a question").why;
+    site.write(".gitignore", "*.log\n").await;
+    let first = why().await;
+    assert!(
+        first.contains("Add them to .gitignore in the work folder"),
+        "{first}"
+    );
+
+    site.world.write("repo/.gitignore", "*.log\n");
+    let commit = ["commit", "--quiet", "-m", "Other rules", ".gitignore"];
+    site.world.git_in("repo", &commit);
+    let push = ["push", "--quiet", "origin", "main"];
+    site.world.git_in("repo", &push);
+    site.write(".gitignore", "*.log\n.env*\n").await;
+    let second = why().await;
+    assert!(
+        second.contains("Add them to .gitignore on the main branch"),
+        "{second}"
+    );
+    assert!(!site.folder().await.join(ENV).exists());
+
+    site.main_moves(".gitignore", "*.log\n.env*\n");
+    assert_eq!(prepare(&site).await, Ok(Prepared::Nothing));
+    assert_eq!(site.read(ENV).await, "of the user\n");
+}
+
 #[tokio::test]
 async fn a_failed_setup_runs_again() {
     let Some(site) = site("setup = \"echo no luck; exit 3\"").await else {

@@ -184,7 +184,7 @@ impl WorkFolders {
     ) -> Result<Given, GitError> {
         let tip = tip_of(own, folder).await?;
         let (mut paths, mut not) = paths_of(names);
-        not.extend(self.not_only_here(own, &tip, &paths).await?);
+        not.extend(self.not_only_here(folder, own, &tip, &paths).await?);
         let (root, new) = (copy.to_path_buf(), area.new.clone());
         let (paths, not, others) = on_disk(move || {
             let not = look_for_others(&root, &paths, not)?;
@@ -234,7 +234,7 @@ impl WorkFolders {
         let mut list = before.clone();
         let tip = tip_of(own, folder).await?;
         let (paths, mut not) = paths_of(names);
-        not.extend(self.not_only_here(own, &tip, &paths).await?);
+        not.extend(self.not_only_here(folder, own, &tip, &paths).await?);
         let (root, new) = (area.root.clone(), area.new.clone());
         let (paths, not) = on_disk(move || {
             let not = look_for_others(&root, &paths, not)?;
@@ -295,8 +295,12 @@ impl WorkFolders {
     }
 
     /// The files that a commit could take, or that Git has already.
+    ///
+    /// Before it says that a rule is missing, it looks at the newest main branch. The user can
+    /// change main in any way before they go on, so the next look at the folder does that too.
     async fn not_only_here(
         &self,
+        folder: &WorkFolder,
         own: &StandIn<'_>,
         tip: &Commit,
         paths: &[PathBuf],
@@ -305,6 +309,28 @@ impl WorkFolders {
             // Then nobody has to know main.
             return Ok(Vec::new());
         }
+        if !self.store.rules.is_missing_in(&folder.path) {
+            let not = Box::pin(self.not_given_by_git(own, tip, paths)).await?;
+            if !not.iter().any(|(_, why)| why.is_about_rules()) {
+                return Ok(not);
+            }
+        }
+        self.store.rules.set_missing(&folder.path, true);
+        let fetched = Box::pin(self.store.fetch()).await;
+        fetched.map_err(|why| GitError::MainRules(Box::new(why)))?;
+        let not = Box::pin(self.not_given_by_git(own, tip, paths)).await?;
+        let is_missing = not.iter().any(|(_, why)| why.is_about_rules());
+        self.store.rules.set_missing(&folder.path, is_missing);
+        Ok(not)
+    }
+
+    /// The same, for the main branch as it was at the last fetch.
+    async fn not_given_by_git(
+        &self,
+        own: &StandIn<'_>,
+        tip: &Commit,
+        paths: &[PathBuf],
+    ) -> Result<Vec<(PathBuf, WhyNot)>, GitError> {
         let name = &self.store.repo().default_branch;
         let main = self.store.tip(name).await?;
         let main = main.ok_or_else(|| GitError::NoCommit(name.clone()))?;
@@ -324,10 +350,13 @@ impl WorkFolders {
                 Some(WhyNot::OnMain)
             } else if in_tip.contains(path) || staged.contains(path) {
                 Some(WhyNot::InBranch)
-            } else if ignored_on_main.contains(path) && ignored_here.contains(path) {
-                None
             } else {
-                Some(WhyNot::NotIgnored)
+                match (ignored_on_main.contains(path), ignored_here.contains(path)) {
+                    (true, true) => None,
+                    (false, true) => Some(WhyNot::NotIgnoredOnMain),
+                    (true, false) => Some(WhyNot::NotIgnoredHere),
+                    (false, false) => Some(WhyNot::NotIgnored),
+                }
             }
         };
         let not = paths
@@ -494,8 +523,8 @@ fn look_for_others(
 ) -> Result<Vec<(PathBuf, WhyNot)>, GitError> {
     let here = open(root)?;
     for (path, why) in &mut not {
-        if *why == WhyNot::NotIgnored && here.has(path) {
-            *why = WhyNot::Unprotected;
+        if here.has(path) {
+            *why = why.already_there();
         }
     }
     for path in paths {

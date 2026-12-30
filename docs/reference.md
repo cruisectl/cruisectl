@@ -626,7 +626,7 @@ An agent in a terminal whose branch begins again because the main branch has mov
 
 `copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
 
-- a file that Git doesn't ignore on the main branch or in the work folder
+- a file that Git doesn't ignore on the main branch or in the work folder. cruisectl tells you which of the two. A rule on the main branch only counts once you have pushed it
 - a file that isn't there, one with more than 5 MB, a link that leads out of the folder, or a file with rules for Git, such as `.gitignore`
 
 **Agents can read these files**, apart from the second one while it reads the plan and reviews the change. If your settings have a `start`, it can read them when it [tries the app](#let-an-agent-try-the-app). They write the tests and see what those print. cruisectl also keeps what the last run of the setup or the tests has printed, in its data folder. The tests could also send them to every server that you have allowed. So name only files with made-up values or logins for tests, never one with a login that matters.
