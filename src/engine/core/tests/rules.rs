@@ -6,7 +6,8 @@ use super::github::{of_demo, tell};
 use super::*;
 use crate::domain::rule::KeptComment;
 use crate::domain::{
-    Answered, Content, OwnAnswer, PrId, RemarkId, Subject, Talk, ThreadKind, samples,
+    Answered, Content, OwnAnswer, Pr, PrId, PrState, RemarkId, StoryKey, Subject, Talk, ThreadKind,
+    samples,
 };
 use crate::engine::hosting::Here;
 use crate::engine::rules::ReviewComments;
@@ -391,6 +392,7 @@ async fn old_comments_go_at_the_start() {
         pr: pr.clone(),
         comments: vec![old],
         is_whole: true,
+        named: None,
         read_at: samples::at(6),
     };
     let mut store = open_store(&t.dir);
@@ -403,4 +405,61 @@ async fn old_comments_go_at_the_start() {
     again.saved().await;
 
     assert_eq!(kept(&t, &me, &pr), []);
+}
+
+/// Settings and promises can be about them, also after the pull request has left the list.
+#[tokio::test(start_paused = true)]
+async fn what_the_pull_request_names_stays_with_its_comments() {
+    let (t, _) = reading().await;
+    let names = "PAY-142";
+    let has_it = |pr: &Pr| pr.branch.contains(names) || pr.title.contains(names);
+    let pr = t.now().prs.iter().find(|pr| has_it(pr)).cloned();
+    let listed = pr.expect("one with it");
+    let pr = listed.id.clone();
+    let named = || {
+        let store = open_store(&t.dir);
+        let known = store.commented_prs(&me(&t), &pr.repo).expect("load").items;
+        let named: Option<Vec<StoryKey>> = known.into_iter().find_map(|known| known.named);
+        named
+    };
+    let said = talk();
+    let login = *t.engine.github_logins().borrow();
+    t.engine.keep_comments(login, &pr, &said);
+    let is_merged = |state: &mut State| {
+        let mut prs = state.github.data.prs.iter_mut();
+        let known = prs.find(|known| known.id == pr).expect("the pull request");
+        known.state = PrState::Merged(Timestamp::now());
+    };
+    t.engine.change(is_merged);
+    assert!(t.engine.lock().keys_in_pr(&pr).is_some());
+    t.engine.change(|state| state.github.data.prs.clear());
+    // The disk hasn't got the first one yet, and the second one takes its place.
+    t.engine.keep_comments(login, &pr, &said);
+    let waiting = t.engine.lock().comments.waiting().to_vec();
+    assert_eq!(waiting.len(), 1);
+    t.engine.saved().await;
+
+    let known = named().expect("known");
+
+    assert!(known.contains(&StoryKey(names.into())), "{known:?}");
+    // The same comments, but now it names more.
+    let mut renamed = listed.clone();
+    renamed.title.push_str(" (also PAY-999)");
+    for now in [listed, renamed] {
+        t.engine.change(|state| state.github.data.prs = vec![now]);
+        t.engine.keep_comments(login, &pr, &said);
+    }
+    t.engine.saved().await;
+    let known = named().expect("known");
+    assert!(known.contains(&StoryKey("PAY-999".into())), "{known:?}");
+    let other = PrId {
+        number: 999,
+        ..pr.clone()
+    };
+    t.engine.keep_comments(login, &other, &said);
+    t.engine.saved().await;
+    let store = open_store(&t.dir);
+    let known = store.commented_prs(&me(&t), &pr.repo).expect("load").items;
+    assert_eq!(known.len(), 1, "nobody knows what the other one names");
+    assert_eq!(kept(&t, &me(&t), &pr).len(), 2);
 }

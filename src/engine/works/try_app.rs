@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{fs, io};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -136,8 +136,10 @@ pub struct Given {
 }
 
 /// What we know of a trial by ourselves.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Seen {
+    /// Whether the app was there to be tried.
+    pub has_started: bool,
     pub has_browser: bool,
     /// The files of the commit that somebody has written to meanwhile, the app or the agent.
     /// `None` if nobody could look.
@@ -421,6 +423,7 @@ async fn in_app(
         };
         let browser = browser.await.map_err(unusable)?;
         let browser = browser.map_err(|error| unusable(error.to_string()))?;
+        given.seen.has_started = true;
         given.seen.has_browser = browser.is_some();
         let port = place
             .variables

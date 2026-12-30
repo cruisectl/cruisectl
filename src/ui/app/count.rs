@@ -130,6 +130,12 @@ fn is_move(cmd: Cmd) -> bool {
             | Cmd::MoveRight
             | Cmd::HalfDown
             | Cmd::HalfUp
+            | Cmd::PageDown
+            | Cmd::PageUp
+            | Cmd::ScrollDown
+            | Cmd::ScrollUp
+            | Cmd::NextBlock
+            | Cmd::PreviousBlock
             | Cmd::NextMatch
             | Cmd::PreviousMatch
             | Cmd::NextChange

@@ -259,11 +259,11 @@ impl ReportScreen {
             self.texts.show_list();
             return true;
         }
-        let is_move = matches!(
-            cmd,
-            Cmd::MoveDown | Cmd::MoveUp | Cmd::HalfDown | Cmd::HalfUp | Cmd::Top | Cmd::Bottom
-        );
+        let is_move = cmd.goes_through_rows();
         if is_move && let Some(doc) = self.texts.drawn.get_mut() {
+            if self.texts.pager.has_nothing_for(cmd, doc) {
+                return false;
+            }
             self.texts.pager.on_cmd(cmd, doc);
         }
         is_move

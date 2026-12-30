@@ -20,7 +20,7 @@ use crate::domain::{Linked, StoryKey};
 use crate::store::TrialSecrets;
 
 /// The agent has tried the only criterion, and says this.
-fn tries(outcome: &str, findings: &Value, earlier: &Value) -> Turn {
+pub(super) fn tries(outcome: &str, findings: &Value, earlier: &Value) -> Turn {
     Turn::answers(json!({
         "criteria": [{ "number": 1, "outcome": outcome, "words": "It took the card." }],
         "findings": findings,
@@ -29,11 +29,11 @@ fn tries(outcome: &str, findings: &Value, earlier: &Value) -> Turn {
     }))
 }
 
-fn all_works() -> Turn {
+pub(super) fn all_works() -> Turn {
     tries("works", &json!([]), &json!([]))
 }
 
-fn shows(words: &str, output: &str) -> Turn {
+pub(super) fn shows(words: &str, output: &str) -> Turn {
     let finding = json!({
         "criterion": 1,
         "words": words,
@@ -46,12 +46,12 @@ fn shows(words: &str, output: &str) -> Turn {
 }
 
 /// What it says to the only finding from before.
-fn now(state: &str) -> Turn {
+pub(super) fn now(state: &str) -> Turn {
     let earlier = json!([{ "number": 1, "now": state, "words": "Pressed it twice" }]);
     tries("works", &json!([]), &earlier)
 }
 
-fn with_app(app: AppPlan) -> Plan {
+pub(super) fn with_app(app: AppPlan) -> Plan {
     Plan {
         app: Some(app),
         ..plan()
@@ -59,7 +59,7 @@ fn with_app(app: AppPlan) -> Plan {
 }
 
 /// The story is built, the settings say how its app starts, and these are the turns after that.
-async fn office(plan: Plan, turns: impl IntoIterator<Item = Turn>) -> (Stage, WorkId) {
+pub(super) async fn office(plan: Plan, turns: impl IntoIterator<Item = Turn>) -> (Stage, WorkId) {
     let first = [Turn::plans(), Turn::builds("+form")];
     let team = Team::new(first.into_iter().chain(turns));
     *team.has_app.lock().expect("settings") = Ok(true);
@@ -690,7 +690,10 @@ async fn the_user_hears_who_has_tried_if_only_that_is_known() {
     let Some(Unsettled::Disputed(dispute)) = page.to_settle.map(|asked| asked.what) else {
         panic!("a dispute");
     };
-    assert_eq!(dispute.by.as_deref(), Some("claude"));
+    let trial = dispute.points[0].trial.as_ref().expect("a trial");
+    assert_eq!(trial.by.as_deref(), Some("claude"));
+    // Nobody who tried the app passes for the reviewer.
+    assert_eq!(dispute.by, None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -865,7 +868,7 @@ async fn an_agent_that_tries_the_app_is_seen() {
 }
 
 /// It says that this picture shows what is wrong.
-fn shows_in(picture: &str, file: Vec<u8>) -> Turn {
+pub(super) fn shows_in(picture: &str, file: Vec<u8>) -> Turn {
     let mut turn = shows("The total is wrong.", "12");
     let answer = turn.answer.as_mut().expect("an answer");
     answer["findings"][0]["picture"] = picture.into();

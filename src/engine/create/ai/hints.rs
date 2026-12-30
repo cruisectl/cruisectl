@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use super::about_pr::{Asked, Logins, Question, Wish, not_open};
+use super::about_pr::{Question, Wish, not_open};
 use super::consent::Purpose;
+use super::inquiry::{Asked, Logins};
 use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
 use crate::ai::{BadHints, ToReviewWithHints, hints_job, read_hints};

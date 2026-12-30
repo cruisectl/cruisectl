@@ -176,6 +176,9 @@ pub struct Fake {
     pr_changes: Mutex<Option<Changes>>,
     /// What was said in every pull request.
     pr_talk: Mutex<Option<Result<Talk, PortError>>>,
+    /// Who may change the repos, by their names. GitHub doesn't tell about others.
+    writers: Mutex<HashMap<String, Result<bool, PortError>>>,
+    asked_about: Mutex<Vec<String>>,
     /// The last question about all that GitHub has.
     github_ask: Mutex<GitHubAsk>,
     /// The environments of every repo for which a yes is enough.
@@ -294,6 +297,8 @@ impl Fake {
             pr_texts: Mutex::default(),
             pr_changes: Mutex::default(),
             pr_talk: Mutex::default(),
+            writers: Mutex::default(),
+            asked_about: Mutex::default(),
             github_ask: Mutex::default(),
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
@@ -541,6 +546,16 @@ impl Fake {
 
     pub fn tell_talk(&self, talk: Result<Talk, PortError>) {
         *self.pr_talk.lock().expect("lock") = Some(talk);
+    }
+
+    pub fn may_write(&self, name: &str, may_write: Result<bool, PortError>) {
+        let mut writers = self.writers.lock().expect("lock");
+        writers.insert(name.into(), may_write);
+    }
+
+    /// Whether they may change a repo, as somebody wanted to know so far.
+    pub fn asked_about(&self) -> Vec<String> {
+        self.asked_about.lock().expect("lock").clone()
     }
 
     pub fn github_asked(&self) -> GitHubAsk {
@@ -1214,6 +1229,18 @@ impl GitHub for Fake {
         let (takes, merged) = self.merged.lock().expect("lock").clone();
         sleep(takes).await;
         merged
+    }
+
+    async fn may_write(&self, _: &str, person: &Person) -> Result<bool, PortError> {
+        let mut asked = self.asked_about.lock().expect("lock");
+        asked.push(person.name.clone());
+        let known = self
+            .writers
+            .lock()
+            .expect("lock")
+            .get(&person.name)
+            .cloned();
+        known.unwrap_or_else(|| Err(PortError::Refused("Not told.".into())))
     }
 
     async fn about_repo(&self, _: &str) -> Result<AboutRepo, PortError> {

@@ -43,17 +43,68 @@ pub(super) struct Scroll {
     first_column: Cell<usize>,
     /// The first visible card of each column.
     first_cards: RefCell<Vec<usize>>,
-    /// The number of visible cards in the column with the cursor.
-    page: Cell<usize>,
+    /// The first visible card in the column with the cursor, and how many there are.
+    page: Cell<(usize, usize)>,
+    /// Whether there would be room for the card above the first visible one together with it.
+    joins_above: Cell<bool>,
     /// Whether the wheel was turned over the column with the cursor, and the
     /// row that the cursor went to so that it stays in view.
     is_turned: Cell<bool>,
     dragged: Cell<Option<usize>>,
+    /// Whether the next frame puts the card with the cursor in the middle.
+    centers: Cell<bool>,
 }
 
 impl Scroll {
     pub fn half_page(&self) -> usize {
-        (self.page.get() / 2).max(1)
+        (self.page.get().1 / 2).max(1)
+    }
+
+    /// Turns the page of this column with so many cards. Returns the row for the cursor: the
+    /// last visible card is the first one of the next page, and the other way round.
+    pub fn turn_page(&self, column: usize, count: usize, is_down: bool) -> usize {
+        let (first, visible) = self.page.get();
+        let end = first + visible;
+        let (top, row) = if is_down {
+            if end >= count {
+                return count;
+            }
+            let row = (end.saturating_sub(1)).max(first + 1);
+            (row, row)
+        } else {
+            let row = first.saturating_sub(usize::from(!self.joins_above.get()));
+            // The drawing goes down until the card is in view, so it comes to stand at the end.
+            (0, row)
+        };
+        self.set_first_card(column, top);
+        // For the next page, if that is turned before anything is drawn.
+        let first = if is_down {
+            row
+        } else {
+            (row + 1).saturating_sub(visible)
+        };
+        self.page.set((first, visible));
+        row
+    }
+
+    /// Keeps what the column with the cursor shows.
+    fn set_page(&self, visible: &Range<usize>, size: impl Fn(usize) -> usize, height: usize) {
+        let first = visible.start;
+        self.page.set((first, visible.len()));
+        let above = first.checked_sub(1);
+        // The last row says how many are hidden.
+        let joins = above.is_some_and(|above| size(above) + CARD_GAP + size(first) < height);
+        self.joins_above.set(joins);
+    }
+
+    /// Whether the column with the cursor had room for all of its cards.
+    pub fn shows_all(&self, board: &Board, column: usize) -> bool {
+        let column = board.columns.get(column);
+        column.is_none_or(|column| column.cards.len() <= self.page.get().1)
+    }
+
+    pub fn center(&self) {
+        self.centers.set(true);
     }
 
     /// Scrolls by one card with the next frame.
@@ -353,7 +404,12 @@ impl Painter<'_> {
         };
         let size = |index| card(index).len();
         let height = usize::from(area.height);
-        let first = self.scroll.first_card(index);
+        let mut first = self.scroll.first_card(index);
+        if let Some(row) = row
+            && self.scroll.centers.take()
+        {
+            first = first_around(row, size, height);
+        }
         let all = window(count, size, CARD_GAP, height, 0, None);
         let visible = if all.len() == count {
             all
@@ -374,7 +430,7 @@ impl Painter<'_> {
         }
         self.scroll.set_first_card(index, visible.start);
         if row.is_some() {
-            self.scroll.page.set(visible.len());
+            self.scroll.set_page(&visible, size, height);
         }
         self.hidden_cards(frame, area, &visible, column);
         // A single card can be taller than the column.
@@ -453,6 +509,18 @@ impl Painter<'_> {
     }
 }
 
+/// The first card to show for this one to be in the middle.
+fn first_around(row: usize, size: impl Fn(usize) -> usize, height: usize) -> usize {
+    let mut above = height.saturating_sub(size(row)) / 2;
+    let fitting = (0..row).rev().take_while(|index| {
+        let needed = size(*index) + CARD_GAP;
+        let fits = needed <= above;
+        above = above.saturating_sub(needed);
+        fits
+    });
+    row - fitting.count()
+}
+
 fn on_card(key: &StoryKey) -> Target {
     Target::item(ItemRef::Story(key.clone()))
 }
@@ -472,3 +540,6 @@ fn take_top(area: &mut Rect) -> Rect {
 fn cells(count: usize) -> u16 {
     u16::try_from(count).unwrap_or(u16::MAX)
 }
+
+#[cfg(test)]
+mod tests;

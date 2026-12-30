@@ -104,6 +104,20 @@ fn a_missing_folder_can_name_the_agent_too() {
     assert_eq!(agent(&two, None), Err(refusal.into()));
 }
 
+/// Otherwise a project could go unasked with a disk that isn't connected.
+#[test]
+fn a_repo_has_the_projects_of_all_its_folders() {
+    let folders = [
+        ("pay", "jira_projects = [\"WEB\", \"PAY\"]"),
+        ("again", "jira_projects = [\"PAY\"]"),
+        ("gone", "jira_projects = [\"OPS\"]"),
+    ];
+    let projects = |name| with(&folders, |config| Ok(projects_of(config, name)));
+    let all = ["OPS", "PAY", "WEB"].map(String::from);
+    assert_eq!(projects("Shop/Pay"), Ok(all.into()));
+    assert_eq!(projects("shop/web"), Ok(Vec::new()));
+}
+
 #[test]
 fn only_programs_that_we_know_can_work_by_itself() {
     let opencode = "agents = [\"opencode: openai/gpt-5\"]";

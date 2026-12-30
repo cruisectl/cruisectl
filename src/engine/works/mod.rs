@@ -42,6 +42,7 @@ pub(in crate::engine) mod review;
 mod reword;
 mod saying;
 mod seen_notes;
+mod seen_trial;
 mod sent;
 mod settle;
 mod shelf;
@@ -67,6 +68,7 @@ pub use self::app_place::{
     AppFault, AppPlace, BrokenApp, ChangedFiles, FileStamp, FileStamps, ReadyApp, TrialRequest,
 };
 pub use self::book::{StoreBook, number_of_save};
+pub(super) use self::bots::is_trusted;
 pub(super) use self::carry_out::run_notes;
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 pub use self::evidence::{KnownPictures, Pictures};

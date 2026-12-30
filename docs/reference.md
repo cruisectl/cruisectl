@@ -12,6 +12,15 @@ The most important keys. Press `?` in cruisectl for all of them. It begins with 
 | `l` or `Right` | Move right |
 | `gg` or `Home` | Go to the top |
 | `G` or `End` | Go to the bottom |
+| `Ctrl+d` or `PgDn` | Half a page down |
+| `Ctrl+u` or `PgUp` | Half a page up |
+| `Ctrl+f` | A page down |
+| `Ctrl+b` | A page up |
+| `Ctrl+e` | Scroll down a line |
+| `Ctrl+y` | Scroll up a line |
+| `Ctrl+Down` or `}` | Next group or paragraph |
+| `Ctrl+Up` or `{` | Previous group or paragraph |
+| `zz` | Cursor to the middle |
 | `Tab` or `gt` | Next tab or screen |
 | `Shift+Tab` or `gT` | Previous tab or screen |
 | `Ctrl+o` or `Alt+Left` | Back to where you were |
@@ -56,6 +65,8 @@ The most important keys. Press `?` in cruisectl for all of them. It begins with 
 | `Space` | Menu to search in |
 | `:` | Type a command |
 | `?` | Show all keys |
+
+These moves are the same in lists, on the board, in a story, on a page such as a log, in the text of a report and in a terminal while you don't type in it. `Ctrl+Down` goes to the next group of a list, the next column of the board, the next file in the Changes tab and the end of a paragraph elsewhere. `Ctrl+e` and `Ctrl+y` move what you see, and the cursor stays on its row as long as that is in view.
 
 `Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. It also finds words that other programs use, such as `inbox` or `diff`. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
 
@@ -158,7 +169,7 @@ Add the keys to your settings file, `~/.config/cruisectl/default.toml`:
 
 ```toml
 [keys]
-half_down = ["ctrl+d", "z"]
+half_down = ["ctrl+d", "X"]
 undo = ["U"]
 go_to_log = ["g h"]
 ```
@@ -171,9 +182,9 @@ What you run cruisectl in can keep keys for itself, so they never arrive. These 
 
 | Where | Takes | Use instead |
 |---|---|---|
-| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t`, `Ctrl+o`, `Alt+Left`, `Alt+Right` | `F12` leaves a terminal, `F2` sends a form, `Esc` goes back. The menu has **Forward again**. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
+| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t`, `Ctrl+b`, `Ctrl+o`, `Alt+Left`, `Alt+Right` | `F12` leaves a terminal, `F2` sends a form, `PgUp` goes half a page up, `Esc` goes back. The menu has **Forward again**. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
 | A terminal that drops down, such as Guake or Yakuake | `F12` | In Zellij, set another key with `leave_terminal`, such as `f9` |
-| tmux | Nothing | |
+| tmux | `Ctrl+b` | Press it twice, or use `PgUp` |
 | A terminal in a browser | `Ctrl+w`, `Ctrl+t`, `Ctrl+n`, and in Firefox on Linux `Ctrl+q` | Set other keys for the panes, and `leave_terminal`. In a review, click `Ctrl+t` at the top |
 
 For `leave_terminal`, Zellij also leaves you no `Ctrl` with `b`, `g`, `h`, `o` or `p`, and takes several keys with `Alt`. A function key is the safest choice, except `F12` in a terminal that drops down.
@@ -239,7 +250,7 @@ path = "~/work/web"
 agents = ["claude", "codex"] # who may see the code; with several folders of a repo, all have to allow it
 agent = "claude" # the one of them that is chosen first when you start an agent; without it, or if it can't start, that is the first one that can
 branch = "{type}/{key}-{title}" # the names of new branches, also for agents in a terminal; this is the usual one
-plan_checks = true # settle how each acceptance criterion gets checked before the story is built; see below
+plan_checks = true # settle how each acceptance criterion gets checked before a story is built, unless you choose otherwise for one; see below
 ask_before_push = true # look at the commits before anything is pushed
 setup = "npm ci" # what has to be installed before the tests can run
 setup_minutes = 15 # how long that may take, up to 120
@@ -270,7 +281,7 @@ After that, an agent reads the code and writes a plan, then it builds the story.
 
 If the story has two or more acceptance criteria, the plan also says how each of them can be checked: with a test, with a run of a pipeline, or by somebody who looks at it in the app. Before anything is built, the second agent reads that once, with the story, the plan and the code. It can only read, and it says why a check isn't enough. The agent that plans then answers once: it takes another check, which nobody reads again, or keeps its own and says why. If the plan has no check for a criterion, the others still count. If something is still open, cruisectl asks you once and shows what each of the two says. Go on to take the checks of the agent that builds, or say what you want instead: it makes a check of your words, and nobody discusses it again. It has to keep the checks that you don't mention. Whoever builds or repairs the story gets the list. If criteria are added or changed in Jira before an agent begins to build, the story is planned once more and they get a check too. The others keep theirs. After that, a new criterion gets none by itself. This reading counts for the time and money of the story. If one of the two agents fails at this, cruisectl asks you: have it done again, or go on and decide about the checks yourself. If the agent only lacks its login, has reached its usage limit or its service doesn't answer, going on tries it again.
 
-For a repo with small stories, `plan_checks = false` turns this off: the plan names no checks, and the second agent reads the story only once it is built. That counts for stories that you hand over from then on.
+For a small story, this can take longer than it helps. When you hand one over, choose `by itself, without planned checks` at `Works` in the form: then the plan names no checks, and the second agent reads the story only once it is built. If a repo has mostly small stories, set `plan_checks = false`, and the form begins without it there. You can still choose it for one story.
 
 After that, cruisectl runs your `test` command in a copy of the files. The copy has only what a commit would have, so files that Git ignores aren't there, such as installed packages or the output of a build. [Prepare a repo](#prepare-a-repo) says how the tests get what they need. Submodules are empty. The copy has a Git folder of its own, in which all files are staged. What tests commit there is never pushed.
 
@@ -296,7 +307,7 @@ Then cruisectl pushes the branch and opens a pull request, always as a draft and
 - If you have opened one for the branch already, cruisectl takes that one and only adds its own part below your words. If it was closed, or is of somebody else, cruisectl asks. If the repo allows no drafts, cruisectl opens none and asks.
 - The title is the one of the story in the form that you set or that the repo uses. For `{type}`, the type of the story on your board counts, or the one that it had when you handed it over if it has left the board. The commits have the same. If GitHub can't be reached when something is committed, the commit tells nothing about the story, as in a public repo.
 - If a check refuses this title, cruisectl changes it once, for example from "Pay by card" to "feat: pay by card", and no agent hears of it. It knows such a check by its name, such as "PR title", or by its first error if that quotes the whole title. cruisectl leaves the title as it is and asks you if the check refuses the new one too, if it failed for another reason or ran out of time, if you have set `pr_title`, if somebody else has changed the title, or if the pull request is ready for review by then.
-- The template of the repo comes first. The agent writes something below its headings, but ticks no boxes. What it says about the change goes below the first heading that asks for a summary, such as "Summary" or "Description". Where it has written something, the hints of the template go, such as `<!-- What changes? -->`. A comment that may be for a tool stays. A paragraph with which an agent program signs its work is left out, unless it is the answer to a question of the template about AI. After a repair, cruisectl puts the agent's new words there, unless somebody has changed anything outside of cruisectl's part, such as a box: then all of that stays as it is. If the agent has newer words for it, the part of cruisectl says that the text around it can be about an older commit. Once somebody has put the old text back, new words go in there again. Below it is the part of cruisectl: who wrote the change, whether the tests passed, which weakened checks you have accepted and why, what shows that each acceptance criterion is met, what the second agent has found and what became of it, with your reason if you left a finding, and what the first agent says about the change, if that doesn't stand above already. Secrets that cruisectl knows, your home folder and the work folder are taken out.
+- The template of the repo comes first. The agent writes something below its headings, but ticks no boxes. What it says about the change goes below the first heading that asks for a summary, such as "Summary" or "Description". Where it has written something, the hints of the template go, such as `<!-- What changes? -->`. A comment that may be for a tool stays. A paragraph with which an agent program signs its work is left out, unless it is the answer to a question of the template about AI. After a repair, cruisectl puts the agent's new words there, unless somebody has changed anything outside of cruisectl's part, such as a box: then all of that stays as it is. If the agent has newer words for it, the part of cruisectl says that the text around it can be about an older commit. Once somebody has put the old text back, new words go in there again. Below it is the part of cruisectl: who wrote the change, whether the tests passed, which weakened checks you have accepted and why, what shows that each acceptance criterion is met, what the second agent has found and what became of it, with your reason if you left a finding, how many criteria [work in the running app](#let-an-agent-try-the-app), and what the first agent says about the change, if that doesn't stand above already. Secrets that cruisectl knows, your home folder and the work folder are taken out.
 - The part of cruisectl stands between two marks that you see when you edit the description. If somebody changes that part or deletes it, cruisectl changes nothing in the description any more.
 
 If everybody can see the repo, or GitHub doesn't say, the story stays private: its texts and its address are in no title, text, commit or name of a branch. The title is one of the agent then, in the form that you set but without the key. Only the key of the story is in the name of the branch and in the part of cruisectl, unless you set `story_key = false`. cruisectl takes the title, the criteria, the sentences of the description, the titles of subtasks and linked stories and the address out of what the first agent says, also if they are hidden in the signs of Markdown. What you have told the agent yourself is treated the same way. It also looks for their parts, for example without a label such as `AC1:` in front, so a few usual words can be missing in the text. Only titles of subtasks and linked stories such as "Unit tests", with two short words, stay. If somebody could still read them there, or six words of the story in a row, it leaves the words of the agent out. It can't notice if the agent tells the story in other words. Of the second agent, only the places of its findings and what became of them are shown, without its words and without the reasons that anybody gave. The criteria have only their numbers, and a test, a line or a check is only named if it shows that the criterion is met. If you want colleagues to read about the story, set `public_story` in all folders of the repo.
@@ -480,11 +491,13 @@ The time of the setup and the start counts for the story, like that of the agent
 - `ready` is an address at `localhost`, and the app is ready once it answers there without a fault. Without it, that is once `start` has run for a few seconds. Use `$CRUISECTL_PORT` in both, so that two stories don't get in each other's way, or write a fixed port. It can't be the one of `local_port`.
 - For pages, the agent needs a browser in the sandbox: Chromium in `/usr`, or the folder of one in `tools`, also if it lies in `/opt`. Without one, it only sends requests, and says so.
 
-What doesn't work goes to the first agent, with the steps that show it. It has to fix that or say why it is wrong, and the next trial looks at it again. If the two don't agree, you decide on the same page as for a review. An app that doesn't start or never gets ready is such a finding too, and no agent is needed for that. If the setup fails, or the time is over before the agent could begin, cruisectl asks you.
+What doesn't work goes to the first agent, with the steps that show it. It has to fix that or say why it is wrong, and the next trial looks at it again. If the two don't agree, you decide on the same page as for a review. It has the steps, what the app showed, what else was tried, and what limits the trial, such as a missing browser or files that were changed meanwhile. An app that doesn't start or never gets ready is such a finding too, and no agent is needed for that. If the setup fails, or the time is over before the agent could begin, cruisectl asks you.
 
 If a mistake can be seen, the agent can add a picture of it. cruisectl keeps up to 20 for each trial, in its data folder and only as PNG files of up to 5 MB, and leaves out everything in them that isn't part of the picture. The first agent gets a copy with the steps, so its service can get the picture too. It is told not to put it into the repo, and cruisectl refuses a commit or a push with such a file. It can't recognize one that the agent has changed, for example cut or packed. All pictures are deleted together with the work, and the work stays in the list until that has worked.
 
 A criterion that nobody could try, for example because it needs a server on the internet, counts as not tried. That doesn't stop the work.
+
+The page of the work shows the last trial: what works, what doesn't, the steps, and what limits it, such as an app that didn't start or a newer commit. `Enter` on "See the picture", or `o` on its row, opens the picture in the program that your system uses for such files. The pull request gets one line with the numbers and without a word of the agent, and says so if nobody has tried the app.
 
 ## Choose a model for your computer
 
@@ -707,7 +720,7 @@ Stop the engine before you update cruisectl, with `cruisectl stop`. The new vers
 
 If you forget it, the engine of the version before goes on. The new version offers to restart it as soon as nothing runs in it: no session, no shell, no agent, no AI and no change on its way. If it can't see that, it says how to stop the engine yourself. If the two versions can't talk to each other, it can't see what agents do there, so it asks at once: `Enter` keeps the engine and quits, `y` restarts it. Agents that work by themselves go on after the restart, sessions and shells end.
 
-If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v18`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
+If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v19`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
 
 An older cruisectl doesn't open a newer database. It says so and, if there is a copy that it can open, shows the command that puts the copy in place. By hand, it goes like this:
 
@@ -720,7 +733,7 @@ An older cruisectl doesn't open a newer database. It says so and, if there is a 
    mv -i cruisectl.db-wal cruisectl.db.newer-wal
    mv -i cruisectl.db-shm cruisectl.db.newer-shm
    mv -i cruisectl.db cruisectl.db.newer
-   mv -i cruisectl.db.before-v18 cruisectl.db
+   mv -i cruisectl.db.before-v19 cruisectl.db
    ```
 
    The files with `-wal` and `-shm` belong to the newer database and must not stay beside the copy. If they aren't there, leave out their lines. With `--profile`, the folder has the name of your profile instead of `default`.

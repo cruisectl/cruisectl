@@ -34,6 +34,11 @@ const CUT: &str = "Make the window larger to see what else you can do.";
 const TASK: usize = usize::MAX;
 const LIVE: &str = "in a terminal, with you";
 const BY_ITSELF: &str = "by itself, and asks you when it needs you";
+const NO_CHECKS: &str = "by itself, without planned checks, for small stories";
+const WITH_CHECKS: &str = "by itself, with planned checks";
+/// In every other place, the checks are those of GitHub.
+const WITHOUT: &str = "Without planned checks, the agents don't agree first on how to check each \
+    criterion. The tests and the review stay the same.";
 const NO_TESTS: &str = "Without a test command in your settings, nobody tests what it builds.";
 const ALL_CHANGES: &str = "All changes in its work folder go into the pull request, also your own.";
 const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
@@ -318,7 +323,7 @@ impl AgentSheet {
             values.push(Value {
                 row: Row::How,
                 name: "Works",
-                rows: rows(if self.is_alone { BY_ITSELF } else { LIVE }),
+                rows: rows(self.about_how()),
                 why: Vec::new(),
                 is_choice: true,
             });
@@ -363,6 +368,15 @@ impl AgentSheet {
             });
         }
         values
+    }
+
+    fn about_how(&self) -> &'static str {
+        match (self.how(), self.plans_checks()) {
+            (0, _) => LIVE,
+            (_, false) => NO_CHECKS,
+            (1, true) => BY_ITSELF,
+            (_, true) => WITH_CHECKS,
+        }
     }
 
     /// The longest text that has room in so many rows, with so many rows of reasons below it.
@@ -418,7 +432,10 @@ impl AgentSheet {
             )),
             How::Nothing => None,
         };
-        let mut rows = wrapped(about_steps.into_iter().collect());
+        // It only explains the row above, so it gives way to what the user agrees to.
+        let has_room = matches!(detail, Detail::Whole);
+        let without = (has_room && !self.plans_checks()).then(|| WITHOUT.into());
+        let mut rows = wrapped(about_steps.into_iter().chain(without).collect());
         let prepare = self.preparing();
         let by_itself = self.agent().and_then(|agent| agent.by_itself.as_ref().ok());
         let second = by_itself.filter(|_| prepare.tries_app);

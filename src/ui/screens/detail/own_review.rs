@@ -114,10 +114,7 @@ impl<'a> OwnReviews<'a> {
             }
             return;
         };
-        let agents = Agents {
-            writer: work.agent.clone(),
-            reviewer: review.by.clone(),
-        };
+        let agents = Agents::of_review(work.agent.as_ref(), review.by.as_ref());
         draw_start(doc, review, &self.head, &agents);
         let mut findings: Vec<&SeenFinding> = review.findings.iter().collect();
         // What matters most comes first, and otherwise the oldest.
@@ -149,7 +146,7 @@ fn counts(review: &SeenReview) -> String {
 
 /// What it was about, and how far it can be trusted.
 fn draw_start(doc: &mut Doc, review: &SeenReview, head: &str, agents: &Agents) {
-    let reviewer = agents.reviewer();
+    let reviewer = agents.finder();
     if let Some(commit) = &review.commit {
         // A work only knows what it has pushed itself, and anybody else can push too.
         let newer = if review.is_old || commit != head {
