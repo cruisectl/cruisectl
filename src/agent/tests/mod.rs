@@ -5,6 +5,7 @@ mod agents;
 mod app;
 mod codex;
 mod company;
+mod copilot;
 mod gemini;
 mod home;
 mod leftover;
