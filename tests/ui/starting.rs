@@ -3,7 +3,7 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    Preparing, Reviewer,
+    Preparing, RepoChecks, Reviewer,
 };
 use cruisectl::domain::{Session, SessionState, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
@@ -66,6 +66,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 why_first: None,
                 has_tests: true,
                 asks_copilot: false,
+                checks: RepoChecks::Planned,
                 prepare: Preparing::default(),
                 has_servers: true,
                 idea: None,
@@ -80,6 +81,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 why_first: None,
                 has_tests: false,
                 asks_copilot: true,
+                checks: RepoChecks::Planned,
                 prepare: Preparing::default(),
                 has_servers: true,
                 idea: None,
@@ -267,6 +269,8 @@ fn the_form_says_that_main_has_moved_on_since_the_branch_began() {
     ui.click("in a terminal, with you");
     assert!(!ui.text().contains(told), "{}", ui.text());
     ui.click("by itself, and");
+    assert!(!ui.text().contains(told), "{}", ui.text());
+    ui.click("by itself, without planned checks");
     assert!(ui.text().contains(&whole), "{}", ui.text());
     ui.click("shop/billing-api");
     assert!(!ui.text().contains(told), "{}", ui.text());

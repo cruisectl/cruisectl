@@ -809,6 +809,7 @@ impl Stage {
             },
             words: None,
             asks_copilot: false,
+            plans_checks: true,
             only_here: false,
             prepare: Preparing::default(),
             setup: None,

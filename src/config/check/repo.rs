@@ -4,9 +4,9 @@ use toml::de::{DeTable, DeValue};
 
 use super::{Checker, Value, suggestion};
 use crate::config::{
-    AgentEntry, AiProject, CheckPlans, DEFAULT_BRANCH, MissingFolder, MissingRepo, RepoConfig,
-    expand_home,
+    AgentEntry, AiProject, DEFAULT_BRANCH, MissingFolder, MissingRepo, RepoConfig, expand_home,
 };
+use crate::domain::RepoChecks;
 
 pub const AGENTS: [&str; 5] = ["claude", "codex", "copilot", "gemini", "opencode"];
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
@@ -119,10 +119,10 @@ impl Checker<'_> {
             reviewer,
             branch: branch.unwrap_or_else(|| DEFAULT_BRANCH.to_string()),
             test: self.text(table, "test").map(|(test, _)| test),
-            check_plans: if self.flag(table, "plan_checks", true) {
-                CheckPlans::On
+            checks: if self.flag(table, "plan_checks", true) {
+                RepoChecks::Planned
             } else {
-                CheckPlans::Off
+                RepoChecks::LeftOut
             },
             ask_before_push: self.flag(table, "ask_before_push", false),
             copilot_review: self.copilot_review(table),

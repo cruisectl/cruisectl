@@ -4,12 +4,12 @@ use std::fs;
 
 use super::{Part, Sources, Words, known};
 use crate::config::{
-    AGENTS, AgentEntry, AiConfig, AiProject, AiStories, CheckPlans, Config, ConfigProblem,
-    DEFAULT_BRANCH, GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare,
-    RepoConfig, Sound, Sounds, TokenFrom,
+    AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
+    GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, Sound,
+    Sounds, TokenFrom,
 };
-use crate::domain::Effort;
 use crate::domain::tidy_up::{TidyEvery, TidyTopics};
+use crate::domain::{Effort, RepoChecks};
 use crate::files::is_missing;
 use crate::paths::Paths;
 use crate::pty::Network;
@@ -332,7 +332,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         reviewer,
         branch,
         test,
-        check_plans,
+        checks,
         ask_before_push,
         copilot_review,
         pr_title,
@@ -366,7 +366,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (test.is_some(), "a test"),
         (setup.is_some(), "a setup"),
         (app.is_some(), "an app to start"),
-        (*check_plans == CheckPlans::Off, "no planned checks"),
+        (*checks == RepoChecks::LeftOut, "no planned checks"),
         (*ask_before_push, "asks before a push"),
         (pr_title.is_some(), "own titles"),
         (pr_template.is_some(), "a template for descriptions"),

@@ -43,8 +43,8 @@ pub use notifications::Notifications;
 pub use quiet::Quiet;
 pub use sounds::{Play, Sound, Sounds, Tone};
 
-use crate::domain::Effort;
 use crate::domain::tidy_up::TidyUps;
+use crate::domain::{Effort, RepoChecks};
 pub(crate) use crate::domain::{cloud_site, github_host};
 use crate::files;
 use crate::paths::with_profile;
@@ -94,13 +94,6 @@ pub struct JiraConfig {
     pub board: Option<u64>,
 }
 
-/// Whether agents settle how the criteria of a story get checked before they build it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CheckPlans {
-    On,
-    Off,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoConfig {
     pub path: PathBuf,
@@ -116,7 +109,7 @@ pub struct RepoConfig {
     pub reviewer: Option<String>,
     pub branch: String,
     pub test: Option<String>,
-    pub check_plans: CheckPlans,
+    pub checks: RepoChecks,
     pub ask_before_push: bool,
     /// How thoroughly Copilot reviews what agents built by themselves, if it does.
     /// Each review costs money.
