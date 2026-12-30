@@ -9,13 +9,14 @@ use std::{fs, io};
 
 use uuid::Uuid;
 
-use super::key;
+use super::key::{self, KEY};
 use super::meter::{self, Place};
 use super::settings::{self, Mode, RULES, SEARCH};
 use crate::agent::copy::{delete, digest};
 use crate::agent::had;
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
 use crate::agent::leak::LoginValues;
+use crate::agent::typed::FILE;
 use crate::agent::{plain, steps};
 use crate::ai::Program;
 use crate::domain::work::{Conversation, WorkId};
@@ -30,7 +31,7 @@ const OWN: &str = ".gemini";
 const SETTINGS: &str = "settings.json";
 const TRUST: &str = "trustedFolders.json";
 /// In a folder without trust, it only reads this one beside its folder.
-const KEY: &str = ".env";
+const VARIABLES: &str = ".env";
 /// The settings for a question, as they are called in the folder of the step.
 const FOR_QUESTION: &str = "question.json";
 /// Where Gemini CLI keeps its conversations. Each project has a folder in there, with one for
@@ -56,7 +57,7 @@ impl StepHome {
     pub fn close(self) -> bool {
         delete(&self.folder);
         let login = plain::read(&self.folders.login.join(LOGIN));
-        let now = login.ok().and_then(|login| key::find(&login));
+        let now = login.ok().and_then(|login| KEY.find(&login));
         now.is_some_and(|(key, _)| digest(key.as_bytes()) != self.used)
     }
 
@@ -102,7 +103,7 @@ pub(super) fn open(
     take_new_login(&folders)?;
     let login = plain::read(&folders.login.join(LOGIN));
     let login = login.map_err(|_| HomeError::NoLogin)?;
-    let (key, values) = key::find(&login).ok_or(HomeError::NoKey(SERVICE))?;
+    let (key, values) = KEY.find(&login).ok_or(HomeError::NoKey(SERVICE))?;
     let own = match kept {
         Some((work, conversation)) => {
             had::note(&folders, &work, &values)?;
@@ -176,7 +177,7 @@ fn fill(
         (TRUST, settings::trust(folder).to_string()),
         (RULES, settings::rules(mode)),
         (SEARCH, settings::HIDES_NOTHING.into()),
-        (KEY, key::file_with(key)),
+        (VARIABLES, key::file_with(key)),
     ] {
         files::create(&step.folder.join(name), &text)?;
     }
@@ -212,7 +213,7 @@ fn home_in(step: &Path, name: &str, settings: &str, lock: HomeLock) -> io::Resul
     }
     Ok(AgentHome {
         fixed: fixed.map(|(place, file)| (place, step.join(file))).into(),
-        elsewhere: vec![(home.join(KEY), step.join(KEY))],
+        elsewhere: vec![(home.join(VARIABLES), step.join(VARIABLES))],
         variables: Vec::new(),
         lock: Some(lock),
         ..AgentHome::new(own)
@@ -230,11 +231,11 @@ fn take_new_login(folders: &Folders) -> io::Result<()> {
 
 /// The file of a key that waits for the next agent.
 fn new_key(folders: &Folders) -> Option<PathBuf> {
-    Some(folders.sign_in.join(key::FILE)).filter(|new| has_key(new))
+    Some(folders.sign_in.join(FILE)).filter(|new| has_key(new))
 }
 
 fn has_key(file: &Path) -> bool {
-    plain::read(file).is_ok_and(|login| key::find(&login).is_some())
+    plain::read(file).is_ok_and(|login| KEY.find(&login).is_some())
 }
 
 /// Whether the next agent would get a key. Nobody has tried whether it works.

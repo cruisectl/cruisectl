@@ -3,6 +3,7 @@
 use super::*;
 use crate::agent::live::{Brief, LiveAgents, LiveJob, NotOpened, Opened};
 use crate::ai::{Choice, Program};
+use crate::domain::pr_text::KnownLogins;
 use crate::domain::samples::details;
 use crate::domain::work::Conversation;
 use crate::pty::tests::fake::{finish, wait_until};
@@ -23,7 +24,7 @@ fn live_job() -> LiveJob {
             id: CONVERSATION,
             is_started: false,
         },
-        brief: Some(Brief::new("Build it.", &details())),
+        brief: Some(Brief::new("Build it.", &details(), &KnownLogins::none())),
         continues_after_limit: false,
     }
 }

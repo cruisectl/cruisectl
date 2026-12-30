@@ -174,7 +174,7 @@ async fn all_folders_of_the_repo_allow_it_afterwards() {
 async fn a_repo_with_agents_is_not_asked_about() {
     for folders in [
         [entry("billing", "agents = [\"claude\"]"), String::new()],
-        // Even if it can't start: the user has decided.
+        // Even if it can't start in a terminal: the user has decided.
         [entry("billing", "agents = [\"copilot\"]"), String::new()],
         [
             entry("billing", NONE),
@@ -296,7 +296,7 @@ async fn a_program_that_is_not_installed_says_so() {
     let why = agents[1].why_not.as_deref().expect("a reason");
     assert!(why.contains("can't find Claude Code"), "{why}");
     let why = agents[2].why_not.as_deref().expect("a reason");
-    assert!(why.contains("known for what"), "{why}");
+    assert!(why.contains("can't find GitHub Copilot CLI"), "{why}");
 }
 
 /// The other repos don't have to wait for good, and the reason why this one has no agent is
@@ -347,7 +347,7 @@ async fn a_yes_to_an_agent_that_can_not_start_changes_nothing() {
         model: Some("opus".into()),
         ..yes(&offer, "claude")
     };
-    for yes in [yes(&offer, "copilot"), unknown, other_model] {
+    for yes in [unknown, other_model] {
         failed(say(&stage, yes).await);
         assert_eq!(settings(&stage), before);
     }

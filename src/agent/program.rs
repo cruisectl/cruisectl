@@ -80,6 +80,12 @@ pub(crate) trait Program: Send + Sync {
     /// with. `errors` is what it wrote to its standard error. An agent can write
     /// there too, so this alone proves nothing.
     fn has_lost(&self, errors: &str) -> bool;
+
+    /// Whether only `errors` tell that the service has refused the login. The same holds for
+    /// them, so it has to be sure that no agent has worked yet.
+    fn has_bad_login(&self, _errors: &str) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]

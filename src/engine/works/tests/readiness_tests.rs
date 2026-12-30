@@ -9,6 +9,7 @@ use crate::domain::{
 };
 use crate::engine::works::readiness::doubts;
 use crate::engine::works::words::LOOK;
+use crate::secrets::Secret;
 
 const WHY: &str = "Nobody says who pays.";
 
@@ -176,6 +177,115 @@ async fn what_looks_like_a_login_in_a_question_does_not_reach_the_one_who_plans(
         "answer": answer,
     });
     assert_eq!(team(&stage).jobs()[0].data["check"], check);
+}
+
+/// The question before the answer looks only for forms of logins.
+#[tokio::test(start_paused = true)]
+async fn a_login_that_cruisectl_knows_is_hidden_in_the_check_and_in_the_answer() {
+    let known = "hunter22-of-mine";
+    let with = |text: &str| format!("{text} {known}");
+    let check = Turn::judges(
+        "unclear",
+        &with("Its text lacks the"),
+        &[&with("Who has the login")],
+    );
+    let (stage, id) = office([check], 1).await;
+    team(&stage).hidden.add(vec![Secret::new(known)]);
+    stage.until_held(id).await;
+
+    stage.wish(id, Wish::SendBack(with("The buyer has"))).await;
+
+    stage.until_held(id).await;
+    let check = json!({
+        "found": "unclear",
+        "reason": "Its text lacks the (hidden)",
+        "questions": ["Who has the login (hidden)"],
+        "answer": "The buyer has (hidden)",
+    });
+    let saved = stage.saved(id);
+    let told = saved.beside.told.expect("what the agent was told");
+    for text in ["Its text lacks the (hidden)", "Who has the login (hidden)"] {
+        assert!(
+            told.texts.iter().any(|told| told == text),
+            "{:?}",
+            told.texts
+        );
+    }
+    assert_eq!(team(&stage).jobs()[0].data["check"], check);
+}
+
+/// It is the first agent of each work, and the only one that gets the comments.
+#[tokio::test(start_paused = true)]
+async fn a_login_that_cruisectl_knows_is_hidden_from_the_one_who_checks() {
+    let known = "hunter22-of-mine";
+    let with = |text: &str| format!("{text} {known} here");
+    let plan = Plan {
+        guide: Guide {
+            files: vec![("AGENTS.md".into(), with("Test with"))],
+            left_out: Vec::new(),
+        },
+        ..Plan::default()
+    };
+    let team = Team::new([]);
+    team.hidden.add(vec![Secret::new(known)]);
+    // The login would be cut in half: 11 signs less than fit are left, and then the mark.
+    let halved = |most: usize| with(&"x".repeat(most - 20));
+    team.change_story(move |story| {
+        let spans = |text: &str| {
+            let text = text.into();
+            vec![Span {
+                text,
+                ..Span::default()
+            }]
+        };
+        let criterion = Block::Item {
+            depth: 0,
+            marker: "•".into(),
+            spans: spans("Visa works"),
+        };
+        story.title = with("Pay with");
+        story.description = [
+            text(&halved(40_000)),
+            vec![Block::Heading(2, spans("Acceptance criteria")), criterion],
+            text(&with("Remark with")),
+        ]
+        .concat();
+        story.criteria = vec![with("Visa works with")];
+        story.comments = [with("Only with"), halved(4_000)]
+            .map(|said| comment(&said))
+            .into();
+        story.subtasks = vec![story.links[0].clone()];
+        story.subtasks[0].title = with("Form with");
+        story.links[0].title = with("Invoice with");
+        story.attachments[0].name = with("File with");
+    });
+    let stage = Stage::with_team(plan, settings(), Some(team.clone()));
+    stage.start().await;
+    let id = stage.works.add(handed_over(1)).await.expect("add");
+    stage
+        .until(id, "asked", |_| !team.check_jobs().is_empty())
+        .await;
+
+    let job = &team.check_jobs()[0];
+
+    let data = job.data.to_string();
+    assert!(!data.contains("hunter22"), "{data}");
+    assert_eq!(job.data["title"], "Pay with (hidden) here");
+    assert_eq!(
+        job.data["criteria"],
+        json!(["Visa works with (hidden) here"])
+    );
+    assert_eq!(job.data["comments"][0], "Only with (hidden) here");
+    assert_eq!(
+        job.data["not_read_as_criteria"],
+        json!(["Remark with (hidden) here"])
+    );
+    assert_eq!(job.data["subtasks"][0]["title"], "Form with (hidden) here");
+    assert_eq!(job.data["links"][0]["title"], "Invoice with (hidden) here");
+    let left_out = job.data["left_out"].to_string();
+    assert!(left_out.contains("File with (hidden) here"), "{left_out}");
+    let guide = job.data["guide"].as_str().expect("a guide");
+    assert!(guide.contains("Test with (hidden) here"), "{guide}");
 }
 
 /// Its own answer may depend on it, as long as the user's words are still to be done.

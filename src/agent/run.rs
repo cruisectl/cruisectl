@@ -24,7 +24,7 @@ use super::program::Program;
 use super::refusal::Refusal;
 use super::watch::{Limit, Watch};
 use super::words::Words;
-use super::{AgentEnd, AgentPlace, News, Rights, Sign, StepJob, StepRunner, Tell};
+use super::{AgentEnd, AgentPlace, News, Rights, Sign, StepJob, StepRunner, Tell, local_model};
 use crate::ai;
 use crate::ai::local::OLLAMA_PORT;
 use crate::domain::work::{Act, AgentNow, LimitKind, OutOfMemory, StepEnd, WorkId, memory_rule};
@@ -33,9 +33,8 @@ use crate::pty::{self, Launch, Limits, Piped, Size, StartError, start_piped};
 /// Starts a program, or says why not.
 type Start = Arc<dyn Fn(Launch, Vec<u8>) -> Result<Piped, StartError> + Send + Sync>;
 
-/// Tells how much memory what starts now may take, in bytes, with these variables of the user
-/// and what the user wants. `None` if nothing limits it.
-type MostMemory = Arc<dyn Fn(&[(String, String)], Option<u64>) -> Option<u64> + Send + Sync>;
+/// See [`pty::most_memory`].
+type MostMemory = Arc<dyn Fn(&[(String, String)], Option<u64>, bool) -> Option<u64> + Send + Sync>;
 
 /// Runs agents, and the tests of a repo. There is no way to do it without the
 /// sandbox. At most one step of a conversation may run at a time.
@@ -153,6 +152,11 @@ impl Runner {
                 StepEnd::Login(self.login_command(job))
             }
             Refusal::Stopped => StepEnd::Stopped,
+            // Only the sentence itself says what helps.
+            Refusal::Home(HomeError::Unusable(why)) => StepEnd::Failed {
+                why: why.trim_end_matches('.').into(),
+                again: false,
+            },
             _ => {
                 let (why, again) = refusal.why();
                 let why = why.into();
@@ -264,15 +268,9 @@ impl StepRunner for Runner {
                 let why = why.into();
                 StepEnd::Failed { why, again: false }
             }
-            (StepEnd::Login(_), None) if login.is_outdated => {
-                let why = "The login was renewed elsewhere while the agent worked".into();
-                StepEnd::Failed { why, again: true }
-            }
+            (StepEnd::Login(_), None) if login.is_outdated => renewed_elsewhere(),
             // The program itself can be what the system ended, and it can't say so.
-            (StepEnd::Failed { why, again }, None) if followed.cut.is_none() => StepEnd::Failed {
-                why: with_memory(why, out_of_memory),
-                again,
-            },
+            (how, None) if followed.cut.is_none() => with_memory(how, out_of_memory),
             (how, None) => how,
         };
         let end = AgentEnd {
@@ -287,10 +285,14 @@ impl StepRunner for Runner {
         let errors = piped.errors().await;
         let is_failure = matches!(end.end, StepEnd::Failed { .. });
         let is_lost = is_failure && program.has_lost(&errors) && self.is_gone(*work, &job).await;
-        let end = AgentEnd {
-            is_conversation_lost: is_lost,
+        let is_bad_login = is_failure && has_ended(&followed) && program.has_bad_login(&errors);
+        let mut end = AgentEnd {
+            is_conversation_lost: is_lost && !is_bad_login,
             ..explain(end, &errors)
         };
+        if is_bad_login {
+            end.end = self.after_bad_login(login.is_outdated, &job);
+        }
         self.without_login(work, end).await
     }
 }
@@ -298,21 +300,38 @@ impl StepRunner for Runner {
 impl Runner {
     /// An agent that runs programs has to know how much memory they may take. What it is told is
     /// what it gets, also if less is free a moment later.
-    async fn with_memory_rule(&self, place: &AgentPlace, job: StepJob) -> (AgentPlace, StepJob) {
+    pub(super) async fn with_memory_rule(
+        &self,
+        place: &AgentPlace,
+        job: StepJob,
+    ) -> (AgentPlace, StepJob) {
         let (mut place, mut job) = (place.clone(), job);
-        if job.rights == Rights::Read {
-            return (place, job);
-        }
+        let builds = job.rights != Rights::Read;
+        let choice = &job.choice;
+        // Ollama loads its model only once the agent asks for something, and outside of what we
+        // limit. So what is free now isn't free for long.
+        let has_model_here = local_model(choice.program.command(), choice.model.as_deref());
+        let may_grow = builds && has_model_here.is_none();
         let (look, env) = (Arc::clone(&self.most_memory), self.env.clone());
         let wanted = place.most_memory;
         // Without an answer, the start still limits it.
-        let most = spawn_blocking(move || look(&env, wanted)).await;
+        let most = spawn_blocking(move || look(&env, wanted, may_grow)).await;
         if let Some(most) = most.ok().flatten() {
             place.most_memory = Some(most);
-            let rule = memory_rule(most / 1024 / 1024);
-            job.instructions = format!("{}\n\n{rule}", job.instructions);
+            if builds {
+                let rule = memory_rule(most / 1024 / 1024);
+                job.instructions = format!("{}\n\n{rule}", job.instructions);
+            }
         }
         (place, job)
+    }
+
+    /// Its program said only beside its output that the service refuses the login.
+    fn after_bad_login(&self, is_outdated: bool, job: &StepJob) -> StepEnd {
+        if is_outdated {
+            return renewed_elsewhere();
+        }
+        StepEnd::Login(self.login_command(job))
     }
 
     /// Whether the conversation of this job has no file any more. The program and
@@ -393,16 +412,31 @@ impl<'a> Teller<'a> {
     }
 }
 
+/// Whether it ended by itself, with all that it started.
+fn has_ended(followed: &Followed) -> bool {
+    followed.cut.is_none() && !followed.is_left
+}
+
+fn renewed_elsewhere() -> StepEnd {
+    let why = "The login was renewed elsewhere while the agent worked".into();
+    StepEnd::Failed { why, again: true }
+}
+
 /// Whether nothing after it counts any more.
 fn is_last(sign: &Sign) -> bool {
     matches!(sign, Sign::Strange(_) | Sign::Over)
 }
 
-/// Trying again ends the same way if nobody knows what the limit was.
-fn with_memory(why: String, full: Option<OutOfMemory>) -> String {
-    let Some(full) = full else { return why };
+/// Trying again fails the same way if nobody knows what the limit was.
+fn with_memory(end: StepEnd, full: Option<OutOfMemory>) -> StepEnd {
+    let (StepEnd::Failed { why, again }, Some(full)) = (&end, full) else {
+        return end;
+    };
     let advice = full.advice("It");
-    format!("{why}. The memory ran out while it worked. {advice}")
+    StepEnd::Failed {
+        why: format!("{why}. The memory ran out while it worked. {advice}"),
+        again: *again,
+    }
 }
 
 /// What the user should know, also about logins that were left before.

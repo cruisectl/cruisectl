@@ -320,11 +320,11 @@ async fn by_itself_an_agent_does_not_go_on_on_a_branch_that_can_tell_the_title()
     started(&stage.begin_with(yes_to(&offer)).await);
 
     // Another branch wouldn't help this one.
-    let copilot = of_repo("").replace("claude", "copilot");
-    *stage.settings.lock().expect("no panic") = copilot;
+    let no_model = of_repo("").replace("claude", "opencode");
+    *stage.settings.lock().expect("no panic") = no_model;
     let why = agent(&stage.look().await).by_itself;
-    let why = why.expect_err("it can't do that yet");
-    assert!(why.starts_with("copilot can't work"), "{why}");
+    let why = why.expect_err("it has no model");
+    assert!(why.contains("no single model"), "{why}");
     stage.stop().await;
 }
 

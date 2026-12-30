@@ -145,6 +145,7 @@ fn beside() -> Beside {
             since: Some(at(5)),
         }),
         last_run: Some(run_notes()),
+        memory_ran_out: None,
         told: None,
         weakened: None,
         check: None,
@@ -812,6 +813,18 @@ fn without_enough_memory() -> SavedWork {
     }
 }
 
+/// That happened to the agent that built it, and one that only read came after that.
+fn after_memory_ran_out() -> SavedWork {
+    SavedWork {
+        work: queued(148),
+        beside: Beside {
+            last_run: Some(run_notes()),
+            memory_ran_out: Some(own_memory_full()),
+            ..Beside::default()
+        },
+    }
+}
+
 /// One whose repo starts no checks.
 fn without_any_check() -> SavedWork {
     SavedWork {
@@ -926,7 +939,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_lost_end(),
     ];
     let newest = [with_trial_secrets()].into_iter().chain(works_with_parts());
-    let newest = newest.chain([with_used_tokens()]);
+    let newest = newest.chain([with_used_tokens(), after_memory_ran_out()]);
     works.chain(last).chain(newest).collect()
 }
 
@@ -1300,7 +1313,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 17] = [
+const PARTS: [&str; 18] = [
     "me",
     "earlier",
     "account",
@@ -1308,6 +1321,7 @@ const PARTS: [&str; 17] = [
     "prices",
     "sent",
     "last_run",
+    "memory_ran_out",
     "told",
     "weakened",
     "check",
@@ -1330,6 +1344,7 @@ fn lose(beside: &mut Beside, part: &str) {
         "prices" => beside.prices = none.prices,
         "sent" => beside.sent = none.sent,
         "last_run" => beside.last_run = none.last_run,
+        "memory_ran_out" => beside.memory_ran_out = none.memory_ran_out,
         "told" => beside.told = none.told,
         "weakened" => beside.weakened = none.weakened,
         "check" => beside.check = none.check,
@@ -1361,6 +1376,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.kind = Some("Bug".into());
     saved.beside.skips_checks = true;
     saved.beside.known_secrets = vec![".env.test".into()];
+    saved.beside.memory_ran_out = Some(own_memory_full());
     saved.beside.trial_secrets = Some(trial_secrets());
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());

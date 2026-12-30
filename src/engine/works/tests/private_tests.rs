@@ -562,6 +562,20 @@ async fn the_words_beside_a_secret_stay_out_of_a_public_description() {
     }
 }
 
+/// The agent never saw the login itself.
+#[tokio::test(start_paused = true)]
+async fn a_title_with_a_known_login_stays_private_with_the_mark_too() {
+    let [written, told] =
+        [LOGIN, "(hidden)"].map(|secret| format!("Contoso pays with {secret} until March"));
+
+    let words = format!("It has a form. {told}. Nobody knows.");
+    let pr = public(&written, NAMELESS, &words, NAMELESS, &[]).await;
+    assert!(!pr.body.contains("Contoso"), "{}", pr.body);
+
+    let pr = public(&written, &told, "It has a form.", NAMELESS, &[]).await;
+    assert_eq!(pr.title, NAMELESS);
+}
+
 /// The made-up Git compares the message of the commit.
 #[tokio::test(start_paused = true)]
 async fn the_words_of_a_note_stay_out_of_a_public_title_and_commit() {

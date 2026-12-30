@@ -119,7 +119,7 @@ fn a_repo_has_the_projects_of_all_its_folders() {
 }
 
 #[test]
-fn copilot_can_not_work_by_itself() {
+fn only_programs_that_we_know_can_work_by_itself() {
     let opencode = "agents = [\"opencode: openai/gpt-5\"]";
     assert_eq!(agent(&[("pay", opencode)], None), Ok("opencode".into()));
     let codex = "agents = [\"codex\"]";
@@ -127,14 +127,16 @@ fn copilot_can_not_work_by_itself() {
     let gemini = "agents = [\"gemini\"]";
     assert_eq!(agent(&[("pay", gemini)], None), Ok("gemini".into()));
 
-    let refusal = "copilot can't work on a story by itself yet, only claude, opencode, codex or \
-                   gemini can.";
     for wanted in [None, Some("copilot")] {
         let result = agent(&[("pay", COPILOT)], wanted);
-        assert_eq!(result, Err(refusal.into()));
+        assert_eq!(result, Ok("copilot".into()));
     }
     let named = format!("{BOTH}\nagent = \"copilot\"");
-    assert_eq!(agent(&[("pay", &named)], None), Err(refusal.into()));
+    assert_eq!(agent(&[("pay", &named)], None), Ok("copilot".into()));
+
+    let refusal = "cursor can't work on a story by itself yet, only claude, copilot, opencode, \
+                   codex or gemini can.";
+    assert_eq!(program_of("cursor"), Err(refusal.into()));
 }
 
 /// A step has one model, and every folder has to allow it.

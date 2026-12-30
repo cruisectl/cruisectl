@@ -5,7 +5,7 @@ use std::time::Duration;
 use tokio::time::timeout;
 
 use super::stage::*;
-use crate::agent::live::NotOpened;
+use crate::agent::live::{HIDDEN_WORDS, NotOpened};
 use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel, Warning};
 use crate::config::Config;
@@ -20,6 +20,7 @@ use crate::engine::hosting::branches::UntoldInBranch;
 use crate::engine::hosting::folders::NotOpen;
 use crate::ports::AccountNow;
 use crate::protocol::ActionOutcome;
+use crate::secrets::{Hidden, Secret};
 use crate::terminal::Colors;
 
 fn failed(answer: AgentAnswer) -> String {
@@ -79,7 +80,11 @@ agents = [\"claude\", \"opencode\"]
     assert_eq!(agents, ["Claude Code", "GitHub Copilot CLI", "OpenCode"]);
     assert_eq!(api.agents[0].model.as_deref(), Some("opus"));
     let why_not = |at: usize| api.agents[at].why_not.as_deref().expect("a reason");
-    assert!(why_not(1).contains("known for what"), "{}", why_not(1));
+    assert!(
+        why_not(1).contains("Let it build the story by itself"),
+        "{}",
+        why_not(1)
+    );
     assert!(why_not(2).contains("no single model"), "{}", why_not(2));
 
     assert_eq!(offer.story, key(STORY));
@@ -340,6 +345,31 @@ async fn an_agent_starts_with_what_the_user_saw_and_wrote() {
     assert!(after.contains(&*task), "{after}");
     let opened = format!("open {REPO} {branch}");
     assert_eq!(stage.fake.did(), [opened, "login".into()]);
+}
+
+/// The form for the start doesn't know that it is one, so nobody was asked about it.
+#[tokio::test]
+async fn a_login_that_cruisectl_knows_is_hidden_from_an_agent_in_a_terminal() {
+    let stage = Stage::new().await;
+    let login = stage.look().await.title;
+    let hidden = Hidden::default();
+    hidden.add(vec![Secret::new(&login)]);
+    stage.engine.hide_in_comments(hidden);
+    let start = AgentStart {
+        instructions: format!("Try it with {login} first."),
+        ..stage.seen().await
+    };
+    assert!(!start.task.contains(&login), "{}", start.task);
+
+    let answer = stage.begin_with(start).await;
+
+    assert!(matches!(answer, AgentAnswer::Started(_)), "{answer:?}");
+    let brief = stage.fake.job().brief.expect("a task");
+    let text = brief.text().expect("short enough");
+    assert!(!text.contains(&login), "{text}");
+    assert!(text.contains("Try it with (hidden) first."), "{text}");
+    assert!(text.contains("\"title\": \"(hidden)\""), "{text}");
+    assert!(text.contains(HIDDEN_WORDS), "{text}");
 }
 
 /// The user would have agreed to something else.
@@ -662,8 +692,11 @@ agents = [\"claude: opus\", \"opencode\"]
         reviewer: reviewer("claude", "Claude Code", None),
     };
     assert_eq!(of("shop/billing-api", "opencode"), Ok(opencode));
-    let why = of("shop/billing-api", "copilot").expect_err("it can't");
-    assert!(why.contains("can't work on a story by itself yet"), "{why}");
+    let copilot = Alone {
+        model: None,
+        reviewer: reviewer("claude", "Claude Code", None),
+    };
+    assert_eq!(of("shop/billing-api", "copilot"), Ok(copilot));
     // The other one has no model, so the same one looks at it again.
     let same = Alone {
         model: Some("opus".into()),

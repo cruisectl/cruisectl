@@ -1,24 +1,16 @@
-//! GitHub Copilot CLI in a terminal, where it may not start yet.
+//! Describes how Copilot starts in a terminal, where it may not start yet: see
+//! [`Agent::check_terminal`](crate::agent::agents::Agent::check_terminal).
 
-use super::agents::Known;
-use super::live::{Adapter, Ask, Command, LiveError};
+use crate::agent::live::{Adapter, Ask, Command, LiveError};
 use crate::ai::{AiError, Program, Version};
-
-/// Its login lies where the commands of an agent can read it, and is one for GitHub, whose
-/// API has to be open for it. No document says what it may do there. Until that is known, an
-/// agent could perhaps push or publish with it.
-pub(super) const KNOWN: Known = Known {
-    terminal: &Terminal,
-    agent: Err(LiveError::UnknownRights),
-};
 
 /// The oldest one whose options were looked at.
 const FIRST: Version = Version(1, 0, 116);
 
 /// Where it checks the login, and its service. **The first one is all of GitHub's
 /// API**, since only whole hosts can be allowed: whoever has a token can write
-/// there. So [`KNOWN`] doesn't let it start yet.
-const HOSTS: [&str; 5] = ["api.github.com", MODELS[0], MODELS[1], MODELS[2], MODELS[3]];
+/// there. So an agent only gets a token that may do nothing there.
+pub(super) const HOSTS: [&str; 5] = ["api.github.com", MODELS[0], MODELS[1], MODELS[2], MODELS[3]];
 /// The service with the models. Which one of the last three is used depends on
 /// the plan of the user, which we don't know.
 const MODELS: [&str; 4] = [

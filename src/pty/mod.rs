@@ -73,7 +73,7 @@ use std::path::PathBuf;
 
 pub use child::{Running, WriteError, stop_all};
 pub(crate) use helper::watch_exit;
-pub use home::{AgentHome, HomeLock};
+pub use home::{AgentHome, HomeLock, HomeSecret};
 pub use leftovers::clear_leftovers;
 pub use memory::{kills::MemoryFull, most_memory};
 pub use network::{FIRST_LOCAL_PORT, LocalModel, Network, PROXY_PORT, is_host, open_network};

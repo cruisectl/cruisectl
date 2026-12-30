@@ -5,10 +5,20 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::adf;
+use crate::ai::Job;
+use crate::domain::pr_text::KnownLogins;
 use crate::domain::{
     Attachment, Block, Fingerprint, LeftOut, Linked, Missing, Readiness, ReadyAnswer, ReadyRecord,
     RichComment, Span, StoryDetails, fixtures, samples,
 };
+
+fn ready_job(details: &StoryDetails, guide: Option<&str>) -> Job {
+    super::ready_job(details, guide, &KnownLogins::none())
+}
+
+fn left_out(details: &StoryDetails, guide: Option<&str>) -> Vec<LeftOut> {
+    super::left_out(details, guide, &KnownLogins::none())
+}
 
 fn paragraph(text: &str) -> Block {
     let text = text.into();

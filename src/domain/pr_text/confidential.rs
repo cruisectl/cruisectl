@@ -6,6 +6,7 @@
 
 use std::cell::Cell;
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::clean::{clean_but_tabs, hidden_behind_colors, without_colors};
 use crate::domain::{has_others, key_edges, start_of_rest};
@@ -60,19 +61,83 @@ pub struct Gaps {
     pub lacks_words: bool,
 }
 
+/// Hides the logins that cruisectl has itself, whatever form they have.
+#[derive(Clone)]
+pub struct KnownLogins(Arc<dyn Fn(&str) -> String + Send + Sync>);
+
+impl KnownLogins {
+    /// What this puts in the place of one is [`HIDDEN`].
+    pub fn hidden_by(hide: impl Fn(&str) -> String + Send + Sync + 'static) -> Self {
+        Self(Arc::new(hide))
+    }
+
+    /// Where nobody knows any.
+    pub fn none() -> Self {
+        Self::hidden_by(str::to_owned)
+    }
+
+    /// A sign that nobody sees could stand in one, so the text has to be without them.
+    pub fn hide(&self, text: &str) -> String {
+        (self.0)(text)
+    }
+
+    fn hide_all(&self, texts: &[String]) -> Vec<String> {
+        let texts = texts.iter();
+        texts.map(|text| self.hide(&clean_but_tabs(text))).collect()
+    }
+
+    /// As [`all_without_secrets`], and without the known logins.
+    pub(crate) fn all_without_secrets(&self, texts: &[String]) -> (Vec<String>, bool) {
+        all_without_secrets(&self.hide_all(texts))
+    }
+}
+
 /// Hides the secrets in the texts for one agent, and remembers what it has to hear about them.
 /// The path of a home stays in them.
-#[derive(Default)]
-pub(crate) struct Hiding(Cell<Gaps>);
+pub struct Hiding {
+    known: KnownLogins,
+    gaps: Cell<Gaps>,
+}
 
 impl Hiding {
+    pub fn new(known: &KnownLogins) -> Self {
+        Self {
+            known: known.clone(),
+            gaps: Cell::default(),
+        }
+    }
+
+    /// For other texts, about which the agent hears on its own.
+    #[must_use]
+    pub fn anew(&self) -> Self {
+        Self::new(&self.known)
+    }
+
+    /// The user's own words, which they send as they are. They were asked about what looks like
+    /// a secret, but only the engine finds a login that has no such form.
+    pub fn of_user(&self, words: &str) -> String {
+        let safe = self.known.hide(&clean_but_tabs(words));
+        if !is_changed(&safe, words) {
+            return words.into();
+        }
+        self.add(Gaps {
+            has_hidden: true,
+            lacks_words: false,
+        });
+        safe
+    }
+
+    fn all_safe(&self, texts: &[String]) -> (Vec<String>, bool) {
+        all_code_without_secrets(&self.known.hide_all(texts))
+    }
+
     pub fn safe(&self, text: &str) -> String {
         self.all(&[text.into()]).concat()
     }
 
     /// The same for texts that stood below each other: a key can go through several of them.
     pub fn all(&self, texts: &[String]) -> Vec<String> {
-        let (safe, lacks_words) = all_code_without_secrets(texts);
+        let (safe, lacks_words) = self.all_safe(texts);
         let mut both = safe.iter().zip(texts);
         self.add(Gaps {
             has_hidden: both.any(|(safe, text)| is_changed(safe, text)),
@@ -83,7 +148,7 @@ impl Hiding {
 
     /// One of such texts, if nobody gets the others.
     pub fn one_of(&self, texts: &[String], place: usize) -> String {
-        let (mut safe, lacks_words) = all_code_without_secrets(texts);
+        let (mut safe, lacks_words) = self.all_safe(texts);
         let safe = safe.swap_remove(place);
         let has_hidden = is_changed(&safe, &texts[place]);
         self.add(Gaps {
@@ -95,14 +160,14 @@ impl Hiding {
 
     pub fn add(&self, more: Gaps) {
         let known = self.gaps();
-        self.0.set(Gaps {
+        self.gaps.set(Gaps {
             has_hidden: known.has_hidden || more.has_hidden,
             lacks_words: known.lacks_words || more.lacks_words,
         });
     }
 
     pub fn gaps(&self) -> Gaps {
-        self.0.get()
+        self.gaps.get()
     }
 }
 
@@ -533,6 +598,46 @@ mod tests {
     /// No scanner for secrets should find one in this file.
     fn made_up(start: &str) -> String {
         format!("{start}{}", "a1B2".repeat(10))
+    }
+
+    fn knows_blue() -> Hiding {
+        Hiding::new(&KnownLogins::hidden_by(|text| {
+            text.replace("blue42", HIDDEN)
+        }))
+    }
+
+    #[test]
+    fn a_known_login_is_hidden_whatever_its_form() {
+        let texts = ["It is blue\u{200b}42.".to_string(), "Nothing".into()];
+
+        let (all, one) = (knows_blue(), knows_blue());
+
+        assert_eq!(all.all(&texts), ["It is (hidden).", "Nothing"]);
+        assert_eq!(one.one_of(&texts, 0), "It is (hidden).");
+        for hiding in [all, one] {
+            assert!(hiding.gaps().has_hidden && !hiding.gaps().lacks_words);
+        }
+        let other = knows_blue();
+        assert_eq!(other.one_of(&texts, 1), "Nothing");
+        assert_eq!(other.gaps(), Gaps::default());
+    }
+
+    /// They have said yes to what looks like a secret.
+    #[test]
+    fn only_a_known_login_is_hidden_in_the_words_of_the_user() {
+        let hiding = knows_blue();
+        let words = format!(
+            "Try {}\u{200b}\nin /home/alex/shop",
+            crate::domain::samples::token()
+        );
+
+        assert_eq!(hiding.of_user(&words), words);
+        assert_eq!(hiding.gaps(), Gaps::default());
+        assert_eq!(
+            hiding.of_user("Try blue\u{200b}42\nnow"),
+            "Try (hidden)\nnow"
+        );
+        assert!(hiding.gaps().has_hidden && !hiding.gaps().lacks_words);
     }
 
     /// Many editors write a sign like this, and nobody sees it on the page.

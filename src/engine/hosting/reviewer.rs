@@ -51,7 +51,9 @@ pub(super) fn reviewer_of(
             && agent_of(config, repo, Some(agent)).is_ok()
             && model_for(config, repo, story, agent).is_ok()
     };
-    let mut others = Program::ALL.into_iter().map(Program::command);
+    // The settings can't name Copilot for this review, so it never comes as a surprise.
+    let others = Program::ALL.into_iter().map(Program::command);
+    let mut others = others.filter(|agent| *agent != Program::Copilot.command());
     match others.find(may_review) {
         Some(other) => Ok(other.into()),
         None => agent_of(config, repo, Some(writer)),
@@ -99,7 +101,7 @@ mod tests {
         let any_model = "agents = [\"claude\", \"opencode\"]";
         let with_codex = "agents = [\"codex\", \"claude\"]";
         let all = "agents = [\"codex\", \"opencode: openai/gpt-5\", \"claude\"]";
-        let one_that_only_reviews_on_github = "agents = [\"claude\", \"copilot\"]";
+        let with_copilot = "agents = [\"claude\", \"copilot\"]";
         for (writer, folders, expected) in [
             ("claude", &[("pay", BOTH)][..], "opencode"),
             ("opencode", &[("pay", BOTH)], "claude"),
@@ -112,6 +114,8 @@ mod tests {
             ("claude", &[("pay", any_model)], "claude"),
             ("claude", &[("pay", with_codex)], "codex"),
             ("codex", &[("pay", with_codex)], "claude"),
+            ("copilot", &[("pay", with_copilot)], "claude"),
+            ("copilot", &[("pay", "agents = [\"copilot\"]")], "copilot"),
             (
                 "claude",
                 &[("pay", with_codex), ("again", CLAUDE)],
@@ -119,11 +123,7 @@ mod tests {
             ),
             // The newest one comes last.
             ("claude", &[("pay", all)], "opencode"),
-            (
-                "claude",
-                &[("pay", one_that_only_reviews_on_github)],
-                "claude",
-            ),
+            ("claude", &[("pay", with_copilot)], "claude"),
         ] {
             let found = reviewer(writer, folders);
             assert_eq!(found.as_deref(), Ok(expected), "{writer} {folders:?}");

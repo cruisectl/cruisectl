@@ -13,6 +13,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::ai::{AiError, Program, Service};
+use crate::domain::pr_text::KnownLogins;
 use crate::domain::samples::details;
 use crate::pty::is_host;
 
@@ -47,7 +48,7 @@ fn job(program: Program) -> LiveJob {
             id: ID.parse().expect("an ID"),
             is_started: false,
         },
-        brief: Some(Brief::new("Build it.", &details())),
+        brief: Some(Brief::new("Build it.", &details(), &KnownLogins::none())),
         continues_after_limit: false,
     }
 }

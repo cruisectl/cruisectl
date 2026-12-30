@@ -55,6 +55,11 @@ pub fn check_program(program: ai::Program) -> Result<(), LiveError> {
     agent_of(program).map(drop)
 }
 
+/// Why no agent may start with this program in a terminal.
+pub fn check_terminal(program: ai::Program) -> Result<(), LiveError> {
+    agent_of(program)?.check_terminal()
+}
+
 /// Whether an agent can use this model, or the usual one of the program.
 pub fn check_model(program: ai::Program, model: Option<&str>) -> Result<(), LiveError> {
     agent_of(program)?.check_model(model)
@@ -100,6 +105,11 @@ pub(super) trait Agent: Sync {
     fn receiver(&self, model: Option<&str>) -> Option<&'static str>;
 
     fn check_model(&self, model: Option<&str>) -> Result<(), LiveError>;
+
+    /// Why it may only work by itself, if that is so.
+    fn check_terminal(&self) -> Result<(), LiveError> {
+        Ok(())
+    }
 
     /// Whether the program surely has nothing of this conversation any more. An agent can
     /// delete its own, but it can't hide it.

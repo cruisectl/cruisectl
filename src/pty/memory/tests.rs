@@ -148,12 +148,19 @@ fn the_parts_of_the_memory_are_known() {
         wanted: None,
     };
     assert_eq!(Most::of(info), Some(expected));
-    let info = format!("{info}MemAvailable:   24000000 kB\n");
-    let free = Most {
-        free: 19_531 * MB,
-        ..expected
-    };
-    assert_eq!(Most::of(&info), Some(free));
+    // An eighth of all stays free, and three eighths for whatever runs beside it.
+    for (free, most) in [
+        (20_000_000, 15_625),
+        (24_000_000, 19_531),
+        (31_000_000, 19_531),
+    ] {
+        let info = format!("{info}MemAvailable:   {free} kB\n");
+        let free = Most {
+            free: most * MB,
+            ..expected
+        };
+        assert_eq!(Most::of(&info), Some(free));
+    }
     assert_eq!(Most::of("MemFree: 1 kB"), None);
 }
 

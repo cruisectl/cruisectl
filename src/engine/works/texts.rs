@@ -23,11 +23,11 @@ use super::words::{LOOK, Words, unread};
 use crate::agent::LoginValues;
 use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
-    AgentWords, AppTrial, Criteria, Filled, Filling, Naming, PartFacts, Places, Private,
+    AgentWords, AppTrial, Criteria, Filled, Filling, Hiding, Naming, PartFacts, Places, Private,
     SecondReview, Section, Shown, StoryNames, SummaryFacts, Template, TemplateAt, TextBeside,
-    TitleStory, UntoldKey, accepted, add_part, choose_template, code_without_secrets,
-    describe_anew, fill, headings, name, our_part, own_part, proven, reason, replace_part,
-    reviewed, safe_words, stricter, stricter_without_keys, summary, summary_heading,
+    TitleStory, UntoldKey, accepted, add_part, choose_template, describe_anew, fill, headings,
+    name, our_part, own_part, proven, reason, replace_part, reviewed, safe_words, stricter,
+    stricter_without_keys, summary, summary_heading,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
@@ -603,7 +603,8 @@ impl Facts<'_> {
         let titles = told.iter();
         let titles = titles.flat_map(|told| told.other_titles.iter().chain([&told.title]));
         // The agent knows them with marks, and it can repeat them like that.
-        let titles = titles.flat_map(|title| [title.clone(), code_without_secrets(title)]);
+        let hiding = Hiding::new(&self.words.hidden.for_agents());
+        let titles = titles.flat_map(|title| [title.clone(), hiding.safe(title)]);
         KeptPrivate {
             places: self.places.clone(),
             titles: titles.collect(),

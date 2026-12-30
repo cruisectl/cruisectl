@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::answer::{PARTS, QUESTIONS, READY, TOO_BIG, UNCLEAR};
 use crate::ai::{Field, Job, Shape};
 use crate::clean::cut_with;
-use crate::domain::pr_text::all_without_secrets;
+use crate::domain::pr_text::KnownLogins;
 use crate::domain::{
     Fingerprint, LeftOut, Linked, StoryDetails, is_cut, missing, plain, read_criteria,
 };
@@ -69,10 +69,11 @@ pub(super) const LINKED: usize = 50;
 const CUT: &str = "\n[cut here]";
 
 /// `guide` is what the repository tells coding agents, such as its `AGENTS.md`.
-pub fn ready_job(details: &StoryDetails, guide: Option<&str>) -> Job {
+/// None of the `known` logins gets into it.
+pub fn ready_job(details: &StoryDetails, guide: Option<&str>, known: &KnownLogins) -> Job {
     Job {
         instructions: INSTRUCTIONS.into(),
-        data: Material::new(details, guide).data(),
+        data: Material::new(details, guide, known).data(),
         shape: shape(),
     }
 }
@@ -80,8 +81,8 @@ pub fn ready_job(details: &StoryDetails, guide: Option<&str>) -> Job {
 /// What the job for the same story and guide doesn't have, because it is too
 /// long or can't be read here. The user has to see it beside the answer. Take it
 /// from what Jira gave, since not all of it can be told after details were sent.
-pub fn left_out(details: &StoryDetails, guide: Option<&str>) -> Vec<LeftOut> {
-    Material::new(details, guide).left_out
+pub fn left_out(details: &StoryDetails, guide: Option<&str>, known: &KnownLogins) -> Vec<LeftOut> {
+    Material::new(details, guide, known).left_out
 }
 
 /// More is allowed than we ask for. An answer that is a little too long is cut
@@ -134,15 +135,17 @@ struct Material {
 }
 
 impl Material {
-    fn new(details: &StoryDetails, guide: Option<&str>) -> Self {
-        let (title, is_title_cut) = cut(&details.title, TITLE);
-        let (description, is_description_cut) = cut(&plain(&details.description), DESCRIPTION);
-        let (criteria, are_criteria_cut) = fill(&details.criteria, CRITERIA);
+    fn new(details: &StoryDetails, guide: Option<&str>, known: &KnownLogins) -> Self {
+        let (title, is_title_cut) = cut(&details.title, TITLE, known);
+        let (description, is_description_cut) =
+            cut(&plain(&details.description), DESCRIPTION, known);
+        let (criteria, are_criteria_cut) = fill(&details.criteria, CRITERIA, known);
         let found = read_criteria(&details.description);
-        let (remarks, are_remarks_cut) = fill(&[found.unread, found.remarks].concat(), REMARKS);
-        let (comments, are_comments_cut) = newest(details);
+        let (remarks, are_remarks_cut) =
+            fill(&[found.unread, found.remarks].concat(), REMARKS, known);
+        let (comments, are_comments_cut) = newest(details, known);
         let is_description_cut = is_description_cut || is_cut(&details.description);
-        let guide = guide.map(|text| cut(text, GUIDE));
+        let guide = guide.map(|text| cut(text, GUIDE, known));
         let is_guide_cut = guide.as_ref().is_some_and(|(_, is_cut)| *is_cut);
         let parts = [
             (LeftOut::Title, is_title_cut),
@@ -155,13 +158,14 @@ impl Material {
         let cut = parts.into_iter().filter(|(_, is_cut)| *is_cut);
         let mut left_out: Vec<_> = cut.map(|(part, _)| part).collect();
         left_out.extend(unreadable(details));
-        let mut around: Vec<_> = attached(details).into_iter().collect();
+        let mut around: Vec<_> = attached(details, known).into_iter().collect();
         around.extend(details.untold_titles());
         let mut linked = |all: &[Linked], what| {
             let more = all.len().saturating_sub(LINKED);
             if more > 0 {
                 around.push(format!("{more} more {what}"));
             }
+            let told = |story: &Linked| told(story, known);
             all.iter().take(LINKED).map(told).collect()
         };
         Self {
@@ -196,19 +200,19 @@ impl Material {
 }
 
 /// The attached files, of which nobody here gets more than the names.
-fn attached(details: &StoryDetails) -> Option<String> {
+fn attached(details: &StoryDetails, known: &KnownLogins) -> Option<String> {
     let names: Vec<_> = details.attachments.iter().map(|file| &*file.name).collect();
     let count = match names.len() {
         0 => return None,
         1 => "1 attachment".into(),
         many => format!("{many} attachments"),
     };
-    let names = cut(&names.join(", "), FILES).0;
+    let names = cut(&names.join(", "), FILES, known).0;
     Some(format!("{count}: {names}"))
 }
 
-fn told(story: &Linked) -> Value {
-    let short = |text: &str| cut(text, TITLE).0;
+fn told(story: &Linked, known: &KnownLogins) -> Value {
+    let short = |text: &str| cut(text, TITLE, known).0;
     let mut told = json!({
         "key": story.key.0,
         "status": short(&story.status),
@@ -233,16 +237,16 @@ fn unreadable(details: &StoryDetails) -> impl Iterator<Item = LeftOut> {
 
 /// The newest comments that fit, oldest first, and whether any part of these is
 /// missing. They are the same ones that a fingerprint compares.
-fn newest(details: &StoryDetails) -> (Vec<String>, bool) {
+fn newest(details: &StoryDetails, known: &KnownLogins) -> (Vec<String>, bool) {
     let all = &details.comments;
     let newest = all.iter().rev().take(Fingerprint::COMMENTS);
     let mut is_any_cut = newest.clone().any(|comment| is_cut(&comment.text));
     let texts = newest.map(|comment| {
-        let (text, is_cut) = cut(&plain(&comment.text), COMMENT);
+        let (text, is_cut) = cut(&plain(&comment.text), COMMENT, known);
         is_any_cut |= is_cut;
         text
     });
-    let (mut texts, is_full) = fill(&texts.collect::<Vec<_>>(), COMMENTS);
+    let (mut texts, is_full) = fill(&texts.collect::<Vec<_>>(), COMMENTS, known);
     texts.reverse();
     let is_unread = all.len() < Fingerprint::COMMENTS && details.older_comments > 0;
     (texts, is_any_cut || is_full || is_unread)
@@ -256,8 +260,8 @@ fn has_older(details: &StoryDetails) -> bool {
 
 /// The first texts that have `most` characters together, and whether that is
 /// not all of them. The last one ends with the mark then.
-fn fill(texts: &[String], most: usize) -> (Vec<String>, bool) {
-    let (texts, has_more) = all_without_secrets(texts);
+fn fill(texts: &[String], most: usize, known: &KnownLogins) -> (Vec<String>, bool) {
+    let (texts, has_more) = known.all_without_secrets(texts);
     let mut room = most;
     let mut out = Vec::new();
     for text in texts {
@@ -277,8 +281,8 @@ fn fill(texts: &[String], most: usize) -> (Vec<String>, bool) {
 ///
 /// Secrets go first, since the part that is left of one can't be found any more. Nothing of
 /// an answer gets into the story by itself, so the user doesn't have to be asked.
-fn cut(text: &str, most: usize) -> (String, bool) {
-    let (texts, has_more) = all_without_secrets(&[text.into()]);
+fn cut(text: &str, most: usize, known: &KnownLogins) -> (String, bool) {
+    let (texts, has_more) = known.all_without_secrets(&[text.into()]);
     let (text, is_cut) = cut_with(&texts.concat(), most, CUT);
     (text, is_cut || has_more)
 }

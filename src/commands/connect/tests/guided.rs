@@ -814,7 +814,7 @@ fn a_repo_with_an_agent_in_one_of_its_folders_is_not_offered() {
 #[test]
 fn only_agents_that_can_start_are_offered() {
     let mut world = with_repos("[github]\nlogin = \"gh\"\n");
-    world.programs = vec!["opencode", "copilot"];
+    world.programs = vec!["opencode"];
     let (shown, _) = add_more(&world, &[ESC]);
     assert_eq!(shown.outcome.result, Ok(()));
     assert!(!shown.has("Which repos may"));
@@ -822,7 +822,10 @@ fn only_agents_that_can_start_are_offered() {
                  agents = [\"opencode: service/model\"]";
     assert!(shown.has(model));
     assert!(shown.has(NO_AGENT));
-    assert!(!shown.has("Copilot"));
+
+    world.programs = vec!["opencode", "copilot"];
+    let (shown, _) = add_more(&world, &[ESC, ESC]);
+    assert!(shown.has("Which repos may GitHub Copilot CLI work on?"));
 
     world.programs = Vec::new();
     std::fs::remove_dir_all(world.temp.path().join("bin")).expect("remove");

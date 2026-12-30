@@ -282,8 +282,12 @@ async fn the_next_agent_hears_that_the_memory_ran_out() {
         stage.until_held(id).await;
 
         let jobs = jobs(&stage);
-        assert_eq!(jobs[0].data.get("memory_ran_out"), None);
-        for job in &jobs[1..] {
+        // Whoever plans starts no programs.
+        let (first, others) = jobs.split_at(2);
+        for job in first {
+            assert_eq!(job.data.get("memory_ran_out"), None);
+        }
+        for job in others {
             let is_told = job.instructions.contains("`memory_ran_out`");
             assert_eq!(is_told, full.is_some());
             assert_eq!(job.data.get("memory_ran_out").is_some(), full.is_some());

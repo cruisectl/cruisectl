@@ -9,6 +9,7 @@ use super::super::follow::{Cut, Followed};
 use super::super::watch::Limit;
 use super::*;
 use crate::agent::TestStop;
+use crate::ai::Program;
 use crate::domain::work::{LimitKind, OutOfMemory};
 use crate::pty::{Access, Limits, MemoryFull, Network, start_piped};
 
@@ -234,12 +235,52 @@ async fn an_agent_that_runs_programs_knows_how_much_memory_they_may_take() {
         // Nothing limits it here.
         (None, Rights::Write, false),
     ] {
-        stage.runner.most_memory = Arc::new(move |_, _| limit);
+        stage.runner.most_memory = Arc::new(move |_, _, _| limit);
         stage.run(StepJob { rights, ..job() }).await;
         let (words, most) = told.try_recv().expect("a start");
         assert_eq!(words.contains("at most 20 GB of memory"), is_told);
         // What it hears is what it gets.
-        assert_eq!(most, limit.filter(|_| is_told));
+        assert_eq!(most, limit);
+    }
+}
+
+/// A model on this computer needs memory as well, and nobody sees that before it is loaded.
+#[tokio::test]
+async fn only_who_builds_without_a_model_here_may_take_more_than_the_half() {
+    let mut stage = Stage::new();
+    let (tell, told) = mpsc::channel();
+    stage.runner.most_memory = Arc::new(move |_, wanted, may_grow| {
+        tell.send((wanted, may_grow)).expect("told");
+        None
+    });
+    let mut place = stage.place();
+    place.most_memory = Some(7);
+    for (program, model, rights, may_grow) in [
+        (Program::Claude, None, Rights::Write, true),
+        (Program::Claude, None, Rights::Try, true),
+        (Program::Claude, None, Rights::Read, false),
+        (
+            Program::OpenCode,
+            Some("ollama/qwen3:8b"),
+            Rights::Write,
+            false,
+        ),
+        (
+            Program::OpenCode,
+            Some("opencode/some"),
+            Rights::Write,
+            true,
+        ),
+    ] {
+        let mut job = StepJob { rights, ..job() };
+        job.choice.program = program;
+        job.choice.model = model.map(Into::into);
+        stage.runner.with_memory_rule(&place, job).await;
+        assert_eq!(
+            told.try_recv(),
+            Ok((Some(7), may_grow)),
+            "{model:?} {rights:?}"
+        );
     }
 }
 

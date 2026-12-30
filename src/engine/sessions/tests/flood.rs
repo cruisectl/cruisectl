@@ -28,10 +28,11 @@ fn flood(bytes: usize) -> String {
     )
 }
 
-/// What this process has in memory, in bytes.
+/// What this process keeps in memory, in bytes. The program itself isn't part of
+/// it: Linux loads its code bit by bit, as many MB as it thinks fit.
 fn memory() -> usize {
     let status = std::fs::read_to_string("/proc/self/status").expect("Linux");
-    let line = status.lines().find(|line| line.starts_with("VmRSS"));
+    let line = status.lines().find(|line| line.starts_with("RssAnon:"));
     let kilobytes = line.and_then(|line| line.split_whitespace().nth(1));
     let kilobytes = kilobytes.and_then(|x| x.parse::<usize>().ok());
     kilobytes.expect("a number") * 1024
