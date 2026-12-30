@@ -186,20 +186,6 @@ impl ReposScreen {
         Some((output??, COPIED_OUTPUT))
     }
 
-    /// What a key does here, if that isn't what it does elsewhere.
-    pub fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
-        let is_line = || self.text().is_some_and(|(_, said)| said == COPIED_LINE);
-        Some(match cmd {
-            Cmd::Rerun => "Run the tests",
-            Cmd::Stop => "Stop the tests",
-            Cmd::Copy if is_line() => "Copy the line",
-            Cmd::Copy => "Copy the output",
-            Cmd::Reload => "Check again",
-            Cmd::NewStory if self.lacks_guide().is_some() => "Make a story",
-            _ => return None,
-        })
-    }
-
     fn draw_list(&self, frame: &mut Frame, area: Rect, view: &View) {
         let at = Subject::Repos;
         let state = view.looks.state(&at, view.now, view.theme);
@@ -376,6 +362,29 @@ impl Screen for ReposScreen {
 
     fn repos(&self) -> Option<&ReposScreen> {
         Some(self)
+    }
+
+    fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
+        let is_line = || self.text().is_some_and(|(_, said)| said == COPIED_LINE);
+        Some(match cmd {
+            Cmd::Rerun => "Run the tests",
+            Cmd::Stop => "Stop the tests",
+            Cmd::Copy if is_line() => "Copy the line",
+            Cmd::Copy => "Copy the output",
+            Cmd::Reload => "Check again",
+            Cmd::NewStory if self.lacks_guide().is_some() => "Make a story",
+            _ => return None,
+        })
+    }
+
+    fn why_not(&self, cmd: Cmd) -> Option<&'static str> {
+        Some(match cmd {
+            Cmd::Rerun => "its tests can't run now",
+            Cmd::Stop => "none of its tests run",
+            Cmd::Copy => "nothing here is to copy",
+            Cmd::Browser | Cmd::Reload => "go to a repo first",
+            _ => return None,
+        })
     }
 
     fn take_notice(&mut self) -> Option<String> {

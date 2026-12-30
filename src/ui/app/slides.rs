@@ -37,10 +37,7 @@ impl App {
 
     /// The slides, if nothing lies on top of them.
     pub(super) fn open_slides(&self) -> Option<&SlidesScreen> {
-        if self.detail.is_some() || self.is_covered() {
-            return None;
-        }
-        self.pages.get(self.open)?.screen.slides()
+        self.screen_in_sight()?.slides()
     }
 
     pub(super) fn run_slides(&mut self, cmd: SlidesCmd) -> Vec<Effect> {

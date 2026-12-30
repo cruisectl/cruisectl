@@ -201,6 +201,10 @@ impl Screen for PutAsideScreen {
         }
     }
 
+    fn why_not(&self, cmd: Cmd) -> Option<&'static str> {
+        matches!(cmd, Cmd::Stop | Cmd::Rerun).then_some("no saved work is chosen")
+    }
+
     fn take_notice(&mut self) -> Option<String> {
         self.notice.take()
     }

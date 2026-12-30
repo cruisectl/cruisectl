@@ -406,6 +406,21 @@ impl Screen for NumbersScreen {
         })
     }
 
+    /// It has a reason against the key for all the time only if no month has numbers.
+    fn why_not(&self, cmd: Cmd) -> Option<&'static str> {
+        let way = self.way();
+        let has_months =
+            way.is_some_and(|way| way.earlier.is_some() || way.later != Later::Nothing);
+        Some(match cmd {
+            Cmd::MoveLeft | Cmd::MoveRight | Cmd::OnlyNew if !has_months => {
+                "no month has numbers yet"
+            }
+            Cmd::MoveLeft => "this is the first month",
+            Cmd::MoveRight => "there is nothing later",
+            _ => return None,
+        })
+    }
+
     fn take_notice(&mut self) -> Option<String> {
         self.notice.take()
     }

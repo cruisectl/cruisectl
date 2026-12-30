@@ -15,7 +15,6 @@ use crate::ui::screens::words::count;
 use crate::ui::text::clean;
 use crate::ui::{Cmd, ScreenId};
 
-const NOTHING_HERE: &str = "no saved work is chosen";
 const PUTS_BACK: &str = "Putting it back...";
 const LOOKS: &str = "Looking at what would be lost with it, also on GitHub...";
 const DELETES: &str = "Deleting it...";
@@ -192,16 +191,6 @@ impl App {
         }
         let page = self.pages.get(self.open)?;
         (page.id == ScreenId::PutAside).then_some(&*page.screen)
-    }
-
-    pub(super) fn name_in_put_aside(&self, cmd: Cmd) -> Option<&'static str> {
-        self.list_of_put_aside()?.name_of(cmd)
-    }
-
-    /// Why nothing under the cursor is for the command.
-    pub(super) fn not_in_put_aside(&self, cmd: Cmd) -> Option<&'static str> {
-        let is_it = matches!(cmd, Cmd::Stop | Cmd::Rerun) && self.list_of_put_aside().is_some();
-        is_it.then_some(NOTHING_HERE)
     }
 
     /// `None` if the command isn't about an entry of this list.

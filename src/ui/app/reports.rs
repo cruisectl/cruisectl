@@ -76,10 +76,7 @@ impl App {
 
     /// The report, if nothing lies on top of it.
     pub(super) fn open_report(&self) -> Option<&ReportScreen> {
-        if self.detail.is_some() || self.is_covered() {
-            return None;
-        }
-        self.pages.get(self.open)?.screen.report()
+        self.screen_in_sight()?.report()
     }
 
     /// Whether it is open, and there to be saved.

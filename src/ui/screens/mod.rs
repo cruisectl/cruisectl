@@ -248,6 +248,12 @@ pub trait Screen {
         None
     }
 
+    /// Why a command that isn't possible now isn't, in a few words. `None` if this screen has
+    /// no reason of its own.
+    fn why_not(&self, _cmd: Cmd) -> Option<&'static str> {
+        None
+    }
+
     /// For stories that the mouse can drag here.
     fn drags(&self) -> Option<&dyn dragging::Drags> {
         None
