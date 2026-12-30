@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::agent::opencode_answer;
 use crate::domain::Sha;
-use crate::domain::agreed::{Agreed, read_checks};
+use crate::domain::agreed::{Agreed, objections_shape, read_checks, replies_shape};
 use crate::domain::review::{AskedReview, read_review};
 use crate::domain::samples::{noted, wish};
 use crate::domain::trial::{self, AskedTrial, read_trial};
@@ -33,7 +33,7 @@ fn a_plan_of_opencode_is_read() {
 
     for bad in [
         json!({"steps": ["a"], "tests": ["b"], "cannot": null}),
-        json!({"steps": "a", "tests": [], "risks": [], "cannot": null}),
+        json!({"steps": 1, "tests": [], "risks": [], "cannot": null}),
         json!({"steps": [1], "tests": [], "risks": [], "cannot": null}),
         json!({"steps": [], "tests": [], "risks": [], "cannot": false}),
         json!({"steps": [], "tests": [], "risks": [], "cannot": null, "more": 1}),
@@ -56,13 +56,16 @@ fn a_plan_of_opencode_with_checks_is_read() {
     let list = Agreed::of(&["a", "b", "c"].map(String::from));
     assert_eq!(find(&good, &shape).as_ref(), Some(&good));
     assert!(read_checks(&good["checks"], &list).is_ok());
+    // A missing path counts as null.
+    let no_path = with(json!([{ "number": 1, "check": { "kind": "look", "what": "a" } }]));
+    let found = find(&no_path, &shape).expect("an answer");
+    assert_eq!(found["checks"][0]["check"]["path"], Value::Null);
 
     for bad in [
         json!({"steps": ["a"], "tests": [], "risks": [], "cannot": null}),
         with(json!("a")),
         with(json!([{ "number": "1", "check": check("look", Value::Null) }])),
         with(json!([{ "number": 1, "check": check("guess", Value::Null) }])),
-        with(json!([{ "number": 1, "check": { "kind": "look", "what": "a" } }])),
         with(json!([{ "number": 1, "check": null }])),
         with(json!([{ "check": check("look", Value::Null) }])),
     ] {
@@ -143,10 +146,11 @@ fn what_opencode_says_after_a_fix_is_read() {
         json!({ "answers": {}, "pull_request": text, "cannot": null }),
         answer(json!("1"), "fixed", Value::Null),
         answer(json!(1), "ignored", Value::Null),
-        json!({ "answers": [{ "number": 1, "how": "fixed" }], "pull_request": text, "cannot": null }),
     ] {
         assert_eq!(find(&bad, &shape), None, "{bad}");
     }
+    let no_reason = json!({ "answers": [{ "number": 1, "how": "fixed" }], "pull_request": text, "cannot": null });
+    assert!(find(&no_reason, &shape).is_some());
 }
 
 #[test]
@@ -167,7 +171,7 @@ fn what_opencode_says_about_a_story_is_read() {
         json!({"readiness": "ready"}),
         json!({"readiness": 1, "reason": "", "parts": [], "questions": []}),
         json!({"readiness": "ready", "reason": null, "parts": [], "questions": []}),
-        json!({"readiness": "ready", "reason": "", "parts": "a", "questions": []}),
+        json!({"readiness": "ready", "reason": "", "parts": 1, "questions": []}),
         json!({"readiness": "ready", "reason": "", "parts": [], "questions": [], "more": 1}),
     ] {
         assert_eq!(find(&bad, &shape), None, "{bad}");
@@ -216,7 +220,7 @@ fn a_review_of_opencode_is_read() {
     assert_eq!(review.findings.len(), 1);
 
     for bad in [
-        with("checked", json!("The form")),
+        with("checked", json!(1)),
         with("description", json!("maybe")),
         with("findings", json!([{ "words": "It forgets yen" }])),
         with("more", json!(1)),
@@ -378,4 +382,55 @@ async fn a_valid_build_settles_form_guidance_without_a_file_change() {
         jobs(&stage)[4].data["answer_guidance"],
         json!(["Include the required fields"])
     );
+}
+
+/// Where null would mean a success or a yes, a missing part is no answer. Anywhere else it is null.
+#[test]
+fn only_a_marked_part_is_an_error_if_opencode_finds_it_missing() {
+    let text = json!({"title": "Add a form", "summary": "It has one.", "sections": []});
+    let without = |answer: &Value, name: &str| {
+        let mut answer = answer.clone();
+        answer.as_object_mut().expect("an answer").remove(name);
+        answer
+    };
+    for (shape, answer) in [
+        (
+            build::shape(false),
+            json!({"pull_request": text, "cannot": null}),
+        ),
+        (
+            build::shape(true),
+            json!({"answers": [], "pull_request": text, "cannot": null}),
+        ),
+        (
+            fix::shape(),
+            json!({"answers": [], "pull_request": text, "cannot": null}),
+        ),
+    ] {
+        assert_eq!(find(&answer, &shape).as_ref(), Some(&answer));
+        assert_eq!(find(&without(&answer, "cannot"), &shape), None, "{answer}");
+    }
+
+    let list = json!([{ "number": 1, "objection": null }]);
+    let shape = json!({"type": "object", "properties": { "checks": objections_shape() }});
+    let answer = json!({ "checks": list });
+    assert_eq!(find(&answer, &shape).as_ref(), Some(&answer));
+    let missing = json!({ "checks": [{ "number": 1 }] });
+    assert_eq!(find(&missing, &shape), None);
+    let shape = json!({"type": "object", "properties": { "checks": replies_shape() }});
+    let reply = json!({ "checks": [{ "number": 1, "check": null, "reason": null }] });
+    assert_eq!(find(&reply, &shape).as_ref(), Some(&reply));
+    let missing = json!({ "checks": [{ "number": 1, "reason": null }] });
+    assert_eq!(find(&missing, &shape), None);
+
+    for checks in [Checks::NotAsked, Checks::Whole] {
+        let shape = plan::shape(checks);
+        let mut answer = json!({"steps": ["a"], "tests": [], "risks": [], "cannot": null});
+        if checks == Checks::Whole {
+            answer["checks"] = json!([]);
+        }
+        let found = find(&without(&answer, "cannot"), &shape);
+        assert_eq!(found.as_ref(), Some(&answer));
+        assert!(matches!(plan::read(&answer), Reading::Plan { .. }));
+    }
 }

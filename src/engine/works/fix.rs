@@ -12,6 +12,7 @@ use super::reword::{ForWords, is_worth_a_review};
 use super::saying;
 use super::words::{CANNOT, Words, cannot, no_answer, no_answers, unread, wrong_form};
 use crate::clean::clean;
+use crate::domain::must_say::must_say;
 use crate::domain::review::AiFinding;
 use crate::domain::work::{
     Answer, FixOrder, LostInMerge, NO_ANSWERS, NotTold, Open, PointFacts, Settled, StepRecord,
@@ -351,7 +352,7 @@ pub(super) fn shape() -> Value {
         "properties": {
             "answers": answers_shape(),
             "pull_request": saying::shape(),
-            "cannot": { "type": ["string", "null"] },
+            "cannot": must_say(json!({ "type": ["string", "null"] })),
         },
         "required": ["answers", "pull_request", "cannot"],
         "additionalProperties": false,

@@ -5,10 +5,11 @@ use std::collections::HashSet;
 use std::fmt;
 
 use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, de::Deserializer as Stream};
 
 use crate::agent::words::shown;
 use crate::ai;
+use crate::domain::must_say::is_marked;
 
 /// For the task of the agent.
 pub(super) fn ask_for(shape: &Value) -> String {
@@ -18,19 +19,101 @@ pub(super) fn ask_for(shape: &Value) -> String {
     )
 }
 
-/// The JSON object at the end of the text, if it has this form, safe to show.
+/// The JSON object in the text that has this form, safe to show.
 ///
-/// An agent can also try out an answer first, or quote one, such as from a repo. So the
-/// object has to begin a line, nothing may come after it, and none before it may have the
-/// form. One that has the same name twice is no answer either: only the last of the two
-/// would be read, and nobody would hear of the other one.
+/// Small slips of the form are mended first, see [`mend`]. Words may come before and after the
+/// answer. An agent can also try out an answer first, or quote one, such as from a repo. So if
+/// more than one object has the form, there is none, unless they are the same. The one has to
+/// begin a line, and has no name twice: only the last of the two would be read, and nobody
+/// would hear of the other one.
 pub(super) fn find(text: &str, shape: &Value) -> Option<Value> {
-    let text = text.trim_end();
-    let text = text.strip_suffix("```").unwrap_or(text);
-    let objects = ai::objects_in(text);
-    // If there is a draft before it, that one isn't at the end.
-    let answer = objects.iter().find(|object| fits(object, shape))?;
-    ends_with(text, answer).then(|| shown(answer))
+    let mut fitting = ai::objects_in(text)
+        .into_iter()
+        .filter_map(|object| Some((mend(&object, shape)?, object)));
+    let (answer, first) = fitting.next()?;
+    let mut raw = vec![first];
+    for (other, object) in fitting {
+        if other != answer {
+            return None;
+        }
+        raw.push(object);
+    }
+    begins_a_line(text, &raw).then(|| shown(&answer))
+}
+
+/// The object with the form, if it has it after the slips that don't matter: a part that may be
+/// `null` and is left out is `null`, unless the form marks it, see [`must_say`]. A single text
+/// where a list of texts is asked for is a list of it.
+fn mend(object: &Value, shape: &Value) -> Option<Value> {
+    let mut mended = object.clone();
+    fix_slips(&mut mended, shape);
+    fits(&mended, shape).then_some(mended)
+}
+
+fn fix_slips(value: &mut Value, shape: &Value) {
+    if let Some(branches) = shape["anyOf"].as_array() {
+        let fitting = branches.iter().find_map(|branch| {
+            let mut mended = value.clone();
+            fix_slips(&mut mended, branch);
+            fits(&mended, branch).then_some(mended)
+        });
+        if let Some(mended) = fitting {
+            *value = mended;
+        }
+    }
+    match value {
+        Value::String(text) if is_list_of_texts(shape) => {
+            *value = Value::Array(vec![Value::String(std::mem::take(text))]);
+        }
+        Value::Array(items) => {
+            for item in items {
+                fix_slips(item, &shape["items"]);
+            }
+        }
+        Value::Object(fields) => {
+            let required = shape["required"].as_array().into_iter().flatten();
+            for name in required.filter_map(Value::as_str) {
+                let part = &shape["properties"][name];
+                if !fields.contains_key(name) && may_be_null(part) && !is_marked(part) {
+                    fields.insert(name.into(), Value::Null);
+                }
+            }
+            for (name, field) in fields {
+                fix_slips(field, &shape["properties"][name.as_str()]);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn may_be_null(shape: &Value) -> bool {
+    has_type(&Value::Null, &shape["type"]) && !shape["type"].is_null()
+}
+
+fn is_list_of_texts(shape: &Value) -> bool {
+    has_type(&Value::Array(vec![]), &shape["type"])
+        && !shape["type"].is_null()
+        && !has_type(&Value::String(String::new()), &shape["type"])
+        && shape["items"]["type"] == "string"
+}
+
+/// Whether one of the objects is in the text where a line begins, with no name twice.
+fn begins_a_line(text: &str, objects: &[Value]) -> bool {
+    let mut start = 0;
+    text.split_inclusive('\n').any(|line| {
+        let rest = &text[start..];
+        start += line.len();
+        line.trim_start().starts_with('{')
+            && Stream::from_str(rest)
+                .into_iter::<Value>()
+                .next()
+                .and_then(Result::ok)
+                .is_some_and(|first| objects.contains(&first))
+            && Stream::from_str(rest)
+                .into_iter::<Unambiguous>()
+                .next()
+                .is_some_and(|first| first.is_ok())
+    })
 }
 
 /// The last message as a list of the parts of its answer, for somebody who reads it. The answer
@@ -160,17 +243,6 @@ fn list_item(list: &mut String, item: &Value, names: &HashSet<&str>, indent: usi
     list.push('\n');
 }
 
-/// Whether the last lines are this object and nothing else.
-fn ends_with(text: &str, object: &Value) -> bool {
-    let mut start = 0;
-    text.split_inclusive('\n').any(|line| {
-        let rest = &text[start..];
-        start += line.len();
-        serde_json::from_str::<Value>(rest).is_ok_and(|last| last == *object)
-            && serde_json::from_str::<Unambiguous>(rest).is_ok()
-    })
-}
-
 /// Any JSON in which no object has the same name twice.
 struct Unambiguous;
 
@@ -296,6 +368,7 @@ mod tests {
 
     use super::*;
     use crate::agent::LoginValues;
+    use crate::domain::must_say::must_say;
 
     fn shape() -> Value {
         json!({
@@ -430,6 +503,101 @@ left out:
     }
 
     #[test]
+    fn words_after_a_complete_answer_do_no_harm() {
+        let answer = Some(json!({"steps": ["b"], "cannot": "no"}));
+        for text in [
+            format!("{ANSWER}\nThat is all."),
+            format!("{ANSWER}\n```\nThat is all."),
+            format!("```json\n{ANSWER}\n```\nI also ran the tests."),
+            format!("{ANSWER}\n{{\"steps\": 1}}"),
+            format!("{ANSWER}\n{{\"steps\": [\"x\"], \"cann"),
+            format!("{ANSWER}\nIt says {{}}.\n{ANSWER}"),
+        ] {
+            assert_eq!(find(&text, &shape()), answer, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_missing_part_that_may_be_null_counts_as_null() {
+        let shape = json!({
+            "type": "object",
+            "required": ["steps", "cannot", "list"],
+            "properties": {
+                "steps": {"type": "array", "items": {"type": "string"}},
+                "cannot": {"type": ["string", "null"]},
+                "list": {"type": "array", "items": {
+                    "type": "object",
+                    "required": ["file", "line"],
+                    "properties": {"file": {"type": "string"}, "line": {"type": ["integer", "null"]}},
+                }},
+                "either": {"anyOf": [{
+                    "type": "object",
+                    "required": ["why"],
+                    "properties": {"why": {"type": ["string", "null"]}},
+                }]},
+            },
+        });
+        let text = r#"{"steps": [], "list": [{"file": "a"}], "either": {}}"#;
+        let expected = json!({
+            "steps": [], "cannot": null, "list": [{"file": "a", "line": null}],
+            "either": {"why": null},
+        });
+        assert_eq!(find(text, &shape), Some(expected));
+        // A part that cannot be null is not made up.
+        assert_eq!(find(r#"{"cannot": null, "list": []}"#, &shape), None);
+        assert_eq!(
+            find(r#"{"steps": [], "cannot": null, "list": [{}]}"#, &shape),
+            None
+        );
+    }
+
+    #[test]
+    fn a_marked_part_is_an_error_if_it_is_missing() {
+        let mut shape = shape();
+        shape["properties"]["cannot"] = must_say(json!({"type": ["string", "null"]}));
+        assert_eq!(find(r#"{"steps": []}"#, &shape), None);
+        let said = json!({"steps": [], "cannot": null});
+        assert_eq!(find(&said.to_string(), &shape), Some(said));
+    }
+
+    #[test]
+    fn a_single_text_counts_as_a_list_of_it() {
+        let expected = Some(json!({"steps": ["a"], "cannot": null}));
+        assert_eq!(find(r#"{"steps": "a"}"#, &shape()), expected);
+        for text in [
+            r#"{"steps": 1}"#,
+            r#"{"steps": "toolong"}"#,
+            r#"{"steps": {"a": 1}}"#,
+            r#"{"steps": null}"#,
+        ] {
+            assert_eq!(find(text, &shape()), None, "{text}");
+        }
+        let numbers = json!({"properties": {"n": {"type": "array", "items": {"type": "integer"}}}});
+        assert_eq!(find(r#"{"n": "a"}"#, &numbers), None);
+    }
+
+    #[test]
+    fn two_answers_that_are_the_same_are_one() {
+        let text = format!("{OTHER}\nOnce more:\n{{\"cannot\": null, \"steps\": [\"a\"]}}");
+        assert!(find(&text, &shape()).is_some());
+        // The same after the mending.
+        let text = "{\"steps\": \"a\"}\n{\"steps\": [\"a\"], \"cannot\": null}";
+        assert!(find(text, &shape()).is_some());
+    }
+
+    #[test]
+    fn a_name_twice_or_an_unknown_name_is_no_answer() {
+        for text in [
+            r#"{"steps": [], "cannot": null, "cannot": "no"}"#,
+            r#"{"steps": [], "steps": ["a"]}"#,
+            r#"{"steps": [], "other": 1}"#,
+            r#"{"steps": "a", "other": 1}"#,
+        ] {
+            assert_eq!(find(text, &shape()), None, "{text}");
+        }
+    }
+
+    #[test]
     fn what_could_be_a_draft_or_a_quote_is_no_answer() {
         for text in [
             "I am done.".into(),
@@ -437,10 +605,8 @@ left out:
             format!("{ANSWER}\nThe file in the repo still says {OTHER}."),
             format!("{ANSWER}\nThe file in the repo still says\n{OTHER}"),
             format!("I can't do it. The file in the repo says {OTHER}"),
-            format!("{OTHER}\nThat was a draft."),
-            // Only the draft has the right form.
-            format!("{OTHER}\n{{\"steps\": 1, \"cannot\": \"no\"}}"),
-            format!("{OTHER}\n{{\"steps\": [], \"cannot\": \"cut o"),
+            format!("{OTHER}\n{ANSWER}\nThat was a draft."),
+            format!("{ANSWER}\n{{\"steps\": [\"x\"], \"cannot\": null}}"),
         ] {
             assert_eq!(find(&text, &shape()), None, "{text}");
         }

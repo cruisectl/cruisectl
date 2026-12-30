@@ -7,6 +7,7 @@ use super::noticed;
 use super::outside::{Built, Reading};
 use super::saying;
 use super::words::{CANNOT, How, cannot, no_answers, wrong_form};
+use crate::domain::must_say::must_say;
 use crate::domain::weakened::{ControlFile, SeenChange, WeakChange, excerpt};
 use crate::domain::work::{
     Open, Spent, Step, StepEnd, WeakId, Yield, answers_shape, notes_order, read_answers,
@@ -169,7 +170,7 @@ pub(super) fn shape(has_notes: bool) -> Value {
         "type": "object",
         "properties": {
             "pull_request": saying::shape(),
-            "cannot": { "type": ["string", "null"] },
+            "cannot": must_say(json!({ "type": ["string", "null"] })),
         },
         "required": ["pull_request", "cannot"],
         "additionalProperties": false,

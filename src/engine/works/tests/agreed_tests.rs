@@ -356,14 +356,8 @@ async fn after_the_second_bad_answer_the_plan_counts_without_its_checks() {
 /// The program of the agent refuses such an answer as a whole, with a plan that is fine.
 #[tokio::test(start_paused = true)]
 async fn checks_in_a_wrong_form_cost_one_more_try_at_most() {
-    let without_path =
-        |number: u64| json!({ "number": number, "check": { "kind": "look", "what": "The form" } });
     let without = [State::Without, State::Without];
     for (bad, states) in [
-        (
-            json!([without_path(1), without_path(2)]),
-            [settled("The form"), settled("The form")],
-        ),
         (json!("I look at it"), without.clone()),
         (json!([{ "criterion": 1 }]), without),
     ] {
