@@ -1,11 +1,9 @@
 //! Claude Code in a terminal.
 
+use super::command::HOSTS;
 use crate::agent::home::LOGIN;
 use crate::agent::live::{Adapter, Ask, Command, LiveError, limit, task_place};
 use crate::ai::{Version, model_options};
-
-/// Where it finds its service, and where it renews its login.
-const HOSTS: [&str; 2] = ["api.anthropic.com", "platform.claude.com"];
 
 /// The first one that can go on by itself after a usage limit.
 const FIRST_THAT_CONTINUES: Version = Version(2, 1, 234);

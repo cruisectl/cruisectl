@@ -6,6 +6,7 @@ use super::blocks::{is_same, merge, text};
 use super::now::Now;
 use crate::adf::{self, Placeholder};
 use crate::domain::{Changed, Conflict, ESTIMATE, Landed, StoryChange, StoryValues, TEXT};
+use crate::http::labels::{list, with_labels};
 use crate::ports::PortError;
 
 const LABELS: &str = "labels";
@@ -55,7 +56,7 @@ pub(super) fn plan(change: &StoryChange, now: &Now) -> Result<Planned, PortError
                     merged.document
                 }
             },
-            LABELS => with_labels(before, after, there),
+            LABELS => with_labels([before, after, there], has),
             _ if is_as_before || after == there || change.replaces.get(id) == Some(there) => {
                 after.clone()
             }
@@ -92,7 +93,7 @@ pub(super) fn landed(change: &StoryChange, now: &Now) -> Result<Landed, PortErro
                 }
             },
             LABELS => (
-                is_equal(id, &with_labels(before, after, there), there),
+                is_equal(id, &with_labels([before, after, there], has), there),
                 true,
             ),
             _ => (after == there, before == there),
@@ -151,17 +152,6 @@ fn wanted(change: &StoryChange, before: &Value, after: &Value) -> Result<Wanted,
     let document = story.close_without(markdown, &problem.missing);
     let document = document.map_err(|why| refused(why.to_string()))?;
     Ok(Wanted::Document(document))
-}
-
-/// The labels of now with what the user added and without what the user removed.
-fn with_labels(before: &Value, after: &Value, now: &Value) -> Value {
-    let kept = list(now).filter(|label| !has(before, label) || has(after, label));
-    let added = list(after).filter(|label| !has(before, label) && !has(now, label));
-    json!(kept.chain(added).collect::<Vec<_>>())
-}
-
-fn list(value: &Value) -> impl Iterator<Item = &Value> {
-    value.as_array().into_iter().flatten()
 }
 
 fn has(labels: &Value, label: &Value) -> bool {

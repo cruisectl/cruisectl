@@ -18,11 +18,11 @@ use super::memory::{self, kills::MemoryFull};
 use super::network::{Internet, Open, Outside, Refusals};
 use super::output::Output;
 use super::quiet::{self, Started};
-use super::sandbox;
 use super::start::plan;
 use super::starter::on_lasting_thread;
 use super::stop::{State, Wish};
 use super::{Ended, Launch, Limits, StartError, Stopped, Tail};
+use crate::paths::find_bwrap;
 
 /// How much of the end of the errors is kept, in bytes.
 const MOST_ERRORS: usize = 16 * 1024;
@@ -50,7 +50,7 @@ pub struct Piped {
 /// Only an agent, since there is no reason to run anything else unwatched. The
 /// rest is as for [`start`](super::start).
 pub fn start_piped(launch: Launch, input: Vec<u8>) -> Result<Piped, StartError> {
-    let bwrap = sandbox::find();
+    let bwrap = find_bwrap();
     start_piped_with(launch, input, bwrap.as_deref(), Arc::new(Internet))
 }
 

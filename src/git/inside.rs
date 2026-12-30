@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 
 use tokio::process::Command;
 
-/// Where `bwrap` may be. A `PATH` could lead to another program.
-const BWRAP: [&str; 3] = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"];
+use crate::paths::find_bwrap;
+
 /// The programs of the system and what they need. Nix keeps all in the last.
 const SYSTEM: [&str; 8] = [
     "/usr",
@@ -53,10 +53,7 @@ pub(super) struct Bubblewrap {
 impl Bubblewrap {
     /// `None` if it isn't installed. Whether it works is only known after a try.
     pub fn find(git: Vec<PathBuf>) -> Option<Self> {
-        let bwrap = BWRAP
-            .iter()
-            .map(PathBuf::from)
-            .find(|path| path.is_file())?;
+        let bwrap = find_bwrap()?;
         let is_apart = |path: &PathBuf| !path.starts_with("/usr");
         Some(Self {
             bwrap,

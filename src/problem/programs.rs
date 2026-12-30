@@ -16,7 +16,8 @@ use crate::agent::{agent_programs, has_login};
 use crate::ai::{Environment, Program, Version, version_question};
 use crate::cli::Service;
 use crate::pandoc::PandocVersion;
-use crate::pty::{find_bwrap, watch_exit};
+use crate::paths::find_bwrap;
+use crate::pty::watch_exit;
 use crate::secrets::{from_env, variable};
 
 pub(super) const TITLE: &str = "Programs and logins";
