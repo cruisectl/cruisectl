@@ -1365,3 +1365,54 @@ async fn whoever_judges_a_plan_without_places_gets_the_earlier_ones() {
         assert_eq!(team.judge_jobs()[0].data["places"], json!([known]));
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_agents_readiness_check_adds_nothing_to_the_action_log() {
+    let (stage, id) = office([], 3).await;
+
+    assert_eq!(stage.until_held(id).await, planned());
+    assert_eq!(asked(&stage), (1, 1));
+
+    let log = stage
+        .store
+        .lock()
+        .expect("the store")
+        .recent_log(100)
+        .expect("read the log");
+    assert!(log.items.is_empty(), "{:?}", log.items);
+
+    // With an existing :ready entry in the log, neither a reused nor a fresh work check adds another.
+    let existing = crate::domain::LogEntry {
+        at: jiff::Timestamp::UNIX_EPOCH,
+        actor: crate::domain::Actor::Me,
+        what: "check a story with Claude Code".into(),
+        target: Some("PAY-1".into()),
+        result: "ready".into(),
+        id: None,
+        stage: crate::domain::Stage::Finished,
+        site: None,
+        undoes: None,
+    };
+    stage
+        .store
+        .lock()
+        .expect("the store")
+        .append_log(&existing)
+        .expect("append");
+    let second = once_more(&stage, id, 2).await;
+    assert_eq!(stage.until_held(second).await, planned());
+    assert_eq!(asked(&stage), (1, 2));
+
+    team(&stage).change_story(|story| story.comments.push(comment("The buyer")));
+    let third = once_more(&stage, second, 3).await;
+    assert_eq!(stage.until_held(third).await, planned());
+    assert_eq!(asked(&stage), (2, 3));
+
+    let log = stage
+        .store
+        .lock()
+        .expect("the store")
+        .recent_log(100)
+        .expect("read the log");
+    assert_eq!(log.items, [existing]);
+}
