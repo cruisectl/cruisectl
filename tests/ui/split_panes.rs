@@ -11,14 +11,13 @@ fn a_split_shows_two_sessions_at_once() {
     let mut split = Split::new(LARGE);
     split.open("alpha");
     split.write("alpha", "first program");
-    split.window("v");
-    split.open("bravo");
+    split.beside('v', "bravo");
     split.write("bravo", "second program");
 
     assert!(split.ui.shows("first program"), "{}", split.ui.text());
     assert!(split.ui.shows("second program"));
-    // The new one is on the left, as in Neovim.
-    assert_eq!(split.titles(), ["bravo", "alpha"]);
+    // The new one is on the right.
+    assert_eq!(split.titles(), ["alpha", "bravo"]);
     assert_eq!(split.size_of("alpha").0 + split.size_of("bravo").0, 159);
 }
 
@@ -26,10 +25,9 @@ fn a_split_shows_two_sessions_at_once() {
 fn a_split_can_be_one_above_the_other() {
     let mut split = Split::new(LARGE);
     split.open("alpha");
-    split.window("s");
-    split.open("bravo");
+    split.beside('s', "bravo");
 
-    let (above, below) = (split.title("bravo"), split.title("alpha"));
+    let (above, below) = (split.title("alpha"), split.title("bravo"));
     assert!(above.1 < below.1, "{}", split.ui.text());
     assert_eq!(split.size_of("alpha").0, 160);
 }
@@ -88,9 +86,8 @@ fn closing_a_pane_ends_nothing() {
     assert_eq!(split.size_of("alpha").0, 160, "it has all the room");
 
     // It is still in the list, and opens again.
-    split.window("v");
-    split.open("bravo");
-    assert_eq!(split.titles(), ["bravo", "alpha"]);
+    split.beside('v', "bravo");
+    assert_eq!(split.titles(), ["alpha", "bravo"]);
 }
 
 #[test]
@@ -175,29 +172,9 @@ fn ready_made_arrangements_are_one_key_away() {
 }
 
 #[test]
-fn a_session_in_two_panes_has_the_size_of_the_last_used_one() {
-    let mut split = Split::new(LARGE);
-    split.open("alpha");
-    split.window("v");
-    split.open("alpha");
-    split.window(">>>");
-    assert_eq!(split.titles(), ["alpha", "alpha"]);
-    let wide = split.size_of("alpha").0;
-    split.window("l");
-    let narrow = split.size_of("alpha").0;
-    assert!(narrow < wide, "{narrow} {wide}");
-    assert_eq!(narrow + wide, 159);
-
-    // The focus goes to a pane with something else, and the size stays.
-    split.window("s");
-    assert_eq!(split.size_of("alpha").0, narrow);
-}
-
-#[test]
 fn a_small_window_shows_one_pane_and_loses_nothing() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
-    split.window("s");
-    split.open("coral");
+    split.beside('s', "coral");
     let before = split.ui.text();
 
     split.ui.size = SMALL;
@@ -222,9 +199,8 @@ fn a_small_window_shows_one_pane_and_loses_nothing() {
 fn a_small_window_still_stacks_panes() {
     let mut split = Split::new(SMALL);
     split.open("alpha");
-    split.window("s");
-    split.open("bravo");
-    assert_eq!(split.titles(), ["bravo", "alpha"]);
+    split.beside('s', "bravo");
+    assert_eq!(split.titles(), ["alpha", "bravo"]);
     split.window("2");
     assert_eq!(split.titles().len(), 2);
 }
@@ -250,7 +226,7 @@ fn a_story_stands_beside_its_session() {
     let mut split = Split::new(LARGE);
     split.open("alpha");
     split.write("alpha", "still running");
-    split.window("v");
+    split.list_beside('v');
     split.keys("/PAY-151");
     split.key(ENTER);
     split.keys("gs");
@@ -258,12 +234,12 @@ fn a_story_stands_beside_its_session() {
     assert!(split.ui.shows("still running"), "{}", split.ui.text());
 
     // It stays when the focus goes.
-    split.window("l");
+    split.window("h");
     assert!(split.ui.shows("1 Overview"), "{}", split.ui.text());
     split.keys("ix");
     split.ctrl('q');
     assert_eq!(split.typed(), text_of(&[("alpha", "x")]));
-    split.window("h");
+    split.window("l");
     split.keys("2");
     assert!(split.ui.shows("1 Overview"));
     split.key(ESC);
@@ -294,7 +270,7 @@ fn elsewhere_the_keys_for_panes_say_where_they_work() {
 }
 
 #[test]
-fn a_session_that_is_gone_leaves_the_list_in_its_pane() {
+fn the_pane_of_a_session_that_is_gone_closes() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
     split
         .ui
@@ -305,7 +281,8 @@ fn a_session_that_is_gone_leaves_the_list_in_its_pane() {
     split.ui.app.on_message(ToUi::Snapshot(Box::new(data)));
     split.tick();
     assert_eq!(split.titles(), ["bravo"], "{}", split.ui.text());
-    assert!(split.ui.shows("Sessions"));
+    assert_eq!(split.lists(), 0, "{}", split.ui.text());
+    assert_eq!(split.size_of("bravo").0, 160, "it has all the room");
 }
 
 #[test]
@@ -313,7 +290,7 @@ fn after_ctrl_w_the_hints_say_what_can_follow() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
     split.ctrl('w');
     let hints = split.ui.hints();
-    assert!(hints.contains("v Split"), "{hints}");
+    assert!(hints.contains("v Beside"), "{hints}");
     assert!(hints.contains("q Close"), "{hints}");
     assert!(!hints.contains("Next tab"), "there is only one: {hints}");
 }
@@ -348,24 +325,17 @@ fn hostile_names_stay_in_their_pane() {
     assert_eq!(split.titles(), ["bravo"]);
 }
 
-/// The pane that was used last gives the size, so the other one is smaller than
-/// the program.
+/// Another window that shows the program too has more room for it.
 #[test]
 fn a_smaller_pane_shows_the_part_with_the_cursor() {
-    for (split_key, grow) in [("v", ">"), ("s", "+")] {
-        let mut split = Split::new(LARGE);
-        split.open("alpha");
-        split.window(split_key);
-        split.open("alpha");
-        split.keys("12");
-        split.window(grow);
-        let (columns, rows) = split.size_of("alpha");
-        let lines: String = (1..rows).map(|n| format!("row {n}\n")).collect();
-        split.write("alpha", &lines);
-        let line = "-".repeat(usize::from(columns) - 5);
-        split.write("alpha", &format!("{line}end>"));
-        split.tick();
-        let text = split.ui.text();
-        assert_eq!(split.ui.places_of("end>").len(), 2, "{text}");
-    }
+    let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
+    let (columns, rows) = split.size_of("bravo");
+    let (wide, high) = (columns + 20, rows + 10);
+    split.resize_elsewhere("bravo", (wide, high));
+    let lines: String = (1..high).map(|n| format!("row {n}\n")).collect();
+    split.write("bravo", &lines);
+    let line = "-".repeat(usize::from(wide) - 5);
+    split.write("bravo", &format!("{line}end>"));
+    split.tick();
+    assert!(split.ui.shows("end>"), "{}", split.ui.text());
 }

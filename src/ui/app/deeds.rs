@@ -111,7 +111,7 @@ impl App {
             seen: None,
             tab: None,
             said: None,
-            proof: None,
+            criterion: None,
             merge: None,
             item,
         }
@@ -129,6 +129,17 @@ impl App {
             },
             _ => place,
         }
+    }
+
+    /// Whether the check of the criterion under the cursor can be changed. `None` if there is
+    /// no criterion.
+    pub(super) fn may_set_check(&self) -> Option<bool> {
+        self.detail.as_ref()?.may_set_check(self.snapshot.as_ref()?)
+    }
+
+    pub(super) fn has_checks_to_set(&self) -> bool {
+        let at = self.detail.as_ref().zip(self.snapshot.as_ref());
+        at.is_some_and(|(detail, s)| detail.has_checks_to_set(s))
     }
 
     /// Whether there is a pull request whose story can be another one.

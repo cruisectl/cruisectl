@@ -195,6 +195,7 @@ impl Change<'_> {
         let is_part = match wish {
             Wish::Accept(_)
             | Wish::Decide { .. }
+            | Wish::LeaveRest(_)
             | Wish::DecideLoss { .. }
             | Wish::SetCheck { .. } => true,
             Wish::Sent(_) => is_with_team,

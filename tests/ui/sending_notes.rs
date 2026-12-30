@@ -1,7 +1,7 @@
 //! Notes on lines go back to the agent together with a text, and never to GitHub.
 
 use crossterm::event::KeyCode;
-use cruisectl::domain::work::{Hold, Noted, Phase, UserWish, WorkRequest, WorkView};
+use cruisectl::domain::work::{Hold, MessageIs, Noted, Phase, UserWish, WorkRequest, WorkView};
 use cruisectl::domain::*;
 use cruisectl::protocol::{ActionOutcome, DraftRequest, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -117,6 +117,23 @@ fn notes_go_along_with_the_text() {
     let here = |note| as_sent(note, Some(head()), false);
     let expected = vec![here(note(1, "Rename it")), here(note(2, "Why?"))];
     assert_eq!(sent(&ui.ctrl('s')), wish("Also for Visa", expected));
+}
+
+/// What is on a line is always for the code.
+#[test]
+fn with_notes_a_text_is_an_order_also_after_a_refused_answer() {
+    let mut s = work();
+    works_in(&mut s)[0].message_is = MessageIs::AboutAnswer;
+    let mut ui = open_work(s, red_page());
+    let effects = ui.keys("C");
+    let only_how = "This text only tells the agent how to answer.";
+    assert!(ui.shows(only_how), "{}", ui.text());
+    has_notes(
+        &mut ui,
+        &effects,
+        Some(draft(vec![note(1, "Rename it")], vec![])),
+    );
+    assert!(!ui.shows(only_how), "{}", ui.text());
 }
 
 #[test]

@@ -187,7 +187,7 @@ fn a_narrow_pane_shows_the_whole_way_on_several_rows() {
         ..with_shells(1)
     };
     show(&mut split.ui, both);
-    split.window("v");
+    split.list_beside('v');
     split.keys("/PAY-151");
     split.key(ENTER);
     split.keys("gs1");
@@ -195,7 +195,13 @@ fn a_narrow_pane_shows_the_whole_way_on_several_rows() {
     let first = "✓ Plan  ● Build  ○ Test  ○ Checks  ○ Your check";
     let at = usize::from(split.ui.place_of(first).1);
     let rows = split.ui.lines();
-    let ours = |row: &str| row.split('│').next().unwrap_or_default().trim().to_string();
+    let ours = |row: &str| {
+        row.split('│')
+            .next_back()
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    };
     assert_eq!(ours(&rows[at]), first);
     assert_eq!(ours(&rows[at + 1]), "○ Team  ○ Merge");
 }
@@ -313,25 +319,25 @@ fn an_agent_that_waits_does_not_look_busy() {
 #[test]
 fn only_the_pane_with_the_focus_shows_the_next_step() {
     let mut split = Split::columns((160, 45), &["alpha"]);
-    split.window("v");
+    split.list_beside('v');
     split.keys("/PAY-142");
     split.key(ENTER);
     split.keys("gs1");
     let step = "p  Send to the team";
     assert!(split.ui.shows(step), "{}", split.ui.text());
 
-    split.window("l");
+    split.window("h");
     let is_there = split.ui.shows("! Check what claude did");
     assert!(is_there, "{}", split.ui.text());
     assert!(!split.ui.shows(step), "{}", split.ui.text());
 
     // Beside another story, that step isn't for this one.
-    split.window("h");
-    split.window("v");
+    split.window("l");
+    split.list_beside('v');
     split.keys("/PAY-151");
     split.key(ENTER);
     split.keys("gs1");
-    split.window("l");
+    split.window("h");
     assert!(split.ui.shows("Works on it"), "{}", split.ui.text());
     assert_eq!(split.ui.places_of(step).len(), 1, "{}", split.ui.text());
 }

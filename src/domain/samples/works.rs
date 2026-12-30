@@ -35,6 +35,7 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
         | UserWish::HandBack
         | UserWish::Accept { .. }
         | UserWish::Decide { .. }
+        | UserWish::LeaveRest(_)
         | UserWish::DecideLoss { .. }
         | UserWish::Undo
         | UserWish::AskCopilot
@@ -422,6 +423,7 @@ pub fn work_views() -> Vec<WorkView> {
         part: None,
         parts: Vec::new(),
         was_stopped: true,
+        message_is: MessageIs::AboutAnswer,
     };
     let phases = [
         Phase::Queued,
@@ -474,6 +476,7 @@ pub fn work_views() -> Vec<WorkView> {
         left: None,
         conflict: Vec::new(),
         was_stopped: false,
+        message_is: MessageIs::Order,
         ..first.clone()
     });
     let rest: Vec<_> = rest.collect();
@@ -609,6 +612,7 @@ pub fn work_requests() -> Vec<WorkRequest> {
             criterion: CriterionId::of("Visa works"),
             way: Way::test("Visa pays", Some("tests/pay.rs")).expect("a check"),
         },
+        UserWish::LeaveRest("Good enough for now".into()),
     ];
     let wishes = wishes.map(|what| WorkRequest::Tell {
         work,

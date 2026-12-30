@@ -512,6 +512,7 @@ fn answers(work: &WorkView) -> Vec<(Cmd, &'static str)> {
     };
     let mut all = vec![
         (Cmd::Approve, go_on),
+        (Cmd::LeaveRest, "Call it good enough"),
         (Cmd::Rerun, again),
         (Cmd::WithoutCopilot, "Go on without Copilot"),
         (Cmd::Answer, ANSWER),

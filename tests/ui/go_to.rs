@@ -216,7 +216,7 @@ fn your_own_keys_are_shown() {
     ui.keys("X");
     assert!(is_on(&ui, "[Log"), "{}", ui.text());
 
-    ui.size = (120, 80);
+    ui.size = (120, 90);
     ui.keys("?");
     let words = ui.text();
     let words: Vec<_> = words.split_whitespace().collect();

@@ -287,11 +287,11 @@ fn the_page_says_that_a_comment_can_go_on() {
     assert!(!shown(cut(), false).contains(more));
 }
 
-fn finding(id: &str) -> Open {
+pub fn finding(id: &str) -> Open {
     Open::Finding(FindingId(id.into()))
 }
 
-fn point(id: &str, words: &str) -> AskedPoint {
+pub fn point(id: &str, words: &str) -> AskedPoint {
     AskedPoint {
         point: finding(id),
         finding: Some(AiFinding {
@@ -322,7 +322,7 @@ fn point(id: &str, words: &str) -> AskedPoint {
     }
 }
 
-fn dispute(points: Vec<AskedPoint>) -> Dispute {
+pub fn dispute(points: Vec<AskedPoint>) -> Dispute {
     Dispute {
         by: Some("opencode".into()),
         points,
@@ -1968,7 +1968,7 @@ fn a_reason_that_waits_is_not_sent_for_another_check() {
 }
 
 /// A point that an agent has seen in the app.
-fn point_of_the_app() -> AskedPoint {
+pub fn point_of_the_app() -> AskedPoint {
     let mut asked = point("trial/1", "It is paid twice");
     asked.finding.as_mut().expect("a finding").place = None;
     asked.trial = Some(PointTrial {

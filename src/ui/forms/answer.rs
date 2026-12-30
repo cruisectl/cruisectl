@@ -12,7 +12,7 @@ use super::noted::NoteList;
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
 use crate::domain::folder_changes::FolderOwner;
-use crate::domain::work::{Noted, UserWish, WorkId, WorkRequest, WorkView};
+use crate::domain::work::{MessageIs, Noted, UserWish, WorkId, WorkRequest, WorkView};
 use crate::domain::{BAR, Content, NotedBranch, NotesOf, ReviewDraft, Snapshot, Subject, quoted};
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
@@ -37,6 +37,9 @@ const TEXT: &str = "Text";
 const SEND: &str = "Send";
 /// However long the question is, the answer gets so many.
 const ROWS_OF_TEXT: u16 = 4;
+/// Unless notes on lines go along, which are always for the code.
+const ABOUT_ANSWER: &str = "This text only tells the agent how to answer. Say what to change in \
+    the code once this step is done.";
 const TOO_LONG: &str = "An answer has at most 10,000 characters. Make it shorter.";
 
 #[derive(Debug)]
@@ -51,6 +54,7 @@ struct AnswerForm {
     title: String,
     /// In lines. Those of others have a bar.
     about: Vec<String>,
+    message_is: MessageIs,
     /// The first visible row of them, and the last one that can be the first.
     top: Cell<usize>,
     last_top: Cell<usize>,
@@ -99,6 +103,7 @@ pub fn open(work: &WorkView, s: &Snapshot) -> Box<dyn Form> {
         title: title(work, &story),
         story,
         about: question(work),
+        message_is: work.message_is,
         top: Cell::default(),
         last_top: Cell::default(),
         room: Cell::new(1),
@@ -165,6 +170,7 @@ impl AnswerForm {
         if let Some(work) = open {
             self.seen = work.since;
             self.title = title(work, &self.story);
+            self.message_is = work.message_is;
             self.is_refused = false;
         }
         let news = Some(match open.map(|work| &work.hold) {
@@ -181,10 +187,11 @@ impl AnswerForm {
     /// The rows of the question that are visible. The rest is one key away.
     fn visible(&self, area: Rect) -> Vec<String> {
         let columns = usize::from(area.width);
-        let rows = self
-            .about
-            .iter()
-            .flat_map(|line| wrap_quoted(line, columns));
+        let is_about_answer = self.is_open && self.message_is == MessageIs::AboutAnswer;
+        let is_only_text = self.notes.chosen().is_empty();
+        let hint = (is_about_answer && is_only_text).then_some(ABOUT_ANSWER);
+        let lines = self.about.iter().map(String::as_str).chain(hint);
+        let rows = lines.flat_map(|line| wrap_quoted(line, columns));
         let rows: Vec<String> = rows.collect();
         let room = area.height.saturating_sub(FIXED_ROWS + ROWS_OF_TEXT);
         let room = usize::from(room).saturating_sub(self.notes.height());

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::agreed::{AboutChecks, SafeCriteria, TRIES, is_small, told_way};
 use super::build::Undo;
-use super::outside::{Assignment, Failure, Given, NoJob, Reading};
+use super::outside::{Assignment, Given, NoJob, Reading};
 use super::plan::{FORM_OF_CHECK, newest};
 use super::words::{
     Briefing, FACTS, HAS_CHANGED, READ_LITTLE, Words, also_called, limits_of, no_answer, refused,
@@ -15,7 +15,7 @@ use super::words::{
 };
 use crate::agent::{Rights, StepJob};
 use crate::domain::agreed::{
-    Agreed, Left, NoAnswer, State, objections_shape, read_objections, read_replies, replies_shape,
+    Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape,
 };
 use crate::domain::work::{Before, Conversation, Open, Step, StepRecord, Work};
 use crate::engine::create::projects_beside;
@@ -237,8 +237,7 @@ pub(super) fn read(record: &StepRecord, given: Option<&Given>, answer: Option<&V
     let answers = match answers {
         Ok(answers) => answers,
         Err(answer) if record.attempt < TRIES => {
-            let why = answer.to_string();
-            return refused(Failure { why, again: true }, answer.why == NoAnswer::Form);
+            return refused(answer);
         }
         Err(answer) => answer.said.with_rest(asked, left),
     };

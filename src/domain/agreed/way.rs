@@ -106,7 +106,7 @@ impl Way {
         }
     }
 
-    pub(super) fn seen(&self) -> SeenWay {
+    pub fn seen(&self) -> SeenWay {
         let text = |said: &Said| said.as_str().to_owned();
         match self {
             Self::Test { shows, path } => SeenWay::Test {

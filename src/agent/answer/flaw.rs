@@ -7,10 +7,10 @@ use crate::agent::words;
 use crate::ai;
 
 const NO_JSON: &str = "The agent's answer has no JSON";
-const CUT: &str = "The agent's answer ends too early";
+pub(super) const CUT: &str = "The agent's answer ends too early";
 /// It would fit, but that much isn't read as an answer.
 const TOO_LONG: &str = "The agent's answer is too long";
-const BROKEN: &str = "The agent's answer isn't valid JSON";
+pub(super) const BROKEN: &str = "The agent's answer isn't valid JSON";
 
 /// The first thing that is wrong and where, in one sentence that is safe to show. It has no full
 /// stop, as each reason of a failure.

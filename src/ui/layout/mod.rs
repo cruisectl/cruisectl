@@ -14,6 +14,7 @@
 //! - Weights keep the proportions, so the panes inside a row or column that
 //!   changes its size all take their part, not only the last one.
 //! - If several neighbors are equally long, the last used one gets the focus.
+//! - A new pane lies on the right or below, as with `splitright` and `splitbelow`.
 //! - A split always makes the sizes equal in its direction. Neovim does so
 //!   only if a single pane next to it in the same split is larger than the
 //!   halves.

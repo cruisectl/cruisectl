@@ -28,13 +28,13 @@ use super::findings::trial_note;
 use super::outside::{self, Assignment, Cut, Failure, NoJob, Outside, Reading, TestRun};
 use super::review::{earlier, numbered};
 use super::test_run::{why_app_not_known, why_not_set_up};
-use super::words::{Briefing, Words, also_called, limits_of, no_answer, refused};
+use super::words::{Briefing, Words, also_called, limits_of, no_answer};
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, app_script};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AppSettings, PORT_OF_STORY};
 use crate::domain::review::Said;
-use crate::domain::trial::{AskedTrial, NoTrial, TrialAnswer, TrialFinding, read_trial, shape};
+use crate::domain::trial::{AskedTrial, TrialAnswer, TrialFinding, read_trial, shape};
 use crate::domain::work::{
     Conversation, Event, LimitKind, Step, StepEnd, StepRecord, WorkPlace, Yield,
 };
@@ -650,7 +650,7 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, end: &AgentEnd) -> Readin
     };
     let answer = end.answer.as_ref();
     let trial = answer.map(|answer| read_trial(answer, &given.asked()));
-    let (why, is_form) = match trial {
+    let why = match trial {
         Some(Ok(trial)) => {
             return match end.out_of_memory {
                 // The system may have ended the app, and the agent only saw that it was gone. With
@@ -662,11 +662,11 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, end: &AgentEnd) -> Readin
                 _ => Reading::Tried(given.note(&trial)),
             };
         }
-        Some(Err(why)) => (why.to_string(), why == NoTrial::Form),
-        None => ("the agent gave no answer".into(), true),
+        Some(Err(why)) => why.to_string(),
+        None => "the agent gave no answer".into(),
     };
     let again = attempt < 2;
-    refused(Failure { why, again }, is_form)
+    Reading::WrongForm(Failure { why, again })
 }
 
 /// The agent was told not to write them, but it can have copied an output.

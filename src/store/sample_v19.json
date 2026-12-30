@@ -15164,14 +15164,16 @@
         "told": null
       },
       "work": {
-        "answer_retry": {
-          "guidance": [
-            "Name each comment"
-          ],
-          "is_refused": true,
-          "reason": "The agent's answer lacks `cannot`",
-          "step": "Fix"
-        },
+        "answer_retries": [
+          {
+            "guidance": [
+              "Name each comment"
+            ],
+            "is_refused": true,
+            "reason": "The agent's answer lacks `cannot`",
+            "step": "Fix"
+          }
+        ],
         "base": null,
         "begun": [],
         "branch": "feat/pay-148",

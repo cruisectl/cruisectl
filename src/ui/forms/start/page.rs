@@ -10,7 +10,7 @@ use crate::ui::app::hints::{Hint, place};
 use crate::ui::forms::fields::SendRow;
 use crate::ui::hits::{Pane, Target};
 use crate::ui::screens::View;
-use crate::ui::text::{fit, width, wrap};
+use crate::ui::text::{fit, width, wrap, wrap_quoted};
 
 /// So many rows a text of others can take. What the user fills in needs the room.
 const MOST_ROWS: usize = 4;
@@ -157,7 +157,7 @@ pub fn draw_long_trouble(frame: &mut Frame, inside: Rect, at: &Subject, view: &V
 
 /// The rows of a text, with a sign at the end if there are more.
 fn cut(text: &str, columns: usize) -> Vec<String> {
-    at_most(wrap(text, columns), MOST_ROWS, columns)
+    at_most(wrap_quoted(text, columns), MOST_ROWS, columns)
 }
 
 #[cfg(test)]

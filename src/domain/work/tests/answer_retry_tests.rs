@@ -31,7 +31,7 @@ fn tell(work: &Work, text: &str) -> Work {
 }
 
 fn guidance(work: &Work) -> Vec<&str> {
-    let retry = work.answer_retry.iter();
+    let retry = work.answer_retries.iter();
     let texts = retry.flat_map(|retry| &retry.guidance);
     texts.map(String::as_str).collect()
 }
@@ -50,10 +50,11 @@ fn what_the_user_says_about_a_refused_answer_is_no_order() {
 
         let again = tell(&asked_after(told, step, &refused()), "As a list");
         assert_eq!(guidance(&again), ["Name the steps", "As a list"]);
+        assert_eq!(again.answer_retries.len(), 1);
 
         let trying = until(again, step);
         let done = send(&trying, &well(&trying)).work;
-        assert_eq!(done.answer_retry, None, "{step:?}");
+        assert_eq!(done.answer_retries, [], "{step:?}");
     }
 }
 
@@ -63,7 +64,7 @@ fn an_agent_that_gives_up_has_heard_it() {
     let asked = asked_after(queued(), Step::Build, &refused());
     let trying = until(tell(&asked, "Name the steps"), Step::Build);
     let end = StepEnd::GaveUp("No key".into());
-    assert_eq!(send(&trying, &ends(&trying, end)).work.answer_retry, None);
+    assert_eq!(send(&trying, &ends(&trying, end)).work.answer_retries, []);
 }
 
 #[test]
@@ -94,7 +95,7 @@ fn a_pause_does_not_lose_it() {
         let stopped = send(&paused, &ends(&paused, end)).work;
         assert_eq!(guidance(&stopped), ["Name the steps"]);
         // Nobody knows whether that answer would have had the form.
-        assert!(stopped.answer_retry.is_some_and(|retry| !retry.is_refused));
+        assert!(stopped.answer_retries.iter().all(|retry| !retry.is_refused));
         holds.push((stopped.hold.expect("a pause"), stopped.counts.failed));
     }
     assert!(holds.iter().all(|hold| *hold == holds[0]), "{holds:?}");
@@ -143,7 +144,7 @@ fn it_waits_while_other_steps_run() {
     let told = tell(&broke, "Use a list");
     let reviewed = until(told, Step::Review);
     assert_eq!(guidance(&reviewed), ["Name the criterion"]);
-    assert_eq!(send(&reviewed, &well(&reviewed)).work.answer_retry, None);
+    assert_eq!(send(&reviewed, &well(&reviewed)).work.answer_retries, []);
 }
 
 #[test]
@@ -158,14 +159,46 @@ fn while_another_step_is_next_a_message_is_an_order() {
 fn a_refused_answer_leaves_nothing_behind_once_another_try_has_the_form() {
     let trying = until(queued(), Step::Plan);
     let once = send(&trying, &ends(&trying, refused())).work;
-    assert!(once.answer_retry.is_some());
+    assert!(!once.answer_retries.is_empty());
     let again = until(once, Step::Plan);
-    assert_eq!(send(&again, &well(&again)).work.answer_retry, None);
+    assert_eq!(send(&again, &well(&again)).work.answer_retries, []);
+}
+
+/// Whoever reviews hears it, however many answers of another step were refused since.
+#[test]
+fn each_step_keeps_its_own() {
+    let asked = asked_after(queued(), Step::Review, &refused());
+    let told = tell(&asked, "Name the criterion");
+    let broke = asked_after(told, Step::Review, &broken());
+    let fixing = tell(&broke, "Use a list");
+    let asked = asked_after(fixing, Step::Fix, &refused());
+    let told = tell(&asked, "Name the steps");
+    let words = |step| told.answer_retry(step).map(|retry| &retry.guidance[..]);
+    assert_eq!(
+        words(Step::Review),
+        Some(&["Name the criterion".into()][..])
+    );
+    assert_eq!(words(Step::Fix), Some(&["Name the steps".into()][..]));
+
+    let fixing = until(told, Step::Fix);
+    let fixed = send(&fixing, &well(&fixing)).work;
+    assert_eq!(guidance(&fixed), ["Name the criterion"]);
+}
+
+#[test]
+fn the_user_can_know_what_a_message_is_about() {
+    let asked = asked_after(queued(), Step::Build, &refused());
+    assert_eq!(asked.message_is(), MessageIs::AboutAnswer);
+    let broke = asked_after(queued(), Step::Build, &broken());
+    assert_eq!(broke.message_is(), MessageIs::Order);
 }
 
 #[test]
 fn what_was_wrong_with_an_answer_stays_until_another_one_has_the_form() {
-    let reason = |work: &Work| work.answer_retry.clone().and_then(|retry| retry.reason);
+    let reason = |work: &Work| {
+        let retry = work.answer_retries.first();
+        retry.and_then(|retry| retry.reason.clone())
+    };
     let other = |why: &str| StepEnd::WrongForm {
         why: why.into(),
         again: true,

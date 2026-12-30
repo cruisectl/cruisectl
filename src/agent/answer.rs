@@ -1,6 +1,7 @@
 //! Asks for an answer in a form, and finds it in what the agent said last. For programs that
 //! can't check the form, or not each of ours.
 
+mod again;
 mod flaw;
 
 use std::collections::HashSet;
@@ -11,6 +12,7 @@ use serde::de::{
 };
 use serde_json::{Map, Value, de::Deserializer as Stream};
 
+use self::again::flaw_of_next;
 use crate::agent::words::shown;
 use crate::ai;
 use crate::domain::must_say::is_marked;
@@ -29,7 +31,8 @@ pub(super) fn ask_for(shape: &Value) -> String {
 /// answer. An agent can also try out an answer first, or quote one, such as from a repo. So if
 /// more than one object has the form, there is none, unless they are the same. The one has to
 /// begin a line, and has no name twice: only the last of the two would be read, and nobody
-/// would hear of the other one.
+/// would hear of the other one. It is none either if the agent answers once more after it and
+/// that can't be read, see [`flaw_of_next`].
 ///
 /// If there is none, it is the first thing that is wrong, in one sentence that is safe to show.
 pub(super) fn check(text: &str, shape: &Value) -> Result<Value, String> {
@@ -46,8 +49,11 @@ pub(super) fn check(text: &str, shape: &Value) -> Result<Value, String> {
         }
         raw.push(object);
     }
-    begins_a_line(text, &raw)?;
-    Ok(shown(&answer))
+    let end = last_end(text, &raw)?;
+    match flaw_of_next(&text[end..], &answer, shape) {
+        Some(flaw) => Err(flaw),
+        None => Ok(shown(&answer)),
+    }
 }
 
 /// The object with the form, if it has it after the slips that don't matter: a part that may be
@@ -105,23 +111,27 @@ fn is_list_of_texts(shape: &Value) -> bool {
         && shape["items"]["type"] == "string"
 }
 
-/// One of the objects has to be in the text where a line begins, and none of those there may have
-/// a name twice.
-fn begins_a_line(text: &str, objects: &[Value]) -> Result<(), &'static str> {
+/// Where the last of these objects ends in the text, if it begins a line there. Otherwise it is
+/// what is wrong, also if one of them has a name twice.
+fn last_end(text: &str, objects: &[Value]) -> Result<usize, &'static str> {
     let mut start = 0;
-    let mut is_there = false;
+    let mut end = None;
     for line in text.split_inclusive('\n') {
-        let rest = &text[start..];
+        let (at, rest) = (start, &text[start..]);
         start += line.len();
-        let is_one = line.trim_start().starts_with('{')
-            && first::<Value>(rest).is_ok_and(|(object, _)| objects.contains(&object));
-        if is_one && first::<Unambiguous>(rest).is_err() {
-            return Err("The agent's answer has the same name twice");
+        if !line.trim_start().starts_with('{') {
+            continue;
         }
-        is_there |= is_one;
+        let Ok((object, length)) = first::<Value>(rest) else {
+            continue;
+        };
+        if objects.contains(&object) {
+            let twice = |_| "The agent's answer has the same name twice";
+            first::<Unambiguous>(rest).map_err(twice)?;
+            end = Some(at + length);
+        }
     }
-    let why = "The agent's answer doesn't begin on a line of its own";
-    is_there.then_some(()).ok_or(why)
+    end.ok_or("The agent's answer doesn't begin on a line of its own")
 }
 
 /// What the text begins with, whatever comes after it, and how long that is.
@@ -530,8 +540,7 @@ left out:
             format!("{ANSWER}\nThat is all."),
             format!("{ANSWER}\n```\nThat is all."),
             format!("```json\n{ANSWER}\n```\nI also ran the tests."),
-            format!("{ANSWER}\n{{\"steps\": 1}}"),
-            format!("{ANSWER}\n{{\"steps\": [\"x\"], \"cannot"),
+            format!("{ANSWER}\n{{\"other\": 1}}"),
             format!("{ANSWER}\nIt says {{}}.\n{ANSWER}"),
         ] {
             assert_eq!(find(&text, &shape()), answer, "{text}");

@@ -243,7 +243,7 @@ fn in_the_output_of_a_program_it_is_the_row_where_the_user_reads() {
 #[test]
 fn of_several_panes_only_the_one_with_the_keys_counts() {
     let mut split = Split::columns(LARGE, &["alpha"]);
-    split.window("vL");
+    split.list_beside('v');
     assert!(split.ui.app.chosen_place().is_some(), "a list");
     split.window("h");
     split.ui.buffer();

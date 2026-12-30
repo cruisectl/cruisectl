@@ -5,8 +5,8 @@ use std::time::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use cruisectl::domain::agreed::{Agreed, read_checks, read_objections, read_replies};
 use cruisectl::domain::work::{
-    Change, Hold, LeftOver, Need, Open, OrderId, Phase, Step, UserWish, WorkPage, WorkRequest,
-    WorkView,
+    Change, Hold, LeftOver, MessageIs, Need, Open, OrderId, Phase, Step, UserWish, WorkPage,
+    WorkRequest, WorkView,
 };
 use cruisectl::domain::{Person, Readiness, ReadyAnswer, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToUi};
@@ -203,6 +203,29 @@ fn the_user_answers_in_their_own_words() {
     ui.app
         .on_message(outcome(number, ActionOutcome::Done(String::new())));
     assert!(!ui.shows("The big one"), "{}", ui.text());
+}
+
+const ONLY_HOW: &str = "This text only tells the agent how to answer.";
+
+/// Nothing else tells them why the agent changes nothing for it.
+#[test]
+fn the_user_reads_what_a_text_about_a_refused_answer_does() {
+    let asking = |message_is| {
+        let mut s = asking(Hold::Needs(Need::StepFailed {
+            step: Step::Build,
+            why: "The agent gave no answer in the form that it was asked for".into(),
+        }));
+        works_in(&mut s)[0].message_is = message_is;
+        s
+    };
+    let mut ui = opened(asking(MessageIs::AboutAnswer));
+    ui.size = (80, 24);
+    ui.keys("C");
+    insta::assert_snapshot!(ui.text());
+
+    let mut ui = opened(asking(MessageIs::Order));
+    ui.keys("C");
+    assert!(!ui.shows(ONLY_HOW), "{}", ui.text());
 }
 
 /// The agent and its service get to know it.

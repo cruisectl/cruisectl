@@ -1,7 +1,7 @@
 //! Stories in panes. The one in the pane with the focus is the open story of the
 //! app, as on every other screen. The others wait here until it is their turn.
 
-use super::panes::{LIST, Panes};
+use super::panes::Panes;
 use super::{App, Kind};
 use crate::domain::{ItemRef, Snapshot};
 use crate::ui::layout::{PaneId, Shows};
@@ -41,7 +41,9 @@ impl App {
         let shown = self.panes.tabs.shows(pane);
         let next = match &self.detail {
             Some(detail) => Shows::Item(detail.scene().0),
-            None if matches!(shown, Some(Shows::Item(_))) && !self.panes.awaits_story() => LIST,
+            None if matches!(shown, Some(Shows::Item(_))) && !self.panes.awaits_story() => {
+                return self.leave_pane();
+            }
             None => return,
         };
         if shown != Some(&next) {
@@ -74,8 +76,17 @@ impl App {
         }
     }
 
-    /// Opens a story in any pane, whatever is there.
+    /// Opens a story in any pane, whatever is there. If another pane has it already, it
+    /// opens there.
     pub(super) fn put_story(&mut self, pane: PaneId, detail: Detail) {
+        let open = self.panes.pane_with(&Shows::Item(detail.scene().0));
+        let pane = match open.filter(|open| *open != pane) {
+            Some(open) => {
+                self.arrange(self.panes.tabs.focus_on(open));
+                open
+            }
+            None => pane,
+        };
         self.panes.awaited.remove(&pane);
         self.panes.forget_start(pane);
         if self.panes.is_shown && pane == self.panes.focused() {
@@ -88,6 +99,21 @@ impl App {
         self.panes.set(self.panes.tabs.show(pane, item));
         let way = Vec::new();
         self.panes.stories.insert(pane, Shelved { detail, way });
+    }
+
+    /// Instead of a session that has no terminal, its recorded output, if there is one.
+    pub(super) fn show_output(&mut self, pane: PaneId, output: Option<Detail>) {
+        let open = |detail: &Detail| self.panes.pane_with(&Shows::Item(detail.scene().0));
+        let open = output.as_ref().and_then(open);
+        let output = output.filter(|_| open.is_none());
+        if let Some(output) = output {
+            return self.put_story(pane, output);
+        }
+        let has_keys = pane == self.panes.focused();
+        self.panes.give_up(pane);
+        if let Some(open) = open.filter(|_| has_keys) {
+            self.arrange(self.panes.tabs.focus_on(open));
+        }
     }
 
     /// After a snapshot: opens the stories from the last time, and closes those
@@ -119,9 +145,11 @@ impl App {
         }
         for (pane, text) in gone {
             self.panes.awaited.remove(&pane);
-            self.panes.set(self.panes.tabs.show(pane, LIST));
+            self.panes.leave(pane);
             self.messages.inform(&text);
         }
+        // The pane with the focus may be gone, and the next one can have a story.
+        self.take_story_out();
     }
 }
 

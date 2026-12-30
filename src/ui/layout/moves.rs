@@ -19,24 +19,33 @@ pub enum Zone {
 }
 
 impl Tab {
-    /// Puts a new pane to the left of the focused one or above it, and gives it
+    /// Puts a new pane to the right of the focused one or below it, and gives it
     /// the focus. `None` if the tab has too many panes or splits already, or if
     /// the pane is not new.
     pub(super) fn split(&self, new: PaneId, flow: Flow) -> Option<Self> {
-        let side = match flow {
-            Flow::Row => Direction::Left,
-            Flow::Column => Direction::Up,
-        };
-        self.with_new(new, self.focused, side)
+        self.with_new(new, self.focused, flow.forward())
+    }
+
+    /// Like [`split`](Self::split), but behind all that lies on that side of the
+    /// focused pane in the same split.
+    pub(super) fn split_behind(&self, new: PaneId, flow: Flow) -> Option<Self> {
+        self.with_root(new, &self.root.behind(self.focused, new, flow), flow)
     }
 
     /// Like [`split`](Self::split), on any side of any pane.
     pub(super) fn with_new(&self, new: PaneId, onto: PaneId, side: Direction) -> Option<Self> {
-        if self.has(new) || !self.has(onto) || self.root.count() >= MAX_PANES {
+        if !self.has(onto) {
             return None;
         }
-        let root = self.root.beside(onto, new, side);
-        let tab = self.rearranged(root.equal_around(side.flow(), new))?;
+        self.with_root(new, &self.root.beside(onto, new, side), side.flow())
+    }
+
+    /// With the tree that has the new pane.
+    fn with_root(&self, new: PaneId, root: &Node, flow: Flow) -> Option<Self> {
+        if self.has(new) || self.root.count() >= MAX_PANES {
+            return None;
+        }
+        let tab = self.rearranged(root.equal_around(flow, new))?;
         Some(tab.focus_on(new))
     }
 
@@ -64,7 +73,6 @@ impl Tab {
     }
 
     /// Closes all panes but the focused one.
-    #[cfg(test)]
     #[must_use]
     pub fn only(&self) -> Self {
         Self::new(&self.name, self.focused)
@@ -92,6 +100,32 @@ impl Tab {
         let first = borders.iter().find(|(_, cells)| *cells == longest);
         let next = used.or(first.map(|(pane, _)| *pane));
         next.map_or_else(|| self.clone(), |pane| self.focus_on(pane))
+    }
+
+    /// Moves the focus to the next pane in reading order, and from the last one to
+    /// the first.
+    #[must_use]
+    pub fn focus_next(&self) -> Self {
+        self.focus_after(&self.root.panes())
+    }
+
+    #[must_use]
+    pub fn focus_previous(&self) -> Self {
+        let panes = self.root.panes().into_iter().rev();
+        self.focus_after(&panes.collect::<Vec<_>>())
+    }
+
+    /// Goes back to the pane that had the focus before.
+    #[must_use]
+    pub fn focus_last(&self) -> Self {
+        let last = self.last_focused();
+        last.map_or_else(|| self.clone(), |pane| self.focus_on(pane))
+    }
+
+    fn focus_after(&self, panes: &[PaneId]) -> Self {
+        let mut all = panes.iter().chain(panes);
+        let next = all.find(|pane| **pane == self.focused).and(all.next());
+        next.map_or_else(|| self.clone(), |pane| self.focus_on(*pane))
     }
 
     /// Gives a pane the focus.

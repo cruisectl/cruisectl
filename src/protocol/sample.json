@@ -1,5 +1,7 @@
 {
-  "new_meanings": ["SendBack after an answer form rejection guides the retry of that step."],
+  "new_meanings": [
+    "SendBack after an answer form rejection guides the retry of that step."
+  ],
   "to_engine": [
     [
       {
@@ -3490,6 +3492,20 @@
                     }
                   }
                 }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "LeaveRest": "Good enough for now"
               },
               "work": "00000000-0000-0000-0000-000000000001"
             }
@@ -9747,6 +9763,7 @@
               ]
             },
             "me": "a1",
+            "message_is": "AboutAnswer",
             "part": null,
             "parts": [],
             "phase": {
@@ -9824,6 +9841,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [
               {
@@ -9892,6 +9910,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": {
               "number": 1,
               "of": 4,
@@ -9939,6 +9958,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Clean",
@@ -9980,6 +10000,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "WithTeam",
@@ -10016,6 +10037,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Merged",
@@ -10059,6 +10081,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Dropped",
@@ -10102,6 +10125,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10145,6 +10169,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10186,6 +10211,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10226,6 +10252,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10276,6 +10303,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10323,6 +10351,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10374,6 +10403,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10422,6 +10452,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10460,6 +10491,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10507,6 +10539,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10554,6 +10587,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10601,6 +10635,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10644,6 +10679,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10682,6 +10718,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10729,6 +10766,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10810,6 +10848,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10894,6 +10933,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10941,6 +10981,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -10979,6 +11020,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11024,6 +11066,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11105,6 +11148,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11235,6 +11279,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11278,6 +11323,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11321,6 +11367,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11366,6 +11413,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11413,6 +11461,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11464,6 +11513,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11543,6 +11593,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11583,6 +11634,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11632,6 +11684,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11679,6 +11732,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11733,6 +11787,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11778,6 +11833,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11818,6 +11874,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11873,6 +11930,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11918,6 +11976,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -11971,6 +12030,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -12027,6 +12087,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -12117,6 +12178,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -12164,6 +12226,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -12211,6 +12274,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -12261,6 +12325,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -12304,6 +12369,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -12347,6 +12413,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -12397,6 +12464,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -12449,6 +12517,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -12499,6 +12568,7 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Checking",
@@ -12562,6 +12632,7 @@
             },
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Queued",
@@ -12620,6 +12691,7 @@
             },
             "left": null,
             "me": null,
+            "message_is": "Order",
             "part": null,
             "parts": [],
             "phase": "Queued",
@@ -18425,6 +18497,368 @@
                         "reason": "It is meant so."
                       }
                     ]
+                  }
+                },
+                "trial": null,
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Work": {
+                "earlier": 0,
+                "earlier_notes": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "notes": [],
+                "plan": null,
+                "review": null,
+                "setup": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": null,
+                "title": null,
+                "to_settle": {
+                  "since": "1970-01-01T00:00:03Z",
+                  "what": {
+                    "Left": {
+                      "by": "opencode",
+                      "checked": [
+                        "The form"
+                      ],
+                      "description": null,
+                      "left_out": {
+                        "checked": 3,
+                        "high": 1,
+                        "low": 2,
+                        "needless": 1
+                      },
+                      "points": [
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "not_done",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": "Wants",
+                            "id": "f1",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "NoFile",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": "Open",
+                            "weight": "low",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f1"
+                          },
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "has_picture": true,
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
+                        },
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "not_described",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": {
+                              "Rejects": "Nobody pays in yen"
+                            },
+                            "id": "f2",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "NoLine",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": {
+                              "Fixed": "a1b2c3"
+                            },
+                            "weight": "high",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f2"
+                          },
+                          "reason": "Nobody pays in yen",
+                          "trial": null
+                        },
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "not_needed",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": null,
+                            "id": "f3",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "Unread",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": {
+                              "Rejected": {
+                                "reason": "Nobody pays in yen",
+                                "reply": "NotYet"
+                              }
+                            },
+                            "weight": "low",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f3"
+                          },
+                          "reason": "Nobody pays in yen",
+                          "trial": null
+                        },
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "code",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": "Wants",
+                            "id": "f4",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "Yes",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": {
+                              "Rejected": {
+                                "reason": "Nobody pays in yen",
+                                "reply": "No"
+                              }
+                            },
+                            "weight": "high",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f4"
+                          },
+                          "reason": "Nobody pays in yen",
+                          "trial": null
+                        },
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "not_done",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": {
+                              "Rejects": "Nobody pays in yen"
+                            },
+                            "id": "f5",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "NoFile",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": {
+                              "Rejected": {
+                                "reason": "Nobody pays in yen",
+                                "reply": "Agrees"
+                              }
+                            },
+                            "weight": "low",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f5"
+                          },
+                          "reason": "Nobody pays in yen",
+                          "trial": null
+                        },
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "not_described",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": null,
+                            "id": "f6",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "NoLine",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": {
+                              "Gone": {
+                                "fixed": "a1b2c3"
+                              }
+                            },
+                            "weight": "high",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f6"
+                          },
+                          "reason": "Nobody pays in yen",
+                          "trial": null
+                        },
+                        {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "editor": null,
+                                "is_yours": true,
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "editor": null,
+                                "is_yours": false,
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "editor": null,
+                                "is_yours": false,
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "editor": "sam",
+                                "is_yours": false,
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
+                          "criterion": null,
+                          "echo": {
+                            "bot": "helper[bot]",
+                            "editor": "lena",
+                            "stranger": "mallory"
+                          },
+                          "finding": null,
+                          "is_answer_lost": true,
+                          "point": {
+                            "Remark": "IC_1"
+                          },
+                          "reason": null,
+                          "trial": null
+                        }
+                      ]
+                    }
                   }
                 },
                 "trial": null,

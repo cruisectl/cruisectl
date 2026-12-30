@@ -521,6 +521,43 @@ async fn the_reviewer_hears_what_is_worth_another_round() {
     assert!(!words.contains("{all}"));
 }
 
+/// The user says that it is good enough. Nobody works or reviews any more after that, and the
+/// finding and the reason stay.
+#[tokio::test(start_paused = true)]
+async fn what_three_rounds_have_left_can_be_good_enough() {
+    let still = || says("still_there");
+    let turns = [
+        finds_one(),
+        Turn::fixes("+yen"),
+        still(),
+        Turn::fixes("+more yen"),
+        still(),
+        Turn::fixes("+all yen"),
+        still(),
+    ];
+    let (stage, id) = office(turns).await;
+    let reason = crate::domain::review::Said::of("Good enough for now").expect("words");
+    let early = stage.works.leave_rest(id, reason.clone()).await;
+    assert!(early.is_err());
+    let hold = stage.until_held(id).await;
+    let point = point(&stage, id);
+    assert_eq!(hold, Hold::Needs(Need::RoundsUsed(vec![point.clone()])));
+    let before = jobs(&stage).len();
+
+    let said = stage.works.leave_rest(id, reason.clone()).await;
+
+    assert_eq!(said, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(jobs(&stage).len(), before);
+    let kept = only_finding(&stage, id);
+    let notes = notes(&stage, id);
+    let decided = notes.iter().find(|note| note.id == kept.id.0);
+    let decided = &decided.expect("the decision").json;
+    assert!(decided.to_string().contains(reason.as_str()), "{decided}");
+    let again = stage.works.leave_rest(id, reason).await;
+    assert!(again.is_err());
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_small_finding_is_kept_but_starts_nothing() {
     let small = review("met", &json!([finding("An odd name", "low")]), &json!([]));
