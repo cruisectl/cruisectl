@@ -59,9 +59,11 @@ pub use private::{Places, Private, StoryNames, UntoldKey, is_two_short_words};
 pub(crate) use private::{safe_words, without_home};
 pub use proven::{Criteria, Proven, proven};
 pub use reason::reason;
-pub use reviewed::{Reviewed, Shown, reviewed};
+pub use reviewed::{Reviewed, Shown, count_of, reviewed};
 pub use stricter::{stricter, stricter_without_keys};
-pub use summary::{AgentWords, Count, SecondReview, SummaryFacts, TestsRun, summary};
+pub use summary::{
+    AgentWords, AppTrial, Count, SecondReview, SummaryFacts, TestsRun, TrialCount, summary,
+};
 pub use template::{
     Filled, Filling, Section, Template, TemplateAt, choose_template, fill, find_template, headings,
     is_same_heading, summary_heading,
