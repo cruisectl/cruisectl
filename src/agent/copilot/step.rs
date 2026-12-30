@@ -7,33 +7,23 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use super::NAME;
 use super::fault::{Fault, is_refused_level, is_refused_login};
 use super::meter::{Used, micro_dollars};
 use super::start::tools;
-use super::{NAME, failed};
 use crate::agent::answer;
 use crate::agent::doing::Doing;
-use crate::agent::ending::{NO_ANSWER, wrong_form};
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
+use crate::agent::seen::{SeenStep, StepOutput};
 use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, PriceOf, Sign, StepJob};
-use crate::domain::work::{AgentNow, LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{AgentNow, LimitKind, Spent};
 
 /// More would help nobody.
 const MOST_REFUSED: usize = 50;
 /// In bytes, for the name of a tool in a question.
 const MOST_NAME: usize = 40;
-
-/// How far its output is.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum State {
-    Open,
-    /// The last event was the end of all work.
-    Complete,
-    /// A line that nobody can read came since then.
-    Unreadable,
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ModelState {
@@ -62,7 +52,7 @@ pub(crate) struct Copilot {
     /// The tools that still run, by their ID.
     begun: HashMap<String, String>,
     doing: Doing,
-    state: State,
+    output: StepOutput,
     /// How it runs in another way than we asked for.
     strange: Option<String>,
     /// What went wrong, unless the agent went on since.
@@ -95,7 +85,7 @@ impl Copilot {
             is_over: false,
             begun: HashMap::new(),
             doing: Doing::default(),
-            state: State::Open,
+            output: StepOutput::Open,
             strange: None,
             fault: None,
             refused: Vec::new(),
@@ -128,7 +118,7 @@ impl Copilot {
             self.is_over = true;
             return vec![Sign::Over];
         }
-        self.state = State::Open;
+        self.output = StepOutput::Open;
         self.model = ModelState::Asked;
         vec![Sign::Alive]
     }
@@ -138,7 +128,7 @@ impl Copilot {
         if mem::replace(&mut self.model, ModelState::Answered) == ModelState::Asked {
             self.turns += 1;
         }
-        self.state = State::Open;
+        self.output = StepOutput::Open;
         let text = answer["content"].as_str().unwrap_or_default();
         self.fault = Fault::in_words(text);
         if text.trim().is_empty() || self.fault.is_some() {
@@ -156,7 +146,7 @@ impl Copilot {
     }
 
     fn begin(&mut self, call: &Value) -> Sign {
-        self.state = State::Open;
+        self.output = StepOutput::Open;
         let tool = call["toolName"].as_str().unwrap_or_default();
         let id = call["toolCallId"].as_str().unwrap_or_default();
         self.begun.insert(id.into(), tool.into());
@@ -195,41 +185,6 @@ impl Copilot {
         sign
     }
 
-    fn step_end(&self, code: Option<i32>, answer: Option<&Result<Value, String>>) -> StepEnd {
-        if let Some(why) = &self.strange {
-            return failed(why.clone(), false);
-        }
-        if self.is_over {
-            return StepEnd::Limit(LimitKind::Turns);
-        }
-        if let Some(fault) = &self.fault {
-            return fault.end();
-        }
-        let with_code = code
-            .map(|code| format!(" (exit code {code})"))
-            .unwrap_or_default();
-        if self.state == State::Unreadable {
-            let why = format!(
-                "{NAME} wrote a line that cruisectl can't read, and then no result{with_code}"
-            );
-            return failed(why, true);
-        }
-        if self.state != State::Complete {
-            return failed(format!("{NAME} stopped without a result{with_code}"), true);
-        }
-        if code != Some(0) {
-            return failed(format!("{NAME} failed{with_code}"), true);
-        }
-        if self.turns == 0 {
-            return failed(format!("{NAME} ended without doing anything"), true);
-        }
-        match answer {
-            Some(Err(why)) => wrong_form(why),
-            None if self.shape.is_some() => wrong_form(NO_ANSWER),
-            _ => StepEnd::Done(Yield::Nothing),
-        }
-    }
-
     fn spent(&self, code: Option<i32>, took: Duration) -> Spent {
         let told = self.nano.map(|nano| nano.saturating_sub(self.nano_before));
         let told = told.filter(|nano| *nano > 0).map(micro_dollars);
@@ -266,7 +221,7 @@ impl Program for Copilot {
         // The start of a longer line could look like a whole one.
         let event = (line.len() <= MOST_LINE).then(|| serde_json::from_slice(line).ok());
         let Some(event @ Value::Object(_)) = event.flatten() else {
-            self.state = State::Unreadable;
+            self.output = StepOutput::Unreadable;
             self.last_text = None;
             self.doing.lose();
             return vec![Sign::Alive];
@@ -289,7 +244,7 @@ impl Program for Copilot {
                 self.fault = Some(fault);
                 return vec![sign];
             }
-            "result" => self.state = State::Complete,
+            "result" => self.output = StepOutput::Complete,
             _ => {}
         }
         vec![Sign::Alive]
@@ -304,11 +259,20 @@ impl Program for Copilot {
     }
 
     fn end(&self, code: Option<i32>, took: Duration) -> AgentEnd {
-        let shape = self.shape.as_ref();
-        let answer = shape.zip(self.last_text.as_ref());
-        let answer = answer.map(|(shape, text)| answer::check(text, shape));
-        let end = self.step_end(code, answer.as_ref());
-        let answer = answer.and_then(Result::ok);
+        let seen = SeenStep {
+            name: NAME,
+            strange: self.strange.as_deref(),
+            limit: self.is_over.then_some(LimitKind::Turns),
+            fault: self.fault.as_ref().map(Fault::end),
+            output: self.output,
+            // Another code has a reason, and that nothing was done isn't it.
+            is_idle: self.turns == 0 && code == Some(0),
+            code,
+            bad_code: "failed",
+            shape: self.shape.as_ref(),
+            last_text: self.last_text.as_deref(),
+        };
+        let (end, answer) = seen.end();
         let words = match (&self.strange, &self.fault) {
             (Some(why), _) => advice(why),
             (None, Some(fault)) if !self.is_over => fault.words.clone(),
@@ -316,7 +280,7 @@ impl Program for Copilot {
             _ => self.last_words.text(),
         };
         AgentEnd {
-            answer: answer.filter(|_| matches!(end, StepEnd::Done(_))),
+            answer,
             words,
             refused: self.refused.clone(),
             spent: self.spent(code, took),
