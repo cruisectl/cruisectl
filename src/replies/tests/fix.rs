@@ -353,7 +353,7 @@ fn an_agent_can_say_only_why_not() {
 #[test]
 fn an_agent_has_to_say_that_nothing_stops_it() {
     let shape = order(vec![asked("a", ANNA, "Why?")]).shape;
-    let find = |text: &str| crate::agent::opencode_answer(text, &shape);
+    let find = |text: &str| crate::agent::opencode_answer(text, &shape).ok();
     assert_eq!(find("{}"), None);
     assert_eq!(find("{\"cannot\": null}"), Some(json!({"cannot": null})));
 }

@@ -3,14 +3,14 @@
 
 use serde_json::{Map, Value};
 
+use super::flaw::{self, BROKEN, CUT, TWICE};
 use super::{Unambiguous, first, fix_slips};
 
-/// Whether it answers once more: with an object that is cut off, with a part of the form in one
-/// that can't be read or has a name twice, or with another value for a part.
-pub(super) fn is_answered_again(after: &str, answer: &Value, shape: &Value) -> bool {
-    let Some(parts) = shape["properties"].as_object() else {
-        return false;
-    };
+/// What is wrong with the next answer, if it answers once more: with an object that is cut off,
+/// with a part of the form in one that can't be read or has a name twice, or with another value
+/// for a part.
+pub(super) fn flaw_of_next(after: &str, answer: &Value, shape: &Value) -> Option<String> {
+    let parts = shape["properties"].as_object()?;
     let last_part = last_part(after, parts);
     let mut start = 0;
     while let Some(next) = after[start..].find('{') {
@@ -18,17 +18,22 @@ pub(super) fn is_answered_again(after: &str, answer: &Value, shape: &Value) -> b
         start = match first::<Value>(&after[at..]) {
             Ok((object, length)) => {
                 let end = at + length;
-                if says_else(&object, answer, parts) || has_part_twice(&after[at..end], parts) {
-                    return true;
+                let next = &after[at..end];
+                if has_part_twice(next, parts) {
+                    return Some(TWICE.into());
+                }
+                if says_else(&object, answer, parts) {
+                    return Some(flaw::of(next, shape));
                 }
                 end
             }
-            Err(error) if error.is_eof() || last_part > Some(at) => return true,
+            Err(error) if error.is_eof() => return Some(CUT.into()),
+            Err(_) if last_part > Some(at) => return Some(BROKEN.into()),
             // Such as code.
             Err(_) => at + 1,
         };
     }
-    false
+    None
 }
 
 /// Where a name of the form is followed by a colon for the last time, with or without quotes.
@@ -72,7 +77,7 @@ mod tests {
 
     use serde_json::json;
 
-    use super::super::find;
+    use super::super::check;
     use super::*;
 
     fn shape() -> Value {
@@ -91,28 +96,42 @@ mod tests {
 
     #[test]
     fn a_draft_does_not_count_if_the_real_answer_can_not_be_read() {
-        for real in [
-            "{\"cannot\": \"The comment is wr",
-            "{",
-            "{\"steps\": [\"a\"], \"cannot\": \"It says \"no\" there\"}",
-            "{'steps': ['a'], 'cannot' : 'No'}",
-            "{cannot: \"No\"}",
-            "{'cannot' : 'No'}",
-            "{\"cannot\": \"No\", \"why\": 1}",
-            "{\"cannot\": [\"No\"]}",
-            "{\"steps\": 1}",
-            "{\"answer\": {\"cannot\": \"No\"}}",
-            "{\"answers\": [{\"cannot\": \"No\"}]}",
-            "It is {\"cannot\": \"No\", }",
+        let lacks = "The agent's answer lacks `steps`";
+        for (real, why) in [
+            ("{\"cannot\": \"The comment is wr", CUT),
+            ("{", CUT),
+            (
+                "{\"steps\": [\"a\"], \"cannot\": \"It says \"no\" there\"}",
+                BROKEN,
+            ),
+            ("{'steps': ['a'], 'cannot' : 'No'}", BROKEN),
+            ("{cannot: \"No\"}", BROKEN),
+            ("{'cannot' : 'No'}", BROKEN),
+            ("{\"cannot\": \"No\", \"why\": 1}", lacks),
+            ("{\"cannot\": [\"No\"]}", lacks),
+            (
+                "{\"steps\": 1}",
+                "The agent's answer has a number in `steps` instead of a list",
+            ),
+            ("{\"answer\": {\"cannot\": \"No\"}}", lacks),
+            ("{\"answers\": [{\"cannot\": \"No\"}]}", lacks),
+            ("It is {\"cannot\": \"No\", }", BROKEN),
         ] {
             let text = format!("Such as\n{DRAFT}\nMy answer:\n{real}");
-            assert_eq!(find(&text, &shape()), None, "{real}");
+            assert_eq!(check(&text, &shape()), Err(why.into()), "{real}");
             // What counts is the last one.
-            let answer = Some(json!({"steps": ["a"], "cannot": null}));
+            let answer = Ok(json!({"steps": ["a"], "cannot": null}));
             for text in [format!("{real}\n{DRAFT}"), format!("{text}\n{DRAFT}")] {
-                assert_eq!(find(&text, &shape()), answer, "{text}");
+                assert_eq!(check(&text, &shape()), answer, "{text}");
             }
         }
+    }
+
+    #[test]
+    fn it_is_the_next_answer_whose_flaw_is_named() {
+        let text = format!("{DRAFT}\n{{\"steps\": 1}}\n{{\"steps\": {{}}, \"cannot\": null}}");
+        let why = "The agent's answer has a number in `steps` instead of a list";
+        assert_eq!(check(&text, &shape()), Err(why.into()));
     }
 
     #[test]
@@ -123,10 +142,10 @@ mod tests {
             "{\"answer\": {\"cannot\": \"No\"}, \"answer\": {}}",
         ] {
             let text = format!("{DRAFT}\n{real}");
-            assert_eq!(find(&text, &shape()), None, "{real}");
+            assert_eq!(check(&text, &shape()), Err(TWICE.into()), "{real}");
         }
         let other = format!("{DRAFT}\nIt says {{\"a\": 1, \"a\": 2}}.");
-        assert!(find(&other, &shape()).is_some());
+        assert!(check(&other, &shape()).is_ok());
     }
 
     #[test]
@@ -140,7 +159,7 @@ mod tests {
             "Steps:\n- a\ncannot: none\nif x { y }",
         ] {
             let text = format!("{DRAFT}\n{after}");
-            assert!(find(&text, &shape()).is_some(), "{after}");
+            assert!(check(&text, &shape()).is_ok(), "{after}");
         }
     }
 
@@ -149,7 +168,7 @@ mod tests {
         let began = Instant::now();
         for part in ["{\"x\": [", "{ steps ", "{\"x\": 1}", "{cannot "] {
             let text = format!("{DRAFT}\n{}]", part.repeat(256 * 1024 / part.len()));
-            find(&text, &shape());
+            let _ = check(&text, &shape());
         }
         assert!(began.elapsed() < Duration::from_secs(10));
     }

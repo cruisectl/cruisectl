@@ -2,6 +2,7 @@
 //! can't check the form, or not each of ours.
 
 mod again;
+mod flaw;
 
 use std::collections::HashSet;
 use std::fmt;
@@ -11,7 +12,7 @@ use serde::de::{
 };
 use serde_json::{Map, Value, de::Deserializer as Stream};
 
-use self::again::is_answered_again;
+use self::again::flaw_of_next;
 use crate::agent::words::shown;
 use crate::ai;
 use crate::domain::must_say::is_marked;
@@ -31,22 +32,28 @@ pub(super) fn ask_for(shape: &Value) -> String {
 /// more than one object has the form, there is none, unless they are the same. The one has to
 /// begin a line, and has no name twice: only the last of the two would be read, and nobody
 /// would hear of the other one. It is none either if the agent answers once more after it and
-/// that can't be read, see [`is_answered_again`].
-pub(super) fn find(text: &str, shape: &Value) -> Option<Value> {
+/// that can't be read, see [`flaw_of_next`].
+///
+/// If there is none, it is the first thing that is wrong, in one sentence that is safe to show.
+pub(super) fn check(text: &str, shape: &Value) -> Result<Value, String> {
     let mut fitting = ai::objects_in(text)
         .into_iter()
         .filter_map(|object| Some((mend(&object, shape)?, object)));
-    let (answer, first) = fitting.next()?;
+    let Some((answer, first)) = fitting.next() else {
+        return Err(flaw::of(text, shape));
+    };
     let mut raw = vec![first];
     for (other, object) in fitting {
         if other != answer {
-            return None;
+            return Err("The agent gave more than one answer".into());
         }
         raw.push(object);
     }
     let end = last_end(text, &raw)?;
-    let is_last = !is_answered_again(&text[end..], &answer, shape);
-    is_last.then(|| shown(&answer))
+    match flaw_of_next(&text[end..], &answer, shape) {
+        Some(flaw) => Err(flaw),
+        None => Ok(shown(&answer)),
+    }
 }
 
 /// The object with the form, if it has it after the slips that don't matter: a part that may be
@@ -104,9 +111,9 @@ fn is_list_of_texts(shape: &Value) -> bool {
         && shape["items"]["type"] == "string"
 }
 
-/// Where the last of these objects ends in the text, if it begins a line there. `None` also if one
-/// of them has a name twice.
-fn last_end(text: &str, objects: &[Value]) -> Option<usize> {
+/// Where the last of these objects ends in the text, if it begins a line there. Otherwise it is
+/// what is wrong, also if one of them has a name twice.
+fn last_end(text: &str, objects: &[Value]) -> Result<usize, &'static str> {
     let mut start = 0;
     let mut end = None;
     for line in text.split_inclusive('\n') {
@@ -119,11 +126,11 @@ fn last_end(text: &str, objects: &[Value]) -> Option<usize> {
             continue;
         };
         if objects.contains(&object) {
-            first::<Unambiguous>(rest).ok()?;
+            first::<Unambiguous>(rest).map_err(|_| flaw::TWICE)?;
             end = Some(at + length);
         }
     }
-    end
+    end.ok_or("The agent's answer doesn't begin on a line of its own")
 }
 
 /// What the text begins with, whatever comes after it, and how long that is.
@@ -402,6 +409,10 @@ mod tests {
                 "more": {"anyOf": [{"type": "boolean"}, {"type": "number"}]},
             },
         })
+    }
+
+    fn find(text: &str, shape: &Value) -> Option<Value> {
+        check(text, shape).ok()
     }
 
     const ANSWER: &str = "{\"steps\": [\"b\\u001b\"],\n \"cannot\": \"no\"}";

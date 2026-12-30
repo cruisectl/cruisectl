@@ -13,7 +13,7 @@ use super::start::tools;
 use super::{NAME, failed};
 use crate::agent::answer;
 use crate::agent::doing::Doing;
-use crate::agent::ending::wrong_form;
+use crate::agent::ending::{NO_ANSWER, wrong_form};
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
 use crate::agent::words::{Words, identifier, name};
@@ -195,7 +195,7 @@ impl Copilot {
         sign
     }
 
-    fn step_end(&self, code: Option<i32>, answer: Option<&Value>) -> StepEnd {
+    fn step_end(&self, code: Option<i32>, answer: Option<&Result<Value, String>>) -> StepEnd {
         if let Some(why) = &self.strange {
             return failed(why.clone(), false);
         }
@@ -223,10 +223,11 @@ impl Copilot {
         if self.turns == 0 {
             return failed(format!("{NAME} ended without doing anything"), true);
         }
-        if self.shape.is_some() && answer.is_none() {
-            return wrong_form();
+        match answer {
+            Some(Err(why)) => wrong_form(why),
+            None if self.shape.is_some() => wrong_form(NO_ANSWER),
+            _ => StepEnd::Done(Yield::Nothing),
         }
-        StepEnd::Done(Yield::Nothing)
     }
 
     fn spent(&self, code: Option<i32>, took: Duration) -> Spent {
@@ -305,8 +306,9 @@ impl Program for Copilot {
     fn end(&self, code: Option<i32>, took: Duration) -> AgentEnd {
         let shape = self.shape.as_ref();
         let answer = shape.zip(self.last_text.as_ref());
-        let answer = answer.and_then(|(shape, text)| answer::find(text, shape));
+        let answer = answer.map(|(shape, text)| answer::check(text, shape));
         let end = self.step_end(code, answer.as_ref());
+        let answer = answer.and_then(Result::ok);
         let words = match (&self.strange, &self.fault) {
             (Some(why), _) => advice(why),
             (None, Some(fault)) if !self.is_over => fault.words.clone(),
