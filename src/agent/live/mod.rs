@@ -33,7 +33,7 @@ pub use limit::{LimitNews, heard};
 pub(super) use open::unusable;
 pub use open::{LiveAgents, LiveLogin, NotOpened, Opened};
 
-use super::agents::{agent_of, known};
+use super::agents::{check_terminal, known};
 use super::opencode::Local;
 use crate::ai::{AiError, Choice, is_model};
 use crate::clean::clean;
@@ -105,7 +105,7 @@ fn live_start(
     version: &str,
     local: Option<&Local>,
 ) -> Result<LiveStart, LiveError> {
-    agent_of(job.choice.program)?;
+    check_terminal(job.choice.program)?;
     describe(job, places, version, local)
 }
 

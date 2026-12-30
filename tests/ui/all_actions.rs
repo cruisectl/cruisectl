@@ -1683,7 +1683,8 @@ fn a_program_keeps_its_size_below_the_menu() {
     let told = open.ui.app.on_tick(now());
     let is_size = |effect: &Effect| format!("{effect:?}").contains("Resize");
     assert!(!told.iter().any(is_size), "{told:?}");
-    assert_eq!(open.ui.lines()[1..8], above[1..8]);
+    // The line above the program is thin now, as the menu has the keys.
+    assert_eq!(open.ui.lines()[2..8], above[2..8]);
 }
 
 #[test]

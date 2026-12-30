@@ -79,7 +79,11 @@ agents = [\"claude\", \"opencode\"]
     assert_eq!(agents, ["Claude Code", "GitHub Copilot CLI", "OpenCode"]);
     assert_eq!(api.agents[0].model.as_deref(), Some("opus"));
     let why_not = |at: usize| api.agents[at].why_not.as_deref().expect("a reason");
-    assert!(why_not(1).contains("known for what"), "{}", why_not(1));
+    assert!(
+        why_not(1).contains("Let it build the story by itself"),
+        "{}",
+        why_not(1)
+    );
     assert!(why_not(2).contains("no single model"), "{}", why_not(2));
 
     assert_eq!(offer.story, key(STORY));
@@ -662,8 +666,11 @@ agents = [\"claude: opus\", \"opencode\"]
         reviewer: reviewer("claude", "Claude Code", None),
     };
     assert_eq!(of("shop/billing-api", "opencode"), Ok(opencode));
-    let why = of("shop/billing-api", "copilot").expect_err("it can't");
-    assert!(why.contains("can't work on a story by itself yet"), "{why}");
+    let copilot = Alone {
+        model: None,
+        reviewer: reviewer("claude", "Claude Code", None),
+    };
+    assert_eq!(of("shop/billing-api", "copilot"), Ok(copilot));
     // The other one has no model, so the same one looks at it again.
     let same = Alone {
         model: Some("opus".into()),

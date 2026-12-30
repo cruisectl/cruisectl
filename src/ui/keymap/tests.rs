@@ -125,12 +125,16 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("rank_down", "J", Cmd::RankDown),
     ("rank_up", "K", Cmd::RankUp),
     ("pane_left", "ctrl+w h", Cmd::PaneLeft),
+    ("pane_left", "alt+h", Cmd::PaneLeft),
     ("pane_left", "ctrl+w left", Cmd::PaneLeft),
     ("pane_down", "ctrl+w j", Cmd::PaneDown),
+    ("pane_down", "alt+j", Cmd::PaneDown),
     ("pane_down", "ctrl+w down", Cmd::PaneDown),
     ("pane_up", "ctrl+w k", Cmd::PaneUp),
+    ("pane_up", "alt+k", Cmd::PaneUp),
     ("pane_up", "ctrl+w up", Cmd::PaneUp),
     ("pane_right", "ctrl+w l", Cmd::PaneRight),
+    ("pane_right", "alt+l", Cmd::PaneRight),
     ("pane_right", "ctrl+w right", Cmd::PaneRight),
     ("next_pane", "ctrl+w w", Cmd::Pane(PaneCmd::Next)),
     ("previous_pane", "ctrl+w W", Cmd::Pane(PaneCmd::Previous)),
@@ -596,9 +600,12 @@ fn two_keys_can_be_swapped() {
 fn the_first_key_of_the_pane_keys_can_be_taken() {
     let map = KeyMap::with(&overrides(&[("comment", &["ctrl+w"])])).expect("valid");
     assert_eq!(type_keys(&map, "ctrl+w"), Press::Run(Cmd::Comment));
+    // Only the keys that go to the pane beside don't begin with it.
     let panes = map.bindings().iter();
-    let mut panes = panes.filter(|binding| binding.action.group == "Panes");
-    assert!(panes.all(|binding| binding.keys.is_empty()));
+    let panes = panes.filter(|binding| binding.action.group == "Panes");
+    let left: Vec<_> = panes.flat_map(|binding| &binding.keys).collect();
+    let left: Vec<_> = left.into_iter().map(|keys| display(keys)).collect();
+    assert_eq!(left, ["Alt+h", "Alt+j", "Alt+k", "Alt+l"]);
 }
 
 #[test]

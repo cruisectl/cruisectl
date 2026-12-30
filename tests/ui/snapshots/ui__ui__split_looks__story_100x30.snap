@@ -3,7 +3,7 @@ source: tests/ui/split_looks.rs
 expression: look(size).ui.text()
 ---
  My work 6  Board  Backlog  Pipelines [Agents 2] Log                  DEMO   Sprint 42, 4 days left
-─ shell in alpha ─ ● running ────────────────────│─ NAV ─ PAY-151 ──────────────────────────────────
+─ shell in alpha ─ ● running ────────────────────│━ PAY-151 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 $ cargo test                                     │ PAY-151  Add rate limit              In Progress
 all fine in alpha                                │ 1  2 [3 Agent] 4  5  6
 $                                                │

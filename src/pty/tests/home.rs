@@ -194,3 +194,34 @@ async fn only_plain_files_out_of_its_reach_are_read_besides() {
         );
     }
 }
+
+/// All users of the computer can read the arguments of a program.
+#[tokio::test]
+async fn a_secret_of_the_home_is_only_in_the_variables() {
+    if !has_sandbox() {
+        return;
+    }
+    let fake = Fake::new();
+    let home = AgentHome {
+        secrets: vec![HomeSecret {
+            name: "GH_TOKEN",
+            value: "made-up".to_string().into(),
+        }],
+        ..AgentHome::new(fake.login.clone())
+    };
+    assert!(!format!("{home:?}").contains("made-up"));
+    let script = "echo \"it is $GH_TOKEN\"; cat /proc/*/cmdline | tr '\\0' ' '; echo end";
+    let mut launch = fake.launch(script, limits(&fake, home));
+    // The user has set the same one for their own programs.
+    launch.env.push(("GH_TOKEN".into(), SECRET.into()));
+
+    let running = start(launch).expect("should start");
+    let (text, _) = finish(&running).await;
+
+    assert!(text.contains("it is made-up\r\n"), "{text}");
+    assert!(
+        text.contains("/bin/sh -c") && !text.contains(SECRET),
+        "{text}"
+    );
+    assert_eq!(text.matches("made-up").count(), 1, "{text}");
+}

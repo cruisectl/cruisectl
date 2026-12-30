@@ -765,7 +765,8 @@ fn whatever_interrupts_the_drag_of_a_session_cancels_it() {
         interrupt(&mut split);
         split.mouse(UP, (158, 20));
         // A list alone has no title.
-        let is_alone = !split.ui.shows("─ Sessions ─");
+        let text = split.ui.text();
+        let is_alone = !text.contains("─ Sessions ─") && !text.contains("━ Sessions ━");
         assert!(is_alone, "{index}: {}", split.ui.text());
     }
 }

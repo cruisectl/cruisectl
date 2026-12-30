@@ -10,13 +10,13 @@ pub enum LiveError {
     /// Something is wrong with the chosen program or model.
     #[error(transparent)]
     Choice(#[from] AiError),
-    /// So nobody can say what an agent could do with it.
+    /// In a terminal, a repo could start programs through it.
     #[error(
-        "{} can't work in a terminal of cruisectl yet: an agent could use its login on GitHub, and \
-         it isn't known for what. Choose another AI program.",
+        "{} can't work in a terminal of cruisectl yet: it would start programs that a repo names. \
+         Let it build the story by itself, or choose another AI program.",
         .0.name()
     )]
-    UnknownRights(Program),
+    OnlyByItself(Program),
     /// It has this name.
     #[error("{0} can't work in a terminal of cruisectl yet. Choose another AI program.")]
     NotYet(String),
