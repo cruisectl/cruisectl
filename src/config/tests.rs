@@ -229,7 +229,7 @@ fn an_unknown_agent_gets_a_suggestion() {
                 3,
                 &format!(
                     "\"{name}\" is not a known agent. Google's agent is Antigravity CLI. Write \
-                     \"agy\" instead."
+                     \"agy\" instead. It needs its own API key, also if you gave one to Gemini CLI."
                 )
             )
         );

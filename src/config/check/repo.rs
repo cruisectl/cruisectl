@@ -229,7 +229,9 @@ impl Checker<'_> {
     fn unknown_agent(&mut self, name: &str, at: usize) {
         let advice = match suggestion(name, &AGENTS) {
             _ if OF_GOOGLE.contains(&name) => {
-                "Google's agent is Antigravity CLI. Write \"agy\" instead.".to_string()
+                "Google's agent is Antigravity CLI. Write \"agy\" instead. It needs its own API \
+                 key, also if you gave one to Gemini CLI."
+                    .to_string()
             }
             Some(meant) => format!("Did you mean \"{meant}\"?"),
             None => "Use agy, claude, codex, copilot or opencode.".to_string(),
