@@ -19,6 +19,8 @@ mod disks;
 mod doing;
 mod ending;
 mod follow;
+mod former;
+mod growing;
 mod had;
 mod home;
 mod job;
@@ -43,6 +45,7 @@ mod runner;
 pub(crate) mod samples;
 mod start;
 mod steps;
+mod strange;
 mod task;
 mod test_run;
 #[cfg(test)]

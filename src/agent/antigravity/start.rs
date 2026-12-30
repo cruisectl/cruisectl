@@ -9,6 +9,7 @@ use super::company::COMPANY;
 use super::home::{self, Opened, StepHome};
 use super::key::KEY;
 use super::live::unusable;
+use super::meter::Meter;
 use super::settings::{AGENT, Mode};
 use super::step::Antigravity;
 use super::terminal::HOSTS;
@@ -86,7 +87,7 @@ impl Agent for AntigravityAgent {
     ) -> Result<(AgentHome, Box<dyn Care>), Refusal> {
         let opened = runner.antigravity_in_terminal(place, job.conversation);
         let Opened { home, step, .. } = opened.await?;
-        Ok((home, Box::new(Kept { step })))
+        Ok((home, Box::new(Kept { step, meter: None })))
     }
 
     async fn asks_the_user(
@@ -98,20 +99,28 @@ impl Agent for AntigravityAgent {
         runner.antigravity_asks(home, place).await
     }
 
-    fn step(&self, job: &StepJob, _: &AgentPlace) -> Result<Box<dyn Step>, String> {
-        Ok(Box::new(Antigravity::new(job)))
+    fn step(&self, job: &StepJob, place: &AgentPlace) -> Result<Box<dyn Step>, String> {
+        Ok(Box::new(Antigravity::new(job, place)))
     }
 }
 
-/// The key of an agent, which stays as it is.
+/// The key of an agent, which stays as it is. Only a step counts how often it asks the model.
 struct Kept {
     step: StepHome,
+    meter: Option<Meter>,
 }
 
 #[async_trait]
 impl Care for Kept {
     async fn watch(&mut self, over: &CancellationToken) {
-        over.cancelled().await;
+        match &mut self.meter {
+            Some(meter) => meter.watch(over).await,
+            None => over.cancelled().await,
+        }
+    }
+
+    fn is_over(&self) -> bool {
+        self.meter.as_ref().is_some_and(Meter::is_over)
     }
 
     async fn verdict(&mut self) -> Verdict {
@@ -142,7 +151,7 @@ impl Step for Antigravity {
 
 #[async_trait]
 impl Counted<Kept> for Antigravity {
-    /// It tells its tokens with each answer.
+    /// What it held back until its end is only in the file of the conversation.
     async fn count_with(
         &mut self,
         kept: &mut Kept,
@@ -151,6 +160,10 @@ impl Counted<Kept> for Antigravity {
         _: &Followed,
         _: &CancellationToken,
     ) {
+        if let Some(meter) = &mut kept.meter {
+            meter.look().await;
+            self.measure(meter);
+        }
         if self.is_stuck() {
             kept.step.forget();
         }
@@ -188,10 +201,12 @@ impl Runner {
                 let files = files.iter().map(|file| file.display().to_string());
                 call.input = long_task(&files.collect::<Vec<_>>());
             }
-            self.start_in(home, place, job, call).await
+            let meter = step.brain().map(|brain| program.meter(brain, goes_on));
+            let piped = self.start_in(home, place, job, call).await?;
+            Ok((piped, meter))
         };
         match starting.await {
-            Ok(piped) => Ok((piped, Kept { step })),
+            Ok((piped, meter)) => Ok((piped, Kept { step, meter })),
             Err(refusal) => {
                 // Whether there is another key by now doesn't matter here.
                 let _ = spawn_blocking(move || step.close()).await;

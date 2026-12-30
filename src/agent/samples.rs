@@ -5,9 +5,10 @@ use std::time::Duration;
 use serde_json::json;
 use uuid::Uuid;
 
-use super::{AgentEnd, PriceOf, Rights, StepJob, StepLimits};
+use super::{AgentEnd, AgentPlace, PriceOf, Rights, StepJob, StepLimits};
 use crate::ai::{Choice, Program};
 use crate::domain::work::{Conversation, Spent, StepEnd, Yield};
+use crate::git::{AgentGit, LeftBehind};
 
 pub(crate) const CONVERSATION: Uuid = Uuid::from_u128(0x4a11);
 
@@ -36,6 +37,18 @@ pub(crate) fn job() -> StepJob {
         },
         beside: Vec::new(),
     }
+}
+
+/// Where the recorded steps of the programs worked.
+pub(crate) fn place() -> AgentPlace {
+    let git = AgentGit {
+        folder: "/work".into(),
+        git: "/git".into(),
+        submodules: Vec::new(),
+        reads: Vec::new(),
+        left_behind: LeftBehind::default(),
+    };
+    AgentPlace::new(&git, "/temp".into())
 }
 
 /// A run of an agent that ended in this way, without a word.

@@ -31,6 +31,11 @@ pub(super) enum Mode {
     Step,
 }
 
+/// Whether this tool of ours is there to change files. A command can do that too.
+pub(super) fn changes_files(tool: &str) -> bool {
+    matches!(tool, "edit_file" | "write_file")
+}
+
 /// Whether an agent may use this tool.
 pub(super) fn is_ours(tool: &str) -> bool {
     tool == ADDED || TOOLS.contains(&tool)
@@ -106,7 +111,8 @@ pub(super) fn agent(mode: Mode, folder: &str) -> String {
         // Its own instructions tell it to put long answers into such a file.
         Mode::Step => {
             "Nobody sees your artifacts, so write none. Your last message has to say all that you \
-             were asked for."
+             were asked for. End each command that still runs, such as a server, before you write \
+             it. As long as one runs, nobody gets your last message."
         }
     };
     format!(

@@ -10,7 +10,7 @@ use super::start::{command, parts};
 use super::step::Antigravity;
 use crate::agent::lines::{Lines, MOST_LINE};
 use crate::agent::program::Program as _;
-use crate::agent::samples::{CONVERSATION, job};
+use crate::agent::samples::{CONVERSATION, job, place};
 use crate::agent::{AgentEnd, Rights, Sign, StepJob};
 use crate::ai::Program;
 use crate::domain::work::{Act, AgentNow, Deed, LimitKind, Spent, StepEnd, Yield};
@@ -40,7 +40,7 @@ fn reader() -> StepJob {
 }
 
 fn started(job: &StepJob) -> Antigravity {
-    let mut program = Antigravity::new(job);
+    let mut program = Antigravity::new(job, &place());
     program.starts_in(EMPTY.into());
     program
 }
@@ -165,6 +165,53 @@ fn only_the_tokens_of_this_step_count() {
     // Also of one that is cut off.
     let (_, end) = read(&writer(), &begun(6), None);
     assert_eq!(end.spent.tokens, Some(210));
+}
+
+/// It can write to the output of Antigravity CLI, also before Antigravity CLI does.
+#[test]
+fn an_agent_can_not_hide_what_it_took() {
+    let made_up = |number: u64| {
+        let usage = json!({"usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}});
+        step(number, "DONE", "agent_response", &usage)
+    };
+    let real: Vec<_> = BUILD.lines().skip(2).collect();
+    let before = begun(2) + &made_up(1) + &made_up(3) + &made_up(7) + &real.join("\n");
+    let after = begun(12) + &made_up(3) + &made_up(7) + &begun(12) + last();
+    for output in [before, after] {
+        let spent = end(&output).spent;
+        assert_eq!((spent.tokens, spent.turns), (Some(420), Some(4)));
+    }
+}
+
+/// Seen with the real Antigravity CLI 1.6.6: it holds them back while a command still runs. The
+/// file of the conversation has told all of them by then.
+#[test]
+fn events_that_come_late_do_not_end_a_step_that_kept_its_limit() {
+    let mut job = writer();
+    job.limits.turns = 4;
+    let mut program = started(&job);
+    for number in [1, 3, 5, 7] {
+        program.answered(number);
+    }
+    assert_eq!(program.now().turns, Some(4));
+
+    let signs = feed(&mut program, BUILD);
+
+    assert!(!signs.contains(&Sign::Over));
+    assert_eq!(
+        program.end(Some(0), TOOK).end,
+        StepEnd::Done(Yield::Nothing)
+    );
+}
+
+#[test]
+fn what_has_no_number_can_not_be_counted() {
+    let output = BUILD.replace("\"step_index\"", "\"index\"");
+    let (signs, end) = read(&writer(), &output, Some(0));
+
+    assert!(matches!(signs[1], Sign::Strange(_)));
+    let why = "Antigravity CLI did something without a number";
+    assert_eq!(failure(&end), (false, why));
 }
 
 #[test]
@@ -334,6 +381,49 @@ fn a_tool_that_should_not_be_there_stops_it() {
     }
 }
 
+/// It has the tools in every step, so only what it does with them can be looked at.
+#[test]
+fn a_step_that_tries_something_ends_when_it_changes_a_file() {
+    let mut job = writer();
+    job.rights = Rights::Try;
+    let (signs, end) = read(&job, BUILD, None);
+
+    assert!(signs.iter().any(|sign| matches!(sign, Sign::Strange(_))));
+    let why = "Antigravity CLI changed a file, but in this step it only tries the app";
+    assert_eq!(failure(&end), (false, why));
+    assert!(end.words.contains("It was a copy"), "{}", end.words);
+
+    let changing = |tool: &str, state: &str, about: Value| {
+        let about = json!({"tool_name": tool, "tool_info": {"parameters": about}});
+        let output = begun(2) + &step(2, state, "tool", &about) + &answer(3, "Done.") + last();
+        !matches!(read(&job, &output, Some(0)).1.end, StepEnd::Done(_))
+    };
+    let at = |path: &str| json!({"Path": path});
+    for tool in ["edit_file", "write_file"] {
+        for about in [
+            at("/work/new"),
+            at("/git/config"),
+            at("/temp/../work/new"),
+            at("new"),
+            json!({}),
+        ] {
+            assert!(changing(tool, "DONE", about.clone()), "{tool}: {about}");
+        }
+        assert!(!changing(tool, "DONE", at("/temp/notes.md")));
+        assert!(!changing(tool, "ERROR", at("/work/new")));
+    }
+    assert!(!changing("read_file", "DONE", at("/work/new")));
+}
+
+/// The sandbox prevents it, so something is wrong if it worked.
+#[test]
+fn a_reading_step_that_changed_a_file_is_stopped() {
+    let (_, end) = read(&reader(), BUILD, None);
+
+    let why = "Antigravity CLI used the tool \"edit_file\"";
+    assert_eq!(failure(&end), (false, why));
+}
+
 /// The model can ask for any name, also for one that isn't there.
 #[test]
 fn what_was_refused_is_named() {
@@ -403,6 +493,17 @@ fn a_run_without_its_end_is_a_failure() {
         let (_, end) = read(&writer(), &output, code);
         assert_eq!(failure(&end), (true, why));
     }
+}
+
+/// Its start alone would look like a whole one.
+#[test]
+fn a_line_that_is_too_long_is_not_read() {
+    let long = format!("{}{}x\n", last(), " ".repeat(MOST_LINE));
+    let (_, end) = read(&writer(), &(begun(12) + &long), Some(0));
+
+    let why = "Antigravity CLI wrote a line that cruisectl can't read, and then no result (exit \
+               code 0)";
+    assert_eq!(failure(&end), (true, why));
 }
 
 #[test]
@@ -586,7 +687,12 @@ fn it_tells_what_it_does_while_it_runs() {
     let now = BUILD.lines().map(|line| {
         program.read(line.as_bytes());
         let now = program.now();
-        assert_eq!((now.tokens, now.micro_dollars), (None, None));
+        // A step doesn't tell a price, so its user looks at these.
+        assert_eq!(now.tokens, now.turns.map(|turns| turns * 105));
+        assert_eq!(
+            (now.cached, now.micro_dollars),
+            (now.turns.map(|turns| turns * 40), None)
+        );
         (now.act.expect("it has begun"), now.turns)
     });
     let now: Vec<_> = now.collect();

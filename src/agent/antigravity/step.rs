@@ -1,23 +1,26 @@
 //! What Antigravity CLI writes while it does a step by itself: one event as JSON in each line.
 //! New kinds of events come with new versions, so those that we don't know are skipped.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::mem;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::Value;
+use uuid::Uuid;
 
 use super::fault::{Fault, is_lost};
-use super::settings::{AGENT, is_ours};
+use super::meter::{Answers, Meter, tokens};
+use super::settings::{AGENT, changes_files, is_ours};
 use super::{NAME, failed};
 use crate::agent::answer;
 use crate::agent::doing::Doing;
 use crate::agent::ending::{NO_ANSWER, wrong_form};
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
-use crate::agent::used::{UsedTokens, sum};
+use crate::agent::strange::{Fixed, Strange};
 use crate::agent::words::{Words, identifier, name};
-use crate::agent::{AgentEnd, PriceOf, Sign, StepJob};
+use crate::agent::{AgentEnd, AgentPlace, PriceOf, Sign, StepJob};
 use crate::domain::work::{AgentNow, LimitKind, Spent, StepEnd, Yield};
 
 /// More would help nobody.
@@ -81,11 +84,12 @@ pub(crate) struct Antigravity {
     shape: Option<Value>,
     /// Antigravity CLI has no limit for them itself.
     most_turns: u64,
+    fixed: Fixed,
     /// The folder in which it has to start, once that is known.
     starts_in: Option<String>,
     start: Start,
-    /// Answers of the model.
-    turns: u64,
+    /// Its own sum also has the tokens of earlier steps, so they are counted one by one.
+    answers: Answers,
     /// So many of the last ones had nothing in them.
     empty: u32,
     /// The model has said something, and used no tool since.
@@ -96,7 +100,7 @@ pub(crate) struct Antigravity {
     doing: Doing,
     state: State,
     /// How it runs in another way than we asked for.
-    strange: Option<String>,
+    strange: Option<Strange>,
     /// What went wrong, unless the agent went on since.
     fault: Option<Fault>,
     refused: Vec<String>,
@@ -106,19 +110,17 @@ pub(crate) struct Antigravity {
     last_words: Words,
     /// The same as it came, to find the answer in it. `None` if it got lost.
     last_text: Option<String>,
-    /// The answers whose tokens were counted. Its own sum also has those of earlier steps.
-    counted: HashSet<u64>,
-    tokens: Option<UsedTokens>,
 }
 
 impl Antigravity {
-    pub fn new(job: &StepJob) -> Self {
+    pub fn new(job: &StepJob, place: &AgentPlace) -> Self {
         Self {
             shape: job.shape.clone(),
             most_turns: job.limits.turns.into(),
+            fixed: Fixed::of(job, place),
             starts_in: None,
             start: Start::Untold,
-            turns: 0,
+            answers: Answers::default(),
             empty: 0,
             has_answered: false,
             stopped: None,
@@ -132,14 +134,31 @@ impl Antigravity {
             words: Words::default(),
             last_words: Words::default(),
             last_text: None,
-            counted: HashSet::new(),
-            tokens: None,
         }
     }
 
     /// In another folder, what a repo names could run.
     pub fn starts_in(&mut self, folder: String) {
         self.starts_in = Some(folder);
+    }
+
+    /// Counts what it only writes into the file of its conversation. `brain` and `goes_on` are
+    /// those of [`Meter::new`].
+    pub fn meter(&self, brain: PathBuf, goes_on: Option<Uuid>) -> Meter {
+        Meter::new(brain, goes_on, self.answers.clone(), self.most_turns)
+    }
+
+    /// As if the file had told this answer.
+    #[cfg(test)]
+    pub fn answered(&self, number: u64) {
+        self.answers.add(number, None);
+    }
+
+    /// Has to be told before the end.
+    pub fn measure(&mut self, meter: &Meter) {
+        if meter.is_over() {
+            self.stopped.get_or_insert(Stopped::Turns);
+        }
     }
 
     /// Whether going on with the conversation would fail each time.
@@ -164,9 +183,13 @@ impl Antigravity {
         if self.start != Start::Ours {
             return vec![self.is_strange(format!("{NAME} didn't say which agent it started"))];
         }
-        let number = step["step_index"].as_u64().unwrap_or_default();
-        match step["step_type"].as_str().unwrap_or_default() {
-            "agent_response" => {
+        let kind = step["step_type"].as_str().unwrap_or_default();
+        match (kind, step["step_index"].as_u64()) {
+            // Nobody could count its answers.
+            ("agent_response" | "tool", None) => {
+                vec![self.is_strange(format!("{NAME} did something without a number"))]
+            }
+            ("agent_response", Some(number)) => {
                 let piece = step["text_delta"].as_str().unwrap_or_default();
                 self.pieces.take(piece);
                 if step["state"] == "ACTIVE" {
@@ -174,10 +197,10 @@ impl Antigravity {
                 }
                 self.hear(number, &step["usage"])
             }
-            "tool" if step["state"] == "ACTIVE" => self.begin(number, step),
-            "tool" => vec![self.finish(number, step)],
+            ("tool", Some(number)) if step["state"] == "ACTIVE" => self.begin(number, step),
+            ("tool", Some(number)) => vec![self.finish(number, step)],
             // It has no words, and Antigravity CLI may try again by itself.
-            "error_message" => {
+            ("error_message", _) => {
                 self.has_answered = false;
                 vec![Sign::Retry { at: None }]
             }
@@ -185,9 +208,10 @@ impl Antigravity {
         }
     }
 
-    /// After the last turn, no answer would come any more to what the agent does.
-    fn is_last_turn(&mut self) -> bool {
-        let is_last = self.turns >= self.most_turns;
+    /// After the last turn, no answer would come any more to what the agent does. What it tells
+    /// can be long ago, so only the answers before this one count.
+    fn is_after_last_turn(&mut self, number: u64) -> bool {
+        let is_last = self.answers.before(number) >= self.most_turns;
         if is_last {
             self.stopped = Some(Stopped::Turns);
         }
@@ -196,12 +220,11 @@ impl Antigravity {
 
     /// The model has answered.
     fn hear(&mut self, number: u64, usage: &Value) -> Vec<Sign> {
-        self.count(number, usage);
+        self.answers.add(number, tokens(usage));
         let Pieces { text, is_cut } = mem::take(&mut self.pieces);
-        if self.is_last_turn() {
+        if self.is_after_last_turn(number) {
             return vec![Sign::Over];
         }
-        self.turns += 1;
         self.state = State::Open;
         self.doing.end_all();
         if text.trim().is_empty() {
@@ -228,23 +251,8 @@ impl Antigravity {
         vec![Sign::Words(shown)]
     }
 
-    fn count(&mut self, number: u64, usage: &Value) {
-        let Some(new) = usage["total_tokens"].as_u64() else {
-            return;
-        };
-        if self.counted.insert(number) {
-            // Those from a cache aren't in the sum.
-            let cached = usage["cache_read_tokens"].as_u64();
-            let used = UsedTokens {
-                all: new.saturating_add(cached.unwrap_or_default()),
-                cached,
-            };
-            self.tokens = sum(self.tokens, Some(used));
-        }
-    }
-
     fn begin(&mut self, number: u64, call: &Value) -> Vec<Sign> {
-        if self.is_last_turn() {
+        if self.is_after_last_turn(number) {
             return vec![Sign::Over];
         }
         self.state = State::Open;
@@ -266,15 +274,20 @@ impl Antigravity {
         self.has_answered = false;
         self.begun.remove(&number);
         let tool = result["tool_name"].as_str().unwrap_or_default();
+        let has_failed = result["state"] == "ERROR";
         if is_ours(tool) {
-            return Sign::Alive;
+            let path = result["tool_info"]["parameters"]["Path"].as_str();
+            let changed = (changes_files(tool) && !has_failed)
+                .then(|| self.fixed.changed(NAME, tool, path))
+                .flatten();
+            return changed.map_or(Sign::Alive, |strange| self.is_against(strange));
         }
         // The model can ask for any name. Only one that did something is wrong.
-        if result["state"] != "ERROR" {
+        if !has_failed {
             // A repo may have chosen the name, so it can't become a sentence.
             let tool = identifier(tool, MOST_NAME);
             let tool = if tool.is_empty() { "?" } else { &tool };
-            return self.is_strange(format!("{NAME} used the tool \"{tool}\""));
+            return self.is_against(Strange::used(NAME, tool));
         }
         self.refuse(tool);
         Sign::Alive
@@ -288,8 +301,12 @@ impl Antigravity {
     }
 
     fn is_strange(&mut self, why: String) -> Sign {
-        let sign = Sign::Strange(advice(&why));
-        self.strange.get_or_insert(why);
+        self.is_against(Strange::new(NAME, why))
+    }
+
+    fn is_against(&mut self, strange: Strange) -> Sign {
+        let sign = Sign::Strange(strange.words());
+        self.strange.get_or_insert(strange);
         sign
     }
 
@@ -324,9 +341,15 @@ impl Antigravity {
         sign
     }
 
+    /// `None` if there was none. One after the last did nothing any more, but it took tokens.
+    fn turns(&self) -> Option<u64> {
+        let turns = self.answers.count().min(self.most_turns);
+        (turns > 0).then_some(turns)
+    }
+
     fn step_end(&self, code: Option<i32>, answer: Option<&Result<Value, String>>) -> StepEnd {
-        if let Some(why) = &self.strange {
-            return failed(why.clone(), false);
+        if let Some(strange) = &self.strange {
+            return failed(strange.why.clone(), false);
         }
         if self.stopped == Some(Stopped::Turns) {
             return StepEnd::Limit(LimitKind::Turns);
@@ -386,10 +409,13 @@ impl Program for Antigravity {
     }
 
     fn now(&self) -> AgentNow {
+        let tokens = self.answers.tokens();
         AgentNow {
             act: self.doing.act(),
-            turns: (self.turns > 0).then_some(self.turns),
-            ..AgentNow::default()
+            turns: self.turns(),
+            tokens: tokens.map(|used| used.all),
+            cached: tokens.and_then(|used| used.cached),
+            micro_dollars: None,
         }
     }
 
@@ -400,7 +426,7 @@ impl Program for Antigravity {
         let end = self.step_end(code, answer.as_ref());
         let answer = answer.and_then(Result::ok);
         let words = match (&self.strange, &self.fault) {
-            (Some(why), _) => advice(why),
+            (Some(strange), _) => strange.words(),
             (None, Some(fault)) if self.stopped.is_none() && !fault.words.is_empty() => {
                 fault.words.clone()
             }
@@ -409,15 +435,16 @@ impl Program for Antigravity {
             _ if self.last_words.is_empty() => self.words.text(),
             _ => self.last_words.text(),
         };
+        let tokens = self.answers.tokens();
         AgentEnd {
             answer: answer.filter(|_| matches!(end, StepEnd::Done(_))),
             words,
             refused: self.refused.clone(),
             spent: Spent {
                 seconds: took.as_secs(),
-                turns: (self.turns > 0).then_some(self.turns),
-                tokens: self.tokens.map(|used| used.all),
-                cached: self.tokens.and_then(|used| used.cached),
+                turns: self.turns(),
+                tokens: tokens.map(|used| used.all),
+                cached: tokens.and_then(|used| used.cached),
                 micro_dollars: None,
                 is_price_complete: false,
                 unpriced: None,
@@ -432,12 +459,4 @@ impl Program for Antigravity {
     fn has_lost(&self, _errors: &str) -> bool {
         self.start == Start::Lost
     }
-}
-
-/// The same with what the user can do. A question of the work has no room for that.
-fn advice(why: &str) -> String {
-    format!(
-        "{why}, and cruisectl doesn't allow that in this step. Update cruisectl. If that doesn't \
-         help, ask whoever manages {NAME} on this computer."
-    )
 }

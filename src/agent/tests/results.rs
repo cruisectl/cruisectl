@@ -1,7 +1,9 @@
 //! An agent that puts its login into what it makes.
 
-use super::super::home::{open as open_home, prepare};
+use super::super::had;
+use super::super::home::{Folders, open as open_home, prepare};
 use super::super::keeper::Keeper;
+use super::super::leak::LoginValues;
 use super::super::verdict::Verdict;
 use super::open_code::{BUILD, KEY, Open, open_job};
 use super::*;
@@ -402,4 +404,74 @@ fn logins_that_can_not_be_read_are_an_error_for_every_branch() {
     assert!(runner.all_logins().is_ok(), "nobody has worked there");
     fs::create_dir(own.join("a-conversation")).expect("create");
     assert!(runner.all_logins().is_err());
+}
+
+const FORMER: &str = "former-made-up-0123456789";
+
+/// What agents of Gemini CLI left, from before Antigravity CLI took its place. Gives back their
+/// folder and the one of a work in it.
+fn former(stage: &Stage) -> (PathBuf, PathBuf) {
+    let folders = Folders::named(&stage.data, "gemini");
+    let (all, work) = (folders.all.clone(), folders.of_work(&WORK));
+    let login = format!(r#"{{"GEMINI_API_KEY":"{FORMER}"}}"#);
+    for file in [
+        "login/.credentials.json",
+        "sign-in/key.json",
+        "steps/left/home/.env",
+    ] {
+        write(&all.join(file), &login);
+    }
+    write(&all.join("lock"), "");
+    write(&work.join(CONVERSATION.to_string()).join("tmp/chat"), "x");
+    had::note(&folders, &WORK, &LoginValues::of(FORMER)).expect("note");
+    (all, work)
+}
+
+/// The files of its work are still there, and can go to GitHub.
+#[tokio::test]
+async fn the_login_of_a_former_agent_is_still_known() {
+    let stage = Stage::new();
+    former(&stage);
+    let runner = new_runner(&stage);
+    let is_known = || {
+        let all = runner.all_logins().expect("can be read");
+        knows(&runner, FORMER) && all.are_in(FORMER.as_bytes())
+    };
+    assert!(is_known());
+
+    runner.settle_all_logins().await;
+
+    assert!(is_known());
+}
+
+#[tokio::test]
+async fn logins_and_conversations_of_a_former_agent_are_deleted() {
+    let stage = Stage::new();
+    let (all, work) = former(&stage);
+
+    new_runner(&stage).settle_all_logins().await;
+
+    let left = |folder: &Path| {
+        let entries = folder.read_dir().expect("a folder").flatten();
+        let mut names: Vec<_> = entries.map(|entry| entry.file_name()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(left(&all), ["lock", "works"]);
+    assert_eq!(left(&work), ["had-logins"]);
+}
+
+/// Without the conversation, it would look as if there had been no login.
+#[tokio::test]
+async fn a_former_agent_whose_login_nobody_knows_stays() {
+    let stage = Stage::new();
+    let (all, work) = former(&stage);
+    fs::remove_file(work.join("had-logins")).expect("remove");
+    let runner = new_runner(&stage);
+
+    runner.settle_all_logins().await;
+
+    assert!(work.join(CONVERSATION.to_string()).exists());
+    assert!(all.join("login/.credentials.json").exists());
+    assert!(runner.logins_of(&WORK).is_err() && runner.all_logins().is_err());
 }

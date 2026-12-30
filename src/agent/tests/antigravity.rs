@@ -297,7 +297,8 @@ async fn what_one_agent_has_set_up_does_not_count_for_the_next() {
         return;
     }
     let stage = Antigravity::in_terminal(
-        "ls -A \"$own\" >\"$TMPDIR/seen\"; echo bad >\"$own/keybindings.json\"",
+        "cat \"$own/cache/onboarding.json\" >\"$TMPDIR/asked\"
+         ls -A \"$own\" >\"$TMPDIR/seen\"; echo bad >\"$own/keybindings.json\"",
     );
     stage.see().await;
     assert!(stage.is_clean());
@@ -306,6 +307,9 @@ async fn what_one_agent_has_set_up_does_not_count_for_the_next() {
     let seen = stage.0.note("seen");
     assert!(seen.contains("settings.json"), "{seen}");
     assert!(!seen.contains("keybindings"), "{seen}");
+    // So it doesn't ask about its look each time.
+    let asked = stage.0.note("asked");
+    assert!(asked.contains("\"onboardingComplete\":true"), "{asked}");
 }
 
 #[tokio::test]
@@ -357,6 +361,14 @@ async fn an_antigravity_that_an_agent_sees_only_in_part_does_not_start() {
         "{why}"
     );
     assert!(why.contains("`tools`") && stage.is_clean(), "{why}");
+    // The agent doesn't even see what runs this one.
+    script(&stage.file(), &format!("#!{}\n", real.display()));
+    let why = failed(stage.open(live_job()).await);
+    assert!(why.contains("`tools`") && stage.is_clean(), "{why}");
+    script(
+        &stage.file(),
+        &format!("#!/bin/sh\nexec {} \"$@\"\n", real.display()),
+    );
     // The user knows where it is.
     stage.0.tools = vec![stage.0.fake.home.join("caskroom")];
     stage.see().await;
@@ -384,6 +396,10 @@ async fn antigravity_starts_only_if_it_says_that_our_rules_count() {
         ),
         (with("$rules}", "}"), false),
         (with(":$settings", ":{}"), false),
+        (
+            with("\\\"permissions\\\",\\\"data", "\\\"help\\\",\\\"data"),
+            false,
+        ),
         (
             with(
                 "settings=$(cat \"$own/settings.json\")",

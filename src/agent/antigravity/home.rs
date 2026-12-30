@@ -34,8 +34,9 @@ const SETTINGS: &str = "settings.json";
 const EMPTY: &str = "empty";
 const BEFORE_COMMANDS: &str = "before-commands.sh";
 /// Where it keeps a conversation, and what the agent notes in it. In both, the name is the ID.
-const KEPT: [&str; 2] = [CONVERSATIONS, "brain"];
+const KEPT: [&str; 2] = [CONVERSATIONS, BRAIN];
 const CONVERSATIONS: &str = "conversations";
+const BRAIN: &str = "brain";
 const END_OF_CONVERSATION: &str = "db";
 /// The parts of a long task are in this folder of the step.
 const TASK: &str = "task";
@@ -90,6 +91,11 @@ impl StepHome {
         if let Some(own) = &self.own {
             delete(own);
         }
+    }
+
+    /// Where the agent has its notes, and Antigravity CLI writes down each answer.
+    pub fn brain(&self) -> Option<PathBuf> {
+        self.own.as_ref().map(|own| own.join(BRAIN))
     }
 
     /// Saves the parts of a long task, and says where they are.

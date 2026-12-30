@@ -5,6 +5,7 @@ use std::os::unix::fs::symlink;
 use super::super::results::{is_refused, knows, new_runner};
 use super::*;
 use crate::domain::work::LimitKind;
+use crate::pty::{StartError, start_piped};
 
 const BUILD: &str = include_str!("../../antigravity/tests/lines/build.jsonl");
 /// It chooses the ID of a conversation itself.
@@ -82,6 +83,12 @@ async fn antigravity_does_a_step() {
     assert!(env.contains("AGY_CLI_MODEL_API_MAX_RETRIES=3\n"), "{env}");
     // Without it, our proxy refuses all that the real one sends.
     assert!(env.contains("GODEBUG=tlsechgrease=0\n"), "{env}");
+    for switch in [
+        "AGY_CLI_DISABLE_AUTO_UPDATE",
+        "ANTIGRAVITY_DISABLE_TELEMETRY",
+    ] {
+        assert!(env.contains(&format!("{switch}=true\n")), "{env}");
+    }
     let settings: serde_json::Value =
         serde_json::from_str(&stage.0.note("settings")).expect("JSON");
     assert_eq!(settings["permissions"].get("ask"), None);
@@ -191,12 +198,13 @@ async fn the_saved_conversation_goes_on() {
     assert!(is_done(&stage.0.run(step()).await));
     let around = conversation(&stage).join("home");
     assert!(!around.exists());
-    // As after a crash.
-    fs::create_dir_all(around.join("left")).expect("create");
+    // As after a crash. The real one would run it.
+    write(&around.join(".gemini/config/hooks.json"), "{}");
 
     play(
         &stage,
-        "echo \"$*\" >\"$TMPDIR/options\"; pwd >\"$TMPDIR/goes-on\"; (cd \"$own\"; find . -type f | sort) >\"$TMPDIR/seen\"",
+        "echo \"$*\" >\"$TMPDIR/options\"; pwd >\"$TMPDIR/goes-on\"; (cd \"$own\"; find . -type f | sort) >\"$TMPDIR/seen\"
+         ls \"$HOME/.gemini/config\" >\"$TMPDIR/config\"",
     );
     let end = stage.0.run(going_on()).await;
 
@@ -208,6 +216,7 @@ async fn the_saved_conversation_goes_on() {
     );
     let seen = format!("./brain/note\n./conversations/{ID}.db\n./settings.json\n");
     assert_eq!(stage.0.note("seen"), seen);
+    assert_eq!(stage.0.note("config"), "agents\nprojects\n");
     // The real one runs its commands in the folder that the conversation began in.
     assert_eq!(stage.0.note("goes-on"), stage.0.note("began"));
     assert!(!around.exists());
@@ -325,6 +334,83 @@ async fn a_step_ends_after_its_last_turn() {
     assert_eq!(end.end, StepEnd::Limit(LimitKind::Turns));
     assert_eq!(end.spent.turns, Some(2));
     assert_eq!(stage.0.running(), 0);
+}
+
+/// Writes answers with these numbers into the file of the conversation, one each second.
+fn noting(numbers: &str) -> String {
+    format!(
+        "logs=\"$own/brain/{ID}/.system_generated/logs\"; mkdir -p \"$logs\"
+         for number in {numbers}; do
+             echo '{{\"type\":\"PLANNER_RESPONSE\",\"input_tokens\":60,\"cache_read_tokens\":40,'\
+                 '\"output_tokens\":5,\"step_index\":'$number'}}' >>\"$logs/transcript.jsonl\"
+             sleep 1
+         done"
+    )
+}
+
+/// While a command runs in the background, the real one tells nothing of what comes after it.
+#[tokio::test]
+async fn a_step_that_tells_nothing_ends_after_its_last_turn_too() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Antigravity::new();
+    let first: Vec<_> = BUILD.lines().take(4).collect();
+    let first = says(&first.join("\n"));
+    let numbers = noting("1 3 5 7 9 11 13 15 17 19");
+    stage.answering(
+        VERSION,
+        &format!("{}\n{first}\n{numbers}\nexec sleep 60", begins()),
+    );
+    let mut job = step();
+    job.limits.turns = 3;
+
+    let end = stage.0.run(job).await;
+
+    assert_eq!(end.end, StepEnd::Limit(LimitKind::Turns));
+    assert!(end.spent.tokens >= Some(420), "{:?}", end.spent);
+    assert_eq!(end.spent.turns, Some(3));
+    assert_eq!(stage.0.running(), 0);
+}
+
+#[tokio::test]
+async fn a_step_that_tells_nothing_is_not_quiet_while_the_model_answers() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = playing(&noting("1 3 5 7 9 11 13"));
+    let mut job = step();
+    job.limits.quiet = Duration::from_secs(5);
+
+    let end = stage.0.run(job).await;
+
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+    assert_eq!(
+        (end.spent.turns, end.spent.tokens),
+        (Some(7), Some(7 * 105))
+    );
+}
+
+/// The home has the key.
+#[tokio::test]
+async fn nothing_is_left_of_a_step_that_did_not_start() {
+    let mut stage = playing("");
+    stage.0.runner.start = Arc::new(|launch, input| {
+        if launch.args.iter().any(|argument| argument == "--version") {
+            return start_piped(launch, input);
+        }
+        Err(StartError::NoFolder("gone".into()))
+    });
+    if !has_sandbox() {
+        return;
+    }
+
+    let end = stage.0.run(step()).await;
+
+    assert!(failure(&end).0.contains("can't be opened"), "{:?}", end.end);
+    assert_eq!(stage.steps(), 0);
+    let around = conversation(&stage).join("home");
+    assert!(conversation(&stage).exists() && !around.exists());
 }
 
 /// An agent can write the file, and a full disk can leave half of it.

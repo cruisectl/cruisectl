@@ -151,7 +151,12 @@ pub(super) struct Folders {
 
 impl Folders {
     pub fn new(data_dir: &Path, program: Program) -> Self {
-        let all = data_dir.join("agent-homes").join(program.command());
+        Self::named(data_dir, program.command())
+    }
+
+    /// The same for a program that cruisectl may no longer know.
+    pub fn named(data_dir: &Path, command: &str) -> Self {
+        let all = data_dir.join("agent-homes").join(command);
         Self {
             login: all.join("login"),
             sign_in: all.join("sign-in"),
