@@ -1,0 +1,499 @@
+//! Steps of a made-up GitHub Copilot CLI, while nobody watches.
+
+use std::os::unix::fs::{PermissionsExt, symlink};
+
+use serde_json::json;
+
+use super::company::RAN;
+use super::results::{is_refused, knows, new_runner};
+use super::*;
+use crate::ai::{Choice, Program};
+use crate::domain::work::LimitKind;
+use crate::pty::tests::fake::{SECRET, finish, read_until};
+use crate::pty::{self, Limits};
+
+const TOKEN: &str = "github_pat_made0up0token0123456789";
+const OTHER_TOKEN: &str = "github_pat_another0token0123456789";
+const VERSION: &str = "GitHub Copilot CLI 1.0.129.";
+const BUILD: &str = include_str!("../copilot/tests/lines/build.jsonl");
+const EVENTS: &str = include_str!("../copilot/tests/lines/events.jsonl");
+/// Where npm puts it.
+const PACKAGES: &str = ".npm-global/lib/node_modules/@github";
+/// Copilot keeps its conversation in such a file.
+const KEEPS: &str = "id=$(echo \"$*\" | grep -oE '(session-id|resume)=[0-9a-f-]{36}' | cut -d= -f2)
+     kept=\"$COPILOT_HOME/session-state/$id\"; mkdir -p \"$kept\"; echo '{}' >>\"$kept/events.jsonl\"";
+
+/// The same stage with another program on it.
+struct Copilot(Stage);
+
+impl Copilot {
+    fn new() -> Self {
+        let stage = Self(Stage::new());
+        write(&stage.login(), &login(TOKEN));
+        stage
+    }
+
+    /// Does this, and then says that everything went well.
+    fn playing(body: &str) -> Self {
+        let stage = Self::new();
+        stage.play(body);
+        stage
+    }
+
+    fn play(&self, body: &str) {
+        self.play_only(&format!("{KEEPS}\n{body}\n{}", says(BUILD)));
+    }
+
+    /// It says that it goes on, as the real one does.
+    fn play_only(&self, body: &str) {
+        let resumes = "case \"$*\" in *--resume=*) echo '{\"type\":\"session.resume\"}';; esac";
+        let body = format!("cat >\"$TMPDIR/task\"\n{resumes}\n{body}");
+        self.answering(VERSION, &body);
+    }
+
+    fn answering(&self, version: &str, body: &str) {
+        let file = self.0.fake.root.join("bin/copilot");
+        let version = format!("[ \"$1\" != --version ] || {{ echo '{version}'; exit; }}");
+        script(&file, &format!("#!/bin/sh\n{version}\n{body}\n"));
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.0.data.join("agent-homes/copilot")
+    }
+
+    fn login(&self) -> PathBuf {
+        self.folder().join("login/.credentials.json")
+    }
+
+    fn sign_in(&self) -> PathBuf {
+        self.folder().join("sign-in/key.json")
+    }
+
+    fn command(&self) -> String {
+        login_command(&self.0.data, Program::Copilot)
+    }
+
+    /// Where the conversation is written down.
+    fn events(&self) -> PathBuf {
+        let works = self.folder().join("works").join(WORK.0.to_string());
+        let kept = works.join(CONVERSATION.to_string()).join("session-state");
+        kept.join(CONVERSATION.to_string()).join("events.jsonl")
+    }
+
+    fn steps(&self) -> usize {
+        let steps = self.folder().join("steps");
+        steps.read_dir().map_or(0, Iterator::count)
+    }
+}
+
+fn says(lines: &str) -> String {
+    format!("cat <<'LINES'\n{lines}\nLINES")
+}
+
+/// As our command writes it.
+fn login(token: &str) -> String {
+    json!({"COPILOT_GITHUB_TOKEN": token}).to_string()
+}
+
+fn step() -> StepJob {
+    let mut job = job();
+    job.choice = Choice {
+        program: Program::Copilot,
+        model: None,
+        allowed: vec![Program::Copilot],
+        services: Vec::new(),
+        variables: Vec::new(),
+    };
+    job
+}
+
+fn going_on() -> StepJob {
+    let mut job = step();
+    job.conversation.is_started = true;
+    job
+}
+
+fn done(end: &AgentEnd) {
+    assert!(is_done(end), "{:?}: {}", end.end, end.words);
+}
+
+#[tokio::test]
+async fn copilot_does_a_step() {
+    if !has_sandbox() {
+        return;
+    }
+    let mut stage = Copilot::playing(
+        "echo \"$*\" >\"$TMPDIR/options\"; echo done >made; env >\"$TMPDIR/env\"
+         cat \"$COPILOT_HOME/settings.json\" >\"$TMPDIR/settings\"
+         grep -rl github_pat_ \"$COPILOT_HOME\" >\"$TMPDIR/files\"; true",
+    );
+    // The login of the user for GitHub may do far more.
+    let secrets = ["GH_TOKEN", "GITHUB_TOKEN", "COPILOT_GITHUB_TOKEN"];
+    let secrets = secrets.map(|name| (name.to_string(), SECRET.to_string()));
+    stage.0.runner.env.extend(secrets);
+    let own = [".config/gh/hosts.yml", ".copilot/config.json"];
+    for file in own {
+        write(&stage.0.fake.home.join(file), SECRET);
+    }
+
+    let end = stage.0.run(step()).await;
+
+    done(&end);
+    assert_eq!(end.words, "The total now has the discount.");
+    assert_eq!(end.spent.turns, Some(4));
+    assert_eq!(end.spent.micro_dollars, Some(80_000));
+    assert!(stage.0.note("task").contains("Build this story."));
+    assert!(stage.0.fake.folder.join("made").exists());
+    // Everybody on this computer can read those.
+    let options = stage.0.note("options");
+    assert!(options.contains("--available-tools=view,"), "{options}");
+    assert!(!options.contains(TOKEN) && !options.contains("Build this"));
+    let env = stage.0.note("env");
+    let tokens = env.lines().filter(|line| line.contains("TOKEN="));
+    let only = format!("COPILOT_GITHUB_TOKEN={TOKEN}");
+    assert_eq!(tokens.collect::<Vec<_>>(), [&only]);
+    assert!(!env.contains(SECRET), "{env}");
+    assert_eq!(stage.0.note("files"), "");
+    let settings = stage.0.note("settings");
+    assert!(settings.contains("\"disableAllHooks\":true"), "{settings}");
+    assert_eq!((stage.steps(), stage.0.running()), (0, 0));
+    assert!(stage.0.holds(WORK, &format!("The token is {TOKEN}.")));
+}
+
+#[tokio::test]
+async fn copilot_sees_no_login_of_the_user() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing(
+        "cat \"$HOME/.config/gh/hosts.yml\" \"$HOME/.copilot/config.json\" >\"$TMPDIR/own\" 2>&1
+         true",
+    );
+    for file in [".config/gh/hosts.yml", ".copilot/config.json"] {
+        write(&stage.0.fake.home.join(file), SECRET);
+    }
+
+    done(&stage.0.run(step()).await);
+
+    let own = stage.0.note("own");
+    assert!(!own.contains(SECRET), "{own}");
+}
+
+#[tokio::test]
+async fn an_answer_of_copilot_with_the_token_is_never_shown() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::new();
+    let lines = BUILD.replace("The total now has the discount.", TOKEN);
+    assert_ne!(lines, BUILD);
+    stage.play_only(&format!("{KEEPS}\n{}", says(&lines)));
+
+    is_refused(&stage.0.run(step()).await, TOKEN);
+}
+
+#[tokio::test]
+async fn a_new_engine_still_knows_the_token_that_copilot_had() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing("");
+    done(&stage.0.run(step()).await);
+    write(&stage.login(), &login(OTHER_TOKEN));
+
+    assert!(knows(&new_runner(&stage.0), TOKEN));
+}
+
+#[tokio::test]
+async fn a_copilot_that_only_reads_can_change_nothing() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing(
+        "cat \"$RIPGREP_CONFIG_PATH\" >\"$TMPDIR/search\"
+         echo bad >made; echo bad >.git/bad; true",
+    );
+    let mut job = step();
+    job.rights = Rights::Read;
+
+    let end = stage.0.run(job).await;
+
+    assert!(!stage.0.fake.folder.join("made").exists());
+    assert!(!stage.0.fake.folder.join(".git/bad").exists());
+    assert_eq!(stage.0.note("search"), "--no-ignore-dot\n--hidden\n");
+    // It says that it used one of the others.
+    let why = "Copilot CLI used the tool \"apply_patch\"";
+    assert_eq!(failure(&end), (why, false));
+}
+
+/// What an agent sets up there could start programs in the next step.
+#[tokio::test]
+async fn only_the_conversation_of_copilot_stays() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing(
+        "cd \"$COPILOT_HOME\"; mkdir hooks; echo bad >hooks/own.json; echo bad >mcp-config.json
+         { echo bad >settings.json; rm -f settings.json; mv settings.json other; } 2>/dev/null
+         true",
+    );
+    done(&stage.0.run(step()).await);
+
+    stage.play(
+        "echo \"$*\" >\"$TMPDIR/options\"
+         cd \"$COPILOT_HOME\"; find . -type f | sort >\"$TMPDIR/seen\"
+         cat settings.json >\"$TMPDIR/settings\"",
+    );
+    done(&stage.0.run(going_on()).await);
+
+    let options = stage.0.note("options");
+    let resume = format!("--resume={CONVERSATION}");
+    assert!(options.contains(&resume), "{options}");
+    let seen = format!("./session-state/{CONVERSATION}/events.jsonl\n./settings.json\n");
+    assert_eq!(stage.0.note("seen"), seen);
+    assert!(!stage.0.note("settings").contains("bad"));
+}
+
+/// Then it is begun anew, under the same ID.
+#[tokio::test]
+async fn a_conversation_of_copilot_that_is_gone_is_lost() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing("");
+    let is_lost = async || {
+        let end = stage.0.run(going_on()).await;
+        assert!(!is_done(&end));
+        assert_eq!(stage.steps(), 0);
+        end.is_conversation_lost
+    };
+    assert!(is_lost().await, "there never was one");
+
+    done(&stage.0.run(step()).await);
+    done(&stage.0.run(going_on()).await);
+    let kept = stage.events().parent().expect("a folder").to_path_buf();
+    fs::remove_dir_all(&kept).expect("delete");
+    assert!(is_lost().await);
+    symlink(&stage.0.fake.home, &kept).expect("link");
+    write(&stage.0.fake.home.join("events.jsonl"), "{}");
+    assert!(is_lost().await, "a link leads elsewhere");
+}
+
+#[tokio::test]
+async fn a_step_of_copilot_without_a_token_says_how_to_get_one() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing("touch \"$TMPDIR/ran\"");
+    // This one is a login of the GitHub CLI, which may do far more.
+    let gh = login("gho_made0up0token0123456789");
+    for text in [&*gh, &login("github_pat_"), "{}", "oops"] {
+        write(&stage.login(), text);
+        let end = stage.0.run(step()).await;
+        assert_eq!(end.end, StepEnd::Login(stage.command()), "{text}");
+    }
+    fs::remove_file(stage.login()).expect("delete");
+
+    let end = stage.0.run(step()).await;
+
+    assert_eq!(end.end, StepEnd::Login(stage.command()));
+    assert!(!stage.0.fake.temp.join("ran").exists());
+    assert_eq!(stage.steps(), 0);
+}
+
+/// Copilot says that only to its standard error, before it begins.
+#[tokio::test]
+async fn a_token_that_github_refuses_is_asked_for_again() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing("");
+    done(&stage.0.run(step()).await);
+    let refused = "echo 'Error: Authentication token found but could not be validated.' >&2
+         echo '  Failed to fetch PAT user login (401): GitHub returned: x' >&2
+         echo '{\"type\":\"result\",\"exitCode\":1}'; exit 1";
+    let body = format!("cat >/dev/null; touch \"$TMPDIR/runs\"; sleep 1; {refused}");
+    stage.answering(VERSION, &body);
+    for job in [going_on(), step()] {
+        let end = stage.0.run(job).await;
+        assert_eq!(end.end, StepEnd::Login(stage.command()));
+        assert!(!end.is_conversation_lost, "it can go on with another token");
+        fs::remove_file(stage.0.fake.temp.join("runs")).expect("it ran");
+    }
+
+    // The user has given a new one, while the step had the old one.
+    let renewing = async {
+        while !stage.0.fake.temp.join("runs").exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        write(&stage.login(), &login(OTHER_TOKEN));
+    };
+    let (end, ()) = tokio::join!(stage.0.run(step()), renewing);
+
+    assert!(failure(&end).1, "{:?}", end.end);
+}
+
+/// The login command wouldn't help with it, so this has to come first.
+#[tokio::test]
+async fn a_copilot_that_nobody_looked_at_does_not_start() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::new();
+    fs::remove_file(stage.login()).expect("remove");
+    for version in ["GitHub Copilot CLI 1.0.128.", "2.0.0", "local"] {
+        stage.answering(version, "touch \"$TMPDIR/ran\"");
+        let end = stage.0.run(step()).await;
+        let needs = "GitHub Copilot CLI 1.0.129 or newer";
+        assert!(end.words.contains(needs), "{version}: {}", end.words);
+    }
+    assert!(!stage.0.fake.temp.join("ran").exists());
+    assert_eq!(stage.steps(), 0);
+}
+
+/// The file that the user starts loads another package.
+#[tokio::test]
+async fn copilot_finds_all_that_npm_installed_with_it() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing(
+        "cat \"$(dirname \"$0\")/../copilot-linux-x64/index.js\" >\"$TMPDIR/other\"
+         echo bad 2>/dev/null >>\"$0\"; true",
+    );
+    let packages = stage.0.fake.home.join(PACKAGES);
+    write(&packages.join("copilot-linux-x64/index.js"), "a package\n");
+    let started = stage.0.fake.root.join("bin/copilot");
+    let program = fs::read_to_string(&started).expect("a program");
+    // The real one finds its folder without the link.
+    let program = program.replace("$0", "$(readlink -f \"$0\")");
+    let file = packages.join("copilot/npm-loader.js");
+    script(&file, &program);
+    fs::remove_file(&started).expect("remove");
+    symlink(&file, &started).expect("link");
+
+    done(&stage.0.run(step()).await);
+
+    assert_eq!(stage.0.note("other"), "a package\n");
+    let program = fs::read_to_string(&file).expect("a program");
+    assert!(!program.contains("\nbad"));
+
+    // The login that the user has for themselves is beside them.
+    let own = packages.join("own");
+    write(&own.join("config.json"), "of the user");
+    symlink(&own, stage.0.fake.home.join(".copilot")).expect("link");
+    let end = stage.0.run(step()).await;
+    let why = "can't see all that Copilot needs";
+    assert!(end.words.contains(why), "{}", end.words);
+}
+
+#[tokio::test]
+async fn a_step_of_copilot_that_is_cut_keeps_its_conversation_and_price() {
+    if !has_sandbox() {
+        return;
+    }
+    let events = EVENTS.trim_end();
+    let writes = format!("cat >>\"$kept/events.jsonl\" <<'EVENTS'\n{events}\nEVENTS");
+    let stage = Copilot::playing(&format!("{writes}\nexec sleep 60"));
+    let mut job = step();
+    job.limits.time = Duration::from_secs(1);
+
+    let end = stage.0.run(job).await;
+
+    assert_eq!(end.end, StepEnd::Limit(LimitKind::Time));
+    assert_eq!(end.spent.micro_dollars, Some(80_000));
+    assert!(end.spent.is_price_complete);
+    assert_eq!((stage.steps(), stage.0.running()), (0, 0));
+    // The limit for the money counts from the begin of the conversation.
+    stage.play("echo \"$*\" >\"$TMPDIR/options\"");
+    let mut job = going_on();
+    job.limits.dollars = Some(1.0);
+    done(&stage.0.run(job).await);
+    let options = stage.0.note("options");
+    assert!(options.contains("--max-ai-credits=108"), "{options}");
+}
+
+/// Copilot has no limit for them, so we stop it.
+#[tokio::test]
+async fn copilot_is_stopped_after_its_last_turn() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::new();
+    stage.play_only(&format!("{KEEPS}\n{}\nexec sleep 60", says(BUILD)));
+    let mut job = step();
+    job.limits.turns = 2;
+
+    let end = stage.0.run(job).await;
+
+    assert_eq!(end.end, StepEnd::Limit(LimitKind::Turns));
+    assert_eq!(end.spent.turns, Some(2));
+    assert_eq!(stage.0.running(), 0);
+}
+
+/// The user runs it outside of the sandbox, in a terminal that others may see.
+#[tokio::test]
+async fn the_login_command_of_copilot_only_takes_a_token_with_chosen_rights() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Copilot::playing("echo \"$COPILOT_GITHUB_TOKEN\" >\"$TMPDIR/token\"");
+    let shell = |typed: &'static [u8]| {
+        let launch = stage.0.fake.launch(
+            &stage.command(),
+            Limits::CleanUpOnly {
+                in_work_folder: false,
+            },
+        );
+        async move {
+            let running = pty::start(launch).expect("should start");
+            read_until(&running, "GitHub token: ").await;
+            running.write(typed).expect("should write");
+            finish(&running).await
+        }
+    };
+    // It makes the folders.
+    fs::remove_file(stage.login()).expect("remove");
+    assert!(!is_done(&stage.0.run(step()).await));
+
+    for typed in [
+        &b"\x03"[..],
+        b"\r",
+        b"github_pat_\r",
+        b"gho_made0up0token0123456789\r",
+        b"ghp_made0up0token0123456789\r",
+        b"github_pat_0123456789$HOME0123456789\r",
+    ] {
+        let (said, ended) = shell(typed).await;
+        assert!(!matches!(ended, pty::Ended::Code(0)), "{said}");
+        assert!(!stage.sign_in().exists());
+    }
+
+    let (said, ended) = shell(b"github_pat_another0token0123456789\r").await;
+    assert!(matches!(ended, pty::Ended::Code(0)), "{said}");
+    assert!(!said.contains("another0token"), "{said}");
+    let mode = stage.sign_in().metadata().expect("a token").permissions();
+    assert_eq!(mode.mode() & 0o077, 0, "only for the user");
+
+    done(&stage.0.run(step()).await);
+    assert_eq!(stage.0.note("token").trim(), OTHER_TOKEN);
+    assert!(!stage.sign_in().exists());
+}
+
+/// Our sandbox hides what a company forbids, so it wouldn't count.
+#[tokio::test]
+async fn a_company_with_settings_for_copilot_stops_it_before_anything_runs() {
+    let stage = Copilot::new();
+    script(&stage.0.fake.root.join("bin/copilot"), RAN);
+    let text = json!({"permissions": {}}).to_string();
+    let file = stage
+        .0
+        .of_company(Program::Copilot, "managed-settings.json", &text);
+
+    let end = stage.0.run(step()).await;
+
+    let name = file.display().to_string();
+    assert!(end.words.contains(&name), "{}", end.words);
+    assert!(!stage.0.fake.temp.join("ran").exists());
+    assert_eq!(stage.steps(), 0);
+}

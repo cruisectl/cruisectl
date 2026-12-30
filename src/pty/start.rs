@@ -209,7 +209,9 @@ fn for_agent(
     variables.push(("TMPDIR".into(), SHORT_TEMP.into()));
     // The user may have set the same ones, for their own programs.
     let ours = agent_home.iter().flat_map(|home| home.variables.clone());
-    for (name, value) in ours.chain(network.variables()) {
+    let secrets = agent_home.iter().flat_map(|home| &home.secrets);
+    let secrets = secrets.map(|(name, value)| ((*name).into(), value.expose().into()));
+    for (name, value) in ours.chain(secrets).chain(network.variables()) {
         variables.retain(|(other, _)| *other != name);
         variables.push((name, value));
     }

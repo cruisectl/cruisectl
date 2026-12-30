@@ -35,17 +35,17 @@ fn a_model_of_this_computer_that_nobody_looked_at_does_not_start() {
     assert_eq!(error(&job, ""), LiveError::UnknownPlace);
 }
 
-/// The token of its login could do more on GitHub than use the model.
+/// Once the user trusts the folder, it starts the hooks and servers of the repo.
 #[test]
-fn copilot_can_not_start_before_the_rights_of_its_login_are_known() {
+fn copilot_does_not_start_in_a_terminal() {
     for job in [job(Program::Copilot), resumed(Program::Copilot)] {
         let result = live_start(&job, &places(), COPILOT, None);
 
         let text = result.err().expect("should be refused").to_string();
         assert_eq!(
             text,
-            "GitHub Copilot CLI can't work in a terminal of cruisectl yet: an agent could use its \
-             login on GitHub, and it isn't known for what. Choose another AI program."
+            "GitHub Copilot CLI can't work in a terminal of cruisectl yet: it would start programs \
+             that a repo names. Let it build the story by itself, or choose another AI program."
         );
     }
     for (program, version) in [

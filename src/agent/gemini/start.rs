@@ -11,7 +11,7 @@ use super::NAME;
 use super::company::COMPANY;
 use super::files::check_folder;
 use super::home::{self, StepHome};
-use super::key;
+use super::key::KEY;
 use super::live::{ODD_FOLDER, unusable};
 use super::meter::Meter;
 use super::settings::Mode;
@@ -43,7 +43,7 @@ impl Agent for GeminiAgent {
     }
 
     fn login_command(&self, folder: &str) -> String {
-        key::login_command(folder)
+        KEY.login_command(folder)
     }
 
     fn renews_login(&self) -> bool {

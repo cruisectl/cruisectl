@@ -9,6 +9,8 @@ use std::fs::File;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use crate::secrets::Secret;
+
 use super::places::{keep_apart, keep_plain, open, real};
 
 /// What a program finds in the place of its own home. Nothing of the user's is
@@ -34,6 +36,9 @@ pub struct AgentHome {
     pub elsewhere: Vec<(PathBuf, PathBuf)>,
     /// The program gets these whatever they are called. None may be secret.
     pub variables: Vec<(String, String)>,
+    /// The same for a login that the program takes in no other way. Its own user can read
+    /// them, but no argument has them.
+    pub secrets: Vec<(&'static str, Secret)>,
     /// As long as somebody has it, nobody tidies up the folder.
     pub lock: Option<HomeLock>,
 }
@@ -68,6 +73,7 @@ impl AgentHome {
             reads: Vec::new(),
             elsewhere: Vec::new(),
             variables: Vec::new(),
+            secrets: Vec::new(),
             lock: None,
         }
     }

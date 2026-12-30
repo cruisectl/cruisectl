@@ -34,7 +34,7 @@ pub const KEYRING_LIMIT: Duration = Duration::from_secs(10);
 
 /// A token. It cannot be printed or saved by accident, and its memory is wiped
 /// in the end.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Secret(Zeroizing<String>);
 
 impl Secret {
