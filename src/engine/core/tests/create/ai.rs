@@ -9,6 +9,7 @@ mod improve;
 mod known;
 mod log;
 mod older;
+mod other_login;
 mod replies;
 mod repo_rules;
 mod report;

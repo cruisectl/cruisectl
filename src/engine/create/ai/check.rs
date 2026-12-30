@@ -26,6 +26,9 @@ use crate::store::SavedReady;
 
 const NO_AI: &str = "No AI can check stories here. You can say :ready yes yourself.";
 const NOBODY_KNOWS: &str = "Jira hasn't said yet whose stories these are. Try again later.";
+/// Of many stories, others can have been sent before.
+const OTHER_LOGIN: &str = "The login changed meanwhile, so this story wasn't sent to an AI. Check \
+                           it again.";
 const BAD_ANSWER: &str = "The AI didn't answer as asked, so the story isn't checked. Try again.";
 
 /// A story as it was just read.
@@ -198,8 +201,10 @@ impl Engine {
         let rules = desk.rules_for_story(projects).await?;
         // The question hides them.
         let none = ShownSecrets::default();
-        ai.choose(account, (named, Purpose::Check), &rules, agreed, &none)
-            .await
+        let chosen = ai.choose(account, (named, Purpose::Check), &rules, agreed, &none);
+        let chosen = chosen.await?;
+        self.check_same_login(account).map_err(|_| OTHER_LOGIN)?;
+        Ok(chosen)
     }
 
     /// Waits until no other AI writes or checks.
