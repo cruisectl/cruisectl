@@ -87,17 +87,37 @@ impl Screen for BoardScreen {
         if action.is_some() {
             self.unfiltered.take();
         }
+        let is_move = cmd.goes_through_rows();
         match cmd {
             Cmd::Back => self.set_filter(""),
             Cmd::CardLeft | Cmd::CardRight if action.is_some() => {}
             Cmd::CardLeft | Cmd::CardRight | Cmd::Status => {
                 self.notice = refused.or_else(|| Some(stuck(cmd, &cursor, &board).into()));
             }
+            // What cannot be seen does not move.
+            _ if is_move && self.instead_of(&board, snapshot).is_some() => {}
+            Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center
+                if self.scroll.shows_all(&board, cursor.column) =>
+            {
+                self.notice = notice(cmd, false);
+            }
+            Cmd::ScrollDown => self.scroll.turn_wheel(cursor.column, 1, true),
+            Cmd::ScrollUp => self.scroll.turn_wheel(cursor.column, -1, true),
+            Cmd::Center => self.scroll.center(),
+            Cmd::PageDown | Cmd::PageUp => {
+                let count = board
+                    .columns
+                    .get(cursor.column)
+                    .map_or(0, |x| x.cards.len());
+                let is_down = cmd == Cmd::PageDown;
+                let row = self.scroll.turn_page(cursor.column, count, is_down);
+                self.cursor.replace(cursor.in_row(&board, row));
+                self.unfiltered.take();
+            }
             _ => {
-                let half_page = self.scroll.half_page();
                 let is_filtered = !self.filter.is_empty();
                 let moved = cursor
-                    .moved(cmd, &board, half_page)
+                    .moved(cmd, &board, self.scroll.half_page())
                     .or_else(|| is_filtered.then(|| cursor.to_match(cmd, &board)).flatten());
                 let is_hidden = self.instead_of(&board, snapshot).is_some();
                 match moved {

@@ -763,7 +763,7 @@ fn what_cannot_be_ended_now_says_why() {
     let mut taken = page_of(taken, &waiting(MergeStage::InConflict));
 
     let on_page = "This merge can't be ended now. The page says why.";
-    let drop_first = "Drop the work first, with x on the Agent tab.";
+    let drop_first = "Drop the work first, on the Agent tab.";
     for (ui, why, says, in_menu) in [
         (
             &mut blocked,

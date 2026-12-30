@@ -114,6 +114,16 @@ pub enum Cmd {
     Bottom,
     HalfDown,
     HalfUp,
+    PageDown,
+    PageUp,
+    /// Moves the view by a line. The cursor comes along only if it would leave it.
+    ScrollDown,
+    ScrollUp,
+    /// Goes to the next group of a list, file of a change or end of a paragraph.
+    NextBlock,
+    PreviousBlock,
+    /// Moves the view so that the cursor is in its middle.
+    Center,
     Open,
     /// One step out, which can be the end of a filter, a selection or a search.
     Back,
@@ -232,6 +242,26 @@ pub enum Cmd {
 }
 
 impl Cmd {
+    /// Whether it goes up or down in a list or a text. Every page has all of these.
+    pub fn goes_through_rows(self) -> bool {
+        matches!(
+            self,
+            Cmd::MoveDown
+                | Cmd::MoveUp
+                | Cmd::Top
+                | Cmd::Bottom
+                | Cmd::HalfDown
+                | Cmd::HalfUp
+                | Cmd::PageDown
+                | Cmd::PageUp
+                | Cmd::ScrollDown
+                | Cmd::ScrollUp
+                | Cmd::NextBlock
+                | Cmd::PreviousBlock
+                | Cmd::Center
+        )
+    }
+
     /// Whether it changes nothing but what the user sees. Everything else must
     /// not be run for data that the user hasn't seen, so new commands are not in
     /// this list by themselves.
@@ -239,62 +269,57 @@ impl Cmd {
         if let Cmd::Pane(cmd) = self {
             return !matches!(cmd, PaneCmd::Choose | PaneCmd::TypeTogether);
         }
-        matches!(
-            self,
-            Cmd::MoveLeft
-                | Cmd::MoveDown
-                | Cmd::MoveUp
-                | Cmd::MoveRight
-                | Cmd::Top
-                | Cmd::Bottom
-                | Cmd::HalfDown
-                | Cmd::HalfUp
-                | Cmd::Open
-                | Cmd::Back
-                | Cmd::WayBack
-                | Cmd::WayForward
-                | Cmd::Menu
-                | Cmd::CommandPrompt
-                | Cmd::Filter
-                | Cmd::NextMatch
-                | Cmd::PreviousMatch
-                | Cmd::Tab(_)
-                | Cmd::NextTab
-                | Cmd::PreviousTab
-                | Cmd::Select
-                | Cmd::SelectLines
-                | Cmd::Type
-                | Cmd::LeaveTyping
-                | Cmd::Copy
-                | Cmd::Story
-                | Cmd::PaneLeft
-                | Cmd::PaneDown
-                | Cmd::PaneUp
-                | Cmd::PaneRight
-                | Cmd::NextChange
-                | Cmd::PreviousChange
-                | Cmd::OnlyNew
-                | Cmd::Help
-                | Cmd::Reload
-                | Cmd::Browser
-                | Cmd::NewStory
-                | Cmd::Edit
-                | Cmd::Unsent
-                | Cmd::Why
-                | Cmd::Redraw
-                | Cmd::Show(_)
-                | Cmd::Sprints
-                | Cmd::Sprint(_)
-                | Cmd::Sync
-                | Cmd::OpenNews
-                | Cmd::NextNeed
-                | Cmd::Report(_)
-                | Cmd::Slides(_)
-                | Cmd::Connect
-                | Cmd::Close
-                | Cmd::Quit
-                | Cmd::Settings
-        )
+        self.goes_through_rows()
+            || matches!(
+                self,
+                Cmd::MoveLeft
+                    | Cmd::MoveRight
+                    | Cmd::Open
+                    | Cmd::Back
+                    | Cmd::WayBack
+                    | Cmd::WayForward
+                    | Cmd::Menu
+                    | Cmd::CommandPrompt
+                    | Cmd::Filter
+                    | Cmd::NextMatch
+                    | Cmd::PreviousMatch
+                    | Cmd::Tab(_)
+                    | Cmd::NextTab
+                    | Cmd::PreviousTab
+                    | Cmd::Select
+                    | Cmd::SelectLines
+                    | Cmd::Type
+                    | Cmd::LeaveTyping
+                    | Cmd::Copy
+                    | Cmd::Story
+                    | Cmd::PaneLeft
+                    | Cmd::PaneDown
+                    | Cmd::PaneUp
+                    | Cmd::PaneRight
+                    | Cmd::NextChange
+                    | Cmd::PreviousChange
+                    | Cmd::OnlyNew
+                    | Cmd::Help
+                    | Cmd::Reload
+                    | Cmd::Browser
+                    | Cmd::NewStory
+                    | Cmd::Edit
+                    | Cmd::Unsent
+                    | Cmd::Why
+                    | Cmd::Redraw
+                    | Cmd::Show(_)
+                    | Cmd::Sprints
+                    | Cmd::Sprint(_)
+                    | Cmd::Sync
+                    | Cmd::OpenNews
+                    | Cmd::NextNeed
+                    | Cmd::Report(_)
+                    | Cmd::Slides(_)
+                    | Cmd::Connect
+                    | Cmd::Close
+                    | Cmd::Quit
+                    | Cmd::Settings
+            )
     }
 }
 

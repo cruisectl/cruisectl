@@ -196,6 +196,12 @@ fn messages_name_your_keys() {
             ui.bottom()
         );
     }
+    ui.keys("m");
+    assert!(
+        ui.bottom().contains("Press f to end the selection first."),
+        "{}",
+        ui.bottom()
+    );
     ui.keys("f");
     typed(&mut ui, "ready sprint");
     assert!(

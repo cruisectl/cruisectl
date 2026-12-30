@@ -83,6 +83,12 @@ impl Reader {
         self.text().is_some_and(|text| !text.doc.rows.is_empty())
     }
 
+    /// Whether the command would scroll a text that is in view as a whole.
+    pub fn has_nothing_for(&self, cmd: Cmd) -> bool {
+        let text = self.text().filter(|_| self.has_rows());
+        text.is_some_and(|text| self.pager.has_nothing_for(cmd, &text.doc))
+    }
+
     /// What was drawn last, and the row with the cursor.
     pub fn at_cursor(&self) -> Option<(Rc<Text>, usize)> {
         let text = self.text()?;

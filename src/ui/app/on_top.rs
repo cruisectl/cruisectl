@@ -18,6 +18,7 @@ use crate::ui::screens::View;
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::prompt::{Kind, Prompt};
 use crate::ui::screens::top_page::{OwnCmd, TopPage, TopStep};
+use crate::ui::screens::words::ALL_IN_VIEW;
 use crate::ui::text::fit;
 
 const NOTHING_TO_OPEN: &str = "There is nothing to open here.";
@@ -81,7 +82,12 @@ impl OnTop {
             return own.refusal.map(|refusal| refusal.in_menu);
         }
         match cmd {
-            _ if moves(cmd) || cmd == Cmd::Reload || self.available().contains(&cmd) => None,
+            _ if cmd.goes_through_rows()
+                || cmd == Cmd::Reload
+                || self.available().contains(&cmd) =>
+            {
+                None
+            }
             Cmd::MoveLeft | Cmd::MoveRight => Some("it only goes up and down"),
             Cmd::NextMatch | Cmd::PreviousMatch => Some("search for something first"),
             Cmd::Filter => Some("there is nothing to search"),
@@ -153,13 +159,6 @@ impl OnTop {
         let text = fit(&text, usize::from(last.width));
         frame.render_widget(Line::styled(text, style), last);
     }
-}
-
-fn moves(cmd: Cmd) -> bool {
-    matches!(
-        cmd,
-        Cmd::MoveDown | Cmd::MoveUp | Cmd::Top | Cmd::Bottom | Cmd::HalfDown | Cmd::HalfUp
-    )
 }
 
 /// Whether it means the same as without the page.
@@ -237,7 +236,8 @@ impl App {
             Cmd::Open => self.messages.inform(NOTHING_TO_OPEN),
             Cmd::NextMatch | Cmd::PreviousMatch => reader.on_cmd(cmd),
             Cmd::MoveLeft | Cmd::MoveRight => self.messages.inform(UP_AND_DOWN),
-            cmd if moves(cmd) => reader.on_cmd(cmd),
+            cmd if reader.has_nothing_for(cmd) => self.messages.inform(ALL_IN_VIEW),
+            cmd if cmd.goes_through_rows() => reader.on_cmd(cmd),
             cmd => self.say_what_to_close(cmd),
         }
         Some(Vec::new())
