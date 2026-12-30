@@ -3,10 +3,10 @@
 
 use serde_json::{Map, Value};
 
-use super::{first, fix_slips};
+use super::{Unambiguous, first, fix_slips};
 
 /// Whether it answers once more: with an object that is cut off, with a part of the form in one
-/// that can't be read, or with another value for a part.
+/// that can't be read or has a name twice, or with another value for a part.
 pub(super) fn is_answered_again(after: &str, answer: &Value, shape: &Value) -> bool {
     let Some(parts) = shape["properties"].as_object() else {
         return false;
@@ -16,8 +16,13 @@ pub(super) fn is_answered_again(after: &str, answer: &Value, shape: &Value) -> b
     while let Some(next) = after[start..].find('{') {
         let at = start + next;
         start = match first::<Value>(&after[at..]) {
-            Ok((object, _)) if says_else(&object, answer, parts) => return true,
-            Ok((_, length)) => at + length,
+            Ok((object, length)) => {
+                let end = at + length;
+                if says_else(&object, answer, parts) || has_part_twice(&after[at..end], parts) {
+                    return true;
+                }
+                end
+            }
             Err(error) if error.is_eof() || last_part > Some(at) => return true,
             // Such as code.
             Err(_) => at + 1,
@@ -38,6 +43,11 @@ fn last_part(text: &str, parts: &Map<String, Value>) -> Option<usize> {
         place.map(|(at, _)| at)
     };
     parts.keys().filter_map(last).max()
+}
+
+/// Whether an object with a part of the form has a name twice. Only the last of the two is read.
+fn has_part_twice(object: &str, parts: &Map<String, Value>) -> bool {
+    first::<Unambiguous>(object).is_err() && last_part(object, parts).is_some()
 }
 
 /// Some put their answer into another object.
@@ -103,6 +113,20 @@ mod tests {
                 assert_eq!(find(&text, &shape()), answer, "{text}");
             }
         }
+    }
+
+    #[test]
+    fn a_name_twice_after_an_answer_is_another_one() {
+        for real in [
+            "{\"cannot\": \"No\", \"cannot\": null, \"why\": 1}",
+            "It is {\"cannot\": \"No\", \"cannot\": null}.",
+            "{\"answer\": {\"cannot\": \"No\"}, \"answer\": {}}",
+        ] {
+            let text = format!("{DRAFT}\n{real}");
+            assert_eq!(find(&text, &shape()), None, "{real}");
+        }
+        let other = format!("{DRAFT}\nIt says {{\"a\": 1, \"a\": 2}}.");
+        assert!(find(&other, &shape()).is_some());
     }
 
     #[test]
