@@ -64,27 +64,38 @@ pub(super) struct Start<'a> {
 pub(super) async fn start(
     what: Start<'_>,
     launch: &Launch,
+    turn: Option<File>,
     end: End<'_>,
 ) -> Result<Output, AiError> {
     if end.cancel.is_cancelled() {
         return Err(AiError::Cancelled);
     }
-    let folder_error = |error: io::Error| AiError::Folder {
-        program: what.program,
-        kind: error.kind(),
-    };
-    let turn = match &launch.lock {
-        Some(file) => {
-            let turn = until(end, AiError::Busy, turn(file)).await?;
-            Some(turn.map_err(folder_error)?)
-        }
-        None => None,
-    };
     let folder = RunFolder::create(&what.host.folder, launch.traces.clone(), turn);
-    let folder = folder.map_err(folder_error)?;
+    let folder = folder.map_err(|error| folder_error(what.program, &error))?;
     let result = run_in(what, launch, end, &folder).await;
     folder.close();
     result
+}
+
+/// Waits for the turn of a program that can't run twice. `None` if it can.
+pub(super) async fn turn_of(
+    program: Program,
+    launch: &Launch,
+    end: End<'_>,
+) -> Result<Option<File>, AiError> {
+    let Some(file) = &launch.lock else {
+        return Ok(None);
+    };
+    let turn = until(end, AiError::Busy, turn(file)).await?;
+    turn.map(Some)
+        .map_err(|error| folder_error(program, &error))
+}
+
+fn folder_error(program: Program, error: &io::Error) -> AiError {
+    AiError::Folder {
+        program,
+        kind: error.kind(),
+    }
 }
 
 /// Waits until no other run holds this file, here or in another cruisectl.

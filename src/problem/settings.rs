@@ -356,6 +356,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         app,
         memory_gb,
         tidy_ups,
+        rules_after,
     } = repo;
     let mut all = vec![agents(allowed)];
     let set = [
@@ -374,6 +375,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (!*story_key, "no keys of stories"),
         (review_column.is_some(), "a status or column for reviews"),
         (most_lines.is_some(), "a size that is too big"),
+        (rules_after.is_some(), "looks for rules by itself"),
         (local_port.is_some(), "a port"),
         (model.is_some(), "a local model"),
         (memory_gb.is_some(), "a limit for the memory"),
@@ -384,11 +386,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
             .map(|(_, what)| (*what).into()),
     );
     if let Some(effort) = copilot_review {
-        all.push(match effort {
-            Effort::Lite => "Copilot reviews a little".into(),
-            Effort::Balanced => "Copilot reviews".into(),
-            Effort::Max => "Copilot reviews thoroughly".into(),
-        });
+        all.push(how_well(*effort));
     }
     if let Some(set) = tidy_ups {
         all.push(how_often(set.every));
@@ -422,6 +420,14 @@ fn about_repo(repo: &RepoConfig) -> Words {
     let counts = counts.into_iter().filter(|(number, ..)| *number > 0);
     all.extend(counts.map(|(number, one, many)| count(number, one, many)));
     Words::list(&all)
+}
+
+fn how_well(copilot_reviews: Effort) -> Words {
+    match copilot_reviews {
+        Effort::Lite => "Copilot reviews a little".into(),
+        Effort::Balanced => "Copilot reviews".into(),
+        Effort::Max => "Copilot reviews thoroughly".into(),
+    }
 }
 
 fn how_often(tidies_up: TidyEvery) -> Words {

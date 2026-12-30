@@ -945,7 +945,7 @@ fn suggested_rules_go_with_github_only() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data.db");
     let mut store = Store::open(&path).expect("open");
-    let saved = saved_rules();
+    let [saved, _] = saved_rules();
     store.save_rules(&saved).expect("save");
     drop(store);
     let mut store = open_next(&path);

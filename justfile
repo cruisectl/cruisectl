@@ -4,6 +4,11 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 rust_version := `sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml`
 
+# To compile all tests takes more memory than GitHub's machines have. Without debug data
+# for the program itself it takes less, but a backtrace there lacks its line numbers. All
+# recipes with tests share this, or the next one would compile the program once more.
+test_build := if env("CI", "") == "" { "" } else { "--config profile.dev.package.cruisectl.debug=0" }
+
 # Without `--workspace` the report leaves out the inner crates, and says nothing.
 coverage_rules := "--workspace --fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$'"
 coverage_target := "target/llvm-cov-target"
@@ -40,19 +45,19 @@ release-build:
 
 # Run the tests, or one part of them, such as `just test 2/3`
 test part="1/1": (need "cargo-nextest" "cargo install --locked cargo-nextest")
-    cargo nextest run --locked --no-tests=fail --partition slice:{{ part }}
+    cargo nextest run {{ test_build }} --locked --no-tests=fail --partition slice:{{ part }}
     {{ if part =~ '^1/' { "just doc-tests" } else { "" } }}
 
 # Run the examples in doc comments
 doc-tests:
-    cargo test --doc --locked
+    cargo test {{ test_build }} --doc --locked
 
 # Tests stop the program at some of its steps. This stops it at every one, which
 # takes a few minutes.
 
 # Let the program crash at each step of a commit, a merge and an undo
 crashes: (need "cargo-nextest" "cargo install --locked cargo-nextest")
-    cargo nextest run --locked --no-tests=fail --run-ignored only -E 'test(/git::tests::crashes::/)'
+    cargo nextest run {{ test_build }} --locked --no-tests=fail --run-ignored only -E 'test(/git::tests::crashes::/)'
 
 # With `CI` set, the tests for agents fail without a sandbox instead of being
 # skipped. This says why before they run.
@@ -70,7 +75,7 @@ sandbox: (need "bwrap" "the package bubblewrap")
 
 # Run the tests and measure how many lines they reach
 coverage: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest")
-    cargo llvm-cov nextest --locked --no-tests=fail --failure-mode all {{ coverage_rules }}
+    cargo llvm-cov nextest {{ test_build }} --locked --no-tests=fail --failure-mode all {{ coverage_rules }}
 
 # CI measures the coverage in parts and joins them. With `%1m`, all processes of a
 # program add their numbers to one file, in turn: a file of 7 MB for each test takes
@@ -86,7 +91,7 @@ coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-co
     rm -rf {{ coverage_parts }}
     mkdir -p {{ coverage_parts }}
     cargo llvm-cov clean --workspace
-    LLVM_PROFILE_FILE_NAME='cruisectl-%1m.profraw' cargo llvm-cov nextest --locked --no-tests=fail --no-report --partition slice:{{ part }}
+    LLVM_PROFILE_FILE_NAME='cruisectl-%1m.profraw' cargo llvm-cov nextest {{ test_build }} --locked --no-tests=fail --no-report --partition slice:{{ part }}
     find {{ coverage_target }} -name '*.profraw' > {{ coverage_target }}/profiles.txt
     "$(rustc --print target-libdir)/../bin/llvm-profdata" merge --sparse --failure-mode=all \
         --input-files={{ coverage_target }}/profiles.txt --output={{ coverage_parts }}/part-{{ replace(part, "/", "-of-") }}.profraw
@@ -97,7 +102,7 @@ coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-co
 
 # Build the tests that measure the coverage
 coverage-build: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest")
-    cargo llvm-cov nextest --locked --no-tests=pass --no-report -E 'none()'
+    cargo llvm-cov nextest {{ test_build }} --locked --no-tests=pass --no-report -E 'none()'
 
 # Join the parts in target/coverage-parts and check the coverage of all tests
 coverage-report: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "zstd" "the package zstd")
