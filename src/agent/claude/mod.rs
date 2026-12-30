@@ -187,6 +187,7 @@ impl Claude {
             cached: used.and_then(|used| used.cached),
             micro_dollars: price,
             is_price_complete: price.is_some(),
+            unpriced: None,
         }
     }
 }

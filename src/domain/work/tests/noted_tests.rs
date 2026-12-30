@@ -108,6 +108,8 @@ fn notes_are_refused_if_the_agent_can_do_nothing_about_them() {
 
     refuses(&wish(&work, Wish::TakeOver).work, &one, NotNoted::NotNow);
     refuses(&wish(&work, Wish::Drop).work, &one, NotNoted::NotNow);
+    // Nothing begins before its parts are over.
+    refuses(&wish(&work, Wish::Split(2)).work, &one, NotNoted::NotNow);
     refuses(&until(queued(), Step::Build), &one, NotNoted::NotNow);
     // Its folder isn't there yet.
     let new = wish(&until(queued(), Step::Folder), Wish::Pause).work;

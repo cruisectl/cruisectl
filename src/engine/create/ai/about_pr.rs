@@ -80,6 +80,11 @@ pub(super) trait Wish: Sync {
     /// What this program has done.
     fn done(&self, program: &str) -> String;
 
+    /// Whether a new answer may take the place of this one. The user can have changed it.
+    fn may_replace(&self, _known: &Self::Said) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Reads all of it anew. Whatever can't be read stops it, so that the AI never takes it
     /// for something that isn't there.
     fn question(
@@ -270,7 +275,7 @@ impl Engine {
                 said,
             },
         };
-        self.keep_what_was_said(account, &logins, saved)?;
+        self.replace_what_was_said(account, &logins, saved, wish)?;
         Ok(StoryAnswer::Done(wish.done(program)))
     }
 
@@ -293,8 +298,12 @@ impl Engine {
         if self.logins_now(&self.lock()).as_ref() != Some(logins) {
             return Err(OTHER_LOGIN.into());
         }
-        let known = self.known_answer(account, logins, wish.pr(), &question);
-        Ok(known.map_or_else(|| First::Ask(Box::new(question)), First::Known))
+        if let Some(known) = self.known_answer(account, logins, wish.pr(), &question) {
+            return Ok(First::Known(known));
+        }
+        // Before anybody pays for an answer that would go nowhere.
+        may_replace(&self.lock(), wish)?;
+        Ok(First::Ask(Box::new(question)))
     }
 
     /// The key that the story of a pull request has now, for a question without its texts. As
@@ -425,7 +434,9 @@ impl Engine {
         pr: &PrId,
         question: &Question<T>,
     ) -> Option<StoryAnswer> {
-        let known: Option<SavedSaid<T>> = self.lock().said_about(pr).cloned();
+        // Nobody can change it until it is kept.
+        let mut state = self.lock();
+        let known: Option<SavedSaid<T>> = state.said_about(pr).cloned();
         let mut known = known.filter(|known| known.asked == question.asked.print)?;
         let text = format!(
             "Nothing has changed since {} looked at {pr}.",
@@ -435,20 +446,33 @@ impl Engine {
         known.told.head = question.head.clone();
         (question.asked.renew)(&mut known.told.said);
         if known.told != before {
-            self.keep_what_was_said(account, logins, known).ok()?;
+            self.keep_what_was_said(&mut state, account, logins, known)
+                .ok()?;
         }
         Some(StoryAnswer::Done(text))
+    }
+
+    fn replace_what_was_said<W: Wish>(
+        &self,
+        account: &Account,
+        logins: &Logins,
+        said: SavedSaid<W::Said>,
+        wish: &W,
+    ) -> Result<(), String> {
+        let mut state = self.lock();
+        may_replace(&state, wish)?;
+        self.keep_what_was_said(&mut state, account, logins, said)
     }
 
     /// Nobody gets to see what an AI said about the texts of another login.
     fn keep_what_was_said<T: KeptSaid>(
         &self,
+        state: &mut State,
         account: &Account,
         logins: &Logins,
         said: SavedSaid<T>,
     ) -> Result<(), String> {
-        let mut state = self.lock();
-        let now = self.logins_now(&state);
+        let now = self.logins_now(state);
         if state.whose.account != *account || now.as_ref() != Some(logins) {
             return Err(LOGIN_CHANGED.into());
         }
@@ -465,6 +489,11 @@ impl Engine {
         };
         self.change(|state| state.log_action(&label, result));
     }
+}
+
+fn may_replace<W: Wish>(state: &State, wish: &W) -> Result<(), String> {
+    let known = state.said_about::<W::Said>(wish.pr());
+    known.map_or(Ok(()), |known| wish.may_replace(&known.told.said))
 }
 
 /// Only this gives code to a program.

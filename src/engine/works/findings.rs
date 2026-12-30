@@ -141,9 +141,11 @@ struct Claims {
 pub(super) struct Trial {
     pub answer: TrialAnswer,
     /// The program that tried, if it is known.
-    by: Option<String>,
-    /// The words of the criteria that its findings name.
-    words: HashMap<CriterionId, String>,
+    pub by: Option<String>,
+    /// The words of its criteria, as far as they are known.
+    pub words: HashMap<CriterionId, String>,
+    /// `None` if nobody can read it.
+    pub seen: Option<Seen>,
 }
 
 impl Trial {
@@ -151,6 +153,7 @@ impl Trial {
         Some(Self {
             by: json[BY].as_str().map(Into::into),
             words: serde_json::from_value(json[WORDS].clone()).unwrap_or_default(),
+            seen: serde_json::from_value(json[SEEN].clone()).ok(),
             answer: serde_json::from_value(json).ok()?,
         })
     }
@@ -814,12 +817,22 @@ impl Findings {
     }
 
     pub fn trial(&self) -> Option<&TrialAnswer> {
-        self.trial.as_ref().map(|trial| &trial.answer)
+        self.newest_trial().map(|trial| &trial.answer)
+    }
+
+    pub fn newest_trial(&self) -> Option<&Trial> {
+        self.trial.as_ref()
     }
 
     /// Whether the user leaves it as it is.
     pub fn is_left(&self, point: &Open) -> bool {
         id_of(point).is_some_and(|id| self.left.contains(&id))
+    }
+
+    /// Whether nobody can read some of what the user or the writer has said about a trial.
+    pub fn has_lost_words_about_trial(&self) -> bool {
+        let mut lost = self.unread.iter().chain(&self.lost);
+        lost.any(FindingId::is_of_trial)
     }
 
     /// What our own reviewer has found, without the comments of others that it was asked about.
@@ -908,6 +921,7 @@ impl Findings {
                 finding: finding.cloned(),
                 criterion: criterion.and_then(|id| self.words_of_criterion(id)),
                 reason: reason.map(|old| old.reason.clone()),
+                trial: id.as_ref().and_then(|id| self.trial.as_ref()?.asked(id)),
                 is_answer_lost: id.as_ref().is_some_and(|id| self.unread.contains(id)),
                 answers: PersonsAnswers::default(),
                 echo: Echo::default(),
@@ -920,7 +934,7 @@ impl Findings {
         let points = asked.collect();
         let Some(review) = self.review else {
             return Dispute {
-                by: self.trial.and_then(|trial| trial.by),
+                by: self.by,
                 points,
                 description: None,
                 checked: Vec::new(),
@@ -1076,7 +1090,9 @@ fn words_for<'a>(
 pub(super) fn trial_note(trial: &TrialAnswer, by: &str, criteria: &[String], seen: &Seen) -> Note {
     let mut json = json!(trial);
     json[BY] = by.into();
-    json[WORDS] = words_for(trial.findings.iter().map(|one| &one.finding), criteria);
+    // All of them, since the page of the work shows what became of each.
+    let words = criteria.iter().map(|text| (CriterionId::of(text), text));
+    json[WORDS] = json!(words.collect::<HashMap<_, _>>());
     json[SEEN] = json!(seen);
     note(TRIAL, json)
 }
@@ -1302,6 +1318,16 @@ mod tests {
             let standing = standing(vec![trial(&answer, &[])], &work(&[]));
             assert_eq!(standing.trial.wants_another, is_wanted, "{high} {low}");
         }
+    }
+
+    #[test]
+    fn who_tried_the_app_is_no_reviewer() {
+        let work = work(&[(ours(TRIED), WHY)]);
+        let notes = vec![trial(&tried(finding(TRIED, rejected(WHY, Reply::No))), &[])];
+        let dispute = Findings::of(&loaded(notes), &work).dispute(&work, &[ours(TRIED)]);
+        assert_eq!(dispute.by, None);
+        let trial = dispute.points[0].trial.as_ref().expect("a trial");
+        assert_eq!(trial.by.as_deref(), Some("claude"));
     }
 
     #[test]

@@ -323,6 +323,7 @@ impl Program for Gemini {
                 cached: self.tokens.and_then(|used| used.cached),
                 micro_dollars: None,
                 is_price_complete: false,
+                unpriced: None,
             },
             price_of: PriceOf::Step,
             ..AgentEnd::only(end)

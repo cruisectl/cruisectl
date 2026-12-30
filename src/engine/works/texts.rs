@@ -23,11 +23,11 @@ use super::words::{LOOK, Words, unread};
 use crate::agent::LoginValues;
 use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
-    AgentWords, Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview,
-    Section, Shown, StoryNames, SummaryFacts, Template, TemplateAt, TextBeside, TitleStory,
-    UntoldKey, accepted, add_part, choose_template, code_without_secrets, describe_anew, fill,
-    headings, name, our_part, own_part, proven, reason, replace_part, reviewed, safe_words,
-    stricter, stricter_without_keys, summary, summary_heading,
+    AgentWords, AppTrial, Criteria, Filled, Filling, Naming, PartFacts, Places, Private,
+    SecondReview, Section, Shown, StoryNames, SummaryFacts, Template, TemplateAt, TextBeside,
+    TitleStory, UntoldKey, accepted, add_part, choose_template, code_without_secrets,
+    describe_anew, fill, headings, name, our_part, own_part, proven, reason, replace_part,
+    reviewed, safe_words, stricter, stricter_without_keys, summary, summary_heading,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
@@ -111,6 +111,7 @@ struct Facts<'a> {
     logins: LoginValues,
     proof: Loaded<Note>,
     review: Option<Review>,
+    trial: AppTrial,
 }
 
 /// All that a text must not tell, also for another thread.
@@ -197,6 +198,7 @@ impl Words {
             logins: self.folders.logins_of(&saved.work.place()).await?,
             proof: proof.map_err(|error| unread(&error))?,
             review: None,
+            trial: AppTrial::Unknown,
         })
     }
 
@@ -315,7 +317,10 @@ impl Words {
         let about = self.about(saved).await?;
         let kind = self.kind_soon(saved).await?;
         let base = about.base.clone();
-        let facts = self.facts_for(saved, Some(about)).await?;
+        let mut facts = self.facts_for(saved, Some(about)).await?;
+        if let Some(head) = &record.before.head {
+            facts.trial = self.trial_for_text(saved, head).await;
+        }
         let template = self
             .template(saved, &facts.means, facts.about.as_ref())
             .await?;
@@ -349,6 +354,7 @@ impl Words {
         let mut facts = self.facts_for(saved, Some(about)).await?;
         if let Some(head) = &record.before.head {
             facts.review = self.review_for(&facts, head).await?;
+            facts.trial = self.trial_for_text(saved, head).await;
         }
         let criteria = match &facts.review {
             Some(review) => review.criteria.as_deref().map(CriterionId::of_all),
@@ -773,6 +779,7 @@ impl Facts<'_> {
                 tests: test_run::state(&self.proof, files),
                 review: state,
                 proven: proven.as_ref(),
+                trial: self.trial,
                 // In public, it has no words of anybody.
                 reviewed: words.filter(|_| saying.is_some() || !self.tells_story()),
                 lacks_copilot: work.copilot.is_missing(head),

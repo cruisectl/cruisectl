@@ -7,6 +7,7 @@ mod account;
 mod address;
 mod all_actions;
 mod before;
+mod changed_split;
 mod choices;
 mod closing;
 mod code;
@@ -154,6 +155,9 @@ pub enum Effect {
     EditText(String),
     /// Show the user this file in an editor of their own, and tell [`App::on_viewed`].
     View(FoundFile),
+    /// Show this picture in the program that the user has for them. Tell
+    /// [`App::on_no_viewer`] if there is none.
+    ShowPicture(String),
     /// Put this into the clipboard. The user wants it or has agreed.
     Copy(String),
     /// Write this file, and tell [`App::on_saved`] what became of it.
@@ -535,6 +539,7 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
+            ToUi::Picture { ask, answer } => self.on_picture(ask, answer),
             ToUi::News {
                 text,
                 account,
@@ -660,7 +665,7 @@ impl App {
             (Note::NoEngine, Engine::Late) => self.late(""),
             (Note::NoEngine, Engine::OtherVersion) => self.other_version(),
             (Note::NoEngine, _) => {
-                let key = self.restart_key();
+                let key = self.way_to_restart();
                 format!("The engine isn't running. Press {key} to restart it.")
             }
         }

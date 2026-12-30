@@ -122,6 +122,7 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:improve` | Let an AI rewrite the story, with the words behind it as your note, or stop that. You see the change before Jira gets it |
 | `:hints` | Let an AI look at the changes of the open pull request and say where to look closely, or stop that. Only you see [its hints](guide.md#hints-for-a-review) |
 | `:split` | Let an AI say how the open pull request could become several smaller ones, or stop that. Only you see [what it says](guide.md#a-pull-request-that-is-too-big) |
+| `:split change` | Move, join, rename or drop these parts and their files. Only you see that |
 | `:answers` | Let an AI prepare answers to the comments in your own pull request, or stop that. Only you see [them](guide.md#answers-prepared-by-an-ai), and GitHub gets nothing before you send it |
 | `:ready` | Let an AI check whether the story is ready to start, or stop that. With a selection, it checks all of these stories, `:ready sprint` checks the stories of a sprint, and `:ready stop` ends all checks. `:ready yes` and `:ready no` are your own word, and `:ready ask` puts the open questions into a comment |
 | `:sprint` | Create, start or complete a sprint |
@@ -162,7 +163,7 @@ undo = ["U"]
 go_to_log = ["g h"]
 ```
 
-A key that you set replaces the default keys of that action. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
+A key that you set replaces the default keys of that action. If it is the default key of another action, that action loses it. The help (`?`) then says `no key` if it has none left, and you still find it in the menu and with `:menu`. Two actions of your own can't share a key, and `back` and `command` always need one. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
 
 ### Keys that other programs take
 
@@ -225,7 +226,10 @@ minutes = 60 # for one step of an agent
 turns = 200 # also for one step
 hours = 4 # for all steps of a story together
 dollars = 20 # for a story, as far as the agent tells its price
+million_tokens = 30 # for the parts of a story without a price
 ```
+
+Codex and Gemini CLI don't say what they cost, so for them `million_tokens` takes the place of `dollars`. The same is true for a step of another agent that ends before it could tell its price. What has a price only counts for `dollars`. All tokens that go through a model count, also those that it reads again from a cache. They cost less, so the same number can mean very different prices. cruisectl looks at `million_tokens` between two steps, so the last step can go beyond it. If you go on then, the agents get as many again from there.
 
 A repo can have more settings:
 
@@ -292,7 +296,7 @@ Then cruisectl pushes the branch and opens a pull request, always as a draft and
 - If you have opened one for the branch already, cruisectl takes that one and only adds its own part below your words. If it was closed, or is of somebody else, cruisectl asks. If the repo allows no drafts, cruisectl opens none and asks.
 - The title is the one of the story in the form that you set or that the repo uses. For `{type}`, the type of the story on your board counts, or the one that it had when you handed it over if it has left the board. The commits have the same. If GitHub can't be reached when something is committed, the commit tells nothing about the story, as in a public repo.
 - If a check refuses this title, cruisectl changes it once, for example from "Pay by card" to "feat: pay by card", and no agent hears of it. It knows such a check by its name, such as "PR title", or by its first error if that quotes the whole title. cruisectl leaves the title as it is and asks you if the check refuses the new one too, if it failed for another reason or ran out of time, if you have set `pr_title`, if somebody else has changed the title, or if the pull request is ready for review by then.
-- The template of the repo comes first. The agent writes something below its headings, but ticks no boxes. What it says about the change goes below the first heading that asks for a summary, such as "Summary" or "Description". Where it has written something, the hints of the template go, such as `<!-- What changes? -->`. A comment that may be for a tool stays. A paragraph with which an agent program signs its work is left out, unless it is the answer to a question of the template about AI. After a repair, cruisectl puts the agent's new words there, unless somebody has changed anything outside of cruisectl's part, such as a box: then all of that stays as it is. If the agent has newer words for it, the part of cruisectl says that the text around it can be about an older commit. Once somebody has put the old text back, new words go in there again. Below it is the part of cruisectl: who wrote the change, whether the tests passed, which weakened checks you have accepted and why, what shows that each acceptance criterion is met, what the second agent has found and what became of it, with your reason if you left a finding, and what the first agent says about the change, if that doesn't stand above already. Secrets that cruisectl knows, your home folder and the work folder are taken out.
+- The template of the repo comes first. The agent writes something below its headings, but ticks no boxes. What it says about the change goes below the first heading that asks for a summary, such as "Summary" or "Description". Where it has written something, the hints of the template go, such as `<!-- What changes? -->`. A comment that may be for a tool stays. A paragraph with which an agent program signs its work is left out, unless it is the answer to a question of the template about AI. After a repair, cruisectl puts the agent's new words there, unless somebody has changed anything outside of cruisectl's part, such as a box: then all of that stays as it is. If the agent has newer words for it, the part of cruisectl says that the text around it can be about an older commit. Once somebody has put the old text back, new words go in there again. Below it is the part of cruisectl: who wrote the change, whether the tests passed, which weakened checks you have accepted and why, what shows that each acceptance criterion is met, what the second agent has found and what became of it, with your reason if you left a finding, how many criteria [work in the running app](#let-an-agent-try-the-app), and what the first agent says about the change, if that doesn't stand above already. Secrets that cruisectl knows, your home folder and the work folder are taken out.
 - The part of cruisectl stands between two marks that you see when you edit the description. If somebody changes that part or deletes it, cruisectl changes nothing in the description any more.
 
 If everybody can see the repo, or GitHub doesn't say, the story stays private: its texts and its address are in no title, text, commit or name of a branch. The title is one of the agent then, in the form that you set but without the key. Only the key of the story is in the name of the branch and in the part of cruisectl, unless you set `story_key = false`. cruisectl takes the title, the criteria, the sentences of the description, the titles of subtasks and linked stories and the address out of what the first agent says, also if they are hidden in the signs of Markdown. What you have told the agent yourself is treated the same way. It also looks for their parts, for example without a label such as `AC1:` in front, so a few usual words can be missing in the text. Only titles of subtasks and linked stories such as "Unit tests", with two short words, stay. If somebody could still read them there, or six words of the story in a row, it leaves the words of the agent out. It can't notice if the agent tells the story in other words. Of the second agent, only the places of its findings and what became of them are shown, without its words and without the reasons that anybody gave. The criteria have only their numbers, and a test, a line or a check is only named if it shows that the criterion is met. If you want colleagues to read about the story, set `public_story` in all folders of the repo.
@@ -332,7 +336,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 | `a` | Go on after a question, on the Agent tab. It shows the whole question first. After a pause it also works in `:queue`. If you have logged in to GitHub as somebody else since the story was handed over, it asks whether the work goes on as that login. If the agent has weakened a check, two agents can't agree, the agent did nothing about a note of yours, or the title or the description of the pull request is wrong, it opens the page where you decide |
 | `r` | Check the story again while cruisectl asks whether it is ready, or have an agent try again that failed at the planned checks, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
 | `A` | Go on without Copilot in this story, after a question |
-| `O` | Call it good enough. Once the rounds are used up and the second agent still finds something important, you see all of that and can leave it as it is. What is less important needs no answer, the pull request names it anyway. You can change the reason, which others can read in the pull request |
+| `O` | Call it good enough. Once the rounds are used up and an agent still finds something important, you see all of that and can leave it as it is. What is less important needs no answer, the pull request names it anyway. You can change the reason, which others can read in the pull request |
 | `p` | Send the pull request to the team, also from `:queue` |
 | `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. Your notes on lines go along. `PgDn` and `PgUp` move a long question. An agent in a terminal [gets only your notes](guide.md#an-agent-for-a-story). It also works in the Changes tab, beside the work folder of the agent |
 | `P` | Pause the work, also before it has begun. A step that runs is cut short, and `a` lets the work go on |
@@ -414,14 +418,14 @@ Claude Code, OpenCode, Codex and Gemini CLI can work by themselves. If you name 
 - Agents have a login of their own, and it has to be an API key. An account, such as the one of ChatGPT, doesn't work. If the key is missing, cruisectl shows the command to add it. A model on this computer needs none.
 - OpenCode rarely says when a limit of the service ends. cruisectl then asks you how to go on.
 - OpenCode sums up a long conversation by itself. What that costs is only known once the step has ended, so a step can cost more than `dollars` by that much.
-- If OpenCode doesn't know the price of a model, `dollars` can't limit it. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A model on this computer costs nothing.
+- If OpenCode doesn't know the price of a model, `dollars` can't limit it. `minutes`, `turns`, `hours` and `million_tokens` still do, and cruisectl asks you after each step that fails. A model on this computer costs nothing.
 
 For Codex:
 
 - You need version 0.180.0 or newer, but below 1.0.
 - Agents have a login of their own, and it has to be an API key of OpenAI. An account of ChatGPT doesn't work. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["codex"]`, Codex takes the newest one, which can change with an update and cost more.
-- Codex doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
+- Codex doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns`, `hours` and `million_tokens` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
 - In steps that only read, such as the check of the story, the plan and the review, Codex can still run commands, also programs of the repo, and send something to OpenAI. It can't change the files of the work.
 - If your company forbids Codex a command, the agent hears that, but cruisectl can't name it, because Codex doesn't tell.
 - With Codex, cruisectl can't tell when a limit of the service ends, so it asks you how to go on.
@@ -431,7 +435,7 @@ For Gemini CLI:
 - You need version 0.74.1 or newer, but below 1.0.
 - Agents have a login of their own, and it has to be an [API key of Google](https://aistudio.google.com/apikey). An account of Google doesn't work. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["gemini"]`, Gemini CLI picks one for each question. `agents = ["gemini: gemini-2.5-pro"]` avoids that.
-- Gemini CLI doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails.
+- Gemini CLI doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns`, `hours` and `million_tokens` still do, and cruisectl asks you after each step that fails.
 - Gemini CLI tells its tokens only at the end of a step. If a step is cut off, cruisectl counts them from the file of the conversation, which an agent could change.
 - In steps that only read, it can list, search and read files, but not run commands.
 - It gets no settings, hooks, skills or MCP servers, neither yours nor those of the repo. A `GEMINI.md` that an agent has changed doesn't count: each step gets the one of the main branch. If the work folder has a file `.gemini/.env`, no agent starts, because Gemini CLI could take its variables from there.
@@ -467,9 +471,13 @@ The time of the setup and the start counts for the story, like that of the agent
 - `ready` is an address at `localhost`, and the app is ready once it answers there without a fault. Without it, that is once `start` has run for a few seconds. Use `$CRUISECTL_PORT` in both, so that two stories don't get in each other's way, or write a fixed port. It can't be the one of `local_port`.
 - For pages, the agent needs a browser in the sandbox: Chromium in `/usr`, or the folder of one in `tools`, also if it lies in `/opt`. Without one, it only sends requests, and says so.
 
-What doesn't work goes to the first agent, with the steps that show it. It has to fix that or say why it is wrong, and the next trial looks at it again. If the two don't agree, you decide on the same page as for a review. An app that doesn't start or never gets ready is such a finding too, and no agent is needed for that. If the setup fails, or the time is over before the agent could begin, cruisectl asks you.
+What doesn't work goes to the first agent, with the steps that show it. It has to fix that or say why it is wrong, and the next trial looks at it again. If the two don't agree, you decide on the same page as for a review. It has the steps, what the app showed, what else was tried, and what limits the trial, such as a missing browser or files that were changed meanwhile. An app that doesn't start or never gets ready is such a finding too, and no agent is needed for that. If the setup fails, or the time is over before the agent could begin, cruisectl asks you.
+
+If a mistake can be seen, the agent can add a picture of it. cruisectl keeps up to 20 for each trial, in its data folder and only as PNG files of up to 5 MB, and leaves out everything in them that isn't part of the picture. The first agent gets a copy with the steps, so its service can get the picture too. It is told not to put it into the repo, and cruisectl refuses a commit or a push with such a file. It can't recognize one that the agent has changed, for example cut or packed. All pictures are deleted together with the work, and the work stays in the list until that has worked.
 
 A criterion that nobody could try, for example because it needs a server on the internet, counts as not tried. That doesn't stop the work.
+
+The page of the work shows the last trial: what works, what doesn't, the steps, and what limits it, such as an app that didn't start or a newer commit. `Enter` on "See the picture", or `o` on its row, opens the picture in the program that your system uses for such files. The pull request gets one line with the numbers and without a word of the agent, and says so if nobody has tried the app.
 
 ## Choose a model for your computer
 

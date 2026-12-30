@@ -255,7 +255,18 @@ They are no review. The AI sees only the changed lines and those around them, so
 
 The answer stands above the files. It names the parts in the order in which they could go to the team, with their files, how many lines they change and which criteria of the story they meet. It can also say that the pull request should stay one. If two parts change the same file, nobody knows yet which lines belong to which of them, so the size is a range, such as "9 to 16 changed lines". Files and criteria that are in none of the parts are named at the end.
 
-cruisectl changes nothing and can't split the pull request for you yet. The AI sees only the changed lines and those around them, and nobody has checked that each part works without the later ones. If new commits came since, it says so, and `:split` asks again.
+`:split change` lets you change the parts, and a right click on them does too. Each part stands there with its files. Choose a row with the arrow keys, then:
+
+- `J` and `K` move a part down or up. They move a file into the next part or the one before, and past the last part into none of them.
+- `r` gives a part another title, and `m` joins it with the one after it.
+- `x` drops a part, or takes a file out of it. Files that are in none of the parts then are listed at the end, so you can still move them into one.
+- `o` brings back what the AI proposed.
+
+Each part should need only those above it. cruisectl doesn't check that.
+
+`Enter` keeps your parts, for you only. There are always at least two, and at least two of them have files. If you ask with `:split` again, cruisectl asks first, because a new proposal replaces your changes. Without your yes, your parts stay as they are.
+
+cruisectl changes nothing on GitHub and can't split the pull request for you yet. The AI sees only the changed lines and those around them, and nobody has checked that each part works without the later ones. If new commits came since, it says so, and `:split` asks again.
 
 ## Comments on a pull request
 
@@ -497,7 +508,7 @@ None of these notes gets to GitHub, neither now nor with a later review. cruisec
 
 After its end, its commits get onto the branch in that folder. Files that it didn't commit stay there too, and the next agent for the story goes on with them. If you both made commits, nothing is merged; the entry in `:agents` tells you the commands for it. They first commit all that lies in the folder, because the files of the agent are there already and Git would refuse to merge over them. So look with `git status` first, and move away what doesn't belong in the repo, such as a file with a password: the next push takes everything along, and what was committed once stays in the history even if a later commit deletes it. If Git then finds nothing to commit, go on with the merge. An entry with **note** has something to say: select it, or open it. cruisectl pushes nothing before you say so.
 
-`p` on an agent that has ended pushes its branch, but first you see what that sends. cruisectl takes over the last commits of the agent, fetches from GitHub, and looks for the logins of your agents and for [weakened checks](reference.md#agents-that-work-by-themselves). The page then shows:
+`p` on an agent that has ended pushes its branch, but first you see what that sends. cruisectl takes over the last commits of the agent, fetches from GitHub, and looks for the logins of your agents, for the pictures of [trials](reference.md#let-an-agent-try-the-app) that it still has and for [weakened checks](reference.md#agents-that-work-by-themselves). The page then shows:
 
 1. Each check that is weaker on the branch than on the main branch, with the text before and after. A later push of the same branch names them again. It can't find everything, so look at the tests yourself too.
 2. The titles of the newest commits that go to GitHub, and how many there are.

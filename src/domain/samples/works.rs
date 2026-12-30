@@ -210,6 +210,7 @@ pub fn spent() -> Spent {
         cached: Some(2),
         micro_dollars: Some(4),
         is_price_complete: false,
+        unpriced: Some(1),
     }
 }
 
@@ -312,6 +313,10 @@ pub fn holds() -> Vec<Hold> {
         Need::PartDropped { number: 1, of: 3 },
         Need::PartGone { number: 1, of: 3 },
         Need::WaitedTooLong(Why::Part { number: 1, of: 3 }),
+        Need::TokensUsed {
+            used: 31_200_000,
+            limit: 30_000_000,
+        },
     ];
     let others = [
         Hold::Paused,

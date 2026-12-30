@@ -6,7 +6,8 @@ use cruisectl::domain::folder_changes::FolderOwner;
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, Input, ToEngine, ToUi};
 use cruisectl::terminal::{Modes, Paste, Screen, View, encode_paste};
-use cruisectl::ui::app::Effect;
+use cruisectl::ui::app::{App, Effect};
+use cruisectl::ui::keymap::KeyMap;
 
 use super::detail_support::*;
 use super::support::*;
@@ -84,7 +85,13 @@ pub fn given_one() -> ReviewDraft {
 
 /// The tab of agents of the story.
 pub fn page(s: Snapshot) -> Ui {
-    let mut ui = Ui::showing(s);
+    page_with(KeyMap::default(), s)
+}
+
+pub fn page_with(keymap: KeyMap, s: Snapshot) -> Ui {
+    let mut ui = Ui::with(App::new(keymap));
+    ui.app.on_message(same_version());
+    show(&mut ui, s);
     ui.size = SIZE;
     ui.command(":agents");
     ui.keys("/PAY-151");

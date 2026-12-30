@@ -141,7 +141,7 @@ impl WorkView {
         is_asking && !self.phase.is_over()
     }
 
-    /// Whether the user can say that all that the reviewer has found is good enough as it is.
+    /// Whether the user can say that all that our agents have found is good enough.
     /// Findings about the title or the description have a page of their own.
     pub fn can_leave_rest(&self) -> bool {
         let has_some = |hold: &Hold| !hold.findings_to_leave().is_empty();

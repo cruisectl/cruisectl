@@ -403,6 +403,7 @@ impl Program for Codex {
                 cached: used.and_then(|used| used.cached),
                 micro_dollars: None,
                 is_price_complete: false,
+                unpriced: None,
             },
             price_of: PriceOf::Step,
             ..AgentEnd::only(end)
