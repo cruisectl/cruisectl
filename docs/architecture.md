@@ -121,6 +121,7 @@ The code uses short, plain words, and many types have the same name in different
 - **Something new from Jira or GitHub:** the type in `src/domain`, the trait in `src/ports`, then the service, the demo in `src/demo`, the engine, and the screen. In the engine, `State` keeps it, and `State::snapshot` in `src/engine/state.rs` gives it to the UI. If it is only read while somebody looks at it, it is a `Subject` instead, in `src/domain/subject.rs`. Both change the messages, so the next point holds too.
 - **Something new that an AI gets:** `Engine::wait_for_ai` in `src/engine/create/ai/turn.rs`. It checks the settings, the login and earlier promises, asks the user and waits for the turn. After a wait it checks all of that again before anything is sent. It doesn't look for secrets in the texts: the job has to hide them, with `without_secrets` in `src/domain/pr_text/confidential.rs`. For code, implement `Inquiry` in `src/engine/create/ai/inquiry.rs`, which does the same and keeps the answer.
 - **A new or changed message between the UI and the engine:** `src/protocol.rs`. A test then asks for a new `src/protocol/sample.json`, see AGENTS.md.
+- **A new way for an agent to fail:** the words are in `src/agent/reasons.rs`, the same for every program. What only one program says stays in its `fault.rs`.
 - **A new column in the database:** a migration in `src/store/mod.rs`.
 
 Nearly every file begins with a sentence about what it is for. `cargo run -- --demo` runs the program with made-up data, without an account.
