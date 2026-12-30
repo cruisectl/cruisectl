@@ -361,6 +361,7 @@ impl App {
             Cmd::MoveRight if self.is_on(ScreenId::Report) => {
                 self.open_report().is_some_and(ReportScreen::has_later)
             }
+            // Of the keys there, only this one has no reason as long as it works.
             Cmd::OnlyNew if self.is_on(ScreenId::Numbers) => {
                 let screen = self.screen_in_sight();
                 screen.is_some_and(|screen| screen.why_not(cmd).is_none())
@@ -483,7 +484,6 @@ impl App {
                 self.no_work_for(cmd)
             }
             Cmd::Copy | Cmd::SelectLines if !is_open => NO_TERMINAL,
-            Cmd::Story if self.is_on(ScreenId::Agents) => "it belongs to no story",
             Cmd::Story => ON_AGENTS,
             Cmd::Undo if is_in_pane => IN_TERMINAL,
             Cmd::Undo => "there is nothing to undo",
