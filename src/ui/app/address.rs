@@ -1,4 +1,4 @@
-//! An address for the user to copy, where no browser can be started.
+//! An address for the user to copy, where no browser can be started, and the same for a picture.
 
 use crossterm::event::KeyCode;
 use jiff::Timestamp;
@@ -17,11 +17,15 @@ const TITLE: &str = "No browser could be started";
 const WHAT_TO_DO: &str = "Copy the address and open it yourself:";
 /// For terminals that send clicks to the program.
 const WITH_MOUSE: &str = "Copy the address and open it yourself. Hold Shift to select it:";
+const NO_VIEWER: &str = "The picture could not be opened";
+const COPY_PATH: &str = "Copy its path and open it yourself:";
+const PATH_WITH_MOUSE: &str = "Copy its path and open it yourself. Hold Shift to select it:";
 /// Rows for the title, the text, the key and the blank lines.
 const AROUND: usize = 5;
 
 #[derive(Debug)]
 pub(super) struct Address {
+    title: &'static str,
     text: String,
     what_to_do: &'static str,
     shown: Shown,
@@ -31,9 +35,19 @@ impl Address {
     /// `mouse` is whether the terminal needs help to select text.
     pub fn new(address: &str, mouse: bool) -> Self {
         Self {
+            title: TITLE,
             text: clean(address),
             what_to_do: if mouse { WITH_MOUSE } else { WHAT_TO_DO },
             shown: Shown::default(),
+        }
+    }
+
+    /// Where a picture is that no program could show.
+    pub fn of_picture(path: &str, mouse: bool) -> Self {
+        Self {
+            title: NO_VIEWER,
+            what_to_do: if mouse { PATH_WITH_MOUSE } else { COPY_PATH },
+            ..Self::new(path, mouse)
         }
     }
 
@@ -74,8 +88,8 @@ impl Address {
         let last = lines.len() - 1;
 
         let title = match waiting {
-            0 => TITLE.to_string(),
-            more => format!("{TITLE} ({more} more)"),
+            0 => self.title.to_string(),
+            more => format!("{} ({more} more)", self.title),
         };
         let inside = below::draw_lines(frame, area, &title, theme.warning(), lines);
         if let Some(row) = inside.rows().nth(last) {
