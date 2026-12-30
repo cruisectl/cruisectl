@@ -111,6 +111,7 @@ fn half_of_an_errand_reads_as_a_failure() {
     // A failure stays until it was seen.
     let news = ui
         .app
+        .front
         .messages
         .show(Timestamp::UNIX_EPOCH, true)
         .expect("a message");

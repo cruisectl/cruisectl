@@ -397,7 +397,7 @@ fn a_deed_without_a_form_asks_as_well() {
     assert_eq!(ui.click("Post"), sends(1, "Hi", Consent::Yes));
     ui.answer(ActionOutcome::Failed("Nothing was changed.".into()));
     ui.shows("Nothing was changed.");
-    assert!(ui.app.dialogs.is_empty());
+    assert!(ui.app.front.dialogs.is_empty());
 }
 
 /// Such as while `gh` has a problem: the engine tries the login anew with a sync.
@@ -446,7 +446,7 @@ fn asks_for_a_word(question: &str) -> Ui {
 /// second press was meant for it too.
 fn is_interrupted(ui: &mut Ui) {
     let other = Question::leave("Something is on its way.", Leaving::ForGood);
-    ui.app.dialogs.push_front(other.into());
+    ui.app.front.dialogs.push_front(other.into());
     ui.shows("Something is on its way.");
     assert_eq!(ui.key(KeyCode::Enter), []);
     assert_eq!(ui.app.on_key(KeyCode::Enter.into(), ui.now), []);
@@ -473,6 +473,7 @@ fn a_choice_waits_again_once_a_question_was_in_front_of_it() {
     });
     let ways = Choices::way(1, Action::SkipUndo, "Which way?", ways.into());
     ui.app
+        .front
         .dialogs
         .push_front(Dialog::Choices(ways.expect("two ways")));
     ui.text();
