@@ -286,6 +286,20 @@ fn it_is_stopped_before_it_asks_the_model_too_often() {
     assert_eq!(end.end, StepEnd::Done(Yield::Nothing));
 }
 
+/// That one no longer tells why it ended.
+#[test]
+fn a_problem_before_the_last_turn_is_not_shown_as_the_reason() {
+    let mut job = writer();
+    job.limits.turns = 1;
+    let error = json!({"type": "session.error", "data": {"message": "Execution failed"}});
+    let output = run(&[asks(), says("I begin."), error, asks()], 1);
+
+    let (_, end) = read(&job, &output, Some(1));
+
+    assert_eq!(end.end, StepEnd::Limit(LimitKind::Turns));
+    assert_eq!(end.words, "I begin.");
+}
+
 #[test]
 fn a_reader_gives_its_answer() {
     let output = saying("```json\n{\"steps\": [\"a\"]}\n```");
