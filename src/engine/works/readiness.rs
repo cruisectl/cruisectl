@@ -21,7 +21,7 @@ use super::words::{Briefing, LOOK, Means, READ_LITTLE, Words, in_dollars, limits
 use crate::agent::live::telling_sentences;
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits};
 use crate::clean::clean;
-use crate::domain::pr_text::{all_code_without_secrets, code_without_secrets};
+use crate::domain::pr_text::{Hiding, KnownLogins};
 use crate::domain::work::{
     CHECK_SHARE, Conversation, Event, Hold, Need, Open, Spent, Step, StepEnd, StepRecord, Wish,
     WorkId, WorkPlace, Yield,
@@ -463,21 +463,22 @@ pub(super) fn doubts<'a>(saved: &'a SavedWork, record: &StepRecord) -> Option<Do
 }
 
 impl Doubts<'_> {
-    /// The answer stays as the user has written it.
+    /// The answer stays as the user has written it, but for a login that cruisectl knows.
     pub fn data(&self, briefing: &mut Briefing) -> Value {
         json!({
             "found": self.found,
             "reason": briefing.safe(&[self.reason.into()]).concat(),
             "questions": briefing.safe(self.questions),
-            "answer": self.answer,
+            "answer": self.answer.as_deref().map(|answer| briefing.of_user(answer)),
         })
     }
 
     /// The sentences that the check may have from the comments, which no other agent reads.
     /// They are as private as the story itself, also with the marks that the agent reads.
-    pub fn texts(&self) -> Vec<String> {
-        let reason = [self.reason.into(), code_without_secrets(self.reason)];
-        let marked = all_code_without_secrets(self.questions).0;
+    pub fn texts(&self, known: &KnownLogins) -> Vec<String> {
+        let hiding = Hiding::new(known);
+        let reason = [self.reason.into(), hiding.safe(self.reason)];
+        let marked = hiding.all(self.questions);
         let all = reason.iter().chain(self.questions).chain(&marked);
         let sentences = all.flat_map(|text| telling_sentences(text));
         sentences.map(String::from).collect()

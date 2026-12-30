@@ -5,7 +5,7 @@ use std::time::Duration;
 use tokio::time::timeout;
 
 use super::stage::*;
-use crate::agent::live::NotOpened;
+use crate::agent::live::{HIDDEN_WORDS, NotOpened};
 use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel, Warning};
 use crate::config::Config;
@@ -20,6 +20,7 @@ use crate::engine::hosting::branches::UntoldInBranch;
 use crate::engine::hosting::folders::NotOpen;
 use crate::ports::AccountNow;
 use crate::protocol::ActionOutcome;
+use crate::secrets::{Hidden, Secret};
 use crate::terminal::Colors;
 
 fn failed(answer: AgentAnswer) -> String {
@@ -340,6 +341,31 @@ async fn an_agent_starts_with_what_the_user_saw_and_wrote() {
     assert!(after.contains(&*task), "{after}");
     let opened = format!("open {REPO} {branch}");
     assert_eq!(stage.fake.did(), [opened, "login".into()]);
+}
+
+/// The form for the start doesn't know that it is one, so nobody was asked about it.
+#[tokio::test]
+async fn a_login_that_cruisectl_knows_is_hidden_from_an_agent_in_a_terminal() {
+    let stage = Stage::new().await;
+    let login = stage.look().await.title;
+    let hidden = Hidden::default();
+    hidden.add(vec![Secret::new(&login)]);
+    stage.engine.hide_in_comments(hidden);
+    let start = AgentStart {
+        instructions: format!("Try it with {login} first."),
+        ..stage.seen().await
+    };
+    assert!(!start.task.contains(&login), "{}", start.task);
+
+    let answer = stage.begin_with(start).await;
+
+    assert!(matches!(answer, AgentAnswer::Started(_)), "{answer:?}");
+    let brief = stage.fake.job().brief.expect("a task");
+    let text = brief.text().expect("short enough");
+    assert!(!text.contains(&login), "{text}");
+    assert!(text.contains("Try it with (hidden) first."), "{text}");
+    assert!(text.contains("\"title\": \"(hidden)\""), "{text}");
+    assert!(text.contains(HIDDEN_WORDS), "{text}");
 }
 
 /// The user would have agreed to something else.

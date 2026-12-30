@@ -332,17 +332,20 @@ fn lowercase_escapes(escaped: &str) -> String {
     first + &parts.map(lower).collect::<String>()
 }
 
+/// Stands where a secret was.
+const STARS: &str = "***";
+
 /// Replaces every occurrence of every secret with `***`.
 pub fn redact(text: &str, secrets: &[Secret]) -> String {
-    hide(text, secrets, false)
+    hide(text, secrets, false, STARS)
 }
 
 /// The same for a text whose end was cut off, perhaps in the middle of a secret.
 pub fn redact_cut(text: &str, secrets: &[Secret]) -> String {
-    hide(text, secrets, true)
+    hide(text, secrets, true, STARS)
 }
 
-fn hide(text: &str, secrets: &[Secret], is_cut: bool) -> String {
+fn hide(text: &str, secrets: &[Secret], is_cut: bool, mark: &str) -> String {
     // Marking bytes first also covers secrets that overlap each other.
     let mut hidden = vec![false; text.len()];
     for secret in secrets.iter().filter(|secret| !secret.0.is_empty()) {
@@ -355,18 +358,22 @@ fn hide(text: &str, secrets: &[Secret], is_cut: bool) -> String {
             }
         }
     }
-    starred(text, &hidden)
+    marked(text, &hidden, mark)
 }
 
 /// The text with stars for each part whose bytes are `hidden`.
 pub fn starred(text: &str, hidden: &[bool]) -> String {
+    marked(text, hidden, STARS)
+}
+
+fn marked(text: &str, hidden: &[bool], mark: &str) -> String {
     let mut clean = String::with_capacity(text.len());
     let mut inside = false;
     for (start, character) in text.char_indices() {
         if !hidden[start] {
             clean.push(character);
         } else if !inside {
-            clean.push_str("***");
+            clean.push_str(mark);
         }
         inside = hidden[start];
     }

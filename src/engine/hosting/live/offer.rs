@@ -9,6 +9,7 @@ use crate::agent::{check_model, check_program};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, MissingFolder, RepoConfig};
+use crate::domain::pr_text::KnownLogins;
 use crate::domain::work::WorkView;
 use crate::domain::{
     AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Preparing, RepoChecks, Story,
@@ -35,6 +36,14 @@ pub(super) struct Offer {
     pub shown: AgentOffer,
     /// As Jira has it now.
     pub story: Box<StoryDetails>,
+    known: KnownLogins,
+}
+
+impl Offer {
+    /// With other instructions than the first ones.
+    pub fn brief(&self, instructions: &str) -> Brief {
+        Brief::new(instructions, &self.story, &self.known)
+    }
 }
 
 /// The branch for a story.
@@ -159,7 +168,8 @@ impl Engine {
             let agents = repos.iter().flat_map(|repo| agents_of(config, &repo.name));
             leave_out_titles(config, key, &mut details, &agents.collect::<Vec<_>>());
         }
-        offer_of(details, repos, by_itself)
+        let known = self.hidden_in_comments().for_agents();
+        offer_of(details, known, repos, by_itself)
     }
 
     /// Where the next agent works on this story. It goes on where the last one in a terminal
@@ -237,10 +247,11 @@ impl Engine {
 
 fn offer_of(
     story: Box<StoryDetails>,
+    known: KnownLogins,
     repos: Vec<AgentRepo>,
     by_itself: Option<ByItself>,
 ) -> Result<Offer, String> {
-    let brief = Brief::new(INSTRUCTIONS, &story);
+    let brief = Brief::new(INSTRUCTIONS, &story, &known);
     // It can be too long for any agent.
     brief.text().map_err(|error| error.to_string())?;
     Ok(Offer {
@@ -256,6 +267,7 @@ fn offer_of(
             to_allow: Vec::new(),
         },
         story,
+        known,
     })
 }
 
@@ -506,9 +518,17 @@ mod tests {
     #[test]
     fn a_story_that_is_too_long_for_an_agent_is_not_offered() {
         let mut story = details();
-        assert!(offer_of(Box::new(story.clone()), Vec::new(), None).is_ok());
+        assert!(
+            offer_of(
+                Box::new(story.clone()),
+                KnownLogins::none(),
+                Vec::new(),
+                None
+            )
+            .is_ok()
+        );
         story.criteria = vec!["A line of it.".into(); 20_000];
-        let why = offer_of(Box::new(story), Vec::new(), None)
+        let why = offer_of(Box::new(story), KnownLogins::none(), Vec::new(), None)
             .err()
             .expect("it is too long");
         assert!(why.contains("too long for an agent"), "{why}");

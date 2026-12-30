@@ -9,6 +9,7 @@ use crate::domain::{
 };
 use crate::engine::works::readiness::doubts;
 use crate::engine::works::words::LOOK;
+use crate::secrets::Secret;
 
 const WHY: &str = "Nobody says who pays.";
 
@@ -175,6 +176,41 @@ async fn what_looks_like_a_login_in_a_question_does_not_reach_the_one_who_plans(
         "questions": ["Who pays (hidden)?", "(hidden)", "(hidden)", "(hidden)"],
         "answer": answer,
     });
+    assert_eq!(team(&stage).jobs()[0].data["check"], check);
+}
+
+/// The question before the answer looks only for forms of logins.
+#[tokio::test(start_paused = true)]
+async fn a_login_that_cruisectl_knows_is_hidden_in_the_check_and_in_the_answer() {
+    let known = "hunter22-of-mine";
+    let with = |text: &str| format!("{text} {known}");
+    let check = Turn::judges(
+        "unclear",
+        &with("Its text lacks the"),
+        &[&with("Who has the login")],
+    );
+    let (stage, id) = office([check], 1).await;
+    team(&stage).hidden.add(vec![Secret::new(known)]);
+    stage.until_held(id).await;
+
+    stage.wish(id, Wish::SendBack(with("The buyer has"))).await;
+
+    stage.until_held(id).await;
+    let check = json!({
+        "found": "unclear",
+        "reason": "Its text lacks the (hidden)",
+        "questions": ["Who has the login (hidden)"],
+        "answer": "The buyer has (hidden)",
+    });
+    let saved = stage.saved(id);
+    let told = saved.beside.told.expect("what the agent was told");
+    for text in ["Its text lacks the (hidden)", "Who has the login (hidden)"] {
+        assert!(
+            told.texts.iter().any(|told| told == text),
+            "{:?}",
+            told.texts
+        );
+    }
     assert_eq!(team(&stage).jobs()[0].data["check"], check);
 }
 
