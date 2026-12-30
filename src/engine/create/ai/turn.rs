@@ -33,6 +33,8 @@ pub(super) struct AiQuestion<'a> {
 
 /// What an AI would get, and all that decides which one may.
 pub(super) struct JustRead<'a, T> {
+    /// As they were read. Nobody looks for secrets in them or asks the user about any, so the
+    /// job has to hide them, with [`crate::domain::pr_text::without_secrets`].
     pub texts: T,
     pub rules: Rules,
     /// Whose code or texts it is about. If the user was told that the code of one of them stays
@@ -92,7 +94,7 @@ impl Engine {
             if rules.stays_here.is_none() {
                 rules.stays_here = self.promise_by_old_key(account, &keys).await?;
             }
-            // The texts hide them.
+            // The job hides them, see [`JustRead::texts`].
             let none = ShownSecrets::default();
             let chosen = ai.choose(account, question.about, &rules, agreed, &none);
             let chosen = chosen.await?;
