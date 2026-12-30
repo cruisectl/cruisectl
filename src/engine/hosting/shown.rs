@@ -64,11 +64,14 @@ impl Engine {
     }
 
     /// What a repo tells everybody who works in it, as its main branch has it now.
-    pub(in crate::engine) async fn guide_of(&self, repo: &str) -> Result<Guide, String> {
+    pub(in crate::engine) async fn guide_of(&self, repo: &str) -> Result<Guide, Failure> {
         let host = self.host();
         let guides = host.and_then(|host| host.guides.clone());
-        let guides = guides.ok_or(NO_REPOS)?;
-        guides.guide_of(repo).await.map_err(|why| whole(&why))
+        let guides = guides.ok_or_else(|| Failure {
+            why: NO_REPOS.into(),
+            again: false,
+        })?;
+        guides.guide_of(repo).await
     }
 
     pub(super) fn aside(&self) -> Result<Arc<dyn AsideFolders>, String> {
@@ -155,7 +158,7 @@ impl Engine {
 }
 
 /// A failure as a text of its own. It can have names in it that others chose.
-pub(super) fn whole(failure: &Failure) -> String {
+pub(in crate::engine) fn whole(failure: &Failure) -> String {
     sentence(&failure.why)
 }
 

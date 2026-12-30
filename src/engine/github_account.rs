@@ -87,7 +87,7 @@ pub fn with_names(config: Config) -> Config {
 }
 
 /// The repos that have a name, each one once.
-fn names(config: &Config) -> Vec<String> {
+pub fn names(config: &Config) -> Vec<String> {
     let mut repos: Vec<String> = Vec::new();
     for name in config.repos.iter().filter_map(|repo| repo.github.as_ref()) {
         if !repos.iter().any(|known| known.eq_ignore_ascii_case(name)) {

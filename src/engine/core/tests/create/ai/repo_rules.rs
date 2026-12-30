@@ -1,6 +1,7 @@
 //! Rules from the comments of reviews: only the words of people who may change the repo count,
 //! only a program that may see the code gets them, and what the user declined stays away.
 
+mod by_itself;
 mod promises;
 
 use std::sync::Mutex;
@@ -252,6 +253,8 @@ fn nothing() -> RulesPage {
     RulesPage {
         rules: RepoRules::default(),
         comments: Vec::new(),
+        new_comments: 0,
+        hindered: None,
         problems: Vec::new(),
     }
 }
@@ -1058,7 +1061,13 @@ async fn a_damaged_list_of_somebody_else_stops_nobody() {
     };
     damage("U_sam");
     let r = r.restarted().await;
-    assert_eq!(r.page().await, nothing());
+    assert_eq!(
+        r.page().await,
+        RulesPage {
+            new_comments: 3,
+            ..nothing()
+        }
+    );
     damage(&me);
     let r = r.restarted().await;
     let t = &r.a.w.t;

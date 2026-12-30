@@ -231,4 +231,21 @@ impl Engine {
         }
         Ok(all)
     }
+
+    /// Asks Jira only about those of these stories whose present key isn't in `known` yet.
+    pub(super) async fn learn_keys(
+        &self,
+        stories: impl IntoIterator<Item = &StoryKey>,
+        known: &mut BTreeMap<StoryKey, StoryKey>,
+    ) -> Result<(), StoryKey> {
+        let unread = stories.into_iter().filter(|key| !known.contains_key(key));
+        let unread: Vec<StoryKey> = unread.cloned().collect();
+        let mut now = self.keys_that_count(&unread).await?;
+        for key in unread {
+            // One that is gone keeps its name.
+            let new = now.remove(&key).unwrap_or_else(|| key.clone());
+            known.insert(key, new);
+        }
+        Ok(())
+    }
 }

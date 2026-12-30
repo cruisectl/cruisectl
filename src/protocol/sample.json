@@ -20230,6 +20230,8 @@
                     "words": "Don't read the clock here."
                   }
                 ],
+                "hindered": "Claude Code isn't logged in.",
+                "new_comments": 7,
                 "problems": [
                   "1 comment of a review couldn't be read."
                 ],
@@ -20421,7 +20423,9 @@
                         "why": "Another line says the same."
                       }
                     }
-                  ]
+                  ],
+                  "looked": "1970-01-01T00:00:03Z",
+                  "tried": "1970-01-01T00:00:04Z"
                 }
               }
             }

@@ -12,6 +12,8 @@ const EFFORT_MESSAGE: &str = "\"copilot_review\" must be \"off\", \"lite\" or \"
 const TEMPLATE_MESSAGE: &str =
     "\"pr_template\" must be the path of a file in the repo, like docs/pr.md.";
 const PARTS: [&str; 3] = ["{type}", "{key}", "{title}"];
+/// As many as one question to an AI has.
+const MOST_NEW_COMMENTS: u32 = 200;
 
 impl Checker<'_> {
     pub(super) fn of_loop(&mut self, document: &DeTable<'_>) -> LoopConfig {
@@ -112,6 +114,12 @@ impl Checker<'_> {
     pub(super) fn most_lines(&mut self, repo: &DeTable<'_>) -> Option<u32> {
         repo.get("most_lines")?;
         Some(self.limit(repo, "most_lines", 0..=100_000, USUAL_MOST))
+    }
+
+    /// `None` if no AI looks for rules by itself.
+    pub(super) fn rules_after(&mut self, repo: &DeTable<'_>) -> Option<usize> {
+        let comments = self.limit(repo, "rules_after", 0..=MOST_NEW_COMMENTS, 0);
+        usize::try_from(comments).ok().filter(|after| *after > 0)
     }
 
     pub(super) fn review_column(&mut self, repo: &DeTable<'_>) -> Option<String> {
