@@ -12,9 +12,11 @@ use ratatui::text::Line;
 use super::fields::{EDIT, Fields, beside_margin, one_row};
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep, Opened};
+use crate::domain::folder_changes::FolderOwner;
 use crate::domain::pr_text::span;
 use crate::domain::{
-    Content, Deed, LineRemark, Pr, PrId, ReviewDraft, ReviewKind, Sha, Snapshot, Subject, in_quotes,
+    Changes, Content, Deed, LineRemark, NotedBranch, NotesOf, Pr, PrId, ReviewDraft, ReviewKind,
+    Sha, Snapshot, Subject, in_quotes,
 };
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
@@ -37,6 +39,7 @@ const NO_CHANGES: &str = "The changes aren't here yet, so this can't be a note o
 const NO_PR: &str = "This pull request isn't in the list any more.";
 pub(super) const NEW_COMMITS: &str =
     "New commits came since you looked. Close this and look at them first.";
+/// Whether it is still on its way, gone or can't be read, which the page says.
 const NOT_READ: &str = "Wait until your notes are here.";
 const NOT_PLACED: &str = "Wait until the changes are here, to see where your notes belong.";
 const NO_WORDS: &str = "GitHub wants a text for this. Write one first.";
@@ -67,6 +70,17 @@ pub struct Seen {
     pub named: Option<String>,
     /// The hint of an AI under the cursor. The lines are its own then.
     pub hint: Option<SeenHint>,
+    /// The note of the user under the cursor, or that the selected lines have already. The lines
+    /// are its own then.
+    pub own: Option<OwnNote>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwnNote {
+    pub of: NotesOf,
+    pub note: LineRemark,
+    /// Whether its lines aren't in the changes any more.
+    pub is_lost: bool,
 }
 
 /// A hint that can become a part of the review.
@@ -133,6 +147,26 @@ impl FromHint {
     }
 }
 
+/// The work folder that is in front, for a note on its lines.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeenFolder {
+    pub owner: FolderOwner,
+    /// `None` as long as its changes aren't here.
+    pub branch: Option<NotedBranch>,
+    /// What to say where nothing can be written.
+    pub why_no_code: &'static str,
+}
+
+pub fn open_in_folder(folder: &SeenFolder, seen: Option<&Seen>) -> Result<Opened, String> {
+    let seen = seen.ok_or(folder.why_no_code)?;
+    let own = seen.own.as_ref().map(|own| own.of.clone());
+    let branch = || folder.branch.clone().map(NotesOf::Folder);
+    let of = own.or_else(branch).ok_or(folder.why_no_code)?;
+    let lines = (seen.lines.clone()?, seen.named.clone());
+    let changes = Subject::FolderChanges(folder.owner);
+    Ok(note::open(NotedCode { of, changes }, seen, lines))
+}
+
 /// Why nothing in front of the user can get a note.
 pub fn no_note(id: &PrId, seen: Option<&Seen>, s: &Snapshot) -> Option<&'static str> {
     let pr = s.prs.iter().find(|pr| pr.id == *id);
@@ -158,20 +192,36 @@ pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<
     let verdict = match wish {
         Wish::SendToTeam => return Ok(team::open(pr, head, s)),
         Wish::Note => {
-            let hint = seen.and_then(|seen| seen.hint.as_ref());
-            if let Some(hint) = hint.filter(|hint| hint.is_for_text) {
+            let seen = seen.ok_or(note::NO_CODE)?;
+            if let Some(hint) = seen.hint.as_ref().filter(|hint| hint.is_for_text) {
                 let form = ReviewForm::new(pr, head, None, is_mine).with_hint(hint);
                 return Ok(Opened::Form(Box::new(form)));
             }
-            let lines = seen.map_or(Err(note::NO_CODE), |seen| seen.lines.clone())?;
-            let named = seen.and_then(|seen| seen.named.clone());
-            return Ok(note::open(pr, head, (lines, named), hint));
+            let lines = (seen.lines.clone()?, seen.named.clone());
+            return Ok(note::open(NotedCode::on_pr(&pr.id), seen, lines));
         }
         Wish::Approve => ReviewKind::Approve,
         Wish::RequestChanges => ReviewKind::RequestChanges,
     };
     let form = ReviewForm::new(pr, head, Some(verdict), is_mine);
     Ok(Opened::Form(Box::new(form)))
+}
+
+/// What the notes of a form are about.
+#[derive(Debug, Clone, PartialEq)]
+struct NotedCode {
+    of: NotesOf,
+    /// Tells where older notes belong now.
+    changes: Subject,
+}
+
+impl NotedCode {
+    fn on_pr(pr: &PrId) -> Self {
+        Self {
+            of: pr.clone().into(),
+            changes: Subject::Changes(pr.clone()),
+        }
+    }
 }
 
 /// The notes as they are on this computer, for the commit that the user sees.
@@ -186,12 +236,11 @@ enum Notes {
 
 impl Notes {
     /// What came from the engine, and what to read next.
-    fn take(draft: Option<&ReviewDraft>, pr: &PrId, head: &Sha) -> (Self, FormStep) {
+    fn take(draft: Option<&ReviewDraft>, on: &NotedCode, head: &Sha) -> (Self, FormStep) {
         let draft = draft.cloned().map(Box::new);
         match draft {
             Some(draft) if draft.head != *head => {
-                let look = FormStep::Look(Subject::Changes(pr.clone()));
-                (Self::Older(draft), look)
+                (Self::Older(draft), FormStep::Look(on.changes.clone()))
             }
             draft => (Self::Here(draft, None), FormStep::Stay),
         }
@@ -205,11 +254,23 @@ impl Notes {
         if changes.head != *head {
             return false;
         }
-        if let Self::Older(draft) = self {
-            let moved = draft.clone().moved_to(changes);
-            *self = Self::Here(Some(Box::new(moved)), Some(draft.clone()));
+        if matches!(self, Self::Older(_)) {
+            self.place(changes);
         }
         true
+    }
+
+    /// Finds their lines in these changes. They can have been placed in others before.
+    fn place(&mut self, changes: &Changes) {
+        let was = match self {
+            Self::Older(draft) | Self::Here(_, Some(draft)) | Self::Here(Some(draft), None) => {
+                draft.clone()
+            }
+            Self::Asked | Self::Here(None, None) => return,
+        };
+        let moved = was.clone().moved_to(changes);
+        let is_same = moved == *was;
+        *self = Self::Here(Some(Box::new(moved)), (!is_same).then_some(was));
     }
 
     /// What the engine has to hear before anything else if they moved.
@@ -501,6 +562,10 @@ impl Form for ReviewForm {
         self.fields.on_point(text, limit, column);
     }
 
+    fn fields(&mut self) -> Option<&mut Fields> {
+        Some(&mut self.fields)
+    }
+
     fn on_paste(&mut self, text: &str) {
         self.fields.on_paste(text);
     }
@@ -517,7 +582,7 @@ impl Form for ReviewForm {
         let is_sending = std::mem::take(&mut self.is_sending);
         match answer {
             Ok(draft) => {
-                let (notes, next) = Notes::take(draft, &self.pr, &self.head);
+                let (notes, next) = Notes::take(draft, &NotedCode::on_pr(&self.pr), &self.head);
                 let old = std::mem::replace(&mut self.notes, notes);
                 if !is_sending {
                     return next;

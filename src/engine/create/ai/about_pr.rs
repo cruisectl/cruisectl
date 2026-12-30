@@ -2,7 +2,7 @@
 //! questions give code to an AI, so the repo has to allow it. The answer is kept, and
 //! nobody pays twice for the same.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use jiff::Timestamp;
@@ -17,13 +17,14 @@ use super::rules::NamedProjects;
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
-use crate::ai::{Answer, Choice, Job};
+use crate::ai::{Answer, Choice, Job, for_each_text};
 use crate::domain::{AboutPr, AiTarget, PrId, Sha, StoryAnswer, StoryKey};
-use crate::engine::linking::NamedByPr;
+use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::report::MOST_KEYS;
 use crate::engine::said::KeptSaid;
 use crate::engine::state::State;
 use crate::engine::text::Label;
+use crate::github::every_story_in;
 use crate::store::{LostWork, SavedSaid, SavedWork, Store};
 
 const NO_AI: &str = "No AI can look at pull requests here. Look at it yourself.";
@@ -79,6 +80,11 @@ pub(super) trait Wish: Sync {
     /// What this program has done.
     fn done(&self, program: &str) -> String;
 
+    /// Whether a new answer may take the place of this one. The user can have changed it.
+    fn may_replace(&self, _known: &Self::Said) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Reads all of it anew. Whatever can't be read stops it, so that the AI never takes it
     /// for something that isn't there.
     fn question(
@@ -100,6 +106,9 @@ pub(super) struct Logins {
 
 pub(super) struct Question<T> {
     pub named: NamedByPr,
+    /// The present key of its story, or of each that can be it. A move to another project
+    /// changes it.
+    pub keys_now: BTreeMap<StoryKey, StoryKey>,
     /// The commit that the pull request has.
     pub head: Sha,
     pub asked: Asked<T>,
@@ -112,6 +121,32 @@ pub(super) struct Asked<T> {
     renew: Renew<T>,
     /// See [`print`].
     print: String,
+}
+
+/// The field of a question that has code.
+const CODE: &str = "lines";
+
+impl<T> Question<T> {
+    /// What the pull request names, and what the texts name that the AI would get.
+    fn all_named(&self, repo: &str) -> (NamedProjects, Vec<StoryKey>) {
+        let mut projects = NamedProjects::of(&self.named, &self.keys_now);
+        let mut in_texts = Vec::new();
+        // The text of its story can mean an issue beside that one.
+        let mut own = vec![repo.to_owned()];
+        own.extend(projects.of_story.iter().cloned());
+        for_each_text(&self.asked.job.data, &mut |field, text| {
+            // A number alone is mostly a color there.
+            let own = if field == CODE { &[][..] } else { &own };
+            in_texts.extend(every_story_in(text, own));
+        });
+        let of_texts = in_texts.iter().filter_map(StoryKey::project);
+        let of_texts: BTreeSet<&str> = of_texts.collect();
+        projects
+            .mentioned
+            .extend(of_texts.into_iter().map(String::from));
+        in_texts.extend(self.keys_now.values().cloned());
+        (projects, [self.named.keys.clone(), in_texts].concat())
+    }
 }
 
 type Read<T> = Box<dyn FnOnce(&Value) -> Result<T, String> + Send>;
@@ -180,11 +215,13 @@ impl Engine {
         let read = || self.known_or_question(account, &logins, wish);
         // The questions hide them.
         let none = ShownSecrets::default();
-        let choose = async |named: &NamedByPr| {
-            let projects = NamedProjects::of(named);
+        let choose = async |(projects, keys): (NamedProjects, Vec<StoryKey>)| {
             let mut rules = desk.rules_for_code(&pr.repo, projects).await?;
             if rules.stays_here.is_none() {
-                rules.stays_here = self.promise(account, &[pr], &named.keys).await?;
+                rules.stays_here = self.promise(account, &[pr], &keys).await?;
+            }
+            if rules.stays_here.is_none() && !keys.is_empty() {
+                rules.stays_here = self.promise_by_old_key(account, &keys).await?;
             }
             ai.choose(account, (&pr.repo, W::PURPOSE), &rules, agreed, &none)
                 .await
@@ -194,7 +231,9 @@ impl Engine {
             First::Ask(question) => question,
         };
         // Whoever has to say yes first doesn't wait for the questions before this one.
-        if let Chosen::Ask(first) = unless_stopped(cancel, choose(&question.named)).await? {
+        if let Chosen::Ask(first) =
+            unless_stopped(cancel, choose(question.all_named(&pr.repo))).await?
+        {
             return Ok(needs_yes(first));
         }
         drop(question);
@@ -206,7 +245,7 @@ impl Engine {
             First::Known(answer) => return Ok(answer),
             First::Ask(question) => question,
         };
-        let choice = match unless_stopped(cancel, choose(&question.named)).await? {
+        let choice = match unless_stopped(cancel, choose(question.all_named(&pr.repo))).await? {
             Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => return Ok(needs_yes(first)),
         };
@@ -236,7 +275,7 @@ impl Engine {
                 said,
             },
         };
-        self.keep_what_was_said(account, &logins, saved)?;
+        self.replace_what_was_said(account, &logins, saved, wish)?;
         Ok(StoryAnswer::Done(wish.done(program)))
     }
 
@@ -259,8 +298,41 @@ impl Engine {
         if self.logins_now(&self.lock()).as_ref() != Some(logins) {
             return Err(OTHER_LOGIN.into());
         }
-        let known = self.known_answer(account, logins, wish.pr(), &question);
-        Ok(known.map_or_else(|| First::Ask(Box::new(question)), First::Known))
+        if let Some(known) = self.known_answer(account, logins, wish.pr(), &question) {
+            return Ok(First::Known(known));
+        }
+        // Before anybody pays for an answer that would go nowhere.
+        may_replace(&self.lock(), wish)?;
+        Ok(First::Ask(Box::new(question)))
+    }
+
+    /// The key that the story of a pull request has now, for a question without its texts. As
+    /// long as nobody can tell which one it is, that of each story that it names.
+    pub(super) async fn story_keys_now(
+        &self,
+        pr: &PrId,
+        named: &NamedByPr,
+    ) -> Result<BTreeMap<StoryKey, StoryKey>, String> {
+        let asked = match &named.story {
+            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => std::slice::from_ref(key),
+            StoryOfPr::Unsure | StoryOfPr::Unread => &named.keys,
+            StoryOfPr::None => &[],
+        };
+        let mut all = BTreeMap::new();
+        // Each of them counts, so none is left out, however many there are.
+        for some in asked.chunks(MOST_KEYS) {
+            let (jira, login, _) = self.jira_of_now();
+            let some = some.iter().cloned().collect();
+            let (now, unknown) = self.keys_of_now(&jira, login, some).await;
+            if let Some(key) = unknown.first() {
+                return Err(format!(
+                    "{key} can be the story of {pr} and couldn't be read, so nothing was sent to \
+                     an AI. Try again."
+                ));
+            }
+            all.extend(now);
+        }
+        Ok(all)
     }
 
     /// Why nothing of these pull requests goes to an AI service, if the user was told so when
@@ -362,7 +434,9 @@ impl Engine {
         pr: &PrId,
         question: &Question<T>,
     ) -> Option<StoryAnswer> {
-        let known: Option<SavedSaid<T>> = self.lock().said_about(pr).cloned();
+        // Nobody can change it until it is kept.
+        let mut state = self.lock();
+        let known: Option<SavedSaid<T>> = state.said_about(pr).cloned();
         let mut known = known.filter(|known| known.asked == question.asked.print)?;
         let text = format!(
             "Nothing has changed since {} looked at {pr}.",
@@ -372,20 +446,33 @@ impl Engine {
         known.told.head = question.head.clone();
         (question.asked.renew)(&mut known.told.said);
         if known.told != before {
-            self.keep_what_was_said(account, logins, known).ok()?;
+            self.keep_what_was_said(&mut state, account, logins, known)
+                .ok()?;
         }
         Some(StoryAnswer::Done(text))
+    }
+
+    fn replace_what_was_said<W: Wish>(
+        &self,
+        account: &Account,
+        logins: &Logins,
+        said: SavedSaid<W::Said>,
+        wish: &W,
+    ) -> Result<(), String> {
+        let mut state = self.lock();
+        may_replace(&state, wish)?;
+        self.keep_what_was_said(&mut state, account, logins, said)
     }
 
     /// Nobody gets to see what an AI said about the texts of another login.
     fn keep_what_was_said<T: KeptSaid>(
         &self,
+        state: &mut State,
         account: &Account,
         logins: &Logins,
         said: SavedSaid<T>,
     ) -> Result<(), String> {
-        let mut state = self.lock();
-        let now = self.logins_now(&state);
+        let now = self.logins_now(state);
         if state.whose.account != *account || now.as_ref() != Some(logins) {
             return Err(LOGIN_CHANGED.into());
         }
@@ -402,6 +489,11 @@ impl Engine {
         };
         self.change(|state| state.log_action(&label, result));
     }
+}
+
+fn may_replace<W: Wish>(state: &State, wish: &W) -> Result<(), String> {
+    let known = state.said_about::<W::Said>(wish.pr());
+    known.map_or(Ok(()), |known| wish.may_replace(&known.told.said))
 }
 
 /// Only this gives code to a program.

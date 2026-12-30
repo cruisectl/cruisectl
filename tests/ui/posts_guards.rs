@@ -315,6 +315,7 @@ fn words_for_another_comment_read_no_warning() {
     }
     assert!(ui.shows("Now it cannn"), "{}", ui.text());
     assert!(!has_read(&ui.key(ESC)));
+    assert!(!has_read(&ui.key(ESC)));
     assert!(ui.shows("Others see it now."), "{}", ui.text());
 }
 

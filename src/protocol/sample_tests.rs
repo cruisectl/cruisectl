@@ -143,6 +143,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
+        | AiRequest::ChangeSplit(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }
@@ -209,7 +210,12 @@ fn snapshot() -> Snapshot {
             is_made: true,
         }],
         texts: vec![kept_text()],
-        reviews: vec![review_draft(), folder_notes(), moved_notes()],
+        reviews: vec![
+            review_draft(),
+            folder_notes(),
+            moved_notes(),
+            notes_on_one_file(),
+        ],
         last_looks: vec![last_look()],
         cancelled: vec![Cancelled {
             repo: "shop/pay".into(),
@@ -311,7 +317,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 19] {
+fn ai_requests() -> [AiRequest; 20] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -369,6 +375,7 @@ fn ai_requests() -> [AiRequest; 19] {
             pr: pr_id(),
             head: sha(),
             agreed: Some(target()),
+            gives_up: Some(changed_split().said.parts),
         },
         AiRequest::Report {
             id,
@@ -393,6 +400,7 @@ fn ai_requests() -> [AiRequest; 19] {
             what: Proposed::Reply("One call can fail.".into()),
             is_away: true,
         })),
+        AiRequest::ChangeSplit(Box::new(split_change())),
         AiRequest::Reject {
             title: "Pay by card".into(),
         },
@@ -800,12 +808,14 @@ fn drafts() -> ([ToEngine; 9], [ToUi; 4]) {
             head: sha(),
             was: None,
             now: Some(Box::new(review_draft().lines[0].clone())),
+            is_lost: false,
         },
         DraftRequest::Note {
             of: pr_id().into(),
             head: sha(),
             was: Some(Box::new(review_draft().lines[1].clone())),
             now: None,
+            is_lost: false,
         },
         DraftRequest::Move {
             was: Box::new(review_draft()),

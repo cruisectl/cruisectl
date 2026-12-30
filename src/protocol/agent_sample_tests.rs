@@ -12,6 +12,8 @@ fn check_that_the_sample_has_all_variants() {
             | AgentRequest::Resume(_)
             | AgentRequest::ResumeAfterSetup { .. }
             | AgentRequest::OpenWork(_)
+            | AgentRequest::LookAtPush(_)
+            | AgentRequest::Push(_)
             | AgentRequest::Allow(_) => {}
         }
         match answer {
@@ -19,6 +21,8 @@ fn check_that_the_sample_has_all_variants() {
             | AgentAnswer::Changed(_)
             | AgentAnswer::Started(_)
             | AgentAnswer::OpenWork(_)
+            | AgentAnswer::ToPush(_)
+            | AgentAnswer::Pushed { .. }
             | AgentAnswer::NeedsLogin { .. }
             | AgentAnswer::NeedsFresh { .. }
             | AgentAnswer::NotPrepared { .. }
@@ -36,6 +40,7 @@ fn preparing() -> Preparing {
             path: ".env.test".into(),
             may_be_secret: true,
         }],
+        tries_app: true,
     }
 }
 
@@ -52,6 +57,8 @@ fn to_allow() -> RepoToAllow {
                 program: "Claude Code".into(),
                 projects: vec!["PAY".into()],
             }],
+            leaves_none: vec!["PAY".into()],
+            takes_out: vec!["OPS".into()],
         }],
     }
 }
@@ -119,11 +126,13 @@ fn offer() -> AgentOffer {
         by_itself: Some(ByItself {
             hours: 4,
             dollars: 20,
+            million_tokens: 30,
         }),
         local: vec![LocalNote {
             agent: "opencode".into(),
             model: "ollama/qwen3:8b".into(),
             is_here: true,
+            is_elsewhere: false,
             warning: Some("It keeps too little in mind.".into()),
             advice: Some("Choose another model.".into()),
         }],
@@ -164,6 +173,8 @@ pub fn to_engine() -> Vec<ToEngine> {
             minutes: 15,
         },
         AgentRequest::OpenWork(Uuid::nil()),
+        AgentRequest::LookAtPush(Uuid::nil()),
+        AgentRequest::Push(Box::new(push_order())),
         AgentRequest::Allow(Box::new(AgentYes {
             story: key(),
             seen: to_allow(),
@@ -194,6 +205,11 @@ pub fn to_ui() -> Vec<ToUi> {
             has_more: true,
             has_repos: true,
         }),
+        AgentAnswer::ToPush(Box::new(to_push())),
+        AgentAnswer::Pushed {
+            branch: "feat/PAY-1-pay-by-card".into(),
+            commits: 21,
+        },
         AgentAnswer::NeedsLogin {
             why: "There is no login.".into(),
             command: "claude auth login".into(),
@@ -209,6 +225,7 @@ pub fn to_ui() -> Vec<ToUi> {
                 is_setup: true,
                 how: TestsEnd::Code(1),
                 output: "1 failed".into(),
+                failed_at: Some(0),
                 blocked: vec!["example.com".into()],
                 is_memory_open: true,
                 at: at(2),

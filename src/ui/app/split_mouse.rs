@@ -78,7 +78,7 @@ impl App {
         event: MouseEvent,
         now: Timestamp,
     ) -> Option<Vec<Effect>> {
-        let is_covered = self.help.is_some() || self.dialog().is_some() || self.too_small.get();
+        let is_covered = self.is_covered() || self.dialog().is_some() || self.too_small.get();
         if !self.panes.is_shown || is_covered {
             self.end_drag();
             return None;

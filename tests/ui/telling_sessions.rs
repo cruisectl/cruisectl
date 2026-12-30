@@ -2,10 +2,12 @@
 //! message, and stay on the computer.
 
 use crossterm::event::KeyCode;
+use cruisectl::domain::folder_changes::FolderOwner;
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, Input, ToEngine, ToUi};
 use cruisectl::terminal::{Modes, Paste, Screen, View, encode_paste};
-use cruisectl::ui::app::Effect;
+use cruisectl::ui::app::{App, Effect};
+use cruisectl::ui::keymap::KeyMap;
 
 use super::detail_support::*;
 use super::support::*;
@@ -14,7 +16,7 @@ use super::works_support::{self, draft_ask, has_notes, question};
 
 const NUMBER: u32 = 85;
 const SIZE: (u16, u16) = (80, 30);
-const MARKS: &str = "\x1b[?2004h> ";
+pub const MARKS: &str = "\x1b[?2004h> ";
 
 /// An agent in a terminal works on PAY-151, which has a pull request.
 fn world(state: SessionState) -> Snapshot {
@@ -27,11 +29,11 @@ fn world(state: SessionState) -> Snapshot {
     })
 }
 
-fn working() -> Snapshot {
+pub fn working() -> Snapshot {
     world(SessionState::Working)
 }
 
-fn note(id: u32, body: &str) -> LineRemark {
+pub fn note(id: u32, body: &str) -> LineRemark {
     LineRemark {
         id: uuid::Uuid::from_u128(id.into()),
         path: "src/pay.rs".into(),
@@ -44,12 +46,13 @@ fn note(id: u32, body: &str) -> LineRemark {
             after: None,
             is_alone: true,
         }),
+        file: None,
         written_at: None,
         body: body.into(),
     }
 }
 
-fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         of: pr_id(NUMBER).into(),
         head: pr_in(&mut snapshot(), NUMBER).head.clone(),
@@ -72,9 +75,23 @@ fn given(note: LineRemark, commit: Option<Sha>) -> GivenNote {
     }
 }
 
+/// Only one that the agent has already got.
+pub fn given_one() -> ReviewDraft {
+    ReviewDraft {
+        given: vec![given(note(2, "Why?"), None)],
+        ..draft(Vec::new())
+    }
+}
+
 /// The tab of agents of the story.
-fn page(s: Snapshot) -> Ui {
-    let mut ui = Ui::showing(s);
+pub fn page(s: Snapshot) -> Ui {
+    page_with(KeyMap::default(), s)
+}
+
+pub fn page_with(keymap: KeyMap, s: Snapshot) -> Ui {
+    let mut ui = Ui::with(App::new(keymap));
+    ui.app.on_message(same_version());
+    show(&mut ui, s);
     ui.size = SIZE;
     ui.command(":agents");
     ui.keys("/PAY-151");
@@ -83,15 +100,23 @@ fn page(s: Snapshot) -> Ui {
     ui
 }
 
-fn form(notes: ReviewDraft) -> Ui {
-    let mut ui = page(working());
+/// The engine shows all notes that it has.
+fn noted(notes: ReviewDraft, s: Snapshot) -> Snapshot {
+    Snapshot {
+        reviews: vec![notes],
+        ..s
+    }
+}
+
+pub fn form(notes: ReviewDraft) -> Ui {
+    let mut ui = page(noted(notes.clone(), working()));
     let effects = ui.keys("C");
     has_notes(&mut ui, &effects, Some(notes));
     ui
 }
 
 /// The engine shows what the program has written.
-fn terminal_shows(ui: &mut Ui, output: &str) {
+pub fn terminal_shows(ui: &mut Ui, output: &str) {
     ui.buffer();
     ui.app.on_tick(now());
     let mut screen = Screen::new(room(SIZE), 100);
@@ -231,8 +256,9 @@ fn an_agent_that_waits_for_an_answer_gets_no_notes() {
 
 /// What the question says besides the text, and what a yes pastes.
 fn asked_about(state: SessionState) -> (String, bool) {
-    let mut ui = form(draft(vec![note(1, "Rename it")]));
-    show(&mut ui, world(state));
+    let mine = draft(vec![note(1, "Rename it")]);
+    let mut ui = form(mine.clone());
+    show(&mut ui, noted(mine, world(state)));
     ui.ctrl('s');
     terminal_shows(&mut ui, MARKS);
     let asked = question(&ui);
@@ -265,10 +291,11 @@ fn the_question_names_what_cruisectl_can_not_see_in_the_terminal() {
 /// The limit came while the question was open.
 #[test]
 fn a_doubt_that_came_later_is_asked_about_before_anything_is_pasted() {
-    let mut ui = form(draft(vec![note(1, "Rename it")]));
+    let mine = draft(vec![note(1, "Rename it")]);
+    let mut ui = form(mine.clone());
     ui.ctrl('s');
     terminal_shows(&mut ui, MARKS);
-    show(&mut ui, world(limited(false)));
+    show(&mut ui, noted(mine.clone(), world(limited(false))));
     assert_eq!(pasted(&ui.keys("y")), None);
     assert!(question(&ui).contains("If its terminal shows a menu"));
     ui.buffer();
@@ -276,11 +303,11 @@ fn a_doubt_that_came_later_is_asked_about_before_anything_is_pasted() {
     assert!(pasted(&ui.keys("y")).is_some(), "{}", ui.text());
 
     // One that is over needs no second yes.
-    let mut ui = form(draft(vec![note(1, "Rename it")]));
-    show(&mut ui, world(limited(false)));
+    let mut ui = form(mine.clone());
+    show(&mut ui, noted(mine.clone(), world(limited(false))));
     ui.ctrl('s');
     terminal_shows(&mut ui, MARKS);
-    show(&mut ui, working());
+    show(&mut ui, noted(mine, working()));
     assert!(pasted(&ui.keys("y")).is_some());
 }
 
@@ -411,15 +438,6 @@ fn a_work_without_a_terminal_is_not_the_agent_in_one() {
     assert!(!ui.shows("Give claude your notes"), "{}", ui.text());
 }
 
-#[test]
-fn a_story_without_an_open_pull_request_has_no_notes() {
-    let mut s = working();
-    pr_in(&mut s, NUMBER).story = None;
-    let mut ui = page(s);
-    assert_eq!(ui.keys("C"), []);
-    shows(&ui, &["this story has no open one"]);
-}
-
 /// The notes are about files that this agent doesn't have.
 #[test]
 fn an_agent_in_another_repo_is_not_offered_these_notes() {
@@ -428,8 +446,11 @@ fn an_agent_in_another_repo_is_not_offered_these_notes() {
     s.reviews = vec![draft(vec![note(1, "Rename it")])];
     let mut ui = page(s.clone());
     assert!(!hints(&ui).contains("Give notes"), "{}", ui.text());
-    assert_eq!(ui.keys("C"), []);
-    shows(&ui, &["This agent works in another repo"]);
+    // Only those on its own files.
+    ui.keys("C");
+    let (_, at) = ui.looks_for(now()).expect("a look");
+    assert_eq!(at, Subject::FolderChanges(FolderOwner::Session(ID)));
+    assert!(!ui.shows("Rename it"), "{}", ui.text());
 
     // It gets those of its own one, even if only the other has any.
     pr_in(&mut s, 88).story = Some(StoryKey("PAY-151".into()));
@@ -514,10 +535,7 @@ fn notes_that_the_agent_got_can_go_again_or_be_deleted() {
     let (_, kept) = pasted(&ui.keys("y")).expect("a paste");
     assert_eq!(kept, [note(1, "Rename it"), note(2, "Why?")]);
 
-    let mut ui = form(ReviewDraft {
-        given: vec![given(note(2, "Why?"), None)],
-        ..draft(Vec::new())
-    });
+    let mut ui = form(given_one());
     let (_, request) = draft_ask(&ui.keys("x"));
     let expected = DraftRequest::Forget {
         of: pr_id(NUMBER).into(),
@@ -617,7 +635,7 @@ fn a_given_note_goes_again_with_the_place_that_its_lines_have_now() {
         given: vec![given(note(1, "Rename it"), Some(Sha("0ld".into())))],
         ..draft(Vec::new())
     };
-    let mut ui = page(working());
+    let mut ui = page(noted(notes.clone(), working()));
     let effects = ui.keys("C");
     let next = has_notes(&mut ui, &effects, Some(notes));
     shown_changes(&mut ui, &next, only_the_first_line());

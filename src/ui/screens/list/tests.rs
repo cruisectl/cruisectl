@@ -78,6 +78,194 @@ fn half_a_page_goes_by_the_visible_rows() {
     assert_eq!(list.current(), Some("b"), "at least one row");
 }
 
+/// Two rows stay in view, so that the eye finds its place again.
+/// Groups with a heading and a gap between them. The row under the cursor takes more lines.
+struct Tall {
+    list: ListState<&'static str>,
+    ids: Vec<&'static str>,
+    lines: Vec<usize>,
+    total: usize,
+    extra: usize,
+    height: usize,
+}
+
+impl Tall {
+    fn new(groups: &[usize], extra: usize, height: usize) -> Self {
+        const IDS: &str = "a b c d e f g h i j k l m n o p q r s t u v w x y z";
+        let mut lines = Vec::new();
+        let mut total = 0;
+        for (number, count) in groups.iter().enumerate() {
+            total += usize::from(number > 0) + 1;
+            lines.extend(total..total + count);
+            total += count;
+        }
+        let ids: Vec<_> = IDS.split(' ').take(lines.len()).collect();
+        let list = list_of(&ids);
+        Self {
+            list,
+            ids,
+            lines,
+            total,
+            extra,
+            height,
+        }
+    }
+
+    /// The items in view.
+    fn draw(&self) -> Vec<&'static str> {
+        self.list.set_lines(self.lines.clone());
+        let current = self.list.current();
+        let row = self.ids.iter().position(|id| Some(*id) == current);
+        let row = row.expect("a cursor");
+        let at = self.lines[row];
+        let above = row.checked_sub(1).map_or(0, |above| self.lines[above] + 1);
+        let is_last = row + 1 == self.ids.len();
+        let end = if is_last { self.total } else { at + 1 };
+        let see = above..end + self.extra;
+        let cursor = at..at + 1 + self.extra;
+        let first = self
+            .list
+            .scroll(see, cursor, self.total + self.extra, self.height);
+        let places = self.lines.iter().map(|line| match line {
+            line if *line > at => line + self.extra,
+            line => *line,
+        });
+        let view = first..first + self.height;
+        assert!(at < view.end && at + self.extra >= view.start);
+        let items = places.zip(&self.ids);
+        items
+            .filter(|(place, _)| view.contains(place))
+            .map(|(_, id)| *id)
+            .collect()
+    }
+}
+
+#[test]
+fn whoever_turns_the_pages_sees_every_item() {
+    for groups in [
+        &[26][..],
+        &[1; 12],
+        &[2, 1, 5, 1, 1, 9, 2],
+        &[7, 1, 1, 1, 1, 7],
+        &[1, 20, 1],
+    ] {
+        for extra in 0..12 {
+            for height in 1..14 {
+                let mut tall = Tall::new(groups, extra, height);
+                for cmd in [Cmd::PageDown, Cmd::PageUp] {
+                    let mut seen = tall.draw();
+                    let (ids, state) = (tall.ids.clone(), format!("{groups:?} {extra} {height}"));
+                    let wanted = match cmd {
+                        Cmd::PageDown => ids.last(),
+                        _ => ids.first(),
+                    };
+                    let mut pages = 0;
+                    while tall.list.current().as_ref() != wanted {
+                        assert!(tall.list.on_cmd(cmd));
+                        seen.extend(tall.draw());
+                        pages += 1;
+                        assert!(pages < 400, "{cmd:?} never ends: {state}");
+                    }
+                    let missed: Vec<_> = ids.iter().filter(|id| !seen.contains(id)).collect();
+                    assert!(missed.is_empty(), "{cmd:?} {state}: {missed:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_page_leaves_two_rows_in_view() {
+    let mut tall = Tall::new(&[26], 0, 8);
+    let mut after = |cmd| {
+        assert!(tall.list.on_cmd(cmd));
+        let view = tall.draw();
+        (view[0], view[view.len() - 1], tall.list.current())
+    };
+    after(Cmd::Top);
+    assert_eq!(after(Cmd::PageDown), ("f", "m", Some("f")));
+    assert_eq!(after(Cmd::PageDown), ("l", "s", Some("l")));
+    assert_eq!(after(Cmd::PageUp), ("f", "m", Some("m")));
+    assert_eq!(after(Cmd::PageUp), ("a", "g", Some("g")));
+    assert_eq!(after(Cmd::PageUp), ("a", "g", Some("a")));
+}
+
+/// Several keys can come before the next drawing.
+#[test]
+fn pages_can_be_turned_before_anything_is_drawn() {
+    for (first, second) in [(Cmd::PageDown, Cmd::PageUp), (Cmd::PageUp, Cmd::PageDown)] {
+        let (mut one, mut both) = (Tall::new(&[26], 0, 6), Tall::new(&[26], 0, 6));
+        for tall in [&mut one, &mut both] {
+            tall.list.move_by(12);
+            tall.draw();
+        }
+        for cmd in [first, first, second] {
+            one.list.on_cmd(cmd);
+            one.draw();
+            both.list.on_cmd(cmd);
+        }
+        assert_eq!(both.draw(), one.draw());
+        assert_eq!(both.list.current(), one.list.current());
+    }
+}
+
+/// Its further lines are gone once the cursor is elsewhere.
+#[test]
+fn pages_after_a_tall_row_go_on_before_anything_is_drawn() {
+    for extra in 0..20 {
+        for (cmd, end, step) in [(Cmd::PageDown, 25, 1), (Cmd::PageUp, 0, -1)] {
+            let mut tall = Tall::new(&[26], extra, 6);
+            tall.list.move_by(12);
+            tall.draw();
+            // The first ones go through the tall row.
+            let place = |tall: &Tall| tall.list.position().expect("a cursor").0 - 1;
+            while place(&tall) == 12 {
+                tall.list.on_cmd(cmd);
+            }
+            while place(&tall) != end {
+                let before = place(&tall).cast_signed();
+                tall.list.on_cmd(cmd);
+                let moved = (place(&tall).cast_signed() - before) * step;
+                assert!(moved > 0, "{cmd:?} {extra} from {before}: {moved}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_next_group_begins_with_its_first_item() {
+    let mut list = list_of(&["a", "b", "c", "d", "e", "f"]);
+    list.set_groups(vec!["a", "c", "e"]);
+
+    let mut after = |cmd| {
+        assert!(list.on_cmd(cmd), "{cmd:?}");
+        list.current()
+    };
+    assert_eq!(after(Cmd::NextBlock), Some("c"));
+    after(Cmd::MoveDown);
+    assert_eq!(after(Cmd::PreviousBlock), Some("c"), "its own group first");
+    assert_eq!(after(Cmd::PreviousBlock), Some("a"));
+    assert_eq!(after(Cmd::PreviousBlock), Some("a"));
+    after(Cmd::NextBlock);
+    assert_eq!(after(Cmd::NextBlock), Some("e"));
+    assert_eq!(after(Cmd::NextBlock), Some("f"), "the end");
+}
+
+#[test]
+fn the_row_of_the_cursor_goes_to_the_middle_as_far_as_the_list_goes() {
+    let mut list = list_of(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
+    let mut center = |row: usize| {
+        assert!(list.on_cmd(Cmd::Center));
+        list.scroll(row..row + 1, row..row + 1, 10, 5)
+    };
+
+    assert_eq!(center(5), 3);
+    assert_eq!(center(1), 0);
+    assert_eq!(center(9), 5);
+    // It stays there with the next frame.
+    assert_eq!(list.scroll(7..8, 7..8, 10, 5), 5);
+}
+
 #[test]
 fn the_cursor_stays_on_its_item_when_others_come_first() {
     let mut list = list_of(&["a", "b", "c"]);

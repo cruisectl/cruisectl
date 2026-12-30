@@ -7,4 +7,4 @@
 {"type":"tool_use","timestamp":"2026-12-28T00:54:57.668Z","tool_name":"run_shell_command","tool_id":"run_shell_command__run_shell_command_1798419297658_0","parameters":{"command":"true","description":"Runs the tests"}}
 {"type":"tool_result","timestamp":"2026-12-28T00:54:57.717Z","tool_id":"run_shell_command__run_shell_command_1798419297658_0","status":"success","output":""}
 {"type":"message","timestamp":"2026-12-28T00:54:57.725Z","role":"assistant","content":"The total now has the discount.","delta":true}
-{"type":"result","timestamp":"2026-12-28T00:54:57.727Z","status":"success","stats":{"total_tokens":60,"input_tokens":40,"output_tokens":20,"cached":0,"input":40,"duration_ms":260,"tool_calls":3,"models":{"x":{"total_tokens":60,"input_tokens":40,"output_tokens":20,"cached":0,"input":40}}}}
+{"type":"result","timestamp":"2026-12-28T00:54:57.727Z","status":"success","stats":{"total_tokens":60,"input_tokens":40,"output_tokens":20,"cached":25,"input":15,"duration_ms":260,"tool_calls":3,"models":{"x":{"total_tokens":60,"input_tokens":40,"output_tokens":20,"cached":0,"input":40}}}}

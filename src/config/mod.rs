@@ -30,6 +30,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use icu_normalizer::ComposingNormalizerBorrowed;
 
@@ -146,6 +147,8 @@ pub struct RepoConfig {
     /// the system. The home folder is hidden from them.
     pub tools: Vec<PathBuf>,
     pub prepare: Prepare,
+    /// How an agent that tries out the app can start it. Without it, nobody tries it.
+    pub app: Option<AppSettings>,
     /// How much memory an agent that works by itself, a setup or a run of the tests may take here, in
     /// GB. Without it, that is half of the computer's.
     pub memory_gb: Option<u32>,
@@ -175,6 +178,30 @@ impl Default for Prepare {
     }
 }
 
+/// The variable with the port that a story has for itself.
+pub const PORT_OF_STORY: &str = "CRUISECTL_PORT";
+
+/// How the app of a repo starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppSettings {
+    /// A command that goes on for as long as the app runs.
+    pub start: String,
+    /// It is ready once this answers. A program in the terminal has none.
+    pub ready: Option<AppAddress>,
+    /// For all of it: the setup, the start and the agent that tries it.
+    pub limit: Duration,
+}
+
+/// An address of the app at `localhost`. In the sandbox, that is a computer of its own, so
+/// nothing else can answer there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppAddress {
+    /// `None` is the one that the story has for itself, in `CRUISECTL_PORT`.
+    pub port: Option<u16>,
+    /// From the first `/` on, and never empty.
+    pub path: String,
+}
+
 /// The limits for agents that work by themselves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LoopConfig {
@@ -188,6 +215,8 @@ pub struct LoopConfig {
     /// For all steps of a story together.
     pub hours: u32,
     pub dollars: u32,
+    /// Only for the parts of a story without a known price.
+    pub million_tokens: u32,
 }
 
 impl Default for LoopConfig {
@@ -199,6 +228,7 @@ impl Default for LoopConfig {
             turns: 200,
             hours: 4,
             dollars: 20,
+            million_tokens: 30,
         }
     }
 }

@@ -76,6 +76,29 @@ fn changed() -> Ui {
     ui
 }
 
+#[test]
+fn a_long_text_has_the_same_moves_as_every_page() {
+    let mut ui = with_text();
+    ui.keys("e");
+    let part: String = (1..=20).map(|line| format!("- Line {line}\n")).collect();
+    let long = format!("Morning:\n\n{part}\nEvening:\n\n{part}");
+    ui.app.on_edited_text(edited(&long));
+    let top = ui.text();
+    for (there, back) in [("fd", "bu"), ("ey", ""), ("ee", "yy")] {
+        for key in there.chars().chain(back.chars()) {
+            let before = ui.text();
+            ui.ctrl(key);
+            assert_ne!(ui.text(), before, "{key}");
+        }
+    }
+    ui.keys("gg");
+    assert_eq!(ui.text(), top);
+    ui.keys("}");
+    assert_ne!(ui.text(), top);
+    ui.keys("{");
+    assert_eq!(ui.text(), top);
+}
+
 fn needs_yes() -> (AiTarget, StoryAnswer) {
     let target = AiTarget {
         program: "claude".into(),
@@ -184,6 +207,15 @@ fn the_text_stands_in_the_place_of_the_list() {
     assert_shows(&ui, &[FIRST_SHOWN]);
     assert_eq!(ui.command(COMMAND), []);
     assert_shows(&ui, &["let an AI write it anew"]);
+}
+
+#[test]
+fn a_text_that_is_whole_in_view_cannot_scroll() {
+    let mut ui = with_text();
+    ui.size = (110, 40);
+    ui.text();
+    ui.ctrl('e');
+    assert_eq!(ui.bottom(), " Everything is in view.", "{}", ui.text());
 }
 
 #[test]

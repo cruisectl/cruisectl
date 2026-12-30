@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::domain::fixtures::*;
-use crate::domain::work::{Hold, Need, Phase, Step, Waiting, Why, WorkView};
+use crate::domain::work::{
+    Hold, Need, Part, PartOf, PartState, Phase, Step, Waiting, Why, WorkId, WorkView,
+};
 use crate::domain::*;
 
 const LOOK: &str = "Ready to push. Look at the commits, then go on.";
@@ -232,4 +234,52 @@ fn wishes_of_colleagues_wait_for_an_agent_that_is_at_it() {
 
     let list = work_list(&with_pr(Phase::WithTeam));
     assert_eq!(list.needs_you[0].reason, "Lena wants changes");
+}
+
+/// One line for each story, and the older work would have it.
+#[test]
+fn a_split_work_gives_its_line_to_its_part() {
+    let whole = WorkView {
+        wait: Some(waits_for(Why::Part { number: 1, of: 2 })),
+        parts: vec![Part {
+            number: 1,
+            state: PartState::Open,
+            work: None,
+        }],
+        ..work("PAY-1", Phase::Checking, 1)
+    };
+    let part = |phase| WorkView {
+        id: WorkId(uuid::Uuid::from_u128(2)),
+        part: Some(PartOf {
+            split: whole.id,
+            number: 1,
+            of: 2,
+        }),
+        ..work("PAY-1", phase, 5)
+    };
+    let list = |works: Vec<WorkView>| {
+        work_list(&Snapshot {
+            works: Some(works),
+            ..with(whole.clone())
+        })
+    };
+    let alone = list(vec![whole.clone()]);
+    let waits = "Waits until part 1 of 2 is merged";
+    assert_eq!(alone.waiting, [row("PAY-1", waits, 1)]);
+
+    for phase in [
+        Phase::Queued,
+        Phase::Doing(Step::Build),
+        Phase::Checking,
+        Phase::Clean,
+        Phase::WithTeam,
+    ] {
+        let part = part(phase);
+        let expected = list(vec![part.clone()]);
+        assert_eq!(list(vec![whole.clone(), part.clone()]), expected);
+        assert_eq!(list(vec![part, whole.clone()]), expected);
+    }
+    // Its end is a question of the work that was split.
+    let over = list(vec![whole.clone(), part(Phase::Dropped)]);
+    assert_eq!(over.waiting, [row("PAY-1", waits, 1)]);
 }

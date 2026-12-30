@@ -7,12 +7,15 @@ mod ui {
     mod ai_ideas;
     mod ai_stories;
     mod all_actions;
+    mod allowing;
     mod areas;
     mod backlog;
     mod below;
     mod browser;
     mod busy;
+    mod changed_split;
     mod changes;
+    mod changes_rows;
     mod choosing;
     mod choosing_columns;
     mod choosing_looks;
@@ -50,9 +53,12 @@ mod ui {
     mod first_tab;
     mod first_tip;
     mod folder_changes;
+    mod folder_notes;
+    mod folder_notes_to_agents;
     mod foot;
     mod form_guards;
     mod form_rows;
+    mod form_text_rows;
     mod frame;
     mod giving_comments;
     mod go_to;
@@ -94,7 +100,9 @@ mod ui {
     mod on_screen;
     mod opening;
     mod other_keys;
+    mod own_review;
     mod page_head;
+    mod pages_on_top;
     mod pauses;
     mod pipelines;
     mod planning;
@@ -104,11 +112,14 @@ mod ui {
     mod posts_guards;
     mod posts_mouse;
     mod posts_support;
+    mod posts_vim;
+    mod posts_vim_care;
     mod prepared_answers;
     mod prompt;
     mod proofs;
     mod proposed_split;
     mod pull_requests;
+    mod pushing;
     mod put_aside;
     mod put_aside_deeds;
     mod put_aside_page;
@@ -129,6 +140,7 @@ mod ui {
     mod rows;
     mod runs;
     mod said_in_code;
+    mod same_moves;
     mod sending;
     mod sending_notes;
     mod sending_work;
@@ -156,6 +168,7 @@ mod ui {
     mod split_tabs;
     mod split_together;
     mod sprints;
+    mod start_form;
     mod starting;
     mod starting_care;
     mod starting_gaps;
@@ -165,6 +178,7 @@ mod ui {
     mod sub_tasks;
     mod support;
     mod tab_bar;
+    mod taken_keys;
     mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;

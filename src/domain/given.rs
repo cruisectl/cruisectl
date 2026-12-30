@@ -145,7 +145,7 @@ fn in_words(one: &Noted, number: usize) -> String {
         Side::Old => ", lines that are gone",
         Side::New => "",
     };
-    let commit = one.commit.as_ref();
+    let commit = one.commit.as_ref().and_then(Sha::commit);
     let commit = commit.map_or(String::new(), |sha| format!(", in {}", sha.short()));
     let place = format!("{number}. {}{removed}{commit}{}", note.place(), one.doubt());
     let code = safe_words(&note.code);

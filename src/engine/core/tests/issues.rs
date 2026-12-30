@@ -31,6 +31,7 @@ use crate::ports::{
 use crate::secrets::SecretStore;
 use crate::store::mark_github;
 
+mod editing;
 mod writing;
 
 struct Profile {
@@ -1112,6 +1113,25 @@ async fn a_note_for_the_ai_stays_in_the_window() {
         let on_disk = drafts(&profile.dir).all().expect("drafts");
         assert!(on_disk.drafts.is_empty());
     }
+}
+
+#[tokio::test]
+async fn an_ai_can_not_rewrite_an_issue_yet() {
+    let profile = Profile::new(ISSUES);
+    let engine = profile.synced().await;
+    engine
+        .keep_drafts(Desk::new(drafts(&profile.dir), None))
+        .await;
+    let account = engine.lock().whose.account.clone();
+    let improve = AiRequest::Improve {
+        id: Uuid::new_v4(),
+        story: StoryKey("shop/pay#1".into()),
+        note: None,
+        agreed: None,
+    };
+    let request = StoryRequest::Ai(improve);
+    let answer = engine.story(Uuid::nil(), account, request).await;
+    assert_eq!(answer, StoryAnswer::Failed(IssueGap::Improve.why().into()));
 }
 
 /// Notes of agents are about stories of Jira.

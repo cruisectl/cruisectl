@@ -1,13 +1,14 @@
 //! Works of agents, for the messages and for the saved rows.
 
 use super::{account, at, key, pr_id, review_draft, sha};
-use crate::domain::agreed::Agreed;
+use crate::domain::agreed::{Agreed, Way};
 use crate::domain::noticed::{
     Claims, InCommit, Noticed, NoticedGap, NoticedPage, NoticedPutAway, Origin,
 };
 use crate::domain::numbers::{
     Corrected, End, Ending, Filter, Model, NumbersPage, Ran, Stop, StopKind, WorkRecord,
 };
+use crate::domain::proof::CriterionId;
 use crate::domain::work::*;
 use crate::domain::{
     CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, SetupAnswer,
@@ -27,6 +28,7 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
         UserWish::Pause
         | UserWish::Go
         | UserWish::CheckAgain
+        | UserWish::SetCheck { .. }
         | UserWish::GoAs(_)
         | UserWish::Forget { .. }
         | UserWish::TakeOver
@@ -204,9 +206,23 @@ pub fn spent() -> Spent {
         seconds: 9,
         turns: Some(2),
         tokens: Some(3),
+        cached: Some(2),
         micro_dollars: Some(4),
         is_price_complete: false,
+        unpriced: Some(1),
     }
+}
+
+/// One in each state.
+pub fn parts() -> Vec<Part> {
+    use PartState::{Dropped, Gone, Kept, Merged, Open};
+    let states = (1..).zip([Merged, Kept, Dropped, Gone, Open]);
+    let parts = states.map(|(number, state)| Part {
+        number,
+        state,
+        work: (state != Open).then(|| WorkId(Uuid::from_u128(number.into()))),
+    });
+    parts.collect()
 }
 
 fn left_over() -> LeftOver {
@@ -293,6 +309,13 @@ pub fn holds() -> Vec<Hold> {
             why: "it isn't installed".into(),
         },
         Need::TrialsUsed,
+        Need::PartDropped { number: 1, of: 3 },
+        Need::PartGone { number: 1, of: 3 },
+        Need::WaitedTooLong(Why::Part { number: 1, of: 3 }),
+        Need::TokensUsed {
+            used: 31_200_000,
+            limit: 30_000_000,
+        },
     ];
     let others = [
         Hold::Paused,
@@ -350,6 +373,7 @@ pub fn running() -> Vec<(WorkId, Running)> {
                 act,
                 turns: is_told.then_some(3),
                 tokens: is_told.then_some(1200),
+                cached: is_told.then_some(1000),
                 micro_dollars: is_told.then_some(25_000),
             },
         };
@@ -395,6 +419,9 @@ pub fn work_views() -> Vec<WorkView> {
         puts_back: true,
         left: Some(left_over()),
         conflict: vec!["src/pay.rs".into()],
+        part: None,
+        parts: Vec::new(),
+        was_stopped: true,
     };
     let phases = [
         Phase::Queued,
@@ -446,14 +473,25 @@ pub fn work_views() -> Vec<WorkView> {
         puts_back: false,
         left: None,
         conflict: Vec::new(),
+        was_stopped: false,
         ..first.clone()
     });
     let rest: Vec<_> = rest.collect();
     let without_memory = views_without_memory(&rest[0]);
-    std::iter::once(first)
-        .chain(rest)
-        .chain(without_memory)
-        .collect()
+    let mut views: Vec<_> = std::iter::once(first).chain(rest).collect();
+    split(&mut views);
+    views.extend(without_memory);
+    views
+}
+
+/// The second is split, and the third is a part of it.
+fn split(views: &mut [WorkView]) {
+    views[1].parts = parts();
+    views[2].part = Some(PartOf {
+        split: views[1].id,
+        number: 1,
+        of: 4,
+    });
 }
 
 /// Each way how the memory can run out for an agent.
@@ -481,6 +519,7 @@ fn preparing() -> Preparing {
             path: ".env.test".into(),
             may_be_secret: true,
         }],
+        tries_app: true,
     }
 }
 
@@ -564,6 +603,10 @@ pub fn work_requests() -> Vec<WorkRequest> {
         UserWish::DecideLoss {
             file: lost_file(),
             agreed: None,
+        },
+        UserWish::SetCheck {
+            criterion: CriterionId::of("Visa works"),
+            way: Way::test("Visa pays", Some("tests/pay.rs")).expect("a check"),
         },
     ];
     let wishes = wishes.map(|what| WorkRequest::Tell {

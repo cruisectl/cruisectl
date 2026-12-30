@@ -45,6 +45,9 @@ impl fmt::Display for Step {
 impl fmt::Display for Why {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Part { number, of } => {
+                return write!(f, "Waits until part {number} of {of} is merged");
+            }
             Self::Slot => "Waits for a free agent",
             Self::UsageLimit => "Waits for the end of a usage limit",
             Self::ChecksRunning => "The checks are running",
@@ -56,7 +59,7 @@ impl fmt::Display for Why {
             Self::Answers => "The agent's reasons aren't with their comments yet",
             Self::Unreachable => "GitHub doesn't answer",
             Self::Conflicts => "Waits for GitHub to look for conflicts",
-            Self::Jira => "Jira hasn't told the type of the story",
+            Self::Jira => "The type of the story isn't known",
             Self::OwnData => "The settings, the work folder or the database can't be read",
             Self::OtherHead => "GitHub shows another commit than the one we pushed",
             Self::StepUnclear => "It's unclear how the last step ended",
@@ -111,7 +114,24 @@ fn limit_reached(whose: &str, kind: LimitKind) -> String {
     format!("{whose} reached its {kind} limit. Go on for as much again, or drop the work.")
 }
 
-/// The limit for the price can't count what nobody knows, so the user has to.
+/// A plain "token limit" could also be one of the service.
+fn tokens_used(used: u64, limit: u64) -> String {
+    let [used, limit] = [used, limit].map(millions);
+    format!(
+        "The agents have used {used} million tokens here without telling a price, so your limit in \
+         dollars can't hold them. cruisectl stops at `million_tokens` under `[loop]` in your \
+         settings instead. Go on for {limit} million more, or drop the work."
+    )
+}
+
+fn millions(tokens: u64) -> String {
+    match (tokens / 1_000_000, tokens / 100_000 % 10) {
+        (all, 0) => all.to_string(),
+        (all, tenths) => format!("{all}.{tenths}"),
+    }
+}
+
+/// The limit for the price can't count what the program doesn't tell, so the user has to.
 fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
     let go_on = if is_limited {
         "Go on when you can use it again"
@@ -119,8 +139,8 @@ fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
         "Go on to try again"
     };
     let text = format!(
-        "{} ended early: {why}. Nobody knows what that cost, and another try can use up all the \
-         money that is left. {go_on}, or drop the work.",
+        "{} ended early: {why}. The agent doesn't say how many dollars that cost, so no limit in \
+         dollars can count it. {go_on}, or drop the work.",
         capital(step)
     );
     if step.is_by_reviewer() {
@@ -155,6 +175,7 @@ fn question(need: &Need) -> String {
         Need::Stalled(step) => stalled(*step),
         Need::StepLimit { step, kind } => limit_reached(&capital(*step), *kind),
         Need::WorkLimit(kind) => limit_reached("The work", *kind),
+        Need::TokensUsed { used, limit } => tokens_used(*used, *limit),
         Need::StepUnclear(Step::AskCopilot) => ASKED_COPILOT.into(),
         Need::StepUnclear(step) => {
             format!("It's unclear whether {step} worked. Go on to look again.")
@@ -172,13 +193,7 @@ fn question(need: &Need) -> String {
                  go on. {OTHER_REVIEWER}"
             )
         }
-        Need::GaveUp(words) => {
-            let words = quoted(words);
-            format!(
-                "The agent gave up and says: {words}. Answer it, or go on once it is settled. \
-                 You can also take over or drop the work."
-            )
-        }
+        Need::GaveUp(words) => gave_up(words),
         Need::NoTidyUp(why) => no_tidy_up(why),
         Need::RoundsUsed(open) => {
             let open = points(open);
@@ -227,9 +242,12 @@ fn question(need: &Need) -> String {
         Need::Unproven(gaps) => unproven(gaps),
         Need::NotCleanWithTeam(open) => with_team(open),
         Need::WaitedTooLong(why @ Why::Jira) => format!(
-            "{why}, for too long now. Check your connection and your login to Jira, then go on."
+            "{why}, for too long now. Check your connection and your login to Jira or GitHub, \
+             then go on."
         ),
         Need::WaitedTooLong(why) => format!("{why}, for too long now. Look into it, then go on."),
+        Need::PartDropped { number, of } => part_dropped(*number, *of),
+        Need::PartGone { number, of } => part_gone(*number, *of),
         Need::NotReadable(parts) => not_readable(parts),
         Need::UsageLimit => USAGE_LIMIT.into(),
         Need::NoChange => NO_CHANGE.into(),
@@ -239,11 +257,33 @@ fn question(need: &Need) -> String {
     }
 }
 
+fn gave_up(words: &str) -> String {
+    let words = quoted(words);
+    format!(
+        "The agent gave up and says: {words}. Answer it, or go on once it is settled. You can \
+         also take over or drop the work."
+    )
+}
+
 fn disputed(points: usize) -> String {
     let points = count(points, "point", "points");
     format!(
         "Only you can settle {points}. Decide each one: have it fixed, or leave it for a reason. \
          You can also drop the work."
+    )
+}
+
+fn part_dropped(number: u8, of: u8) -> String {
+    format!(
+        "Part {number} of {of} is over without a merge. Go on to keep its files in this pull \
+         request, or drop the work."
+    )
+}
+
+fn part_gone(number: u8, of: u8) -> String {
+    format!(
+        "cruisectl no longer has part {number} of {of}, so it doesn't know whether that was \
+         merged. Go on to keep its files in this pull request, or drop the work."
     )
 }
 

@@ -12,7 +12,6 @@ use super::rules::tests::kept_comments;
 use super::works::tests::{notes, saved_ready, saved_works, step_lines, work_id};
 use super::*;
 use crate::domain::replies::Replies;
-use crate::domain::repo_check::LastRun;
 use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
@@ -86,11 +85,11 @@ fn current() -> Value {
         "pr_link": links(),
         "remark_answer": answers(),
         "review_draft": drafts(),
-        "folder_notes": [folder_notes()],
+        "folder_notes": [folder_notes(), notes_on_one_file()],
         "last_look": [last_look()],
         "review_hints": all_hints(),
         "prepared_replies": all_replies(),
-        "proposed_splits": [saved_split()],
+        "proposed_splits": all_splits(),
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
         "own_session": saved_sessions(),
@@ -120,6 +119,11 @@ fn all_replies() -> [SavedSaid<Replies>; 2] {
     [saved_replies(), saved_said(replies_put_away())]
 }
 
+/// Older versions knew nothing of parts that the user has changed.
+fn all_splits() -> [SavedSaid<ProposedSplit>; 2] {
+    [saved_split(), saved_said(changed_split())]
+}
+
 fn setup_answers() -> [SavedSetupAnswer; 3] {
     let taken = SavedSetupAnswer::new("Shop/Pay", Some("npm ci".into()));
     let newer = SavedSetupAnswer::new("shop/api", Some("make".into()));
@@ -128,15 +132,19 @@ fn setup_answers() -> [SavedSetupAnswer; 3] {
     [taken, SavedSetupAnswer::new("shop/web", None), newer]
 }
 
-/// The second one has never had a setup.
-fn main_runs() -> [SavedMainRun; 2] {
-    let settings = r#"{"test":"npm test"}"#;
-    let first = SavedMainRun::new("Shop/Pay", settings.into(), last_run());
-    let run = LastRun {
-        setup: None,
-        ..last_run()
+/// The second one has never had a setup. Older versions didn't know where the output says what
+/// failed.
+fn main_runs() -> [SavedMainRun; 3] {
+    let with = |repo, failed_at| {
+        let mut run = last_run();
+        for part in [&mut run.setup, &mut run.tests].into_iter().flatten() {
+            part.seen.failed_at = failed_at;
+        }
+        SavedMainRun::new(repo, r#"{"test":"npm test"}"#.into(), run)
     };
-    [first, SavedMainRun::new("shop/web", settings.into(), run)]
+    let mut without = with("shop/web", None);
+    without.run.setup = None;
+    [with("Shop/Pay", None), without, with("shop/api", Some(0))]
 }
 
 pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {
@@ -459,7 +467,7 @@ fn rows_of_every_version_can_be_read() {
         assert_keeps(&store.links(), sample.known(&links(), "pr_link"));
         assert_keeps(&store.answers(), sample.known(&answers(), "remark_answer"));
         assert_keeps(&store.deeds(), sample.known(&saved_deeds(), "deed"));
-        let (reviews, on_folders) = (drafts(), [folder_notes()]);
+        let (reviews, on_folders) = (drafts(), [folder_notes(), notes_on_one_file()]);
         let known = [
             sample.known(&reviews, "review_draft"),
             sample.known(&on_folders, "folder_notes"),
@@ -474,7 +482,7 @@ fn rows_of_every_version_can_be_read() {
         let replies = store.said::<Replies>();
         assert_keeps(&replies, sample.known(&all_replies(), "prepared_replies"));
         let splits = store.said::<ProposedSplit>();
-        assert_keeps(&splits, sample.known(&[saved_split()], "proposed_splits"));
+        assert_keeps(&splits, sample.known(&all_splits(), "proposed_splits"));
         assert_keeps(&store.works(), sample.known(&saved_works(), "work"));
         let steps = store.work_steps(work_id(1));
         assert_keeps(&steps, sample.known(&step_lines(), "work_step"));

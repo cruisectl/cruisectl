@@ -1,0 +1,28 @@
+---
+source: tests/ui/pushing.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents] Log           DEMO   4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Push the branch feat/PAY-1-pay-by-card
+
+ 2 commits go to acme/pay on GitHub:
+ │ feat: pay by card
+ │ test: pay by card
+
+ 3 files have changes that are in no commit. They stay in the work folder.
+
+
+
+
+
+
+
+
+
+
+
+
+ y Push   Esc Close
+
+                                                                synced just now

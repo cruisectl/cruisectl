@@ -1,6 +1,7 @@
 //! Each kind of question beside the names of its answers. With "Yes" and "No", none of them
 //! could be wrong. Now somebody could approve what they wanted to refuse.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use uuid::Uuid;
@@ -15,7 +16,7 @@ use crate::domain::half_merge::{MergeAt, MergeEnd};
 use crate::domain::samples::{self, deeds, doubt, errand, sprint_facts, work_requests};
 use crate::domain::work::{UserWish, WorkRequest};
 use crate::domain::{
-    Action, Ask, Deed, PostKind, PostNotice, PostRequest, SprintContents, SprintReport,
+    Action, Ask, Deed, NotesOf, PostKind, PostNotice, PostRequest, SprintContents, SprintReport,
     SprintRequest, StatusId, StoryForm, StoryInput, StoryKey, StoryPage, StoryRequest, question,
     snapshot_of_deeds,
 };
@@ -164,6 +165,7 @@ fn asks_a_work(wish: &UserWish) -> Option<&'static str> {
         | UserWish::Accept { .. }
         | UserWish::Decide { .. }
         | UserWish::DecideLoss { .. }
+        | UserWish::SetCheck { .. }
         | UserWish::Undo
         | UserWish::SendBack(_)
         | UserWish::SendNotes { .. } => None,
@@ -455,8 +457,9 @@ fn about_programs() -> Vec<Question> {
     let running = || Running::Count(1);
     let giving = Giving {
         session: id(),
-        pr: samples::pr_id(),
+        of: NotesOf::Pr(samples::pr_id()),
         notes: Vec::new(),
+        given: HashMap::new(),
     };
     let give = Answer::Give(Box::new(giving), None);
     let stop = Answer::Stop(id(), Unsaved::NotAsked);
@@ -507,9 +510,10 @@ fn about_what_is_there() -> Vec<Question> {
     vec![
         Question::replace_file(file, None),
         Question::write_anew(),
+        Question::new(vec!["Ask it anyway?".into()], Answer::SplitAnew(Vec::new())),
         Question::other_login(lena(), errand()),
         Question::drop_text(),
-        Question::drop_answer(),
+        Question::drop_unkept("Throw your text away?"),
         Question::with_secrets(SecretsIn::Text, Answer::TellAsItIs(Box::new(tell))),
         Question::with_secrets(SecretsIn::Notes, Answer::StartAsItIs(None)),
         Question::new(vec!["Put back feat/PAY-142?".into()], aside(false)),
@@ -538,6 +542,7 @@ fn group(answer: &Answer) -> &'static str {
         | Answer::Leave(_) => "programs",
         Answer::ReplaceFile(_)
         | Answer::WriteAnew
+        | Answer::SplitAnew(_)
         | Answer::OtherLogin(_)
         | Answer::DropText
         | Answer::DropWords
@@ -611,11 +616,13 @@ fn each_other_question_names_its_answers() {
         Keep it | Replace
     Let an AI write it anew, without your changes?
         Keep it | Write it anew
+    Ask it anyway?
+        Keep my changes | Ask the AI anew
     Go on with this login?
         Not now | Go on
     Throw your text away?
         Keep it | Throw away
-    Throw your answer away?
+    Throw your text away?
         Keep it | Throw away
     Send it to the agent anyway?
         Not now | Send anyway

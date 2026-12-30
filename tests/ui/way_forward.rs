@@ -3,7 +3,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::protocol::ToUi;
-use cruisectl::ui::app::{App, Outer};
+use cruisectl::ui::app::{App, Effect, Outer};
 use cruisectl::ui::keymap::KeyMap;
 
 use super::accounts;
@@ -32,10 +32,10 @@ fn story() -> Ui {
     ui
 }
 
-fn alt(ui: &mut Ui, code: KeyCode) {
+pub fn alt(ui: &mut Ui, code: KeyCode) -> Vec<Effect> {
     ui.buffer();
     let at = now() + std::time::Duration::from_secs(1);
-    ui.app.on_key(KeyEvent::new(code, KeyModifiers::ALT), at);
+    ui.app.on_key(KeyEvent::new(code, KeyModifiers::ALT), at)
 }
 
 fn forward(ui: &mut Ui) {
@@ -56,7 +56,7 @@ fn ctrl_o_and_alt_left_go_back_step_by_step() {
     type Back<'a> = &'a dyn Fn(&mut Ui);
     let ways: [Back<'_>; 3] = [
         &|ui| drop(ui.ctrl('o')),
-        &|ui| alt(ui, KeyCode::Left),
+        &|ui| drop(alt(ui, KeyCode::Left)),
         &|ui| drop(ui.key(ESC)),
     ];
     for back in ways {
@@ -566,7 +566,7 @@ fn tab_is_tab_when_ctrl_i_cant_be_meant() {
     type Before<'a> = (&'a str, &'a dyn Fn(&mut Ui));
     let ways: [Before<'_>; 4] = [
         ("Esc", &|ui| drop(ui.key(ESC))),
-        ("Alt+Left", &|ui| alt(ui, KeyCode::Left)),
+        ("Alt+Left", &|ui| drop(alt(ui, KeyCode::Left))),
         ("another key", &|ui| {
             ui.ctrl('o');
             ui.keys("j");

@@ -47,10 +47,16 @@ use crate::story_draft::Draft;
 use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
 use self::replies::ForAuthor;
-pub(in crate::engine) use self::rules::are_all_local;
+pub(in crate::engine) use self::rules::{are_all_local, stays_here};
 use self::slides::WantedSlides;
 use self::split::ForSplit;
 pub(super) use self::suggest::Look;
+
+// Which AI may read the issues of a repo.
+pub(in crate::engine) use self::rules::{
+    issues_stay_here, leave_out_titles, may_read_all, projects_beside, unknown_issues_stay_here,
+    why_no_issue,
+};
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
 const NO_AI: &str = "No AI can write stories here.";
@@ -125,8 +131,9 @@ impl Engine {
                 pr,
                 head,
                 agreed,
+                gives_up,
             } => {
-                let wanted = ForSplit { pr, head };
+                let wanted = ForSplit { pr, head, gives_up };
                 Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
             }
             AiRequest::Replies { id, pr, agreed } => {
@@ -147,6 +154,7 @@ impl Engine {
             }
             AiRequest::PutAway(wish) => self.put_away(&wish),
             AiRequest::PutReplyAway(wish) => self.put_reply_away(&wish),
+            AiRequest::ChangeSplit(change) => self.change_split(*change),
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,

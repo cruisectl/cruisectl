@@ -15,7 +15,7 @@ use crate::ui::{Cmd, ScreenId};
 /// Lists of stories, or of what belongs to one. The board knows its own cards.
 const LISTS: [ScreenId; 2] = [ScreenId::Work, ScreenId::Backlog];
 const NO_STORY: &str = "This belongs to no story, so there is nothing to move.";
-const ONE_AT_A_TIME: &str = "Only one story at a time can go to a column. Press Esc to end the \
+const ONE_AT_A_TIME: &str = "Only one story at a time can go to a column. Press {back} to end the \
                              selection first.";
 /// For the keys that lead to the next column on the board.
 const OTHER_KEY: &str = "Use {status} to move the story.";
@@ -71,7 +71,7 @@ impl App {
             return None;
         }
         if self.is_for_several() {
-            return Some(ONE_AT_A_TIME.into());
+            return Some(self.with_keys(ONE_AT_A_TIME.into()));
         }
         match self.story_to_move(cmd) {
             Some(key) => ways_of(&key, self.snapshot.as_ref()?).err(),

@@ -415,7 +415,7 @@ impl App {
     /// story with this key. `kept` is for one that waits.
     fn where_it_is(&self, rest: Rest, key: Option<&str>, kept: &str) -> String {
         match (rest, key) {
-            (Rest::OnItsWay, Some(key)) => edit::on_its_way(key),
+            (Rest::OnItsWay, Some(key)) => edit::on_its_way(self.service(), key),
             (Rest::OnItsWay, None) => self.says(ON_ITS_WAY),
             (Rest::InJira | Rest::Gone, Some(key)) => edit::no_change(key),
             (Rest::InJira | Rest::Gone, None) => self.says(GONE),

@@ -410,6 +410,30 @@ fn what_the_user_leaves_starts_nothing_any_more() {
     assert_eq!(trial.criteria[1].outcome, TrialOutcome::Fails);
 }
 
+#[test]
+fn all_is_well_if_each_criterion_works_and_no_finding_stands() {
+    let untried = with("/criteria/0/outcome", json!("not_tried"));
+    let of_no_criterion = found(vec![finding(None, FROZEN)]);
+    for (answer, is_well) in [
+        (all_works(), true),
+        (untried, false),
+        (of_no_criterion, false),
+    ] {
+        let trial = Case::new().trial(&answer);
+        assert_eq!(trial.is_all_well(), is_well, "{answer}");
+    }
+
+    let no = Some(Decision::Rejects(said("Nobody does that.")));
+    let left = Case::after(&before(FindingState::Open, no));
+    let still = changed(
+        earlier("still_there"),
+        "/criteria/1/outcome",
+        json!("fails"),
+    );
+    assert!(!left.trial(&still).is_all_well());
+    assert!(left.trial(&earlier("gone")).is_all_well());
+}
+
 /// What the user has said is only about that finding. Anything else that is wrong with the
 /// criterion has to be shown, or the work would be clean with it.
 #[test]

@@ -2,7 +2,8 @@
 
 use cruisectl::domain::work::{
     Act, AgentNow, Change, Deed, Hold, HowEnded, LeftOver, Need, Open, OrderId, OutOfMemory,
-    PastStep, Phase, Running, Standstill, Step, TestsEnd, Tried, Waiting, Why, WorkPage,
+    PastStep, Phase, Running, SeenTests, Spent, Standstill, Step, TestsEnd, Tried, Waiting, Why,
+    WorkPage, WorkView,
 };
 use cruisectl::domain::{BoardId, JiraAccount, PrId, Snapshot, StoryKey, Subject};
 use cruisectl::protocol::ToUi;
@@ -200,6 +201,101 @@ fn after_three_red_runs_it_says_what_was_kept_from_the_tests() {
     );
 }
 
+/// A page whose last tests wrote so many rows, and began to say in this one what failed.
+fn page_with(rows: usize, failed_at: Option<usize>) -> WorkPage {
+    let mut page = red_page();
+    let tests = page.tests.as_mut().expect("tests");
+    let output: Vec<String> = (0..rows).map(|row| format!("row <{row}>")).collect();
+    tests.output = output.join("\n") + "\n";
+    tests.failed_at = failed_at;
+    page
+}
+
+fn page_with_rows(rows: usize, failed_at: Option<usize>) -> Ui {
+    let mut ui = open_work(one(|_| {}), page_with(rows, failed_at));
+    ui.size = (80, 250);
+    ui
+}
+
+/// Nobody should have to scroll through what the tests built first.
+#[test]
+fn the_last_tests_open_at_what_failed() {
+    let ui = page_with_rows(60, Some(50));
+
+    let order = [
+        "Steps",
+        "50 lines came before this.",
+        "row <50>",
+        "row <59>",
+        "Plan",
+        "Start of the last tests  50 lines",
+        "row <0>",
+        "row <49>",
+    ];
+    let rows = order.map(|text| line_of(&ui, text));
+    assert!(rows.is_sorted(), "{rows:?}\n{}", ui.text());
+    assert_eq!(ui.text().matches("row <").count(), 60, "{}", ui.text());
+}
+
+/// The setup stands on the page beside the tests, or in their place if they never ran.
+#[test]
+fn the_start_of_a_long_setup_is_at_the_end_too() {
+    let long = page_with(60, Some(50)).tests.expect("tests");
+    let setup = SeenTests {
+        is_setup: true,
+        ..long
+    };
+    let beside = WorkPage {
+        setup: Some(setup.clone()),
+        ..red_page()
+    };
+    let instead = WorkPage {
+        tests: Some(setup),
+        ..red_page()
+    };
+    for (page, title) in [
+        (beside, "Start of the setup  50 lines"),
+        (instead, "Start of the last setup  50 lines"),
+    ] {
+        let mut ui = open_work(one(|_| {}), page);
+        ui.size = (80, 250);
+        let order = [
+            "50 lines came before this.",
+            "row <50>",
+            "Plan",
+            title,
+            "row <0>",
+        ];
+        let rows = order.map(|text| line_of(&ui, text));
+        assert!(rows.is_sorted(), "{rows:?}\n{}", ui.text());
+        assert_eq!(ui.text().matches("row <").count(), 60, "{}", ui.text());
+    }
+}
+
+#[test]
+fn tests_that_name_no_error_open_at_their_end() {
+    let ui = page_with_rows(60, None);
+    assert!(ui.shows("40 lines came before this."), "{}", ui.text());
+    assert!(line_of(&ui, "row <40>") < line_of(&ui, "row <39>"));
+    assert_eq!(ui.text().matches("row <").count(), 60, "{}", ui.text());
+}
+
+#[test]
+fn a_short_output_stays_whole() {
+    for (rows, failed_at) in [
+        (30, None),
+        (60, Some(10)),
+        (1, Some(0)),
+        (3, Some(9)),
+        (30, Some(35)),
+    ] {
+        let ui = page_with_rows(rows, failed_at);
+        let is_split = ui.shows("came before this") || ui.shows("Start of the last tests");
+        assert!(!is_split, "{rows} {failed_at:?}\n{}", ui.text());
+        assert_eq!(ui.text().matches("row <").count(), rows, "{}", ui.text());
+    }
+}
+
 #[test]
 fn every_end_of_the_tests_has_words() {
     let cases = [
@@ -315,7 +411,7 @@ fn an_end_that_nobody_knows_is_not_called_fine() {
     assert!(ui.shows("12 earlier steps"), "{}", ui.text());
 
     // Nothing runs any more.
-    let ui = open_work(one(|x| x.hold = Some(Hold::Paused)), page);
+    let ui = open_work(one(|x| x.hold = Some(asks_about_tests())), page);
     assert!(ui.shows("~ building the story"), "{}", ui.text());
     assert!(!ui.shows("● building"), "{}", ui.text());
 }
@@ -769,6 +865,55 @@ fn a_try_that_runs_is_not_told_as_if_it_was_over() {
     assert!(ui.shows("It was about a conflict."), "{}", ui.text());
 }
 
+/// A user who stopped a step knows how it ended.
+#[test]
+fn a_step_that_the_user_has_stopped_says_so() {
+    let text_of = |steps: &[PastStep], hold, step, was_stopped| {
+        let mut page = red_page();
+        page.steps.extend_from_slice(steps);
+        let change = |x: &mut WorkView| {
+            (x.hold, x.step) = (hold, step);
+            x.was_stopped = was_stopped;
+        };
+        words(&open_work(one(change), page))
+    };
+    let open = past(4, Step::Build, None);
+    let text = |hold, step| text_of(std::slice::from_ref(&open), hold, step, true);
+    let unseen = "Nobody has seen how it ended.";
+    let paused = text(Some(Hold::Paused), None);
+    assert!(paused.contains("You paused it."), "{paused}");
+    assert!(!paused.contains(unseen), "{paused}");
+    let taken = text(Some(Hold::TakenOver), None);
+    assert!(
+        taken.contains("It was stopped when you took over."),
+        "{taken}"
+    );
+    assert!(!taken.contains(unseen), "{taken}");
+
+    // Its program is still coming to an end.
+    let ends = text(Some(Hold::Paused), Some(Step::Build));
+    assert!(!ends.contains("You paused it."), "{ends}");
+    assert!(text(None, None).contains(unseen));
+
+    // Nobody knew how it ended when the user came.
+    for hold in [Hold::Paused, Hold::TakenOver] {
+        let doubt = text_of(std::slice::from_ref(&open), Some(hold), None, false);
+        assert!(doubt.contains(unseen), "{doubt}");
+        assert!(!doubt.contains("You paused it."), "{doubt}");
+        assert!(!doubt.contains("when you took over"), "{doubt}");
+    }
+    // The user has stopped only the newest one.
+    let two = [open, past(5, Step::Build, None)];
+    for (hold, why) in [
+        (Hold::Paused, "You paused it."),
+        (Hold::TakenOver, "when you took over"),
+    ] {
+        let text = text_of(&two, Some(hold), None, true);
+        assert_eq!(text.matches(why).count(), 1, "{text}");
+        assert_eq!(text.matches(unseen).count(), 1, "{text}");
+    }
+}
+
 #[test]
 fn what_a_try_was_about_reads_as_one_sentence() {
     let mut page = red_page();
@@ -881,6 +1026,7 @@ fn building(change: impl FnOnce(&mut Running)) -> Snapshot {
             act: Some(Act::Does(Deed::Run)),
             turns: Some(12),
             tokens: None,
+            cached: None,
             micro_dollars: None,
         },
     };
@@ -927,6 +1073,36 @@ fn what_a_program_counts_meanwhile_is_shown() {
         "{words}"
     );
     assert!(!words.contains("is known"), "{words}");
+}
+
+/// Most of them come from a cache, and those cost far less.
+#[test]
+fn tokens_from_a_cache_are_told_apart() {
+    let s = building(|running| {
+        (running.agent.tokens, running.agent.cached) = (Some(90_000), Some(80_000));
+    });
+    let running = words(&open_work(s, red_page()));
+
+    let expected = "So far 12 turns 10,000 new tokens 80,000 more from a cache price unknown";
+    assert!(running.contains(expected), "{running}");
+
+    let used = |cached| {
+        let spent = Spent {
+            cached,
+            ..spent(None, false)
+        };
+        words(&open_work(one(|x| x.spent = spent), WorkPage::default()))
+    };
+    let known = used(Some(80_000));
+    let expected = "10,000 new tokens counted, 80,000 more from a cache, price unknown";
+    assert!(known.contains(expected), "{known}");
+    for cached in [None, Some(0), Some(90_001)] {
+        let whole = used(cached);
+        assert!(
+            whole.contains("90,000 tokens counted, price unknown"),
+            "{whole}"
+        );
+    }
 }
 
 /// Nobody knows it after the end either.
@@ -1033,4 +1209,15 @@ fn the_page_follows_a_step_that_runs() {
     ui.app.on_message(ToUi::Running(Vec::new()));
     let page = words(&ui);
     assert!(!page.contains("Runs for"), "{page}");
+}
+
+/// Its parts stand below each other, and what belongs to one stands further in.
+#[test]
+fn a_list_that_an_agent_answers_keeps_its_order() {
+    let words = "criteria:\n- answer: met\n  proof:\n    kind: test";
+    let run = notes(|x| x.words = words.into());
+    let ui = open_work(one(|x| x.last_run = Some(run)), WorkPage::default());
+    for line in ["│ - answer: met", "│   proof:", "│     kind: test"] {
+        assert!(ui.shows(line), "{}", ui.text());
+    }
 }

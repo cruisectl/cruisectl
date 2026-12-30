@@ -4,6 +4,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::ai::Program::{Claude, OpenCode};
+use crate::domain::{Closed, Linked};
 use crate::engine::hosting::model_of;
 use crate::paths::{Folders, Paths, Profile};
 use crate::story_draft::DraftStore;
@@ -96,8 +97,8 @@ async fn if_nobody_knows_the_repo_of_an_issue_the_limits_of_all_repos_count() {
         "\"claude\", \"opencode\"",
     );
     let why = "Your settings don't say which repo is shop/pay, and one repo allows only models on \
-               this computer, so nothing was sent. Add it under [[repos]], or write github = \
-               \"shop/pay\" in its entry.";
+               this computer, so nothing was sent. Add shop/pay under [[repos]], or write \
+               github = \"shop/pay\" in its entry.";
 
     let known = [
         repo("/nowhere", "", LOCAL),
@@ -132,8 +133,8 @@ async fn it_is_said_why_no_program_may_read_an_issue_of_an_unknown_repo() {
     let named = |name: &str| format!("github = \"shop/{name}\"\n");
     let repos = repo("/web", &named("web"), "\"claude\"") + &repo("/app", &named("app"), LOCAL);
     let why = "Your settings don't say which repo is shop/pay, so its texts may only go to a \
-               program that every repo allows, and nothing was sent. Add it under [[repos]], or \
-               write github = \"shop/pay\" in its entry.";
+               program that every repo allows, and nothing was sent. Add shop/pay under \
+               [[repos]], or write github = \"shop/pay\" in its entry.";
 
     let texts = rules(&dir, &repos).await;
     assert_eq!(programs(&texts), []);
@@ -188,6 +189,15 @@ async fn an_issue_of_a_foreign_repo_that_is_only_mentioned_sets_no_limit() {
     assert_eq!(programs(&known), []);
     let why = "Your settings allow only models on this computer for Shop/App, so nothing was sent.";
     assert_eq!(known.stays_here.as_deref(), Some(why));
+}
+
+#[test]
+fn a_story_that_moved_belongs_to_both_projects() {
+    let of = |asked: &str, now: &str| projects_of(&StoryKey(asked.into()), &StoryKey(now.into()));
+    assert_eq!(of("PAY-1", "OPS-9"), ["PAY", "OPS"]);
+    assert_eq!(of("shop/web#1", "shop/ops#9"), ["shop/web", "shop/ops"]);
+    assert_eq!(of("PAY-1", "PAY-1"), ["PAY"]);
+    assert_eq!(of("shop/web#1", "Shop/Web#1"), ["shop/web"]);
 }
 
 /// A repo of PAY.
@@ -348,4 +358,124 @@ async fn models_are_not_the_reason_if_a_repo_lacks_the_program() {
             "{settings}"
         );
     }
+}
+
+fn alone(key: &str) -> StoryDetails {
+    StoryDetails {
+        key: StoryKey(key.into()),
+        title: String::new(),
+        description: Vec::new(),
+        criteria: Vec::new(),
+        comments: Vec::new(),
+        older_comments: 0,
+        comment_total: 0,
+        comments_problem: None,
+        subtasks: Vec::new(),
+        links: Vec::new(),
+        attachments: Vec::new(),
+        url: String::new(),
+        closed: Closed::default(),
+        updated: None,
+        author: None,
+    }
+}
+
+fn linked(key: &str) -> Linked {
+    Linked {
+        relation: String::new(),
+        key: StoryKey(key.into()),
+        title: format!("About {key}"),
+        status: "Done".into(),
+    }
+}
+
+/// Whether these agents get the title of `other`, which `PAY-1` is linked to.
+fn is_told(settings: &str, other: &str, agents: &[(&str, Option<&str>)]) -> bool {
+    let config = Config::parse(settings, None).expect("settings");
+    let agents: Vec<_> = agents
+        .iter()
+        .map(|(name, model)| AgentEntry {
+            name: (*name).into(),
+            model: model.map(Into::into),
+        })
+        .collect();
+    let mut story = StoryDetails {
+        subtasks: vec![linked("PAY-2"), linked(other)],
+        links: vec![linked("pay-3"), linked(other)],
+        ..alone("PAY-1")
+    };
+    leave_out_titles(&config, &StoryKey("PAY-1".into()), &mut story, &agents);
+    assert_eq!(story.subtasks[0].title, "About PAY-2");
+    assert_eq!(story.links[0].title, "About pay-3");
+    let [first, second] = [&story.subtasks[1], &story.links[1]].map(|one| !one.title.is_empty());
+    assert_eq!(first, second);
+    first
+}
+
+#[test]
+fn the_title_of_a_linked_story_follows_the_limits_of_its_own_project() {
+    let claude = [("claude", None)];
+    let local = [("opencode", Some("ollama/qwen3:8b"))];
+    let cloud = [("opencode", Some("ollama/qwen3:480b-cloud"))];
+    let ops = |agents: &str| repo("/ops", "jira_projects = [\"OPS\"]\n", agents);
+    let web = |agents: &str| repo("/web", "github = \"shop/web\"\n", agents);
+
+    for (of, other) in [
+        (&ops as &dyn Fn(&str) -> String, "OPS-7"),
+        (&web, "shop/web#7"),
+    ] {
+        assert!(is_told(&of("\"claude\", \"codex\""), other, &claude));
+        assert!(is_told(&of(LOCAL), other, &local));
+        assert!(is_told(&of(""), other, &claude), "it has no limits");
+        assert!(!is_told(&of("\"codex\""), other, &claude));
+        assert!(!is_told(&of("\"claude: haiku\""), other, &claude));
+        assert!(!is_told(&of(LOCAL), other, &cloud));
+        // All who may get it count, and each folder of the repo.
+        let both = [claude[0], ("codex", None)];
+        assert!(!is_told(&of("\"claude\""), other, &both));
+        let two = of("\"claude\"") + &of("\"codex\"").replace("path = \"/", "path = \"/2");
+        assert!(!is_told(&two, other, &claude));
+        assert!(!is_told(&of("\"claude\""), other, &[]));
+    }
+}
+
+#[test]
+fn the_title_of_a_story_of_an_unknown_project_is_left_out_if_there_are_limits() {
+    let claude = [("claude", None)];
+    for other in ["OPS-7", "shop/web#7", "strange"] {
+        assert!(!is_told(&of_pay("/pay", "\"claude\""), other, &claude));
+        assert!(is_told(&of_pay("/pay", ""), other, &claude));
+        assert!(is_told("", other, &claude));
+    }
+}
+
+/// Whoever may read stories of the one project may not have to be allowed for the other one.
+#[test]
+fn beside_a_story_that_moved_no_project_is_its_own() {
+    let two = [
+        repo("/pay", "jira_projects = [\"PAY\"]\n", "\"claude\""),
+        repo("/ops", "jira_projects = [\"OPS\"]\n", "\"codex\""),
+    ]
+    .concat();
+    let config = Config::parse(&two, None).expect("settings");
+    let codex = AgentEntry {
+        name: "codex".into(),
+        model: None,
+    };
+    let story = StoryDetails {
+        links: vec![linked("PAY-2"), linked("OPS-8")],
+        ..alone("PAY-1")
+    };
+    let titles_for = |asked: &str| {
+        let asked = StoryKey(asked.into());
+        let mut story = story.clone();
+        leave_out_titles(&config, &asked, &mut story, std::slice::from_ref(&codex));
+        let titles = story.links.iter().map(|one| one.title.clone());
+        (titles.collect::<Vec<_>>(), projects_beside(&asked, &story))
+    };
+
+    let both = vec!["About PAY-2".to_string(), "About OPS-8".into()];
+    assert_eq!(titles_for("PAY-1"), (both, vec!["OPS".into()]));
+    let one = vec![String::new(), "About OPS-8".into()];
+    assert_eq!(titles_for("OPS-3"), (one, vec!["OPS".into()]));
 }

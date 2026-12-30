@@ -2,9 +2,9 @@
 
 use super::settling::lost_change;
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, numbers_page,
-    own_memory_full, place, pr_id, replies_put_away, repo_page, report, settling, sha, spent,
-    to_review, to_team,
+    alex, at, changed_split, demo_material, hints_with_lines, key, known_split, noticed_page,
+    numbers_page, own_memory_full, place, pr_id, replies_put_away, repo_page, report, settling,
+    sha, spent, to_review, to_team,
 };
 use crate::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, WhyLeftOut};
 use crate::domain::half_merge::{
@@ -275,7 +275,10 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(hints_with_lines()))].map(Content::Hints))
     .chain([None, Some(Box::new(replies_put_away()))].map(Content::Replies))
-    .chain([None, Some(Box::new(known_split()))].map(Content::Split))
+    .chain(
+        [None, Some(known_split()), Some(changed_split())]
+            .map(|split| Content::Split(split.map(Box::new))),
+    )
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
@@ -589,6 +592,7 @@ fn checks() -> Vec<SeenCheck> {
         SeenCheck::Missing,
         SeenCheck::Open,
         SeenCheck::Without,
+        planned(test(None), CheckBy::User, Some(Fit::NotCompared)),
     ]
 }
 
@@ -665,6 +669,7 @@ fn work_pages() -> Vec<WorkPage> {
         is_setup: true,
         how,
         output: "1 failed".into(),
+        failed_at: Some(0),
         blocked: vec!["example.com".into()],
         is_memory_open: true,
         at: at(2),
@@ -676,6 +681,7 @@ fn work_pages() -> Vec<WorkPage> {
         earlier: 2,
         words: Some("Only Visa".into()),
         to_settle: None,
+        review: Some(settling::seen_review()),
         plan: Some(SeenPlan {
             text: "1. Add a form".into(),
             at: at(1),

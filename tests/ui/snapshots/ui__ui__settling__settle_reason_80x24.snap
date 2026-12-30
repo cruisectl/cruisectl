@@ -15,14 +15,14 @@ expression: ui.text()
  │ +   2     - run: step 2
  │ +   3     - run: step 3
 
- claude said this at the end of its last run:
 
  Others can read your reason in the pull request.
- The old command is gone
+ ❯ The old command is gone
 
 
 
 
- Ctrl+s Send   PgDn Read on   Ctrl+e Editor   Esc Back
+   Send   Ctrl+s or F2
+ Ctrl+s Send   PgDn Read on   Tab Next   Ctrl+e Editor   Esc Back
 
                                                                 synced just now

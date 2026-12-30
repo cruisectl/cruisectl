@@ -8,6 +8,7 @@
 mod agree;
 mod agreed;
 mod answers;
+mod app_place;
 mod book;
 mod bots;
 mod build;
@@ -15,10 +16,12 @@ mod carry_out;
 mod deeds;
 mod drive;
 mod entries;
+mod evidence;
 mod facts;
 mod farewell;
 mod findings;
 mod fix;
+mod found_places;
 mod judged;
 mod left;
 mod look_up;
@@ -35,7 +38,7 @@ mod questions;
 mod readiness;
 mod reasons;
 mod record;
-mod review;
+pub(in crate::engine) mod review;
 mod reword;
 mod saying;
 mod seen_notes;
@@ -47,6 +50,7 @@ mod test_run;
 pub(super) mod tests;
 mod texts;
 mod tidy_up;
+mod try_app;
 mod wake;
 mod words;
 
@@ -59,35 +63,40 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
+pub use self::app_place::{
+    AppFault, AppPlace, BrokenApp, ChangedFiles, FileStamp, FileStamps, ReadyApp, TrialRequest,
+};
 pub use self::book::{StoreBook, number_of_save};
 pub(super) use self::carry_out::run_notes;
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
+pub use self::evidence::{KnownPictures, Pictures};
 pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
     AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, FolderHands, Folders,
-    Given, Guide, LoopCommit, Newest, OR_DROP, Outside, Page, PartStart, Prepared, Readied,
-    Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
+    Given, Guide, LocalIssues, LoopCommit, Newest, OR_DROP, Outside, Page, PartStart, Prepared,
+    Readied, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
 pub(super) use self::review::compared;
-pub(super) use self::settle::make_safe;
+pub(super) use self::settle::{make_safe, safe_change};
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
-pub use self::test_run::seen_now;
 pub(super) use self::test_run::why_not_set_up;
-pub(super) use self::texts::NO_KIND;
+pub use self::test_run::{seen_now, why_app_not_known};
+pub(super) use self::texts::no_kind;
 pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::tidy_up::tidy_up_task;
+pub(crate) use self::try_app::reader_of;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::review::Decision;
 use crate::domain::work::{
-    Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, Picked,
-    Running, WeakId, Wish, Work, WorkId,
+    Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, PartOf,
+    Picked, Running, WeakId, Wish, Work, WorkId,
 };
 use crate::domain::{Actor, JiraAccount, StoryKey, push_first};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
@@ -110,6 +119,11 @@ const NO_END: &str = "Nobody can tell whether its last step has ended, so nothin
     next start of the engine looks again: close cruisectl, run cruisectl stop, and open it.";
 const HAS_BEGUN: &str =
     "This work doesn't wait to begin any more, so it has no place in the queue.";
+/// Without the work, the one that was split would never know how its part has ended.
+const NOT_HEARD: &str = "The work that was split hasn't heard yet how this part of it ended, so \
+    nothing was changed. Try again in a moment. If that doesn't help, close cruisectl, run \
+    cruisectl stop, and open it.";
+const IS_SPLIT: &str = "This work was split, so its parts go to the team first. Nothing was sent.";
 const NO_TEXT: &str = "This comment has no text.";
 const HAS_COMMENT: &str = "The agent has this comment already.";
 const NO_REASON: &str = "Write why this is fine. Nothing was changed.";
@@ -124,6 +138,8 @@ pub struct NewWork {
     pub branch: String,
     /// The branch that the settings would give it now, without what comes after the key.
     pub up_to_key: String,
+    /// If it is a part of a work that was split.
+    pub part: Option<PartOf>,
     pub beside: Beside,
 }
 
@@ -210,7 +226,10 @@ impl Works {
         }
         let id = WorkId(Uuid::new_v4());
         let now = self.hub.outside.clock.now();
-        let work = Work::new(id, new.story, new.repo, new.branch, now);
+        let work = Work {
+            part: new.part,
+            ..Work::new(id, new.story, new.repo, new.branch, now)
+        };
         if let Some(owner) = self.hub.owner(&work.place()) {
             return Err(format!(
                 "{} already works on the branch {}. Finish or drop that first.",
@@ -226,11 +245,8 @@ impl Works {
                 clean(&work.repo)
             ));
         }
-        if self.has(&work.story, new.beside.account.as_ref()) {
-            let story = work.story;
-            return Err(format!(
-                "{story} is with an agent already. Finish or drop that first."
-            ));
+        if let Some(why) = self.why_not_beside_others(&work, new.beside.account.as_ref()) {
+            return Err(why);
         }
         let mut beside = new.beside;
         if work.story.own_task().is_some() {
@@ -255,17 +271,37 @@ impl Works {
         Ok(id)
     }
 
-    /// Whether another work has this story and isn't over. Its branch can have another
-    /// name.
-    fn has(&self, story: &StoryKey, account: Option<&JiraAccount>) -> bool {
-        let is_same = |saved: &SavedWork| {
-            let is_same_site = match (&saved.beside.account, account) {
-                (Some(its), Some(new)) => its.has_same_site(new),
-                (its, new) => its.is_none() && new.is_none(),
-            };
-            is_same_site && saved.work.story == *story && !saved.work.phase.is_over()
+    /// Why it can't begin, for the user. A story has one work that isn't over, whatever its
+    /// branch is called. Only one that was split has another beside it: the part that comes
+    /// next.
+    fn why_not_beside_others(&self, new: &Work, account: Option<&JiraAccount>) -> Option<String> {
+        let is_same_site = |saved: &SavedWork| match (&saved.beside.account, account) {
+            (Some(its), Some(new)) => its.has_same_site(new),
+            (its, new) => its.is_none() && new.is_none(),
         };
-        self.states().iter().any(|state| is_same(&state.saved))
+        let states = self.states();
+        let others = states.iter().map(|state| &state.saved);
+        let others = others.filter(|saved| {
+            is_same_site(saved) && saved.work.story == new.story && !saved.work.phase.is_over()
+        });
+        let is_split = |saved: &&SavedWork| Some(saved.work.id) == new.part.map(|part| part.split);
+        let (split, others): (Vec<_>, Vec<_>) = others.partition(is_split);
+        let story = clean(&new.story.0);
+        if !others.is_empty() {
+            return Some(format!(
+                "{story} is with an agent already. Finish or drop that first."
+            ));
+        }
+        let part = new.part?;
+        let is_wanted = |saved: &SavedWork| {
+            let is_its_repo = saved.work.repo.eq_ignore_ascii_case(&new.repo);
+            let works = states.iter().map(|state| &state.saved.work);
+            is_its_repo && saved.work.part_to_begin(works) == Some(part.number)
+        };
+        let is_wanted = split.first().is_some_and(|saved| is_wanted(saved));
+        (!is_wanted).then(|| {
+            format!("Nobody waits for this part of {story}. Look at the work that was split.")
+        })
     }
 
     /// Moves a work that hasn't begun to this place among those that wait. An error
@@ -311,6 +347,9 @@ impl Works {
         let work = &state.ok_or(GONE)?.saved.work;
         if work.is_pushing() {
             return Err(push_first(work.hold.is_some()).into());
+        }
+        if work.is_split() {
+            return Err(IS_SPLIT.into());
         }
         self.wish(id, Wish::StandStill).await
     }
@@ -459,11 +498,23 @@ impl Works {
         if work.step.is_some() {
             return Err(NO_END.into());
         }
+        if self.hub.waits_for(work) {
+            return Err(NOT_HEARD.into());
+        }
         // The last step can end long after the work, which changes only what is left.
         if work.since != seen || work.left_over().as_ref() != left {
             return Err(MOVED_ON.into());
         }
         let outside = &self.hub.outside;
+        let gone = outside.pictures.forget(id).await;
+        gone.map_err(|why| {
+            let folder = outside.pictures.folder_of(id);
+            format!(
+                "The pictures of this work could not be deleted, so it stays. Try again, or delete \
+                 {} yourself first. {why}",
+                clean(&folder.to_string_lossy())
+            )
+        })?;
         let lines = farewell(&state.saved, Actor::Me, outside.clock.now());
         let forgotten = outside.book.forget(id, lines);
         forgotten.await.map_err(|error| trouble(&error))?;

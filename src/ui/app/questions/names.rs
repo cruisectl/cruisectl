@@ -49,6 +49,7 @@ impl Answer {
             Self::Leave(Leaving::ForSetup) => "Open the setup",
             Self::ReplaceFile(_) => "Replace",
             Self::WriteAnew => "Write it anew",
+            Self::SplitAnew(_) => "Ask the AI anew",
             Self::OtherLogin(_) => "Go on",
             Self::DropText | Self::DropWords => "Throw away",
             Self::Tell(request) => of_request(request),
@@ -74,6 +75,7 @@ impl Answer {
             Self::Copy(..) => "Don't allow",
             // The text is nowhere then.
             Self::Paste(_) => "Don't paste",
+            Self::SplitAnew(_) => "Keep my changes",
             Self::DropText
             | Self::DropWords
             | Self::ReplaceFile(_)
@@ -192,6 +194,7 @@ fn of_request(request: &WorkRequest) -> &'static str {
         UserWish::Decide { .. } => "Leave it",
         UserWish::DecideLoss { agreed: None, .. } => "Put back",
         UserWish::DecideLoss { .. } => "It's fine",
+        UserWish::SetCheck { .. } => "Change the check",
         UserWish::Undo => "Undo",
         UserWish::AskCopilot => "Ask Copilot",
         UserWish::WithoutCopilot => "Go on without it",

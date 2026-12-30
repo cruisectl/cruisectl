@@ -18,6 +18,15 @@ impl App {
         }
     }
 
+    pub(super) fn emptied_post_question(&mut self) -> String {
+        let sheet = self.posting().and_then(|posting| posting.sheet.as_ref());
+        if sheet.is_some_and(|sheet| sheet.page().may_be_there) {
+            self.drop_post_question()
+        } else {
+            "The text is empty now. Throw the draft away?".into()
+        }
+    }
+
     /// Whether nothing would be lost with the form. A comment that is in Jira stays there,
     /// so a changed one is only thrown away after a question, also without any text.
     pub(super) fn is_post_empty(&mut self) -> bool {

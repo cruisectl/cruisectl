@@ -30,6 +30,7 @@ pub fn both() -> AgentOffer {
         by_itself: Some(ByItself {
             hours: 4,
             dollars: 20,
+            million_tokens: 30,
         }),
         ..offer(STORY)
     }
@@ -88,6 +89,7 @@ fn the_user_sees_the_setup_and_each_copied_file_before_they_hand_a_story_over() 
             path: ".env.test".into(),
             may_be_secret: true,
         }],
+        tries_app: false,
     };
     let mut ui = by_itself(offer.clone());
     assert_snapshot!(ui.text());
@@ -134,6 +136,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         setup: Some("npm ci".into()),
         minutes: 7,
         files: Vec::new(),
+        tries_app: false,
     };
     offer.repos[1].prepare = prepare.clone();
     let mut ui = with_form(offer.clone());
@@ -711,6 +714,7 @@ fn note(model: &str, warning: Option<&str>) -> LocalNote {
         agent: "opencode".into(),
         model: model.into(),
         is_here: true,
+        is_elsewhere: false,
         warning: warning.map(Into::into),
         advice: warning.map(|_| ADVICE.into()),
     }
@@ -1076,36 +1080,21 @@ const NO_WAY_BACK: &str = "Once it has ended, its conversation can't go on.";
 /// Nobody may believe in a limit that doesn't hold.
 #[test]
 fn a_limit_in_dollars_is_only_named_as_far_as_it_holds() {
-    let of_codex = "Codex doesn't say what it costs, so that doesn't count.";
-    let some = "What OpenCode costs only counts if it knows the price.";
+    let of_codex = "Codex doesn't say what it costs, so tokens count too.";
+    let some = "OpenCode only knows some prices. Without one, tokens count too.";
     let none = "Codex doesn't say what it costs, so there is no limit in dollars.";
+    let (dollars, both) = (
+        "after 4 hours or $20 of work",
+        "after 4 hours, $20 or 30 million tokens of work",
+    );
+    let tokens = "after 4 hours or 30 million tokens of work";
     for (writer, reviewer, limit, texts) in [
-        (CODEX, CODEX, "after 4 hours of work", vec![none]),
-        (
-            CODEX,
-            CLAUDE,
-            "after 4 hours or $20 of work",
-            vec![of_codex],
-        ),
-        (
-            CLAUDE,
-            CODEX,
-            "after 4 hours or $20 of work",
-            vec![of_codex],
-        ),
-        (
-            CLAUDE,
-            OPEN_CODE,
-            "after 4 hours or $20 of work",
-            vec![some],
-        ),
-        (
-            CODEX,
-            OPEN_CODE,
-            "after 4 hours or $20 of work",
-            vec![of_codex, some],
-        ),
-        (CLAUDE, CLAUDE, "after 4 hours or $20 of work", vec![]),
+        (CODEX, CODEX, tokens, vec![none]),
+        (CODEX, CLAUDE, both, vec![of_codex]),
+        (CLAUDE, CODEX, both, vec![of_codex]),
+        (CLAUDE, OPEN_CODE, both, vec![some]),
+        (CODEX, OPEN_CODE, both, vec![of_codex, some]),
+        (CLAUDE, CLAUDE, dollars, vec![]),
     ] {
         for size in [(80, 24), (160, 45)] {
             let mut ui = by_itself(with_notes(writer, reviewer));
@@ -1180,6 +1169,7 @@ fn a_small_window_leaves_out_why_another_agent_is_first_before_what_the_agent_ne
                 setup: None,
                 minutes: 15,
                 files: files.collect(),
+                tries_app: false,
             };
             let ui = with_form(offer);
             assert_eq!(ui.size, (80, 24));
@@ -1219,6 +1209,51 @@ fn with_missing_keys(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOff
         note.needs = Some(needs.into());
     }
     offer
+}
+
+/// The user agrees that a second program reads their files, so the form names it.
+#[test]
+fn the_form_says_that_the_second_agent_tries_the_app() {
+    let mut offer = with_notes(CLAUDE, CODEX);
+    offer.repos[0].prepare = Preparing {
+        setup: None,
+        minutes: 15,
+        files: vec![CopiedFile {
+            path: ".env.test".into(),
+            may_be_secret: true,
+        }],
+        tries_app: true,
+    };
+    let trial = "Then a second agent reviews it and tries the app: Codex";
+    let reads = "The second agent, Codex, can too when it tries the app.";
+    let mut ui = with_form(offer.clone());
+    ui.size = (160, 45);
+    assert!(!words(&ui).contains("tries the app"), "{}", ui.text());
+    ui.click(LIVE);
+    says(&ui, "can read .env.test, which may hold secrets.");
+    says(&ui, reads);
+    says(&ui, trial);
+
+    // The same program can ask another service, and that one gets the file then.
+    let mut other = offer.clone();
+    let alone = other.repos[0].agents[0].by_itself.as_mut().expect("it can");
+    alone.reviewer.name = "OpenCode".into();
+    alone.reviewer.model = Some("openai/gpt-5".into());
+    let mut ui = with_form(other);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    says(
+        &ui,
+        "The second agent, OpenCode (openai), can too when it tries",
+    );
+
+    // Without such a file, there is nothing else to agree to.
+    offer.repos[0].prepare.files.clear();
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    says(&ui, trial);
+    assert!(!words(&ui).contains("can too"), "{}", ui.text());
 }
 
 /// Below it stands the command, and the user may have run it already.
@@ -1289,6 +1324,11 @@ fn what_an_agent_needs_gives_way_to_the_start() {
                 may_be_secret,
             })
             .into(),
+        tries_app: false,
+    };
+    let with_trial = Preparing {
+        tries_app: true,
+        ..setup.clone()
     };
     let programs = [CODEX, CLAUDE, OPEN_CODE];
     let pairs = programs.map(|one| programs.map(|other| (one, other)));
@@ -1300,6 +1340,7 @@ fn what_an_agent_needs_gives_way_to_the_start() {
             (false, false, None),
             (true, false, None),
             (false, true, Some(&setup)),
+            (false, true, Some(&with_trial)),
         ] {
             let form = |mut offer: AgentOffer, is_alone: bool| {
                 let repo = &mut offer.repos[0];
@@ -1336,6 +1377,9 @@ fn what_an_agent_needs_gives_way_to_the_start() {
                         for text in SETUP {
                             assert!(seen.contains(text), "{text}: {}", with.text());
                         }
+                        let tries = is_alone && prepare.is_some_and(|with| with.tries_app);
+                        let says_so = seen.contains("can too when it tries the app.");
+                        assert_eq!(says_so, tries, "{}", with.text());
                         agreed += 1;
                     }
                 }

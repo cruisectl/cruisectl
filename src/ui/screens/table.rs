@@ -156,6 +156,7 @@ impl<E: Entry> Table<'_, E> {
     ) -> Shown {
         let theme = view.theme;
         self.list.update(self.entries());
+        self.list.set_groups(self.group_starts());
         if let Some(text) = self.instead() {
             if !self.list.selected().is_empty() {
                 draw_footer(frame, area, theme, self.list, false);
@@ -170,6 +171,9 @@ impl<E: Entry> Table<'_, E> {
             look.current = self.list.current();
             current = self.at_cursor(&rows, &look, &cells);
         }
+        let entries = rows.iter().enumerate();
+        let entries = entries.filter(|(_, row)| matches!(row, Row::Entry(_)));
+        self.list.set_lines(entries.map(|(line, _)| line).collect());
         let (cursor, extra) = (current.row, current.extra());
         let its_lines = cursor..cursor + current.lines.len();
         let is_cut = rows.len() + extra > usize::from(area.height);
@@ -213,6 +217,17 @@ impl<E: Entry> Table<'_, E> {
             groups,
             is_cut: (first > 0, end < rows.len() + extra),
         }
+    }
+
+    /// The first entry of each group that the filter lets through.
+    fn group_starts(&self) -> Vec<E::Id> {
+        let first = |group: &Group<E>| {
+            let mut entries = group.entries.iter();
+            entries
+                .find(|entry| self.list.matches(*entry))
+                .map(Entry::id)
+        };
+        self.groups.iter().filter_map(first).collect()
     }
 
     fn index_of(&self, row: &Row<E>) -> Option<usize> {

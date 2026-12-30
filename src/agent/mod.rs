@@ -8,6 +8,7 @@ mod about;
 mod account;
 mod agents;
 mod answer;
+mod app;
 mod claude;
 pub(crate) mod codex;
 pub(crate) mod company;
@@ -46,6 +47,7 @@ mod task;
 mod test_run;
 #[cfg(test)]
 pub(crate) mod tests;
+mod used;
 mod verdict;
 mod watch;
 mod words;
@@ -53,6 +55,7 @@ mod words;
 pub use agents::{
     agent_programs, check_model, check_program, goes_on_in_terminal, price_of, receiver_of,
 };
+pub use app::{AppLog, AppStart, app_script};
 pub use ending::{AgentEnd, PriceOf};
 pub(crate) use home::has_login;
 pub use home::login_command;

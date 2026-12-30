@@ -20,24 +20,28 @@ use super::outside::{
 use super::readiness::{doubts, share_of};
 use super::saying::Saying;
 use super::texts::{PrMeans, ReasonTurn};
-use super::{agree, agreed, fix, plan, review, test_run, tidy_up};
+use super::{agree, agreed, fix, plan, review, test_run, tidy_up, try_app};
 use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS, story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::{Choice, with_texts};
 use crate::clean::{clean_but_tabs, clean_lines, cut_after};
 use crate::domain::Effort;
+use crate::domain::found_places::FoundPlace;
 use crate::domain::noticed::Claims;
 use crate::domain::pr_text::{Gaps, Hiding, code_without_secrets};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
     Conversation, Facts, FixOrder, LOST_PART, LoopRules, Open, OwnWords, Step, StepRecord,
-    TakeLess, WorkId,
+    TakeLess, WorkId, notes_order,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
+use crate::engine::create::projects_beside;
 use crate::ports::{GitHub, LoopDeed};
 use crate::secrets::Hidden;
 use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
 
+const OTHER_LIMITS: &str =
+    "Your settings changed while this step was prepared, so no agent has started";
 const NOT_YET: &str = "This version of cruisectl can't do that yet";
 /// How long nothing may move before an agent counts as stalled.
 const QUIET: Duration = Duration::from_secs(10 * 60);
@@ -55,6 +59,10 @@ pub trait Sources: Send + Sync {
     /// The story as it is now.
     async fn story(&self, saved: &SavedWork) -> Result<Box<StoryDetails>, Failure>;
 
+    /// Whether the agents of this work may still get titles of stories in these projects and
+    /// repos.
+    async fn may_tell(&self, saved: &SavedWork, projects: &[String]) -> Result<bool, Failure>;
+
     /// What the settings say now about this step.
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure>;
 
@@ -69,6 +77,9 @@ pub trait Sources: Send + Sync {
 
     /// What matters for the pull request.
     async fn pr(&self, saved: &SavedWork) -> Result<PrMeans, Failure>;
+
+    /// Whether the settings say now how the app of this repo starts.
+    async fn has_app(&self, saved: &SavedWork) -> Result<bool, Failure>;
 
     /// The accounts that the settings call an AI.
     async fn ai_reviewers(&self) -> Result<Vec<String>, Failure>;
@@ -138,6 +149,8 @@ const TO_UNDO: &str = "- `undo`: weakened checks that the user wants back: what 
     the texts before and after, if there are any. The end of a long text is cut off.\n";
 const HEADINGS: &str = "- `template_headings`: the headings in the template of this repo for pull \
     requests.\n";
+const SUMMARY_HEADING: &str = "- `summary_heading`: the one of these headings that gets your `summary` \
+    by itself. Leave only this one out of `sections`.\n";
 const TEMPLATE_WORDS: &str = "- `template_words`: the words that the agent before you has given for \
     these headings. They can be about an older commit.\n";
 const LONG_WORDS: &str = "some of the words for the headings of the template, which are too long";
@@ -214,6 +227,8 @@ impl Wanted {
             match open {
                 Open::Wish { text, .. } => wanted.orders.push(text.clone()),
                 Open::Undo { .. } => {}
+                // They have an order of their own. Nobody can write one before a plan.
+                Open::Noted { .. } if step != Step::Plan => {}
                 // The order of a fix tells them.
                 _ if step == Step::Fix => {}
                 Open::Check { .. }
@@ -466,11 +481,19 @@ fn takes_less(saved: &SavedWork) -> bool {
     saved.work.tidying.less == TakeLess::Due
 }
 
+/// For the steps that begin a conversation and only read. An agent sends all that it has read
+/// again with each call, so many small calls cost far more than a few.
+pub(super) const READ_LITTLE: &str = "Search the code for names before you open files, and read only \
+    the parts that matter. Ask for several at once if your tools can do that. Stop as soon as \
+    your answer is clear.";
+
 /// What holds for each change of the files.
 #[derive(Clone, Copy)]
-struct How<'a> {
-    undo: &'a Undo,
-    hides_key: bool,
+pub(super) struct How<'a> {
+    pub undo: &'a Undo,
+    /// The user's notes on lines, if nothing is on GitHub yet.
+    pub notes: &'a FixOrder,
+    pub hides_key: bool,
 }
 
 /// What to do in this step, and the form of the answer.
@@ -481,7 +504,6 @@ fn order_of(
     fix: Option<&fix::Order>,
     how: How<'_>,
 ) -> (String, Value) {
-    let How { undo, hides_key } = how;
     let is_tidy_up = saved.work.is_tidy_up();
     let is_dropped = saved.work.asks_nobody();
     if step == Step::Plan {
@@ -493,12 +515,9 @@ fn order_of(
         };
     }
     let (task, shape) = match fix {
-        None if takes_less(saved) => {
-            let task = build::task_of(&tidy_up::less(), undo, hides_key);
-            (task, build::shape())
-        }
-        None => (build::task(undo, hides_key), build::shape()),
-        Some(fix) => (fix::task(fix, undo, hides_key), fix::shape()),
+        None if takes_less(saved) => build::order_of(&tidy_up::less(), how),
+        None => build::order(how),
+        Some(fix) => (fix::task(fix, how.undo, how.hides_key), fix::shape()),
     };
     // The rules are about changing files.
     let is_about_words = fix.is_some_and(|fix| fix.words.is_some());
@@ -613,14 +632,23 @@ impl Words {
                 told.changed,
             )
             .await?;
+        // Whoever goes on in a conversation knows them, or has even named them.
+        if step == Step::Plan && !conversation.is_started {
+            Self::add_places(&mut briefing, saved, record, &story);
+        }
         let (checks, to_check) = self
             .add_criteria(&mut briefing, saved, record, &story.criteria, has_begun)
             .await?;
+        // The order of a fix has them already.
+        let notes: &[Open] = if fix.is_some() { &[] } else { open };
+        let notes = notes_order(notes, &|text| self.hidden.redact(text));
+        briefing.add_order(&notes);
         if let Some(fix) = &fix {
             fix.add_to(&mut briefing, &self.hidden);
         }
         let how = How {
             undo: &wanted.undo,
+            notes: &notes,
             hides_key: means.hides_key,
         };
         let (mut task, shape) = order_of(saved, step, checks, fix.as_ref(), how);
@@ -634,6 +662,9 @@ impl Words {
                 HAS_BEGUN
             };
             task = format!("{words}\n\n{task}");
+        }
+        if step == Step::Plan && !conversation.is_started {
+            task = format!("{task}\n\n{READ_LITTLE}");
         }
         if has_changed {
             task = format!("{HAS_CHANGED}\n\n{task}");
@@ -652,6 +683,7 @@ impl Words {
                 data,
                 shape: Some(shape),
                 limits,
+                beside: projects_beside(&saved.work.story, &story),
             },
             story: Some(told),
             given: fix
@@ -667,10 +699,13 @@ impl Words {
             return;
         }
         let headings = self.headings(saved).await;
-        if headings.is_empty() {
+        if headings.all.is_empty() {
             return;
         }
-        briefing.explain("template_headings", &headings.into(), HEADINGS);
+        briefing.explain("template_headings", &headings.all.into(), HEADINGS);
+        if let Some(heading) = headings.for_summary {
+            briefing.explain("summary_heading", &heading.into(), SUMMARY_HEADING);
+        }
         if step != Step::Fix {
             return;
         }
@@ -708,6 +743,7 @@ impl Script for Words {
             Step::Review => self.review_job(saved, record, conversation).await,
             Step::Agree => self.judge_job(saved, record, conversation).await,
             Step::Reply => self.reply_job(saved, record, conversation).await,
+            Step::Try => self.try_job(saved, record, conversation).await,
             Step::Plan | Step::Build | Step::Fix => {
                 self.writer_job(saved, record, conversation).await
             }
@@ -720,6 +756,13 @@ impl Script for Words {
         // The conversation belongs to the other one, and its answer would get the wrong name.
         if means.choice.program != job.choice.program {
             return Err(NoJob::OtherAgent);
+        }
+        // Another try reads the story again, and leaves out what isn't allowed any more.
+        if !self.sources.may_tell(saved, &job.beside).await? {
+            return Err(NoJob::Failed(Failure {
+                why: OTHER_LIMITS.into(),
+                again: true,
+            }));
         }
         let limits = limits_of(&means, saved)?;
         let limits = match step {
@@ -750,6 +793,13 @@ impl Script for Words {
             };
             return review::read(given, record.attempt, end.answer.as_ref());
         }
+        if record.step == Step::Try {
+            let given = match given {
+                Some(Given::Try(given)) => Some(given),
+                _ => None,
+            };
+            return try_app::read(given, record.attempt, end);
+        }
         if matches!(record.step, Step::Agree | Step::Reply) {
             return agree::read(record, given, end.answer.as_ref());
         }
@@ -769,7 +819,7 @@ impl Script for Words {
                 };
                 agreed::read_plan(record.attempt, asked, answer)
             }
-            Step::Build => build::read(answer),
+            Step::Build => build::read(answer, &record.before.told),
             Step::Fix => {
                 let given = match given {
                     Some(Given::Fix(given)) => Some(given),
@@ -787,6 +837,11 @@ impl Script for Words {
     fn noticed(&self, folder: &Path, end: &AgentEnd) -> Option<Claims> {
         let answer = end.answer.as_ref()?;
         Some(self.noticed_in(folder, answer))
+    }
+
+    fn found_places(&self, step: Step, folder: &Path, end: &AgentEnd) -> Vec<FoundPlace> {
+        let answer = end.answer.as_ref();
+        answer.map_or_else(Vec::new, |answer| self.places_in(step, folder, answer))
     }
 
     async fn notes(&self, work: WorkId, end: &AgentEnd) -> Vec<(NoteKind, Note)> {

@@ -5,13 +5,15 @@
 
 use crate::clean::clean_code;
 use crate::domain::review::{
-    About, AiFinding, Decision, Described, FindingPlace, FindingState, PlaceFound, Reply, Weight,
+    About, AiFinding, Decision, Described, FindingPlace, FindingState, LeftOut, PlaceFound, Reply,
+    Weight,
 };
 use crate::domain::weakened::{
     ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, Weakened,
 };
 use crate::domain::work::{
     Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers, RefusedNote,
+    SeenFinding,
 };
 use crate::domain::{BAR, named as named_person};
 use crate::ui::screens::words::count;
@@ -54,11 +56,11 @@ pub struct Agents {
 
 impl Agents {
     /// Two agents can be the same program, so each has its part beside its name.
-    fn writer(&self) -> String {
+    pub fn writer(&self) -> String {
         named("The writer", self.writer.as_ref())
     }
 
-    fn reviewer(&self) -> String {
+    pub fn reviewer(&self) -> String {
         named("The reviewer", self.reviewer.as_ref())
     }
 }
@@ -67,11 +69,11 @@ fn named(part: &str, name: Option<&String>) -> String {
     name.map_or(part.into(), |name| format!("{part} ({})", clean(name)))
 }
 
-pub(super) fn ours(text: impl Into<String>) -> Text {
+pub fn ours(text: impl Into<String>) -> Text {
     Text::Ours(text.into())
 }
 
-pub(super) fn quoted(text: &str) -> Vec<Text> {
+pub fn quoted(text: &str) -> Vec<Text> {
     let lines = text.lines().skip_while(|line| line.trim().is_empty());
     lines.map(|line| Text::Quoted(clean(line))).collect()
 }
@@ -426,7 +428,21 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
         let more = "There can be more of it on GitHub, but an agent gets no more than this.";
         texts.push(ours(more));
     }
-    let about = match finding.about {
+    texts.extend(of_about(finding.about).map(ours));
+    if let Some(place) = &finding.place {
+        texts.push(Text::Gap);
+        texts.extend(of_place(place));
+    }
+    if finding.criterion.is_some() {
+        texts.push(Text::Gap);
+        texts.extend(of_criterion(asked.criterion.as_deref()));
+    }
+    texts
+}
+
+/// If it is about more than the code.
+fn of_about(about: About) -> Option<&'static str> {
+    match about {
         About::Code => None,
         About::NotDone => {
             Some("The pull request is said to tell of something that the change doesn't do.")
@@ -435,23 +451,51 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
             Some("The change is said to do something that the pull request doesn't tell.")
         }
         About::NotNeeded => Some("The change is said to do something that the story doesn't need."),
+    }
+}
+
+/// `words` are those of the criterion, if they are known.
+fn of_criterion(words: Option<&str>) -> Vec<Text> {
+    let start = "Because of it, a criterion of the story isn't met";
+    let Some(words) = words else {
+        let text = format!("{start}, but cruisectl doesn't know which one.");
+        return vec![ours(text)];
     };
-    texts.extend(about.map(ours));
-    if let Some(place) = &finding.place {
-        texts.push(Text::Gap);
-        texts.extend(of_place(place));
+    let mut texts = vec![ours(format!("{start}:"))];
+    texts.extend(quoted(words));
+    texts
+}
+
+/// All that there is to read about a finding on a page, where its place stands above if the pull
+/// request has it.
+pub fn of_seen(seen: &SeenFinding, agents: &Agents) -> Vec<Text> {
+    let finding = &seen.finding;
+    let mut texts = quoted(finding.words.as_str());
+    texts.extend(of_about(finding.about).map(ours));
+    match &finding.place {
+        // Only a file of the pull request is named above.
+        Some(place) if place.found == PlaceFound::NoFile => texts.extend(of_place(place)),
+        Some(place) => texts.extend(doubt_of_place(place.found).map(ours)),
+        None => {}
     }
     if finding.criterion.is_some() {
-        texts.push(Text::Gap);
-        let start = "Because of it, a criterion of the story isn't met";
-        if let Some(words) = &asked.criterion {
-            texts.push(ours(format!("{start}:")));
-            texts.extend(quoted(words));
-        } else {
-            texts.push(ours(format!(
-                "{start}, but cruisectl doesn't know which one."
-            )));
+        texts.extend(of_criterion(seen.criterion.as_deref()));
+    }
+    if let FindingState::Rejected { reason, .. } = &finding.state {
+        texts.push(ours(format!("{} says why this is wrong:", agents.writer())));
+        texts.extend(quoted(reason.as_str()));
+    }
+    let reply = of_reply(finding, agents).into_iter();
+    texts.extend(reply.filter(|text| *text != Text::Gap));
+    match &finding.decision {
+        Some(Decision::Rejects(reason)) => {
+            texts.push(ours("You have left this, because:"));
+            texts.extend(quoted(reason.as_str()));
         }
+        Some(Decision::Wants) if finding.stands() => {
+            texts.push(ours("You want this to be fixed."));
+        }
+        Some(Decision::Wants) | None => {}
     }
     texts
 }
@@ -461,15 +505,19 @@ fn of_place(place: &FindingPlace) -> Vec<Text> {
         Some(line) => format!("It names line {line} of this file:"),
         None => "It names this file:".into(),
     };
-    let doubt = match place.found {
+    let mut texts = vec![ours(start), Text::Code(clean_code(&place.path))];
+    texts.extend(doubt_of_place(place.found).map(ours));
+    texts
+}
+
+/// If a reviewer names a place that we couldn't find.
+fn doubt_of_place(found: PlaceFound) -> Option<&'static str> {
+    match found {
         PlaceFound::Yes => None,
         PlaceFound::NoFile => Some("The pull request changes no such file."),
         PlaceFound::NoLine => Some("The file has no such line."),
         PlaceFound::Unread => Some("cruisectl couldn't look into this file."),
-    };
-    let mut texts = vec![ours(start), Text::Code(clean_code(&place.path))];
-    texts.extend(doubt.map(ours));
-    texts
+    }
 }
 
 /// What the reviewer says to the reason. That it says nothing must not read like a yes.
@@ -525,7 +573,17 @@ fn of_review(dispute: &Dispute, agents: &Agents) -> Vec<Text> {
         texts.extend([Text::Gap, ours(format!("{reviewer} looked at this:"))]);
         texts.extend(dispute.checked.iter().flat_map(|one| quoted(one)));
     }
-    let left_out = &dispute.left_out;
+    if let Some(text) = left_out(&dispute.left_out) {
+        texts.extend([Text::Gap, ours(text)]);
+    }
+    if let Some(text) = dispute.description.and_then(doubt_of_description) {
+        texts.extend([Text::Gap, ours(format!("{reviewer} {text}"))]);
+    }
+    texts
+}
+
+/// What a review had besides that isn't here.
+pub fn left_out(left_out: &LeftOut) -> Option<String> {
     let more = [
         (left_out.high, "important finding", "important findings"),
         (
@@ -539,20 +597,19 @@ fn of_review(dispute: &Dispute, agents: &Agents) -> Vec<Text> {
     let more: Vec<String> = more
         .map(|(number, one, more)| count(number, one, more))
         .collect();
-    if !more.is_empty() {
-        let text = format!(
+    (!more.is_empty()).then(|| {
+        format!(
             "Its answer was too long. Left out here: {}.",
             more.join(", ")
-        );
-        texts.extend([Text::Gap, ours(text)]);
+        )
+    })
+}
+
+/// Behind the name of the reviewer.
+pub fn doubt_of_description(described: Described) -> Option<&'static str> {
+    match described {
+        Described::Fits => None,
+        Described::Differs => Some("says that the description doesn't fit the change."),
+        Described::Unsure => Some("can't tell whether the description fits the change."),
     }
-    let description = match dispute.description {
-        None | Some(Described::Fits) => None,
-        Some(Described::Differs) => Some("says that the description doesn't fit the change."),
-        Some(Described::Unsure) => Some("can't tell whether the description fits the change."),
-    };
-    if let Some(text) = description {
-        texts.extend([Text::Gap, ours(format!("{reviewer} {text}"))]);
-    }
-    texts
 }

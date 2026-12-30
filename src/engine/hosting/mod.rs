@@ -5,6 +5,7 @@ mod answers;
 mod branches;
 mod checks;
 mod criteria;
+mod finished;
 mod folder_changes;
 mod folders;
 mod half_merge;
@@ -28,7 +29,8 @@ use tokio_util::sync::CancellationToken;
 
 use self::branches::BranchCodes;
 use self::checks::RepoChecks;
-pub(super) use self::folders::{AsideFolders, ChangedFolders, HalfMerges};
+use self::finished::FinishedLooks;
+pub(super) use self::folders::{AsideFolders, ChangedFolders, FinishedFolders, HalfMerges};
 use self::live::{Live, SaveSetup, SaveYes};
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
@@ -80,6 +82,8 @@ pub struct Host {
     aside: Option<Arc<dyn AsideFolders>>,
     /// The merges that wait in work folders. Without it, none ever does.
     merges: Option<Arc<dyn HalfMerges>>,
+    /// The work folders that can go some day. Without it, none ever does.
+    finished: Option<FinishedLooks>,
     /// What work folders have changed. Without it, there are none.
     changed: Option<Arc<dyn ChangedFolders>>,
     ending: CancellationToken,
@@ -104,6 +108,7 @@ impl Host {
             save_yes: None,
             aside: None,
             merges: None,
+            finished: None,
             changed: None,
             ending: CancellationToken::new(),
             codes: BranchCodes::default(),
@@ -152,6 +157,14 @@ impl Host {
     }
 
     #[must_use]
+    pub(super) fn with_finished(self, finished: FinishedLooks) -> Self {
+        Self {
+            finished: Some(finished),
+            ..self
+        }
+    }
+
+    #[must_use]
     pub(super) fn with_changed(self, changed: Arc<dyn ChangedFolders>) -> Self {
         Self {
             changed: Some(changed),
@@ -194,7 +207,11 @@ impl Engine {
                 self.drive(&host),
                 self.follow_running(&host),
                 host.folders.clean_up(),
-                self.take_over_left(&host),
+                async {
+                    // What an agent has left can be nowhere else until then.
+                    self.take_over_left(&host).await;
+                    self.look_after_finished(&host).await;
+                },
             )
         };
         host.ending.run_until_cancelled(running).await;

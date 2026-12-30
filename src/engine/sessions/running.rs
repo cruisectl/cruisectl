@@ -128,6 +128,7 @@ impl Engine {
             state: told.state,
             since: told.since,
             notes: told.notes,
+            open_push: None,
         };
         let session = OwnSession::new(saved, news.clone());
         self.change(|state| state.add_session(session, resumes));

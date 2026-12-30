@@ -223,11 +223,9 @@ impl App {
         };
         if let Some((detail, view)) = page {
             self.draw_open_story(frame, [tabs, rule, content], detail, view);
-            // The tabs can't be used below a form, so it gets the same place as over a list.
-            // The text behind it keeps its height, or it would be somewhere else afterwards.
-            if dialog.is_some_and(|dialog| dialog.area(window, body, bottom).is_none()) {
-                frame.render_widget(Clear, wide);
-                self.draw_line(frame, rule);
+            let is_form = dialog.is_some_and(|x| x.area(window, body, bottom).is_none());
+            if is_form || self.on_top.is_some() {
+                self.draw_over_story(frame, [wide, rule, body], view);
             }
         } else if self.has_panes_in_view() {
             // Their programs would draw everything anew in another size.
@@ -247,7 +245,9 @@ impl App {
         let is_free = words.is_empty();
         self.draw_bottom(frame, bottom, words);
         if let Some(dialog) = dialog {
-            self.draw_dialog(frame, dialog, [body, content, bottom], (view.as_ref(), now));
+            let can_move = if self.on_top.is_some() { body } else { content };
+            let places = [body, can_move, bottom];
+            self.draw_dialog(frame, dialog, places, (view.as_ref(), now));
             let can_send = is_free && self.hits.has(&Target::Key(SEND));
             if let Some(advice) = self.how_to_send.filter(|_| can_send) {
                 frame.render_widget(advice, bottom);
@@ -277,6 +277,17 @@ impl App {
         };
         let around = self.around_page(detail, view);
         detail.draw_parts(frame, &places, view, (self.page_keys(true), &around));
+    }
+
+    /// The tabs can't be used below a form or a page, so it gets the same place as over a list. The
+    /// text behind it keeps its height, or it would be somewhere else afterwards.
+    fn draw_over_story(&self, frame: &mut Frame, [wide, rule, body]: [Rect; 3], view: &View) {
+        frame.render_widget(Clear, wide);
+        self.draw_line(frame, rule);
+        if let Some(top) = &self.on_top {
+            self.hits.add(wide, Target::Nothing);
+            top.draw(frame, [across(body), body], view);
+        }
     }
 
     /// `content` is what can move up, so that the dialog doesn't cover what it is about.
@@ -460,6 +471,9 @@ impl App {
     fn draw_body(&self, frame: &mut Frame, area: Rect, view: Option<&View>) {
         if let Some(help) = &self.help {
             return help.draw(frame, area, self.theme, &self.hits);
+        }
+        if let Some((top, view)) = self.on_top.as_ref().zip(view) {
+            return top.draw(frame, [across(area), area], view);
         }
         self.draw_page(frame, area, view);
     }
@@ -704,7 +718,7 @@ impl App {
         };
         let engine = match self.engine {
             Engine::Stopped | Engine::BrokeOff => {
-                let key = self.restart_key();
+                let key = self.way_to_restart();
                 let short = format!("The engine stopped. Press {first}{key} to restart it.");
                 let text = if self.engine == Engine::BrokeOff {
                     format!("{short} To report it: {}", report_command(&self.flags))
@@ -755,7 +769,7 @@ impl App {
     }
 
     fn has_panes_in_view(&self) -> bool {
-        self.panes.is_shown && self.help.is_none()
+        self.panes.is_shown && !self.is_covered()
     }
 
     /// Looks as the offer to undo beside it.
@@ -793,7 +807,7 @@ impl App {
         if !snapshot.has_trouble() {
             return Vec::new();
         }
-        let is_covered = self.help.is_some() || self.detail.is_some();
+        let is_covered = self.is_covered() || self.detail.is_some();
         let page = self.pages.get(self.open).filter(|_| !is_covered);
         let is_said = page.is_some_and(|page| page.screen.says_not_connected(snapshot));
         let is_github = self.shows_github();

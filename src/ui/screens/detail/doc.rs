@@ -6,12 +6,14 @@ use std::ops::Range;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
+use uuid::Uuid;
 
 use super::shorten::{Long, fit_line, fit_with};
 use crate::domain::{BAR, StoryKey, ThreadId, quoted};
 use crate::ui::Cmd;
+use crate::ui::blocks::{next_start, paragraph_end, paragraph_start, previous_start};
 use crate::ui::hits::RowId;
-use crate::ui::text::{clean, pad, width, wrap, wrap_quoted};
+use crate::ui::text::{clean, pad, width, wrap, wrap_quoted, wrap_quoted_list};
 use crate::ui::theme::{Theme, Tone};
 
 /// Longer lines of prose are hard to read.
@@ -91,6 +93,8 @@ pub struct Row {
     pub said: Option<ThreadId>,
     /// The hint that it is from, if that stands between the code, as its place in the list.
     pub hint: Option<usize>,
+    /// The note of the user that it is from.
+    pub note: Option<Uuid>,
     /// Which part of the text it belongs to.
     pub part: String,
     pub links: Links,
@@ -257,8 +261,22 @@ impl Doc {
         self.quoted_behind(Span::raw(" ".repeat(indent)), text);
     }
 
+    /// The same for a text that can be a list, whose rows keep how far in they begin.
+    pub fn quoted_list(&mut self, indent: usize, text: &str) {
+        self.quoted_rows(Span::raw(" ".repeat(indent)), text, wrap_quoted_list);
+    }
+
     /// The same with this before the bar of the first row.
     pub fn quoted_behind(&mut self, lead: Span<'static>, text: &str) {
+        self.quoted_rows(lead, text, wrap_quoted);
+    }
+
+    fn quoted_rows(
+        &mut self,
+        lead: Span<'static>,
+        text: &str,
+        wrap: fn(&str, usize) -> Vec<String>,
+    ) {
         if text.trim().is_empty() {
             return;
         }
@@ -266,7 +284,7 @@ impl Doc {
         let mut lead = Some(lead);
         let limit = self.width.min(MAX_PROSE).saturating_sub(indent);
         for line in quoted(text).lines() {
-            let rows = wrap_quoted(&clean(line), limit.max(1 + width(BAR)));
+            let rows = wrap(&clean(line), limit.max(1 + width(BAR)));
             for (index, row) in rows.iter().enumerate() {
                 let text = row.strip_prefix(BAR).unwrap_or_default().to_owned();
                 let lead = lead.take().unwrap_or_else(|| Span::raw(" ".repeat(indent)));
@@ -343,6 +361,7 @@ impl Doc {
             about: None,
             said: None,
             hint: None,
+            note: None,
             part: self.part.clone(),
             links: Vec::new(),
         });
@@ -375,6 +394,42 @@ impl Doc {
         let start = self.starts.get(part).copied();
         // The end can be gone, see `trim_end`.
         start.filter(|start| *start < self.rows.len())
+    }
+
+    /// Where each file of a change begins.
+    fn files(&self) -> Vec<usize> {
+        let mut last = None;
+        let rows = self.rows.iter().enumerate();
+        let starts = rows.filter(|(_, row)| match row.about {
+            Some(About::File(file)) if last != Some(file) => {
+                last = Some(file);
+                true
+            }
+            _ => false,
+        });
+        starts.map(|(index, _)| index).collect()
+    }
+
+    fn is_empty_row(&self, index: usize) -> bool {
+        let row = self.rows.get(index);
+        row.is_none_or(|row| row.line.width() == 0)
+    }
+
+    /// The next file, or the end of the paragraph where there are no files.
+    pub fn next_block(&self, at: usize) -> usize {
+        let last = self.rows.len().saturating_sub(1);
+        match &self.files()[..] {
+            [] => paragraph_end(|row| self.is_empty_row(row), at, last),
+            files => next_start(files, at, last),
+        }
+    }
+
+    /// The start of this file or the one before, or else that of the paragraph.
+    pub fn previous_block(&self, at: usize) -> usize {
+        match &self.files()[..] {
+            [] => paragraph_start(|row| self.is_empty_row(row), at).unwrap_or(0),
+            files => previous_start(files, at),
+        }
     }
 
     /// Where the cursor goes if its part is gone, and `index` is the row where it was. From a

@@ -18,6 +18,7 @@ use super::sent::prepare;
 use super::shelf::Hub;
 use super::test_run;
 use super::tidy_up;
+use super::try_app;
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob};
 use crate::clean::clean;
 use crate::domain::numbers::Model;
@@ -140,6 +141,13 @@ pub(super) async fn carry_out(mut task: Task) -> Outcome {
     }
 }
 
+/// The newest commit that an agent of this step reads. Before the first one of the work, that is
+/// the start of the branch.
+pub(super) fn since<'a>(saved: &'a SavedWork, record: &'a StepRecord) -> Option<&'a Sha> {
+    let head = record.before.head.as_ref();
+    head.or(saved.work.base.as_ref())
+}
+
 impl Task {
     pub(super) fn place(&self) -> WorkPlace {
         self.saved.work.place()
@@ -189,12 +197,9 @@ impl Task {
         }
     }
 
-    /// The newest commit that the work knows. Before the first one, that is the start
-    /// of the branch.
+    /// See [`since`].
     pub(super) fn since(&self) -> Result<&Sha, Failure> {
-        let head = self.record.before.head.as_ref();
-        let head = head.or(self.saved.work.base.as_ref());
-        head.ok_or_else(|| unknown("commit"))
+        since(&self.saved, &self.record).ok_or_else(|| unknown("commit"))
     }
 
     async fn commit(&self, place: &WorkPlace) -> Result<Cut<Yield>, Failure> {
@@ -449,7 +454,7 @@ impl Task {
     }
 }
 
-fn unknown(what: &str) -> Failure {
+pub(super) fn unknown(what: &str) -> Failure {
     Failure {
         why: format!("nobody knows which {what} it is about"),
         again: false,
@@ -507,6 +512,9 @@ async fn let_agent(task: &Task) -> Outcome {
     if task.record.step == Step::Readiness {
         return readiness::look(task, &place, conversation, unspent).await;
     }
+    if task.record.step == Step::Try {
+        return try_app::try_it(task, &place, conversation, unspent).await;
+    }
     let (end, spent, told) = match task.run_agent(&place, conversation).await {
         Ok(run) => run,
         Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
@@ -552,6 +560,8 @@ async fn let_agent(task: &Task) -> Outcome {
         notes,
         about_checks,
     } = task.result(&place, given.as_ref(), &end).await;
+    let print = story.as_ref().map(|story| story.print.clone());
+    let found_places = task.found_places(&folder, print, &end).await;
     // Any other end can have come before it read the story.
     let has_answered = matches!(told, StepEnd::Done(_) | StepEnd::GaveUp(_));
     let event = Event::Ended {
@@ -574,7 +584,9 @@ async fn let_agent(task: &Task) -> Outcome {
         notes,
         has_lost: false,
         new_secrets: Vec::new(),
+        trial_secrets: None,
         noticed: task.noticed(&folder, &end).await,
+        found_places,
     }
 }
 
@@ -644,6 +656,11 @@ impl Task {
             Step::Agree => outside.folders.reading_place(place).await?,
             _ => outside.folders.agent_place(place).await?,
         };
+        if record.step == Step::Fix {
+            let (work, step, temp) = (self.saved.work.id, record.id, &agent_place.temp);
+            let pictures = &outside.pictures;
+            pictures.show(work, step, temp, &mut job.data).await;
+        }
         let (mut end, model) = self.run_job(&agent_place, job).await?;
         // The user has handed the story to another program, maybe, and it isn't that one.
         if let (true, StepEnd::Failed { why, .. }) = (record.step.is_by_reviewer(), &mut end.end) {
@@ -758,6 +775,10 @@ impl Task {
             Reading::Reviewed(findings) => Heard {
                 notes: about_findings(findings),
                 ..StepEnd::Done(Yield::Reviewed).into()
+            },
+            Reading::Tried(note) => Heard {
+                notes: about_findings(vec![note]),
+                ..StepEnd::Done(Yield::Tried).into()
             },
             Reading::GaveUp(words) => StepEnd::GaveUp(words).into(),
             Reading::Failed(failure) => failed(failure).into(),
