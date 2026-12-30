@@ -165,6 +165,16 @@ async fn a_rule_has_to_be_on_main_and_in_the_work_folder() {
     give(&story, &[FILE]).await.expect("give");
 }
 
+/// On main, without a fetch.
+fn push_rules(story: &Story, rules: &str) {
+    original(story, ".gitignore", rules);
+    story.world.git_in("repo", &["add", ".gitignore"]);
+    let commit = ["commit", "--quiet", "-m", "Other rules"];
+    story.world.git_in("repo", &commit);
+    let push = ["push", "--quiet", "origin", "main"];
+    story.world.git_in("repo", &push);
+}
+
 #[tokio::test]
 async fn copying_again_reads_the_newest_main_rules() {
     let story = story().await;
@@ -183,11 +193,7 @@ async fn copying_again_reads_the_newest_main_rules() {
     );
     assert_eq!(story.read("a.key"), None);
 
-    original(&story, ".gitignore", rules);
-    story.world.git_in("repo", &["add", ".gitignore"]);
-    story.world.git_in("repo", &["commit", "-m", "Ignore keys"]);
-    story.world.git_in("repo", &["push", "origin", "main"]);
-
+    push_rules(&story, rules);
     give(&story, &["a.key"]).await.expect("copy after retry");
     assert_eq!(story.read("a.key").as_deref(), Some("key\n"));
 }
@@ -220,6 +226,76 @@ async fn copying_again_stops_if_main_cannot_be_fetched() {
     );
     assert_eq!(story.read("a.key"), None);
     assert_eq!(story.read(FILE), None);
+}
+
+/// The user can have changed main as well since they were asked, in any way.
+#[tokio::test]
+async fn after_a_missing_rule_only_the_newest_main_counts() {
+    let story = story().await;
+    let rules = story.read(".gitignore").expect("rules");
+    story.write(".gitignore", "*.log\n");
+    let here = [(FILE.into(), WhyNot::NotIgnoredHere)];
+    assert_eq!(refusals(&story, &[FILE]).await, here);
+
+    push_rules(&story, "*.log\n");
+    story.write(".gitignore", &rules);
+    let on_main = [(FILE.into(), WhyNot::NotIgnoredOnMain)];
+    assert_eq!(refusals(&story, &[FILE]).await, on_main);
+
+    push_rules(&story, &rules);
+    give(&story, &[FILE]).await.expect("give");
+    assert_eq!(story.read(FILE).as_deref(), Some(SECRET));
+}
+
+/// Nobody knows then what the user has to change, and still they go on.
+#[tokio::test]
+async fn a_look_at_main_that_failed_is_made_up_for() {
+    let story = story().await;
+    let rules = story.read(".gitignore").expect("rules");
+    story.write(".gitignore", "*.log\n");
+    let (remote, offline) = (story.world.path("remote"), story.world.path("offline"));
+    fs::rename(&remote, &offline).expect("hide the remote");
+
+    for rules in ["*.log\n", &rules] {
+        story.write(".gitignore", rules);
+        let failed = give(&story, &[FILE]).await.expect_err("no remote");
+        assert!(matches!(failed, GitError::MainRules(_)), "{failed}");
+        assert_eq!(story.read(FILE), None);
+    }
+}
+
+/// The rule can be gone from there, too.
+#[tokio::test]
+async fn the_first_refusal_already_knows_the_newest_main() {
+    let story = story().await;
+    push_rules(&story, "*.log\n");
+    story.write(".gitignore", "*.log\n");
+
+    let both = [(FILE.into(), WhyNot::NotIgnored)];
+    assert_eq!(refusals(&story, &[FILE]).await, both);
+}
+
+#[tokio::test]
+async fn after_a_missing_rule_nothing_is_copied_without_the_newest_main() {
+    let story = story().await;
+    let rules = story.read(".gitignore").expect("rules");
+    story.write(".gitignore", "*.log\n");
+    assert_eq!(refusals(&story, &[FILE]).await.len(), 1);
+    let (remote, offline) = (story.world.path("remote"), story.world.path("offline"));
+    fs::rename(&remote, &offline).expect("hide the remote");
+
+    story.write(".gitignore", rules);
+    for _ in 0..2 {
+        let failed = give(&story, &[FILE]).await.expect_err("no remote");
+        assert!(matches!(failed, GitError::MainRules(_)), "{failed}");
+        assert_eq!(story.read(FILE), None);
+    }
+
+    fs::rename(&offline, &remote).expect("show the remote");
+    give(&story, &[FILE]).await.expect("give");
+    // From then on, all is as before.
+    fs::rename(&remote, &offline).expect("hide the remote");
+    give(&story, &[FILE]).await.expect("give again");
 }
 
 /// Whether main has the file isn't known then, and that isn't fine.
@@ -607,7 +683,8 @@ async fn a_message_names_each_file_and_what_to_do() {
          ../x. Name only files inside of it. Missing in your folder of the repo: gone.log. Create \
          them there, or don't name them any more. Already in the repo: total.rs. The work folder \
          has them from there, so don't name them. Not ignored by Git, so they could get into a \
-         commit: notes.txt. Add them to .gitignore on the main branch and in the work folder."
+         commit: notes.txt. Add them to .gitignore on the main branch, push that, and add them \
+         in the work folder too."
     );
 }
 
@@ -626,8 +703,8 @@ async fn a_message_does_not_hide_that_a_copy_is_in_danger() {
     assert_eq!(
         text().await,
         "No file was copied this time. Already in the work folder, but not ignored by Git, so a \
-         commit could take them: config/.env.test. Add them to .gitignore in the work folder, \
-         or delete them from the work folder."
+         commit could take them: config/.env.test. Add them to .gitignore in the work folder, or \
+         delete them there."
     );
 
     story.write(".gitignore", rules);
