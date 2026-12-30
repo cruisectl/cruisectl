@@ -8,6 +8,7 @@ use super::*;
 
 /// Some that no program has are there too.
 const NAMES: [&str; 65] = [
+    "AGY_CLI_MODEL_API_MAX_RETRIES",
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_AWS_BASE_URL",
@@ -43,7 +44,6 @@ const NAMES: [&str; 65] = [
     "ENV",
     "GEMINI_API_KEY",
     "GEMINI_CLI_HOME",
-    "GEMINI_CLI_TRUST_WORKSPACE",
     "GH_CONFIG_DIR",
     "GH_HOST",
     "GH_TOKEN",
@@ -144,14 +144,14 @@ fn nobody_changes_what_a_user_can_pass_on_without_noticing() {
 async fn one_that_writes_no_stories_gets_no_text() {
     let fake = Fake::new(Kind::Claude);
     let mut choice = fake.choice();
-    (choice.program, choice.allowed) = (Program::Gemini, vec![Program::Gemini]);
+    (choice.program, choice.allowed) = (Program::Antigravity, vec![Program::Antigravity]);
 
     let answer = run(&fake.host(), &choice, &job(), &CancellationToken::new()).await;
 
     let error = answer.expect_err("it can't");
-    assert_eq!(error, AiError::NoWriter(Program::Gemini));
+    assert_eq!(error, AiError::NoWriter(Program::Antigravity));
     assert_eq!(
         error.to_string(),
-        "Gemini CLI can't write stories. Choose another AI program."
+        "Antigravity CLI can't write stories. Choose another AI program."
     );
 }

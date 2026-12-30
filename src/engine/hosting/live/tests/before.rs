@@ -746,21 +746,21 @@ agents = [\"codex: gpt-6-sol\", \"claude\"]
 }
 
 #[tokio::test]
-async fn gemini_can_start_in_a_terminal_and_by_itself() {
+async fn antigravity_can_start_in_a_terminal_and_by_itself() {
     let stage = Stage::new().await;
     *stage.settings.lock().expect("no panic") = "
 [[repos]]
 path = \"~/billing\"
 github = \"shop/billing-api\"
-agents = [\"gemini: gemini-2.5-pro\", \"claude\"]
+agents = [\"agy: gemini-4-neon-high\", \"claude\"]
 "
     .into();
     let offer = stage.look().await;
-    let gemini = offer.repos[0].agent("gemini").expect("it is allowed");
-    assert_eq!(gemini.name, "Gemini CLI");
-    assert_eq!(gemini.why_not, None);
-    assert_eq!(gemini.model.as_deref(), Some("gemini-2.5-pro"));
-    let reviewer = gemini.by_itself.as_ref().expect("it can");
+    let agy = offer.repos[0].agent("agy").expect("it is allowed");
+    assert_eq!(agy.name, "Antigravity CLI");
+    assert_eq!(agy.why_not, None);
+    assert_eq!(agy.model.as_deref(), Some("gemini-4-neon-high"));
+    let reviewer = agy.by_itself.as_ref().expect("it can");
     assert_eq!(reviewer.reviewer.id, "claude");
 }
 

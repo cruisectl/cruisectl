@@ -8,7 +8,9 @@ use crate::config::{
 };
 use crate::domain::{RepoChecks, split_level};
 
-pub const AGENTS: [&str; 5] = ["claude", "codex", "copilot", "gemini", "opencode"];
+pub const AGENTS: [&str; 5] = ["agy", "claude", "codex", "copilot", "opencode"];
+/// The one before Antigravity CLI, and the name of the new one that isn't its command.
+const OF_GOOGLE: [&str; 2] = ["gemini", "antigravity"];
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
 const GITHUB_REVIEWER: &str = "copilot";
 const LIST_MESSAGE: &str = "\"repos\" must be a list of tables, like [[repos]].";
@@ -230,8 +232,13 @@ impl Checker<'_> {
 
     fn unknown_agent(&mut self, name: &str, at: usize) {
         let advice = match suggestion(name, &AGENTS) {
+            _ if OF_GOOGLE.contains(&name) => {
+                "Google's agent is Antigravity CLI. Write \"agy\" instead. It needs its own API \
+                 key, also if you gave one to Gemini CLI."
+                    .to_string()
+            }
             Some(meant) => format!("Did you mean \"{meant}\"?"),
-            None => "Use claude, codex, copilot, gemini or opencode.".to_string(),
+            None => "Use agy, claude, codex, copilot or opencode.".to_string(),
         };
         self.report(at, format!("\"{name}\" is not a known agent. {advice}"));
     }
@@ -274,6 +281,10 @@ fn wrong_level(agent: &str, model: &str) -> Option<String> {
     let (name, level) = split_level(model);
     let level = level?;
     let (known, use_one): (&[&str], _) = match agent {
+        "agy" => (
+            &["none", "low", "medium", "high", "xhigh", "max"],
+            "none, low, medium, high, xhigh or max",
+        ),
         "claude" | "codex" => (
             &["low", "medium", "high", "xhigh", "max"],
             "low, medium, high, xhigh or max",
@@ -282,11 +293,6 @@ fn wrong_level(agent: &str, model: &str) -> Option<String> {
             &["none", "minimal", "low", "medium", "high", "xhigh", "max"],
             "none, minimal, low, medium, high, xhigh or max",
         ),
-        "gemini" => {
-            return Some(format!(
-                "cruisectl can't set a thinking level for {agent}. Leave out \"#{level}\"."
-            ));
-        }
         // The provider and the user's own settings decide which ones OpenCode has.
         _ => return None,
     };

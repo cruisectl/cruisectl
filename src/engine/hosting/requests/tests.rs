@@ -124,8 +124,8 @@ fn only_programs_that_we_know_can_work_by_itself() {
     assert_eq!(agent(&[("pay", opencode)], None), Ok("opencode".into()));
     let codex = "agents = [\"codex\"]";
     assert_eq!(agent(&[("pay", codex)], None), Ok("codex".into()));
-    let gemini = "agents = [\"gemini\"]";
-    assert_eq!(agent(&[("pay", gemini)], None), Ok("gemini".into()));
+    let of_google = "agents = [\"agy\"]";
+    assert_eq!(agent(&[("pay", of_google)], None), Ok("agy".into()));
 
     for wanted in [None, Some("copilot")] {
         let result = agent(&[("pay", COPILOT)], wanted);
@@ -135,7 +135,7 @@ fn only_programs_that_we_know_can_work_by_itself() {
     assert_eq!(agent(&[("pay", &named)], None), Ok("copilot".into()));
 
     let refusal = "cursor can't work on a story by itself yet, only claude, copilot, opencode, \
-                   codex or gemini can.";
+                   codex or agy can.";
     assert_eq!(program_of("cursor"), Err(refusal.into()));
 }
 

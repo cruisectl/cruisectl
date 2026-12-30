@@ -73,10 +73,10 @@ fn the_careful_one_of_two_repos_counts() {
 #[test]
 fn mistakes_in_the_ai_settings_are_named() {
     assert_eq!(
-        problems("[ai]\nprograms = [\"gemini\"]\n"),
+        problems("[ai]\nprograms = [\"agy\"]\n"),
         one(
             2,
-            "\"gemini\" can't write stories. Use claude, copilot, opencode or codex."
+            "\"agy\" can't write stories. Use claude, copilot, opencode or codex."
         )
     );
     assert_eq!(

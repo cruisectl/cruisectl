@@ -4,8 +4,6 @@
 //! of that is another question to the model, which costs money. It writes down every answer
 //! in that file, though. An agent could change it, so this is only one of two counts.
 
-use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
 use std::mem;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -18,12 +16,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::step::tokens;
 use super::thread::{Thread, find};
-use crate::agent::lines::Lines;
-use crate::agent::plain;
+use crate::agent::growing::Growing;
 use crate::agent::used::UsedTokens;
-
-/// For one look, in bytes. Codex itself never writes as much between two of them.
-const MOST: u64 = 16 * 1024 * 1024;
 
 pub(in crate::agent) struct Meter {
     seen: Seen,
@@ -45,9 +39,7 @@ pub(super) struct Count {
 #[derive(Default)]
 struct Seen {
     sessions: PathBuf,
-    /// Stays open, so that it is still the same one if the agent moves or deletes it.
-    file: Option<File>,
-    lines: Lines,
+    file: Growing,
     answers: u64,
     /// As it told them last.
     last: Option<UsedTokens>,
@@ -59,15 +51,12 @@ impl Meter {
     /// Has to be made before Codex starts. `thread` is the conversation that goes on: what
     /// it has already doesn't count.
     pub(super) fn new(sessions: PathBuf, thread: Option<Thread>, most: u32) -> Self {
-        let file = thread.and_then(|thread| {
-            let mut file = plain::open(&thread.file_in(&sessions)?).ok()?;
-            file.seek(SeekFrom::End(0)).ok()?;
-            Some(file)
-        });
+        let file = thread.and_then(|thread| thread.file_in(&sessions));
+        let file = file.map(|file| Growing::from_now_on(&file));
         Self {
             seen: Seen {
                 sessions,
-                file,
+                file: file.unwrap_or_default(),
                 ..Seen::default()
             },
             told: watch::Sender::default(),
@@ -123,18 +112,9 @@ impl Meter {
 
 impl Seen {
     fn look(&mut self) {
-        if self.file.is_none() {
-            // In a new conversation there is no other one.
-            self.file = find(&self.sessions, ".jsonl").and_then(|file| plain::open(&file).ok());
-        }
-        // What was read before an error still counts.
-        let mut new = Vec::new();
-        if let Some(file) = &mut self.file
-            && let Err(error) = read_on(file, &mut new)
-        {
-            tracing::warn!("could not read a conversation of Codex: {}", error.kind());
-        }
-        for line in self.lines.take(&new) {
+        // In a new conversation there is no other one.
+        let lines = self.file.look(|| find(&self.sessions, ".jsonl"));
+        for line in lines {
             self.count(&line);
         }
     }
@@ -159,15 +139,6 @@ impl Seen {
             }
         }
     }
-}
-
-fn read_on(file: &mut File, new: &mut Vec<u8>) -> io::Result<()> {
-    if file.stream_position()? > file.metadata()?.len() {
-        // Somebody has cut it, and Codex writes on at its new end.
-        file.rewind()?;
-    }
-    file.take(MOST).read_to_end(new)?;
-    Ok(())
 }
 
 #[cfg(test)]

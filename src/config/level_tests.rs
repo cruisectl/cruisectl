@@ -17,6 +17,7 @@ fn entry(name: &str, model: &str) -> AgentEntry {
 #[test]
 fn a_level_stands_behind_the_model() {
     for (name, model) in [
+        ("agy", "gemini-4-neon#none"),
         ("claude", "opus#xhigh"),
         ("claude", "opus[1m]#low"),
         ("codex", "gpt-6-sol#medium"),
@@ -34,6 +35,7 @@ fn a_level_stands_behind_the_model() {
 #[test]
 fn a_level_that_a_program_does_not_know_is_a_mistake() {
     for (agent, level, known) in [
+        ("agy", "minimal", "none, low, medium, high, xhigh or max"),
         ("claude", "hihg", "low, medium, high, xhigh or max"),
         ("codex", "ultra", "low, medium, high, xhigh or max"),
         ("codex", "High", "low, medium, high, xhigh or max"),
@@ -53,13 +55,6 @@ fn a_level_that_a_program_does_not_know_is_a_mistake() {
         one(
             2,
             "\"ultra\" is not a thinking level for codex. Use low, medium, high, xhigh or max."
-        )
-    );
-    assert_eq!(
-        problems(&with_agent("gemini: some-model#high")),
-        one(
-            3,
-            "cruisectl can't set a thinking level for gemini. Leave out \"#high\"."
         )
     );
 }

@@ -3,6 +3,7 @@
 
 mod about;
 mod address;
+mod antigravity;
 mod claude;
 mod codex;
 mod codex_company;
@@ -12,7 +13,6 @@ mod error;
 mod events;
 mod folder;
 mod gaps;
-mod gemini;
 mod group;
 mod hints;
 mod improve;
@@ -92,7 +92,7 @@ pub enum Program {
     Copilot,
     OpenCode,
     Codex,
-    Gemini,
+    Antigravity,
 }
 
 /// Outside of `impl`, so that already `cargo check` says if it has another length.
@@ -117,8 +117,8 @@ impl Program {
             Self::Claude => Some(Self::Copilot),
             Self::Copilot => Some(Self::OpenCode),
             Self::OpenCode => Some(Self::Codex),
-            Self::Codex => Some(Self::Gemini),
-            Self::Gemini => None,
+            Self::Codex => Some(Self::Antigravity),
+            Self::Antigravity => None,
         }
     }
 
@@ -128,7 +128,7 @@ impl Program {
             Self::Copilot => &copilot::ABOUT,
             Self::OpenCode => &open_code::ABOUT,
             Self::Codex => &codex::ABOUT,
-            Self::Gemini => &gemini::ABOUT,
+            Self::Antigravity => &antigravity::ABOUT,
         }
     }
 
