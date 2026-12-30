@@ -134,6 +134,7 @@ mod tests {
     use ratatui::style::Style;
 
     use super::*;
+    use crate::ui::sources;
 
     /// The rows as they look in a terminal without our signs.
     fn plain(rows: &[&str]) -> Vec<String> {
@@ -196,38 +197,23 @@ mod tests {
     /// behind. It leaves out `–`, which also stands for a story without an estimate.
     #[test]
     fn no_screen_writes_a_sign_by_itself() {
-        let ui = concat!(env!("CARGO_MANIFEST_DIR"), "/src/ui");
-        let mut folders = vec![std::path::PathBuf::from(ui)];
-        let mut looked_at = 0;
-        while let Some(folder) = folders.pop() {
-            for entry in std::fs::read_dir(folder).expect("a folder") {
-                let path = entry.expect("an entry").path();
-                if path.is_dir() {
-                    folders.push(path);
-                    continue;
-                }
-                let name = path.to_string_lossy().replace('\\', "/");
-                if name.contains("tests") || name.ends_with("/signs.rs") {
-                    continue;
-                }
-                let text = std::fs::read_to_string(&path).expect("a source file");
-                let code = text.split("#[cfg(test)]\nmod tests {").next();
-                let signs = [
-                    CURSOR, FAILED, AT_WORK, WAITS, DONE, HELD, SELECTED, FOLDED, OPEN, PART,
-                ];
-                for sign in signs {
-                    let has_it = code.is_some_and(|code| code.contains(sign));
-                    assert!(!has_it, "{name} has {sign}, take it from ui::signs");
-                }
-                for sign in [ASKS, LOOK, PAUSED, UNSURE] {
-                    let start = format!("\"{sign} ");
-                    let has_it = code.is_some_and(|code| code.contains(&start));
-                    assert!(!has_it, "{name} has {start}, take it from ui::signs");
-                }
-                looked_at += 1;
+        sources::each(|name, code| {
+            if name.ends_with("/signs.rs") {
+                return;
             }
-        }
-        assert!(looked_at > 100, "{looked_at}");
+            let signs = [
+                CURSOR, FAILED, AT_WORK, WAITS, DONE, HELD, SELECTED, FOLDED, OPEN, PART,
+            ];
+            for sign in signs {
+                let has_it = code.contains(sign);
+                assert!(!has_it, "{name} has {sign}, take it from ui::signs");
+            }
+            for sign in [ASKS, LOOK, PAUSED, UNSURE] {
+                let start = format!("\"{sign} ");
+                let has_it = code.contains(&start);
+                assert!(!has_it, "{name} has {start}, take it from ui::signs");
+            }
+        });
     }
 
     #[test]

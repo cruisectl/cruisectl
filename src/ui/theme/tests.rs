@@ -2,6 +2,7 @@ use super::readable::{contrast, of_index};
 use super::schemes::SCHEMES;
 use super::*;
 use crate::terminal::Colors;
+use crate::ui::sources;
 
 const ENOUGH: f64 = 4.5;
 const DEPTHS: [Depth; 2] = [Depth::Indexed, Depth::Full];
@@ -236,4 +237,33 @@ fn only_what_needs_you_or_is_broken_colors_its_words() {
         assert_eq!(theme.sign(tone), sign, "{tone:?}");
         assert_eq!(theme.word(tone), word, "{tone:?}");
     }
+}
+
+/// Otherwise nobody could change a look in one place, and a color that a screen chooses by
+/// itself isn't made readable.
+#[test]
+fn no_screen_makes_a_color_by_itself() {
+    let own = [
+        "Color::",
+        "Modifier::",
+        "Style::new().dim()",
+        ".fg(",
+        ".bg(",
+        ".reversed()",
+        ".red()",
+        ".green()",
+        ".yellow()",
+        ".blue()",
+        ".magenta()",
+        ".cyan()",
+    ];
+    sources::each(|name, code| {
+        if name.contains("/theme") {
+            return;
+        }
+        for look in own {
+            let has_it = code.contains(look);
+            assert!(!has_it, "{name} has {look}, give it a name in ui::theme");
+        }
+    });
 }
