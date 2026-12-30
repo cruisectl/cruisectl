@@ -1,4 +1,4 @@
-//! What the user says about an answer that was refused for its form.
+//! What was wrong with an answer that was refused for its form, and what the user says about it.
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,9 @@ pub struct AnswerRetry {
     /// Whether the last step failed for this. After any other failure, what the user says next
     /// is about something else.
     pub is_refused: bool,
+    /// What was wrong with the last answer. It can hold a name that comes from the agent.
+    #[serde(default)]
+    pub reason: Option<String>,
     /// The words of the user, the oldest first.
     pub guidance: Vec<String>,
 }
@@ -25,22 +28,32 @@ impl Work {
         if record.step == Step::ReadFolder {
             return self;
         }
-        let is_refused = matches!(end, StepEnd::WrongForm { .. }) && !record.is_stopped;
+        let reason = match end {
+            StepEnd::WrongForm { why, .. } if !record.is_stopped => Some(why.clone()),
+            _ => None,
+        };
+        let is_refused = reason.is_some();
         let is_settled = matches!(end, StepEnd::Done(_) | StepEnd::GaveUp(_));
         let old = self.answer_retry.clone();
         let answer_retry = match old {
             Some(old) if old.step == record.step && is_settled => None,
             Some(old) if old.step == record.step || !is_refused => {
-                Some(AnswerRetry { is_refused, ..old })
+                let reason = reason.or(old.reason);
+                Some(AnswerRetry {
+                    is_refused,
+                    reason,
+                    ..old
+                })
             }
             _ => is_refused.then(|| AnswerRetry {
                 step: record.step,
                 is_refused,
+                reason,
                 guidance: Vec::new(),
             }),
         };
         Self {
-            answer_retry: answer_retry.filter(|new| new.is_refused || !new.guidance.is_empty()),
+            answer_retry,
             ..self
         }
     }

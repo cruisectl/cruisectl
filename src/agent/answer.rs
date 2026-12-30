@@ -1,6 +1,8 @@
 //! Asks for an answer in a form, and finds it in what the agent said last. For programs that
 //! can't check the form, or not each of ours.
 
+mod flaw;
+
 use std::collections::HashSet;
 use std::fmt;
 
@@ -28,19 +30,24 @@ pub(super) fn ask_for(shape: &Value) -> String {
 /// more than one object has the form, there is none, unless they are the same. The one has to
 /// begin a line, and has no name twice: only the last of the two would be read, and nobody
 /// would hear of the other one.
-pub(super) fn find(text: &str, shape: &Value) -> Option<Value> {
+///
+/// If there is none, it is the first thing that is wrong, in one sentence that is safe to show.
+pub(super) fn check(text: &str, shape: &Value) -> Result<Value, String> {
     let mut fitting = ai::objects_in(text)
         .into_iter()
         .filter_map(|object| Some((mend(&object, shape)?, object)));
-    let (answer, first) = fitting.next()?;
+    let Some((answer, first)) = fitting.next() else {
+        return Err(flaw::of(text, shape));
+    };
     let mut raw = vec![first];
     for (other, object) in fitting {
         if other != answer {
-            return None;
+            return Err("The agent gave more than one answer".into());
         }
         raw.push(object);
     }
-    begins_a_line(text, &raw).then(|| shown(&answer))
+    begins_a_line(text, &raw)?;
+    Ok(shown(&answer))
 }
 
 /// The object with the form, if it has it after the slips that don't matter: a part that may be
@@ -98,27 +105,32 @@ fn is_list_of_texts(shape: &Value) -> bool {
         && shape["items"]["type"] == "string"
 }
 
-/// Whether one of the objects is in the text where a line begins, and none of those there has a
-/// name twice.
-fn begins_a_line(text: &str, objects: &[Value]) -> bool {
+/// One of the objects has to be in the text where a line begins, and none of those there may have
+/// a name twice.
+fn begins_a_line(text: &str, objects: &[Value]) -> Result<(), &'static str> {
     let mut start = 0;
     let mut is_there = false;
     for line in text.split_inclusive('\n') {
         let rest = &text[start..];
         start += line.len();
         let is_one = line.trim_start().starts_with('{')
-            && first::<Value>(rest).is_some_and(|object| objects.contains(&object));
-        if is_one && first::<Unambiguous>(rest).is_none() {
-            return false;
+            && first::<Value>(rest).is_ok_and(|(object, _)| objects.contains(&object));
+        if is_one && first::<Unambiguous>(rest).is_err() {
+            return Err("The agent's answer has the same name twice");
         }
         is_there |= is_one;
     }
-    is_there
+    let why = "The agent's answer doesn't begin on a line of its own";
+    is_there.then_some(()).ok_or(why)
 }
 
-/// What the text begins with, whatever comes after it.
-fn first<T: DeserializeOwned>(text: &str) -> Option<T> {
-    Stream::from_str(text).into_iter().next()?.ok()
+/// What the text begins with, whatever comes after it, and how long that is.
+fn first<T: DeserializeOwned>(text: &str) -> Result<(T, usize), serde_json::Error> {
+    let mut values = Stream::from_str(text).into_iter();
+    let value = values
+        .next()
+        .unwrap_or_else(|| Err(Error::custom("nothing")))?;
+    Ok((value, values.byte_offset()))
 }
 
 /// The last message as a list of the parts of its answer, for somebody who reads it. The answer
@@ -388,6 +400,10 @@ mod tests {
                 "more": {"anyOf": [{"type": "boolean"}, {"type": "number"}]},
             },
         })
+    }
+
+    fn find(text: &str, shape: &Value) -> Option<Value> {
+        check(text, shape).ok()
     }
 
     const ANSWER: &str = "{\"steps\": [\"b\\u001b\"],\n \"cannot\": \"no\"}";

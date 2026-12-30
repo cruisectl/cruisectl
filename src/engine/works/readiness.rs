@@ -202,7 +202,7 @@ impl Judge for Words {
             limits,
             beside: projects_beside(&saved.work.story, &story),
         };
-        self.add_guidance(&mut job, saved, Step::Readiness);
+        self.add_refusal(&mut job, saved, Step::Readiness);
         Ok(FirstLook::Ask(Box::new(Asked {
             story: print,
             updated: story.updated,

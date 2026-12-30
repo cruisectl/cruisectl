@@ -1,4 +1,4 @@
-//! What the user says about an answer that was refused for its form.
+//! What was wrong with an answer that was refused for its form, and what the user says about it.
 
 use super::support::*;
 use crate::domain::work::*;
@@ -159,11 +159,29 @@ fn a_refused_answer_leaves_nothing_behind_once_another_try_has_the_form() {
     let trying = until(queued(), Step::Plan);
     let once = send(&trying, &ends(&trying, refused())).work;
     assert!(once.answer_retry.is_some());
-    let broke = until(once.clone(), Step::Plan);
-    assert_eq!(
-        send(&broke, &ends(&broke, broken())).work.answer_retry,
-        None
-    );
     let again = until(once, Step::Plan);
     assert_eq!(send(&again, &well(&again)).work.answer_retry, None);
+}
+
+#[test]
+fn what_was_wrong_with_an_answer_stays_until_another_one_has_the_form() {
+    let reason = |work: &Work| work.answer_retry.clone().and_then(|retry| retry.reason);
+    let other = |why: &str| StepEnd::WrongForm {
+        why: why.into(),
+        again: true,
+    };
+    for step in AGENTS {
+        let trying = until(queued(), step);
+        let once = send(&trying, &ends(&trying, other("no steps"))).work;
+        assert_eq!(reason(&once), Some("no steps".into()));
+
+        // This one gave no answer, so nothing is known that is newer.
+        let trying = until(once, step);
+        let broke = send(&trying, &ends(&trying, broken())).work;
+        assert_eq!(reason(&broke), Some("no steps".into()));
+
+        let trying = until(broke, step);
+        let twice = send(&trying, &ends(&trying, other("no words"))).work;
+        assert_eq!(reason(&twice), Some("no words".into()));
+    }
 }

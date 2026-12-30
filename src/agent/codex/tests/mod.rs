@@ -242,11 +242,18 @@ fn the_words_of_a_writer_stay_as_they_are() {
 #[test]
 fn another_answer_than_the_form_is_a_failure() {
     let long = format!("{{\"steps\": [\"{}\"]}}", "a".repeat(300 * 1024));
-    for text in ["I am done.", "{\"steps\": 1}", "", &long] {
+    for (text, expected) in [
+        ("I am done.", "The agent's answer has no JSON"),
+        (
+            "{\"steps\": 1}",
+            "The agent's answer has a number in `steps` instead of a list",
+        ),
+        ("", "The agent's answer has no JSON"),
+        (&long, "The agent's answer is too long"),
+    ] {
         let (_, end) = read(&reader(), &saying(text), Some(0));
 
         assert!(matches!(end.end, StepEnd::WrongForm { .. }));
-        let expected = "The agent gave no answer in the form that it was asked for";
         assert_eq!(failure(&end), (true, expected));
         assert_eq!(end.answer, None);
     }

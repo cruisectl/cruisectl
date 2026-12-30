@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::folders::COPY;
-use super::form_tests::find;
+use super::form_tests::check;
 use super::*;
 use crate::agent::PriceOf;
 use crate::agent::samples::ended;
@@ -96,12 +96,10 @@ impl Turn {
     fn for_job(mut self, job: &StepJob) -> Self {
         let shape = job.shape.as_ref().filter(|_| self.form == Form::OfJob);
         if let (Some(shape), Some(answer)) = (shape, &self.answer) {
-            self.answer = find(answer, shape);
-            if self.answer.is_none() {
-                self.end = StepEnd::WrongForm {
-                    why: "The agent gave no answer in the form that it was asked for".into(),
-                    again: true,
-                };
+            let found = check(answer, shape);
+            self.answer = found.as_ref().ok().cloned();
+            if let Err(why) = found {
+                self.end = StepEnd::WrongForm { why, again: true };
             }
         }
         self

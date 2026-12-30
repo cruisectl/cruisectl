@@ -16,8 +16,12 @@ use crate::engine::works::tests::team::story;
 use crate::engine::works::{build, fix, plan, review};
 use crate::ready::{read_answer, ready_job};
 
-pub(super) fn find(answer: &Value, shape: &Value) -> Option<Value> {
+pub(super) fn check(answer: &Value, shape: &Value) -> Result<Value, String> {
     opencode_answer(&format!("Done.\n```json\n{answer:#}\n```"), shape)
+}
+
+pub(super) fn find(answer: &Value, shape: &Value) -> Option<Value> {
+    check(answer, shape).ok()
 }
 
 #[test]

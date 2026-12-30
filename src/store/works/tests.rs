@@ -539,7 +539,9 @@ fn is_about_tokens(hold: &Hold) -> bool {
 /// The user has said how the answer has to look, and it was wrong once more.
 fn with_refused_answer() -> SavedWork {
     let step = Step::Fix;
-    let why = "The agent gave no answer in the form that it was asked for".into();
+    let why = "The agent's answer lacks `cannot`";
+    let reason = why.into();
+    let why = why.into();
     SavedWork {
         work: Work {
             phase: Phase::Doing(step),
@@ -547,6 +549,7 @@ fn with_refused_answer() -> SavedWork {
             answer_retry: Some(AnswerRetry {
                 step,
                 is_refused: true,
+                reason: Some(reason),
                 guidance: vec!["Name each comment".into()],
             }),
             ..queued(148)
