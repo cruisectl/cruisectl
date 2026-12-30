@@ -24,13 +24,13 @@ pub fn reason_field(usual: &str) -> Fields {
         .and_send()
 }
 
-/// Whether nobody would learn anything from it.
+/// What to say of a reason that tells nobody anything.
 pub fn why_empty(reason: &str) -> Option<&'static str> {
     let says_nothing = !clean(reason).contains(char::is_alphanumeric);
     says_nothing.then_some(EMPTY)
 }
 
-/// Why it can't stand in a pull request.
+/// What to say of a reason that can't stand in a pull request.
 pub fn why_not_public(reason: &str) -> Option<&'static str> {
     why_empty(reason).or_else(|| (!fits_as_reason(reason)).then_some(TOO_LONG))
 }
