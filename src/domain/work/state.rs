@@ -35,6 +35,8 @@ pub struct Work {
     /// the next one has to look.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub answer_retries: Vec<AnswerRetry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continue_unchanged: Option<Step>,
     /// The conversation of the agent that writes. A reviewer never gets it.
     pub conversation: Option<Conversation>,
     /// The commit that the branch started from. The work folder exists once
@@ -330,6 +332,7 @@ impl Work {
             begun: Vec::new(),
             next_order: OrderId(1),
             answer_retries: Vec::new(),
+            continue_unchanged: None,
             rejected: Vec::new(),
             agreed_losses: Vec::new(),
             left_out: Vec::new(),

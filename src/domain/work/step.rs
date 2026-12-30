@@ -139,6 +139,8 @@ pub enum StepEnd {
     Unreachable,
     /// The command for the user to log in with.
     Login(String),
+    /// The automatic follow-up could not resume the previous conversation.
+    ConversationLost,
     /// The agent says that a person has to look, in its words. They are only
     /// shown; nothing may depend on them.
     GaveUp(String),
@@ -463,6 +465,8 @@ fn first() -> u8 {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Before {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub automatic_continuation: bool,
     /// The newest commit of the branch. For a review it is the pushed one, which
     /// is what it has to read.
     pub head: Option<Sha>,

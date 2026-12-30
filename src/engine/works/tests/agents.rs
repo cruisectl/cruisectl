@@ -33,7 +33,12 @@ impl StepRunner for World {
         tell: Tell<'_>,
     ) -> AgentEnd {
         self.point().await;
-        let step = job.instructions.clone();
+        let step = job
+            .instructions
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .to_owned();
         let is_writer = ["Build", "Fix"].contains(&step.as_str());
         assert_eq!(job.rights == Rights::Write, is_writer, "{step}");
         self.truth().runs.push((*work, step.clone()));
@@ -100,7 +105,7 @@ impl Truth {
     /// Does what it is told, and nothing more if that is done already.
     fn work_as_agent(&mut self, branch: &str, job: &StepJob) -> AgentEnd {
         let folder = self.folders.get_mut(branch).expect("a folder");
-        let add = match job.instructions.as_str() {
+        let add = match job.instructions.lines().next().unwrap_or_default() {
             "Build" => "+form",
             // Of a conflict, only the marks have to go.
             "Fix" if job.data != serde_json::json!(["conflict"]) => "+fix",

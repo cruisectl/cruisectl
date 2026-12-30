@@ -332,6 +332,7 @@ async fn notes_on_the_files_outlive_a_build_that_fails() {
 async fn a_note_without_a_change_is_never_called_done() {
     let turns = vec![
         says_of_note("", "fixed", "Named it."),
+        says_of_note("", "fixed", "Named it."),
         Turn::builds("+other"),
         finds_nothing(),
     ];
@@ -433,6 +434,7 @@ async fn goes_on_without(stage: &Stage, id: WorkId) {
 async fn a_try_that_broke_off_without_a_change_makes_no_claim_true() {
     let turns = vec![
         breaks_off(""),
+        says_of_note("", "fixed", "Named it."),
         says_of_note("", "fixed", "Named it."),
         Turn::builds("+other"),
         finds_nothing(),

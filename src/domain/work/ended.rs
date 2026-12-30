@@ -51,7 +51,9 @@ impl Turn<'_> {
         };
         let closed = |work: Work| Work { step: None, ..work };
         match end {
-            StepEnd::Done(result) => self.done(work, &record, result),
+            StepEnd::Done(result) => self
+                .continue_unchanged(&work, &record, result, spent)
+                .unwrap_or_else(|| self.done(work, &record, result)),
             // It stays open, because only a look can tell how far it came.
             StepEnd::Stopped => Next::rest(self.wait(work, Why::StepUnclear)),
             StepEnd::Failed { .. } | StepEnd::WrongForm { .. } | StepEnd::Stalled
@@ -91,6 +93,7 @@ impl Turn<'_> {
             }
             // Others can have its place among the agents meanwhile.
             StepEnd::Unreachable => self.wait_on(closed(work), Why::Unreachable),
+            StepEnd::ConversationLost => self.lost_conversation(closed(work), step),
             StepEnd::Login(command) => {
                 let need = match step {
                     step if step.is_by_reviewer() => Need::ReviewerLogin,
@@ -251,6 +254,104 @@ impl Turn<'_> {
         }
     }
 
+    fn lost_conversation(self, work: Work, step: Step) -> Next {
+        let work = Work {
+            conversation: None,
+            continue_unchanged: None,
+            ..work
+        };
+        if work.hold.is_some() {
+            return Next::rest(work);
+        }
+        let why = "the previous agent conversation is gone".into();
+        self.ask(work, Need::StepFailed { step, why })
+    }
+
+    fn continue_unchanged(
+        self,
+        work: &Work,
+        record: &StepRecord,
+        result: &Yield,
+        spent: Spent,
+    ) -> Option<Next> {
+        let Yield::Files {
+            tree,
+            answers,
+            not_told,
+            ..
+        } = result
+        else {
+            return None;
+        };
+        let step = record.step;
+        if !matches!(step, Step::Build | Step::Fix)
+            || spent == Spent::NO_AGENT
+            || record.is_stopped
+            || record.before.tree.as_ref() != Some(tree)
+            || !work
+                .conversation
+                .is_some_and(|conversation| conversation.is_started)
+            || answers
+                .iter()
+                .any(|answer| matches!(answer.how, Settled::Rejected(_)))
+        {
+            return None;
+        }
+        let told = &record.before.told;
+        let was_told_nothing =
+            !told.is_empty() && told.iter().all(|point| not_told.contains(point));
+        let is_finishing_files = work.files.is_uncommitted()
+            && (record.attempt > 1 || !work.begun.is_empty())
+            || finishes_existing_repair(work, record, result);
+        let needs_build = !work.open.is_empty()
+            || work.counts.is_red
+            || work.pushed.is_none() && !work.files.is_uncommitted();
+        if is_finishing_files
+            || step == Step::Fix && was_told_nothing
+            || work.tidying.less == TakeLess::Due
+            || step == Step::Build && !needs_build
+            || work.open.iter().any(|point| matches!(point, Open::Lost(_)))
+        {
+            return None;
+        }
+        let (work, _) = see_result(work.clone(), result);
+        let counts = Counts {
+            failed: 0,
+            ..work.counts
+        };
+        let work = Work {
+            step: None,
+            counts,
+            ..work
+        };
+        if record.before.automatic_continuation {
+            return Some(if work.counts.is_red && work.open.is_empty() {
+                self.ask(self.enter(work, Phase::Doing(Step::Test)), Need::TestsRed)
+            } else if step == Step::Build && work.open.is_empty() {
+                self.ask(work, Need::NoChange)
+            } else {
+                let later: Vec<_> = work
+                    .open
+                    .iter()
+                    .filter(|point| !record.before.told.contains(point) || not_told.contains(point))
+                    .cloned()
+                    .collect();
+                self.stands_still(
+                    self.enter(work, Phase::Doing(Step::Test)),
+                    Standstill::NothingChanged,
+                    &later,
+                )
+            });
+        }
+        Some(self.go_to(
+            Work {
+                continue_unchanged: Some(step),
+                ..work
+            },
+            step,
+        ))
+    }
+
     fn done(self, work: Work, record: &StepRecord, result: &Yield) -> Next {
         let step = record.step;
         let Some(known) = learn(work.clone(), record, result) else {
@@ -273,6 +374,7 @@ impl Turn<'_> {
             _ => known,
         };
         let has_refused = known.refused_notes.len() > work.refused_notes.len();
+        let is_finished = finishes_existing_repair(&work, record, result);
         let counts = Counts {
             // Between two tries of a step, a look at the folder is no success.
             failed: if step == Step::ReadFolder {
@@ -294,7 +396,9 @@ impl Turn<'_> {
         match (step, result) {
             // Nobody expects a change: there was no agent, or it only had to put the files in
             // order that a try before has left.
-            (Step::Fix, _) if was_told_nothing && !is_old => self.go_to(work, Step::Test),
+            (Step::Fix, _) if (was_told_nothing || is_finished) && !is_old => {
+                self.go_to(work, Step::Test)
+            }
             (_, Yield::OnlyWords { points, says, .. }) => {
                 self.ask_for_words(work, points, says.as_deref())
             }
@@ -536,6 +640,33 @@ fn over(work: Work, kind: WaitKind) -> Work {
 }
 
 /// Whether the agent was given points that it can reject, and rejected every one.
+/// The repair has already written these files. Its answer settles the points
+/// that were still open when the previous try stopped.
+fn finishes_existing_repair(work: &Work, record: &StepRecord, result: &Yield) -> bool {
+    let Yield::Files {
+        tree,
+        answers,
+        not_told,
+        ..
+    } = result
+    else {
+        return false;
+    };
+    let told = &record.before.told;
+    record.step == Step::Fix
+        && work.files.is_uncommitted()
+        && !work.counts.is_red
+        && record.before.tree.as_ref() == Some(tree)
+        && !told.is_empty()
+        && told.iter().all(|point| {
+            point.order().is_none()
+                && (not_told.contains(point)
+                    || answers
+                        .iter()
+                        .any(|answer| answer.point == *point && answer.how == Settled::Fixed))
+        })
+}
+
 fn has_reasons(work: &Work, told: &[Open]) -> bool {
     let mut points = told.iter().filter(|open| open.can_be_rejected()).peekable();
     points.peek().is_some() && points.all(|point| is_rejected(work, point))

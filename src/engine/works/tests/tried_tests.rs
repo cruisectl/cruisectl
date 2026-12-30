@@ -269,3 +269,16 @@ async fn repaired_tests_are_not_named_in_the_next_round() {
     let last = about(&["a finding of our review"], 1, 0);
     assert_eq!((tries.len(), tries.last()), (3, Some(&last)));
 }
+
+#[test]
+fn step_history_names_an_automatic_continuation() {
+    let task = Task {
+        continued: true,
+        ..Task::default()
+    };
+    let attempt = tried(&task, None).expect("a continuation");
+    assert_eq!(
+        attempt.about,
+        ["an automatic follow-up after no files changed"]
+    );
+}

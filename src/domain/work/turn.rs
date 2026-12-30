@@ -130,6 +130,7 @@ impl Turn<'_> {
             _ => None,
         };
         let before = Before {
+            automatic_continuation: work.continue_unchanged == Some(step),
             head: match step {
                 // A merge may be only here, but others see the pushed commit.
                 Step::Review | Step::AskCopilot | Step::Try => work.pushed.clone(),
@@ -169,6 +170,7 @@ impl Turn<'_> {
         let is_new_round = step == Step::Fix && work.counts.is_round_due;
         let work = Work {
             step: Some(record.clone()),
+            continue_unchanged: work.continue_unchanged.filter(|pending| *pending != step),
             conversation: conversation.filter(|_| is_writer).or(work.conversation),
             wait: None,
             counts: Counts {
@@ -334,6 +336,9 @@ impl Turn<'_> {
         Work {
             phase,
             since,
+            continue_unchanged: work
+                .continue_unchanged
+                .filter(|step| phase == Phase::Doing(*step)),
             ..work
         }
     }
@@ -368,6 +373,11 @@ pub(super) fn tried(work: Work, record: &StepRecord) -> Work {
         step: None,
         wait: None,
         counts,
+        continue_unchanged: if record.before.automatic_continuation {
+            Some(record.step)
+        } else {
+            work.continue_unchanged
+        },
         ..work
     }
 }

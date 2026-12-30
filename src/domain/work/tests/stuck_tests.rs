@@ -48,7 +48,17 @@ fn going_on_settles_a_wish_that_needed_no_change() {
     let tree = last_files(&work);
     let work = wish(&work, Wish::SendBack("Use the old form".into())).work;
     let work = until(work, Step::Fix);
-    let work = send(&work, &ends(&work, StepEnd::Done(files(tree)))).work;
+    let work = send(&work, &agent_ends(&work, StepEnd::Done(files(tree)))).work;
+    let work = until(work, Step::Fix);
+    assert!(
+        work.step
+            .as_ref()
+            .expect("an open step")
+            .before
+            .automatic_continuation
+    );
+    let unchanged = StepEnd::Done(files(last_files(&work)));
+    let work = send(&work, &agent_ends(&work, unchanged)).work;
     assert!(matches!(need(&work), Need::NoProgress { .. }));
 
     let work = commits_nothing(wish(&work, Wish::Go).work).work;
@@ -235,4 +245,171 @@ fn a_taken_over_work_is_not_ended_by_a_merge() {
 
     let back = commits_nothing(hand_back(&work).work).work;
     assert_eq!(told(&back, merged).work.phase, Phase::Merged);
+}
+
+#[test]
+fn an_unchanged_build_continues_once_in_the_same_conversation() {
+    let build = until(queued(), Step::Build);
+    let original = build
+        .step
+        .as_ref()
+        .expect("an open step")
+        .before
+        .conversation
+        .expect("a conversation");
+    let unchanged = StepEnd::Done(files(last_files(&build)));
+    let again = until(
+        send(&build, &agent_ends(&build, unchanged.clone())).work,
+        Step::Build,
+    );
+    let step = again.step.as_ref().expect("an open step");
+    assert!(step.before.automatic_continuation);
+    let conversation = step.before.conversation.expect("a conversation");
+    assert_eq!(conversation.id, original.id);
+    assert!(conversation.is_started);
+    let work = send(&again, &agent_ends(&again, unchanged)).work;
+    assert_eq!(need(&work), &Need::NoChange);
+    assert_eq!(work.spent.seconds, 2);
+    assert_eq!(work.spent.micro_dollars, Some(20));
+}
+
+#[test]
+fn a_blocker_does_not_start_an_automatic_continuation() {
+    let build = until(queued(), Step::Build);
+    let reason = "I need write access".to_owned();
+    let work = send(&build, &agent_ends(&build, StepEnd::GaveUp(reason.clone()))).work;
+    assert_eq!(need(&work), &Need::GaveUp(reason));
+    assert_eq!(work.continue_unchanged, None);
+}
+
+#[test]
+fn a_continuation_waits_for_the_user_at_a_limit_or_during_a_pause() {
+    let build = until(queued(), Step::Build);
+    let event = Event::Ended {
+        step: build.step.as_ref().expect("an open step").id,
+        end: StepEnd::Done(files(last_files(&build))),
+        spent: Spent {
+            seconds: 30,
+            micro_dollars: Some(100),
+            ..Spent::default()
+        },
+    };
+    for rules in [
+        LoopRules {
+            seconds: 30,
+            ..LoopRules::default()
+        },
+        LoopRules {
+            micro_dollars: 100,
+            ..LoopRules::default()
+        },
+    ] {
+        let next = next(&build, &event, &rules, now());
+        assert!(next.order.is_none());
+        assert!(matches!(next.work.hold, Some(Hold::Needs(_))));
+    }
+    let paused = wish(&build, Wish::Pause).work;
+    let next = send(&paused, &event);
+    assert!(next.order.is_none());
+    assert_eq!(next.work.hold, Some(Hold::Paused));
+}
+
+fn agent_ends(work: &Work, end: StepEnd) -> Event {
+    Event::Ended {
+        step: work.step.as_ref().expect("an open step").id,
+        end,
+        spent: Spent {
+            seconds: 1,
+            micro_dollars: Some(10),
+            ..Spent::default()
+        },
+    }
+}
+
+#[test]
+fn an_unchanged_repair_of_red_tests_asks_after_the_follow_up() {
+    let testing = until(queued(), Step::Test);
+    let red = StepEnd::Done(Yield::Tested {
+        tree: last_files(&testing),
+        passed: false,
+    });
+    let build = until(send(&testing, &ends(&testing, red)).work, Step::Build);
+    assert!(build.files.is_uncommitted());
+    let stopped = StepEnd::Done(files(last_files(&build)));
+    let continued = until(
+        send(&build, &agent_ends(&build, stopped.clone())).work,
+        Step::Build,
+    );
+    let next = send(&continued, &agent_ends(&continued, stopped));
+    assert_eq!(need(&next.work), &Need::TestsRed);
+    assert!(next.order.is_none());
+}
+
+#[test]
+fn a_repair_can_finish_existing_files_after_its_points_were_settled() {
+    let work = checking(queued());
+    let mut work = wish(&work, Wish::SendBack("Use the old form".into())).work;
+    work.files
+        .trees
+        .push(Tree("files from an earlier repair".into()));
+    let fix = until(work, Step::Fix);
+    assert!(fix.files.is_uncommitted());
+    let unchanged = Yield::Files {
+        tree: last_files(&fix),
+        answers: Vec::new(),
+        not_told: fix.open.clone(),
+        to_know: None,
+    };
+    let next = send(&fix, &agent_ends(&fix, StepEnd::Done(unchanged)));
+    assert_eq!(next.work.phase, Phase::Doing(Step::Test));
+}
+
+#[test]
+fn a_repair_can_confirm_a_finding_fixed_in_existing_files() {
+    let mut work = checking(queued());
+    let point = Open::Finding(FindingId("a finding".into()));
+    work.open.push(point.clone());
+    let mut work = wish(&work, Wish::SendBack("Use the old form".into())).work;
+    work.open.retain(|point| point.order().is_none());
+    let tree = Tree("files from an earlier repair".into());
+    work.files.trees.push(tree.clone());
+    work.past.push(RoundMark {
+        tree: tree.clone(),
+        failures: Vec::new(),
+        has_fix: true,
+    });
+    let fix = until(work, Step::Fix);
+    let unchanged = with_answers(
+        tree,
+        vec![Answer {
+            point,
+            how: Settled::Fixed,
+        }],
+    );
+    let next = send(&fix, &agent_ends(&fix, StepEnd::Done(unchanged)));
+    assert_eq!(next.work.phase, Phase::Doing(Step::Test));
+    assert!(next.work.hold.is_none());
+}
+
+#[test]
+fn going_on_after_a_pause_starts_a_user_attempt() {
+    let build = until(queued(), Step::Build);
+    let unchanged = StepEnd::Done(files(last_files(&build)));
+    let waiting = send(&build, &agent_ends(&build, unchanged)).work;
+    assert_eq!(waiting.continue_unchanged, Some(Step::Build));
+    let paused = wish(&waiting, Wish::Pause).work;
+    let resumed = until(wish(&paused, Wish::Go).work, Step::Build);
+    assert!(!resumed.step.expect("a build").before.automatic_continuation);
+}
+
+#[test]
+fn a_completed_build_resets_the_failure_count_before_continuing() {
+    let mut build = until(queued(), Step::Build);
+    build.counts.failed = 1;
+    let unchanged = StepEnd::Done(files(last_files(&build)));
+    let continued = until(
+        send(&build, &agent_ends(&build, unchanged)).work,
+        Step::Build,
+    );
+    assert_eq!(continued.step.expect("a continuation").attempt, 1);
 }

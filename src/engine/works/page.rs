@@ -199,6 +199,7 @@ fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
             (StepPart::Began(record), None) => {
                 let repairs = matches!(record.step, Step::Build | Step::Fix);
                 let task = Task {
+                    continued: record.before.automatic_continuation,
                     told: record.before.told,
                     had_failed_tests: is_red && repairs,
                 };
@@ -230,6 +231,7 @@ fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
 /// What an agent had to do in a step.
 #[derive(Default)]
 pub(super) struct Task {
+    pub continued: bool,
     pub told: Vec<Open>,
     /// An agent repairs them without any point that is open.
     pub had_failed_tests: bool,
@@ -260,7 +262,10 @@ pub(super) fn tried(task: &Task, end: Option<(&StepResult, Option<&Spent>)>) -> 
     };
     let told = task.told.iter().filter(|point| !not_told.contains(point));
     let told: Vec<Open> = told.cloned().collect();
-    let about = in_few_words(&told, task.had_failed_tests);
+    let mut about = in_few_words(&told, task.had_failed_tests);
+    if task.continued {
+        about.insert(0, "an automatic follow-up after no files changed".into());
+    }
     // Small findings go along without being named here.
     // The page has a list of its own for the notes of the user.
     let is_counted = |point: &Open| told.contains(point) && !matches!(point, Open::Noted { .. });
@@ -292,6 +297,9 @@ pub(super) fn how_ended(result: StepResult) -> HowEnded {
         StepResult::Said(StepEnd::Unreachable) => failed("GitHub gave no answer"),
         StepResult::Said(StepEnd::Login(_)) => failed("the agent needed a login"),
         StepResult::Said(StepEnd::GaveUp(words)) => failed(&format!("the agent gave up: {words}")),
+        StepResult::Said(StepEnd::ConversationLost) => {
+            failed("the previous agent conversation was lost")
+        }
         StepResult::Said(StepEnd::Stalled) => failed("nothing moved for too long"),
         StepResult::Said(StepEnd::Stopped) => failed("it was stopped"),
         StepResult::NotDone => failed("it was cut short and did nothing"),

@@ -93,6 +93,30 @@ fn an_agent_is_asked_once_to_take_less() {
 }
 
 #[test]
+fn an_unchanged_reduction_still_goes_back_to_inspection() {
+    let reduction = says(&inspecting(), Yield::TooMuchTidied);
+    let build = until(reduction.work, Step::Build);
+    let Event::Ended { step, end, .. } = ends(&build, StepEnd::Done(files(last_files(&build))))
+    else {
+        unreachable!("a build has ended");
+    };
+    let event = Event::Ended {
+        step,
+        end,
+        spent: Spent {
+            seconds: 1,
+            ..Spent::NO_AGENT
+        },
+    };
+
+    let testing = send(&build, &event).work;
+    assert_eq!(testing.phase, Phase::Doing(Step::Test));
+    assert_eq!(testing.tidying.less, TakeLess::Done);
+    let inspect = until(testing, Step::Inspect);
+    assert_eq!(says(&inspect, no_tidy_up()).work.phase, Phase::Dropped);
+}
+
+#[test]
 fn what_is_no_tidy_up_is_thrown_away_at_once() {
     let next = says(&inspecting(), no_tidy_up());
     assert_eq!(next.work.phase, Phase::Dropped);

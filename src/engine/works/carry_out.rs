@@ -524,6 +524,9 @@ async fn let_agent(task: &Task) -> Outcome {
     let (end, spent, told) = match task.run_agent(&place, conversation).await {
         Ok(run) => run,
         Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
+        Err(NoJob::OtherAgent) if task.record.before.automatic_continuation => {
+            return unspent(StepEnd::ConversationLost);
+        }
         Err(NoJob::OtherAgent) => return unspent(failed(other_agent())),
         Err(NoJob::Outdated) => return unspent(StepEnd::Done(Yield::Outdated)),
         Err(NoJob::Checks(about)) => {
@@ -608,7 +611,7 @@ impl Task {
         place: &WorkPlace,
         conversation: Conversation,
     ) -> Result<(AgentEnd, Spent, Told), NoJob> {
-        let (end, told) = match self.run_once(place, conversation).await {
+        let (mut end, told) = match self.run_once(place, conversation).await {
             // Nothing has failed yet. If the other one doesn't know the conversation, that is
             // noticed below.
             Err(NoJob::OtherAgent) => self.run_once(place, conversation).await?,
@@ -616,6 +619,10 @@ impl Task {
         };
         let spent = end.spent_since(self.price);
         if !end.is_conversation_lost || !conversation.is_started || self.stop.is_cancelled() {
+            return Ok((end, spent, told));
+        }
+        if self.record.before.automatic_continuation {
+            end.end = StepEnd::ConversationLost;
             return Ok((end, spent, told));
         }
         // It has to begin anew, and that is no failed try.
@@ -652,6 +659,9 @@ impl Task {
         // These two are never a matter of words.
         job.conversation = conversation;
         job.rights = rights_of(record.step, given.as_ref());
+        if record.before.automatic_continuation {
+            job.instructions.push_str("\n\nYour last attempt changed no files. Continue the work, or use the answer form to say what you need to proceed.");
+        }
         let program = job.choice.program;
         let agent_place = match record.step {
             Step::Review => {

@@ -36,6 +36,7 @@ fn record(number: u128, step: Step) -> StepRecord {
         step,
         attempt: 2,
         before: Before {
+            automatic_continuation: false,
             head: Some(sha()),
             tree: Some(Tree("t1".into())),
             conversation: Some(conversation()),
@@ -75,6 +76,7 @@ fn full() -> Work {
         begun: vec![OrderId(1)],
         next_order: OrderId(3),
         answer_retries: Vec::new(),
+        continue_unchanged: None,
         rejected: vec![Rejection {
             point: wish(),
             reason: "It is on purpose".into(),
