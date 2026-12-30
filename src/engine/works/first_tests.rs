@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::domain::proof::Written;
+use crate::domain::proof::{Form, Written, is_go_test};
 use crate::domain::weakened::{FilePair, Text, can_have_tests};
 
 /// Around the title of a test. Kotlin has the last one around a name.
@@ -27,7 +27,8 @@ pub(super) struct FirstTests {
 enum Rank {
     Named,
     InFile,
-    /// The files have all of its words, as if its name had been put together there.
+    /// The files have all of its words, as if its name had been put together there, or only a
+    /// part of it.
     MaybeInFile,
     Other,
 }
@@ -40,18 +41,37 @@ impl FirstTests {
         // A run names the same few files again and again.
         let mut ours: HashMap<&str, bool> = HashMap::new();
         tests.sort_by_cached_key(|test| {
-            let own = test.own_name();
-            if named.contains(own) || named.contains(test.short()) {
+            let own = test.own_names();
+            let is_named = own.iter().any(|name| named.contains(name));
+            if is_named || named.contains(test.short()) {
                 return Rank::Named;
             }
             let is_ours = test
                 .file()
                 .map(|file| *ours.entry(file).or_insert_with(|| self.has(file)));
-            let is_there = |word| found.contains(word);
+            let is_word = |word: &str| found.words.contains(word);
+            let is_title = |name: &str| found.titles.contains(name);
+            // A part of a test in Go often has a usual name, such as `empty`, and tests of other
+            // files have it too.
+            let is_go = test.form == Form::Go;
+            let is_there = |name: &&str| {
+                if is_go {
+                    is_go_test(name) && is_word(name)
+                } else {
+                    is_title(name) || is_word(name)
+                }
+            };
+            let may_be_there = |name: &&str| {
+                if is_go {
+                    is_title(name)
+                } else {
+                    words(name).next().is_some() && words(name).all(is_word)
+                }
+            };
             match is_ours {
                 Some(true) => Rank::InFile,
-                None if is_there(own) => Rank::InFile,
-                _ if words(own).next().is_some() && words(own).all(is_there) => Rank::MaybeInFile,
+                None if own.iter().any(is_there) => Rank::InFile,
+                _ if own.iter().any(may_be_there) => Rank::MaybeInFile,
                 _ => Rank::Other,
             }
         });
@@ -77,18 +97,35 @@ impl FirstTests {
         })
     }
 
-    /// The names of these tests, and the words of them, that stand in the files. All that the
-    /// files say can be far more.
-    fn found<'a>(&'a self, tests: &[&'a Written]) -> HashSet<&'a str> {
-        let own = tests.iter().map(|test| test.own_name());
+    /// What the files have of the names of these tests. All that they say can be far more.
+    fn found<'a>(&self, tests: &[&'a Written]) -> Found<'a> {
+        let own = tests.iter().flat_map(|test| test.own_names());
         let wanted: HashSet<&str> = own.flat_map(|own| words(own).chain([own])).collect();
         let texts = self.files().filter_map(|(_, text)| match text {
             Some(Text::Whole(text)) => Some(&**text),
             _ => None,
         });
-        let pieces = texts.flat_map(|text| words(text).chain(quoted(text)));
-        pieces.filter(|piece| wanted.contains(piece)).collect()
+        let mut found = Found::default();
+        for text in texts {
+            let words = words(text).filter_map(|word| wanted.get(word));
+            found.words.extend(words);
+            let titles = quoted(text).filter_map(|title| {
+                // Go writes a title without spaces.
+                let of_go = || wanted.get(&*title.replace(' ', "_"));
+                wanted.get(title).or_else(of_go)
+            });
+            found.titles.extend(titles);
+        }
+        found
     }
+}
+
+/// The parts of names that stand in the files.
+#[derive(Default)]
+struct Found<'a> {
+    words: HashSet<&'a str>,
+    /// Those that stand between quotes.
+    titles: HashSet<&'a str>,
 }
 
 /// A reviewer can name a test with the modules, classes or groups around it.
@@ -133,6 +170,21 @@ mod tests {
         assert_eq!(ran.tests.len(), lines.len(), "{lines:?}");
         let tests = first.sorted(ran.tests.iter().collect());
         tests.iter().map(|test| test.short().to_string()).collect()
+    }
+
+    /// Without the file, they stay as the run has them.
+    fn assert_ours_is_first(file: &FilePair, other: &str, ours: &str) {
+        let first = FirstTests {
+            changed: vec![file.clone()],
+            ..FirstTests::default()
+        };
+        let all = sorted(&first, &[other, ours]);
+        assert!(
+            ours.contains(&all[0]) && !other.contains(&all[0]),
+            "{all:?}"
+        );
+        let none = sorted(&FirstTests::default(), &[other, ours]);
+        assert_eq!(none, [&*all[1], &*all[0]]);
     }
 
     #[test]
@@ -211,18 +263,69 @@ mod tests {
                 "MoneyTest > adds() PASSED",
             ),
         ] {
-            let first = FirstTests {
-                changed: vec![changed(path, text)],
-                ..FirstTests::default()
-            };
-            let all = sorted(&first, &[other, ours]);
-            assert!(
-                ours.contains(&all[0]) && !other.contains(&all[0]),
-                "{all:?}"
-            );
-            let none = sorted(&FirstTests::default(), &[other, ours]);
-            assert_eq!(none, [&*all[1], &*all[0]], "as in the run");
+            assert_ours_is_first(&changed(path, text), other, ours);
         }
+    }
+
+    #[test]
+    fn a_part_of_a_name_in_a_changed_file_is_enough() {
+        for (path, text, other, ours) in [
+            (
+                "money_suite_test.go",
+                "func (s *PaySuite) TestVisa() {}",
+                "--- PASS: TestShopSuite/TestCard (0.00s)",
+                "--- PASS: TestPaySuite/TestVisa (0.00s)",
+            ),
+            (
+                "helper_test.go",
+                "func all(t *testing.T) { t.Run(\"takes visa\", pay) }",
+                "--- PASS: TestMoney/takes_cash (0.00s)",
+                "--- PASS: TestMoney/takes_visa#01 (0.00s)",
+            ),
+            (
+                "src/money.test.ts",
+                "it('rejects amounts > 1000', () => {}); // 5 > 1000",
+                "✓ rejects cards > 1000",
+                "✓ sums > rejects amounts > 1000",
+            ),
+            (
+                "src/money.test.ts",
+                "it(`rejects ${n} yen > 1000`, check)",
+                "✓ rejects 5 cards > 1000",
+                "✓ rejects 5 yen > 1000",
+            ),
+            (
+                "src/money.test.ts",
+                "for (const [n] of table) it(names(n), check)",
+                "✓ |web| src/shop.test.ts > adds > 1",
+                "✓ |web| src/money.test.ts > adds > 1",
+            ),
+        ] {
+            assert_ours_is_first(&changed(path, text), other, ours);
+        }
+    }
+
+    /// Many tests have a part with a usual word, so it only counts as a title, and less than the
+    /// name of the test.
+    #[test]
+    fn a_word_of_the_code_is_no_part_of_a_test_in_go() {
+        let text = "func TestVisa(t *testing.T) { t.Run(\"no card\", empty) }";
+        let first = FirstTests {
+            changed: vec![changed("visa_test.go", text)],
+            ..FirstTests::default()
+        };
+        let run = [
+            "--- PASS: TestShop/empty (0.00s)",
+            "--- PASS: TestShop/no_card (0.00s)",
+            "--- PASS: TestVisa/other (0.00s)",
+        ];
+
+        let all = sorted(&first, &run);
+
+        assert_eq!(
+            all,
+            ["TestVisa/other", "TestShop/no_card", "TestShop/empty"]
+        );
     }
 
     /// A name of a long file is likely to have only words of it.
@@ -284,6 +387,8 @@ mod tests {
             ),
             ("sums > pays 1.5 yen", "✓ a.test.ts > sums > pays 1.5 yen"),
             ("ShopTest > pays()", "ShopTest > pays() PASSED"),
+            ("TestVisa", "--- PASS: TestShop/TestVisa (0.00s)"),
+            ("pays > 5", "✓ sums > pays > 5"),
         ] {
             let first = FirstTests {
                 changed: vec![changed("src/money.rs", "fn adds() {}")],

@@ -7,7 +7,7 @@ use super::*;
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofPage, ProofState, RunBy, Seen, SeenProof, Target, Why,
 };
-use crate::domain::{Cleanliness, Gap, LineKind, LogLine};
+use crate::domain::{Cleanliness, Gap, LineKind, LogLine, NoLog};
 use crate::engine::works::Around;
 
 const CODE: &str = "pub fn pay() {}\n#[test]\nfn pays() { assert!(pay()); }\n";
@@ -274,34 +274,52 @@ async fn what_ci_has_not_said_yet_leaves_it_open() {
 /// Nearly all of them pass, and each could have stood where a run was cut.
 #[tokio::test(start_paused = true)]
 async fn a_test_of_a_large_repo_is_a_proof_wherever_it_stands() {
-    let plan = Plan {
-        has_no_tests: true,
-        ..with_test()
-    };
     let others: Vec<String> = (0..20_000)
         .map(|n| format!("test other_{n} ... ok"))
         .collect();
-    let ci = CiJob {
-        check: "build".into(),
-        job: Some(1),
-        url: None,
-    };
     for at in [0, 10_000, 20_000] {
         for (end, state) in [
-            ("ok", seen_by(RunBy::Ci(ci.clone()))),
+            ("ok", seen_by(RunBy::Us)),
             ("ignored", ProofState::Missing(Why::Skipped)),
             ("FAILED", ProofState::Missing(Why::Failed)),
         ] {
-            let ours = format!("test pays ... {end}");
-            let mut lines: Vec<&str> = others.iter().map(String::as_str).collect();
-            lines.insert(at, &ours);
-            let (stage, id) = clean(plan.clone()).await;
-            stage.world.truth().plan.logs.insert(1, log(&lines));
+            let mut lines = others.clone();
+            lines.insert(at, format!("test pays ... {end}"));
+            let plan = Plan {
+                test_lines: Some(lines),
+                ..with_test()
+            };
+            let (stage, id) = clean(plan).await;
 
-            let proof = look(&stage, id, vec![job("build", CheckState::Passed, 1)]).await;
+            let proof = look(&stage, id, Vec::new()).await;
 
             assert_eq!(proof.state, state, "{end} at {at}");
         }
+    }
+}
+
+/// Of a long log, only the end is read. So a large repo needs our own run.
+#[tokio::test(start_paused = true)]
+async fn a_long_log_of_ci_proves_nothing_but_our_own_run_does() {
+    for (has_no_tests, state) in [
+        (true, ProofState::Missing(Why::NotRead)),
+        (false, seen_by(RunBy::Us)),
+    ] {
+        let end_of_log = Log {
+            before: None,
+            missing: Some(NoLog::TooLarge),
+            ..log(&["test pays ... ok"])
+        };
+        let plan = Plan {
+            has_no_tests,
+            logs: BTreeMap::from([(1, end_of_log)]),
+            ..with_test()
+        };
+        let (stage, id) = clean(plan).await;
+
+        let proof = look(&stage, id, vec![job("build", CheckState::Passed, 1)]).await;
+
+        assert_eq!(proof.state, state);
     }
 }
 

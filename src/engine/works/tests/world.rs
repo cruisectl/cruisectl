@@ -199,6 +199,8 @@ pub struct Plan {
     pub blocked: Option<String>,
     /// The settings name no tests.
     pub has_no_tests: bool,
+    /// The lines about its tests that our own run writes, instead of a few names.
+    pub test_lines: Option<Vec<String>>,
     /// What the setup of the folder comes to, if the settings name one.
     pub setup: Option<Result<Readied, Failure>>,
     /// The guide on the main branch.

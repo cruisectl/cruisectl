@@ -68,12 +68,15 @@ impl Written {
             Form::Nextest | Form::Go | Form::Unnamed | Form::Unittest => return None,
         };
         let (file, _) = self.name.split_once(around)?;
+        // Vitest writes a project before it: `|web| src/money.test.ts`
+        let project = file.strip_prefix('|').and_then(|it| it.split_once("| "));
+        let file = project.map_or(file, |(_, file)| file);
         (Runner::of(file) != Runner::Other).then_some(file)
     }
 
-    /// Its own name, likely without what the runner writes around it. That is no proof, since
-    /// the name could have the same signs.
-    pub fn own_name(&self) -> &str {
+    /// What could be its own name, without what the runner writes around it. There are several
+    /// if the name can have the same signs. That is no proof.
+    pub fn own_names(&self) -> Vec<&str> {
         let name = self.short();
         match self.form {
             Form::Cargo | Form::Nextest => {
@@ -82,21 +85,29 @@ impl Written {
                     Some(file) => name[file.len()..].trim_start_matches(" - "),
                     None => last_of(name.split(" - ").next().unwrap_or(name), " "),
                 };
-                last_of(test.split(" (").next().unwrap_or(test), "::")
+                vec![last_of(test.split(" (").next().unwrap_or(test), "::")]
             }
-            Form::Go => name.split('/').next().unwrap_or(name),
-            Form::Unittest => name.split(" (").next().unwrap_or(name),
+            // The method of a suite stands behind it: `TestPaySuite/TestVisa`
+            Form::Go => name.split('/').map(without_count).collect(),
+            Form::Unittest => vec![name.split(" (").next().unwrap_or(name)],
             Form::Word if name.contains("::") => {
-                last_of(name.split('[').next().unwrap_or(name), "::")
+                vec![last_of(name.split('[').next().unwrap_or(name), "::")]
             }
             Form::Word => {
                 // `MoneyTest > adds(String) > [1] yen`
                 let mut parts = name.rsplit(" > ").filter(|part| !part.starts_with('['));
                 let part = parts.next().unwrap_or(name);
-                part.split('(').next().unwrap_or(part)
+                vec![part.split('(').next().unwrap_or(part)]
             }
-            Form::Mark | Form::Numbered | Form::Tap => last_of(name, " > "),
-            Form::Unnamed => name,
+            // A title can be `rejects amounts > 1000`.
+            Form::Mark | Form::Numbered | Form::Tap => {
+                let title = self.file().and_then(|_| name.split_once(" > "));
+                let title = title.map_or(name, |(_, title)| title);
+                let inner = title.rmatch_indices(" > ");
+                let inner = inner.map(|(at, around)| &title[at + around.len()..]);
+                inner.chain([title]).collect()
+            }
+            Form::Unnamed => vec![name],
         }
     }
 
@@ -110,6 +121,19 @@ impl Written {
         };
         is_test && self.end == TestEnd::Failed
     }
+}
+
+/// Of several parts with one name, Go gives each a number: `takes_visa#01`.
+fn without_count(part: &str) -> &str {
+    let split = part.rsplit_once('#');
+    let split = split.filter(|(_, count)| count.bytes().all(|byte| byte.is_ascii_digit()));
+    split.map_or(part, |(name, _)| name)
+}
+
+/// Whether Go runs a function with such a name as a test.
+pub fn is_go_test(name: &str) -> bool {
+    let mut starts = ["Test", "Fuzz", "Example"].iter();
+    starts.any(|start| name.starts_with(start))
 }
 
 fn last_of<'a>(text: &'a str, around: &str) -> &'a str {
@@ -381,11 +405,7 @@ pub const CUT: char = '…';
 /// parts with one name each has a number: `TestMoney/takes_visa#01`. So these are its cases.
 fn go<'a>(written: &'a str, name: &str, is_pass: bool) -> Option<Around<'a>> {
     let name = name.replace(' ', "_");
-    let is_test = |text: &str| {
-        let mut starts = ["Test", "Fuzz", "Example"].iter();
-        starts.any(|start| text.starts_with(start))
-    };
-    if name.is_empty() || !is_test(written) {
+    if name.is_empty() || !is_go_test(written) {
         return None;
     }
     let mut places = written.match_indices(&name).filter(|(at, _)| {

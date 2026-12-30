@@ -292,7 +292,8 @@ fn what_a_runner_writes_around_a_name_is_taken_away() {
             time: 0,
             end: PASSED,
         };
-        (test.own_name().to_string(), test.file().map(String::from))
+        let names = test.own_names();
+        (names.join(" | "), test.file().map(String::from))
     };
     for (form, name, own, file) in [
         (Form::Cargo, "adds", "adds", None),
@@ -304,7 +305,14 @@ fn what_a_runner_writes_around_a_name_is_taken_away() {
             Some("src/money.rs"),
         ),
         (Form::Nextest, "shop::pay money::adds", "adds", None),
-        (Form::Go, "TestMoney/takes_visa", "TestMoney", None),
+        (Form::Go, "TestMoney", "TestMoney", None),
+        (
+            Form::Go,
+            "TestMoney/TestCard/takes_visa#01",
+            "TestMoney | TestCard | takes_visa",
+            None,
+        ),
+        (Form::Go, "TestMoney/issue#a", "TestMoney | issue#a", None),
         (
             Form::Word,
             "a/test_money.py::TestMoney::test_adds[b::c]",
@@ -327,10 +335,21 @@ fn what_a_runner_writes_around_a_name_is_taken_away() {
         (
             Form::Mark,
             "src/money.test.ts > sums > adds money",
-            "adds money",
+            "adds money | sums > adds money",
             Some("src/money.test.ts"),
         ),
-        (Form::Mark, "sums > adds money", "adds money", None),
+        (
+            Form::Mark,
+            "|web| src/money.test.ts > takes a > 5",
+            "5 | takes a > 5",
+            Some("src/money.test.ts"),
+        ),
+        (
+            Form::Mark,
+            "sums > adds money",
+            "adds money | sums > adds money",
+            None,
+        ),
         (Form::Tap, "adds money", "adds money", None),
         (Form::Unnamed, "a/test_money.py", "a/test_money.py", None),
     ] {
