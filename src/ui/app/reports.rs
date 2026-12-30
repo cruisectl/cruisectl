@@ -10,7 +10,7 @@ use jiff::civil::Date;
 use super::dialogs::Dialog;
 use super::menu::Menu;
 use super::questions::Question;
-use super::{App, Effect, Engine, NewFile, Note, SavedFile};
+use super::{App, Effect, NewFile, SavedFile};
 use crate::domain::report::{Detail, Period, ReportOf, Zone};
 use crate::domain::{Person, StoryService, Subject};
 use crate::ui::browser;
@@ -122,7 +122,7 @@ impl App {
             }
             Ok(DaysCommand::Save(name)) => self.save_as(&name),
             Err(why) => {
-                self.messages.fail(&why);
+                self.front.messages.fail(&why);
                 Vec::new()
             }
         }
@@ -133,7 +133,7 @@ impl App {
         match Period::of_days(first, last, &self.time_zone) {
             Ok(period) => Some(ReportOf::Days(period)),
             Err(why) => {
-                self.messages.fail(&why.to_string());
+                self.front.messages.fail(&why.to_string());
                 None
             }
         }
@@ -204,7 +204,9 @@ impl App {
     /// It was about somebody else.
     pub(super) fn forget_reports(&mut self) {
         self.forget_report_texts();
-        self.dialogs.retain(|dialog| !dialog.is_about_report());
+        self.front
+            .dialogs
+            .retain(|dialog| !dialog.is_about_report());
         self.looks.forget_reports();
         if let Some(screen) = self.report_screen() {
             screen.forget();
@@ -244,31 +246,36 @@ impl App {
     }
 
     fn read_report_again(&mut self, at: &Subject) {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return;
         }
         if self.looks.awaited() == Some(at) {
-            self.messages.inform("The report is on its way already.");
+            self.front
+                .messages
+                .inform("The report is on its way already.");
             return;
         }
         self.looks.read_again(at);
-        self.messages.inform("Putting the report together again.");
+        self.front
+            .messages
+            .inform("Putting the report together again.");
     }
 
     /// Addresses come from outside, so only pages of Jira and GitHub are opened.
     pub(super) fn open_deed(&mut self, link: Option<String>) -> Vec<Effect> {
         let Some(link) = link else {
-            self.messages.inform("This row has no page.");
+            self.front.messages.inform("This row has no page.");
             return Vec::new();
         };
         if self.demo {
             let text = "What was done in the demo has no page.";
-            self.messages.inform(text);
+            self.front.messages.inform(text);
             return Vec::new();
         }
         if let Some(page) = browser::page_on_github(&link) {
-            self.messages.inform("Opening the page in the browser.");
+            self.front
+                .messages
+                .inform("Opening the page in the browser.");
             return vec![Effect::Browse(page)];
         }
         self.browse("this row", |site| browser::address(&link, site))
@@ -276,7 +283,7 @@ impl App {
 
     fn say_not_open(&mut self) {
         let offer = Target::Typed(":report");
-        self.messages.inform_with(NOT_OPEN, Some(offer));
+        self.front.messages.inform_with(NOT_OPEN, Some(offer));
     }
 
     /// Lets the user choose between the kinds of file, and shows their names.
@@ -285,7 +292,7 @@ impl App {
             return self.say_not_open();
         };
         let Some(name) = screen.name_of_file() else {
-            return self.messages.inform(NOT_HERE);
+            return self.front.messages.inform(NOT_HERE);
         };
         let entry = |format: Format, what: &str| {
             let label = format!("{name}.{} {what}", format.ending());
@@ -305,7 +312,7 @@ impl App {
 
     pub(super) fn list_choices(&mut self, title: &str, entries: Vec<(String, Target)>) {
         let menu = Menu::new(title, entries, self.subject());
-        self.dialogs.extend(menu.map(Dialog::Menu));
+        self.front.dialogs.extend(menu.map(Dialog::Menu));
     }
 
     /// Where a file goes that the user calls so.
@@ -320,7 +327,7 @@ impl App {
     pub(super) fn save_report(&mut self, format: Format) -> Vec<Effect> {
         let name = self.open_report().and_then(ReportScreen::name_of_file);
         let Some(name) = name else {
-            self.messages.inform(NOT_HERE);
+            self.front.messages.inform(NOT_HERE);
             return Vec::new();
         };
         self.save_as(&format!("{name}.{}", format.ending()))
@@ -329,7 +336,7 @@ impl App {
     fn save_as(&mut self, name: &str) -> Vec<Effect> {
         let path = self.path_of(name);
         let Some(format) = Format::of(&path).filter(|_| !name.ends_with('/')) else {
-            self.messages.fail(OTHER_ENDING);
+            self.front.messages.fail(OTHER_ENDING);
             return Vec::new();
         };
         let Some(screen) = self.open_report() else {
@@ -339,7 +346,7 @@ impl App {
         let for_client = screen.is_for_client();
         if let Some((id, text)) = screen.text_to_save() {
             if format == Format::Csv {
-                self.messages.fail(NO_TABLE);
+                self.front.messages.fail(NO_TABLE);
                 return Vec::new();
             }
             return self.write(NewFile {
@@ -351,7 +358,7 @@ impl App {
         }
         let hours = screen.hours_on_page();
         let Some(text) = screen.text(format) else {
-            self.messages.inform(NOT_HERE);
+            self.front.messages.inform(NOT_HERE);
             return Vec::new();
         };
         self.write(NewFile {
@@ -378,9 +385,9 @@ impl App {
             Ok(SavedFile::NeedsPandoc(why)) => self.offer_markdown(&file, &why),
             Ok(SavedFile::IsThere(behind)) => {
                 let question = Question::replace_file(file, behind);
-                self.ask_later(question);
+                self.front.ask_later(question);
             }
-            Err(why) => self.messages.fail(&why),
+            Err(why) => self.front.messages.fail(&why),
         }
     }
 
@@ -403,7 +410,7 @@ impl App {
             FileAbout::Slides(slides) => return self.on_slides_saved(&path, slides, gaps),
         };
         let client = if for_client { " for a client:" } else { "" };
-        self.messages.inform(&format!("Saved{client} {path}"));
+        self.front.messages.inform(&format!("Saved{client} {path}"));
     }
 }
 

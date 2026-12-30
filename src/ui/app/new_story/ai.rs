@@ -4,7 +4,7 @@
 use uuid::Uuid;
 
 use super::answers::NAME;
-use super::{App, Effect, Engine, Note, What, Yes};
+use super::{App, Effect, What, Yes};
 use crate::domain::{
     AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, ManyStories,
     StoryAnswer, StoryKey, StoryRequest, Subject, Unsaved, UnsavedStage,
@@ -140,29 +140,28 @@ impl App {
         account: Option<JiraAccount>,
         request: AiRequest,
     ) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         match &request {
-            AiRequest::Suggest { .. } => self.messages.inform(LOOKS),
-            AiRequest::Check { .. } => self.messages.inform(CHECKS),
-            AiRequest::CountChecks { .. } => self.messages.inform(READS),
-            AiRequest::CheckMany { .. } => self.messages.inform(CHECKS_MANY),
-            AiRequest::Improve { story, .. } => self.messages.inform(&format!(
+            AiRequest::Suggest { .. } => self.front.messages.inform(LOOKS),
+            AiRequest::Check { .. } => self.front.messages.inform(CHECKS),
+            AiRequest::CountChecks { .. } => self.front.messages.inform(READS),
+            AiRequest::CheckMany { .. } => self.front.messages.inform(CHECKS_MANY),
+            AiRequest::Improve { story, .. } => self.front.messages.inform(&format!(
                 "The AI rewrites {story}. You see the change before Jira gets it. Type :improve on \
                  it again to stop."
             )),
-            AiRequest::Hints { pr, .. } => self.messages.inform(&format!(
+            AiRequest::Hints { pr, .. } => self.front.messages.inform(&format!(
                 "The AI looks at #{}. Only you see its hints. :hints again stops it.",
                 pr.number
             )),
-            AiRequest::Split { pr, .. } => self.messages.inform(&format!(
+            AiRequest::Split { pr, .. } => self.front.messages.inform(&format!(
                 "The AI looks at how to split #{}. Only you see what it says. :split again stops \
                  it.",
                 pr.number
             )),
-            AiRequest::Replies { pr, .. } => self.messages.inform(&format!(
+            AiRequest::Replies { pr, .. } => self.front.messages.inform(&format!(
                 "The AI prepares answers to the comments in #{}. Only you see them. :answers \
                  again stops it.",
                 pr.number
@@ -174,16 +173,16 @@ impl App {
                      stop it."
                 );
                 let text = self.with_keys(text);
-                self.messages.inform(&text);
+                self.front.messages.inform(&text);
             }
-            AiRequest::Report { .. } => self.messages.inform(WRITES),
-            AiRequest::Slides { .. } => self.messages.inform(WRITES_SLIDES),
-            _ => self.messages.inform(STARTS),
+            AiRequest::Report { .. } => self.front.messages.inform(WRITES),
+            AiRequest::Slides { .. } => self.front.messages.inform(WRITES_SLIDES),
+            _ => self.front.messages.inform(STARTS),
         }
         let story = StoryRequest::Ai(request.clone());
         let effect = self.ask(account.clone(), story, What::Ai, "The story");
         self.ai.asked.push(Request {
-            ask: self.last_ask,
+            ask: self.front.last_ask,
             account,
             wanted: request,
         });
@@ -219,8 +218,7 @@ impl App {
         request: AiRequest,
         name: &str,
     ) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let account = self.account();
@@ -396,24 +394,28 @@ impl App {
     }
 
     fn on_ideas(&mut self, account: Option<JiraAccount>, ideas: AiIdeas) {
-        self.messages.forget_news();
+        self.front.messages.forget_news();
         let ideas = Ideas::new(account, ideas);
-        self.dialogs
+        self.front
+            .dialogs
             .extend(ideas.map(|ideas| Dialog::Ideas(Box::new(ideas))));
     }
 
     fn ideas_with(&mut self, request: &AiRequest) -> Option<&mut Ideas> {
         let ids = notes_of(request);
-        self.dialogs.iter_mut().find_map(|dialog| match dialog {
-            Dialog::Ideas(ideas) if ideas.has_sent(&ids) => Some(&mut **ideas),
-            _ => None,
-        })
+        self.front
+            .dialogs
+            .iter_mut()
+            .find_map(|dialog| match dialog {
+                Dialog::Ideas(ideas) if ideas.has_sent(&ids) => Some(&mut **ideas),
+                _ => None,
+            })
     }
 
     /// These are drafts now, so they leave the box. The box goes with the last one
     /// that was picked.
     fn settle_ideas(&mut self, ids: &[Uuid]) {
-        self.dialogs.retain_mut(|dialog| match dialog {
+        self.front.dialogs.retain_mut(|dialog| match dialog {
             Dialog::Ideas(ideas) if ideas.has_sent(ids) => !ideas.settle(ids),
             _ => true,
         });
@@ -428,18 +430,16 @@ impl App {
     }
 
     pub(in crate::ui::app) fn on_ideas_wish(&mut self, wish: Wish) -> Vec<Effect> {
-        let Some(Dialog::Ideas(ideas)) = self.dialogs.front() else {
+        let Some(Dialog::Ideas(ideas)) = self.front.dialogs.front() else {
             return Vec::new();
         };
         let account = ideas.account.clone();
-        let is_connected = self.engine == Engine::Connected;
-        if wish != Wish::Nothing && wish != Wish::Close && !is_connected {
-            self.note = Some(Note::NoEngine);
+        if wish != Wish::Nothing && wish != Wish::Close && !self.front.finds_engine() {
             return Vec::new();
         }
         match wish {
             Wish::Write(notes) => {
-                if let Some(Dialog::Ideas(ideas)) = self.dialogs.front_mut() {
+                if let Some(Dialog::Ideas(ideas)) = self.front.dialogs.front_mut() {
                     ideas.send(&notes);
                 }
                 let request = AiRequest::Write {
@@ -455,7 +455,7 @@ impl App {
                 };
                 let short = fit(&title, NAME);
                 let text = format!("“{short}” won't be suggested again. u brings it back.");
-                self.messages.inform(&text);
+                self.front.messages.inform(&text);
                 let request = StoryRequest::Ai(AiRequest::Reject { title });
                 vec![self.ask(account, request, What::Idea, "The suggestion")]
             }
@@ -463,16 +463,16 @@ impl App {
                 let Some(title) = self.change_ideas(Ideas::restore) else {
                     return Vec::new();
                 };
-                self.messages.forget_news();
+                self.front.messages.forget_news();
                 let request = StoryRequest::Ai(AiRequest::Restore { title });
                 vec![self.ask(account, request, What::Idea, "The suggestion")]
             }
             Wish::Close => {
                 // Without the box, `u` means something else.
-                if let Some(Dialog::Ideas(ideas)) = self.dialogs.pop_front()
+                if let Some(Dialog::Ideas(ideas)) = self.front.dialogs.pop_front()
                     && ideas.can_restore()
                 {
-                    self.messages.forget_news();
+                    self.front.messages.forget_news();
                 }
                 Vec::new()
             }
@@ -481,7 +481,7 @@ impl App {
     }
 
     fn change_ideas(&mut self, change: fn(&mut Ideas) -> Option<String>) -> Option<String> {
-        match self.dialogs.front_mut() {
+        match self.front.dialogs.front_mut() {
             Some(Dialog::Ideas(ideas)) => change(ideas),
             _ => None,
         }
@@ -510,7 +510,7 @@ impl App {
             return;
         };
         let ask = asked.ask;
-        self.messages.forget_news();
+        self.front.messages.forget_news();
         let kept_picks = self.settle_request(&asked, unsaved);
         asked.wanted = without(asked.wanted, unsaved);
         let yes = match asked.wanted {
@@ -519,7 +519,7 @@ impl App {
         };
         let ids = notes_of(&asked.wanted);
         if kept_picks {
-            self.messages.fail(KEPT_PICKS);
+            self.front.messages.fail(KEPT_PICKS);
         }
         self.ai.waiting.push(Request {
             wanted: with_consent(asked.wanted, target),
@@ -532,7 +532,7 @@ impl App {
             _ => NOTES_ARE_THERE,
         });
         // The picks that weren't saved are in the box, which waited for this.
-        self.ask_before(question, |dialog| {
+        self.front.ask_before(question, |dialog| {
             kept_picks && matches!(dialog, Dialog::Ideas(_))
         });
     }
@@ -561,12 +561,13 @@ impl App {
         let waiting = &mut self.ai.waiting;
         let reports = waiting.extract_if(.., |one| one.report().is_some());
         let asks: Vec<u64> = reports.map(|one| one.ask).collect();
-        self.dialogs
+        self.front
+            .dialogs
             .retain(|dialog| !asks.iter().any(|ask| dialog.lets_ai(*ask)));
     }
 
     fn on_ai_ended(&mut self, asked: Option<&Request>, result: AiResult) {
-        self.messages.forget_news();
+        self.front.messages.forget_news();
         if let Some(asked) = asked {
             self.settle_request(asked, &result.unsaved);
         }
@@ -583,9 +584,9 @@ impl App {
         };
         let text = format!("{}{back}", result.text);
         if result.is_ok {
-            self.messages.inform_with(&text, offer);
+            self.front.messages.inform_with(&text, offer);
         } else {
-            self.messages.fail_with(&text, offer);
+            self.front.messages.fail_with(&text, offer);
         }
     }
 
@@ -627,7 +628,7 @@ impl App {
         for asked in &lost.asked {
             let text = self.what_is_lost(&asked.wanted);
             let text = self.with_keys(text.into());
-            self.messages.fail(&text);
+            self.front.messages.fail(&text);
             self.on_ai_failed(Some(asked));
         }
     }

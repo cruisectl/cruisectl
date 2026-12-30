@@ -28,11 +28,11 @@ impl App {
             (None, _) => (open + count.saturating_sub(1)) % count.max(1),
         };
         match screens.get(wanted) {
-            Some((_, id)) if self.is_in_front(*id) => self.messages.inform(OPEN_ALREADY),
+            Some((_, id)) if self.is_in_front(*id) => self.front.messages.inform(OPEN_ALREADY),
             Some((_, id)) => self.show(*id),
             None => {
                 let text = format!("There are {count} screens at the top.");
-                self.messages.inform(&text);
+                self.front.messages.inform(&text);
             }
         }
         true

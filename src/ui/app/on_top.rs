@@ -215,7 +215,7 @@ impl App {
             let Some(refusal) = own.refusal else {
                 return Some(self.run_own(cmd));
             };
-            self.messages.inform(refusal.says);
+            self.front.messages.inform(refusal.says);
             return Some(Vec::new());
         }
         let reader = top.page.reader_mut();
@@ -228,15 +228,15 @@ impl App {
                 reader.begin_search();
                 self.prompt = Some(Prompt::new(Kind::Filter, &self.typed_filters));
             }
-            Cmd::Filter => self.messages.inform(NOTHING_TO_SEARCH),
+            Cmd::Filter => self.front.messages.inform(NOTHING_TO_SEARCH),
             Cmd::NextMatch | Cmd::PreviousMatch if !reader.is_searching() => {
-                self.messages.inform(SEARCH_FIRST);
+                self.front.messages.inform(SEARCH_FIRST);
             }
             Cmd::Reload => return Some(self.look_again()),
-            Cmd::Open => self.messages.inform(NOTHING_TO_OPEN),
+            Cmd::Open => self.front.messages.inform(NOTHING_TO_OPEN),
             Cmd::NextMatch | Cmd::PreviousMatch => reader.on_cmd(cmd),
-            Cmd::MoveLeft | Cmd::MoveRight => self.messages.inform(UP_AND_DOWN),
-            cmd if reader.has_nothing_for(cmd) => self.messages.inform(ALL_IN_VIEW),
+            Cmd::MoveLeft | Cmd::MoveRight => self.front.messages.inform(UP_AND_DOWN),
+            cmd if reader.has_nothing_for(cmd) => self.front.messages.inform(ALL_IN_VIEW),
             cmd if cmd.goes_through_rows() => reader.on_cmd(cmd),
             cmd => self.say_what_to_close(cmd),
         }
@@ -255,17 +255,17 @@ impl App {
             Some(keys) => format!("Close this page first, then press {keys}."),
             None => "Close this page first, then try again.".into(),
         };
-        self.messages.inform(&text);
+        self.front.messages.inform(&text);
     }
 
     /// The same as for what a form shows.
     pub(super) fn ask_for_page_on_top(&mut self, now: Timestamp) -> Option<Effect> {
-        let ask = self.last_ask + 1;
+        let ask = self.front.last_ask + 1;
         let top = self.on_top.as_mut()?;
         let wanted = [top.looks_at()];
         let at = top.looks.due(&wanted, now)?;
         top.looks.ask(ask, at.clone(), &wanted, now);
-        self.last_ask = ask;
+        self.front.last_ask = ask;
         self.lose_other_looks(ask);
         Some(Effect::Send(ToEngine::Look { ask, at }))
     }

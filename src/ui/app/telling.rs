@@ -5,7 +5,7 @@ use super::dialogs::Dialog;
 use super::pane_input::sent;
 use super::pasting::with_hidden_shown;
 use super::questions::{Answer, Question};
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect};
 use crate::domain::work::Noted;
 use crate::domain::{Session, SessionState, Wants, notes_in_words};
 use crate::protocol::{DraftRequest, MAX_INPUT};
@@ -93,7 +93,7 @@ impl App {
         match form {
             Ok(form) => self.show_form(form, None),
             Err(why) => {
-                self.messages.inform(why);
+                self.front.messages.inform(why);
                 Vec::new()
             }
         }
@@ -101,8 +101,7 @@ impl App {
 
     /// Shows the terminal with the whole message in front of it.
     pub(super) fn ask_to_give(&mut self, giving: Giving) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let text = message(&giving.notes);
@@ -114,7 +113,7 @@ impl App {
             Some(session) => why_not(session),
         };
         if let Some(why) = refused {
-            self.messages.inform(why);
+            self.front.messages.inform(why);
             return Vec::new();
         }
         let id = giving.session;
@@ -138,7 +137,7 @@ impl App {
         let lines = [first, String::new()].into_iter().chain(lines);
         let question = Question::new(lines.collect(), Answer::Give(Box::new(giving), doubt));
         let question = question.after_no(NOTHING_PASTED);
-        self.dialogs.push_front(Dialog::Question(question));
+        self.front.dialogs.push_front(Dialog::Question(question));
         Vec::new()
     }
 
@@ -165,7 +164,7 @@ impl App {
         });
         if let Some(why) = refused {
             let why = self.with_keys(why.into());
-            self.messages.fail(&why);
+            self.front.messages.fail(&why);
             return Vec::new();
         }
         let doubt = self.agent(id).and_then(doubt_about);
@@ -186,7 +185,7 @@ impl App {
             session: id,
             notes: giving.notes.clone(),
         };
-        self.messages.inform(PASTED);
+        self.front.messages.inform(PASTED);
         let mut effects = sent(told.unwrap_or_default());
         effects.extend(self.ask_draft(request).map(|(_, effect)| effect));
         effects

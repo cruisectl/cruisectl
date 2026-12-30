@@ -14,7 +14,7 @@ impl App {
         self.hits.clear();
         self.last_click = None;
         self.undo = None;
-        self.messages.engine = News::default();
+        self.front.messages.engine = News::default();
         for page in &mut self.pages {
             page.screen.forget_items();
         }
@@ -22,7 +22,7 @@ impl App {
             sent.forget_account();
         }
         self.close_agent_form();
-        self.dialogs.retain(|dialog| !dialog.is_about_story());
+        self.front.dialogs.retain(|dialog| !dialog.is_about_story());
         self.forget_reports();
         self.forget_slides();
         self.forget_hours();
@@ -50,7 +50,7 @@ impl App {
             }
         }
         if !closed.is_empty() {
-            self.messages.inform(&self.says(STORY_CLOSED));
+            self.front.messages.inform(&self.says(STORY_CLOSED));
         }
         for pane in closed {
             self.panes.leave(pane);

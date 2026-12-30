@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::questions::{Answer, Question};
 use super::start_agent::Asked;
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect, Engine};
 use crate::domain::{AgentRequest, StoryKey};
 use crate::ui::text::clean;
 
@@ -31,29 +31,28 @@ impl App {
     /// For the key, on this session or on none.
     pub(super) fn go_on_with(&mut self, session: Option<Uuid>) -> Vec<Effect> {
         let Some(id) = session else {
-            self.messages.inform(NOTHING);
+            self.front.messages.inform(NOTHING);
             return Vec::new();
         };
         if let Some((problem, _)) = self.why_not_go_on(id) {
-            self.messages.inform(problem);
+            self.front.messages.inform(problem);
             return Vec::new();
         }
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let Some(story) = self.agent(id).map(|agent| agent.story.clone()) else {
             return Vec::new();
         };
         let effect = self.ask_agent(story, AgentRequest::Resume(id), None);
-        self.messages.inform(GOES_ON);
+        self.front.messages.inform(GOES_ON);
         vec![effect]
     }
 
     /// The user has seen the command and the files when the agent started, but not that this
     /// takes so long now.
     pub(super) fn on_sets_up(&mut self, story: StoryKey, session: Uuid, minutes: u32) {
-        self.messages.inform(&format!(
+        self.front.messages.inform(&format!(
             "Going on with {}. The setup may run again first, for up to {minutes} min.",
             clean(&story.0)
         ));
@@ -62,9 +61,9 @@ impl App {
 
     pub(super) fn go_on_after_setup(&mut self) -> Vec<Effect> {
         let all = std::mem::take(&mut self.agents.set_up);
-        if self.engine != Engine::Connected {
+        if self.front.engine != Engine::Connected {
             if !all.is_empty() {
-                self.messages.fail(NOT_ON);
+                self.front.messages.fail(NOT_ON);
             }
             return Vec::new();
         }
@@ -92,13 +91,14 @@ impl App {
 
     /// Shows the new session where the old one was, unless the user is elsewhere by now.
     pub(super) fn on_gone_on(&mut self, old: Uuid, new: Uuid, asked: &Asked) {
-        let is_free = !self.is_covered() && self.prompt.is_none() && self.dialogs.is_empty();
+        let is_free = !self.is_covered() && self.prompt.is_none() && self.front.dialogs.is_empty();
         if is_free && self.current_session() == Some(old) {
             // What the user still types was meant for something else.
             self.open_pane(new, false);
         } else {
             let story = clean(&asked.story.0);
-            self.messages
+            self.front
+                .messages
                 .inform(&format!("The agent goes on with {story}. It's in :agents."));
         }
     }
@@ -109,11 +109,11 @@ impl App {
         let after = "Copy this command? Run it in a terminal, then try again here.";
         paragraphs.extend([String::new(), clean(&command), String::new(), after.into()]);
         let question = Question::new(paragraphs, Answer::Command(command));
-        self.ask_later(question);
+        self.front.ask_later(question);
     }
 
     pub(super) fn copy_command(&mut self, command: String) -> Vec<Effect> {
-        self.messages.inform(COPIED);
+        self.front.messages.inform(COPIED);
         vec![Effect::Copy(command)]
     }
 }

@@ -222,7 +222,7 @@ impl App {
     /// `None` if the command has nothing to do with a work here.
     pub(super) fn run_on_works(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         if let Some(why) = self.why_no_work(cmd).or_else(|| self.why_no_pr(cmd)) {
-            self.messages.inform(why);
+            self.front.messages.inform(why);
             return Some(Vec::new());
         }
         if !self.is_for_work(cmd) {
@@ -239,7 +239,7 @@ impl App {
         if let Some(why) = refused {
             let offer = self.offer_in(&why);
             let why = self.with_keys(why);
-            self.messages.inform_with(&why, offer);
+            self.front.messages.inform_with(&why, offer);
             return Some(Vec::new());
         }
         let form = match cmd {
@@ -249,8 +249,7 @@ impl App {
         };
         if let Some(form) = form {
             // All that it shows comes from the engine.
-            if self.engine != Engine::Connected {
-                self.note = Some(Note::NoEngine);
+            if !self.front.finds_engine() {
                 return Some(Vec::new());
             }
             return Some(self.show_form(form, None));
@@ -303,7 +302,7 @@ impl App {
                 Ok(question) => question,
                 Err(why) => {
                     let why = self.with_keys(why.into());
-                    self.ask_to_wait(&why);
+                    self.front.ask_to_wait(&why);
                     return Some(Vec::new());
                 }
             },
@@ -316,7 +315,7 @@ impl App {
                 Question::new(lines.collect(), Answer::Tell(Box::new(wish)))
             }
         };
-        self.dialogs.push_front(Dialog::Question(question));
+        self.front.dialogs.push_front(Dialog::Question(question));
         Some(Vec::new())
     }
 
@@ -336,13 +335,13 @@ impl App {
             Place::List | Place::Loading => Err(STILL_READS),
         };
         match folder {
-            Ok(_) if self.engine != Engine::Connected => {
-                self.note = Some(Note::NoEngine);
+            Ok(_) if self.front.engine != Engine::Connected => {
+                self.front.note = Some(Note::NoEngine);
                 Vec::new()
             }
             Ok(folder) => self.start_shell(folder),
             Err(why) => {
-                self.messages.inform(why);
+                self.front.messages.inform(why);
                 Vec::new()
             }
         }
@@ -414,8 +413,7 @@ impl App {
 
     /// Without an engine nothing is sent, and the user hears why.
     pub(super) fn ask_works(&mut self, request: WorkRequest) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         self.number_work(request).into_iter().collect()
@@ -481,7 +479,7 @@ impl App {
         if let Some(place) = secrets_in(&request).filter(|_| !is_agreed) {
             let yes = Answer::TellAsItIs(Box::new(request));
             let question = Dialog::Question(Question::with_secrets(place, yes));
-            self.dialogs.push_front(question);
+            self.front.dialogs.push_front(question);
             return Vec::new();
         }
         let effects = self.ask_works(request);
@@ -521,17 +519,17 @@ impl App {
                     self.offer_way_back(work);
                 }
                 if !text.is_empty() {
-                    self.messages.inform(&text);
+                    self.front.messages.inform(&text);
                 }
             }
             ActionOutcome::Failed(text) | ActionOutcome::Busy(text) => {
                 self.refuse_form(id);
-                self.messages.fail(&text);
+                self.front.messages.fail(&text);
             }
             // The engine asks nothing about a work.
             _ => {
                 self.reopen_form(id);
-                self.messages.fail(UNKNOWN_RESULT);
+                self.front.messages.fail(UNKNOWN_RESULT);
             }
         }
     }
@@ -583,7 +581,7 @@ impl App {
             return;
         };
         let mut changed = Vec::new();
-        for (index, dialog) in self.dialogs.iter().enumerate() {
+        for (index, dialog) in self.front.dialogs.iter().enumerate() {
             let Dialog::Question(question) = dialog else {
                 continue;
             };
@@ -600,9 +598,9 @@ impl App {
         // From the end, so that the other places still count.
         for (index, now) in changed.into_iter().rev() {
             match now {
-                Ok(question) => self.dialogs[index] = Dialog::Question(question),
+                Ok(question) => self.front.dialogs[index] = Dialog::Question(question),
                 Err(why) => {
-                    self.dialogs.remove(index);
+                    self.front.dialogs.remove(index);
                     self.inform_with_keys(why);
                 }
             }
@@ -612,12 +610,12 @@ impl App {
     pub(super) fn lose_works(&mut self) {
         for asked in std::mem::take(&mut self.works_asked) {
             match asked.request {
-                WorkRequest::Start(order) => self.messages.fail(&unclear_work(&order.story)),
+                WorkRequest::Start(order) => self.front.messages.fail(&unclear_work(&order.story)),
                 WorkRequest::PutAway(_) => {
                     self.read_noticed_again();
-                    self.messages.fail(NOTES_UNKNOWN);
+                    self.front.messages.fail(NOTES_UNKNOWN);
                 }
-                _ => self.messages.fail(UNKNOWN_RESULT),
+                _ => self.front.messages.fail(UNKNOWN_RESULT),
             }
         }
     }

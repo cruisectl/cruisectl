@@ -2,7 +2,7 @@
 
 use super::dialogs::Dialog;
 use super::questions::{Answer, Question};
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect};
 use crate::domain::Subject;
 use crate::domain::put_aside::{
     AsideDeletion, AsideEntry, AsideKind, AsideMark, OnlyAside, PutBack, RescuedWork,
@@ -105,7 +105,7 @@ impl App {
                 let what = AsideDeed::PutBack;
                 let wish = Answer::Aside(Box::new(AsideWish { entry, what }));
                 let question = Question::new(lines, wish);
-                self.dialogs.push_front(Dialog::Question(question));
+                self.front.dialogs.push_front(Dialog::Question(question));
                 Some(Vec::new())
             }
             // The engine says what would be lost, and that comes with the question.
@@ -119,8 +119,7 @@ impl App {
 
     /// Without an engine nothing is sent, and the user hears why.
     pub(super) fn ask_about_aside(&mut self, wish: AsideWish) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let id = wish.entry.id.clone();
@@ -130,11 +129,10 @@ impl App {
             .iter()
             .any(|(_, asked)| asked.entry.id == id)
         {
-            self.messages.inform(STILL_AT_IT);
+            self.front.messages.inform(STILL_AT_IT);
             return Vec::new();
         }
-        self.last_ask += 1;
-        let ask = self.last_ask;
+        let ask = self.front.next_ask();
         let (text, message) = match &wish.what {
             AsideDeed::PutBack => (PUTS_BACK, ToEngine::PutBack { ask, id }),
             AsideDeed::Delete(agreed) => {
@@ -143,7 +141,7 @@ impl App {
                 (text, ToEngine::DeleteAside { ask, id, agreed })
             }
         };
-        self.messages.inform(text);
+        self.front.messages.inform(text);
         self.saved_work.0.push((ask, wish));
         vec![Effect::Send(message)]
     }
@@ -162,11 +160,11 @@ impl App {
         if self.saved_work.take(ask).is_none() {
             return;
         }
-        self.messages.take_back(PUTS_BACK);
+        self.front.messages.take_back(PUTS_BACK);
         self.looks.read_again(&Subject::PutAside);
         match answer {
-            Ok(back) => self.messages.inform(&where_it_is(&back)),
-            Err(why) => self.messages.fail(&why),
+            Ok(back) => self.front.messages.inform(&where_it_is(&back)),
+            Err(why) => self.front.messages.fail(&why),
         }
     }
 
@@ -174,8 +172,8 @@ impl App {
         let Some(wish) = self.saved_work.take(ask) else {
             return;
         };
-        self.messages.take_back(LOOKS);
-        self.messages.take_back(DELETES);
+        self.front.messages.take_back(LOOKS);
+        self.front.messages.take_back(DELETES);
         self.looks.read_again(&Subject::PutAside);
         match answer.map(|deletion| *deletion) {
             Ok(AsideDeletion::Asks { only, mark }) => {
@@ -184,19 +182,20 @@ impl App {
                 let what = AsideDeed::Delete(Some(mark));
                 let wish = AsideWish { what, ..wish };
                 let question = Question::new(lines, Answer::Aside(Box::new(wish)));
-                self.ask_later(question);
+                self.front.ask_later(question);
             }
             Ok(AsideDeletion::Deleted { rest: None }) => {
-                self.messages
+                self.front
+                    .messages
                     .inform(&format!("Deleted {}.", name(&wish.entry)));
             }
-            Ok(AsideDeletion::Deleted { rest: Some(rest) }) => self.messages.fail(&format!(
+            Ok(AsideDeletion::Deleted { rest: Some(rest) }) => self.front.messages.fail(&format!(
                 "Deleted {}, but not all of it. The rest is in {}, and cruisectl tries again when \
                  the engine starts.",
                 name(&wish.entry),
                 rest
             )),
-            Err(why) => self.messages.fail(&why),
+            Err(why) => self.front.messages.fail(&why),
         }
     }
 
@@ -204,10 +203,10 @@ impl App {
     pub(super) fn lose_aside_wishes(&mut self) {
         for (_, wish) in std::mem::take(&mut self.saved_work).0 {
             match wish.what {
-                AsideDeed::PutBack => self.messages.fail(PUT_BACK_UNKNOWN),
-                AsideDeed::Delete(Some(_)) => self.messages.fail(DELETION_UNKNOWN),
+                AsideDeed::PutBack => self.front.messages.fail(PUT_BACK_UNKNOWN),
+                AsideDeed::Delete(Some(_)) => self.front.messages.fail(DELETION_UNKNOWN),
                 // It only looked.
-                AsideDeed::Delete(None) => self.messages.take_back(LOOKS),
+                AsideDeed::Delete(None) => self.front.messages.take_back(LOOKS),
             }
         }
     }

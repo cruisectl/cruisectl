@@ -179,7 +179,7 @@ impl App {
             // Nobody misses a second step back, or news that they haven't read yet.
             let is_back = cmd_of(&hit.target) == Some(Cmd::Back);
             if !is_back && !matches!(hit.target, Target::News(_)) {
-                self.messages.inform(TOO_SOON);
+                self.front.messages.inform(TOO_SOON);
             }
             return Vec::new();
         }
@@ -228,11 +228,11 @@ impl App {
     /// What is there, and forgets what a key would forget as well.
     pub(super) fn take_hit(&mut self, place: Position, now: Timestamp) -> Option<Hit> {
         let hit = self.hits.at(place)?;
-        self.note = None;
+        self.front.note = None;
         self.forget_keys();
-        self.messages.drop_seen();
+        self.front.messages.drop_seen();
         let goes_on = self.is_on_way_to_news();
-        self.messages.on_input(goes_on, now);
+        self.front.messages.on_input(goes_on, now);
         Some(hit)
     }
 
@@ -277,7 +277,7 @@ impl App {
         is_double: bool,
         now: Timestamp,
     ) -> Vec<Effect> {
-        match (&hit.target, self.dialogs.front_mut()) {
+        match (&hit.target, self.front.dialogs.front_mut()) {
             (Target::Key(key), Some(_)) => self.on_clicked_key(*key, now),
             (Target::Input { text, limit }, Some(Dialog::Choices(choices))) => {
                 choices.point(text, *limit, column(hit, place));
@@ -364,7 +364,7 @@ impl App {
 
     /// A click that stands for a key. It has to wait like an answer.
     fn on_clicked_key(&mut self, key: KeyEvent, now: Timestamp) -> Vec<Effect> {
-        match self.dialogs.front_mut() {
+        match self.front.dialogs.front_mut() {
             Some(dialog) if !dialog.takes_answers(now) => {
                 dialog.on_early_click();
                 Vec::new()
@@ -407,7 +407,10 @@ impl App {
             Target::Deed(link) => self.open_deed(Some(link)),
             Target::Unsaved(id, step) => self.on_step(id, step),
             Target::Post(id) => self.open_unsent(id),
-            Target::Sprint(step) => self.on_sprint_step(step),
+            Target::Sprint(step) => {
+                let (sprints, mut around) = self.sprints();
+                sprints.on_step(step, &mut around)
+            }
             Target::Way(cmd, name, plan) => self.go_way(cmd, &name, &plan),
             Target::Item(item) => {
                 self.open_made(&item);
@@ -443,9 +446,9 @@ impl App {
                 Cmd::Undo => format!("Press {keys} to undo the latest change."),
                 _ => format!("Close the help first, then press {keys}."),
             };
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
         } else {
-            self.messages.inform("Close the help first.");
+            self.front.messages.inform("Close the help first.");
         }
     }
 
@@ -518,7 +521,7 @@ impl App {
     }
 
     fn on_dialog_wheel(&mut self, place: Position, key: KeyCode, now: Timestamp) -> Vec<Effect> {
-        match self.dialogs.front_mut() {
+        match self.front.dialogs.front_mut() {
             Some(Dialog::Question(question)) => question.on_wheel(key == KeyCode::Down),
             Some(Dialog::Typed(typed)) => typed.on_wheel(key),
             Some(Dialog::Choices(choices)) => choices.on_wheel(key, now),

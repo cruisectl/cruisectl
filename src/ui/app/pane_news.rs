@@ -21,7 +21,8 @@ impl App {
     pub(super) fn on_session(&mut self, message: ToUi) {
         match message {
             ToUi::Started { ask, session } => {
-                self.panes.on_started(ask, session, &mut self.messages);
+                self.panes
+                    .on_started(ask, session, &mut self.front.messages);
             }
             ToUi::View {
                 session,
@@ -39,13 +40,13 @@ impl App {
             } => {
                 let pane = self.panes.of(session);
                 if let Some(text) = pane.and_then(|pane| pane.on_history(before, page)) {
-                    self.messages.inform(text);
+                    self.front.messages.inform(text);
                 }
             }
             ToUi::SessionEnded { session } => {
                 if let Some(pane) = self.panes.of(session) {
                     pane.on_end();
-                    self.panes.say_ended(session, &mut self.messages);
+                    self.panes.say_ended(session, &mut self.front.messages);
                 }
             }
             ToUi::Refused { session, why } => self.on_refused(session, &why),
@@ -60,10 +61,11 @@ impl App {
     /// An agent that has no terminal has at least its recorded output.
     fn on_refused(&mut self, session: Uuid, why: &str) {
         if self.panes.pasted.take_notes(session) {
-            self.messages
+            self.front
+                .messages
                 .inform(&format!("{} {STILL_LISTED}", clean(why)));
         } else {
-            self.messages.inform(why);
+            self.front.messages.inform(why);
         }
         let Some(pane) = self.panes.of(session) else {
             return;

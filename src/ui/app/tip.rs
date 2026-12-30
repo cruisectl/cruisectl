@@ -77,25 +77,25 @@ impl App {
     /// For the window that opens right after the setup that brought the first stories.
     #[must_use]
     pub fn with_first_setup(mut self, after: Option<FirstSetup>) -> Self {
-        self.messages.tip.after = after;
+        self.front.messages.tip.after = after;
         self
     }
 
     /// Call this only to draw it, because it counts as seen.
     pub(super) fn first_tip(&self) -> Option<Tip> {
-        let is_free = self.dialogs.is_empty() && !self.is_covered() && !self.is_typing();
-        let tip = self.messages.tip.after.filter(|_| is_free);
+        let is_free = self.front.dialogs.is_empty() && !self.is_covered() && !self.is_typing();
+        let tip = self.front.messages.tip.after.filter(|_| is_free);
         let tip = tip.and_then(|after| self.find_tip(after));
         let Some((tip, cmd)) = tip else {
-            self.messages.tip.is_covered();
+            self.front.messages.tip.is_covered();
             return None;
         };
         let mut shown = ShownTip { cmd, since: None };
-        let before = self.messages.tip.shown.get();
+        let before = self.front.messages.tip.shown.get();
         let before = before.filter(|before| !shown.is_news_after(*before));
         let since = before.and_then(|before| before.since);
         shown.since = Some(since.unwrap_or(self.drawn_at.get()));
-        self.messages.tip.shown.set(Some(shown));
+        self.front.messages.tip.shown.set(Some(shown));
         Some(tip)
     }
 

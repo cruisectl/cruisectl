@@ -3,7 +3,7 @@
 
 use super::dialogs::Dialog;
 use super::questions::{Answer, Question};
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect};
 use crate::domain::half_merge::{
     ForgottenMerge, LateInMerge, MergeEnd, MergeEnded, OpenInMerge, UndoneMerge,
 };
@@ -39,23 +39,21 @@ impl App {
             return self.end_merge(wish);
         }
         let question = Question::new(ask_to_undo(&wish), Answer::EndMerge(Box::new(wish)));
-        self.dialogs.push_front(Dialog::Question(question));
+        self.front.dialogs.push_front(Dialog::Question(question));
         Vec::new()
     }
 
     /// Without an engine nothing is sent, and the user hears why.
     pub(super) fn end_merge(&mut self, wish: MergeWish) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         if self.merges.0.iter().any(|(_, asked)| asked.at == wish.at) {
-            self.messages.inform(STILL_AT_IT);
+            self.front.messages.inform(STILL_AT_IT);
             return Vec::new();
         }
-        self.last_ask += 1;
-        let ask = self.last_ask;
-        self.messages.inform(says(&wish.how));
+        let ask = self.front.next_ask();
+        self.front.messages.inform(says(&wish.how));
         let (at, how) = (wish.at.clone(), wish.how.clone());
         self.merges.0.push((ask, wish));
         vec![Effect::Send(ToEngine::EndMerge { ask, at, how })]
@@ -66,16 +64,16 @@ impl App {
         let Some((_, wish)) = place.map(|place| self.merges.0.remove(place)) else {
             return;
         };
-        self.messages.take_back(says(&wish.how));
+        self.front.messages.take_back(says(&wish.how));
         let at = Subject::HalfMerge(wish.at.clone());
         self.read_merge_again(&at);
         match answer.map(|ended| *ended) {
             Ok(MergeEnded::Undone(undone)) => {
-                self.messages.inform(&what_it_did(&undone));
+                self.front.messages.inform(&what_it_did(&undone));
                 self.name_rescued(&wish, &undone.late.rescued);
             }
             Ok(MergeEnded::Forgotten(forgotten)) => {
-                self.messages.inform(&what_is_left(&forgotten));
+                self.front.messages.inform(&what_is_left(&forgotten));
                 self.name_rescued(&wish, &forgotten.late.rescued);
             }
             Ok(MergeEnded::Asks { open, mark }) => {
@@ -84,9 +82,9 @@ impl App {
                 let how = MergeEnd::Forget(Some(mark));
                 let wish = MergeWish { how, ..wish };
                 let question = Question::new(lines, Answer::EndMerge(Box::new(wish)));
-                self.ask_later(question);
+                self.front.ask_later(question);
             }
-            Err(why) => self.messages.fail(&why),
+            Err(why) => self.front.messages.fail(&why),
         }
     }
 
@@ -114,7 +112,7 @@ impl App {
             lines.extend([format!("- and {more} more"), String::new(), how.into()]);
         }
         let question = Question::new(lines, Answer::Known);
-        self.ask_later(question);
+        self.front.ask_later(question);
     }
 
     /// What is known about it is old now, wherever it is shown.
@@ -134,12 +132,12 @@ impl App {
     pub(super) fn lose_merge_wishes(&mut self) {
         for (_, wish) in std::mem::take(&mut self.merges).0 {
             match wish.how {
-                MergeEnd::Undo => self.messages.fail(UNDO_UNKNOWN),
-                MergeEnd::Forget(Some(_)) => self.messages.fail(FORGET_UNKNOWN),
+                MergeEnd::Undo => self.front.messages.fail(UNDO_UNKNOWN),
+                MergeEnd::Forget(Some(_)) => self.front.messages.fail(FORGET_UNKNOWN),
                 // It forgets at once if nothing is open.
                 MergeEnd::Forget(None) => {
-                    self.messages.take_back(LOOKS);
-                    self.messages.fail(FORGET_UNKNOWN);
+                    self.front.messages.take_back(LOOKS);
+                    self.front.messages.fail(FORGET_UNKNOWN);
                 }
             }
         }

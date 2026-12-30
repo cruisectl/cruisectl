@@ -1,6 +1,6 @@
 //! The commands for the check of the repos.
 
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect};
 use crate::domain::Subject;
 use crate::domain::repo_check::RepoRequest;
 use crate::protocol::{ActionOutcome, ToEngine};
@@ -31,15 +31,14 @@ impl App {
         Some(match screen.request(cmd)? {
             Ok(request) => self.ask_about_repo(request),
             Err(why) => {
-                self.messages.inform(&why);
+                self.front.messages.inform(&why);
                 Vec::new()
             }
         })
     }
 
     fn ask_about_repo(&mut self, request: RepoRequest) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let (RepoRequest::RunTests(repo)
@@ -57,8 +56,10 @@ impl App {
         };
         let (_, repo) = self.repos.0.remove(index);
         match outcome {
-            ActionOutcome::Done(text) => self.messages.inform(&text),
-            ActionOutcome::Failed(text) | ActionOutcome::Busy(text) => self.messages.fail(&text),
+            ActionOutcome::Done(text) => self.front.messages.inform(&text),
+            ActionOutcome::Failed(text) | ActionOutcome::Busy(text) => {
+                self.front.messages.fail(&text);
+            }
             // The engine asks nothing back about a repo.
             _ => {}
         }
@@ -68,15 +69,20 @@ impl App {
     /// The address comes from the settings, so only a page of GitHub is opened.
     fn open_repo(&mut self, link: Option<&str>) -> Vec<Effect> {
         if self.demo {
-            self.messages.inform("The repos of the demo have no page.");
+            self.front
+                .messages
+                .inform("The repos of the demo have no page.");
             return Vec::new();
         }
         let Some(page) = link.and_then(browser::page_on_github) else {
-            self.messages
+            self.front
+                .messages
                 .inform("The page of this repo isn't known yet.");
             return Vec::new();
         };
-        self.messages.inform("Opening the page in the browser.");
+        self.front
+            .messages
+            .inform("Opening the page in the browser.");
         vec![Effect::Browse(page)]
     }
 }

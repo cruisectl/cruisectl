@@ -38,7 +38,7 @@ impl App {
             return self.on_key_up(event);
         }
         self.note_seen(now);
-        self.note = None;
+        self.front.note = None;
         self.made = None;
         self.last_click = None;
         let is_after_ctrl_o = std::mem::take(&mut self.way.is_after_ctrl_o);
@@ -54,13 +54,13 @@ impl App {
             return self.on_unseen_key(as_everywhere(event));
         }
         self.unseen = Unseen::default();
-        let has_read_failure = self.messages.drop_seen();
+        let has_read_failure = self.front.messages.drop_seen();
         // The button is still down. What the key itself has to say replaces this.
         if let Some(key) = held {
             self.say_stays(&key);
         }
         let goes_on = self.is_on_way_to_news();
-        self.messages.on_input(goes_on, now);
+        self.front.messages.on_input(goes_on, now);
         if self.is_typing() {
             let effects = match self.side_while_typing(event) {
                 Some(side) => {
@@ -70,7 +70,7 @@ impl App {
                 None => self.type_key(event, now),
             };
             if !self.is_typing() {
-                self.messages.engine.leave_program(now);
+                self.front.messages.engine.leave_program(now);
             }
             return effects;
         }
@@ -81,7 +81,7 @@ impl App {
         let event = as_everywhere(event);
         if self.is_free_ctrl_c(event) {
             self.forget_keys();
-            self.note = Some(Note::HowToQuit);
+            self.front.note = Some(Note::HowToQuit);
             return Vec::new();
         }
         if self.can_restart() && self.is_restart_anywhere(event) {
@@ -92,7 +92,7 @@ impl App {
             let typed = prompt.on_key(event);
             return self.on_typed(typed);
         }
-        if !self.dialogs.is_empty() {
+        if !self.front.dialogs.is_empty() {
             self.forget_keys();
             return self.on_dialog_key(sending(event), now);
         }
@@ -158,16 +158,16 @@ impl App {
                     self.unseen.prompt = Some(Prompt::new(Kind::Command, &[]));
                 }
                 Press::Wait(keys) => self.unseen.pending = keys,
-                Press::Run(Cmd::Close) => self.note = Some(Note::HowToQuit),
+                Press::Run(Cmd::Close) => self.front.note = Some(Note::HowToQuit),
                 Press::Nothing if is_ctrl_c(event) => {
-                    self.note = Some(Note::HowToQuit);
+                    self.front.note = Some(Note::HowToQuit);
                 }
                 _ => {}
             }
             return Vec::new();
         };
         if is_ctrl_c(event) {
-            self.note = Some(Note::HowToQuit);
+            self.front.note = Some(Note::HowToQuit);
             return Vec::new();
         }
         let typed = prompt.on_key(event);
@@ -178,14 +178,14 @@ impl App {
         let text = prompt.as_ref().map_or("", |prompt| prompt.text());
         let saves = saves_before(text);
         if typed == Typed::Submitted && saves && self.has_page_to_save() {
-            self.note = Some(Note::HowToQuit);
+            self.front.note = Some(Note::HowToQuit);
             return Vec::new();
         }
         if typed == Typed::Submitted && (saves || leaves(text)) {
             let is_at_risk =
                 self.has_text_at_risk() || self.unsaved_pages().iter().any(Option::is_some);
             if is_at_risk && !std::mem::replace(&mut self.unseen.was_warned, true) {
-                self.note = Some(Note::QuitAgain);
+                self.front.note = Some(Note::QuitAgain);
                 return Vec::new();
             }
             return self.quit();
@@ -197,7 +197,7 @@ impl App {
     /// and in questions no key has a meaning of its own.
     fn is_free_ctrl_c(&self, event: KeyEvent) -> bool {
         let bound = self.prompt.is_none()
-            && self.dialogs.is_empty()
+            && self.front.dialogs.is_empty()
             && [self.pending.as_slice(), &[]]
                 .iter()
                 .any(|pending| self.press(pending, event) != Press::Nothing);
@@ -213,7 +213,7 @@ impl App {
 
     /// Whether the keys of the screens don't work now.
     fn takes_all_keys(&self) -> bool {
-        self.prompt.is_some() || !self.dialogs.is_empty()
+        self.prompt.is_some() || !self.front.dialogs.is_empty()
     }
 
     fn is_restart_key(&self, event: KeyEvent) -> bool {
@@ -241,7 +241,7 @@ impl App {
             self.on_typed(Typed::Changed);
             return Vec::new();
         }
-        match self.dialogs.front_mut() {
+        match self.front.dialogs.front_mut() {
             Some(Dialog::Choices(choices)) => choices.on_paste(text),
             Some(Dialog::Sprint(sprint)) => sprint.on_paste(text),
             Some(Dialog::Ideas(ideas)) => ideas.on_paste(text),

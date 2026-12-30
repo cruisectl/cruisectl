@@ -20,12 +20,12 @@ impl App {
         }
         let Some(screen) = self.open_slides() else {
             let offer = Target::Typed(":demo");
-            self.messages.inform_with(NOT_OPEN, Some(offer));
+            self.front.messages.inform_with(NOT_OPEN, Some(offer));
             return Vec::new();
         };
         if let Some(why) = screen.nothing_to_give() {
             let text = self.with_keys(why.into());
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
             return Vec::new();
         }
         let own = screen.with_own_text();
@@ -56,7 +56,7 @@ impl App {
         let screen = self.slides_screen();
         let sent = screen.and_then(|screen| screen.send_to_ai(also_own));
         let Some((goal, stories)) = sent else {
-            self.messages.inform(NOT_HERE);
+            self.front.messages.inform(NOT_HERE);
             return Vec::new();
         };
         let request = AiRequest::Slides {
@@ -70,7 +70,7 @@ impl App {
     }
 
     pub(in crate::ui::app) fn on_slides_written(&mut self, written: SlidesByAi) {
-        self.messages.forget_news();
+        self.front.messages.forget_news();
         let is_open = self.open_slides().is_some();
         let SlidesByAi {
             by,
@@ -80,7 +80,7 @@ impl App {
         let screen = self.slides_screen();
         let placed = screen.and_then(|screen| screen.on_texts(texts));
         let Some((placed, kept)) = placed else {
-            self.messages.fail(TOO_LATE);
+            self.front.messages.fail(TOO_LATE);
             return;
         };
         let by = clean(&by);
@@ -101,7 +101,7 @@ impl App {
         }
         let text = self.with_keys(said);
         let offer = (!is_open).then_some(Target::Typed(":demo"));
-        self.messages.inform_with(&text, offer);
+        self.front.messages.inform_with(&text, offer);
     }
 }
 

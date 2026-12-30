@@ -96,7 +96,7 @@ impl App {
         let title = subject.name().unwrap_or_else(|| "What to do".into());
         let entries = entries.collect();
         let menu = Menu::new(title, entries, subject);
-        self.dialogs.extend(menu.map(Dialog::Menu));
+        self.front.dialogs.extend(menu.map(Dialog::Menu));
     }
 
     /// It has no key of its own, so the hints can't offer it.
@@ -185,7 +185,7 @@ impl App {
         );
         let entries = folders.map(entry).chain([home]).collect();
         let menu = Menu::new("Open a shell in which folder?", entries, self.subject());
-        self.dialogs.extend(menu.map(Dialog::Menu));
+        self.front.dialogs.extend(menu.map(Dialog::Menu));
     }
 
     /// Runs what was chosen, unless it would be for something else by now.
@@ -198,6 +198,6 @@ impl App {
     }
 
     pub(super) fn say_changed(&mut self) {
-        self.messages.inform(CHANGED);
+        self.front.messages.inform(CHANGED);
     }
 }
