@@ -39,6 +39,15 @@ impl Reviewed {
         self.looks_at(Timestamp::now()).await;
     }
 
+    fn fetch_fails(&self, again: bool) {
+        let why = "Could not resolve host: github.com".into();
+        self.fetches(Err(Failure { why, again }));
+    }
+
+    fn fetches(&self, guide: Result<Guide, Failure>) {
+        *self.guides.now.lock().expect("lock") = guide;
+    }
+
     async fn hindered(&self) -> String {
         self.page().await.hindered.expect("a reason")
     }
@@ -563,11 +572,24 @@ async fn a_question_of_the_user_does_not_wait() {
 /// Not GitHub about people, and not the repo for its files.
 #[tokio::test(start_paused = true)]
 async fn nobody_is_asked_without_any_yes() {
+    let other = json!({"site": "b.example.com", "email": "sam@example.com", "board": 7});
+    let target = target(Program::Claude);
+    let cases = [
+        json!([]),
+        json!([{"account": null, "target": target, "purpose": "Hints"}]),
+        json!([{"account": other, "target": target, "purpose": "Rules"}]),
+    ];
+    for consents in cases {
+        asks_nobody(&consents).await;
+    }
+}
+
+async fn asks_nobody(consents: &Value) {
     let mut comments = three();
     comments[0].from.pr.number = 88;
     let r = reviewed_with(&settings("3"), &comments).await;
-    let consents = r.a.w.t.dir.path().join("consents.json");
-    std::fs::remove_file(consents).expect("no yes");
+    let file = r.a.w.t.dir.path().join("consents.json");
+    std::fs::write(file, consents.to_string()).expect("write");
     r.a.hands_over("PAY-142", |saved| {
         saved.work.repo = "shop/other".into();
         saved.work.pr = None;
@@ -591,6 +613,42 @@ async fn a_look_without_a_network_is_tried_again_soon() {
     r.a.w.t.fake.may_write("anna", Ok(true));
     r.looks_at(hours(1)).await;
     assert_eq!(r.a.sent().len(), 1, "{why}");
+}
+
+/// Then GitHub isn't asked about anybody, and the fetch of the repo is what fails first.
+#[tokio::test(start_paused = true)]
+async fn who_reviews_alone_gets_another_look_soon_too() {
+    let r = reviewed_after("3", &[]).await;
+    let mut me = person("me");
+    me.who.id = r.me();
+    let of_mine = |pr| comment(pr, &format!("Mine {pr}."), known(me.clone()));
+    r.keep(&(1..4).map(of_mine).collect::<Vec<_>>());
+    let good = r.guides.now.lock().expect("lock").clone();
+    r.fetch_fails(true);
+    r.looks().await;
+    let why = r.hindered().await;
+    assert!(why.contains("Could not resolve host"), "{why}");
+    r.fetches(good.clone());
+    r.looks_at(hours(1)).await;
+    assert_eq!(r.a.sent().len(), 1);
+
+    // Something that no other try helps against.
+    r.keep(&(5..8).map(of_mine).collect::<Vec<_>>());
+    r.fetch_fails(false);
+    r.looks_at(hours(26)).await;
+    r.fetches(good);
+    r.looks_at(hours(27)).await;
+    assert_eq!(r.a.sent().len(), 1);
+}
+
+/// GitHub has told about them already.
+#[tokio::test(start_paused = true)]
+async fn a_fetch_that_fails_does_not_ask_about_people_again_soon() {
+    let r = reviewed_after("3", &three()).await;
+    r.fetch_fails(true);
+    r.looks().await;
+    r.looks_at(hours(1)).await;
+    assert_eq!(r.a.w.t.fake.asked_about().len(), 1);
 }
 
 /// Those who answered already would be asked again every few minutes.

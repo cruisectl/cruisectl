@@ -112,6 +112,31 @@ async fn copilot_waits_for_another_cruisectl_with_the_same_home() {
     ask(&fake).await.expect("should answer");
 }
 
+/// It can take a moment longer than its own time, until it is stopped.
+#[tokio::test]
+async fn copilot_has_all_its_time_after_it_waited_for_another_answer() {
+    let mut fake = Fake::new(Kind::Copilot);
+    fake.set("behavior", "slow");
+    // Two tries come after the wait.
+    fake.set("output", &fake.says("Hm."));
+    fake.limits.answer = Duration::from_secs(3);
+    fake.limits.interrupt = Duration::from_secs(3);
+    fake.put("runs/copilot.lock", "");
+    let lock = fs::File::open(fake.path("runs/copilot.lock")).expect("open");
+    lock.lock().expect("lock");
+    let other = async {
+        wait_until(|| fake.has("questions")).await;
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        drop(lock);
+    };
+
+    let (answer, ()) = tokio::join!(ask(&fake), other);
+
+    let answer = answer.expect("should answer").answer;
+    assert!(matches!(answer, Answer::Raw(_)), "{answer:?}");
+    assert!(fake.has("args-2"));
+}
+
 #[tokio::test]
 async fn the_next_copilot_waits_until_a_dropped_one_is_gone() {
     let fake = Fake::new(Kind::Copilot);

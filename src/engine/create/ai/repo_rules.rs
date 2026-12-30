@@ -27,6 +27,7 @@ use crate::domain::rule::{
 };
 use crate::domain::{Actor, Person, StoryAnswer, StoryKey};
 use crate::engine::create::desk::Desk;
+use crate::engine::hosting::whole;
 use crate::engine::rules::KnownComments;
 use crate::engine::state::State;
 use crate::engine::works::is_trusted;
@@ -52,8 +53,8 @@ pub(super) struct ForRepo {
     keys_now: Mutex<BTreeMap<StoryKey, StoryKey>>,
     /// Nobody asked for it. Then the settings say how many new comments it takes.
     is_by_itself: bool,
-    /// Whether GitHub couldn't be reached at all.
-    is_offline: Arc<AtomicBool>,
+    /// Whether the network failed before GitHub has said anything about anybody.
+    has_reached_nobody: Arc<AtomicBool>,
 }
 
 pub(super) struct BesideRules {
@@ -125,7 +126,7 @@ impl ForRepo {
             people: Mutex::default(),
             keys_now: Mutex::default(),
             is_by_itself: false,
-            is_offline: Arc::default(),
+            has_reached_nobody: Arc::default(),
         }
     }
 
@@ -150,9 +151,9 @@ impl ForRepo {
         }
     }
 
-    /// Then it can be tried again soon, since nobody has heard of it.
-    pub fn is_offline(&self) -> bool {
-        self.is_offline.load(Ordering::Relaxed)
+    /// Then it can be tried again soon, since GitHub wasn't asked about the same people.
+    pub fn has_reached_nobody(&self) -> bool {
+        self.has_reached_nobody.load(Ordering::Relaxed)
     }
 
     /// Fails unless the settings allow it now with so many new comments.
@@ -179,14 +180,14 @@ impl ForRepo {
             }
             let (github, repo) = (engine.ports().github.clone(), self.repo.clone());
             let who = person.clone();
-            let is_offline = self.is_offline.clone();
+            let has_reached_nobody = self.has_reached_nobody.clone();
             let is_first = known.is_empty();
             let ask = async move {
                 match github.may_write(&repo, &who).await {
                     Ok(may_write) => Ok(Some(may_write)),
                     Err(PortError::Refused(_)) => Ok(None),
                     Err(PortError::Offline) => {
-                        is_offline.store(is_first, Ordering::Relaxed);
+                        has_reached_nobody.store(is_first, Ordering::Relaxed);
                         Err(PortError::Offline)
                     }
                     Err(error) => Err(error),
@@ -372,7 +373,11 @@ impl Inquiry for ForRepo {
         };
         let unknown = of_use.into_iter().filter(nobody_knows).count();
 
-        let guide = engine.guide_of(&self.repo).await?;
+        let guide = engine.guide_of(&self.repo).await.map_err(|failure| {
+            let is_first = people.is_empty() && failure.again;
+            self.has_reached_nobody.store(is_first, Ordering::Relaxed);
+            whole(&failure)
+        })?;
         let files = guide.files.into_iter();
         let material = Material {
             guide: files.map(|(name, text)| GuideFile { name, text }).collect(),

@@ -88,7 +88,7 @@ impl Engine {
         // The reason can name a story, so nobody else hears it.
         let _ = self.keep_for(&account, &logins, |state| {
             state.hinder_rules(&repo, hindered);
-            if wish.is_offline() {
+            if wish.has_reached_nobody() {
                 state.set_look_for_rules(&repo, last);
             }
         });
