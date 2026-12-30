@@ -1,0 +1,142 @@
+//! What the user says about an answer that was refused for its form.
+
+use super::support::*;
+use crate::domain::work::*;
+
+fn refused() -> StepEnd {
+    StepEnd::WrongForm {
+        why: "no answer in the form".into(),
+        again: true,
+    }
+}
+
+fn broken() -> StepEnd {
+    StepEnd::Failed {
+        why: "it broke".into(),
+        again: true,
+    }
+}
+
+/// Ends each try of the step like this, until the user is asked.
+fn asked_after(mut work: Work, step: Step, end: &StepEnd) -> Work {
+    while work.hold.is_none() {
+        work = until(work, step);
+        work = send(&work, &ends(&work, end.clone())).work;
+    }
+    work
+}
+
+fn tell(work: &Work, text: &str) -> Work {
+    wish(work, Wish::SendBack(text.into())).work
+}
+
+fn guidance(work: &Work) -> Vec<&str> {
+    let retry = work.answer_retry.iter();
+    let texts = retry.flat_map(|retry| &retry.guidance);
+    texts.map(String::as_str).collect()
+}
+
+const AGENTS: [Step; 3] = [Step::Plan, Step::Build, Step::Review];
+
+#[test]
+fn what_the_user_says_about_a_refused_answer_is_no_order() {
+    for step in AGENTS {
+        let asked = asked_after(queued(), step, &refused());
+        let told = tell(&asked, "Name the steps");
+        assert_eq!(told.phase, Phase::Doing(step));
+        assert_eq!((told.hold.as_ref(), told.counts.failed), (None, 0));
+        assert!(!told.open.iter().any(|open| open.order().is_some()));
+        assert_eq!(guidance(&told), ["Name the steps"]);
+
+        let again = tell(&asked_after(told, step, &refused()), "As a list");
+        assert_eq!(guidance(&again), ["Name the steps", "As a list"]);
+
+        let trying = until(again, step);
+        let done = send(&trying, &well(&trying)).work;
+        assert_eq!(done.answer_retry, None, "{step:?}");
+    }
+}
+
+/// An agent that says why it can't go on has answered in the right form.
+#[test]
+fn an_agent_that_gives_up_has_heard_it() {
+    let asked = asked_after(queued(), Step::Build, &refused());
+    let trying = until(tell(&asked, "Name the steps"), Step::Build);
+    let end = StepEnd::GaveUp("No key".into());
+    assert_eq!(send(&trying, &ends(&trying, end)).work.answer_retry, None);
+}
+
+#[test]
+fn after_any_other_end_it_stays_for_the_next_try() {
+    let ends_of = [
+        broken(),
+        StepEnd::Stalled,
+        StepEnd::Unreachable,
+        StepEnd::Limit(LimitKind::Time),
+        StepEnd::UsageLimit { until: None },
+        StepEnd::Login("login".into()),
+    ];
+    for end in ends_of {
+        let asked = asked_after(queued(), Step::Build, &refused());
+        let trying = until(tell(&asked, "Name the steps"), Step::Build);
+        let ended = send(&trying, &ends(&trying, end.clone())).work;
+        assert_eq!(guidance(&ended), ["Name the steps"], "{end:?}");
+    }
+}
+
+#[test]
+fn a_pause_does_not_lose_it() {
+    for end in [StepEnd::Stopped, refused(), broken()] {
+        let asked = asked_after(queued(), Step::Build, &refused());
+        let trying = until(tell(&asked, "Name the steps"), Step::Build);
+        let paused = wish(&trying, Wish::Pause).work;
+        let stopped = send(&paused, &ends(&paused, end)).work;
+        assert_eq!(guidance(&stopped), ["Name the steps"]);
+        // Nobody knows whether that answer would have had the form.
+        assert!(stopped.answer_retry.is_some_and(|retry| !retry.is_refused));
+    }
+}
+
+#[test]
+fn after_another_failure_the_user_talks_about_the_code() {
+    let asked = asked_after(queued(), Step::Build, &refused());
+    let told = tell(&asked, "Name the steps");
+    let broke = asked_after(told, Step::Build, &broken());
+    let told = tell(&broke, "Use a list");
+    assert!(told.open.contains(&order(1, "Use a list")));
+    assert_eq!(guidance(&told), ["Name the steps"]);
+}
+
+/// The next review is another step, but its answer has to look the same.
+#[test]
+fn it_waits_while_other_steps_run() {
+    let asked = asked_after(queued(), Step::Review, &refused());
+    let told = tell(&asked, "Name the criterion");
+    let broke = asked_after(told, Step::Review, &broken());
+    let told = tell(&broke, "Use a list");
+    let reviewed = until(told, Step::Review);
+    assert_eq!(guidance(&reviewed), ["Name the criterion"]);
+    assert_eq!(send(&reviewed, &well(&reviewed)).work.answer_retry, None);
+}
+
+#[test]
+fn while_another_step_is_next_a_message_is_an_order() {
+    let mut work = asked_after(queued(), Step::Build, &refused());
+    work.phase = Phase::Doing(Step::Review);
+    let told = tell(&work, "Use a list");
+    assert!(told.open.iter().any(|open| open.order().is_some()));
+}
+
+#[test]
+fn a_refused_answer_leaves_nothing_behind_once_another_try_has_the_form() {
+    let trying = until(queued(), Step::Plan);
+    let once = send(&trying, &ends(&trying, refused())).work;
+    assert!(once.answer_retry.is_some());
+    let broke = until(once.clone(), Step::Plan);
+    assert_eq!(
+        send(&broke, &ends(&broke, broken())).work.answer_retry,
+        None
+    );
+    let again = until(once, Step::Plan);
+    assert_eq!(send(&again, &well(&again)).work.answer_retry, None);
+}

@@ -123,6 +123,12 @@ pub enum StepEnd {
         /// Whether another try may help.
         again: bool,
     },
+    /// The agent came to its end, but its answer didn't have the form that it was asked for.
+    WrongForm {
+        why: String,
+        /// Whether another try may help.
+        again: bool,
+    },
     /// It reached a limit that we set for one step.
     Limit(LimitKind),
     /// The provider's limit. `None` if it doesn't say when it ends.
@@ -143,15 +149,20 @@ pub enum StepEnd {
 }
 
 impl StepEnd {
-    pub fn rejected_form(&self) -> bool {
-        let Self::Failed { why, .. } = self else {
-            return false;
-        };
-        why == super::ANSWER_FORM_REJECTED
-            || why
-                .strip_prefix(super::ANSWER_FORM_REJECTED)
-                .is_some_and(|detail| detail.starts_with(": "))
-            || why == "the reviewer gave no answer in the form that it was asked for"
+    /// Why it failed. An answer in the wrong form is a failure too.
+    pub fn failure(&self) -> Option<&str> {
+        match self {
+            Self::Failed { why, .. } | Self::WrongForm { why, .. } => Some(why),
+            _ => None,
+        }
+    }
+
+    /// The same, to add something to it or to hide something in it.
+    pub fn failure_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Self::Failed { why, .. } | Self::WrongForm { why, .. } => Some(why),
+            _ => None,
+        }
     }
 }
 

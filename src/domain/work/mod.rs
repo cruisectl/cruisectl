@@ -59,6 +59,7 @@
 
 mod accidents;
 mod agree;
+mod answer_retry;
 mod copilot;
 mod ended;
 mod event;
@@ -109,6 +110,7 @@ use super::StoryKey;
 pub use super::weakened::WeakId;
 
 pub use agree::ChecksLeft;
+pub use answer_retry::AnswerRetry;
 pub(super) use copilot::is_about_copilot;
 pub use copilot::{COPILOT_NOT_IN_SETTINGS, Copilot, CopilotPart, CopilotView, Refusal};
 pub use event::{Event, Facts, FirstError, Found, GivenBack, Next, Order, Told, Wish};
@@ -189,6 +191,3 @@ pub enum PrState {
     Merged,
     Closed,
 }
-
-/// The failure reason written by agent adapters when structured output is rejected.
-pub const ANSWER_FORM_REJECTED: &str = "The agent gave no answer in the form that it was asked for";

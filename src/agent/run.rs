@@ -262,11 +262,12 @@ impl StepRunner for Runner {
                 StepEnd::Failed { why, again: true }
             }
             // The program itself can be what the system ended, and it can't say so.
-            (StepEnd::Failed { why, again }, None) if followed.cut.is_none() => StepEnd::Failed {
-                why: with_memory(why, out_of_memory),
-                again,
-            },
-            (how, None) => how,
+            (mut how, None) => {
+                if let (None, Some(why)) = (&followed.cut, how.failure_mut()) {
+                    *why = with_memory(std::mem::take(why), out_of_memory);
+                }
+                how
+            }
         };
         let end = AgentEnd {
             end: how,
@@ -278,7 +279,7 @@ impl StepRunner for Runner {
             ..end
         };
         let errors = piped.errors().await;
-        let is_failure = matches!(end.end, StepEnd::Failed { .. });
+        let is_failure = end.end.failure().is_some();
         let is_lost = is_failure && program.has_lost(&errors) && self.is_gone(*work, &job).await;
         let end = AgentEnd {
             is_conversation_lost: is_lost,
@@ -416,7 +417,7 @@ fn explain(end: AgentEnd, errors: &str) -> AgentEnd {
     let answer = end.answer.filter(|_| matches!(end.end, StepEnd::Done(_)));
     let errors = without_codes(errors);
     let errors = errors.trim();
-    let words = if matches!(end.end, StepEnd::Failed { .. }) && !errors.is_empty() {
+    let words = if end.end.failure().is_some() && !errors.is_empty() {
         [end.words.as_str(), &Words::of(errors).text()]
             .join("\n\n")
             .trim()

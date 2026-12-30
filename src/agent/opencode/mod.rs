@@ -28,7 +28,7 @@ use serde_json::Value;
 
 use super::agents::Known;
 use super::answer;
-use super::ending::micro_dollars;
+use super::ending::{micro_dollars, wrong_form};
 use super::program::Program;
 use super::used::UsedTokens;
 use super::words::Words;
@@ -189,8 +189,7 @@ impl OpenCode {
             return failed("A part of the agent's answer could not be read", true);
         }
         if self.shape.is_some() && answer.is_none() {
-            let why = crate::domain::work::ANSWER_FORM_REJECTED;
-            return failed(why, true);
+            return wrong_form();
         }
         StepEnd::Done(Yield::Nothing)
     }

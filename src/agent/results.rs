@@ -125,7 +125,10 @@ fn checked(end: AgentEnd, logins: Result<LoginValues, String>) -> AgentEnd {
     };
     // What we did to it still counts, and so does what the service said.
     let (words, step) = match end.end {
-        StepEnd::Done(_) | StepEnd::Failed { .. } | StepEnd::GaveUp(_) => {
+        StepEnd::Done(_)
+        | StepEnd::Failed { .. }
+        | StepEnd::WrongForm { .. }
+        | StepEnd::GaveUp(_) => {
             let again = false;
             (String::new(), StepEnd::Failed { why, again })
         }
@@ -144,12 +147,11 @@ fn checked(end: AgentEnd, logins: Result<LoginValues, String>) -> AgentEnd {
 /// Whether one of the texts that can come from the agent has one of them.
 fn are_in(logins: &LoginValues, end: &AgentEnd) -> bool {
     let own = match &end.end {
-        StepEnd::Failed { why, .. } => Some(why),
-        StepEnd::GaveUp(words) => Some(words),
-        _ => None,
+        StepEnd::GaveUp(words) => Some(words.as_str()),
+        end => end.failure(),
     };
-    let texts = own.into_iter().chain([&end.words]);
-    let mut texts = texts.chain(&end.refused).chain(&end.blocked);
+    let texts = own.into_iter().chain([end.words.as_str()]);
+    let mut texts = texts.chain(end.refused.iter().chain(&end.blocked).map(String::as_str));
     let answer = end.answer.as_ref();
     texts.any(|text| logins.are_in_words(text))
         || answer.is_some_and(|answer| are_in_value(logins, answer))

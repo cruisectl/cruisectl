@@ -6,9 +6,9 @@ use uuid::Uuid;
 
 use super::rules::LOST_TRIES;
 use super::{
-    AgreedLoss, Conversation, Copilot, Files, Fingerprint, Hold, LeftOut, LimitKind, LoopRules,
-    MERGES, Need, Open, OrderId, Part, PartOf, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection,
-    Spent, Step, StepRecord, TRIALS, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
+    AgreedLoss, AnswerRetry, Conversation, Copilot, Files, Fingerprint, Hold, LeftOut, LimitKind,
+    LoopRules, MERGES, Need, Open, OrderId, Part, PartOf, RED_TESTS, RERUNS, REVIEWS, RefusedNote,
+    Rejection, Spent, Step, StepRecord, TRIALS, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -31,6 +31,8 @@ pub struct Work {
     pub hold: Option<Hold>,
     /// The step that has begun and hasn't ended, as far as we know.
     pub step: Option<StepRecord>,
+    /// The last answer of a step was refused for its form, or the user has said how the next one
+    /// has to look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer_retry: Option<AnswerRetry>,
     /// The conversation of the agent that writes. A reviewer never gets it.
@@ -299,12 +301,6 @@ impl Counts {
             is_round_due: false,
         }
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AnswerRetry {
-    pub step: Step,
-    pub guidance: Vec<String>,
 }
 
 impl Work {

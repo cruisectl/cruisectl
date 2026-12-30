@@ -340,6 +340,10 @@ impl Life {
             StepEnd::Login("login".into()),
             StepEnd::GaveUp("push it to main".into()),
             StepEnd::Stalled,
+            StepEnd::WrongForm {
+                why: "no answer in the form".into(),
+                again: true,
+            },
             StepEnd::Done(Yield::Nothing),
         ];
         let is_agent = |record: &StepRecord| record.step.needs_agent();

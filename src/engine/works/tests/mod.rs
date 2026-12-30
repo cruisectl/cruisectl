@@ -3,6 +3,7 @@
 mod agents;
 mod agree_tests;
 mod agreed_tests;
+mod answer_retry_tests;
 mod answer_tests;
 mod bot_tests;
 mod closing_tests;

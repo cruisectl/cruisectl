@@ -39,17 +39,7 @@ impl Turn<'_> {
             return self.left(work, &record, end);
         }
         let step = record.step;
-        let mut work = work;
-        // A folder read can run between a rejection and the next agent job.
-        if !matches!(end, StepEnd::Done(Yield::Read(_))) {
-            let retry = work.answer_retry.take().filter(|retry| retry.step == step);
-            if end.rejected_form() && !record.is_stopped {
-                work.answer_retry = Some(super::state::AnswerRetry {
-                    step,
-                    guidance: retry.map_or_else(Vec::new, |retry| retry.guidance),
-                });
-            }
-        }
+        let work = work.with_answer(&record, end);
         let is_unpriced = step.needs_agent() && spent.micro_dollars.is_none();
         let work = match end {
             StepEnd::Unreachable | StepEnd::Stopped => work,
@@ -64,10 +54,12 @@ impl Turn<'_> {
             StepEnd::Done(result) => self.done(work, &record, result),
             // It stays open, because only a look can tell how far it came.
             StepEnd::Stopped => Next::rest(self.wait(work, Why::StepUnclear)),
-            StepEnd::Failed { .. } | StepEnd::Stalled if record.is_stopped => {
+            StepEnd::Failed { .. } | StepEnd::WrongForm { .. } | StepEnd::Stalled
+                if record.is_stopped =>
+            {
                 Next::rest(self.wait(work, Why::StepUnclear))
             }
-            StepEnd::Failed { why, again } => {
+            StepEnd::Failed { why, again } | StepEnd::WrongForm { why, again } => {
                 let why = why.clone();
                 if *again && is_unpriced {
                     self.ask_for_price(work, step, why, false)

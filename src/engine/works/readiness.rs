@@ -127,7 +127,7 @@ pub(super) async fn look(
             Ok(answer) => StepEnd::Done(Yield::Judged(answer)),
             Err(failure) => failed(failure),
         },
-        StepEnd::Failed { .. } if task.stop.is_cancelled() => StepEnd::Stopped,
+        end if end.failure().is_some() && task.stop.is_cancelled() => StepEnd::Stopped,
         // Another try would cost something again, and the story can go on without it.
         StepEnd::Failed { why, again: false } => StepEnd::Done(Yield::NotJudged(clean(why))),
         other => other.clone(),

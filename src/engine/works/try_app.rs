@@ -21,20 +21,20 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::app_place::{AppFault, AppPlace, BrokenApp, ReadyApp, TrialRequest};
-use super::carry_out::{Task, failed, other_agent, run_notes, stopped, unknown};
+use super::carry_out::{Task, failed, other_agent, run_notes, stopped, unknown, wrong_form};
 use super::drive::Outcome;
 use super::evidence::Kept;
 use super::findings::trial_note;
 use super::outside::{self, Assignment, Cut, Failure, NoJob, Outside, Reading, TestRun};
 use super::review::{earlier, numbered};
 use super::test_run::{why_app_not_known, why_not_set_up};
-use super::words::{Briefing, Words, also_called, limits_of, no_answer};
+use super::words::{Briefing, Words, also_called, limits_of, no_answer, refused};
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, app_script};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AppSettings, PORT_OF_STORY};
 use crate::domain::review::Said;
-use crate::domain::trial::{AskedTrial, TrialAnswer, TrialFinding, read_trial, shape};
+use crate::domain::trial::{AskedTrial, NoTrial, TrialAnswer, TrialFinding, read_trial, shape};
 use crate::domain::work::{
     Conversation, Event, LimitKind, Step, StepEnd, StepRecord, WorkPlace, Yield,
 };
@@ -348,12 +348,13 @@ async fn what_it_said(
                     let notes = vec![(NoteKind::Finding, note)];
                     return (StepEnd::Done(Yield::Tried), notes);
                 }
+                Reading::WrongForm(failure) => wrong_form(failure),
                 Reading::Failed(failure) => failed(failure),
                 _ => failed(unknown("trial")),
             }
         }
         // Many programs fail when somebody ends them, such as the engine that closes.
-        StepEnd::Failed { .. } if task.stop.is_cancelled() => StepEnd::Stopped,
+        end if end.failure().is_some() && task.stop.is_cancelled() => StepEnd::Stopped,
         other => other.clone(),
     };
     (end, Vec::new())
@@ -520,7 +521,7 @@ impl Task {
         let stop = self.stop.clone();
         let mut ended = outside.runner.run(&id, place, job, stop, &tell).await;
         // The user has handed the story to another program, maybe, and it isn't that one.
-        if let StepEnd::Failed { why, .. } = &mut ended.end {
+        if let Some(why) = ended.end.failure_mut() {
             *why = format!("{}: {why}", program.name());
         }
         // To go on for as much time again wouldn't help, since the settings hold this limit.
@@ -649,7 +650,7 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, end: &AgentEnd) -> Readin
     };
     let answer = end.answer.as_ref();
     let trial = answer.map(|answer| read_trial(answer, &given.asked()));
-    let why = match trial {
+    let (why, is_form) = match trial {
         Some(Ok(trial)) => {
             return match end.out_of_memory {
                 // The system may have ended the app, and the agent only saw that it was gone. With
@@ -661,26 +662,21 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, end: &AgentEnd) -> Readin
                 _ => Reading::Tried(given.note(&trial)),
             };
         }
-        Some(Err(why)) => why.to_string(),
-        None => "the agent gave no answer".into(),
+        Some(Err(why)) => (why.to_string(), why == NoTrial::Form),
+        None => ("the agent gave no answer".into(), true),
     };
-    Reading::Failed(Failure {
-        why,
-        again: attempt < 2,
-    })
+    let again = attempt < 2;
+    refused(Failure { why, again }, is_form)
 }
 
 /// The agent was told not to write them, but it can have copied an output.
 fn without_secrets(end: AgentEnd, hidden: &Hidden) -> AgentEnd {
     let hide = |text: String| hidden.redact(&text);
     let hide_all = |all: Vec<String>| all.into_iter().map(hide).collect();
-    let said = match end.end {
-        StepEnd::Failed { why, again } => StepEnd::Failed {
-            why: hide(why),
-            again,
-        },
-        other => other,
-    };
+    let mut said = end.end;
+    if let Some(why) = said.failure_mut() {
+        *why = hide(std::mem::take(why));
+    }
     AgentEnd {
         end: said,
         answer: end.answer.map(|answer| hidden_in(answer, hidden)),

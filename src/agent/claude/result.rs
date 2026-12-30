@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::fault::{BAD_LOGIN, Fault, Limit, explain};
 use super::{NAME, failed};
-use crate::agent::ending::micro_dollars;
+use crate::agent::ending::{micro_dollars, wrong_form};
 use crate::agent::used::UsedTokens;
 use crate::agent::words::{Words, shown};
 use crate::domain::work::{LimitKind, StepEnd, Yield};
@@ -88,7 +88,7 @@ impl Outcome {
 
     pub fn judge(&self, limit: Option<Limit>, wants_answer: bool) -> StepEnd {
         match self.kind {
-            Kind::Success | Kind::Tool if wants_answer && self.answer.is_none() => no_answer(),
+            Kind::Success | Kind::Tool if wants_answer && self.answer.is_none() => wrong_form(),
             Kind::Tool if !wants_answer => cut(),
             Kind::Success | Kind::Tool => StepEnd::Done(Yield::Nothing),
             Kind::Refused => failed("The model refused this task", false),
@@ -96,7 +96,7 @@ impl Outcome {
             Kind::Idle => failed(format!("{NAME} ended without doing anything"), true),
             Kind::MaxTurns => StepEnd::Limit(LimitKind::Turns),
             Kind::MaxBudget => StepEnd::Limit(LimitKind::Price),
-            Kind::NoAnswer => no_answer(),
+            Kind::NoAnswer => wrong_form(),
             Kind::NoStart { .. } | Kind::Error => self.error(limit),
         }
     }
@@ -176,11 +176,6 @@ fn success(event: &Value) -> Kind {
 
 fn cut() -> StepEnd {
     failed(format!("{NAME} stopped before the agent was done"), true)
-}
-
-fn no_answer() -> StepEnd {
-    let why = crate::domain::work::ANSWER_FORM_REJECTED;
-    failed(why, true)
 }
 
 /// An error has a list of texts instead of one.

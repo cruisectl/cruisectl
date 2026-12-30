@@ -74,7 +74,11 @@ fn full() -> Work {
         carried_out: vec![wish()],
         begun: vec![OrderId(1)],
         next_order: OrderId(3),
-        answer_retry: None,
+        answer_retry: Some(AnswerRetry {
+            step: Step::Fix,
+            is_refused: true,
+            guidance: vec!["Name each comment".into()],
+        }),
         rejected: vec![Rejection {
             point: wish(),
             reason: "It is on purpose".into(),

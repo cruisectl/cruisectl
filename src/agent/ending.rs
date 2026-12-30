@@ -74,10 +74,19 @@ impl fmt::Debug for AgentEnd {
     }
 }
 
+/// The answer isn't what the job asked for. Another try can give one.
+pub(super) fn wrong_form() -> StepEnd {
+    StepEnd::WrongForm {
+        why: "The agent gave no answer in the form that it was asked for".into(),
+        again: true,
+    }
+}
+
 fn kind(end: &StepEnd) -> &'static str {
     match end {
         StepEnd::Done(_) => "Done",
         StepEnd::Failed { .. } => "Failed",
+        StepEnd::WrongForm { .. } => "WrongForm",
         StepEnd::Limit(_) => "Limit",
         StepEnd::UsageLimit { .. } => "UsageLimit",
         StepEnd::Unreachable => "Unreachable",

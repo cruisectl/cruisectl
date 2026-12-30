@@ -191,7 +191,7 @@ impl FixMaker {
         let how = how.unwrap_or_else(|why| {
             How::None(match why {
                 // What was stopped has not failed.
-                NoFix::Ended(StepEnd::Failed { .. }) if stop.is_cancelled() => {
+                NoFix::Ended(end) if end.failure().is_some() && stop.is_cancelled() => {
                     StepEnd::Stopped.into()
                 }
                 why => why,

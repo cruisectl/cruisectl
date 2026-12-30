@@ -226,15 +226,8 @@ impl Turn<'_> {
             return Next::rest(work);
         }
         let text = text.to_owned();
-        let mut work = work;
-        if work.step.is_none()
-            && let Some(retry) = work.answer_retry.as_mut()
-            && work.phase == Phase::Doing(retry.step)
-        {
-            retry.guidance.push(text);
-            let step = retry.step;
-            work.counts.failed = 0;
-            return self.go_to(Work { hold: None, ..work }, step);
+        if let Some(step) = work.refused_step() {
+            return self.guide(work, step, text);
         }
         self.begin_with(work, |work| with_order(work, |id| Open::Wish { id, text }))
     }
