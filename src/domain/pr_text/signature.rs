@@ -16,7 +16,7 @@ const STARTS: [&str; 6] = [
     "made by ",
 ];
 /// If a name begins with another one, the longer one comes first.
-const PROGRAMS: [&str; 10] = [
+const PROGRAMS: [&str; 11] = [
     "claude code",
     "claude",
     "openai codex",
@@ -24,6 +24,7 @@ const PROGRAMS: [&str; 10] = [
     "codex",
     "gemini cli",
     "gemini",
+    "antigravity cli",
     "antigravity",
     "opencode",
     "copilot",
@@ -150,6 +151,7 @@ mod tests {
             "🤖 Generated with [opencode](https://opencode.ai)",
             "Generated with [Codex](https://openai.com/codex/).",
             "Created by Gemini CLI",
+            "Created by Antigravity CLI",
             "Co-Authored-By: Claude <noreply@anthropic.com>",
             "Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>",
             "Co-authored-by: Codex <noreply@openai.com>",

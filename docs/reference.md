@@ -241,7 +241,7 @@ dollars = 20 # for a story, as far as the agent tells its price
 million_tokens = 30 # for the parts of a story without a price
 ```
 
-Codex and Gemini CLI don't say what they cost, so for them `million_tokens` takes the place of `dollars`. The same is true for a step of another agent that ends before it could tell its price, and for GitHub Copilot CLI if your plan has no AI credits. What has a price only counts for `dollars`. All tokens that go through a model count, also those that it reads again from a cache. They cost less, so the same number can mean very different prices. cruisectl looks at `million_tokens` between two steps, so the last step can go beyond it. If you go on then, the agents get as many again from there.
+Codex and Antigravity CLI don't say what they cost, so for them `million_tokens` takes the place of `dollars`. The same is true for a step of another agent that ends before it could tell its price, and for GitHub Copilot CLI if your plan has no AI credits. What has a price only counts for `dollars`. All tokens that go through a model count, also those that it reads again from a cache. They cost less, so the same number can mean very different prices. cruisectl looks at `million_tokens` between two steps, so the last step can go beyond it. If you go on then, the agents get as many again from there.
 
 A repo can have more settings:
 
@@ -332,6 +332,7 @@ The Overview tab of such a story shows in one row how far it is, from the plan t
 
 - A test counts if the commit has it and a run names it as passed. A skipped test is no proof, and neither is a green run that names no tests. Python's unittest names them only with `-v`, as in `test = "python3 -m unittest -v -b"`. The `-b` keeps what a test prints away from its result, which else can't be read. It doesn't help if the test starts another program that prints something. For Django, it is `-v 2`.
 - If a job of CI or the run here names it as failed, it doesn't count, even if it passed elsewhere. As long as cruisectl can't read the log of a job that failed or was cancelled, no test counts, since any of them may have failed there. A job that was cancelled before it began has no log, so start it again.
+- Of a very long log of CI, cruisectl reads only the end. A test that passed there is no proof then, since the rest can say something else about it. If a job of yours runs many thousands of tests, set `test` for the repo, so that the run here can show them.
 - If a test counts and something else is open, such as a job that was cancelled halfway or a log that names no failed test, a sentence below it says so.
 - If a line of a log can also be about another test, it counts for none of them. A test in a script whose name another tool prints with a `✓` can't be told apart from it.
 - After a new commit, or if somebody changes the text of a criterion, there is no proof until the next review.
@@ -425,7 +426,7 @@ Once a pull request is merged, or you drop a story, cruisectl forgets the agent'
 - A story counts in the month in which it was merged. If you dropped it before and handed it over again, the numbers of each story are about all tries together. `Cost of all` is what the tries cost that ended in this month, so a single story can have cost more.
 - `Corrected by the team` counts stories whose pull request needed people again after cruisectl had called it clean for the first time: a commit, also one of yours, a comment on a line, a review that asks for changes, or something that you gave the agent to change: with `C`, with `s` on a comment, or by saying that a point has to be fixed after all. Merges, empty commits, bots and AIs don't count. Neither do general comments that you don't give to the agent, because they can also be praise, nor what somebody writes after the merge. If cruisectl found nothing but couldn't read all of it, that is `unknown`. So it is if somebody has dismissed a review, because GitHub doesn't say what it had asked for, and if nobody can tell whether you or the agent has changed something.
 
-Claude Code, OpenCode, Codex, Gemini CLI and GitHub Copilot CLI can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
+Claude Code, OpenCode, Codex, Antigravity CLI and GitHub Copilot CLI can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
 
 - You need version 2, from 2.2.6 on.
 - Name a model with its service, such as `agents = ["opencode: anthropic/claude-sonnet-5"]`. The service can be `anthropic`, `openai`, `opencode`, `openrouter` or, for a model on this computer, `ollama`.
@@ -444,15 +445,15 @@ For Codex:
 - If your company forbids Codex a command, the agent hears that, but cruisectl can't name it, because Codex doesn't tell.
 - With Codex, cruisectl can't tell when a limit of the service ends, so it asks you how to go on.
 
-For Gemini CLI:
+For Antigravity CLI:
 
-- You need version 0.74.1 or newer, but below 1.0.
-- Agents have a login of their own, and it has to be an [API key of Google](https://aistudio.google.com/apikey). An account of Google doesn't work. If the key is missing, cruisectl shows the command to add it.
-- Without a model, as in `agents = ["gemini"]`, Gemini CLI picks one for each question. `agents = ["gemini: gemini-2.5-pro"]` avoids that.
-- Gemini CLI doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns`, `hours` and `million_tokens` still do, and cruisectl asks you after each step that fails.
-- Gemini CLI tells its tokens only at the end of a step. If a step is cut off, cruisectl counts them from the file of the conversation, which an agent could change.
-- In steps that only read, it can list, search and read files, but not run commands.
-- It gets no settings, hooks, skills or MCP servers, neither yours nor those of the repo. A `GEMINI.md` that an agent has changed doesn't count: each step gets the one of the main branch. If the work folder has a file `.gemini/.env`, no agent starts, because Gemini CLI could take its variables from there.
+- You need version 1.6.6 or newer, but below 2.0. In your settings, it is called `agy`, like its command.
+- Agents have a login of their own, and it has to be an [API key of Google](https://aistudio.google.com/apikey). An account of Google doesn't work. If the key is missing, cruisectl shows the command to add it. An agent could read this key, so use one that is for nothing else, and limit it to the Gemini API.
+- `agy models` lists the names of the models. Without one, as in `agents = ["agy"]`, Antigravity CLI takes its own choice, which can change with an update and cost more.
+- Antigravity CLI doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns`, `hours` and `million_tokens` still do, and cruisectl asks you after each step that fails. While a command of the agent runs in the background, cruisectl reads the answers of the model every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. If cruisectl itself is ended in the middle of a step, the tokens of that step don't count.
+- In steps that only read, such as the check of the story, the plan and the review, it can still run commands, also programs of the repo, and send something to Google. It can't change the files of the work.
+- It starts in an empty folder and gets no settings, hooks, plugins, skills or MCP servers, neither yours nor those of the repo. A `GEMINI.md` that an agent has changed doesn't count: each step gets the one of the main branch.
+- An agent sees only the one file of the program. Homebrew puts a script around it, so name the folder with the real one in `tools`.
 - cruisectl can't tell when a limit of the service ends, so it asks you how to go on.
 
 For GitHub Copilot CLI:
@@ -685,7 +686,7 @@ An agent can't use the local port itself, but it writes the tests, and those can
 
 The connections go straight to the internet and don't use your own proxy.
 
-The settings that a company has put on this computer for all users, in `/etc/claude-code`, `/etc/opencode`, `/etc/codex`, `/etc/gemini-cli` or `/etc/github-copilot`, count for agents too. If they can allow or start more than cruisectl does, such as a hook, a server or a plugin, no agent starts with that program, and the message names the setting and the file. Settings that only forbid more stop nothing, apart from a few that agents can't work with, such as Claude Code's own sandbox: it can't start inside the one of cruisectl. Gemini CLI doesn't take these settings in the sandbox, so an agent only starts with it if they say nothing that cruisectl doesn't set anyway. GitHub Copilot CLI doesn't take them there either, so with it an agent only starts if there are none. When you hand over a story, cruisectl looks at this first, also for the program that reviews.
+The settings that a company has put on this computer for all users, in `/etc/claude-code`, `/etc/opencode`, `/etc/codex`, `/etc/antigravity` or `/etc/github-copilot`, count for agents too. If they can allow or start more than cruisectl does, such as a hook, a server or a plugin, no agent starts with that program, and the message names the setting and the file. Settings that only forbid more stop nothing, apart from a few that agents can't work with, such as Claude Code's own sandbox: it can't start inside the one of cruisectl. Antigravity CLI and GitHub Copilot CLI don't take these settings in the sandbox, so with them an agent only starts if there are none. When you hand over a story, cruisectl looks at this first, also for the program that reviews.
 
 Codex doesn't write or check stories either (`:ai`, `:improve` and `:ready`) if the files in `/etc/codex` could give it more than cruisectl allows, such as a server or a web search. Hooks don't stop it, and you read about them before you agree.
 
@@ -762,7 +763,7 @@ It works without the UI and the engine, and also with `--demo` or `--profile`. I
 
 Everybody can read issues. To use the report in a script or to save it at once, add `> report.md`: then nothing is asked.
 
-The report has the version of cruisectl with the commit it was built from, if the build knew it (changes that weren't committed don't show), the versions of your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, where in the code the last errors were, and when and where the window has crashed the last time. For the versions it starts `git`, `gh`, `bwrap`, `pandoc`, `claude`, `copilot`, `opencode`, `codex` and `gemini`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, its place in the code, and the version of the engine if it was another one. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
+The report has the version of cruisectl with the commit it was built from, if the build knew it (changes that weren't committed don't show), the versions of your system and the programs that cruisectl uses, what your terminal says about itself, which settings you use, how the engine and the database are, where in the code the last errors were, and when and where the window has crashed the last time. For the versions it starts `git`, `gh`, `bwrap`, `pandoc`, `claude`, `copilot`, `opencode`, `codex` and `agy`, if you have them, only with the question for their version. Names, addresses, paths, tokens and the texts of stories, code and agents are left out. From the settings it shows numbers, whether something is set, which agents you allow, whether your GitHub is github.com, and where its login comes from. From the log it shows warnings and errors, each once: when it last happened, how often, its place in the code, and the version of the engine if it was another one. So if a message on the screen helps to understand the problem, add it yourself. The keyring isn't asked.
 
 ## Updates
 

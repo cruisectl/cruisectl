@@ -14,12 +14,11 @@ use super::start::command;
 use super::thread::Thread;
 use crate::agent::lines::Lines;
 use crate::agent::program::Program as _;
-use crate::agent::samples::job;
+use crate::agent::samples::{job, place};
 use crate::agent::used::UsedTokens;
-use crate::agent::{AgentEnd, AgentPlace, Rights, Sign, StepJob};
+use crate::agent::{AgentEnd, Rights, Sign, StepJob};
 use crate::ai::Program;
 use crate::domain::work::{Act, AgentNow, Deed, LimitKind, Spent, StepEnd, Yield};
-use crate::git::{AgentGit, LeftBehind};
 use crate::pty::AgentHome;
 
 const TOOK: Duration = Duration::from_millis(95_900);
@@ -44,18 +43,6 @@ fn reader() -> StepJob {
         })),
         ..writer()
     }
-}
-
-/// Where the recorded steps worked.
-fn place() -> AgentPlace {
-    let git = AgentGit {
-        folder: "/work".into(),
-        git: "/git".into(),
-        submodules: Vec::new(),
-        reads: Vec::new(),
-        left_behind: LeftBehind::default(),
-    };
-    AgentPlace::new(&git, "/temp".into())
 }
 
 /// Reads the output and returns all signs, and the end with this exit code.

@@ -225,3 +225,63 @@ async fn a_secret_of_the_home_is_only_in_the_variables() {
     );
     assert_eq!(text.matches("made-up").count(), 1, "{text}");
 }
+
+/// Some programs would run what a repo names for them.
+#[tokio::test]
+async fn a_program_can_start_in_an_empty_folder_that_it_can_not_change() {
+    if !has_sandbox() {
+        return;
+    }
+    let fake = Fake::new();
+    let around = fake.home.join("around");
+    let folder = around.join("own/files");
+    fs::create_dir_all(&folder).expect("create");
+    write(&around.join("left"), "nobody shows this");
+    write(&fake.root.join("fixed"), "ours");
+    let empty = around.join("empty");
+    let home = AgentHome {
+        elsewhere: vec![(around.join("rules"), fake.root.join("fixed"))],
+        starts_in: Some(empty.clone()),
+        ..AgentHome::new(folder.clone())
+    };
+    let script = format!(
+        "pwd; ls -A; ls -A1 ..; cat ../rules; echo x >x; mkdir ../.git; mv ../own ../away; \
+         echo x >../own/x; echo kept >../own/files/kept; echo made >'{}/made'; echo end",
+        fake.folder.display()
+    );
+
+    let running = start(fake.launch(&script, limits(&fake, home))).expect("should start");
+    let (text, _) = finish(&running).await;
+
+    let seen = format!("{}\r\nempty\r\nown\r\nrules\r\nours", empty.display());
+    assert!(text.contains(&seen), "{text}");
+    assert_eq!(text.matches("Read-only file system").count(), 4, "{text}");
+    assert!(folder.join("kept").exists() && fake.folder.join("made").exists());
+    assert!(!empty.exists() && around.join("left").exists());
+}
+
+/// Otherwise the agent could put something there that its program runs.
+#[tokio::test]
+async fn an_empty_folder_in_what_an_agent_can_change_is_refused() {
+    if !has_sandbox() {
+        return;
+    }
+    let fake = Fake::new();
+    let apart = fake.home.join("around/own");
+    fs::create_dir_all(&apart).expect("create");
+    for (why, folder, place) in [
+        ("in the work folder", &apart, fake.folder.join("a/empty")),
+        ("in its own folder", &apart, apart.join("empty")),
+        ("around the work folder", &apart, fake.root.join("empty")),
+    ] {
+        let home = AgentHome {
+            starts_in: Some(place),
+            ..AgentHome::new(folder.clone())
+        };
+        let error = start(fake.launch("echo started", limits(&fake, home))).err();
+        assert!(
+            matches!(error, Some(StartError::Unsafe(_))),
+            "{why}: {error:?}"
+        );
+    }
+}

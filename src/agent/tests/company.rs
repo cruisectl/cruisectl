@@ -52,7 +52,7 @@ fn the_folders_are_those_that_the_programs_read() {
         (Program::Claude, "/etc/claude-code"),
         (Program::OpenCode, "/etc/opencode"),
         (Program::Codex, "/etc/codex"),
-        (Program::Gemini, "/etc/gemini-cli"),
+        (Program::Antigravity, "/etc/antigravity"),
     ] {
         assert_eq!(runner.company_folder(program), Path::new(folder));
     }
@@ -444,7 +444,7 @@ async fn a_link_of_a_company_stops_an_agent() {
         (Program::Claude, "managed-settings.d/10-a.json"),
         (Program::OpenCode, "opencode.json"),
         (Program::Codex, "requirements.toml"),
-        (Program::Gemini, "settings.json"),
+        (Program::Antigravity, "admin_settings.json"),
         (Program::Copilot, "managed-settings.json"),
     ] {
         let stage = Stage::new();
@@ -504,8 +504,7 @@ async fn what_nobody_knows_or_can_read_stops_an_agent() {
         // Codex reads these, and rules can allow commands.
         (Program::Codex, "rules"),
         (Program::Codex, "hooks.json"),
-        // With one, Gemini CLI forgets ours.
-        (Program::Gemini, "policies"),
+        (Program::Antigravity, "policies"),
         (Program::Copilot, "policy.d"),
     ] {
         let stage = Stage::new();
@@ -747,86 +746,31 @@ async fn a_company_file_that_can_not_be_read_stops_it() {
     }
 }
 
+/// Our sandbox hides their files, so what they forbid wouldn't count.
 #[tokio::test]
-async fn what_can_allow_gemini_more_stops_it() {
-    let stage = Stage::new();
-    for (name, value) in [
-        ("mcpServers.own.command", json!("x")),
-        ("mcp.serverCommand", json!("x")),
-        ("hooks.SessionStart", json!([])),
-        ("hooksConfig.enabled", json!(true)),
-        ("adminPolicyPaths", json!(["/x"])),
-        ("tools.allowed", json!(["run_shell_command"])),
-        ("security.disableYoloMode", json!(false)),
-        ("security.folderTrust.enabled", json!(false)),
-        ("telemetry.enabled", json!(true)),
-        ("general.plan", json!(true)),
-        ("general", json!("x")),
-        ("something", json!("new")),
-    ] {
-        for file in ["settings.json", "system-defaults.json"] {
-            assert!(
-                stage
-                    .is_stopped_by(Program::Gemini, file, name, value.clone())
-                    .await,
-                "{name}"
-            );
-            fs::remove_file(stage.runner.company_folder(Program::Gemini).join(file))
-                .expect("remove");
-        }
-    }
-}
-
-/// Its settings don't count in our sandbox, so what a company forbids there would be lost.
-#[tokio::test]
-async fn what_a_company_forbids_gemini_beyond_our_rules_stops_it() {
-    let stage = Stage::new();
-    for settings in [
-        json!({"tools": {"exclude": ["read_file"]}}),
-        json!({"tools": {"core": ["read_file"]}}),
-        json!({"security": {"auth": {"enforcedType": "oauth-personal"}}}),
-    ] {
-        stage.of_company(Program::Gemini, "settings.json", &settings.to_string());
-        let why = stage.why(Program::Gemini).await.expect("a reason");
-        assert!(why.contains("can't work with"), "{settings}: {why}");
-    }
-}
-
-#[tokio::test]
-async fn what_forbids_gemini_no_more_than_we_do_does_not_stop_it() {
-    let stage = Stage::new();
-    for settings in [
-        json!({}),
-        json!({"security": {"disableYoloMode": true, "folderTrust": {"enabled": true}}}),
-        json!({"security": {"auth": {"enforcedType": "gemini-api-key"}}}),
-        json!({"hooksConfig": {"enabled": false}, "telemetry": {"enabled": false}}),
-        json!({"mcp": {"allowed": [], "excluded": ["x"]}}),
-        json!({"admin": {"secureModeEnabled": true, "mcp": {"enabled": false}}}),
-    ] {
-        stage.of_company(Program::Gemini, "settings.json", &settings.to_string());
-        assert_eq!(stage.why(Program::Gemini).await, None, "{settings}");
-    }
-}
-
-/// Our sandbox hides its file, so what it forbids wouldn't count.
-#[tokio::test]
-async fn copilot_only_starts_if_a_company_says_nothing() {
-    let stage = Stage::new();
-    for (name, value) in [
+async fn some_only_start_if_a_company_says_nothing() {
+    for (program, file, name, value) in [
         (
+            Program::Copilot,
+            "managed-settings.json",
             "permissions",
             json!({"disableBypassPermissionsMode": "disable"}),
         ),
-        ("something", json!("new")),
+        (
+            Program::Antigravity,
+            "admin_settings.json",
+            "mcpControls",
+            json!({"mcpEnabled": false}),
+        ),
     ] {
-        let file = "managed-settings.json";
-        assert!(
-            stage
-                .is_stopped_by(Program::Copilot, file, name, value)
-                .await,
-            "{name}"
-        );
+        let stage = Stage::new();
+        for (name, value) in [(name, value), ("something", json!("new"))] {
+            assert!(
+                stage.is_stopped_by(program, file, name, value).await,
+                "{name}"
+            );
+        }
+        stage.of_company(program, file, "{}");
+        assert_eq!(stage.why(program).await, None);
     }
-    stage.of_company(Program::Copilot, "managed-settings.json", "{}");
-    assert_eq!(stage.why(Program::Copilot).await, None);
 }

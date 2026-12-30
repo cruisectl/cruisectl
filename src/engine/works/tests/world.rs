@@ -135,6 +135,8 @@ pub struct Plan {
     pub mistake: Option<WorkId>,
     /// One more test that passes.
     pub test_name: Option<String>,
+    /// A file that no work changes, with its text.
+    pub old_file: Option<(&'static str, &'static str)>,
     /// How the tests are started, if not as usual.
     pub test_command: Option<String>,
     /// Our own code panics when it reads what an agent of this work said.
@@ -197,6 +199,8 @@ pub struct Plan {
     pub blocked: Option<String>,
     /// The settings name no tests.
     pub has_no_tests: bool,
+    /// The lines about its tests that our own run writes, instead of a few names.
+    pub test_lines: Option<Vec<String>>,
     /// What the setup of the folder comes to, if the settings name one.
     pub setup: Option<Result<Readied, Failure>>,
     /// The guide on the main branch.

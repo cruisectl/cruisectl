@@ -24,7 +24,7 @@ fn only_programs_with_known_rights_are_agents() {
         Program::Copilot,
         Program::OpenCode,
         Program::Codex,
-        Program::Gemini,
+        Program::Antigravity,
     ];
     assert_eq!(able, all);
     for program in Program::ALL {
@@ -72,7 +72,7 @@ fn it_is_known_which_agents_say_what_they_cost() {
     assert_eq!(price(Program::Claude, "opus"), Price::Told);
     assert_eq!(price(Program::Codex, "gpt-6-sol"), Price::Untold);
     assert_eq!(price_of(Program::Codex, None), Price::Untold);
-    assert_eq!(price_of(Program::Gemini, None), Price::Untold);
+    assert_eq!(price_of(Program::Antigravity, None), Price::Untold);
     assert_eq!(price_of(Program::Copilot, None), Price::TellsSome);
     let open_code = |model| price(Program::OpenCode, model);
     assert_eq!(open_code("openai/gpt-6-sol"), Price::TellsSome);
@@ -85,7 +85,7 @@ fn it_is_known_which_agents_say_what_they_cost() {
 fn it_is_known_which_service_gets_the_code_from_an_agent() {
     assert_eq!(receiver_of(Program::Claude, None), Some("Anthropic"));
     assert_eq!(receiver_of(Program::Codex, None), Some("OpenAI"));
-    assert_eq!(receiver_of(Program::Gemini, None), Some("Google"));
+    assert_eq!(receiver_of(Program::Antigravity, None), Some("Google"));
     assert_eq!(receiver_of(Program::Copilot, None), Some("GitHub"));
     let open_code = |model| receiver_of(Program::OpenCode, Some(model));
     assert_eq!(open_code("anthropic/claude-opus-5"), Some("Anthropic"));
@@ -115,7 +115,8 @@ fn login_of_open_code(service: &str) -> Value {
 }
 
 const OF_CODEX: &str = "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.";
-const OF_GEMINI: &str = "Gemini CLI needs an API key of Google. An account of Google doesn't work.";
+const OF_ANTIGRAVITY: &str = "Antigravity CLI needs a Gemini API key of Google. An account of \
+     Google doesn't work.";
 const OF_COPILOT: &str = "GitHub Copilot CLI needs a fine-grained token of GitHub that only has \
                           the permission \"Copilot Requests\". Another login doesn't work.";
 const OF_OPEN_CODE: &str =
@@ -129,7 +130,10 @@ fn a_missing_login_is_named_before_the_start() {
     let of_claude = "Claude Code needs a login of its own for agents.";
     assert_eq!(needs(Program::Claude, None).as_deref(), Some(of_claude));
     assert_eq!(needs(Program::Codex, None).as_deref(), Some(OF_CODEX));
-    assert_eq!(needs(Program::Gemini, None).as_deref(), Some(OF_GEMINI));
+    assert_eq!(
+        needs(Program::Antigravity, None).as_deref(),
+        Some(OF_ANTIGRAVITY)
+    );
     let of_open_code = needs(Program::OpenCode, FOR_ANTHROPIC);
     assert_eq!(of_open_code.as_deref(), Some(OF_OPEN_CODE));
     assert_eq!(needs(Program::OpenCode, Some("ollama/qwen3:8b")), None);
@@ -151,7 +155,7 @@ fn only_a_login_that_a_start_would_take_is_there() {
         |start: &str| json!({"COPILOT_GITHUB_TOKEN": format!("{start}{TOKEN}")}).to_string();
     let codex = (Program::Codex, "auth.json", None);
     let copilot = (Program::Copilot, "key.json", None);
-    let gemini = (Program::Gemini, "key.json", None);
+    let antigravity = (Program::Antigravity, "key.json", None);
     let open_code = (Program::OpenCode, ".credentials.json", FOR_ANTHROPIC);
     for (name, (program, file, model), text, is_there) in [
         ("nothing", codex, "", false),
@@ -161,9 +165,9 @@ fn only_a_login_that_a_start_would_take_is_there() {
         ("a key for another service", open_code, &for_other, false),
         ("half of it", open_code, &for_this[..20], false),
         ("a key for this service", open_code, &for_this, true),
-        ("a key with a second line", gemini, &strange, false),
-        ("half a key of Google", gemini, &of_google[..20], false),
-        ("a key of Google", gemini, &of_google, true),
+        ("a key with a second line", antigravity, &strange, false),
+        ("half a key of Google", antigravity, &of_google[..20], false),
+        ("a key of Google", antigravity, &of_google, true),
         // These may do far more on GitHub.
         ("a classic token", copilot, &of_github("ghp_"), false),
         ("a login of gh", copilot, &of_github("gho_"), false),

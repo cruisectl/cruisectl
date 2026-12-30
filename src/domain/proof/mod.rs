@@ -38,7 +38,7 @@ pub(crate) use changed::lines_changed;
 pub use head::WantedFiles;
 pub use page::{Opens, ProofFile, ProofPage, SeenDispute, SeenProof};
 pub use planned::{CheckBy, Fit, SeenCheck, SeenWay};
-pub use ran::{CUT, Form, Written, is_duration, split_time, test_results};
+pub use ran::{CUT, Form, Written, is_duration, is_go_test, split_time, test_results};
 pub use verify::verify;
 
 /// Changes with how the ID is made. All saved proofs become old then.

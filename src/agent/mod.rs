@@ -8,6 +8,7 @@ mod about;
 mod account;
 mod agents;
 mod answer;
+mod antigravity;
 mod app;
 mod claude;
 pub(crate) mod codex;
@@ -18,7 +19,8 @@ mod disks;
 mod doing;
 mod ending;
 mod follow;
-mod gemini;
+mod former;
+mod growing;
 mod had;
 mod home;
 mod job;
@@ -43,6 +45,7 @@ mod runner;
 pub(crate) mod samples;
 mod start;
 mod steps;
+mod strange;
 mod task;
 mod test_run;
 #[cfg(test)]
@@ -66,7 +69,9 @@ pub use leak::LoginValues;
 #[cfg(test)]
 pub(crate) use opencode::opencode_answer;
 pub use opencode::{local_model, quiet_here};
-pub use passed::{Ran, is_unittest_sum, names_of_passed, tests_in};
+#[cfg(test)]
+pub use passed::names_of_passed;
+pub use passed::{Ran, is_unittest_sum, surely_passed, tests_in};
 pub use program::Sign;
 pub(crate) use results::OR_DROP_IT;
 pub use run::Runner;

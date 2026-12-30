@@ -324,34 +324,22 @@ fn codex_needs_no_model() {
     assert_eq!(start.arguments.len(), 3);
 }
 
-/// It only reads files in the folders that it knows, and the task is in another one.
+/// Its rules, its variables and the work folder come with its home.
 #[test]
-fn gemini_starts_with_our_rules_and_may_read_its_task() {
-    let mut job = job(Program::Gemini);
-    job.choice.model = Some("gemini-2.5-pro".into());
+fn antigravity_starts_as_our_agent() {
+    let mut job = job(Program::Antigravity);
+    job.choice.model = Some("gemini-4-neon-high".into());
 
     let start = start(&job, "");
 
-    assert_eq!(start.program, "gemini");
+    assert_eq!(start.program, "agy");
     let words = first_words(&start);
     assert_eq!(
         start.arguments,
         [
-            "--admin-policy=/h/cruisectl.toml",
-            "--include-directories=/tmp/own",
-            "--model=gemini-2.5-pro",
-            &format!(
-                "--prompt-interactive={words} Before you change anything, read the rules of the \
-                 repo in `GEMINI.md` and `AGENTS.md`, if it has those files."
-            ),
-        ]
-    );
-    assert_eq!(
-        variables(&start),
-        [
-            // It has all in the folder `.gemini` there, and only its key beside it.
-            ("GEMINI_CLI_HOME", "/"),
-            ("GEMINI_CLI_NO_RELAUNCH", "true"),
+            "--agent=cruisectl",
+            "--model=gemini-4-neon-high",
+            &format!("--prompt-interactive={words}"),
         ]
     );
     assert_eq!(start.network.hosts, ["generativelanguage.googleapis.com"]);

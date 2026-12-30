@@ -35,6 +35,10 @@ pub struct AgentHome {
     /// Files of ours, each shown at this full path, which is not in the folder. They can't be
     /// changed.
     pub elsewhere: Vec<(PathBuf, PathBuf)>,
+    /// An empty folder in which the program starts, instead of its work folder. For a program that
+    /// would run what it finds there. Nothing around it can be changed, apart from what is shown
+    /// in there.
+    pub starts_in: Option<PathBuf>,
     /// The program gets these whatever they are called. None may be secret.
     pub variables: Vec<(String, String)>,
     /// The same for a login that the program takes in no other way. Its own user can read
@@ -87,6 +91,7 @@ impl AgentHome {
             fixed: Vec::new(),
             reads: Vec::new(),
             elsewhere: Vec::new(),
+            starts_in: None,
             variables: Vec::new(),
             secrets: Vec::new(),
             lock: None,
@@ -122,6 +127,13 @@ impl AgentHome {
             let file = real(file, homes)?;
             keep_apart(&file, &others)?;
             keep_apart(place, &others)?;
+        }
+        if let Some(place) = &self.starts_in {
+            keep_apart(place, &others)?;
+            let around = place
+                .parent()
+                .ok_or("nothing is around the empty folder.")?;
+            keep_apart(around, written)?;
         }
         let mut reads = self.reads.clone();
         reads.retain(|path| path.exists());

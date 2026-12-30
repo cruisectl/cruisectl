@@ -162,3 +162,78 @@ async fn a_reviewer_hears_that_nobody_can_read_the_planned_checks() {
     let nobody_asked = reviewed(&[VISA], None).await;
     assert_eq!(nobody_asked.data.get("left_out"), None);
 }
+
+/// Its text only decides about the order of names.
+#[tokio::test(start_paused = true)]
+async fn a_planned_file_that_nobody_can_read_stops_no_review() {
+    let path = "tests/card.rs";
+    let plan = Plan {
+        slow_files: vec![path.into()],
+        ..with_test()
+    };
+    let (stage, id) = clean(plan).await;
+    let way = json!({ "Test": { "shows": "Visa is taken", "path": path } });
+    save(&stage, id, list(&[(VISA, json!({ "Settled": way }))]));
+
+    let job = job(&stage, id).await;
+
+    assert_eq!(job.data["tests"]["names"], json!(["pays", "refunds"]));
+    let asked = |path: &str| {
+        let truth = stage.world.truth();
+        truth
+            .asked_texts
+            .iter()
+            .flatten()
+            .any(|asked| asked == path)
+    };
+    assert!(asked(path));
+
+    // The changes have its text already.
+    save(
+        &stage,
+        id,
+        list(&[(VISA, json!({ "Settled": test_way() }))]),
+    );
+    self::job(&stage, id).await;
+    assert!(!asked("src/pay.rs"));
+}
+
+/// In a repo with many tests, the list for the reviewer has no room for all of them.
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_first_gets_the_names_of_tests_that_matter_to_the_story() {
+    let old_file = ("tests/card.rs", "#[test]\nfn takes_a_card() {}\n");
+    let code = "#[test]\nfn pays() { assert!(pay()); }\n#[test]\nfn in_the_changed_file() {}\n";
+    let plan = Plan {
+        old_file: Some(old_file),
+        code: Some(code.into()),
+        ..with_test()
+    };
+    let (stage, id) = clean(plan).await;
+    let way = json!({ "Test": { "shows": "Visa is taken", "path": old_file.0 } });
+    save(&stage, id, list(&[(VISA, json!({ "Settled": way }))]));
+    let others = (0..5_000).map(|n| format!("shop::other_{n}"));
+    let ours = ["takes_a_card", "tests::in_the_changed_file", "tests::pays"];
+    let names = others.chain(ours.map(String::from));
+    let tests: Vec<Value> = names
+        .map(|name| json!({ "form": "Cargo", "name": name, "end": "Passed" }))
+        .collect();
+    let store = || stage.store.lock().expect("the store");
+    let notes = store().notes(NoteKind::Proof, id).expect("load").items;
+    let mut ran = notes
+        .into_iter()
+        .find(|note| note.id == "tests")
+        .expect("a run");
+    ran.json["tests"] = json!(tests);
+    save(&stage, id, ran);
+
+    let job = job(&stage, id).await;
+
+    let told = &job.data["tests"];
+    let [card, changed, claimed] = ours;
+    assert_eq!(told["names"][0], claimed, "the last review has named it");
+    assert_eq!([&told["names"][1], &told["names"][2]], [card, changed]);
+    let shown = told["names"].as_array().expect("names").len();
+    assert_eq!(told["more_names"], json!(5_003 - shown));
+    let limit = "a name that is missing doesn't mean that its test didn't run";
+    assert!(job.instructions.contains(limit));
+}
