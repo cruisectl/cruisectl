@@ -493,18 +493,18 @@ impl App {
         // The help is about nothing that something could be done with.
         self.help = None;
         let menu = AllActions::new(self);
-        self.dialogs.push_front(Dialog::All(Box::new(menu)));
+        self.front.dialogs.push_front(Dialog::All(Box::new(menu)));
     }
 
     /// Call this after a change of the connection and after new data. Other data leaves the
     /// rows as they are, because they would move while the user reads them.
     pub(super) fn follow_all_actions(&mut self) {
         let is_it = |dialog: &Dialog| matches!(dialog, Dialog::All(_));
-        let Some(at) = self.dialogs.iter().position(is_it) else {
+        let Some(at) = self.front.dialogs.iter().position(is_it) else {
             return;
         };
         let new = AllActions::new(self);
-        if let Some(Dialog::All(all)) = self.dialogs.get_mut(at)
+        if let Some(Dialog::All(all)) = self.front.dialogs.get_mut(at)
             && all.made_with != new.made_with
         {
             all.renew(new);
@@ -512,7 +512,7 @@ impl App {
     }
 
     fn is_made_with(&self) -> (Engine, bool) {
-        (self.engine, self.snapshot.is_some())
+        (self.front.engine, self.snapshot.is_some())
     }
 
     fn rows(&self) -> Vec<Row> {

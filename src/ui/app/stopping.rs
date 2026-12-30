@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::dialogs::Dialog;
 use super::questions::{Answer, Question};
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect};
 use crate::domain::{AgentAnswer, AgentRequest, OpenWork};
 use crate::protocol::ToEngine;
 use crate::ui::text::clean;
@@ -89,35 +89,34 @@ impl App {
         let named = session.and_then(|id| Some((id, self.panes.session_name(id)?)));
         let (id, name) = match named {
             Some((_, (_, state))) if state.is_over() => {
-                self.messages.inform(HAS_ENDED);
+                self.front.messages.inform(HAS_ENDED);
                 return Vec::new();
             }
             Some((id, (name, _))) => (id, name),
             None => {
-                self.messages.inform("There is nothing to stop.");
+                self.front.messages.inform("There is nothing to stop.");
                 return Vec::new();
             }
         };
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let is_agent = self.agent(id).is_some();
         let (unsaved, effects) = if is_agent {
             let effect = self.send_to_agents(AgentRequest::OpenWork(id));
-            (Unsaved::Looking(self.last_ask), vec![effect])
+            (Unsaved::Looking(self.front.last_ask), vec![effect])
         } else {
             (Unsaved::NotAsked, Vec::new())
         };
         let question = Question::new(about_stop(&name, &unsaved), Answer::Stop(id, unsaved));
         // What isn't saved has to be seen.
         let question = question.needs_reading(is_agent);
-        self.ask_later(question);
+        self.front.ask_later(question);
         effects
     }
 
     pub(super) fn stop_session(&mut self, session: Uuid) -> Vec<Effect> {
-        self.messages.inform("Stopping...");
+        self.front.messages.inform("Stopping...");
         vec![Effect::Send(ToEngine::StopSession { session })]
     }
 
@@ -137,11 +136,11 @@ impl App {
                 _ => None,
             }
         };
-        let Some(id) = self.dialogs.iter().find_map(is_it) else {
+        let Some(id) = self.front.dialogs.iter().find_map(is_it) else {
             return false;
         };
         let paragraphs = about_stop(&self.panes.name_of(id), &unsaved);
-        let mut dialogs = self.dialogs.iter_mut();
+        let mut dialogs = self.front.dialogs.iter_mut();
         if let Some(Dialog::Question(question)) = dialogs.find(|x| is_it(x).is_some()) {
             question.yes = Answer::Stop(id, unsaved);
             question.say(paragraphs);
@@ -153,7 +152,7 @@ impl App {
 
     /// After a snapshot: nobody has to decide about what has ended by itself.
     pub(super) fn close_old_stops(&mut self) {
-        let mut dialogs = std::mem::take(&mut self.dialogs);
+        let mut dialogs = std::mem::take(&mut self.front.dialogs);
         dialogs.retain(|dialog| {
             let id = match dialog {
                 Dialog::Question(question) => match &question.yes {
@@ -165,10 +164,10 @@ impl App {
             let ended = self.panes.session_name(id);
             let ended = ended.filter(|(_, state)| state.is_over()).map(|x| x.0);
             if let Some(name) = &ended {
-                self.messages.inform(&format!("{name} has ended."));
+                self.front.messages.inform(&format!("{name} has ended."));
             }
             ended.is_none()
         });
-        self.dialogs = dialogs;
+        self.front.dialogs = dialogs;
     }
 }

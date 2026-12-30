@@ -23,7 +23,7 @@ impl App {
             .is_some_and(|writing| writing.waits_for.take_if(|x| *x == ask).is_some());
         let ai = self.take_request(ask);
         if self.is_foreign(&asked) && asks_about_story(&answer, ai.as_ref()) {
-            self.messages.fail(NOT_FOR_THIS_ACCOUNT);
+            self.front.messages.fail(NOT_FOR_THIS_ACCOUNT);
             return;
         }
         self.catch_up_with(&asked, ai.as_ref(), &answer);
@@ -33,7 +33,7 @@ impl App {
                 self.on_partly(*page, replaced, is_awaited, &asked);
             }
             (StoryAnswer::Done(text), What::Said(Subject::Split(_))) => {
-                self.messages.inform(&text);
+                self.front.messages.inform(&text);
             }
             // The user has closed the form meanwhile, or the box with the ideas has
             // said it already.
@@ -48,19 +48,22 @@ impl App {
                 self.ask_about_form(Question::story(&text, Yes::Confirm { edits }));
             }
             (StoryAnswer::NeedsConfirmation(text), What::Anyway(id)) => {
-                self.ask_later(Question::story(&text, Yes::CreateAnyway(id)));
+                self.front
+                    .ask_later(Question::story(&text, Yes::CreateAnyway(id)));
             }
             (
                 StoryAnswer::WouldLose { question, yes }
                 | StoryAnswer::HasChanged { question, yes },
                 _,
             ) => {
-                self.messages.forget_news();
-                self.ask_later(Question::story(&question, Yes::Send(yes)));
+                self.front.messages.forget_news();
+                self.front
+                    .ask_later(Question::story(&question, Yes::Send(yes)));
             }
             (StoryAnswer::NeedsConfirmation(text), What::Back(id)) => {
-                self.messages.forget_news();
-                self.ask_later(Question::story(&text, Yes::TakeBack(id)));
+                self.front.messages.forget_news();
+                self.front
+                    .ask_later(Question::story(&text, Yes::TakeBack(id)));
             }
             (
                 answer @ (StoryAnswer::NeedsAiConsent { .. }
@@ -76,12 +79,12 @@ impl App {
                 if let What::Back(id) = what {
                     self.settle_made(id);
                 }
-                self.messages.forget_news();
-                self.messages.fail(&why);
+                self.front.messages.forget_news();
+                self.front.messages.fail(&why);
             }
             (StoryAnswer::Replaced(notice), _) => {
                 self.end_send(&What::Send, is_awaited);
-                self.messages.forget_news();
+                self.front.messages.forget_news();
                 self.tell_replaced_by(&asked, &notice);
             }
             (StoryAnswer::NeedsConfirmation(_), What::Send) if asked.edits.is_some() => {
@@ -90,31 +93,35 @@ impl App {
                     asked.name,
                     self.service().name()
                 );
-                self.messages.fail(&text);
+                self.front.messages.fail(&text);
             }
             (StoryAnswer::NeedsAgreement(_) | StoryAnswer::NeedsConfirmation(_), _) => {
-                self.messages.inform(self.kept_draft());
+                self.front.messages.inform(self.kept_draft());
             }
             (StoryAnswer::NotSent { id, why }, _) => {
                 self.on_not_sent(id, &why, is_awaited, &asked);
             }
             (StoryAnswer::Done(text), what) => {
                 self.end_send(&what, is_awaited);
-                if let What::Back(id) = what {
-                    self.settle_made(id);
-                }
-                match ai.as_ref().and_then(Request::shown_at) {
-                    Some(at) => self.on_said(&at, &text),
-                    None => self.messages.inform(&text),
-                }
+                self.on_done(&what, ai.as_ref(), &text);
             }
             (StoryAnswer::Failed(why), What::Page) if is_awaited => self.on_no_page(why),
             (StoryAnswer::Failed(why), what) => {
                 self.on_ai_failed(ai.as_ref());
                 self.end_send(&what, is_awaited);
-                self.messages.forget_news();
-                self.messages.fail(&why);
+                self.front.messages.forget_news();
+                self.front.messages.fail(&why);
             }
+        }
+    }
+
+    fn on_done(&mut self, what: &What, ai: Option<&Request>, text: &str) {
+        if let What::Back(id) = what {
+            self.settle_made(*id);
+        }
+        match ai.and_then(Request::shown_at) {
+            Some(at) => self.on_said(&at, text),
+            None => self.front.messages.inform(text),
         }
     }
 
@@ -153,13 +160,14 @@ impl App {
                 self.close_writing();
                 // The note that it was to be made of can be gone.
                 self.read_noticed_again();
-                self.messages.fail(&why);
+                self.front.messages.fail(&why);
             }
         }
     }
 
     pub(super) fn ask_about_form(&mut self, question: Question) {
-        self.ask_before(question, |dialog| matches!(dialog, Dialog::Story(_)));
+        self.front
+            .ask_before(question, |dialog| matches!(dialog, Dialog::Story(_)));
     }
 
     /// Jira has some of a change, or something of others was replaced.
@@ -173,7 +181,7 @@ impl App {
         if is_awaited {
             self.show_page(page);
             if replaced.is_some() && self.is_foreign(asked) {
-                self.messages.fail(NOT_HERE);
+                self.front.messages.fail(NOT_HERE);
             } else if let Some(notice) = replaced {
                 let text = format!(
                     "{}\nWhat isn't saved yet is still in the form.",
@@ -186,8 +194,10 @@ impl App {
             return;
         }
         if let Some(note) = page.notes.first() {
-            self.messages.forget_news();
-            self.messages.fail(&format!("{note} ({})", asked.name));
+            self.front.messages.forget_news();
+            self.front
+                .messages
+                .fail(&format!("{note} ({})", asked.name));
         }
         if let Some(notice) = replaced {
             self.tell_replaced_by(asked, &notice);
@@ -201,7 +211,7 @@ impl App {
 
     fn tell_replaced_by(&mut self, asked: &Asked, notice: &Notice) {
         if self.is_foreign(asked) {
-            self.messages.fail(NOT_HERE);
+            self.front.messages.fail(NOT_HERE);
         } else {
             self.tell_replaced(notice, &StoryKey(asked.name.clone()));
         }
@@ -322,7 +332,7 @@ impl App {
             _ => format!("Not created: {why}{name}"),
         };
         self.end_saving();
-        self.messages.fail(&text);
+        self.front.messages.fail(&text);
     }
 
     /// Whether a later question has all words of this one. Then only its answer
@@ -357,7 +367,7 @@ impl App {
         });
         let is_unsaved = self.asked.iter().any(Asked::is_saving);
         self.asked.clear();
-        self.dialogs.retain_mut(|dialog| match dialog {
+        self.front.dialogs.retain_mut(|dialog| match dialog {
             Dialog::Story(writing) => writing.lose_engine(),
             Dialog::Post(posting) => posting.lose_engine(),
             Dialog::Ideas(_) | Dialog::Form(_) | Dialog::Agent(_) => true,
@@ -368,13 +378,13 @@ impl App {
             self.say_unknown_save();
         }
         if let Some(unknown) = unknown {
-            self.messages.fail(unknown);
+            self.front.messages.fail(unknown);
         }
         self.lose_ai();
     }
 
     pub(in crate::ui::app) fn find_engine(&mut self) {
-        let is_connected = self.engine == Engine::Connected;
+        let is_connected = self.front.engine == Engine::Connected;
         if let Some(form) = self.writing().and_then(|writing| writing.form.as_mut()) {
             form.is_alone = !is_connected;
             if is_connected {

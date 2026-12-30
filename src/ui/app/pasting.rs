@@ -34,10 +34,10 @@ impl App {
             return Vec::new();
         }
         if text.len() > MAX_INPUT {
-            self.messages.fail(TOO_LONG);
+            self.front.messages.fail(TOO_LONG);
             return Vec::new();
         }
-        self.panes.check_together(&mut self.messages);
+        self.panes.check_together(&mut self.front.messages);
         let recipients = self.panes.recipients();
         let mut asks = false;
         for modes in self.panes.modes_of(&recipients) {
@@ -45,7 +45,7 @@ impl App {
                 Paste::Ready(_) => {}
                 Paste::AskFirst(_) => asks = true,
                 Paste::TooLong => {
-                    self.messages.fail(TOO_LONG);
+                    self.front.messages.fail(TOO_LONG);
                     return Vec::new();
                 }
             }
@@ -65,10 +65,10 @@ impl App {
     /// after those about texts from before. It gets no place before `first`.
     fn ask_to_paste(&mut self, texts: Texts, first: usize) {
         let names = self.panes.names_for(&texts);
-        let dialogs = self.dialogs.iter();
+        let dialogs = self.front.dialogs.iter();
         let place = dialogs.take_while(|x| x.is_about_paste()).count();
         let question = Question::paste(texts, &names);
-        self.dialogs.insert(place.max(first), question.into());
+        self.front.dialogs.insert(place.max(first), question.into());
     }
 
     /// The program has changed what it wants since the text was on its way. If
@@ -78,14 +78,14 @@ impl App {
         let is_seen = in_view.iter().any(|(id, _)| *id == session);
         let mut texts = match self.panes.pasted.take(number, session) {
             Some(texts) if is_seen => texts,
-            Some(texts) => return self.messages.fail(&texts.not_there(NOT_PASTED)),
-            None if is_seen => return self.messages.fail(NOT_PASTED),
+            Some(texts) => return self.front.messages.fail(&texts.not_there(NOT_PASTED)),
+            None if is_seen => return self.front.messages.fail(NOT_PASTED),
             // A question about something else comes too late to matter.
             None => return,
         };
         let is_it = |x: &Dialog| x.pasted().is_some_and(|x| x.number == Some(number));
-        if let Some(place) = self.dialogs.iter().position(is_it) {
-            let old = self.dialogs.remove(place);
+        if let Some(place) = self.front.dialogs.iter().position(is_it) {
+            let old = self.front.dialogs.remove(place);
             let old = old.as_ref().and_then(Dialog::pasted);
             texts.sessions = old.map_or(Vec::new(), |old| old.sessions.clone());
         }
@@ -100,9 +100,9 @@ impl App {
 
     /// Only for those that the question has named, and that are still there.
     pub(super) fn paste_confirmed(&mut self, texts: &Texts) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
+        if self.front.engine != Engine::Connected {
             let text = texts.not_there(&self.dead());
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
             return Vec::new();
         }
         let text = &texts.text;
@@ -119,7 +119,7 @@ impl App {
         if let Some(id) = gone.first() {
             let name = self.panes.name_of(*id);
             let text = format!("{name} is out of view or has ended, so it got no text.");
-            self.messages.fail(&texts.not_there(&text));
+            self.front.messages.fail(&texts.not_there(&text));
         }
         let mut told = Vec::new();
         for session in there {
@@ -138,7 +138,7 @@ impl App {
         };
         let text = format!("Press {keys} to type in the terminal, and then paste again.");
         let offer = Some(Target::Cmd(Cmd::Type));
-        self.messages.inform_with(&text, offer);
+        self.front.messages.inform_with(&text, offer);
     }
 }
 

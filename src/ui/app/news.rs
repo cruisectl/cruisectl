@@ -176,9 +176,9 @@ impl App {
         }
         if let Some(Caller::Session(id)) = about.as_ref().map(|cause| &cause.from) {
             // It may have said the same in its own words.
-            self.messages.drop_words_of(&self.panes.name_of(*id));
+            self.front.messages.drop_words_of(&self.panes.name_of(*id));
         }
-        let news = &mut self.messages.engine;
+        let news = &mut self.front.messages.engine;
         news.add(clean(text), about);
         if news.waits.len() > MOST {
             news.waits.clear();
@@ -190,7 +190,7 @@ impl App {
     /// After a snapshot: what the user or somebody else has settled is no news any more, and
     /// whoever mutes wants to hear of nothing.
     pub(super) fn follow_news(&mut self) {
-        let news = &mut self.messages.engine;
+        let news = &mut self.front.messages.engine;
         if let Some(snapshot) = self.snapshot.as_ref().filter(|_| !news.waits.is_empty()) {
             let still = still_calls(snapshot);
             news.keep_true(|about| !snapshot.is_muted() && still(about.as_ref()));
@@ -199,14 +199,14 @@ impl App {
 
     /// The user may have gone there by themselves.
     pub(super) fn drop_seen_news(&mut self) {
-        let waits = self.messages.engine.waits.iter();
+        let waits = self.front.messages.engine.waits.iter();
         let waits = waits.filter_map(|one| one.about.as_ref());
         let seen: Vec<Cause> = waits
             .filter(|cause| self.is_in_view(cause))
             .cloned()
             .collect();
         for cause in seen {
-            self.messages.engine.drop_about(&Some(cause));
+            self.front.messages.engine.drop_about(&Some(cause));
         }
     }
 
@@ -224,7 +224,7 @@ impl App {
         };
         let keys = self.keys_for(Cmd::OpenNews);
         // A form or a question takes all keys and clicks.
-        let Some(keys) = keys.filter(|_| self.dialogs.is_empty()) else {
+        let Some(keys) = keys.filter(|_| self.front.dialogs.is_empty()) else {
             return format!("{text}.");
         };
         let first = if self.is_typing() {
@@ -280,25 +280,27 @@ impl App {
     }
 
     pub(super) fn has_news_to_open(&self) -> bool {
-        self.messages.engine.to_open().is_some()
+        self.front.messages.engine.to_open().is_some()
     }
 
     /// Opens what the last message is about.
     pub(super) fn open_last_news(&mut self) {
-        match self.messages.engine.to_open() {
+        match self.front.messages.engine.to_open() {
             Some(about) => self.open_news(&about),
-            None => self.messages.inform(NO_NEWS),
+            None => self.front.messages.inform(NO_NEWS),
         }
     }
 
     pub(super) fn open_news(&mut self, about: &About) {
-        self.messages.engine.open(about);
+        self.front.messages.engine.open(about);
         let Some(cause) = about else {
             return self.show(ScreenId::Work);
         };
         match &cause.from {
             Caller::DefaultBranch(_) => self.show(ScreenId::Pipelines),
-            Caller::Session(id) if self.agent(*id).is_none() => self.messages.inform(AGENT_GONE),
+            Caller::Session(id) if self.agent(*id).is_none() => {
+                self.front.messages.inform(AGENT_GONE);
+            }
             Caller::Session(id) => {
                 let mut panes = self.panes.visible().into_iter();
                 match panes.find(|pane| self.panes.session_in(*pane) == Some(*id)) {
@@ -308,8 +310,8 @@ impl App {
             }
             Caller::Work(_) | Caller::Pr(_) => match self.page_of(cause) {
                 Some(page) => self.open_page_of_news(&page),
-                None if cause.from.is_agent() => self.messages.inform(AGENT_GONE),
-                None => self.messages.inform(PR_GONE),
+                None if cause.from.is_agent() => self.front.messages.inform(AGENT_GONE),
+                None => self.front.messages.inform(PR_GONE),
             },
         }
     }

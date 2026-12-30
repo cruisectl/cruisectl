@@ -299,7 +299,7 @@ impl App {
         (view, now): (Option<&View>, Timestamp),
     ) {
         let window = frame.area();
-        let behind = self.dialogs.iter().skip(1);
+        let behind = self.front.dialogs.iter().skip(1);
         behind.clone().for_each(Dialog::step_back);
         let waiting = behind.filter(|dialog| dialog.is_question()).count();
         // Only its own keys work, so nothing else can be clicked either.
@@ -459,7 +459,7 @@ impl App {
         let Some(last_row) = window.rows().next_back() else {
             return;
         };
-        let note = self.note.map(|note| self.note_text(note));
+        let note = self.front.note.map(|note| self.note_text(note));
         if let Some(prompt) = &self.unseen.prompt {
             frame.render_widget(Clear, last_row);
             prompt.draw(frame, last_row, self.theme, note.as_deref(), None);
@@ -525,7 +525,7 @@ impl App {
     /// The message and the keys so far. `area` has a row for each part of it.
     fn draw_bottom(&self, frame: &mut Frame, area: Rect, bottom: Bottom) {
         if let Some(prompt) = &self.prompt {
-            let note = self.note.map(|note| self.note_text(note));
+            let note = self.front.note.map(|note| self.note_text(note));
             return prompt.draw(frame, area, self.theme, note.as_deref(), Some(&self.hits));
         }
         let Bottom {
@@ -634,13 +634,13 @@ impl App {
     /// is none while the line is needed for something else.
     fn first_message(&self, is_dragging: bool) -> Option<Message> {
         if is_dragging || self.prompt.is_some() {
-            self.messages.engine.is_covered();
-            self.messages.tip.is_covered();
+            self.front.messages.engine.is_covered();
+            self.front.messages.tip.is_covered();
             return None;
         }
         let message = self.message();
         if message.is_some() {
-            self.messages.tip.is_covered();
+            self.front.messages.tip.is_covered();
             return message;
         }
         self.first_tip().map(|tip| Message {
@@ -653,13 +653,13 @@ impl App {
     fn message(&self) -> Option<Message> {
         let urgent = self.urgent_message();
         if urgent.is_some() {
-            self.messages.engine.is_covered();
+            self.front.messages.engine.is_covered();
             return urgent;
         }
         // Without an engine the news are old, and the advice how to send needs the line.
         let has_advice = self.how_to_send.is_some() && self.dialog().is_some_and(Dialog::is_form);
-        let has_room = self.engine == Engine::Connected && !has_advice;
-        if let Some(shown) = self.messages.show(self.drawn_at.get(), has_room) {
+        let has_room = self.front.engine == Engine::Connected && !has_advice;
+        if let Some(shown) = self.front.messages.show(self.drawn_at.get(), has_room) {
             let style = if shown.failed {
                 self.theme.danger()
             } else {
@@ -692,14 +692,14 @@ impl App {
         if let Some(landing) = self.landing() {
             return Some(Message::new(landing.text, self.theme.key()));
         }
-        if self.is_typing() && !self.dialogs.is_empty() {
+        if self.is_typing() && !self.front.dialogs.is_empty() {
             let keys = self.panes.way_out.shown();
             let text = format!("Something needs your answer. Press {keys} to see it.");
             let offer = Some(Target::Cmd(Cmd::LeaveTyping));
             let message = Message::new(text, self.theme.warning());
             return Some(Message { offer, ..message });
         }
-        if let Some(note) = self.note {
+        if let Some(note) = self.front.note {
             let (style, offer) = match note {
                 Note::HowToQuit | Note::QuitAgain => (Style::new(), Some(Target::Typed(QUIT))),
                 Note::NoEngine => (self.theme.danger(), self.offer_restart()),
@@ -717,11 +717,11 @@ impl App {
         } else {
             ""
         };
-        let engine = match self.engine {
+        let engine = match self.front.engine {
             Engine::Stopped | Engine::BrokeOff => {
                 let key = self.way_to_restart();
                 let short = format!("The engine stopped. Press {first}{key} to restart it.");
-                let text = if self.engine == Engine::BrokeOff {
+                let text = if self.front.engine == Engine::BrokeOff {
                     format!("{short} To report it: {}", report_command(&self.flags))
                 } else {
                     short.clone()
@@ -739,7 +739,7 @@ impl App {
             }
             Engine::Late => Some(Message::new(self.late(first), self.theme.danger())),
             // The question about it says the same.
-            Engine::OtherVersion if self.dialogs.is_empty() => {
+            Engine::OtherVersion if self.front.dialogs.is_empty() => {
                 Some(Message::new(self.other_version(), self.theme.danger()))
             }
             Engine::OtherVersion | Engine::Connected => None,
@@ -766,7 +766,7 @@ impl App {
     fn has_question_behind(&self) -> bool {
         let front = self.dialog().filter(|dialog| !dialog.is_question());
         let has_advice = self.how_to_send.is_some() && front.is_some_and(Dialog::is_form);
-        front.is_some() && !has_advice && self.dialogs.iter().any(Dialog::is_question)
+        front.is_some() && !has_advice && self.front.dialogs.iter().any(Dialog::is_question)
     }
 
     fn has_panes_in_view(&self) -> bool {

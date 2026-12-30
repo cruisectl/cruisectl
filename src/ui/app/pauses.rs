@@ -19,9 +19,9 @@ impl App {
     /// The answer to a sync by hand that has to wait.
     pub(super) fn say_when_it_syncs(&mut self) {
         let pauses = self.pauses();
-        if self.engine == Engine::Connected && !pauses.is_empty() {
+        if self.front.engine == Engine::Connected && !pauses.is_empty() {
             let text = format!("{} The sync waits until then.", pauses.join(" "));
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
         }
     }
 }

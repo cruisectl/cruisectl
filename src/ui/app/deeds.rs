@@ -19,7 +19,7 @@ use super::dialogs::{Dialog, NOT_FOR_THIS_ACCOUNT, UNCHANGED};
 use super::questions::Question;
 use super::shown::Shown;
 use super::typed::{TypedWord, Word};
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect};
 use crate::domain::{
     Consent, Content, Deed, Doubt, Errand, ItemRef, MadeItem, PrId, ReviewTrip, Subject,
 };
@@ -65,13 +65,12 @@ impl App {
                     }
                 }
                 let is_wait = forms::says_to_wait(&wanted, &why);
-                if is_wait && self.engine != Engine::Connected {
-                    self.note = Some(Note::NoEngine);
+                if is_wait && !self.front.finds_engine() {
                     return Some(Vec::new());
                 }
                 let offer = self.offer_in(&why);
                 let why = self.with_keys(why);
-                self.messages.inform_with(&why, offer);
+                self.front.messages.inform_with(&why, offer);
             }
         }
         Some(Vec::new())
@@ -84,7 +83,7 @@ impl App {
     ) -> Vec<Effect> {
         let form = self.with_kept_text(form, me);
         let request = form.form.first_draft();
-        self.dialogs.push_front(Dialog::Form(Box::new(form)));
+        self.front.dialogs.push_front(Dialog::Form(Box::new(form)));
         let effects = request.map(|request| self.ask_draft_for_form(request));
         effects.unwrap_or_default()
     }
@@ -221,22 +220,29 @@ impl App {
     /// Whether a form is open or behind a question.
     pub(super) fn has_form(&self) -> bool {
         let is_form = |dialog: &Dialog| matches!(dialog, Dialog::Form(_));
-        self.dialogs.iter().any(is_form)
+        self.front.dialogs.iter().any(is_form)
     }
 
     pub(super) fn form(&mut self) -> Option<&mut OpenForm> {
-        self.dialogs.iter_mut().find_map(|dialog| match dialog {
-            Dialog::Form(form) => Some(&mut **form),
-            _ => None,
-        })
+        self.front
+            .dialogs
+            .iter_mut()
+            .find_map(|dialog| match dialog {
+                Dialog::Form(form) => Some(&mut **form),
+                _ => None,
+            })
     }
 
     /// Also those that wait aside.
     pub(super) fn all_forms(&mut self) -> impl Iterator<Item = &mut OpenForm> {
-        let open = self.dialogs.iter_mut().filter_map(|dialog| match dialog {
-            Dialog::Form(form) => Some(&mut **form),
-            _ => None,
-        });
+        let open = self
+            .front
+            .dialogs
+            .iter_mut()
+            .filter_map(|dialog| match dialog {
+                Dialog::Form(form) => Some(&mut **form),
+                _ => None,
+            });
         open.chain(&mut self.aside)
     }
 
@@ -275,9 +281,9 @@ impl App {
 
     /// The form goes, but comes back if its deed wasn't done.
     fn put_aside(&mut self) {
-        if let Some(Dialog::Form(form)) = self.dialogs.pop_front() {
+        if let Some(Dialog::Form(form)) = self.front.dialogs.pop_front() {
             self.aside.push(*form);
-            self.messages.inform(ASIDE);
+            self.front.messages.inform(ASIDE);
         }
     }
 
@@ -318,10 +324,9 @@ impl App {
 
     /// Whatever Jira asks about it, the user hears like after a move on the board.
     fn move_from_form(&mut self, trip: &ReviewTrip) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
         } else if trip.account != self.account() {
-            self.messages.fail(NOT_FOR_THIS_ACCOUNT);
+            self.front.messages.fail(NOT_FOR_THIS_ACCOUNT);
         } else {
             self.close_form();
             return self.dispatch(vec![Effect::act(trip.action())]);
@@ -333,7 +338,7 @@ impl App {
     pub fn on_edited_text(&mut self, edited: Edited) {
         self.redraws += 1;
         if let Some(why) = &edited.why {
-            self.messages.fail(why);
+            self.front.messages.fail(why);
         }
         if self.on_slide_text(edited.text.as_deref()) || self.on_report_text(edited.text.as_deref())
         {
@@ -350,11 +355,11 @@ impl App {
     /// What the open form shows is asked for before anything behind it, because
     /// the engine answers only the last question for sure.
     pub(super) fn ask_for_form(&mut self, now: Timestamp) -> Option<Effect> {
-        let ask = self.last_ask + 1;
+        let ask = self.front.last_ask + 1;
         let form = self.form()?;
         let at = form.looks.due(form.wanted.as_slice(), now)?;
         form.looks.ask(ask, at.clone(), form.wanted.as_slice(), now);
-        self.last_ask = ask;
+        self.front.last_ask = ask;
         self.lose_other_looks(ask);
         Some(Effect::Send(ToEngine::Look { ask, at }))
     }
@@ -409,8 +414,7 @@ impl App {
     /// An answer keeps the number of its question, so that the engine knows which
     /// one it is. Without an engine nothing is sent, and the form is there again.
     pub(super) fn send_deed(&mut self, asked: Asked, consent: Consent) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             self.reopen_form(asked.id);
             return Vec::new();
         }
@@ -427,7 +431,7 @@ impl App {
 
     /// The user has looked for it on GitHub.
     pub(super) fn settle_doubt(&mut self, doubt: Doubt, is_there: bool) -> Vec<Effect> {
-        self.dialogs.pop_front();
+        self.front.dialogs.pop_front();
         let Doubt { id, at, .. } = doubt;
         vec![Effect::Send(ToEngine::Settle { id, at, is_there })]
     }
@@ -444,7 +448,7 @@ impl App {
             ActionOutcome::Done(text) => {
                 self.finish_form(id, &asked);
                 if !text.is_empty() {
-                    self.messages.inform(&text);
+                    self.front.messages.inform(&text);
                 }
             }
             ActionOutcome::Made {
@@ -457,7 +461,7 @@ impl App {
             }
             ActionOutcome::Taken { text, since } => {
                 self.keep_taken(&asked, since);
-                self.messages.inform(&text);
+                self.front.messages.inform(&text);
                 // It can have ended before we heard of this.
                 self.follow_deeds();
             }
@@ -470,14 +474,14 @@ impl App {
             }
             ActionOutcome::Failed(text) | ActionOutcome::Busy(text) => {
                 self.reopen_form(id);
-                self.messages.fail(&text);
+                self.front.messages.fail(&text);
             }
             // These are for stories.
             ActionOutcome::Choose { .. }
             | ActionOutcome::NeedsFields(_)
             | ActionOutcome::Replaced { .. } => {
                 self.reopen_form(id);
-                self.messages.fail(NO_ANSWER);
+                self.front.messages.fail(NO_ANSWER);
             }
         }
     }
@@ -494,22 +498,22 @@ impl App {
         self.made = item.clone().filter(|_| is_new);
         let offer = item.map(Target::Item);
         if is_whole {
-            self.messages.inform_with(text, offer);
+            self.front.messages.inform_with(text, offer);
         } else {
-            self.messages.fail_with(text, offer);
+            self.front.messages.fail_with(text, offer);
         }
     }
 
     /// A question about the open form comes before it, and any other waits.
     fn ask_first(&mut self, id: u64, question: Dialog) {
-        self.ask_before(
+        self.front.ask_before(
             question,
             |dialog| matches!(dialog, Dialog::Form(form) if form.waits_for == Some(id)),
         );
     }
 
     pub(super) fn on_typed_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
-        let Some(Dialog::Typed(typed)) = self.dialogs.front_mut() else {
+        let Some(Dialog::Typed(typed)) = self.front.dialogs.front_mut() else {
             return Vec::new();
         };
         let word = typed.on_key(event, now);
@@ -517,11 +521,11 @@ impl App {
             return Vec::new();
         }
         let asked = typed.asked().clone();
-        self.dialogs.pop_front();
+        self.front.dialogs.pop_front();
         match word {
             Word::Typed(text) => self.send_deed(asked, Consent::Typed(text)),
             _ => {
-                self.messages.inform(UNCHANGED);
+                self.front.messages.inform(UNCHANGED);
                 self.reopen_form(asked.id);
                 Vec::new()
             }
@@ -550,13 +554,14 @@ impl App {
         };
         // An answer that came meanwhile found nobody.
         form.looks.forget_question();
-        self.dialogs.push_back(Dialog::Form(Box::new(form)));
+        self.front.dialogs.push_back(Dialog::Form(Box::new(form)));
     }
 
     pub(super) fn drop_form(&mut self, id: u64) {
         let is_its = |form: &OpenForm| form.waits_for == Some(id);
         self.aside.retain(|form| !is_its(form));
-        self.dialogs
+        self.front
+            .dialogs
             .retain(|dialog| !matches!(dialog, Dialog::Form(form) if is_its(form)));
     }
 }

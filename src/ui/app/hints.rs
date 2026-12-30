@@ -259,7 +259,7 @@ impl App {
     fn next_hint(&self) -> Option<Hint> {
         let step = self
             .next_step()
-            .filter(|_| self.engine == Engine::Connected)?;
+            .filter(|_| self.front.engine == Engine::Connected)?;
         let keys = self.keys_or_command(step.cmd)?;
         Some(Hint::new(keys, step.what, self.offer(step.cmd)))
     }
@@ -315,7 +315,7 @@ impl App {
             keys.extend(self.menu_hint());
             return (Vec::new(), keys);
         }
-        let optional = match self.engine {
+        let optional = match self.front.engine {
             Engine::Stopped | Engine::BrokeOff | Engine::OtherVersion => {
                 let key = self.restart_key().unwrap_or_default();
                 vec![Hint::new(key, "Restart the engine", Target::Restart)]
@@ -331,7 +331,7 @@ impl App {
             Engine::Connected => self.key_hints(&self.available_here()),
             Engine::Starting => Vec::new(),
         };
-        let is_connected = self.engine == Engine::Connected;
+        let is_connected = self.front.engine == Engine::Connected;
         let optional = match self.on_top {
             // It can be read without an engine.
             Some(_) if !is_connected => [optional, self.key_hints(&self.available_here())].concat(),
@@ -390,7 +390,7 @@ impl App {
         } else if self.story_to_comment().is_some() {
             available.push(Cmd::StartAgent);
         }
-        if self.leads_to_item() && !self.messages.has_failed() {
+        if self.leads_to_item() && !self.front.messages.has_failed() {
             available.insert(0, Cmd::Back);
         }
         if self.is_stuck_here() {

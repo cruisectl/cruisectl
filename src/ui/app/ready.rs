@@ -47,7 +47,7 @@ impl App {
         match self.story_to_comment() {
             Some(key) => run(self, key),
             None => {
-                self.messages.inform(NO_STORY);
+                self.front.messages.inform(NO_STORY);
                 Vec::new()
             }
         }
@@ -59,7 +59,7 @@ impl App {
             return self.stop_ai(id);
         }
         if self.is_checked_with_others(&key) {
-            self.messages.inform(AT_WORK);
+            self.front.messages.inform(AT_WORK);
             return Vec::new();
         }
         let request = AiRequest::Check {
@@ -99,7 +99,7 @@ impl App {
         match questions {
             Ok(text) => self.write_questions(key, text),
             Err(why) => {
-                self.messages.inform(&why);
+                self.front.messages.inform(&why);
                 Vec::new()
             }
         }

@@ -23,7 +23,7 @@ use super::hints::{Hint, place};
 use super::kept::{GONE, Rest};
 use super::questions::Question;
 use super::shown::Shown;
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect, Engine};
 use crate::domain::noticed::NoticedPart;
 use crate::domain::{JiraAccount, StoryKey, StoryPage, StoryRequest, Subject};
 use crate::protocol::ToEngine;
@@ -234,8 +234,7 @@ impl App {
     }
 
     fn open_form(&mut self, request: StoryRequest, is_typed: bool, name: &str) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let account = self.account();
@@ -244,8 +243,10 @@ impl App {
             _ => None,
         };
         let effect = self.ask(account.clone(), request, What::Page, name);
-        let writing = Writing::new(account, edits, self.last_ask, is_typed);
-        self.dialogs.push_front(Dialog::Story(Box::new(writing)));
+        let writing = Writing::new(account, edits, self.front.last_ask, is_typed);
+        self.front
+            .dialogs
+            .push_front(Dialog::Story(Box::new(writing)));
         vec![effect]
     }
 
@@ -256,7 +257,7 @@ impl App {
         what: What,
         name: &str,
     ) -> Effect {
-        self.last_ask += 1;
+        let ask = self.front.next_ask();
         let (draft, edits) = match &request {
             StoryRequest::Edit { key } => (None, Some(key.clone())),
             StoryRequest::Keep { id, typing, .. } | StoryRequest::Send { id, typing, .. } => {
@@ -267,28 +268,32 @@ impl App {
         self.asked.push(Asked {
             draft,
             edits,
-            ask: self.last_ask,
+            ask,
             account: account.clone(),
             what,
             name: clean(name),
             kept: None,
         });
         Effect::Send(ToEngine::NewStory {
-            ask: self.last_ask,
+            ask,
             account,
             request: Box::new(request),
         })
     }
 
     fn writing(&mut self) -> Option<&mut Writing> {
-        self.dialogs.iter_mut().find_map(|dialog| match dialog {
-            Dialog::Story(writing) => Some(&mut **writing),
-            _ => None,
-        })
+        self.front
+            .dialogs
+            .iter_mut()
+            .find_map(|dialog| match dialog {
+                Dialog::Story(writing) => Some(&mut **writing),
+                _ => None,
+            })
     }
 
     fn close_writing(&mut self) {
-        self.dialogs
+        self.front
+            .dialogs
             .retain(|dialog| !matches!(dialog, Dialog::Story(_)));
     }
 
@@ -368,7 +373,7 @@ impl App {
             (Some(asked), _) => Self::wait_for_save(kept, &mut asked.kept),
             (None, _) => self.where_it_is(rest, key.as_deref(), &kept),
         };
-        self.messages.inform(&text);
+        self.front.messages.inform(&text);
     }
 
     /// What to say when a new story stays as a draft.
@@ -405,7 +410,7 @@ impl App {
             Wish::Drop => {
                 let text = self.drop_question();
                 let question = Question::story(&text, Yes::ThrowAway);
-                self.dialogs.push_front(question.into());
+                self.front.dialogs.push_front(question.into());
                 Vec::new()
             }
         }
@@ -436,7 +441,7 @@ impl App {
 
     /// Asks for the form of another repo or another work type.
     fn change_place(&mut self, project: Option<String>, kind: Option<String>) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
+        if self.front.engine != Engine::Connected {
             self.say_alone();
             return Vec::new();
         }
@@ -455,7 +460,7 @@ impl App {
             kind,
         };
         let effect = self.ask(account, request, What::Page, "The new story");
-        let ask = self.last_ask;
+        let ask = self.front.last_ask;
         if let Some(writing) = self.writing() {
             writing.waits_for = Some(ask);
         }
@@ -481,7 +486,7 @@ impl App {
 
     /// Closes the form. What was typed stays as a draft.
     fn leave_story(&mut self) -> Vec<Effect> {
-        let is_connected = self.engine == Engine::Connected;
+        let is_connected = self.front.engine == Engine::Connected;
         let rest = self.rest_of_open_story();
         let Some(writing) = self.writing() else {
             return Vec::new();
@@ -501,7 +506,8 @@ impl App {
         let saved = self.keep_now();
         self.close_kept(rest);
         if let Some(mistake) = mistake {
-            self.messages
+            self.front
+                .messages
                 .fail(&format!("One thing wasn't kept: {mistake}"));
         }
         saved.into_iter().collect()
@@ -512,7 +518,7 @@ impl App {
         let typed = self.typed();
         let seen = self.writing().map(|writing| writing.seen.clone());
         self.close_writing();
-        let connected = self.engine == Engine::Connected;
+        let connected = self.front.engine == Engine::Connected;
         let Some((account, id, _)) = typed.filter(|_| connected) else {
             return Vec::new();
         };
@@ -530,7 +536,7 @@ impl App {
     }
 
     pub(super) fn on_yes(&mut self, yes: Yes) -> Vec<Effect> {
-        self.dialogs.pop_front();
+        self.front.dialogs.pop_front();
         match yes {
             Yes::ThrowAway => self.throw_away(),
             Yes::Agree => {

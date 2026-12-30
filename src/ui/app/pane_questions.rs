@@ -55,7 +55,7 @@ impl App {
     /// After a snapshot, a session can have another name than in a question that
     /// is open. One that is gone keeps its name there.
     pub(super) fn follow_names(&mut self) {
-        let mut dialogs = std::mem::take(&mut self.dialogs);
+        let mut dialogs = std::mem::take(&mut self.front.dialogs);
         for dialog in &mut dialogs {
             let Dialog::Question(question) = dialog else {
                 continue;
@@ -78,7 +78,7 @@ impl App {
                 question.say(paragraphs);
             }
         }
-        self.dialogs = dialogs;
+        self.front.dialogs = dialogs;
     }
 }
 

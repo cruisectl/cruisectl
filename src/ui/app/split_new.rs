@@ -9,7 +9,7 @@ use super::dialogs::Dialog;
 use super::menu::Menu;
 use super::panes::LIST;
 use super::split::TOO_MANY;
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect};
 use crate::ui::hits::{NewPane, PaneStart, Target};
 use crate::ui::layout::Flow;
 use crate::ui::screens::needs_user;
@@ -38,7 +38,7 @@ impl App {
         let starts = self.pane_starts().into_iter();
         let entries = starts.map(|(label, what)| (label, Target::NewPane(at, what)));
         let menu = Menu::new(title, entries.collect(), self.subject());
-        self.dialogs.extend(menu.map(Dialog::Menu));
+        self.front.dialogs.extend(menu.map(Dialog::Menu));
     }
 
     /// What isn't open yet, with those first that need the user.
@@ -80,15 +80,14 @@ impl App {
             // Until it has started, its pane counts as one with the list.
             PaneStart::Shell(folder) => (LIST, Some(folder)),
         };
-        if folder.is_some() && self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if folder.is_some() && !self.front.finds_engine() {
             return Vec::new();
         }
         let open = self.panes.pane_with(&shows).filter(|_| folder.is_none());
         if let Some(pane) = open {
             self.way.end_way_forward();
             self.arrange(self.panes.tabs.focus_on(pane));
-            self.messages.inform(OPEN_ALREADY);
+            self.front.messages.inform(OPEN_ALREADY);
             return Vec::new();
         }
         let has_list = self.is_list(self.panes.focused());
@@ -100,13 +99,14 @@ impl App {
             NewPane::Beside(flow) => tabs.split(flow, shows),
         };
         let Some(tabs) = tabs else {
-            self.messages.inform(TOO_MANY);
+            self.front.messages.inform(TOO_MANY);
             return Vec::new();
         };
         self.way.end_way_forward();
         let was_split = self.panes.visible().len() > 1;
         self.arrange(tabs);
-        self.panes.say_if_hidden(was_split, &mut self.messages);
+        self.panes
+            .say_if_hidden(was_split, &mut self.front.messages);
         folder.map_or_else(Vec::new, |folder| self.start_shell_here(folder))
     }
 }

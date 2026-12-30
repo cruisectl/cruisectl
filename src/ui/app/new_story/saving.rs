@@ -106,7 +106,7 @@ impl App {
     /// Saves what is new at once. The engine does one after the other.
     pub(in crate::ui::app) fn keep_now(&mut self) -> Option<Effect> {
         let is_dirty = self.writing().is_some_and(|writing| writing.is_dirty);
-        if !is_dirty || self.engine != Engine::Connected {
+        if !is_dirty || self.front.engine != Engine::Connected {
             return None;
         }
         let (account, id, input) = self.typed()?;
@@ -116,7 +116,7 @@ impl App {
         let name = self.edited_key().unwrap_or(title);
         let request = StoryRequest::Keep { id, typing, input };
         let effect = self.ask(account, request, What::Keep, &name);
-        let ask = self.last_ask;
+        let ask = self.front.last_ask;
         let writing = self.writing()?;
         writing.is_dirty = false;
         writing.keeping = Some(Keeping { ask, version });
@@ -125,7 +125,7 @@ impl App {
     }
 
     pub(super) fn send_story(&mut self, confirmed: bool) -> Vec<Effect> {
-        let is_connected = self.engine == Engine::Connected;
+        let is_connected = self.front.engine == Engine::Connected;
         let Some(form) = self.writing().and_then(|writing| writing.form.as_mut()) else {
             return Vec::new();
         };
@@ -155,7 +155,7 @@ impl App {
             confirmed,
         };
         let effect = self.ask(account, request, What::Send, &name);
-        let ask = self.last_ask;
+        let ask = self.front.last_ask;
         if let Some(writing) = self.writing() {
             writing.waits_for = Some(ask);
             writing.note_sent(ask);

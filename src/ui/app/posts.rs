@@ -26,7 +26,7 @@ use super::hints::{Hint, place};
 use super::kept::{GONE, Rest};
 use super::questions::{Answer, Question};
 use super::shown::Shown;
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect, Engine};
 use crate::domain::{
     ItemRef, JiraAccount, PostKind, PostNotice, PostRequest, RichComment, StoryKey, StoryService,
     TypedPost,
@@ -195,13 +195,13 @@ impl App {
             return effects;
         }
         let Some(key) = self.story_to_comment() else {
-            self.messages.inform(NO_STORY);
+            self.front.messages.inform(NO_STORY);
             return Vec::new();
         };
         let kind = match self.kind_of_post(cmd) {
             Ok(kind) => kind,
             Err(why) => {
-                self.messages.inform(&why);
+                self.front.messages.inform(&why);
                 return Vec::new();
             }
         };
@@ -263,8 +263,7 @@ impl App {
     }
 
     fn open_post(&mut self, request: PostRequest, heading: &str) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         let account = self.account();
@@ -273,7 +272,7 @@ impl App {
             account,
             heading: clean(heading),
             sheet: None,
-            waits_for: Some(self.last_ask),
+            waits_for: Some(self.front.last_ask),
             saves: Saves::default(),
             is_dirty: false,
             is_typed: false,
@@ -282,7 +281,9 @@ impl App {
             hours: None,
             shown: Shown::default(),
         };
-        self.dialogs.push_front(Dialog::Post(Box::new(posting)));
+        self.front
+            .dialogs
+            .push_front(Dialog::Post(Box::new(posting)));
         vec![effect]
     }
 
@@ -292,7 +293,7 @@ impl App {
         request: PostRequest,
         what: What,
     ) -> Effect {
-        self.last_ask += 1;
+        let ask = self.front.next_ask();
         let draft = match &request {
             PostRequest::Keep(post) | PostRequest::Send { post, .. } => Some(post.id),
             _ => None,
@@ -310,28 +311,31 @@ impl App {
         self.posts.asked.push(Asked {
             draft,
             opens,
-            ask: self.last_ask,
+            ask,
             account: account.clone(),
             what,
             kept: None,
         });
         Effect::Send(ToEngine::Post {
-            ask: self.last_ask,
+            ask,
             account,
             request: Box::new(request),
         })
     }
 
     fn posting(&mut self) -> Option<&mut Posting> {
-        self.dialogs.iter_mut().find_map(|dialog| match dialog {
-            Dialog::Post(posting) => Some(&mut **posting),
-            _ => None,
-        })
+        self.front
+            .dialogs
+            .iter_mut()
+            .find_map(|dialog| match dialog {
+                Dialog::Post(posting) => Some(&mut **posting),
+                _ => None,
+            })
     }
 
     /// Whether `Ctrl+c` ends typing in the comment in front, as in Vim.
     pub(super) fn has_comment_use_for_ctrl_c(&self) -> bool {
-        let Some(Dialog::Post(posting)) = self.dialogs.front() else {
+        let Some(Dialog::Post(posting)) = self.front.dialogs.front() else {
             return false;
         };
         let is_free = self.prompt.is_none() && posting.waits_for.is_none();
@@ -340,7 +344,8 @@ impl App {
     }
 
     fn close_posting(&mut self) {
-        self.dialogs
+        self.front
+            .dialogs
             .retain(|dialog| !matches!(dialog, Dialog::Post(_)));
     }
 
@@ -366,7 +371,7 @@ impl App {
         } else {
             self.close_posting();
             if is_typed {
-                self.messages.inform(&self.says(ON_ITS_WAY));
+                self.front.messages.inform(&self.says(ON_ITS_WAY));
             }
         }
         saved.into_iter().collect()
@@ -396,7 +401,7 @@ impl App {
                 let question = question.unwrap_or_else(|| {
                     Question::post(&self.drop_post_question(), PostYes::ThrowAway)
                 });
-                self.dialogs.push_front(question.into());
+                self.front.dialogs.push_front(question.into());
             }
         }
         Vec::new()
@@ -417,7 +422,7 @@ impl App {
 
     /// `agreed` is the number of the question that the user said yes to.
     fn send_post(&mut self, agreed: Option<Uuid>) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
+        if self.front.engine != Engine::Connected {
             self.say_post_alone();
             return Vec::new();
         }
@@ -430,7 +435,7 @@ impl App {
         };
         let (what, id) = (What::Send(post.key.clone()), post.id);
         let effect = self.ask_post(account, PostRequest::Send { post, agreed }, what);
-        let ask = self.last_ask;
+        let ask = self.front.last_ask;
         self.send_hours(ask, id, agreed.is_some());
         if let Some(posting) = self.posting() {
             posting.waits_for = Some(ask);
@@ -449,7 +454,7 @@ impl App {
         let sheet = self.posting().and_then(|posting| posting.sheet.as_ref());
         let is_emptied = sheet.is_some_and(PostSheet::is_emptied);
         let is_comment = sheet.is_some_and(|sheet| sheet.page().kind != PostKind::Time);
-        if self.engine != Engine::Connected || !is_comment {
+        if self.front.engine != Engine::Connected || !is_comment {
             return self.leave_post();
         }
         if self.is_post_empty() && !is_emptied {
@@ -459,7 +464,7 @@ impl App {
         if is_emptied && is_typed {
             let text = self.emptied_post_question();
             let question = Question::post(&text, PostYes::ThrowAway).after_no(BRING_BACK);
-            self.dialogs.push_front(question.into());
+            self.front.dialogs.push_front(question.into());
             return Vec::new();
         }
         self.leave_post()
@@ -467,7 +472,7 @@ impl App {
 
     /// Closes the form. What was typed stays as a draft.
     fn leave_post(&mut self) -> Vec<Effect> {
-        let is_connected = self.engine == Engine::Connected;
+        let is_connected = self.front.engine == Engine::Connected;
         let rest = self.rest_of_open_post();
         let Some(posting) = self.posting() else {
             return Vec::new();
@@ -522,18 +527,20 @@ impl App {
             Some(asked) => Self::wait_for_save(KEPT.into(), &mut asked.kept),
             None => where_it_is(rest, self.service()),
         };
-        self.messages.inform(&text);
+        self.front.messages.inform(&text);
     }
 
     /// After a no to throwing a comment away. Its form is closed already.
     pub(super) fn say_where_post_is(&mut self, id: Uuid) {
         let account = self.account();
         let rest = self.rest_of_post(account.as_ref(), id);
-        self.messages.inform(&where_it_is(rest, self.service()));
+        self.front
+            .messages
+            .inform(&where_it_is(rest, self.service()));
     }
 
     pub(super) fn on_post_yes(&mut self, yes: PostYes) -> Vec<Effect> {
-        self.dialogs.pop_front();
+        self.front.dialogs.pop_front();
         match yes {
             PostYes::Send(number, _) => self.send_post(Some(number)),
             PostYes::ThrowAway => self.throw_post_away(),

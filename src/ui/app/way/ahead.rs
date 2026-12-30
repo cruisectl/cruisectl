@@ -73,7 +73,7 @@ impl App {
         if !has_moved {
             let offer = self.offer_in(nothing);
             let text = self.with_keys(nothing.into());
-            self.messages.inform_with(&text, offer);
+            self.front.messages.inform_with(&text, offer);
         }
         true
     }
@@ -133,7 +133,8 @@ impl App {
             None => self.with_keys("{menu} leads forward".into()),
         };
         let text = format!("{CTRL_I} is Tab here: {way}, Tab again goes to the next tab.");
-        self.messages
+        self.front
+            .messages
             .inform_with(&text, Some(Target::Cmd(Cmd::WayForward)));
     }
 
@@ -162,7 +163,7 @@ impl App {
                 let mut shells = self.snapshot.iter().flat_map(|s| &s.shells);
                 let is_shell = shells.any(|shell| shell.id == session);
                 if !is_shell && self.agent(session).is_none() {
-                    self.messages.inform(NO_PROGRAM);
+                    self.front.messages.inform(NO_PROGRAM);
                     return false;
                 }
                 self.open_pane(session, false);
@@ -185,7 +186,7 @@ impl App {
                     self.put_on_top(detail);
                     is_open = true;
                 }
-                Some(Err(gone)) => self.messages.inform(&gone),
+                Some(Err(gone)) => self.front.messages.inform(&gone),
                 None => {}
             }
         }

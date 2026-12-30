@@ -240,7 +240,7 @@ impl App {
             }
         }
         if let Some(gone) = gone {
-            self.messages.inform(&gone);
+            self.front.messages.inform(&gone);
         }
     }
 }

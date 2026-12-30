@@ -105,7 +105,7 @@ impl App {
         let (pr, head) = match self.pr_for_advice() {
             Ok(both) => both,
             Err(why) => {
-                self.messages.inform(why.message());
+                self.front.messages.inform(why.message());
                 return Vec::new();
             }
         };
@@ -202,6 +202,6 @@ impl App {
             Subject::Rules(_) => ":rules shows what it suggests.",
             _ => "Its hints stand above the files.",
         };
-        self.messages.inform(&format!("{text} {place}"));
+        self.front.messages.inform(&format!("{text} {place}"));
     }
 }

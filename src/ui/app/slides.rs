@@ -5,7 +5,7 @@ mod text;
 use std::path::{Path, PathBuf};
 
 use super::reports::end_of;
-use super::{App, Effect, Engine, NewFile, Note};
+use super::{App, Effect, NewFile};
 use crate::domain::report::{Missing, ReportOf};
 use crate::domain::slides::{AgentsOnSlides, Deck};
 use crate::domain::{StoryKey, Subject};
@@ -64,7 +64,7 @@ impl App {
             }
             Ok(DaysCommand::Save(name)) => self.save_slides_as(&name),
             Err(why) => {
-                self.messages.fail(&why);
+                self.front.messages.fail(&why);
                 Vec::new()
             }
         }
@@ -158,7 +158,8 @@ impl App {
             screen.forget();
         }
         if has_texts {
-            self.messages
+            self.front
+                .messages
                 .fail("The login changed, so your texts for the slides are gone.");
         }
     }
@@ -198,14 +199,14 @@ impl App {
     }
 
     fn read_stories_again(&mut self, at: &Subject) {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
         } else if self.looks.awaited() == Some(at) {
-            self.messages
+            self.front
+                .messages
                 .inform("The stories are on their way already.");
         } else {
             self.looks.read_again(at);
-            self.messages.inform("Reading the stories again.");
+            self.front.messages.inform("Reading the stories again.");
         }
     }
 
@@ -217,7 +218,7 @@ impl App {
             Ok(text) => vec![Effect::EditText(text)],
             Err(why) => {
                 let text = self.with_keys(why);
-                self.messages.inform(&text);
+                self.front.messages.inform(&text);
                 Vec::new()
             }
         }
@@ -233,7 +234,7 @@ impl App {
     fn deck_to_give(&mut self) -> Option<Deck> {
         let Some(screen) = self.open_slides() else {
             let offer = Target::Typed(":demo");
-            self.messages.inform_with(NOT_OPEN, Some(offer));
+            self.front.messages.inform_with(NOT_OPEN, Some(offer));
             return None;
         };
         let deck = screen.deck();
@@ -242,7 +243,7 @@ impl App {
             (Some(deck), None) => Some(deck),
             (_, why) => {
                 let text = self.with_keys(why.unwrap_or(NOT_HERE).into());
-                self.messages.inform(&text);
+                self.front.messages.inform(&text);
                 None
             }
         }
@@ -283,13 +284,13 @@ impl App {
     /// before it.
     pub(super) fn tell_making(&mut self, file: &NewFile) {
         if is_presentation(file) {
-            self.messages.inform(MAKING);
+            self.front.messages.inform(MAKING);
         }
     }
 
     pub(super) fn end_making(&mut self, file: &NewFile) {
         if is_presentation(file) {
-            self.messages.take_back(MAKING);
+            self.front.messages.take_back(MAKING);
         }
     }
 
@@ -309,7 +310,7 @@ impl App {
     fn save_slides_as(&mut self, name: &str) -> Vec<Effect> {
         let path = self.path_of(name);
         if name.ends_with('/') || SlidesFormat::of(&path).is_none() {
-            self.messages.fail(OTHER_ENDING);
+            self.front.messages.fail(OTHER_ENDING);
             return Vec::new();
         }
         self.write_slides(path, None)
@@ -323,7 +324,7 @@ impl App {
         agents: Option<AgentsOnSlides>,
     ) -> Vec<Effect> {
         let Some(format) = SlidesFormat::of(&path) else {
-            self.messages.fail(OTHER_ENDING);
+            self.front.messages.fail(OTHER_ENDING);
             return Vec::new();
         };
         let Some(deck) = self.deck_to_give() else {
@@ -378,7 +379,7 @@ impl App {
         };
         let said = format!("Copied {slides} as Markdown.");
         let dropped = deck.dropped.iter().map(|story| &story.key);
-        self.messages.inform(&with_dropped(said, dropped));
+        self.front.messages.inform(&with_dropped(said, dropped));
         vec![Effect::Copy(deck.markdown(agents))]
     }
 
@@ -394,7 +395,7 @@ impl App {
         if !lacks.is_empty() {
             said = format!("{said} {}", lacks.join(". "));
         }
-        self.messages.inform(&said);
+        self.front.messages.inform(&said);
     }
 }
 

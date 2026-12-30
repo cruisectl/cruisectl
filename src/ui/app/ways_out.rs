@@ -4,7 +4,7 @@
 
 use super::dialogs::Dialog;
 use super::menu::Menu;
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect};
 use crate::domain::{ItemRef, StoryKey};
 use crate::ui::hits::{Plan, Target};
 use crate::ui::screens::detail::home;
@@ -30,13 +30,12 @@ impl App {
             _ => return false,
         }
         if let Some(why) = self.why_it_stays(cmd) {
-            self.messages.inform(&why);
+            self.front.messages.inform(&why);
             return true;
         }
         let story = self.story_to_move(cmd);
         let ways = self.ways(cmd);
-        if !ways.is_empty() && self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !ways.is_empty() && !self.front.finds_engine() {
             return true;
         }
         let entry = |(way, plan): (Way, _)| {
@@ -50,7 +49,7 @@ impl App {
         let name = name.unwrap_or_else(|| "it".into());
         let menu = Menu::new(format!("Move {name} to"), entries, subject);
         let has_ways = menu.is_some();
-        self.dialogs.extend(menu.map(Dialog::Menu));
+        self.front.dialogs.extend(menu.map(Dialog::Menu));
         has_ways
     }
 
@@ -60,7 +59,7 @@ impl App {
         if has_story {
             let text = self.with_keys(OTHER_KEY.into());
             let offer = self.offer_in(OTHER_KEY);
-            self.messages.inform_with(&text, offer);
+            self.front.messages.inform_with(&text, offer);
         }
         has_story
     }

@@ -3,8 +3,7 @@
 
 use ratatui::text::Span;
 
-use super::engine::Engine;
-use super::{App, Effect, Note};
+use super::{App, Effect};
 use crate::domain::Action;
 use crate::protocol::UndoOffer;
 use crate::ui::Cmd;
@@ -30,12 +29,11 @@ impl App {
             let undo = Action::undo(offer.change);
             return self.dispatch(vec![Effect::act(undo)]);
         }
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
         } else if self.sent.is_empty() {
-            self.messages.inform(NOTHING_TO_UNDO);
+            self.front.messages.inform(NOTHING_TO_UNDO);
         } else {
-            self.messages.inform(NOT_YET);
+            self.front.messages.inform(NOT_YET);
         }
         Vec::new()
     }

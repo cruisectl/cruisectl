@@ -53,7 +53,7 @@ impl Panes {
 
 impl App {
     pub(super) fn switch_together(&mut self) -> &'static str {
-        self.panes.check_together(&mut self.messages);
+        self.panes.check_together(&mut self.front.messages);
         let together = &mut self.panes.together;
         if together.is_on {
             together.is_on = false;
@@ -64,15 +64,15 @@ impl App {
             let key = self.keys_for(crate::ui::Cmd::Pane(crate::ui::PaneCmd::Choose));
             let how = key.map_or(String::new(), |key| format!(", with {key}"));
             let text = format!("Choose at least two panes first{how}.");
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
             return "";
         }
         together.is_on = true;
         let count = together.chosen.len();
-        self.panes.check_together(&mut self.messages);
+        self.panes.check_together(&mut self.front.messages);
         if self.panes.together.is_on {
             let text = format!("Keys will go to {count} sessions once you type in one of them.");
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
         }
         ""
     }

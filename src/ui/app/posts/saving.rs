@@ -132,12 +132,12 @@ impl App {
 
     /// Saves what is new at once. The engine does one after the other.
     pub(in crate::ui::app) fn keep_post_now(&mut self) -> Option<Effect> {
-        let is_connected = self.engine == Engine::Connected;
+        let is_connected = self.front.engine == Engine::Connected;
         let posting = self.posting().filter(|x| x.is_dirty && is_connected)?;
         let (account, post) = (posting.account.clone(), posting.typed()?);
         let version = post.typing.now;
         let effect = self.ask_post(account, PostRequest::Keep(post), What::Keep);
-        let ask = self.last_ask;
+        let ask = self.front.last_ask;
         let posting = self.posting()?;
         posting.is_dirty = false;
         posting.saves.keeping = Some((ask, version));
@@ -147,7 +147,7 @@ impl App {
 
     /// Saves the draft for a user who asks for it, and says so once the engine has it.
     pub(super) fn save_post(&mut self) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
+        if self.front.engine != Engine::Connected {
             self.say_post_alone();
             return Vec::new();
         }

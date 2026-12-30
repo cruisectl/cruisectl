@@ -35,7 +35,7 @@ impl App {
         }
         if let Some(TurnToText::WasShown) = turned {
             let text = self.with_keys(IS_THERE.into());
-            self.messages.inform(&text);
+            self.front.messages.inform(&text);
             return Vec::new();
         }
         self.write_text()
@@ -51,7 +51,7 @@ impl App {
     /// The engine asks first if the user hasn't agreed yet.
     pub(in crate::ui::app) fn write_text(&mut self) -> Vec<Effect> {
         let Some(page) = self.open_report().and_then(ReportScreen::to_tell) else {
-            self.messages.inform(NOT_HERE);
+            self.front.messages.inform(NOT_HERE);
             return Vec::new();
         };
         let id = Uuid::new_v4();
@@ -77,12 +77,12 @@ impl App {
         }
         // Only one text at a time, so the user can stop it with the same command.
         if self.text_under_way().is_some() {
-            self.messages.inform(IS_WRITTEN);
+            self.front.messages.inform(IS_WRITTEN);
             return Vec::new();
         }
         let is_at_risk = |screen: &ReportScreen| screen.has_text_at_risk();
         if self.open_report().is_some_and(is_at_risk) {
-            self.dialogs.push_back(Question::write_anew().into());
+            self.front.dialogs.push_back(Question::write_anew().into());
             return Vec::new();
         }
         self.write_text()
@@ -95,7 +95,7 @@ impl App {
             return Vec::new();
         };
         if under_way.is_some_and(|id| screen.is_rewritten_by(id)) {
-            self.messages.inform(IS_WRITTEN);
+            self.front.messages.inform(IS_WRITTEN);
             return Vec::new();
         }
         let text = screen.edit_text();
@@ -103,22 +103,22 @@ impl App {
     }
 
     pub(in crate::ui::app) fn on_told(&mut self, id: Option<Uuid>, told: ToldPage) {
-        self.messages.forget_news();
+        self.front.messages.forget_news();
         let is_open = self.open_report().is_some();
         let screen = self.report_screen();
         let placed = id
             .zip(screen)
             .and_then(|(id, screen)| screen.on_told(id, told));
         match placed {
-            None => self.messages.fail(TOO_LATE),
+            None => self.front.messages.fail(TOO_LATE),
             Some((_, true)) if is_open => {
                 let text = self.with_keys(HERE.into());
-                self.messages.inform(&text);
+                self.front.messages.inform(&text);
             }
             Some((days, _)) => {
                 let text = format!("The text for {days} is ready. :report text shows it there.");
                 let offer = (!is_open).then_some(Target::Typed(":report"));
-                self.messages.inform_with(&text, offer);
+                self.front.messages.inform_with(&text, offer);
             }
         }
     }
@@ -128,7 +128,7 @@ impl App {
         let screen = self.report_screen();
         let counts = screen.and_then(|screen| screen.on_text_edited(text));
         if counts == Some(false) {
-            self.messages.fail(EMPTY);
+            self.front.messages.fail(EMPTY);
         }
         counts.is_some()
     }
@@ -146,7 +146,7 @@ impl App {
         self.drop_waiting_reports();
         let screen = self.report_screen();
         if screen.is_some_and(ReportScreen::forget_texts) {
-            self.messages.fail(GONE);
+            self.front.messages.fail(GONE);
         }
     }
 }

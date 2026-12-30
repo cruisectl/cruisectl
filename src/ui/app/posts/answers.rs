@@ -56,31 +56,31 @@ impl App {
                 let question = Question::post(&question, PostYes::Send(agree, kind));
                 self.ask_about_post(question);
             }
-            PostAnswer::WouldLose { .. } if is_foreign => self.messages.fail(NOT_DROPPED),
+            PostAnswer::WouldLose { .. } if is_foreign => self.front.messages.fail(NOT_DROPPED),
             PostAnswer::WouldLose { question, yes } => {
                 let question = Question::post(&question, PostYes::Drop(yes));
-                self.ask_later(question);
+                self.front.ask_later(question);
             }
-            PostAnswer::Ask { .. } => self.messages.inform(KEPT),
+            PostAnswer::Ask { .. } => self.front.messages.inform(KEPT),
             PostAnswer::NotSent { id, why } => self.on_unsent(&asked, id, &why, is_awaited),
             PostAnswer::Done(text) => {
                 // An older try that Jira has is what the user wanted too.
                 self.end_post(is_awaited);
-                self.messages.inform(&text);
+                self.front.messages.inform(&text);
             }
             PostAnswer::Careful(notice) => {
                 self.end_post(is_awaited);
-                self.messages.forget_news();
+                self.front.messages.forget_news();
                 if is_foreign {
-                    self.messages.fail(NOT_HERE);
+                    self.front.messages.fail(NOT_HERE);
                 } else {
                     self.tell_who_sees(*notice);
                 }
             }
             PostAnswer::Failed(why) => {
                 self.end_post(is_awaited);
-                self.messages.forget_news();
-                self.messages.fail(&why);
+                self.front.messages.forget_news();
+                self.front.messages.fail(&why);
             }
         }
     }
@@ -93,7 +93,8 @@ impl App {
     }
 
     pub(super) fn ask_about_post(&mut self, question: Question) {
-        self.ask_before(question, |dialog| matches!(dialog, Dialog::Post(_)));
+        self.front
+            .ask_before(question, |dialog| matches!(dialog, Dialog::Post(_)));
     }
 
     /// Asks, so that nothing hides it. The engine keeps it until the user answers.
@@ -102,7 +103,7 @@ impl App {
         let to_show = ToShow::Readers(notice.id);
         let question = Question::post(&text, PostYes::Look(Box::new(notice)));
         let question = question.with_notice(to_show);
-        self.ask_later(question);
+        self.front.ask_later(question);
     }
 
     fn show_post(&mut self, mut page: PostPage) {
@@ -178,7 +179,7 @@ impl App {
                 _ => "Not sent",
             };
             self.end_saving();
-            self.messages.fail(&format!("{what}: {why}"));
+            self.front.messages.fail(&format!("{what}: {why}"));
             return;
         };
         // The next save may work.
@@ -201,12 +202,12 @@ impl App {
             self.say_unknown_save();
         }
         if is_unknown {
-            self.messages.fail(&self.says(UNKNOWN));
+            self.front.messages.fail(&self.says(UNKNOWN));
         }
     }
 
     pub(in crate::ui::app) fn find_engine_for_post(&mut self) {
-        let is_connected = self.engine == Engine::Connected;
+        let is_connected = self.front.engine == Engine::Connected;
         if let Some(sheet) = self.posting().and_then(|posting| posting.sheet.as_mut()) {
             sheet.is_alone = !is_connected;
             if is_connected {

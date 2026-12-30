@@ -10,7 +10,7 @@ use super::messages::Messages;
 use super::pane_input::NO_STORY;
 use super::panes::{LIST, Outer, Panes};
 use super::way::not_here_yet;
-use super::{App, Effect, Engine, Note};
+use super::{App, Effect, Engine};
 use crate::domain::{ItemRef, Session, newest_sessions};
 use crate::protocol::ToEngine;
 use crate::terminal::{Colors, CursorShape};
@@ -67,7 +67,7 @@ impl App {
     /// The shape of the cursor and whether it blinks, if a program has it, or if letters go
     /// into a text where they could be commands as well.
     pub fn cursor_shape(&self) -> Option<(CursorShape, bool)> {
-        if let Some(Dialog::Post(posting)) = self.dialogs.front() {
+        if let Some(Dialog::Post(posting)) = self.front.dialogs.front() {
             return posting.is_typing().then_some((CursorShape::Bar, false));
         }
         let pane = self.panes.open().filter(|_| self.is_typing());
@@ -93,18 +93,22 @@ impl App {
     fn keys_go_elsewhere(&self) -> bool {
         self.is_covered()
             || self.prompt.is_some()
-            || self.dialogs.front().is_some_and(Dialog::is_about_paste)
+            || self
+                .front
+                .dialogs
+                .front()
+                .is_some_and(Dialog::is_about_paste)
     }
 
     /// The question that is on the screen. While typing, it waits.
     pub(super) fn dialog(&self) -> Option<&Dialog> {
-        self.dialogs.front().filter(|_| !self.is_typing())
+        self.front.dialogs.front().filter(|_| !self.is_typing())
     }
 
     /// Whether typing leads nowhere because nobody is there any more.
     pub(super) fn is_pane_dead(&self) -> bool {
         let has_ended = self.panes.open().is_some_and(Pane::has_ended);
-        has_ended || self.engine != Engine::Connected
+        has_ended || self.front.engine != Engine::Connected
     }
 
     pub(super) fn tell_panes(&mut self, now: Timestamp) -> Vec<Effect> {
@@ -112,16 +116,16 @@ impl App {
         self.panes.settle();
         self.panes.know_panes();
         self.panes.fit();
-        self.panes.check_together(&mut self.messages);
+        self.panes.check_together(&mut self.front.messages);
         let elsewhere = self.keys_go_elsewhere();
-        let told = if self.engine == Engine::Connected {
+        let told = if self.front.engine == Engine::Connected {
             self.panes.tell_engine(elsewhere, now)
         } else {
             Vec::new()
         };
         let mut notices = self.panes.terminals().filter_map(Pane::take_notice);
         if let Some(notice) = notices.next() {
-            self.messages.inform(notice);
+            self.front.messages.inform(notice);
         }
         let told = told.into_iter().map(Effect::Send);
         copied.into_iter().chain(told).collect()
@@ -148,8 +152,7 @@ impl App {
 
     /// Asks in which folder if there are several.
     pub(super) fn open_shell(&mut self) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !self.front.finds_engine() {
             return Vec::new();
         }
         match &self.panes.folders[..] {
@@ -170,8 +173,7 @@ impl App {
     /// In the pane with the focus, whatever is there.
     pub(super) fn start_shell_here(&mut self, folder: PathBuf) -> Vec<Effect> {
         self.put_in_pane(LIST);
-        self.last_ask += 1;
-        let (ask, size) = (self.last_ask, self.panes.size());
+        let (ask, size) = (self.front.next_ask(), self.panes.size());
         self.panes.start(ask);
         self.panes.follow_typing();
         self.dispatch(vec![Effect::Send(ToEngine::StartShell {
@@ -260,8 +262,8 @@ impl App {
                 let text =
                     agent.and_then(|(agent, s)| not_here_yet(&story_of_session(agent, s)?, s));
                 match text {
-                    Some(text) => self.ask_to_wait(&text),
-                    None => self.messages.inform(NO_STORY),
+                    Some(text) => self.front.ask_to_wait(&text),
+                    None => self.front.messages.inform(NO_STORY),
                 }
             }
         }

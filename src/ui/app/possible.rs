@@ -192,7 +192,7 @@ impl App {
 
     /// For what the hints call too shortly, or not at all.
     fn names_of_place(&self) -> Vec<(Cmd, String)> {
-        let restart = match self.engine {
+        let restart = match self.front.engine {
             Engine::Late => Some("Try again to start the engine"),
             _ if self.can_restart() => Some("Restart the engine"),
             _ => None,
@@ -253,7 +253,7 @@ impl App {
 
     /// Why nothing can be sent.
     fn no_engine(&self) -> Option<&'static str> {
-        match self.engine {
+        match self.front.engine {
             Engine::Connected => None,
             Engine::Stopped | Engine::BrokeOff => Some("the engine isn't running"),
             Engine::Starting => Some("the engine is starting"),
@@ -271,14 +271,14 @@ impl App {
         let on_page = self.on_top.as_ref().filter(|_| !goes_past(cmd));
         let why = on_page.and_then(|top| top.why_not(cmd));
         match cmd {
-            Cmd::Shutdown if self.engine == Engine::OtherVersion => return None,
+            Cmd::Shutdown if self.front.engine == Engine::OtherVersion => return None,
             Cmd::Shutdown => return self.no_engine(),
             Cmd::Rerun if self.can_restart() => return None,
             _ if why.is_some() => return why,
             // A slide is only here until it is in a file.
             Cmd::Select | Cmd::RankDown | Cmd::RankUp | Cmd::Edit
                 if self.is_on(ScreenId::Slides) => {}
-            _ if needs_engine(cmd) && self.engine != Engine::Connected => {
+            _ if needs_engine(cmd) && self.front.engine != Engine::Connected => {
                 return self.no_engine();
             }
             Cmd::Link

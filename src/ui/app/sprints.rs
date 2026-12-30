@@ -13,7 +13,8 @@ use self::words::Named;
 use super::dialogs::{Dialog, UNCHANGED};
 use super::menu::Menu;
 use super::questions::Question;
-use super::{App, Effect, Engine, Note};
+use super::subject::Subject;
+use super::{App, Around, Effect, Front};
 use crate::domain::{Right, Sprint, SprintAnswer, SprintReport, SprintRequest};
 use crate::protocol::ToEngine;
 use crate::ui::SprintCmd;
@@ -28,7 +29,7 @@ const LOOK_AGAIN: &str = "Look at the sprint again?";
 
 /// A question about a sprint that the engine hasn't answered.
 #[derive(Debug)]
-pub(super) struct Asked {
+struct Asked {
     ask: u64,
     /// If it changes something: what is unclear without an answer.
     change: Option<String>,
@@ -44,182 +45,164 @@ pub(super) enum Yes {
     Start(Box<SprintRequest>),
 }
 
-impl App {
-    /// Everything that can be done with sprints, for the key and the hint.
-    pub(super) fn open_sprints(&mut self) -> Vec<Effect> {
-        let Some(sprints) = self.sprints_to_change() else {
-            return Vec::new();
-        };
-        if let Some(why) = self.no_sprints_yet() {
-            self.messages.inform(&why);
-            return Vec::new();
-        }
-        let create = ("Create a sprint".into(), Target::Sprint(SprintStep::Create));
-        let steps = steps(&sprints, true).chain(steps(&sprints, false));
-        let entries = steps.chain([create]).collect();
-        let menu = Menu::new("Sprints", entries, self.subject());
-        self.dialogs.extend(menu.map(Dialog::Menu));
-        Vec::new()
-    }
+/// What the engine hasn't answered about sprints.
+#[derive(Debug, Default)]
+pub(super) struct Sprints {
+    asked: Vec<Asked>,
+}
 
+impl App {
+    /// The sprints, and what they work with.
+    pub(super) fn sprints(&mut self) -> (&mut Sprints, Around<'_>) {
+        let around = Around {
+            front: &mut self.front,
+            snapshot: self.snapshot.as_ref(),
+            time_zone: &self.time_zone,
+            drawn_at: self.drawn_at.get(),
+        };
+        (&mut self.sprints, around)
+    }
+}
+
+/// Everything that can be done with sprints, for the key and the hint.
+pub(super) fn open(around: &mut Around, subject: Subject) {
+    let Some(sprints) = to_change(around) else {
+        return;
+    };
+    if let Some(why) = none_yet(around) {
+        around.front.messages.inform(&why);
+        return;
+    }
+    let create = ("Create a sprint".into(), Target::Sprint(SprintStep::Create));
+    let steps = steps(sprints, true).chain(steps(sprints, false));
+    let entries = steps.chain([create]).collect();
+    let menu = Menu::new("Sprints", entries, subject);
+    around.front.dialogs.extend(menu.map(Dialog::Menu));
+}
+
+impl Sprints {
     /// For a typed command. It asks which sprint only if there are several.
-    pub(super) fn run_on_sprints(&mut self, cmd: SprintCmd) -> Vec<Effect> {
-        let Some(sprints) = self.sprints_to_change() else {
+    pub(super) fn run(
+        &mut self,
+        cmd: SprintCmd,
+        around: &mut Around,
+        subject: Subject,
+    ) -> Vec<Effect> {
+        let Some(sprints) = to_change(around) else {
             return Vec::new();
         };
         let (is_active, none, title) = match cmd {
-            SprintCmd::Create => return self.on_sprint_step(SprintStep::Create),
+            SprintCmd::Create => return self.on_step(SprintStep::Create, around),
             SprintCmd::Start => (false, NONE_TO_START, "Start which sprint?"),
             SprintCmd::Close => (true, NONE_ACTIVE, "Complete which sprint?"),
         };
-        let entries: Vec<_> = steps(&sprints, is_active).collect();
+        let entries: Vec<_> = steps(sprints, is_active).collect();
         match &entries[..] {
             [] => {
-                let text = self.no_sprints_yet();
-                self.messages.inform(text.as_deref().unwrap_or(none));
+                let text = none_yet(around);
+                around
+                    .front
+                    .messages
+                    .inform(text.as_deref().unwrap_or(none));
             }
-            [(_, Target::Sprint(step))] => return self.on_sprint_step(*step),
+            [(_, Target::Sprint(step))] => return self.on_step(*step, around),
             _ => {
-                let menu = Menu::new(title, entries, self.subject());
-                self.dialogs.extend(menu.map(Dialog::Menu));
+                let menu = Menu::new(title, entries, subject);
+                around.front.dialogs.extend(menu.map(Dialog::Menu));
             }
         }
         Vec::new()
     }
 
-    /// Those of the board. `None` if nothing can be done with them, which the user
-    /// then knows.
-    fn sprints_to_change(&mut self) -> Option<Vec<Sprint>> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
-            return None;
-        }
-        let why = match &self.snapshot {
-            None => NO_DATA.into(),
-            Some(s) if !s.board.has_sprints() => NO_SPRINTS.into(),
-            Some(s) => match s.denies_sprints() {
-                Some(project) => may_not(Right::Sprints, project),
-                None => return Some(s.sprints.clone()),
-            },
-        };
-        self.messages.inform(&why);
-        None
-    }
-
-    /// What to say as long as Jira hasn't told whether there are any.
-    fn no_sprints_yet(&self) -> Option<String> {
-        not_loaded("The sprints aren't", self.snapshot.as_ref()?)
-    }
-
-    /// All of the board, as far as they are known.
-    fn sprints(&self) -> &[Sprint] {
-        self.snapshot.as_ref().map_or(&[], |s| &s.sprints)
-    }
-
-    fn named(&self, id: u64, name: &str) -> Named {
-        Named::new(id, name, self.sprints())
-    }
-
-    pub(super) fn on_sprint_step(&mut self, step: SprintStep) -> Vec<Effect> {
-        let name = |id: u64, app: &Self| {
-            let sprint = app.sprints().iter().find(|sprint| sprint.id == id);
-            app.named(id, sprint.map_or("the sprint", |sprint| &sprint.name))
+    pub(super) fn on_step(&mut self, step: SprintStep, around: &mut Around) -> Vec<Effect> {
+        let known = all(around);
+        let name = |id: u64| {
+            let sprint = known.iter().find(|sprint| sprint.id == id);
+            let name = sprint.map_or("the sprint", |sprint| &sprint.name);
+            Named::new(id, name, known)
         };
         let (title, name, request) = match step {
             SprintStep::Create => {
-                let name = words::next_name(self.sprints());
-                self.show_sprint(SprintBox::create(&name));
+                let name = words::next_name(known);
+                show(SprintBox::create(&name), around.front);
                 return Vec::new();
             }
             SprintStep::Start(id) => {
-                let name = name(id, self);
+                let name = name(id);
                 let request = SprintRequest::BeforeStart { sprint: id };
                 (name.start(), name.in_text(), request)
             }
             SprintStep::Complete(id) => {
-                let name = name(id, self);
+                let name = name(id);
                 let request = SprintRequest::BeforeEnd { sprint: id };
                 (name.complete(), name.in_text(), request)
             }
         };
-        self.show_sprint(SprintBox::look(title));
-        self.ask_about_sprint(request, format!("Looking at {name}..."), None)
-    }
-
-    fn show_sprint(&mut self, sprint: SprintBox) {
-        self.close_sprint_box();
-        self.dialogs.push_front(Dialog::Sprint(Box::new(sprint)));
-    }
-
-    fn sprint_box(&mut self) -> Option<&mut SprintBox> {
-        self.dialogs.iter_mut().find_map(|dialog| match dialog {
-            Dialog::Sprint(sprint) => Some(&mut **sprint),
-            _ => None,
-        })
-    }
-
-    fn close_sprint_box(&mut self) {
-        self.dialogs
-            .retain(|dialog| !matches!(dialog, Dialog::Sprint(_)));
+        show(SprintBox::look(title), around.front);
+        self.ask(request, format!("Looking at {name}..."), None, around)
     }
 
     /// `waiting` is what the box says until the answer is there.
-    fn ask_about_sprint(
+    fn ask(
         &mut self,
         request: SprintRequest,
         waiting: String,
         change: Option<String>,
+        around: &mut Around,
     ) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            self.note = Some(Note::NoEngine);
+        if !around.front.finds_engine() {
             return Vec::new();
         }
-        self.last_ask += 1;
-        let ask = self.last_ask;
-        self.sprints_asked.push(Asked { ask, change });
-        if let Some(sprint) = self.sprint_box() {
+        let ask = around.front.next_ask();
+        self.asked.push(Asked { ask, change });
+        if let Some(sprint) = open_box(around.front) {
             sprint.wait(ask, waiting, request.clone());
         }
         vec![Effect::Send(ToEngine::Sprint {
             ask,
-            account: self.account(),
+            account: around.account(),
             request: Box::new(request),
         })]
     }
 
-    pub(super) fn on_sprint_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
-        let zone = self.time_zone.clone();
-        let Some(sprint) = self.sprint_box() else {
+    pub(super) fn on_key(
+        &mut self,
+        event: KeyEvent,
+        now: Timestamp,
+        around: &mut Around,
+    ) -> Vec<Effect> {
+        let Some(sprint) = open_box(around.front) else {
             return Vec::new();
         };
-        match sprint.on_key(event, now, &zone) {
+        match sprint.on_key(event, now, around.time_zone) {
             Wish::Nothing => Vec::new(),
             Wish::Close => {
                 let waits_for = sprint.waits_for();
-                let mut asked = self.sprints_asked.iter();
+                let mut asked = self.asked.iter();
                 let is_under_way =
                     asked.any(|asked| Some(asked.ask) == waits_for && asked.change.is_some());
-                self.close_sprint_box();
-                self.messages.inform(if is_under_way {
+                close_box(around.front);
+                around.front.messages.inform(if is_under_way {
                     STILL_ON_ITS_WAY
                 } else {
                     UNCHANGED
                 });
                 Vec::new()
             }
-            Wish::Send(request) => self.change_sprint(*request),
+            Wish::Send(request) => self.change(*request, around),
         }
     }
 
-    fn change_sprint(&mut self, request: SprintRequest) -> Vec<Effect> {
+    fn change(&mut self, request: SprintRequest, around: &mut Around) -> Vec<Effect> {
         let (doing, name, done) = match &request {
             SprintRequest::Create { name, .. } => ("Creating", words::named(name), "created"),
             SprintRequest::Start { seen, .. } => {
-                let name = self.named(seen.id, &seen.name).in_text();
+                let name = Named::new(seen.id, &seen.name, all(around)).in_text();
                 ("Starting", name, "started")
             }
             SprintRequest::Complete { seen, .. } => {
-                let name = self.named(seen.sprint.id, &seen.sprint.name).in_text();
+                let sprint = &seen.sprint;
+                let name = Named::new(sprint.id, &sprint.name, all(around)).in_text();
                 ("Completing", name, "completed")
             }
             // These only look.
@@ -228,125 +211,173 @@ impl App {
             }
         };
         let unclear = format!("It's unclear whether {name} was {done}. Look at the board first.");
-        self.ask_about_sprint(request, format!("{doing} {name}..."), Some(unclear))
+        let waiting = format!("{doing} {name}...");
+        self.ask(request, waiting, Some(unclear), around)
     }
 
-    pub(super) fn on_sprint_yes(&mut self, yes: Yes) -> Vec<Effect> {
-        self.dialogs.pop_front();
+    pub(super) fn on_yes(&mut self, yes: Yes, around: &mut Around) -> Vec<Effect> {
+        around.front.dialogs.pop_front();
         match yes {
             Yes::GoOn(report) => {
-                let form = SprintBox::complete(*report, self.sprints());
-                self.show_sprint(form);
+                let form = SprintBox::complete(*report, all(around));
+                show(form, around.front);
                 Vec::new()
             }
-            Yes::Look(id) => self.on_sprint_step(SprintStep::Complete(id)),
-            Yes::Start(request) => self.change_sprint(*request),
+            Yes::Look(id) => self.on_step(SprintStep::Complete(id), around),
+            Yes::Start(request) => self.change(*request, around),
         }
     }
 
-    pub(super) fn on_sprint_answer(&mut self, ask: u64, answer: SprintAnswer) {
-        let at = self.sprints_asked.iter().position(|asked| asked.ask == ask);
-        let Some(asked) = at.map(|at| self.sprints_asked.remove(at)) else {
+    pub(super) fn on_answer(&mut self, ask: u64, answer: SprintAnswer, around: &mut Around) {
+        let at = self.asked.iter().position(|asked| asked.ask == ask);
+        let Some(asked) = at.map(|at| self.asked.remove(at)) else {
             return;
         };
-        let is_awaited = self
-            .sprint_box()
-            .is_some_and(|sprint| sprint.waits_for() == Some(ask));
+        let is_awaited =
+            open_box(around.front).is_some_and(|sprint| sprint.waits_for() == Some(ask));
         if is_awaited {
-            self.on_awaited(answer);
+            on_awaited(answer, around);
             return;
         }
         // The user has closed the box, so only what became of a change matters.
         if asked.change.is_none() {
             return;
         }
+        let messages = &mut around.front.messages;
         match answer {
-            SprintAnswer::Done(text) => self.messages.inform(&text),
-            SprintAnswer::Failed(why) => self.messages.fail(&why),
+            SprintAnswer::Done(text) => messages.inform(&text),
+            SprintAnswer::Failed(why) => messages.fail(&why),
             SprintAnswer::End {
                 note: Some(note), ..
-            } => self.messages.fail(&note),
-            _ => self.messages.inform(UNCHANGED),
+            } => messages.fail(&note),
+            _ => messages.inform(UNCHANGED),
         }
-    }
-
-    fn on_awaited(&mut self, answer: SprintAnswer) {
-        match answer {
-            SprintAnswer::Start { sprint, active } => {
-                let today = self.time_zone.to_datetime(self.drawn_at.get()).date();
-                let name = self.named(sprint.id, &sprint.name);
-                let form = SprintBox::start(&name, sprint, &active, today, &self.time_zone);
-                self.show_sprint(form);
-            }
-            SprintAnswer::End { report, note } => {
-                let name = self.named(report.sprint.id, &report.sprint.name);
-                let text = words::report(&name, &report, note.as_deref());
-                let yes = if report.blocking.is_empty() {
-                    Yes::GoOn(Box::new(report))
-                } else {
-                    Yes::Look(report.sprint.id)
-                };
-                self.ask_sprint_question(&text, yes);
-                self.close_sprint_box();
-            }
-            SprintAnswer::NeedsConfirmation { question, active } => {
-                let sprint = self.sprint_box();
-                let Some(SprintRequest::Start {
-                    seen,
-                    goal,
-                    starts,
-                    ends,
-                    ..
-                }) = sprint.and_then(SprintBox::stop_waiting)
-                else {
-                    return;
-                };
-                let request = SprintRequest::Start {
-                    seen,
-                    goal,
-                    starts,
-                    ends,
-                    agreed: Some(active),
-                };
-                self.ask_sprint_question(&[question], Yes::Start(Box::new(request)));
-            }
-            SprintAnswer::Done(text) => {
-                self.close_sprint_box();
-                self.messages.inform(&text);
-            }
-            SprintAnswer::Failed(why) => self.on_sprint_failed(&why),
-        }
-    }
-
-    /// What is typed stays for another try. For the end of a sprint, the user
-    /// needs to see first what is left in it.
-    fn on_sprint_failed(&mut self, why: &str) {
-        let Some(sprint) = self.sprint_box() else {
-            return;
-        };
-        let request = sprint.stop_waiting();
-        if let Some(SprintRequest::Complete { seen, .. }) = request {
-            let text = [why.into(), String::new(), LOOK_AGAIN.into()];
-            self.ask_sprint_question(&text, Yes::Look(seen.sprint.id));
-            self.close_sprint_box();
-        } else if !sprint.say_problem(why) {
-            self.close_sprint_box();
-            self.messages.fail(why);
-        }
-    }
-
-    fn ask_sprint_question(&mut self, text: &[String], yes: Yes) {
-        let question = Question::sprint(text, yes);
-        self.ask_before(question, |dialog| matches!(dialog, Dialog::Sprint(_)));
     }
 
     /// Nobody will answer any more.
-    pub(super) fn lose_sprint_answers(&mut self) {
-        let asked = std::mem::take(&mut self.sprints_asked);
+    pub(super) fn lose_answers(&mut self, front: &mut Front) {
+        let asked = std::mem::take(&mut self.asked);
         for unclear in asked.into_iter().filter_map(|asked| asked.change) {
-            self.messages.fail(&unclear);
+            front.messages.fail(&unclear);
         }
     }
+}
+
+/// Those of the board. `None` if nothing can be done with them, which the user
+/// then knows.
+fn to_change<'a>(around: &mut Around<'a>) -> Option<&'a [Sprint]> {
+    if !around.front.finds_engine() {
+        return None;
+    }
+    let why = match around.snapshot {
+        None => NO_DATA.into(),
+        Some(s) if !s.board.has_sprints() => NO_SPRINTS.into(),
+        Some(s) => match s.denies_sprints() {
+            Some(project) => may_not(Right::Sprints, project),
+            None => return Some(&s.sprints),
+        },
+    };
+    around.front.messages.inform(&why);
+    None
+}
+
+/// What to say as long as Jira hasn't told whether there are any.
+fn none_yet(around: &Around) -> Option<String> {
+    not_loaded("The sprints aren't", around.snapshot?)
+}
+
+/// All of the board, as far as they are known.
+fn all<'a>(around: &Around<'a>) -> &'a [Sprint] {
+    around.snapshot.map_or(&[], |s| &s.sprints)
+}
+
+fn show(sprint: SprintBox, front: &mut Front) {
+    close_box(front);
+    front.dialogs.push_front(Dialog::Sprint(Box::new(sprint)));
+}
+
+fn open_box(front: &mut Front) -> Option<&mut SprintBox> {
+    front.dialogs.iter_mut().find_map(|dialog| match dialog {
+        Dialog::Sprint(sprint) => Some(&mut **sprint),
+        _ => None,
+    })
+}
+
+fn close_box(front: &mut Front) {
+    let is_other = |dialog: &Dialog| !matches!(dialog, Dialog::Sprint(_));
+    front.dialogs.retain(is_other);
+}
+
+fn on_awaited(answer: SprintAnswer, around: &mut Around) {
+    let known = all(around);
+    match answer {
+        SprintAnswer::Start { sprint, active } => {
+            let zone = around.time_zone;
+            let today = zone.to_datetime(around.drawn_at).date();
+            let name = Named::new(sprint.id, &sprint.name, known);
+            let form = SprintBox::start(&name, sprint, &active, today, zone);
+            show(form, around.front);
+        }
+        SprintAnswer::End { report, note } => {
+            let name = Named::new(report.sprint.id, &report.sprint.name, known);
+            let text = words::report(&name, &report, note.as_deref());
+            let yes = if report.blocking.is_empty() {
+                Yes::GoOn(Box::new(report))
+            } else {
+                Yes::Look(report.sprint.id)
+            };
+            ask_user(&text, yes, around.front);
+            close_box(around.front);
+        }
+        SprintAnswer::NeedsConfirmation { question, active } => {
+            let sprint = open_box(around.front);
+            let Some(SprintRequest::Start {
+                seen,
+                goal,
+                starts,
+                ends,
+                ..
+            }) = sprint.and_then(SprintBox::stop_waiting)
+            else {
+                return;
+            };
+            let request = SprintRequest::Start {
+                seen,
+                goal,
+                starts,
+                ends,
+                agreed: Some(active),
+            };
+            ask_user(&[question], Yes::Start(Box::new(request)), around.front);
+        }
+        SprintAnswer::Done(text) => {
+            close_box(around.front);
+            around.front.messages.inform(&text);
+        }
+        SprintAnswer::Failed(why) => on_failed(&why, around.front),
+    }
+}
+
+/// What is typed stays for another try. For the end of a sprint, the user
+/// needs to see first what is left in it.
+fn on_failed(why: &str, front: &mut Front) {
+    let Some(sprint) = open_box(front) else {
+        return;
+    };
+    let request = sprint.stop_waiting();
+    if let Some(SprintRequest::Complete { seen, .. }) = request {
+        let text = [why.into(), String::new(), LOOK_AGAIN.into()];
+        ask_user(&text, Yes::Look(seen.sprint.id), front);
+        close_box(front);
+    } else if !sprint.say_problem(why) {
+        close_box(front);
+        front.messages.fail(why);
+    }
+}
+
+fn ask_user(text: &[String], yes: Yes, front: &mut Front) {
+    let question = Question::sprint(text, yes);
+    front.ask_before(question, |dialog| matches!(dialog, Dialog::Sprint(_)));
 }
 
 /// What can be done with those that are active, or with the others.
