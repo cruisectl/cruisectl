@@ -4,6 +4,7 @@ use cruisectl::domain::{How, SessionState};
 use cruisectl::protocol::{Input, ToEngine, ToUi};
 use uuid::Uuid;
 
+use super::signs::{in_colors, look_of, on_white};
 use super::split_support::*;
 use super::support::*;
 
@@ -92,6 +93,23 @@ fn the_way_out_twice_goes_to_all() {
     press(&mut split, 2_000);
     press(&mut split, 2_300);
     assert_eq!(split.typed(), text_of(&[("alpha", "^q"), ("bravo", "^q")]));
+}
+
+/// Whoever overlooks them types into a session without knowing it.
+#[test]
+fn the_badges_of_chosen_panes_stand_out() {
+    let mut split = chosen();
+    split.ui = in_colors(split.ui);
+    let badge = on_white().here().reversed();
+    let badge = (badge.fg, badge.add_modifier);
+    assert_eq!(look_of(&split.ui, "CHOSEN"), badge, "{}", split.ui.text());
+
+    split.window("b");
+    split.list_beside('v');
+    split.key(ESC);
+
+    let look = look_of(&split.ui, "TOGETHER");
+    assert_eq!(look, badge, "{}", split.ui.text());
 }
 
 /// Nobody expects that keys in another pane go elsewhere as well.

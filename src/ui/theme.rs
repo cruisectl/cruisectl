@@ -244,12 +244,12 @@ impl Theme {
 
     /// The sign of a pane that the user has chosen for typing into several at once.
     pub fn together(self) -> Style {
-        self.here().reversed()
+        self.typing()
     }
 
     /// The sign that keys go to a program and not to us.
     pub fn typing(self) -> Style {
-        self.color(|palette| Some(palette.here)).bold().reversed()
+        self.here().reversed()
     }
 
     /// The cursor of the user in the text of a program, which can have any color.
