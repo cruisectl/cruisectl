@@ -51,7 +51,7 @@ Every agent runs in a sandbox, which needs Linux and bubblewrap. Without a worki
 
 An agent can read its own login, because it needs it to work. cruisectl keeps its file tools away from it, but a command that the agent runs can still read it.
 
-Agents in a terminal ask before they change files or run commands, with [some exceptions](guide.md#an-agent-for-a-story). Don't rely on these questions to protect your data: they help you to follow along. What limits an agent is the sandbox.
+Agents in a terminal ask before they change files or run commands, with [some exceptions](guide.md#what-it-asks-you). Don't rely on these questions to protect your data: they help you to follow along. What limits an agent is the sandbox.
 
 No agent gets your logins for Git. The commits of an agent in a terminal stay on your computer until you push them, with your own Git or with `p` in `:agents`. `p` fetches the branch and pushes it after your yes. Before that, it looks whether a login that any of your agents had is in there, or a picture of a [trial of the app](reference.md#let-an-agent-try-the-app) that it still has, and stops if it finds one or can't tell.
 
@@ -68,7 +68,7 @@ After you hand over an issue, an agent works on it without asking before each co
 
 - **It moves the issue in Jira** to where work in progress is on your board, as soon as you have handed it over. The form says so and lets you turn it off.
 - **It pushes** the agent's branch with the login of your Git, never the main branch. With `ask_before_push = true` for the repo, you see the commits first. Before each commit and each push, it looks whether a login of the agents is in there, and stops if it finds one or can't tell.
-- **It opens a pull request**, always as a draft, and keeps its own part of the text up to date. It changes the title at most once, and only if a check refuses it. The text names your login on GitHub, the agent, and what the tests, the reviews and the agent say. If everybody can see the repo, it [leaves out the texts of the issue](reference.md#agents-that-work-by-themselves), unless you set `public_story`. With `story_key = false`, it leaves out the key of the issue too, in every repo.
+- **It opens a pull request**, always as a draft, and keeps its own part of the text up to date. It changes the title at most once, and only if a check refuses it. The text names your login on GitHub, the agent, and what the tests, the reviews and the agent say. If everybody can see the repo, it [leaves out the texts of the issue](reference.md#what-the-pull-request-says-about-the-story), unless you set `public_story`. With `story_key = false`, it leaves out the key of the issue too, in every repo.
 - **It starts some checks again**, such as those that GitHub cancelled or that never finished.
 - **It asks Copilot on GitHub for a review** if you set `copilot_review`. With this request it only sends which pull request it is and how thorough the review should be. Copilot then reads the pull request at GitHub, where the rules of GitHub apply.
 

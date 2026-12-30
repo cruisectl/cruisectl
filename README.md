@@ -7,21 +7,33 @@
 
 cruisectl is a terminal UI for issues, pull requests and coding agents.
 
-Use cruisectl to:
+![A look around the demo: what needs you, the board, the work of an agent, its changes, the pipelines and the agents](assets/demo.gif)
 
-- Move, rank and plan issues on a board and in a backlog
-- Write and edit issues, comment and log time
-- Start and complete sprints
-- Look at pull requests and their changes
-- Follow pipeline runs, see why a job failed and read its log
-- Run shells and coding agents side by side, which keep running in the background
-- Hand issues to coding agents that work by themselves
-
-![The board of the demo, with made-up issues](assets/demo.png)
-
-The picture shows the demo, which has made-up data.
+The recording and the pictures show the demo, which has made-up data.
 
 cruisectl is in early development, so expect errors and changes.
+
+## Features
+
+### Issues
+
+Move, rank and plan issues on a board and in a backlog. Write and edit them, comment, log time, and start and complete sprints. Every action works with the keyboard and with the mouse, and the keys are those of Vim where they can be.
+
+### Pull requests
+
+Read the changes, write notes on lines, answer comments, and approve or merge. For each pull request, you see whose turn it is and what is still missing.
+
+![The changes of a pull request, with resolved comments below the lines](assets/changes.png)
+
+### Pipelines
+
+Follow the runs of GitHub Actions, see why a job failed, start it again, and approve deployments.
+
+![Runs of pipelines, with the reason why a job failed](assets/pipelines.png)
+
+### Terminals
+
+Run shells and coding agents side by side. They keep running in the background when you close cruisectl.
 
 ## Agent harness
 
@@ -33,13 +45,15 @@ You choose issues from your backlog, and agents work on them by themselves. The 
 4. The pipelines run, and a second agent that didn't write the code reviews it. The first agent fixes what they find. After a few rounds, cruisectl asks you.
 5. You check the result and decide whether it goes to your team. Agents never merge.
 
-Agents run in a sandbox. They can't read your home folder or your SSH keys, and they reach only their own AI service and the servers you allow. Every issue has a limit for time, and one for cost if the agent tells its price. You can pause an agent, or take over its work by hand.
+![The steps of an agent on an issue of the demo, with their time and cost](assets/agent.png)
+
+Agents run in a sandbox. They can't read your home folder or your SSH keys, and they reach only their own AI service and the servers you allow. Every issue has a limit for time, and one for cost, or for tokens if the agent doesn't tell its price. You can pause an agent, or take over its work by hand.
 
 You can also [work with an agent in a terminal](docs/guide.md#an-agent-for-a-story). Then you check, push and open the pull request yourself.
 
 ## Install
 
-You need Linux, Rust 1.89 or newer and a C compiler.
+You need Linux, Rust 1.89 or newer and a C compiler. Agents also need the package `bubblewrap`, in version 0.8 or newer.
 
 ```
 cargo install --locked --git https://github.com/cruisectl/cruisectl
@@ -60,8 +74,8 @@ nix run github:cruisectl/cruisectl -- --demo
 ## Docs
 
 - [Setup](docs/setup.md): connect Jira and GitHub
-- [Guide](docs/guide.md): issues, sprints, pull requests and terminals
-- [Reference](docs/reference.md): keys, commands, settings and files
+- [Guide](docs/guide.md): issues, sprints, pull requests, and agents in a terminal
+- [Reference](docs/reference.md): keys, commands, settings, files, and agents that work by themselves
 - [Data and access](docs/data-and-access.md): what is stored, what agents can reach and what is sent
 
 ## Roadmap

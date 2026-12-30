@@ -23,7 +23,7 @@ The next steps are:
 
 - **Repos:** it looks for repos that are on GitHub, in the folder where you started it and in `work`, `src`, `code`, `projects`, `dev`, `git` and `repos` in your home folder. It adds those that you tick, and asks for each which Jira projects belong to it. For others, name their folder.
 - **GitHub:** you choose the login of gh or a token of your own, see [below](#connect-github).
-- **Agents:** for each agent that is installed, you tick the repos that it may work on. Only repos that have no agent yet are listed. OpenCode needs a model, so you allow it [in the settings](reference.md#agents-that-work-by-themselves). No agent may see any code before you allow it.
+- **Agents:** for each agent that is installed, you tick the repos that it may work on. Only repos that have no agent yet are listed. OpenCode needs a model, so you allow it [in the settings](reference.md#opencode). No agent may see any code before you allow it.
 - **Your work:** you can open cruisectl at once, also after a setup that only added something.
 
 `Enter` goes on, `Esc` skips a step, and `Ctrl+c` stops. Everything can be clicked too. What you type for the token shows only as dots. What you couldn't see before the end is written to your terminal afterwards.
