@@ -463,6 +463,9 @@ fn first() -> u8 {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Before {
+    /// Whether cruisectl sends the agent on, because it had changed nothing.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_sent_on: bool,
     /// The newest commit of the branch. For a review it is the pushed one, which
     /// is what it has to read.
     pub head: Option<Sha>,

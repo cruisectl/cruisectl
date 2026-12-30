@@ -1,6 +1,6 @@
 //! What the user has said about the files of the folder, and how long it counts.
 
-use super::files_tests::{cut_short, done, orders, reads, text};
+use super::files_tests::{cut_short, done, done_twice, orders, reads, text};
 use super::support::*;
 use crate::domain::work::*;
 
@@ -31,7 +31,7 @@ fn next_fix(work: Work) -> Work {
 fn an_order_is_not_done_by_what_the_user_has_replaced() {
     let read = reads(&go(&cut_short()), "half done").work;
     let fixing = next_fix(by_hand(&read, "by hand"));
-    let asked = done(&fixing, "by hand");
+    let asked = done_twice(&fixing, "by hand");
     assert!(text(&asked).contains("rename x"), "{}", text(&asked));
     assert_eq!(asked.open, [order(1, "rename x")]);
     assert_eq!(asked.carried_out, []);

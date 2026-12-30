@@ -15,6 +15,11 @@ pub fn done(work: &Work, tree: &str) -> Work {
     send(work, &ends(work, end)).work
 }
 
+/// The same twice, since an agent that has changed nothing is sent on once.
+pub fn done_twice(work: &Work, tree: &str) -> Work {
+    ends_twice(work, &StepEnd::Done(files(Tree(tree.into()))))
+}
+
 /// The tests can't run after the user has changed something.
 fn untested_change() -> Work {
     let taken = wish(&checking(queued()), Wish::TakeOver).work;
@@ -30,7 +35,7 @@ pub fn text(work: &Work) -> String {
 #[test]
 fn a_change_of_the_user_does_not_carry_out_an_order() {
     let work = until(orders(&untested_change(), "rename x"), Step::Fix);
-    let asked = done(&work, "by hand");
+    let asked = done_twice(&work, "by hand");
     assert!(text(&asked).contains("rename x"), "{}", text(&asked));
 }
 
@@ -78,7 +83,7 @@ fn an_agent_that_may_still_run_is_counted() {
 fn going_on_without_an_order_asks_nothing_more() {
     let work = checking(queued());
     let tree = last_files(&work).0;
-    let asked = done(&until(orders(&work, "rename x"), Step::Fix), &tree);
+    let asked = done_twice(&until(orders(&work, "rename x"), Step::Fix), &tree);
     let named = text(&asked);
     assert!(
         named.contains("rename x") && named.contains("without"),
@@ -141,7 +146,7 @@ fn what_an_agent_did_before_it_was_cut_short_counts_when_it_ends() {
 fn an_order_that_came_after_the_change_is_not_done_by_it() {
     let more = orders(&cut_short(), "add y");
     let read = reads(&more, "x is done").work;
-    let asked = done(&until(read, Step::Fix), "x is done");
+    let asked = done_twice(&until(read, Step::Fix), "x is done");
     assert_eq!(asked.carried_out, [order(1, "rename x")]);
     assert_eq!(asked.open, [order(2, "add y")]);
     assert!(text(&asked).contains("add y") && !text(&asked).contains("rename x"));

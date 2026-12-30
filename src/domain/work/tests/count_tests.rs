@@ -44,7 +44,8 @@ fn without_a_word_the_time_counts_and_the_price_is_unknown() {
     let test = until(queued(), Step::Test);
     let event = found(&test, Found::NotDone, None);
     let spent = send_at(&test, &event, minutes(7)).work.spent;
-    assert_eq!((spent.seconds, spent.is_price_complete), (7 * 60, true));
+    let seconds = spent.seconds - test.spent.seconds;
+    assert_eq!((seconds, spent.is_price_complete), (7 * 60, true));
 
     let looked = until(queued(), Step::Push);
     let event = found(&looked, Found::NotDone, None);

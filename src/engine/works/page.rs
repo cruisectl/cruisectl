@@ -199,6 +199,7 @@ fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
             (StepPart::Began(record), None) => {
                 let repairs = matches!(record.step, Step::Build | Step::Fix);
                 let task = Task {
+                    is_sent_on: record.before.is_sent_on,
                     told: record.before.told,
                     had_failed_tests: is_red && repairs,
                 };
@@ -227,9 +228,13 @@ fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
     steps
 }
 
+const SENT_ON: &str = "another try by cruisectl, because the agent had changed nothing";
+
 /// What an agent had to do in a step.
 #[derive(Default)]
 pub(super) struct Task {
+    /// Whether cruisectl has sent the agent on by itself.
+    pub is_sent_on: bool,
     pub told: Vec<Open>,
     /// An agent repairs them without any point that is open.
     pub had_failed_tests: bool,
@@ -260,7 +265,8 @@ pub(super) fn tried(task: &Task, end: Option<(&StepResult, Option<&Spent>)>) -> 
     };
     let told = task.told.iter().filter(|point| !not_told.contains(point));
     let told: Vec<Open> = told.cloned().collect();
-    let about = in_few_words(&told, task.had_failed_tests);
+    let mut about = in_few_words(&told, task.had_failed_tests);
+    about.extend((task.is_sent_on).then(|| SENT_ON.into()));
     // Small findings go along without being named here.
     // The page has a list of its own for the notes of the user.
     let is_counted = |point: &Open| told.contains(point) && !matches!(point, Open::Noted { .. });

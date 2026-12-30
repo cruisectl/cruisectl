@@ -483,6 +483,10 @@ pub(super) fn stopped() -> Failure {
     }
 }
 
+/// Also true if the conversation is gone and another agent begins anew.
+const GO_ON: &str = "\n\nThe last try has changed no file. Go on with the work now. If something is \
+    in the way, or if you need to know something, say what it is in `cannot`.";
+
 /// What an agent was told, as far as it matters after its end.
 struct Told {
     /// The folder in which the agent worked.
@@ -652,6 +656,9 @@ impl Task {
         // These two are never a matter of words.
         job.conversation = conversation;
         job.rights = rights_of(record.step, given.as_ref());
+        if record.before.is_sent_on {
+            job.instructions.push_str(GO_ON);
+        }
         let program = job.choice.program;
         let agent_place = match record.step {
             Step::Review => {
