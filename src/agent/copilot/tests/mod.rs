@@ -196,7 +196,7 @@ fn a_price_that_only_the_file_tells_is_not_complete() {
         let mut program = Copilot::new(&writer());
         feed(&mut program, output);
         program.measure(0, used(EVENTS), owed);
-        let spent = program.end(None, TOOK).spent;
+        let spent = program.end(Some(0), TOOK).spent;
         (spent.micro_dollars, spent.is_price_complete)
     };
     assert_eq!(spent(cut, None), (Some(80_000), false));
