@@ -202,6 +202,27 @@ pub fn read_checks(answer: &Value, list: &Agreed) -> Result<Answers, NotWhole> {
     })
 }
 
+/// The same for an agent that nobody asks for checks any more, but that can repeat all that it has
+/// named. A check that a point has already says nothing new. With another one for such a point,
+/// the numbers can be from an earlier list, and nothing counts.
+pub fn read_repeated_checks(answer: &Value, list: &Agreed) -> Result<Answers, NotWhole> {
+    let Some(entries) = answer.as_array() else {
+        return read_checks(answer, list);
+    };
+    let is_new = |entry: &&Value| {
+        let Ok(raw) = entry_of::<RawProposal>(entry) else {
+            return true;
+        };
+        let mut points = (1..).zip(list.points());
+        let point = points.find(|(number, _)| *number == raw.number);
+        let known = point.and_then(|(_, point)| point.way());
+        let named = way(&raw.check);
+        !known.is_some_and(|known| named.is_ok_and(|named| named.is_same(known)))
+    };
+    let new: Vec<&Value> = entries.iter().filter(is_new).collect();
+    read_checks(&json!(new), list)
+}
+
 /// What the reviewer says about them. `list` is the one that it got.
 pub fn read_objections(answer: &Value, list: &Agreed) -> Result<Answers, NotWhole> {
     read(answer, list, Left::Reading, |state, raw: RawJudgment| {
