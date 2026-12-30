@@ -19,7 +19,7 @@ expression: "Ui::showing(demo_sprint(), (100, 30)).text()"
      Update API docs    │   ● PAY-148  #90  2 pts │     waiting for Lena   │
      nobody has it      │     Fix date parsing    │                        │
                         │     checks failed       │   ! PAY-129  #91 3 pts │
-                        │     copilot works       │     Token refresh      │
+                        │     codex works         │     Token refresh      │
                         │                         │     Lena · your review │
                         │                         │     not proven         │
                         │                         │                        │

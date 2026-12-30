@@ -14,7 +14,7 @@ fn what_needs_attention_never_disappears() {
 
     assert_eq!(
         card("Maximilian Weber", "Jonas"),
-        "✗ PAY-148 #90 2 pts / Fix date parsing / Maxi… · Jonas commented / not clean: checks failed / copilot works"
+        "✗ PAY-148 #90 2 pts / Fix date parsing / Maxi… · Jonas commented / not clean: checks failed / codex works"
     );
     // Without room for all of it, the agent gives way.
     assert_eq!(
@@ -220,7 +220,7 @@ fn a_shortened_name_stays_a_name() {
     );
     assert_eq!(
         card(alarming_sprint("Weber, Maximilian", "Jonas")),
-        "✗ PAY-148 #90 2 pts / Fix date parsing / Weber · Jonas commented / not clean: checks failed / copilot works"
+        "✗ PAY-148 #90 2 pts / Fix date parsing / Weber · Jonas commented / not clean: checks failed / codex works"
     );
 }
 
