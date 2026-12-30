@@ -445,6 +445,7 @@ async fn a_link_of_a_company_stops_an_agent() {
         (Program::OpenCode, "opencode.json"),
         (Program::Codex, "requirements.toml"),
         (Program::Gemini, "settings.json"),
+        (Program::Copilot, "managed-settings.json"),
     ] {
         let stage = Stage::new();
         let link = stage.runner.company_folder(program).join(name);
@@ -505,6 +506,7 @@ async fn what_nobody_knows_or_can_read_stops_an_agent() {
         (Program::Codex, "hooks.json"),
         // With one, Gemini CLI forgets ours.
         (Program::Gemini, "policies"),
+        (Program::Copilot, "policy.d"),
     ] {
         let stage = Stage::new();
         let file = stage.of_company(program, file, "{}");
@@ -804,4 +806,27 @@ async fn what_forbids_gemini_no_more_than_we_do_does_not_stop_it() {
         stage.of_company(Program::Gemini, "settings.json", &settings.to_string());
         assert_eq!(stage.why(Program::Gemini).await, None, "{settings}");
     }
+}
+
+/// Our sandbox hides its file, so what it forbids wouldn't count.
+#[tokio::test]
+async fn copilot_only_starts_if_a_company_says_nothing() {
+    let stage = Stage::new();
+    for (name, value) in [
+        (
+            "permissions",
+            json!({"disableBypassPermissionsMode": "disable"}),
+        ),
+        ("something", json!("new")),
+    ] {
+        let file = "managed-settings.json";
+        assert!(
+            stage
+                .is_stopped_by(Program::Copilot, file, name, value)
+                .await,
+            "{name}"
+        );
+    }
+    stage.of_company(Program::Copilot, "managed-settings.json", "{}");
+    assert_eq!(stage.why(Program::Copilot).await, None);
 }

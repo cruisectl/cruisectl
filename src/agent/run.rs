@@ -147,6 +147,11 @@ impl Runner {
                 StepEnd::Login(self.login_command(job))
             }
             Refusal::Stopped => StepEnd::Stopped,
+            // Only the sentence itself says what helps.
+            Refusal::Home(HomeError::Unusable(why)) => StepEnd::Failed {
+                why: why.trim_end_matches('.').into(),
+                again: false,
+            },
             _ => {
                 let (why, again) = refusal.why();
                 let why = why.into();
@@ -257,10 +262,7 @@ impl StepRunner for Runner {
                 let why = why.into();
                 StepEnd::Failed { why, again: false }
             }
-            (StepEnd::Login(_), None) if login.is_outdated => {
-                let why = "The login was renewed elsewhere while the agent worked".into();
-                StepEnd::Failed { why, again: true }
-            }
+            (StepEnd::Login(_), None) if login.is_outdated => renewed_elsewhere(),
             // The program itself can be what the system ended, and it can't say so.
             (mut how, None) => {
                 if let (None, Some(why)) = (&followed.cut, how.failure_mut()) {
@@ -281,15 +283,27 @@ impl StepRunner for Runner {
         let errors = piped.errors().await;
         let is_failure = end.end.failure().is_some();
         let is_lost = is_failure && program.has_lost(&errors) && self.is_gone(*work, &job).await;
-        let end = AgentEnd {
-            is_conversation_lost: is_lost,
+        let is_bad_login = is_failure && has_ended(&followed) && program.has_bad_login(&errors);
+        let mut end = AgentEnd {
+            is_conversation_lost: is_lost && !is_bad_login,
             ..explain(end, &errors)
         };
+        if is_bad_login {
+            end.end = self.after_bad_login(login.is_outdated, &job);
+        }
         self.without_login(work, end).await
     }
 }
 
 impl Runner {
+    /// Its program said only beside its output that the service refuses the login.
+    fn after_bad_login(&self, is_outdated: bool, job: &StepJob) -> StepEnd {
+        if is_outdated {
+            return renewed_elsewhere();
+        }
+        StepEnd::Login(self.login_command(job))
+    }
+
     /// Whether the conversation of this job has no file any more. The program and
     /// the agent may say what they want.
     async fn is_gone(&self, work: WorkId, job: &StepJob) -> bool {
@@ -366,6 +380,16 @@ impl<'a> Teller<'a> {
         }
         self.last = now;
     }
+}
+
+/// Whether it ended by itself, with all that it started.
+fn has_ended(followed: &Followed) -> bool {
+    followed.cut.is_none() && !followed.is_left
+}
+
+fn renewed_elsewhere() -> StepEnd {
+    let why = "The login was renewed elsewhere while the agent worked".into();
+    StepEnd::Failed { why, again: true }
 }
 
 /// Whether nothing after it counts any more.

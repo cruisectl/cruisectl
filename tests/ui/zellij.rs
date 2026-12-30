@@ -42,12 +42,12 @@ fn the_key_that_works_there_is_the_only_one_that_is_shown() {
 fn the_old_ways_out_still_work_there() {
     let mut open = typing();
     open.ui.ctrl('q');
-    assert!(open.ui.shows("NAVIGATION"), "{}", open.ui.text());
+    assert!(open.ui.shows("i Type"), "{}", open.ui.text());
 
     open.ui.keys("i");
     open.ui.ctrl('\\');
     open.ui.ctrl('n');
-    assert!(open.ui.shows("NAVIGATION"), "{}", open.ui.text());
+    assert!(open.ui.shows("i Type"), "{}", open.ui.text());
 }
 
 /// So a program that needs it isn't cut off from it.
@@ -62,7 +62,7 @@ fn the_key_pressed_twice_goes_to_the_program() {
     };
     let none = crossterm::event::KeyModifiers::NONE;
     assert_eq!(press(&mut open, F12, none, 1_000), []);
-    assert!(open.ui.shows("NAVIGATION"), "{}", open.ui.text());
+    assert!(open.ui.shows("i Type"), "{}", open.ui.text());
     let sent = press(&mut open, F12, none, 1_400);
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert!(open.ui.shows("TYPING"), "{}", open.ui.text());

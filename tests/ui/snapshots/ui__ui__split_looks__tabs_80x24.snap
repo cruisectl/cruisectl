@@ -4,7 +4,7 @@ expression: look(size).ui.text()
 ---
  My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
  1 shell in alpha  2 Sessions
-─ NAVIGATION ─ Sessions ────────────────────────────────────────────────────────
+━ Sessions ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  Running  8, 2 shown
    ● claude   PAY-151  Add rate limit         shop/billing-api  working   12m
    ● copilot  PAY-148  Fix date parsing       shop/billing-api  working    4m

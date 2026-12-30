@@ -3,7 +3,7 @@ source: tests/ui/split_looks.rs
 expression: look(size).ui.text()
 ---
  My work 6  Board  Backlog  Pipelines [Agents 2] Log                                                                              DEMO   Sprint 42, 4 days left
-─ shell in alpha ─ ● running ──────────────────────────────────────────────────│─ NAVIGATION ─ shell in bravo ─ ● running ──────────────────────────────────────
+─ shell in alpha ─ ● running ──────────────────────────────────────────────────│━ shell in bravo ━ ● running ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 $ cargo test                                                                   │$ cargo test
 all fine in alpha                                                              │all fine in bravo
 $                                                                              │$
