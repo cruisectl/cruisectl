@@ -205,14 +205,18 @@ fn two_shells(home: &Home) -> Ui {
     ui.wait_for(&["DEMO", "PAY-155"]);
     ui.command(":shell");
     ui.wait_for(&["TYPING"]);
-    ui.press("echo le''ft\r");
-    ui.wait_for(&["left"]);
+    ui.press("echo fir''st\r");
+    ui.wait_for(&["first"]);
     leave(&mut ui);
-    ui.press("\x17v\x17L");
+    ui.press("\x17v");
+    ui.wait_for(&["What opens on the right?", "The list of sessions"]);
+    // The last entry. The next shell takes its place.
+    ui.answer("G\r");
+    ui.wait_for(&["─ shell in", "─ Sessions"]);
     ui.command(":shell");
     ui.wait_for(&["TYPING"]);
-    ui.press("echo rig''ht\r");
-    ui.wait_for(&["left", "right"]);
+    ui.press("echo se''cond\r");
+    ui.wait_for(&["first", "second"]);
     leave(&mut ui);
     ui
 }
@@ -230,7 +234,7 @@ fn panes_are_there_again_after_a_restart() {
     let mut ui = home.open_sized(&["--demo"], 160, 45);
     ui.wait_for(&["DEMO", "PAY-155"]);
     ui.command(":agents");
-    ui.wait_for(&["left", "right", "NAVIGATION", "│"]);
+    ui.wait_for(&["first", "second", "NAVIGATION", "│"]);
     ui.quit();
 }
 
@@ -243,7 +247,9 @@ fn a_broken_arrangement_does_not_prevent_the_start() {
     let mut ui = home.open_sized(&["--demo"], 160, 45);
     ui.wait_for(&["DEMO", "PAY-155"]);
     ui.command(":agents");
-    ui.wait_for(&["Sessions"]);
+    // Both shells ended with the engine, so the list is alone.
+    ui.wait_for(&["Running"]);
+    assert!(!ui.shows("Sessions"), "{}", ui.text());
     ui.quit();
 
     std::fs::write(kept_panes(&home), "{\"version\":1,").expect("write");

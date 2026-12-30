@@ -149,9 +149,11 @@ fn what_is_marked_is_copied_whatever_arrives_during_the_drag() {
 }
 
 #[test]
-fn a_drag_stays_in_its_pane_if_two_show_the_same_session() {
-    let mut split = Split::columns(LARGE, &["alpha", "alpha"]);
-    split.write("alpha", "\x1b[2J\x1b[Hone two\nthree four\n");
+fn a_drag_stays_in_its_pane_if_two_show_the_same_text() {
+    let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
+    for name in ["alpha", "bravo"] {
+        split.write(name, "\x1b[2J\x1b[Hone two\nthree four\n");
+    }
     let places = split.ui.places_of("three four");
     let [_, (left, top)] = places[..] else {
         panic!("not in two panes\n{}", split.ui.text());

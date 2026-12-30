@@ -363,6 +363,7 @@ const PLACES: &[Place] = &[
     ("two panes", || {
         let mut ui = Running::open("$ ls", (120, 40)).ui;
         press(&mut ui, "Ctrl+w v");
+        ui.click("The list of sessions");
         ui
     }),
     ("something to undo", a_story_that_can_not_be_undone),
@@ -1031,6 +1032,7 @@ fn each_impossible_entry_says_why_in_panes() {
         || {
             let mut ui = Running::open("$ ls", (80, 24)).ui;
             press(&mut ui, "Ctrl+w v");
+            ui.click("The list of sessions");
             ui
         },
         &[("Ctrl+w <", Some("the window is too small"))],
@@ -1636,7 +1638,7 @@ fn panes_stay_where_they_are() {
     let mut split = Split::new((120, 40));
     split.open("alpha");
     split.write("alpha", "one\r\ntwo");
-    split.window("sJ");
+    split.list_beside('s');
     let before = split.ui.lines();
     let cursor = split.ui.app.chosen_place().expect("a row");
     split.ui.key(SPACE);
@@ -1862,10 +1864,10 @@ fn the_chosen_row_stays_in_view_above_a_long_message() {
 #[test]
 fn it_finds_an_entry_by_all_its_names() {
     for (make, typed, keys) in [
-        (of_lena("3"), "request changes", "x"),
-        (open(":board", real_snapshot()), "end a sprint", "B"),
+        ((|| of_lena("3")) as fn() -> Ui, "request changes", "x"),
+        (|| open(":board", real_snapshot()), "end a sprint", "B"),
     ] {
-        let mut ui = make;
+        let mut ui = make();
         ui.size = HIGH;
         ui.key(SPACE);
         ui.keys(typed);

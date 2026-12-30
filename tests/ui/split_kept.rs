@@ -1,11 +1,11 @@
 //! The arrangement of the last time.
 
-use cruisectl::domain::{ItemRef, PrId, Snapshot};
+use cruisectl::domain::{How, ItemRef, PrId, SessionState, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::keymap::KeyMap;
 
-use super::detail_support::{REPO, body, pr, story};
+use super::detail_support::{REPO, body, pr, session_in, story};
 use super::split_support::*;
 use super::support::*;
 
@@ -36,16 +36,14 @@ fn kept(split: &mut Split) -> Option<String> {
 fn arranged() -> (Split, String) {
     let mut split = start(None);
     split.open("alpha");
-    split.window("v");
-    split.open("bravo");
-    split.window("s");
+    split.beside('v', "bravo");
+    split.list_beside('s');
     split.keys("/PAY-151");
     split.key(ENTER);
     split.keys("gs");
-    split.window("t");
-    split.open("coral");
-    split.window("p");
-    split.window("l");
+    split.beside('t', "coral");
+    split.go_to_tab('T');
+    split.window("h");
     let text = kept(&mut split).expect("something to keep");
     (split, text)
 }
@@ -59,7 +57,7 @@ fn an_arrangement_survives_a_restart() {
     assert_eq!(after.titles(), ["alpha", "bravo"]);
     assert!(after.ui.shows("1 Overview"));
     for split in [&mut before, &mut after] {
-        split.window("n");
+        split.go_to_tab('t');
         assert_eq!(split.titles(), ["coral"]);
     }
 }
@@ -123,7 +121,7 @@ fn the_arrangement_of_a_newer_version_stays() {
     assert!(ui.shows("Please update."), "{}", ui.text());
     let mut split = Split::of(ui);
     split.open("alpha");
-    split.window("v");
+    split.beside('v', "bravo");
     assert_eq!(kept(&mut split), None);
     assert!(split.ui.app.on_end().is_empty());
 }
@@ -152,12 +150,7 @@ fn sessions_and_stories_that_are_gone_leave_the_list() {
     ui.command(":board");
     let mut split = Split::of(ui);
     assert_eq!(split.titles(), ["alpha"], "{}", split.ui.text());
-    assert_eq!(
-        split.ui.places_of(" Sessions ").len(),
-        2,
-        "{}",
-        split.ui.text()
-    );
+    assert_eq!(split.lists(), 0, "{}", split.ui.text());
     split.keys("ix");
     assert_eq!(split.typed(), text_of(&[("alpha", "x")]));
 }
@@ -347,6 +340,35 @@ fn a_run_that_is_gone_leaves_its_pane_also_if_only_the_ages_are_new() {
     assert!(!ui.shows("Loading..."), "{}", ui.text());
 }
 
+/// The next pane has the focus then, with its story.
+#[test]
+fn a_run_that_is_gone_leaves_the_story_beside_it_usable() {
+    let mut split = start(None);
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    split.keys("gs");
+    split.beside('v', "alpha");
+    let text = kept(&mut split).expect("something to keep");
+    let shell = format!(r#"{{"shell":"{}"}}"#, id("alpha"));
+    let gone = text.replace(&shell, r#"{"item":{"Run":9999}}"#);
+    assert_ne!(gone, text);
+
+    let mut ui = Ui::with(App::new(KeyMap::default()).with_kept_panes(Some(&gone)));
+    ui.size = LARGE;
+    ui.app.on_message(same_version());
+    let mut data = with_shells(6);
+    data.repos.iter_mut().for_each(|repo| repo.synced_at = None);
+    ui.app.on_message(ToUi::Snapshot(Box::new(data.clone())));
+    ui.command(":agents");
+    assert!(ui.shows("Loading..."), "{}", ui.text());
+
+    let read = data.repos.iter_mut();
+    read.for_each(|repo| repo.synced_at = Some(now()));
+    ui.app.on_message(ToUi::Synced(data.ages()));
+    ui.keys("2");
+    assert!(ui.shows("Description"), "{}", ui.text());
+}
+
 /// Such as one that was added to the settings a moment ago.
 #[test]
 fn a_pull_request_of_an_unknown_repo_waits_until_all_were_read() {
@@ -365,4 +387,80 @@ fn a_pull_request_of_an_unknown_repo_waits_until_all_were_read() {
     ui.app.on_message(ToUi::Snapshot(Box::new(data)));
 
     assert!(!ui.shows("Loading..."), "{}", ui.text());
+}
+
+/// Neither shows anything any more. An agent can still come: those of others are read later.
+#[test]
+fn programs_that_are_over_do_not_come_back() {
+    let mut split = start(None);
+    split.open("alpha");
+    split.beside('v', "bravo");
+    split.beside('v', "coral");
+    let text = kept(&mut split).expect("something to keep");
+
+    let mut ui = Ui::with(App::new(KeyMap::default()).with_kept_panes(Some(&text)));
+    ui.size = LARGE;
+    ui.app.on_message(same_version());
+    let mut data = with_shells(3);
+    data.shells[0].state = SessionState::Ended(How::Stopped);
+    data.shells.remove(1);
+    ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+    let split = Split::of(ui);
+    assert_eq!(split.titles(), ["coral"], "{}", split.ui.text());
+    assert_eq!(split.lists(), 0, "{}", split.ui.text());
+}
+
+/// The list of the agents of others may only be read later.
+#[test]
+fn an_agent_comes_back_unless_it_has_ended() {
+    let mut split = start(None);
+    split.open("alpha");
+    split.beside('v', "bravo");
+    split.window("v");
+    split.pick("claude on PAY-151");
+    let text = kept(&mut split).expect("something to keep");
+    let number = |snapshot: &Snapshot, change: fn(&mut Snapshot)| {
+        let mut data = snapshot.clone();
+        change(&mut data);
+        let mut ui = Ui::with(App::new(KeyMap::default()).with_kept_panes(Some(&text)));
+        ui.size = LARGE;
+        ui.app.on_message(same_version());
+        ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+        let split = Split::of(ui);
+        split.ui.lines()[10].matches('│').count() + 1
+    };
+    let data = with_shells(6);
+    assert_eq!(number(&data, |_| {}), 3);
+    assert_eq!(number(&data, |data| data.sessions.clear()), 3);
+    let end = |data: &mut Snapshot| {
+        session_in(data, 151).state = SessionState::Ended(How::Stopped);
+    };
+    assert_eq!(number(&data, end), 2);
+}
+
+#[test]
+fn if_all_are_over_the_list_is_there() {
+    let mut split = start(None);
+    split.open("alpha");
+    split.beside('v', "bravo");
+    let text = kept(&mut split).expect("something to keep");
+    let mut ui = Ui::with(App::new(KeyMap::default()).with_kept_panes(Some(&text)));
+    ui.size = LARGE;
+    ui.app.on_message(same_version());
+    ui.app.on_message(ToUi::Snapshot(Box::new(with_shells(0))));
+    let split = Split::of(ui);
+    assert_eq!((split.lists(), split.titles()), (1, vec![]));
+}
+
+/// Older versions could show the same twice.
+#[test]
+fn what_an_older_arrangement_shows_twice_comes_back_once() {
+    let mut split = start(None);
+    split.open("alpha");
+    split.beside('v', "bravo");
+    let text = kept(&mut split).expect("something to keep");
+    let twice = text.replace(&id("bravo").to_string(), &id("alpha").to_string());
+    assert_ne!(twice, text);
+    let after = start(Some(&twice));
+    assert_eq!(after.titles(), ["alpha"], "{}", after.ui.text());
 }

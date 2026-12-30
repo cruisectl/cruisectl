@@ -34,8 +34,15 @@ pub enum ScreenId {
 /// What can be done with panes and with the tabs that hold them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaneCmd {
-    /// The new pane lies in this direction beside the old one.
+    /// Opens what is chosen in a new pane that lies in this direction beside the old one.
     Split(Flow),
+    /// Asks what opens in a new pane.
+    New,
+    /// Goes to the next pane in reading order.
+    Next,
+    Previous,
+    /// Goes back to the pane from before.
+    Last,
     Move(Direction),
     Swap,
     Grow(Flow),
@@ -45,6 +52,8 @@ pub enum PaneCmd {
     /// Lets the pane cover the others, and shows them again.
     Zoom,
     Close,
+    /// Closes the others.
+    Only,
     NewTab,
     ToNewTab,
     NextTab,

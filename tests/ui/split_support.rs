@@ -57,6 +57,8 @@ pub struct Split {
     pub others: Vec<Effect>,
     /// Whether questions about older lines wait for [`Self::answer_late`].
     pub answers_late: bool,
+    /// Sessions that the engine can't open. All there is may be a recorded output.
+    pub without_terminal: Vec<Uuid>,
     waiting: Vec<(Uuid, u64, usize)>,
 }
 
@@ -76,6 +78,7 @@ impl Split {
             told: Vec::new(),
             others: Vec::new(),
             answers_late: false,
+            without_terminal: Vec::new(),
             waiting: Vec::new(),
         };
         split.tick();
@@ -87,10 +90,10 @@ impl Split {
         let mut split = Self::new(size);
         for (index, name) in names.iter().enumerate() {
             if index > 0 {
-                split.window("v");
-                split.window("L");
+                split.beside('v', name);
+            } else {
+                split.open(name);
             }
-            split.open(name);
         }
         split
     }
@@ -139,6 +142,11 @@ impl Split {
             }
             _ => return,
         };
+        if self.without_terminal.contains(&session) {
+            let why = "This agent has no terminal.".into();
+            self.ui.app.on_message(ToUi::Refused { session, why });
+            return;
+        }
         let program = self.programs.entry(session).or_insert_with(|| Program {
             screen: Screen::new(size, 1_000),
             size,
@@ -226,6 +234,20 @@ impl Split {
         }
     }
 
+    /// Clicks on the row of a shell in the list.
+    pub fn choose(&mut self, name: &str) {
+        // Beside others, the list has no room for the whole folder.
+        let place = self.ui.place_of(&format!("/work/{}", &name[..1]));
+        self.mouse(LEFT, place);
+        self.mouse(UP, place);
+    }
+
+    /// Goes to another tab of panes: `t` to the next one, `T` to the one before.
+    pub fn go_to_tab(&mut self, key: char) {
+        self.window("g");
+        self.key(KeyCode::Char(key));
+    }
+
     /// Opens a shell from the list in this pane.
     pub fn open(&mut self, name: &str) {
         self.keys("/");
@@ -233,6 +255,37 @@ impl Split {
         self.key(ENTER);
         self.key(ENTER);
         assert!(self.is_open(name), "{}", self.ui.text());
+    }
+
+    /// Opens a shell in a new pane, from a pane with another one: `v` on the right, `s`
+    /// below, `t` in a tab of its own.
+    pub fn beside(&mut self, key: char, name: &str) {
+        self.window(&key.to_string());
+        self.pick(&format!("shell in {name}"));
+        assert!(self.is_open(name), "{}", self.ui.text());
+    }
+
+    /// Opens the list in a new pane, from a pane with something else.
+    pub fn list_beside(&mut self, key: char) {
+        self.window(&key.to_string());
+        self.pick("The list of sessions");
+    }
+
+    /// Picks an entry of the question about a new pane.
+    pub fn pick(&mut self, entry: &str) {
+        assert!(self.ui.shows("What opens"), "{}", self.ui.text());
+        let effects = self.ui.click(entry);
+        self.take(effects);
+        self.tick();
+    }
+
+    /// How many panes show the list.
+    pub fn lists(&self) -> usize {
+        let titles = self.ui.places_of("─ Sessions ─").len();
+        // A pane that is alone has no title.
+        let headings = [" Needs you  ", " Running  ", " Ended  "];
+        let is_there = headings.iter().any(|heading| self.ui.shows(heading));
+        titles.max(usize::from(is_there))
     }
 
     pub fn mouse(&mut self, kind: MouseEventKind, place: (u16, u16)) {

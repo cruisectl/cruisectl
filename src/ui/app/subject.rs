@@ -112,6 +112,13 @@ impl Subject {
         ) {
             return true;
         }
+        // It names what opens, and depends only on the pane that it lies beside, even if a
+        // shell has just started there.
+        if matches!(target, Target::NewPane(..)) {
+            let pane = |x: &Self| x.pane.map(|(pane, _)| pane);
+            let is_same_page = self.page == now.page && self.has_help == now.has_help;
+            return is_same_page && pane(self) == pane(now) && self.detail == now.detail;
+        }
         if matches!(target, Target::Row(..) | Target::Cmd(Cmd::Open)) {
             return self == now;
         }

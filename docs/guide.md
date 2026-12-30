@@ -617,17 +617,24 @@ cruisectl can't tell when OpenCode, Codex or Gemini CLI has reached a usage limi
 
 ## Panes and tabs
 
-`:agents` can show several sessions, shells and stories side by side, so you can follow them at once. The keys are those of Neovim and work in **NAVIGATION**; while you type, `Ctrl+w` goes to the program. Press `Ctrl+w` and look at the last line: it says what can follow.
+`:agents` can show several sessions, shells and stories side by side, so you can follow them at once. The keys are those of Vim and work in **NAVIGATION**; while you type, `Ctrl+w` goes to the program. Press `Ctrl+w` and look at the last line: it says what can follow. You may keep `Ctrl` pressed for the second key.
+
+To see two sessions side by side, choose the first one in the list and press `Ctrl+w v`. Go back with `Ctrl+w h`, choose the next one and press `Ctrl+w v` again.
 
 | Key | What it does with panes |
 |---|---|
-| `Ctrl+w h` | Left pane |
-| `Ctrl+w j` | Pane below |
-| `Ctrl+w k` | Pane above |
-| `Ctrl+w l` | Right pane |
-| `Ctrl+w v` | Split side by side |
-| `Ctrl+w s` | Split above and below |
-| `Ctrl+w q` | Close the pane |
+| `Ctrl+w h` or `Ctrl+w Left` | Left pane |
+| `Ctrl+w j` or `Ctrl+w Down` | Pane below |
+| `Ctrl+w k` or `Ctrl+w Up` | Pane above |
+| `Ctrl+w l` or `Ctrl+w Right` | Right pane |
+| `Ctrl+w w` | Next pane |
+| `Ctrl+w W` | Previous pane |
+| `Ctrl+w p` | Pane from before |
+| `Ctrl+w v` | Split to the right |
+| `Ctrl+w s` | Split below |
+| `Ctrl+w n` | New pane below |
+| `Ctrl+w q` or `Ctrl+w c` | Close the pane |
+| `Ctrl+w o` | Close other panes |
 | `Ctrl+w z` | Full screen and back |
 | `Ctrl+w H` | Move the pane left |
 | `Ctrl+w J` | Move the pane down |
@@ -645,22 +652,24 @@ cruisectl can't tell when OpenCode, Codex or Gemini CLI has reached a usage limi
 | `Ctrl+w 4` | One large pane |
 | `Ctrl+w t` | New tab for panes |
 | `Ctrl+w T` | Pane to a new tab |
-| `Ctrl+w n` | Next tab of panes |
-| `Ctrl+w p` | Previous tab of panes |
+| `Ctrl+w g t` | Next tab of panes |
+| `Ctrl+w g T` | Tab of panes before |
 | `Ctrl+w a` | Choose this pane |
 | `Ctrl+w b` | Type in chosen panes |
 
+`Ctrl+w v`, `Ctrl+w s` and `Ctrl+w t` open the session that you have chosen in the list. If none is chosen, or if you are in a session or a story, they ask what to open: another session, a new shell or the list. `Ctrl+w n` always asks.
+
 `:vs`, `:sp` and `:q` do the same as `Ctrl+w v`, `Ctrl+w s` and `Ctrl+w q`. On the last pane, `:q` leads back to the list of sessions, and from there it closes cruisectl.
 
-A new pane shows the list of sessions. `Enter` opens one there, `gs` opens its story, and `Esc` leads back to the list. Closing a pane ends nothing: the session keeps running and stays in the list. A number before a size key is the number of columns or rows.
+The list, each session and each story are open only once. If you open one that is already in a pane, you go there. In a pane, `Enter` opens what is chosen in the list, `gs` opens its story, and `Esc` leads back to the list. Closing a pane ends nothing: the session keeps running and stays in the list. A number before a size key is the number of columns or rows.
 
-The title of a pane says what runs there and how it is. **NEEDS YOU** marks one that waits for you. In a window with fewer than 100 columns, panes that lie side by side are shown one at a time, and all of them come back when the window grows. If several panes show the same session, it gets the size of the one you used last. If two sessions have the same name, both get a number, such as **shell in api 2**, and keep it.
+The title of a pane says what runs there and how it is. **NEEDS YOU** marks one that waits for you. In a window with fewer than 100 columns, panes that lie side by side are shown one at a time, and all of them come back when the window grows. If two sessions have the same name, both get a number, such as **shell in api 2**, and keep it.
 
-Your panes and tabs are there again after a restart of cruisectl. Nothing is started or typed because of that. If the disk is slow, closing can take up to ten seconds, and `Ctrl+C` ends the wait. If your panes could not be saved, cruisectl says so in the shell. If the disk doesn't answer at all, you get the shell back once it does.
+Your panes and tabs are there again after a restart of cruisectl, without those whose program has ended. Nothing is started or typed because of that. If the disk is slow, closing can take up to ten seconds, and `Ctrl+C` ends the wait. If your panes could not be saved, cruisectl says so in the shell. If the disk doesn't answer at all, you get the shell back once it does.
 
 To type into several sessions at once, choose each with `Ctrl+w a` and turn it on with `Ctrl+w b`. As long as **TYPING IN 3 SESSIONS** is shown, all of them get your keys. It ends when one of them is out of view or has ended, when you go to another tab, and with cruisectl. A paste that could run something asks first and names all of them.
 
-With the mouse, a first click chooses a pane. Drag a border to resize, a title to move its pane, or a session from the list to open it where you drop it. On the edge of a pane it gets a place of its own, and in the middle it takes the place of what is there, which keeps running. `Esc` cancels.
+With the mouse, a first click chooses a pane. Drag a border to resize, a title to move its pane, or a session from the list to open it where you drop it. On the edge of a pane it gets a place of its own, and in the middle it takes the place of what is there, which keeps running. A session that is open in another pane moves. `Esc` cancels.
 
 ## The mouse
 

@@ -3,7 +3,7 @@ source: tests/ui/split_looks.rs
 expression: look(size).ui.text()
 ---
  My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
-─ NAVIGATION ─ 1 of 2 panes ─ PAY-151 ──────────────────────────────────────────
+─ NAVIGATION ─ 2 of 2 panes ─ PAY-151 ──────────────────────────────────────────
  PAY-151  Add rate limit                                            In Progress
  1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 

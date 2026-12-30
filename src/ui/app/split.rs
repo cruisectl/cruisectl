@@ -4,7 +4,7 @@
 use super::messages::Messages;
 use super::panes::{LIST, Panes};
 use super::{App, Effect};
-use crate::ui::hits::Target;
+use crate::ui::hits::{NewPane, Target};
 use crate::ui::layout::{Direction, Flow, Shows, Tab, Tabs};
 use crate::ui::pane::Pane;
 use crate::ui::{Cmd, PaneCmd, ScreenId};
@@ -31,6 +31,15 @@ impl App {
             return Vec::new();
         }
         self.follow_story();
+        match cmd {
+            PaneCmd::Split(flow) => return self.open_chosen(NewPane::Beside(flow)),
+            PaneCmd::NewTab => return self.open_chosen(NewPane::Tab),
+            PaneCmd::New => {
+                self.ask_for_new_pane(NewPane::Beside(Flow::Column));
+                return Vec::new();
+            }
+            _ => {}
+        }
         let focused = self.panes.session_in(self.panes.focused());
         let closed = focused.filter(|_| cmd == PaneCmd::Close);
         match self.rearranged(cmd, count) {
@@ -40,6 +49,9 @@ impl App {
                 self.panes.say_if_hidden(was_split, &mut self.messages);
                 if let Some(session) = closed {
                     self.panes.say_closed(session, &mut self.messages);
+                }
+                if cmd == PaneCmd::Only {
+                    self.panes.say_only(&mut self.messages);
                 }
             }
             Err("") => {}
@@ -54,8 +66,8 @@ impl App {
         let place = tabs.position();
         let number = tabs.list().len();
         match cmd {
-            PaneCmd::Split(flow) => tabs.split(flow, LIST).ok_or(TOO_MANY),
-            PaneCmd::NewTab => tabs.open("", LIST).ok_or(TOO_MANY),
+            // These have been dealt with, as they may have to ask.
+            PaneCmd::Split(_) | PaneCmd::NewTab | PaneCmd::New => Err(""),
             PaneCmd::ToNewTab => tabs.to_new_tab("").ok_or(ONLY_PANE),
             PaneCmd::NextTab | PaneCmd::PreviousTab if number < 2 => Err(ONLY_TAB),
             PaneCmd::NextTab => Ok(tabs.go_to((place + 1) % number)),
@@ -64,6 +76,10 @@ impl App {
             PaneCmd::Choose => Err(self.panes.choose_pane()),
             PaneCmd::TypeTogether => Err(self.switch_together()),
             _ if self.panes.count() < 2 => Err(ONLY_PANE),
+            PaneCmd::Next => Ok(tabs.change(Tab::focus_next)),
+            PaneCmd::Previous => Ok(tabs.change(Tab::focus_previous)),
+            PaneCmd::Last => Ok(tabs.change(Tab::focus_last)),
+            PaneCmd::Only => Ok(tabs.change(Tab::only)),
             PaneCmd::Move(to) => Ok(tabs.change(|tab| tab.move_to(to))),
             PaneCmd::Swap => Ok(tabs.change(Tab::swap)),
             PaneCmd::Equal => Ok(tabs.change(Tab::equal)),
@@ -88,7 +104,7 @@ impl App {
         if self.is_list(focused) {
             return Err(LAST_PANE);
         }
-        self.show_in_pane(LIST);
+        self.leave_pane();
         Err("")
     }
 
@@ -134,8 +150,32 @@ impl App {
         self.panes.follow_typing();
     }
 
-    /// Shows something else in the pane with the focus. What was there goes on.
+    /// Goes to where this is open, or else shows it in the pane with the focus. What was
+    /// there goes on.
     pub(super) fn show_in_pane(&mut self, what: Shows) {
+        self.follow_story();
+        self.way.end_way_forward();
+        match self.panes.pane_with(&what) {
+            Some(pane) if pane != self.panes.focused() => {
+                self.arrange(self.panes.tabs.focus_on(pane));
+            }
+            _ => self.put_in_pane(what),
+        }
+    }
+
+    /// What was in the pane with the focus is over. The list takes its place, unless it is
+    /// open already.
+    pub(super) fn leave_pane(&mut self) {
+        let focused = self.panes.focused();
+        let list = self.panes.pane_with(&LIST).filter(|x| *x != focused);
+        self.panes.forget_start(focused);
+        let tabs = &self.panes.tabs;
+        let left = list.and_then(|list| Some(tabs.close(focused)?.focus_on(list)));
+        let tabs = left.unwrap_or_else(|| tabs.show(focused, LIST));
+        self.arrange(tabs);
+    }
+
+    pub(super) fn put_in_pane(&mut self, what: Shows) {
         self.leave_stories();
         self.way.end_way_forward();
         let focused = self.panes.focused();
@@ -175,7 +215,7 @@ impl Panes {
     }
 
     /// Else a new pane would seem to have taken the place of the others.
-    fn say_if_hidden(&mut self, was_split: bool, messages: &mut Messages) {
+    pub(super) fn say_if_hidden(&mut self, was_split: bool, messages: &mut Messages) {
         if !was_split && self.is_one_at_a_time() {
             messages.inform(ONE_AT_A_TIME);
         } else if was_split && self.is_one_at_a_time() {

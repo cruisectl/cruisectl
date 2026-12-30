@@ -457,7 +457,7 @@ fn an_agent_in_a_terminal_has_the_next_step_at_its_end() {
 /// A question on the tab, in a pane beside a shell.
 fn beside_a_shell(size: (u16, u16)) -> Split {
     let mut split = Split::columns(size, &["alpha"]);
-    split.window("v");
+    split.list_beside('v');
     split.window("L");
     split.keys("/PAY-151");
     split.key(ENTER);
@@ -497,7 +497,7 @@ fn only_the_pane_with_the_focus_shows_the_answers() {
     );
 
     // Beside the same tab of another story, they aren't for that one.
-    split.window("v");
+    split.list_beside('v');
     split.keys("/PAY-142");
     split.key(ENTER);
     split.keys("gs3");

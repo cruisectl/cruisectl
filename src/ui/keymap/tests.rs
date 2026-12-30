@@ -125,9 +125,16 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("rank_down", "J", Cmd::RankDown),
     ("rank_up", "K", Cmd::RankUp),
     ("pane_left", "ctrl+w h", Cmd::PaneLeft),
+    ("pane_left", "ctrl+w left", Cmd::PaneLeft),
     ("pane_down", "ctrl+w j", Cmd::PaneDown),
+    ("pane_down", "ctrl+w down", Cmd::PaneDown),
     ("pane_up", "ctrl+w k", Cmd::PaneUp),
+    ("pane_up", "ctrl+w up", Cmd::PaneUp),
     ("pane_right", "ctrl+w l", Cmd::PaneRight),
+    ("pane_right", "ctrl+w right", Cmd::PaneRight),
+    ("next_pane", "ctrl+w w", Cmd::Pane(PaneCmd::Next)),
+    ("previous_pane", "ctrl+w W", Cmd::Pane(PaneCmd::Previous)),
+    ("last_pane", "ctrl+w p", Cmd::Pane(PaneCmd::Last)),
     (
         "split_right",
         "ctrl+w v",
@@ -138,7 +145,10 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
         "ctrl+w s",
         Cmd::Pane(PaneCmd::Split(Flow::Column)),
     ),
+    ("new_pane", "ctrl+w n", Cmd::Pane(PaneCmd::New)),
     ("close_pane", "ctrl+w q", Cmd::Pane(PaneCmd::Close)),
+    ("close_pane", "ctrl+w c", Cmd::Pane(PaneCmd::Close)),
+    ("only_pane", "ctrl+w o", Cmd::Pane(PaneCmd::Only)),
     ("full_screen", "ctrl+w z", Cmd::Pane(PaneCmd::Zoom)),
     (
         "move_pane_left",
@@ -196,10 +206,10 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ),
     ("new_pane_tab", "ctrl+w t", Cmd::Pane(PaneCmd::NewTab)),
     ("pane_to_tab", "ctrl+w T", Cmd::Pane(PaneCmd::ToNewTab)),
-    ("next_pane_tab", "ctrl+w n", Cmd::Pane(PaneCmd::NextTab)),
+    ("next_pane_tab", "ctrl+w g t", Cmd::Pane(PaneCmd::NextTab)),
     (
         "previous_pane_tab",
-        "ctrl+w p",
+        "ctrl+w g T",
         Cmd::Pane(PaneCmd::PreviousTab),
     ),
     ("choose_pane", "ctrl+w a", Cmd::Pane(PaneCmd::Choose)),
@@ -308,6 +318,31 @@ fn the_first_key_of_a_sequence_waits_for_the_next() {
     let g = parse_sequence("g").expect("g");
     assert_eq!(type_keys(&map, "g"), Press::Wait(g));
     assert_eq!(type_keys(&map, "g g"), Press::Run(Cmd::Top));
+}
+
+/// As in Vim, where many never let go of it in between.
+#[test]
+fn ctrl_can_stay_held_after_ctrl_w() {
+    let map = KeyMap::default();
+    for (_, sequence, cmd) in DEFAULTS {
+        let Some(rest) = sequence.strip_prefix("ctrl+w ") else {
+            continue;
+        };
+        let Ok(letter) = rest.parse::<char>() else {
+            continue;
+        };
+        let wanted = match letter {
+            // It gives up what has begun, everywhere.
+            'c' => Press::Nothing,
+            _ => Press::Run(*cmd),
+        };
+        if letter.is_ascii_lowercase() {
+            let held = format!("ctrl+w ctrl+{letter}");
+            assert_eq!(type_keys(&map, &held), wanted, "{held}");
+        }
+    }
+    // Only there: elsewhere it is another key.
+    assert_eq!(type_keys(&map, "g ctrl+s"), Press::Nothing);
 }
 
 #[test]
