@@ -24,7 +24,7 @@ impl App {
         self.close_agent_form();
         self.front.dialogs.retain(|dialog| !dialog.is_about_story());
         self.forget_reports();
-        self.forget_slides();
+        self.slides().forget();
         self.forget_hours();
         self.offers.retain(|offer| !offer.is_about_story());
         self.way.forget_stories();

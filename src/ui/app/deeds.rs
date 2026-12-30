@@ -341,8 +341,8 @@ impl App {
         if let Some(why) = &edited.why {
             self.front.messages.fail(why);
         }
-        if self.on_slide_text(edited.text.as_deref()) || self.on_report_text(edited.text.as_deref())
-        {
+        let text = edited.text.as_deref();
+        if self.slides().on_edited(text) || self.report().on_edited(text) {
             return;
         }
         if self.on_agent_text(edited.text.as_deref()) {
