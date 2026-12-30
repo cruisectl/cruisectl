@@ -65,6 +65,7 @@ impl Detail {
             item: Some(item),
             tab: Some(tab),
             pr: shown,
+            folder: self.seen_folder(),
             run: at_cursor.or(opened),
             seen: self.seen_at_cursor(s).map(Box::new),
             said: self.said_at_cursor(s).map(Box::new),

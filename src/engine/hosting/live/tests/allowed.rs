@@ -4,12 +4,13 @@ use std::fs;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use tokio::time::sleep;
+use tokio::time::{self, sleep};
 
 use super::super::allow::{Yes, within};
 use super::stage::*;
 use crate::ai::Program;
 use crate::ai::local::LocalError;
+use crate::ai::tests::fake::wait_until;
 use crate::config::edit::Allowed;
 use crate::config::{AgentEntry, Config};
 use crate::domain::fixtures::key;
@@ -18,6 +19,7 @@ use crate::domain::{
     AgentAnswer, AgentOffer, AgentRequest, AgentToAllow, AgentYes, BoardId, IssueGap, JiraAccount,
     LostStories, RepoToAllow,
 };
+use crate::engine::create::DISK_LIMIT;
 use crate::engine::hosting::Host;
 use crate::paths::{Folders, Paths, Profile};
 use crate::ports::AccountNow;
@@ -306,12 +308,9 @@ async fn without_a_look_at_the_programs_there_is_a_form_but_no_question() {
         entry("api", "agents = [\"claude\"]").replace(REPO, "shop/api"),
     ];
     let before = before.concat();
-    let stage = Stage::without_agents().await;
-    set(&stage, &before);
-    let mut live = stage.live();
-    live.patience = Duration::from_millis(200);
-    stage.begin_with_live(live);
+    let stage = with(&before).await;
     let yes = yes(&stage.look().await, "claude");
+    // Nothing that has to succeed gets less time than usual, so this waits as long as a user.
     stage.fake.now().installed = None;
     let offer = stage.look().await;
     assert_eq!(offer.to_allow, []);
@@ -466,6 +465,55 @@ async fn the_question_says_which_programs_lose_the_stories() {
     set(&stage, &entry("billing", NONE));
     let offer = stage.look().await;
     assert_eq!(choice(asked(&offer), "claude").loses, []);
+}
+
+/// The user would find out only when they want to write a story.
+#[tokio::test]
+async fn the_question_says_for_which_stories_no_program_is_left() {
+    let repo = entry(
+        "billing",
+        "jira_projects = [\"PAY\", \"SHOP\"]\nagents = []",
+    );
+    // For the stories of SHOP, nobody is there today either.
+    let other = entry("api", "jira_projects = [\"SHOP\"]\nagents = [\"gemini\"]");
+    let other = other.replace(REPO, "shop/api");
+    let of = |offer: &AgentOffer, id: &str| choice(asked(offer), id).leaves_none.clone();
+
+    let stage = with(&[&*repo, &*other].concat()).await;
+    stage.fake.now().installed = Some(vec![Program::Claude, Program::Codex]);
+    let offer = stage.look().await;
+    assert_eq!(of(&offer, "claude"), [""; 0], "it can write them itself");
+    assert_eq!(of(&offer, "gemini"), ["PAY"]);
+
+    let programs = "[ai]\nprograms = [\"claude: opus\"]\n";
+    set(&stage, &[programs, &*repo].concat());
+    let offer = stage.look().await;
+    assert_eq!(of(&offer, "claude"), [""; 0]);
+    assert_eq!(of(&offer, "codex"), ["PAY", "SHOP"]);
+}
+
+/// Whoever keeps the stories of a project here for one repo may not think of the other one.
+#[tokio::test]
+async fn the_question_says_whose_stories_should_stay_on_this_computer() {
+    let programs = "[ai]\nprograms = [\"opencode: ollama/qwen3:8b\"]\n";
+    let repo = entry(
+        "billing",
+        "jira_projects = [\"PAY\", \"SHOP\"]\nagents = []",
+    );
+    let here = entry(
+        "api",
+        "jira_projects = [\"PAY\"]\nagents = [\"opencode: ollama/qwen3:8b\"]",
+    );
+    let here = here.replace(REPO, "shop/api");
+    let stage = with(&[programs, &*repo, &*here].concat()).await;
+    let of = |offer: &AgentOffer, id: &str| choice(asked(offer), id).takes_out.clone();
+    let offer = stage.look().await;
+    assert_eq!(of(&offer, "claude"), ["PAY"]);
+    assert_eq!(of(&offer, "opencode"), [""; 0], "its model runs here too");
+
+    let away = here.replace("ollama/qwen3:8b", "openai/gpt-5");
+    set(&stage, &[programs, &*repo, &*away].concat());
+    assert_eq!(of(&stage.look().await, "claude"), [""; 0]);
 }
 
 /// It writes none today, so nobody loses anything.
@@ -624,24 +672,32 @@ async fn a_yes_counts_even_if_the_new_form_can_not_be_made() {
 #[tokio::test]
 async fn a_yes_that_takes_too_long_is_not_written_later() {
     let before = entry("billing", NONE);
-    let stage = Stage::without_agents().await;
-    set(&stage, &before);
-    let short = Duration::from_millis(300);
-    let mut live = stage.live();
-    live.saving = short;
-    stage.begin_with_live(live);
+    let stage = with(&before).await;
     let agreed = yes(&stage.look().await, "claude");
-    let (tell, told) = std::sync::mpsc::channel();
+    let (begin, begun) = tokio::sync::oneshot::channel();
+    let (go_on, held) = std::sync::mpsc::channel::<()>();
     stage.fake.now().meanwhile = Some(Box::new(move || {
-        std::thread::sleep(short * 2);
-        tell.send(()).expect("the test waits");
+        begin.send(()).expect("the test waits");
+        // Without a limit in the engine, the test has to end too.
+        let _ = held.recv_timeout(Duration::from_secs(10));
     }));
-    let why = failed(say(&stage, agreed.clone()).await);
+    // The disk holds the yes for as long as it takes to give up. Only this clock moves, so it
+    // doesn't matter how fast the computer is.
+    let too_long = async {
+        let begun = time::timeout(Duration::from_secs(10), begun).await;
+        begun.expect("in time").expect("the disk begins");
+        time::pause();
+        time::advance(DISK_LIMIT + Duration::from_millis(1)).await;
+    };
+    let (answer, ()) = tokio::join!(say(&stage, agreed.clone()), too_long);
+    time::resume();
+    let why = failed(answer);
     assert!(why.contains("nothing was changed"), "{why}");
-    while told.try_recv().is_err() {
-        sleep(Duration::from_millis(10)).await;
-    }
-    sleep(short).await;
+
+    go_on.send(()).expect("the disk waits");
+    // It has the settings to itself from before this file until it is done.
+    let file = stage.dir.path().join("config.toml");
+    wait_until(|| file.exists()).await;
     assert_eq!(settings(&stage), before);
 
     // It isn't lost for good.

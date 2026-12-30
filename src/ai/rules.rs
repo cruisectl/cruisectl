@@ -107,7 +107,7 @@ pub fn rules_job(asked: &RuleQuestion<'_>) -> Option<RulesJob> {
         data: json!({
             "comments": comments,
             "guide": guide.files,
-            "missing_files": guide.missing,
+            "missing_files": guide.missing + asked.missing_files(),
             "declined_rules": rules.collect::<Vec<_>>(),
             "declined_removals": removals.collect::<Vec<_>>(),
         }),

@@ -71,6 +71,7 @@ fn about(config: &Config) -> Part {
         github,
         repos,
         missing_repos,
+        missing_folders,
         ai,
         of_loop,
         mouse,
@@ -124,6 +125,8 @@ fn about(config: &Config) -> Part {
         "Repos of GitHub without their folder",
         Words::of(&[&missing]),
     );
+    let unnamed = missing_folders.len();
+    part.say("Other folders that are missing", Words::of(&[&unnamed]));
     for (number, repo) in (1_usize..).zip(repos.iter().take(MOST)) {
         let repo = about_repo(repo);
         part.lines
@@ -251,6 +254,7 @@ fn about_loop(limits: LoopConfig) -> Words {
         turns,
         hours,
         dollars,
+        million_tokens,
     } = limits;
     Words::list(&[
         Words::of(&[&agents, &" at once"]),
@@ -259,6 +263,7 @@ fn about_loop(limits: LoopConfig) -> Words {
         Words::of(&[&turns, &" turns"]),
         Words::of(&[&hours, &" hours"]),
         Words::of(&[&dollars, &" dollars"]),
+        Words::of(&[&million_tokens, &" million tokens"]),
     ])
 }
 
@@ -348,6 +353,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
             minutes: _,
             files,
         },
+        app,
         memory_gb,
         tidy_ups,
     } = repo;
@@ -359,6 +365,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (branch != DEFAULT_BRANCH, "own names for branches"),
         (test.is_some(), "a test"),
         (setup.is_some(), "a setup"),
+        (app.is_some(), "an app to start"),
         (*checks == RepoChecks::LeftOut, "no planned checks"),
         (*ask_before_push, "asks before a push"),
         (pr_title.is_some(), "own titles"),

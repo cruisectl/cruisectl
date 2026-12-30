@@ -27,6 +27,8 @@ pub(super) const TIME_TO_START: SignedDuration = SignedDuration::from_mins(10);
 pub(super) const LONGEST_CHECK: SignedDuration = SignedDuration::from_hours(6);
 /// Reviews by our own reviewer before the user is asked.
 pub const REVIEWS: u8 = 8;
+/// Trials of the app before the user is asked. Each one costs more than a review.
+pub const TRIALS: u8 = 3;
 /// While a work waits, it needs to hear from GitHub at least this often.
 pub const FACTS_EVERY: SignedDuration = SignedDuration::from_mins(10);
 
@@ -62,6 +64,8 @@ pub struct LoopRules {
     pub seconds: u64,
     /// What a work may cost, in millionths of a dollar.
     pub micro_dollars: u64,
+    /// How many tokens the parts of a work without a known price may take.
+    pub tokens: u64,
 }
 
 impl Default for LoopRules {
@@ -72,6 +76,7 @@ impl Default for LoopRules {
             step_seconds: 60 * 60,
             seconds: 4 * 60 * 60,
             micro_dollars: 20_000_000,
+            tokens: 30_000_000,
         }
     }
 }
@@ -126,7 +131,7 @@ impl Why {
     /// `None` if somebody else says when it ends.
     pub(super) fn kind(self) -> Option<WaitKind> {
         match self {
-            Self::Slot | Self::UsageLimit => None,
+            Self::Slot | Self::UsageLimit | Self::Part { .. } => None,
             Self::ChecksRunning => Some(WaitKind::Checks),
             Self::StepUnclear => Some(WaitKind::Step),
             Self::ChecksStarting

@@ -273,7 +273,7 @@ impl Works {
         } = known.look(&eyes, &wanted).await;
 
         let planned = Planned::of(&notes, &criteria);
-        let is_lost = review.is_none() && !findings.is_complete;
+        let is_lost = review.is_none() && !findings.is_review_whole;
         let nobody_knows = is_lost.then(|| NO_REVIEW.to_string()).or(unsure);
         let proofs = proofs.into_iter().zip(&criteria);
         let proofs = proofs.map(|(mut proof, text)| {
@@ -290,7 +290,7 @@ impl Works {
         Ok(ProofPage {
             criteria: Some(proofs.collect()),
             commit: head,
-            unread: (!findings.is_complete)
+            unread: (!findings.is_review_whole)
                 .then(|| NO_REVIEW.into())
                 .into_iter()
                 .chain(planned.problem())
@@ -338,6 +338,10 @@ impl Works {
         let file = spawn_blocking(move || file(&proposal, &text)).await;
         file.map_err(|_| NO_PROOF.to_string())?
             .ok_or_else(|| NO_PROOF.into())
+    }
+
+    pub(in crate::engine) fn place_of(&self, id: WorkId) -> Result<WorkPlace, String> {
+        Ok(self.saved(id)?.work.place())
     }
 
     pub(super) fn saved(&self, id: WorkId) -> Result<SavedWork, String> {

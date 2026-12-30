@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 
-use super::had::{self, file_of};
+use super::had::{self, Unknown, file_of};
 use super::home::Folders;
 use super::leak::{self, LoginValues, Seen};
 use super::{AgentEnd, Runner};
@@ -36,6 +36,47 @@ impl Runner {
         logins_of(&self.data_dir, &self.seen, work)
     }
 
+    /// The same for several.
+    pub fn logins_of_all(&self, works: &[WorkId]) -> Result<LoginValues, String> {
+        let mut all = LoginValues::default();
+        for work in works {
+            all = all.and(self.logins_of(work)?);
+        }
+        Ok(all)
+    }
+
+    /// The same for a branch: all that agents of any work or conversation had. Several can have
+    /// worked on it, and nobody knows any more which.
+    ///
+    /// Here a word that an agent has planted counts for all branches. That can hold up a push
+    /// for no reason, but it lets nothing through.
+    pub fn all_logins(&self) -> Result<LoginValues, String> {
+        let mut all = LoginValues::default();
+        for program in Program::ALL {
+            let folders = Folders::new(&self.data_dir, program);
+            let had = had::of_all(&folders).map_err(|unknown| match unknown {
+                Unknown::Unreadable(file, error) => format!(
+                    "Nobody can tell whether a login is in the commits, since cruisectl can't read \
+                     which logins your agents had ({}). It is in the file {}. If you can't put that \
+                     right, look through the commits yourself, and push them with Git",
+                    error.kind(),
+                    file.display()
+                ),
+                Unknown::NotNoted(folder) => format!(
+                    "Nobody can tell whether a login is in the commits: there is a conversation \
+                     with an agent, maybe an old one, and nothing says which login that agent had. \
+                     Look through the commits yourself. If you don't need the conversation any \
+                     more, delete the folder {}, then push again",
+                    folder.display()
+                ),
+            })?;
+            all = all.and(had).and(those_of_now(&folders));
+        }
+        // Last, since a step can begin or renew its login meanwhile.
+        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(all.and(seen.of_all()))
+    }
+
     /// Takes away what the agent says if its login is in there, or if nobody can tell.
     pub(super) async fn without_login(&self, work: &WorkId, end: AgentEnd) -> AgentEnd {
         let (data_dir, seen, work) = (self.data_dir.clone(), Arc::clone(&self.seen), *work);
@@ -45,6 +86,10 @@ impl Runner {
     }
 }
 
+/// The end of a text that is about a work.
+pub(crate) const OR_DROP_IT: &str =
+    ". If you can't put that right, drop this work, and hand the story over again";
+
 fn logins_of(data_dir: &Path, seen: &Mutex<Seen>, work: &WorkId) -> Result<LoginValues, String> {
     let mut all = LoginValues::default();
     // Also those that can't be agents: they may have been, and nobody can forget a new one.
@@ -53,21 +98,23 @@ fn logins_of(data_dir: &Path, seen: &Mutex<Seen>, work: &WorkId) -> Result<Login
         let had = had::of_work(&folders, work).map_err(|error| {
             format!(
                 "Nobody can tell whether a login is in the work, since cruisectl can't read which \
-                 logins the agents of this work had ({}). It is in the file {}. If you can't put \
-                 that right, drop this work, and hand the story over again",
+                 logins the agents of this work had ({}). It is in the file {}{OR_DROP_IT}",
                 error.kind(),
                 file_of(&folders, work).display()
             )
         })?;
-        // As far as we know, no agent of this work had these, unless they are noted too. So it
-        // does no harm if they can't be read.
-        let now = leak::in_use(&folders).unwrap_or_default();
-        let next = leak::waiting(&folders).unwrap_or_default();
-        all = all.and(had).and(now).and(next);
+        all = all.and(had).and(those_of_now(&folders));
     }
     // Last, since a step can begin or renew its login meanwhile.
     let seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
     Ok(all.and(seen.of(work)))
+}
+
+/// As far as we know, no agent had these, unless they are noted too. So it does no harm if they
+/// can't be read.
+fn those_of_now(folders: &Folders) -> LoginValues {
+    let now = leak::in_use(folders).unwrap_or_default();
+    now.and(leak::waiting(folders).unwrap_or_default())
 }
 
 fn checked(end: AgentEnd, logins: Result<LoginValues, String>) -> AgentEnd {

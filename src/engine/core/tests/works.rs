@@ -5,6 +5,7 @@ mod handing_over;
 mod judged;
 mod notes;
 mod noticed;
+mod numbers;
 mod put_aside;
 mod real_board;
 mod reasons;

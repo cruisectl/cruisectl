@@ -44,6 +44,8 @@ pub enum Source {
     SavedSplits,
     /// What reviewers said about code.
     SavedComments,
+    /// What an AI suggested as rules for a repo.
+    SavedRules,
     /// Texts for GitHub that aren't there yet.
     Texts,
     SavedSessions,

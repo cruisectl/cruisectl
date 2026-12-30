@@ -6,9 +6,10 @@ use serde_json::Value;
 
 use super::command::{SWITCHED_OFF, built_in, tools};
 use super::fault::{Fault, Limit, is_known};
-use super::result::Outcome;
+use super::result::{Outcome, tokens};
 use super::{Claude, NAME, Rest};
 use crate::agent::lines::MOST_LINE;
+use crate::agent::used::sum;
 use crate::agent::words::{identifier, name};
 use crate::agent::{Rights, Sign};
 use crate::ai::Version;
@@ -68,7 +69,7 @@ fn take(claude: &mut Claude, event: &Value) -> Vec<Sign> {
         ("rate_limit_event", _) => return vec![limit(claude, &event["rate_limit_info"])],
         ("assistant", _) => {
             claude.rest = claude.rest.max(Rest::Work);
-            count(claude, &event["message"]["id"]);
+            count(claude, &event["message"]);
             let signs = said(claude, &event["message"]["content"]);
             let text = texts(&signs);
             let is_answer = event["error"].is_null() && !is_known(&text);
@@ -94,8 +95,9 @@ fn take(claude: &mut Claude, event: &Value) -> Vec<Sign> {
         ("result", _) => {
             claude.refused.add_calls(&event["permission_denials"]);
             let outcome = Outcome::read(event, claude.fault.take());
-            let tokens = claude.tokens.into_iter().chain(outcome.tokens);
-            claude.tokens = tokens.reduce(u64::saturating_add);
+            let told = claude.told.take();
+            // After a crash, the result doesn't have them.
+            claude.tokens = sum(claude.tokens, outcome.tokens.or(told));
             claude.outcome = Some(outcome);
             claude.doing.end_all();
             claude.rest = Rest::Nothing;
@@ -106,11 +108,14 @@ fn take(claude: &mut Claude, event: &Value) -> Vec<Sign> {
 }
 
 /// Counts the answers of the model by their IDs.
-fn count(claude: &mut Claude, id: &Value) {
-    let id = id.as_str();
+fn count(claude: &mut Claude, message: &Value) {
+    let id = message["id"].as_str();
     if id.is_some() && claude.message.as_deref() != id {
         claude.message = id.map(Into::into);
         claude.turns += 1;
+        // What the program says itself, such as about a login, took none.
+        let used = tokens(&message["usage"]).filter(|used| used.all > 0);
+        claude.told = sum(claude.told, used);
         claude.doing.end_all();
     }
 }

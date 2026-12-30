@@ -7,6 +7,17 @@ use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
 use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Sha, samples};
 
+/// A "token limit" alone could be one of the service.
+#[test]
+fn a_question_about_tokens_says_whose_limit_it_is() {
+    let text = |used, limit| Need::TokensUsed { used, limit }.to_string();
+    let expected = "The agents have used 95.3 million tokens here without telling a price, so your \
+        limit in dollars can't hold them. cruisectl stops at `million_tokens` under `[loop]` in \
+        your settings instead. Go on for 30 million more, or drop the work.";
+    assert_eq!(text(95_390_000, 30_000_000), expected);
+    assert!(text(6_000_000, 6_000_000).contains("used 6 million tokens"));
+}
+
 /// Without that, it looks like any other failure, and nobody sees what going on can cost.
 #[test]
 fn a_question_about_an_unknown_price_says_so() {
@@ -19,9 +30,9 @@ fn a_question_about_an_unknown_price_says_so() {
         };
         need.to_string()
     };
-    let text = "Building the story ended early: \"the agent stalled\". Nobody knows what that \
-        cost, and another try can use up all the money that is left. Go on to try again, or drop \
-        the work.";
+    let text = "Building the story ended early: \"the agent stalled\". The agent \
+        doesn't say how many dollars that cost, so no limit in dollars can count it. Go on to \
+        try again, or drop the work.";
     assert_eq!(question(Step::Build, false), text);
     let limited = text.replace("to try again", "when you can use it again");
     assert_eq!(question(Step::Build, true), limited);
@@ -262,7 +273,7 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::WaitedTooLong(Why::Jira),
-            "Jira hasn't told the type of the story, for too long now. Check your connection and your login to Jira, then go on.",
+            "The type of the story isn't known, for too long now. Check your connection and your login to Jira or GitHub, then go on.",
         ),
         (
             Need::WaitedTooLong(Why::OwnData),

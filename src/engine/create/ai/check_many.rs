@@ -160,7 +160,8 @@ impl Engine {
         let named = projects.join(", ");
         let mut found = Vec::new();
         for project in projects {
-            let choose = self.choose_checker(account, (project, &named), None);
+            let one = [project.to_string()];
+            let choose = self.choose_checker(account, (&one, &named), None);
             found.push(choose.await?);
         }
         one_question(found, stories.len())
@@ -253,7 +254,9 @@ impl Entries {
             | LookKind::Hints
             | LookKind::Replies
             | LookKind::Report
-            | LookKind::Split => None,
+            | LookKind::Slides
+            | LookKind::Split
+            | LookKind::Rules => None,
         })
     }
 

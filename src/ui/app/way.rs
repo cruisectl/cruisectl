@@ -1,11 +1,16 @@
 //! The way from one screen or linked story to the next, and back again.
 
+mod ahead;
+
+use jiff::Timestamp;
+
+use self::ahead::WayAhead;
 use super::App;
 use crate::domain::{ItemRef, Snapshot, StoryKey};
-use crate::ui::ScreenId;
 use crate::ui::screens::detail::Detail;
 use crate::ui::screens::{Page, not_loaded};
 use crate::ui::text::clean;
+use crate::ui::{Cmd, ScreenId};
 
 const MOST_STEPS: usize = 20;
 
@@ -19,6 +24,11 @@ pub(super) struct WayBack {
     /// The entries that need the user and that they have been at, if the last one has no
     /// page: it closed by itself, or it couldn't be opened.
     pub seen_needs: Vec<ItemRef>,
+    ahead: WayAhead,
+    /// The tab of a story that a digit has opened, and when. See [`App::with_chosen_tab`].
+    pub chosen_tab: Option<(Cmd, Timestamp)>,
+    /// Whether the last thing that the user did was a step back with `Ctrl+o`.
+    pub is_after_ctrl_o: bool,
 }
 
 /// A screen that the user has left.
@@ -47,13 +57,15 @@ impl WayBack {
     pub fn stories_mut(&mut self) -> impl Iterator<Item = &mut Detail> {
         let screens = self.screens.iter_mut();
         let on_screens = screens.flat_map(|step| step.stories.iter_mut());
-        self.stories.iter_mut().chain(on_screens)
+        let ahead = self.ahead.stories_mut();
+        self.stories.iter_mut().chain(on_screens).chain(ahead)
     }
 
     /// Only the screens stay.
     pub fn forget_stories(&mut self) {
         self.stories.clear();
         self.seen_needs.clear();
+        self.end_way_forward();
         for step in &mut self.screens {
             step.stories.clear();
             step.had_open = false;
@@ -107,8 +119,20 @@ impl App {
     /// Opens the story from before as it was, or else the screen. Stories that
     /// are gone are skipped.
     pub(super) fn go_back(&mut self) {
-        self.detail = None;
+        self.go_back_over(self.way.stories.len());
+    }
+
+    /// Closes the open story and those before it, up to this many from the first one.
+    fn go_back_over(&mut self, kept: usize) {
+        let was = self.stand();
+        let mut closed = self.way.stories.split_off(kept);
+        closed.extend(self.detail.take());
         self.way.seen_needs.clear();
+        self.open_last_story();
+        self.has_closed(&was, closed);
+    }
+
+    fn open_last_story(&mut self) {
         while let Some(mut detail) = self.way.stories.pop() {
             let snapshot = self.snapshot.as_ref();
             if snapshot.is_some_and(|snapshot| detail.follow(snapshot).is_ok()) {
@@ -121,14 +145,13 @@ impl App {
     /// Goes back to this story, or without one to the screen. It is no step of its own, so
     /// `Esc` doesn't lead here again.
     pub(super) fn go_back_to(&mut self, story: Option<&ItemRef>) {
+        self.uncover();
         let Some(story) = story else {
-            return self.leave_stories();
+            return self.go_back_over(0);
         };
         let mut steps = self.way.stories.iter();
-        if let Some(step) = steps.position(|detail| detail.is_about(story)) {
-            self.way.stories.truncate(step + 1);
-        }
-        self.go_back();
+        let step = steps.position(|detail| detail.is_about(story));
+        self.go_back_over(step.map_or(self.way.stories.len(), |step| step + 1));
     }
 
     /// Closes the open story, and with it the way to it.
@@ -145,6 +168,7 @@ impl App {
         if self.open == next && self.detail.is_none() {
             return;
         }
+        self.way.end_way_forward();
         let mut stories = std::mem::take(&mut self.way.stories);
         if let Some(mut detail) = self.detail.take() {
             detail.leave();
@@ -177,7 +201,7 @@ impl App {
 
     /// The open screen, if nothing lies on top of it.
     fn page_in_front(&self) -> Option<&Page> {
-        let is_free = self.help.is_none()
+        let is_free = !self.is_covered()
             && self.detail.is_none()
             && self.panes.open().is_none()
             && !self.panes.awaits_story();
@@ -194,6 +218,7 @@ impl App {
     }
 
     pub(super) fn go_back_to_screen(&mut self) {
+        let was = self.stand();
         let from = self.open;
         let mut gone = None;
         while let Some(mut step) = self.way.screens.pop() {
@@ -205,9 +230,10 @@ impl App {
             // Beside the agents, the stories are in their panes.
             if !step.stories.is_empty() {
                 self.way.stories = step.stories;
-                self.go_back();
+                self.open_last_story();
             }
             if self.open != from || self.page_in_front().is_none() {
+                self.has_left_screen(&was);
                 break;
             }
         }

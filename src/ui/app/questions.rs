@@ -1,14 +1,18 @@
 //! Questions that need a yes or a no.
 
+mod names;
+
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
 use crossterm::event::{KeyCode, KeyEvent};
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use uuid::Uuid;
+
+use names::NOT_NOW;
 
 use super::deeds::Asked;
 use super::dialogs::{SKIP, STILL_FIRST};
@@ -18,12 +22,12 @@ use super::new_story::Yes;
 use super::pasted::Texts;
 use super::posts::PostYes;
 use super::put_aside::AsideWish;
-use super::shown::{Shown, TOO_SOON};
+use super::shown::{FIRST_REPEAT, Shown, TOO_SOON};
 use super::sprints;
 use super::stopping::Unsaved;
 use super::{Leaving, unheard};
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
-use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
+use crate::domain::{Action, Doubt, Errand, Person, PostRequest, ProposedPart};
 use crate::ui::below;
 use crate::ui::forms::tell_session::Giving;
 use crate::ui::hits::{Hits, Pane, Target};
@@ -35,7 +39,6 @@ use crate::ui::theme::Theme;
 
 /// Keeps an engine that this program can do nothing with.
 const QUIT: char = 'q';
-const NOT_NOW: &str = "Not now";
 const AS_IT_IS: &str = "Send it to the agent anyway? A password, a token or a key seems to stand in \
     what you wrote. The text goes out as it is.";
 /// Behind the one before.
@@ -49,9 +52,6 @@ const NO_TEXT: &str = "This needs your OK. Go ahead?";
 pub(super) const SIGNS: usize = 2;
 /// The rows for the title, the word about a key and the keys.
 const FIXED: usize = 3;
-/// A key that is held down on the last row of the text comes again within this time. Some
-/// keyboards wait much longer before the first repeat than between the others.
-const FIRST_REPEAT: SignedDuration = SignedDuration::from_secs(1);
 
 /// Where a secret seems to be in the words of the user for an agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +121,8 @@ pub(super) enum Answer {
     StartAsItIs(Option<String>),
     /// End a merge that waits in a work folder.
     EndMerge(Box<MergeWish>),
+    /// Ask an AI anew how to split the pull request in front. These parts of the user go then.
+    SplitAnew(Vec<ProposedPart>),
     /// This is on GitHub. A no says that it isn't.
     Seen(Box<Doubt>),
     /// Nothing more. The text is only to be read, but no other key may take it away.
@@ -488,13 +490,17 @@ impl Question {
     }
 
     pub fn takes_yes(&self, now: Timestamp) -> bool {
+        !self.yes.only_closes() && self.can_end(now)
+    }
+
+    fn can_end(&self, now: Timestamp) -> bool {
         self.was_read() && self.takes_answers(now)
     }
 
     /// After any answer to a question with a notice, the engine forgets that text
     /// for good. So a no has to wait there like a yes.
     pub fn takes_no(&self, now: Timestamp) -> bool {
-        self.notice.is_none() || self.takes_yes(now)
+        self.notice.is_none() || self.can_end(now)
     }
 
     /// The number of the undo that it is about.
@@ -621,14 +627,14 @@ impl Question {
         event.code == KeyCode::Esc || self.all_replies().any(|(_, reply)| is_it(&reply))
     }
 
-    fn read_first(&self) -> &'static str {
+    fn read_first(&self) -> String {
         if self.is_only_read() {
-            "Read to the end, then you can close it."
-        } else if self.notice.is_some() {
-            "Read to the end, then you can answer."
-        } else {
-            "Read to the end, then you can say yes."
+            return "Read to the end, then you can close it.".into();
         }
+        if self.notice.is_some() {
+            return "Read to the end, then you can answer.".into();
+        }
+        format!("Read to the end, then you can choose “{}”.", self.yes.yes())
     }
 
     pub fn scroll_down(&mut self) {
@@ -753,7 +759,7 @@ impl Question {
                     needs_reading: true,
                     ..
                 },
-            ) if !is_read => unheard::row(Some(self.read_first()), theme),
+            ) if !is_read => unheard::row(Some(&self.read_first()), theme),
             Some(Unheard::TooSoon { why, .. }) => unheard::row(Some(why), theme),
             Some(Unheard::Other) => {
                 let enter = Hint::new("Enter", "", Target::key(KeyCode::Enter));
@@ -781,11 +787,7 @@ impl Question {
 
     /// All answers, with whether they count already. The first one changes nothing.
     fn all_replies(&self) -> impl Iterator<Item = (bool, Reply)> {
-        let (yes, no) = match self.yes {
-            Answer::Seen(_) => ("It is there", "It isn't there"),
-            Answer::Known => ("I have read it", ""),
-            _ => ("Yes", "No"),
-        };
+        let (yes, no) = (self.yes.yes(), self.no());
         let can_say_no = self.notice.is_none() || self.was_read();
         let first = match self.yes {
             Answer::Seen(_) => Some(Reply {
@@ -803,6 +805,7 @@ impl Question {
         let both = match self.yes {
             Answer::Seen(_) => [Some(yes), Some(no)],
             Answer::Known => [Some(yes), None],
+            _ if self.yes.only_closes() => [Some(no), None],
             _ => [Some(no), Some(yes)],
         };
         first
@@ -841,7 +844,7 @@ impl Question {
             let no = match self.yes {
                 Answer::Seen(_) => Some(NOT_NOW),
                 Answer::Known => None,
-                _ => Some("No"),
+                _ => Some(self.no()),
             };
             hints.extend(no.map(|no| key("Esc", no, KeyCode::Esc)));
         }
@@ -919,6 +922,8 @@ impl Running {
 
 #[cfg(test)]
 mod tests {
+    use jiff::SignedDuration;
+
     use super::*;
 
     /// The screen with this question at this time, in a window of these columns.
@@ -960,10 +965,10 @@ mod tests {
         drawn(&question, 80, start);
         let later = start + SignedDuration::from_secs(1);
         question.on_other_key(KeyCode::Down.into(), later);
-        assert!(drawn(&question, 80, later).contains("❯ Yes"));
+        assert!(drawn(&question, 80, later).contains("❯ Quit"));
         question.say(words("Stop two?"));
         question.show_again();
-        assert!(drawn(&question, 80, start).contains("❯ No"));
+        assert!(drawn(&question, 80, start).contains("❯ Not now"));
     }
 
     #[test]

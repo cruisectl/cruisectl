@@ -167,14 +167,15 @@ pub fn step(began: Timestamp, step: LoopStep, given: Yield, seconds: u64) -> [St
         is_stopped: false,
         is_counted: false,
         is_gone: false,
+        is_lost: false,
         why: None,
     };
     let ended = StepPart::Ended {
         result: StepResult::Said(StepEnd::Done(given)),
-        spent: Some(Spent {
+        spent: Some(Box::new(Spent {
             seconds,
             ..Spent::default()
-        }),
+        })),
         at: began + SignedDuration::from_mins(1),
     };
     [StepPart::Began(Box::new(record)), ended].map(|part| StepLine { step: id, part })

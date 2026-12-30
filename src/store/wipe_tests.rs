@@ -7,13 +7,13 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::cache::ACCOUNT_KIND;
 use super::rules::tests::{kept_comments, read};
-use super::sample_tests::{saved_hints, saved_replies, saved_split};
+use super::sample_tests::{saved_hints, saved_replies, saved_rules, saved_split};
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
 use crate::domain::replies::Proposed;
 use crate::domain::review;
 use crate::domain::samples::{alex, pr_id};
-use crate::domain::{Person, Pr, Repo, Run, Story, samples};
+use crate::domain::{Person, Pr, Repo, Run, Story, StoryKey, samples};
 
 pub const TITLE: &str = "A title that nobody else may read";
 
@@ -800,7 +800,16 @@ fn comments_of(whose: &str) -> CommentsOfPr {
 fn known_comments(store: &Store, whose: &str) -> usize {
     let repo = pr_id().repo;
     let kept = store.kept_comments(whose, &repo).expect("load");
+    let prs = store.commented_prs(whose, &repo).expect("load");
+    assert_eq!(prs.items.is_empty(), kept.items.is_empty(), "both go");
     kept.items.len()
+}
+
+/// About a story that no pull request here names.
+fn keeps_a_promise(store: &mut Store) {
+    let story = (&StoryKey("OPS-9".into()), None);
+    let now = samples::at(60);
+    store.keep_promise(story, None, None, now).expect("keep");
 }
 
 #[test]
@@ -809,6 +818,7 @@ fn comments_of_reviews_go_with_a_logout_from_github() {
     let path = dir.path().join("data.db");
     let mut store = Store::open(&path).expect("open");
     store.keep_comments(&comments_of("a1")).expect("save");
+    keeps_a_promise(&mut store);
     drop(store);
     let mut store = open_next(&path);
     assert_eq!(known_comments(&store, "a1"), 3);
@@ -820,16 +830,19 @@ fn comments_of_reviews_go_with_a_logout_from_github() {
     assert_eq!(known_comments(&store, "a1"), 3);
     let in_copy = || {
         let copy = Connection::open(copy_of(&path)).expect("open");
-        let sql = "SELECT count(*) FROM review_comments";
-        let count: i64 = copy.query_row(sql, [], |row| row.get(0)).expect("count");
-        count
+        ["review_comments", "commented_prs", "promised_stories"].map(|table| {
+            let sql = format!("SELECT count(*) FROM {table}");
+            let count: i64 = copy.query_row(&sql, [], |row| row.get(0)).expect("count");
+            count
+        })
     };
-    assert_eq!(in_copy(), 3);
+    assert_eq!(in_copy(), [3, 1, 1]);
 
     store.forget_github().expect("log out");
 
     assert_eq!(known_comments(&store, "a1"), 0);
-    assert_eq!(in_copy(), 0);
+    assert_eq!(in_copy(), [0, 0, 0]);
+    assert_eq!(store.promised_stories().expect("load"), []);
     assert!(!files_hold(dir.path(), TITLE), "while the store is open");
     drop(store);
     assert!(!files_hold(dir.path(), TITLE));
@@ -840,11 +853,13 @@ fn comments_of_reviews_go_with_a_logout_from_github() {
 fn comments_go_too_if_new_data_takes_the_place_of_the_old() {
     let (_dir, mut store) = temp_store();
     store.keep_comments(&comments_of("a1")).expect("save");
+    keeps_a_promise(&mut store);
     store.old_github = Some(OldGitHub::All);
 
     store.save_github(&[], &[], &[], &[]).expect("save");
 
     assert_eq!(known_comments(&store, "a1"), 0);
+    assert_eq!(store.promised_stories().expect("load"), []);
 }
 
 #[test]
@@ -904,6 +919,61 @@ fn comments_that_somebody_else_has_read_go_once_the_login_is_known() {
     store.forget_github_of_others(&me).expect("forget");
 
     assert_eq!(known_comments(&store, "b2"), 0);
+}
+
+#[test]
+fn what_is_known_about_pull_requests_without_comments_goes_with_them() {
+    let (_dir, mut store) = temp_store();
+    let without = CommentsOfPr {
+        comments: Vec::new(),
+        ..comments_of("b2")
+    };
+    store.keep_comments(&without).expect("save");
+    let known = |store: &Store| {
+        let known = store.commented_prs("b2", &pr_id().repo).expect("load");
+        known.items.len()
+    };
+    assert_eq!(known(&store), 1);
+
+    store.forget_github_of_others(&alex()).expect("forget");
+
+    assert_eq!(known(&store), 0);
+}
+
+#[test]
+fn suggested_rules_go_with_github_only() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = Store::open(&path).expect("open");
+    let saved = saved_rules();
+    store.save_rules(&saved).expect("save");
+    drop(store);
+    let mut store = open_next(&path);
+    let words = "Find calls of Instant::now.";
+    assert!(files_hold(&copy_of(&path).with_file_name(""), words));
+
+    store
+        .forget_board(Copies::KeepLog)
+        .expect("log out of Jira");
+    let me = Person {
+        id: saved.whose.clone(),
+        ..alex()
+    };
+    store.forget_github_of_others(&me).expect("nobody else");
+    let kept = store.rules().expect("load").items;
+    assert_eq!(kept, std::slice::from_ref(&saved));
+
+    let other = Person {
+        id: "b2".into(),
+        ..alex()
+    };
+    store.forget_github_of_others(&other).expect("forget");
+    assert_eq!(store.rules().expect("load").items, []);
+    assert!(!files_hold(dir.path(), words), "also not in the copy");
+
+    store.save_rules(&saved).expect("save");
+    store.forget_github().expect("log out");
+    assert_eq!(store.rules().expect("load").items, []);
 }
 
 /// They have words of GitHub, and copies from before an upgrade have them too.

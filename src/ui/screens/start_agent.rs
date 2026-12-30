@@ -1,6 +1,7 @@
 //! The form before an agent starts: where it works, what the user tells it, and all that
 //! it gets besides. It knows what was chosen and says what a key asks for.
 
+mod allow;
 mod draw;
 mod local;
 mod notes;
@@ -20,14 +21,17 @@ use super::post::Area;
 use crate::clean::in_one_line;
 use crate::domain::work::{CLOSED_SOCKETS, HandOver, OwnWords, SeenTests, TestsEnd};
 use crate::domain::{
-    Action, AgentKind, AgentOffer, AgentRepo, AgentStart, RepoChecks, Snapshot, Story,
+    Action, AgentKind, AgentOffer, AgentRepo, AgentStart, AgentYes, RepoChecks, Snapshot, Story,
 };
+use crate::ui::forms::fields::types_beside;
 use crate::ui::text::fit;
 
 const UNKNOWN_LOGIN: &str = "It isn't known yet who is logged in to GitHub, and it would act there \
     for you. This goes on after the next sync.";
 const OTHER_LOGIN: &str = "You are logged in to GitHub as somebody else now. Look at it again \
     first.";
+const OTHER_QUESTION: &str = "Nothing was changed, because your settings or your programs are \
+    different now. This is how it is.";
 const START_FRESH: &str = "Start with a fresh Git folder (Ctrl+f)? The old one is kept, with all \
     that is in it. The branch and the files stay as they are.";
 
@@ -45,6 +49,8 @@ pub(in crate::ui) enum AgentWish {
     Start,
     /// The same, after a yes to a fresh Git folder for this reason.
     StartFresh(String),
+    /// Lets an agent see the code of the chosen repo from now on.
+    Allow(Box<AgentYes>),
     /// Writes what the agent is told in the user's editor.
     Edit,
     /// Puts the command for the login into the clipboard.
@@ -65,6 +71,8 @@ enum Row {
     Told,
     /// What it gets besides. It can only be read.
     Task,
+    /// Starts it, for terminals that keep `Ctrl+s` for themselves.
+    Send,
 }
 
 /// Where the story can go once its agent has started.
@@ -82,6 +90,8 @@ pub(in crate::ui) struct AgentSheet {
     /// The places of the chosen ones.
     repo: usize,
     agent: usize,
+    /// The place among those that could be allowed in this repo, from 1 on. 0 is none.
+    to_allow: usize,
     /// Whether the agent works by itself.
     is_alone: bool,
     /// What they want with the setup that this repo suggests.
@@ -95,6 +105,8 @@ pub(in crate::ui) struct AgentSheet {
     is_moved: bool,
     /// Its column, if somebody else has moved it while the form was open.
     moved_to: Option<String>,
+    /// Why it stays in the backlog, if it is there.
+    rests: Option<&'static str>,
     told: Told,
     task: Reader,
     focus: Row,
@@ -102,6 +114,8 @@ pub(in crate::ui) struct AgentSheet {
     problem: Option<Problem>,
     /// Whether the window has no room for all that the user agrees to.
     is_cut: Cell<bool>,
+    /// Whether somebody has typed on the last row, see [`types_beside`].
+    is_typed_beside: bool,
 }
 
 #[derive(Debug)]
@@ -141,6 +155,17 @@ impl WayToWork {
     }
 }
 
+/// Why a story of the backlog stays there: nobody works on it before the team has planned it.
+/// `None` if it isn't there.
+pub(in crate::ui) fn why_it_rests(story: &Story, s: &Snapshot) -> Option<&'static str> {
+    let why = if s.board.has_sprints() {
+        "because it is in no sprint"
+    } else {
+        "until you move it to the board"
+    };
+    s.is_in_backlog(story).then_some(why)
+}
+
 impl AgentSheet {
     /// `told` is what the user wrote before, if they did.
     pub fn new(offer: AgentOffer, way: Option<WayToWork>, told: Option<Told>) -> Self {
@@ -150,23 +175,27 @@ impl AgentSheet {
         let mut sheet = Self {
             repo: 0,
             agent: 0,
+            to_allow: 0,
             is_alone: false,
             setup: SetupChoice::default(),
             checks: None,
             me: None,
             is_moved: way.is_some(),
             moved_to: None,
+            rests: None,
             way,
             told,
             task: Reader::new(offer.task.clone()),
             focus: Row::Told,
             problem: None,
             is_cut: Cell::new(false),
+            is_typed_beside: false,
             offer,
         };
         if sheet.repos() > 1 {
             sheet.focus = Row::Repo;
         }
+        sheet.keep_focus();
         sheet
     }
 
@@ -176,10 +205,29 @@ impl AgentSheet {
         Self { me, ..self }
     }
 
+    /// This is why the story stays in the backlog.
+    #[must_use]
+    pub fn resting(self, rests: Option<&'static str>) -> Self {
+        Self { rests, ..self }
+    }
+
     /// Something isn't as the user saw it. What they wrote and chose stays as far as it is
     /// still there.
     pub fn changed(&mut self, offer: AgentOffer) {
-        let what = self.changes(&offer);
+        let why = if self.is_asking() {
+            OTHER_QUESTION.into()
+        } else {
+            let what = self.changes(&offer);
+            format!(
+                "Nothing has started, because {what} changed meanwhile. Look at it again first."
+            )
+        };
+        self.take(offer);
+        self.say_problem(&why);
+    }
+
+    /// Goes on with this offer.
+    fn take(&mut self, offer: AgentOffer) {
         let (repo, agent) = (
             self.repo().map(|repo| repo.name.clone()),
             self.agent().map(|agent| agent.id.clone()),
@@ -190,15 +238,18 @@ impl AgentSheet {
             let found = |id: &String| repo.agents.iter().position(|other| other.id == *id);
             agent.as_ref().and_then(found).unwrap_or(0)
         });
+        let is_new = offer.task != self.offer.task;
         self.task = Reader::new(offer.task.clone());
+        if is_new {
+            // Nobody should have to look for what they are told to look at.
+            self.task.toggle();
+        }
         self.is_alone &= offer.by_itself.is_some();
         self.offer = offer;
         // It can be another command by now.
         self.setup = SetupChoice::default();
+        self.to_allow = 0;
         self.keep_focus();
-        self.say_problem(&format!(
-            "Nothing has started, because {what} changed meanwhile. Look at it again first."
-        ));
     }
 
     fn changes(&self, now: &AgentOffer) -> String {
@@ -281,6 +332,7 @@ impl AgentSheet {
             more: instead,
             written: None,
         });
+        self.keep_focus();
     }
 
     /// The setup didn't work, so the user has to see what it wrote.
@@ -339,27 +391,40 @@ impl AgentSheet {
     }
 
     /// The story may have been moved since the form was opened. Then this is its `way` now,
-    /// and its column.
-    pub fn follow(&mut self, way: Option<WayToWork>, column: Option<&str>) {
+    /// its column, and why it `rests` in the backlog.
+    pub fn follow(
+        &mut self,
+        way: Option<WayToWork>,
+        column: Option<&str>,
+        rests: Option<&'static str>,
+    ) {
+        let has_left = self.rests.is_some() && rests.is_none();
+        self.rests = rests;
         if self.way.is_some() {
             self.way = way;
-        } else if self.moved_to.is_none() {
+        } else if self.moved_to.is_none() && !has_left {
             return;
         }
         self.moved_to = column.filter(|_| self.way.is_none()).map(Into::into);
         self.keep_focus();
     }
 
-    /// The row with the keys may be gone.
+    /// The row with the keys may be gone. Those for a start go to what the user can still write.
     fn keep_focus(&mut self) {
         if !self.rows().contains(&self.focus) {
-            self.focus = Row::Told;
+            self.focus = match () {
+                () if self.is_asking() => Row::Agent,
+                // A key there would answer the question about the Git folder with a change.
+                () if self.is_asked() => Row::Task,
+                () => Row::Told,
+            };
         }
     }
 
     /// This is the name of the login on GitHub now, and whether it is somebody else than before.
     pub fn follow_login(&mut self, me: Option<String>, is_other: bool) {
         self.me = me;
+        self.keep_focus();
         if !self.is_alone {
             return;
         }
@@ -490,8 +555,23 @@ impl AgentSheet {
         }
     }
 
+    /// Whether the user can start it at all.
+    fn can_start(&self) -> bool {
+        self.why_not().is_none()
+    }
+
+    /// Whether a last row starts it. The question about a fresh Git folder has a key of its own,
+    /// so that nobody agrees with one `Enter` too much.
+    fn has_send(&self) -> bool {
+        self.can_start() && !self.is_asked()
+    }
+
     /// The rows that the keys can go to.
     fn rows(&self) -> Vec<Row> {
+        if self.is_asking() {
+            let repo = (self.repos() > 1).then_some(Row::Repo);
+            return repo.into_iter().chain([Row::Agent]).collect();
+        }
         let has_way = self.way.is_some();
         let all = [
             (self.repos() > 1, Row::Repo),
@@ -501,6 +581,7 @@ impl AgentSheet {
             (has_way, Row::Move),
             (true, Row::Told),
             (!self.is_alone, Row::Task),
+            (self.has_send(), Row::Send),
         ];
         let all = all.into_iter().filter(|(is_there, _)| *is_there);
         all.map(|(_, row)| row).collect()
@@ -513,7 +594,18 @@ impl AgentSheet {
         self.focus = rows[(here + step) % rows.len()];
     }
 
+    /// Not after a letter there, because whoever types on doesn't look where the keys go.
+    fn starts_with_enter(&self) -> bool {
+        self.focus == Row::Send && !self.is_typed_beside
+    }
+
     pub fn on_key(&mut self, event: KeyEvent) -> AgentWish {
+        if event.modifiers == KeyModifiers::CONTROL && self.is_asking() {
+            return match event.code {
+                KeyCode::Char('s') => self.allow(),
+                _ => AgentWish::Nothing,
+            };
+        }
         if event.modifiers == KeyModifiers::CONTROL {
             match event.code {
                 KeyCode::Char('s') if self.is_cut.get() => return AgentWish::Nothing,
@@ -534,14 +626,25 @@ impl AgentSheet {
                 _ => {}
             }
         }
+        self.is_typed_beside = self.focus == Row::Send && types_beside(event, self.is_typed_beside);
         match (event.code, self.focus) {
             (KeyCode::Esc, _) => return AgentWish::Close,
             (KeyCode::Tab, _) => self.go(true),
-            (KeyCode::BackTab, _) => self.go(false),
+            (KeyCode::BackTab, _) | (KeyCode::Up, Row::Send) => self.go(false),
             (KeyCode::Up, Row::Told) if self.told.area(self.is_alone).place().row == 0 => {
                 self.go_up();
             }
             (KeyCode::Up, Row::Task) if self.reader().is_at_top() => self.go(false),
+            (KeyCode::Down, Row::Task) if !self.reader().is_open() => self.go(true),
+            (KeyCode::Enter, Row::Send) if self.starts_with_enter() => {
+                let is_enter = event.modifiers.is_empty() && !self.is_cut.get();
+                return if is_enter {
+                    AgentWish::Start
+                } else {
+                    AgentWish::Nothing
+                };
+            }
+            (_, Row::Send) => {}
             (_, Row::Told) => {
                 let before = self.told().len();
                 self.told.area_mut(self.is_alone).on_key(event);
@@ -575,22 +678,41 @@ impl AgentSheet {
             Row::Repo => {
                 self.repo = next(self.repo, self.repos());
                 self.agent = 0;
+                self.to_allow = 0;
                 self.setup = SetupChoice::default();
                 self.checks = None;
+            }
+            Row::Agent if self.is_asking() => {
+                self.to_allow = next(self.to_allow, self.choices_to_allow());
             }
             Row::Agent => self.agent = next(self.agent, self.agents()),
             Row::How => self.choose_how(next(self.how(), 3)),
             Row::Setup => self.setup = self.setup.next(forward),
             Row::Move => self.is_moved = !self.is_moved,
-            Row::Told | Row::Task => return,
+            // Whoever only looks has settled nothing.
+            Row::Task => return self.reader_mut().toggle(),
+            Row::Told | Row::Send => return,
         }
         self.settle();
     }
 
+    /// Goes to the text of the user, wherever the keys are. They go there too.
     pub fn on_paste(&mut self, text: &str) {
-        if self.focus == Row::Told {
-            self.told.area_mut(self.is_alone).insert(text);
-            self.settle();
+        if self.is_asking() {
+            return;
+        }
+        self.focus = Row::Told;
+        self.told.area_mut(self.is_alone).insert(text);
+        self.settle();
+    }
+
+    /// Scrolls the text with this row under the pointer. The keys stay where they are, because
+    /// whoever reads on doesn't look where they go.
+    pub fn on_wheel(&mut self, row: usize, key: KeyCode) {
+        if draw::of_field(row).is_some() {
+            self.told.area_mut(self.is_alone).on_key(key.into());
+        } else {
+            self.reader_mut().on_key(key.into());
         }
     }
 

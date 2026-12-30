@@ -12,15 +12,15 @@ use tokio::time::{Instant, sleep};
 use super::entries::ACCEPTED;
 use super::findings::Findings;
 use super::outside::{Book, Page};
-use crate::domain::numbers::WorkRecord;
-use crate::domain::rule::finding_to_keep;
+use crate::domain::numbers::{Corrected, WorkRecord};
+use crate::domain::rule::{KeptComment, finding_to_keep};
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{WeakId, WorkId};
 use crate::domain::{LogEntry, Person, ReadyBy, ReadyRecord, StoryKey};
 use crate::secrets::Hidden;
 use crate::store::{
-    CommentsOfPr, Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine, Store,
-    StoreError,
+    CommentedPrs, CommentsOfPr, Loaded, LostWork, Note, NoteKind, SavedReady, SavedWork, StepLine,
+    Store, StoreError,
 };
 
 /// How long to try while another program has locked the database.
@@ -124,6 +124,47 @@ impl StoreBook {
         .await
     }
 
+    /// The comments of reviews in this repo that this person has read, each with the time when
+    /// it was kept. Findings of works that are still there aren't kept yet, but they count too.
+    pub async fn review_comments(
+        &self,
+        whose: &str,
+        repo: &str,
+    ) -> Result<Loaded<(KeptComment, Timestamp)>, StoreError> {
+        let (whose, repo) = (whose.to_string(), repo.to_string());
+        let hidden = self.hidden.clone();
+        self.call(move |store| {
+            let mut known = store.kept_comments(&whose, &repo)?;
+            for saved in store.works()?.items {
+                let pr = saved.work.pr.as_ref();
+                let is_here = pr.is_some_and(|pr| pr.repo.eq_ignore_ascii_case(&repo));
+                if !is_here || saved.beside.me.as_ref() != Some(&whose) {
+                    continue;
+                }
+                match findings_of(store, &saved, &hidden)? {
+                    Some(found) => {
+                        let since = saved.work.since;
+                        let found = found.into_iter().map(|comment| (comment, since));
+                        known.items.extend(found);
+                    }
+                    None => known.problems.push(format!(
+                        "What the reviewer found for {} can't be read any more.",
+                        saved.work.story
+                    )),
+                }
+            }
+            Ok(known)
+        })
+        .await
+    }
+
+    /// What is known about the pull requests of these comments.
+    pub async fn commented_prs(&self, whose: &str, repo: &str) -> Result<CommentedPrs, StoreError> {
+        let (whose, repo) = (whose.to_string(), repo.to_string());
+        self.call(move |store| store.commented_prs(&whose, &repo))
+            .await
+    }
+
     /// Uses the store for this, away from the thread of the engine.
     pub(in crate::engine) async fn call<T: Send + 'static>(
         &self,
@@ -221,6 +262,11 @@ impl Book for StoreBook {
         .await
     }
 
+    async fn save_corrected(&self, work: WorkId, corrected: Corrected) -> Result<(), StoreError> {
+        self.call(move |store| store.save_corrected(work, corrected))
+            .await
+    }
+
     async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError> {
         let notes = [note];
         self.call(move |store| store.save_notes(kind, work, &notes))
@@ -230,7 +276,10 @@ impl Book for StoreBook {
     async fn forget(&self, work: WorkId, lines: Vec<LogEntry>) -> Result<(), StoreError> {
         let hidden = self.hidden.clone();
         self.call(move |store| {
-            keep_findings(store, work, &hidden)?;
+            let mut works = store.works()?.items.into_iter();
+            if let Some(saved) = works.find(|saved| saved.work.id == work) {
+                keep_for_rules(store, &saved, &hidden)?;
+            }
             store.forget_work(work, &lines)
         })
         .await
@@ -241,35 +290,54 @@ impl Book for StoreBook {
     }
 }
 
-/// They can become rules of the repo later, and without the work nobody else has them.
-fn keep_findings(store: &mut Store, work: WorkId, hidden: &Hidden) -> Result<(), StoreError> {
-    let mut works = store.works()?.items.into_iter();
-    let Some(saved) = works.find(|saved| saved.work.id == work) else {
-        return Ok(());
-    };
-    let (Some(pr), Some(whose)) = (saved.work.pr.clone(), saved.beside.me.clone()) else {
-        return Ok(());
-    };
-    // After a logout, nothing that can quote GitHub may come back.
+/// What was found for this work, and what the user was told about its story. Without the work,
+/// nobody else has it, and rules of the repo can come from it later.
+fn keep_for_rules(store: &mut Store, saved: &SavedWork, hidden: &Hidden) -> Result<(), StoreError> {
+    // After a logout, nothing of GitHub may come back.
     let me = store.load::<Person>()?.items;
-    if me.iter().all(|me| me.id != whose) {
-        return Ok(());
+    let whose = saved.beside.me.clone();
+    let whose = whose.filter(|whose| me.iter().any(|me| me.id == *whose));
+    let own = saved.work.pr.as_ref();
+    if saved.beside.only_here {
+        let now = Timestamp::now();
+        let story = (&saved.work.story, saved.beside.account.as_ref());
+        store.keep_promise(story, own, whose.as_deref(), now)?;
     }
-    let notes = store.notes(NoteKind::Finding, work)?;
-    let known = Findings::of(&notes, &saved.work);
-    // One that the user has rejected could look like one that counts.
-    if !known.is_complete {
+    let Some((pr, whose)) = own.cloned().zip(whose) else {
         return Ok(());
+    };
+    let Some(comments) = findings_of(store, saved, hidden)? else {
+        return Ok(());
+    };
+    store.keep_comments(&CommentsOfPr {
+        whose,
+        comments,
+        pr,
+        is_whole: false,
+        named: None,
+        read_at: Timestamp::now(),
+    })
+}
+
+/// What our own reviewer has found in the pull request of this work. `None` if some of it can't
+/// be read: a finding that the user has rejected could look like one that counts.
+fn findings_of(
+    store: &Store,
+    saved: &SavedWork,
+    hidden: &Hidden,
+) -> Result<Option<Vec<KeptComment>>, StoreError> {
+    let Some(pr) = &saved.work.pr else {
+        return Ok(Some(Vec::new()));
+    };
+    let notes = store.notes(NoteKind::Finding, saved.work.id)?;
+    let known = Findings::of(&notes, &saved.work);
+    if !known.is_complete {
+        return Ok(None);
     }
     let since = saved.work.since;
     let hide = |text: &str| hidden.redact(text);
-    let own = known.own();
-    let comments = own.filter_map(|it| finding_to_keep(&pr, it, since, hide));
-    store.keep_comments(&CommentsOfPr {
-        whose,
-        comments: comments.collect(),
-        pr,
-        is_whole: false,
-        read_at: Timestamp::now(),
-    })
+    let comments = known
+        .own()
+        .filter_map(|it| finding_to_keep(pr, it, since, hide));
+    Ok(Some(comments.collect()))
 }

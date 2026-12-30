@@ -329,6 +329,11 @@ pub trait Jira: Send + Sync {
         Err(cannot_create())
     }
 
+    /// Where new stories can go, if the user can choose. Asks nobody.
+    async fn projects(&self) -> Result<Vec<String>, PortError> {
+        Ok(Vec::new())
+    }
+
     /// Creates the story. Nothing is sent if Jira wants something that the
     /// story lacks. Call this once for a mark: Jira would take the same story
     /// twice.

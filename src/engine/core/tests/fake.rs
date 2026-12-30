@@ -50,6 +50,8 @@ pub struct Reply {
     pub missing: &'static [Option<u64>],
     /// Whether the client sends its old copies of these stories.
     pub has_copies: bool,
+    /// Why a look for a change finds no story any more.
+    pub gone: Option<&'static str>,
 }
 
 pub fn after(seconds: u64) -> Reply {
@@ -147,8 +149,12 @@ pub struct Fake {
     pub details_of: Mutex<Vec<StoryKey>>,
     /// A story that has another key now.
     pub new_key: Mutex<Option<(StoryKey, StoryKey)>>,
+    /// A story whose text takes so long.
+    pub slow: Mutex<Option<(StoryKey, Duration)>>,
     /// An issue, and the story of the demo that it looks like.
     pub issue: Mutex<Option<(StoryKey, StoryKey)>>,
+    /// Changes what stories say.
+    pub reworded: Mutex<fn(&mut StoryDetails)>,
     /// Changes when a sprint was.
     pub sprint_dates: Mutex<fn(&mut SprintFacts)>,
     /// The stories whose criteria were asked for, one entry for each question.
@@ -170,6 +176,9 @@ pub struct Fake {
     pr_changes: Mutex<Option<Changes>>,
     /// What was said in every pull request.
     pr_talk: Mutex<Option<Result<Talk, PortError>>>,
+    /// Who may change the repos, by their names. GitHub doesn't tell about others.
+    writers: Mutex<HashMap<String, Result<bool, PortError>>>,
+    asked_about: Mutex<Vec<String>>,
     /// The last question about all that GitHub has.
     github_ask: Mutex<GitHubAsk>,
     /// The environments of every repo for which a yes is enough.
@@ -242,6 +251,8 @@ pub struct Fake {
     no_comments: AtomicBool,
     /// Whether Jira says nothing about what a story needs.
     no_forms: AtomicBool,
+    /// The projects that a form was asked for, `None` for the one of the board.
+    form_projects: Mutex<Vec<Option<String>>>,
     /// The text of the last new story.
     text: Mutex<String>,
     /// Whether Jira takes no estimate with a new story.
@@ -272,7 +283,9 @@ impl Fake {
             jira_did: Mutex::new((Duration::ZERO, Ok(Facts::default()))),
             details_of: Mutex::default(),
             new_key: Mutex::default(),
+            slow: Mutex::default(),
             issue: Mutex::default(),
+            reworded: Mutex::new(|_| ()),
             sprint_dates: Mutex::new(|_| ()),
             criteria_of: Mutex::default(),
             hidden: Mutex::default(),
@@ -284,6 +297,8 @@ impl Fake {
             pr_texts: Mutex::default(),
             pr_changes: Mutex::default(),
             pr_talk: Mutex::default(),
+            writers: Mutex::default(),
+            asked_about: Mutex::default(),
             github_ask: Mutex::default(),
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
@@ -324,6 +339,7 @@ impl Fake {
             required: Mutex::default(),
             lacking: Mutex::default(),
             no_forms: AtomicBool::default(),
+            form_projects: Mutex::default(),
             no_details: AtomicBool::default(),
             no_comments: AtomicBool::default(),
             text: Mutex::default(),
@@ -532,12 +548,26 @@ impl Fake {
         *self.pr_talk.lock().expect("lock") = Some(talk);
     }
 
+    pub fn may_write(&self, name: &str, may_write: Result<bool, PortError>) {
+        let mut writers = self.writers.lock().expect("lock");
+        writers.insert(name.into(), may_write);
+    }
+
+    /// Whether they may change a repo, as somebody wanted to know so far.
+    pub fn asked_about(&self) -> Vec<String> {
+        self.asked_about.lock().expect("lock").clone()
+    }
+
     pub fn github_asked(&self) -> GitHubAsk {
         self.github_ask.lock().expect("lock").clone()
     }
 
     pub fn on_agents(&self, reply: Reply) {
         *self.agents.lock().expect("lock") = reply;
+    }
+
+    pub fn form_projects(&self) -> Vec<Option<String>> {
+        self.form_projects.lock().expect("lock").clone()
     }
 
     /// All calls to Jira so far.
@@ -796,6 +826,10 @@ impl Jira for Fake {
 
     async fn details(&self, key: &StoryKey, known: Option<u64>) -> Result<StoryDetails, PortError> {
         self.details_of.lock().expect("lock").push(key.clone());
+        let slow = self.slow.lock().expect("lock").clone();
+        if let Some((_, time)) = slow.filter(|(slow, _)| slow == key) {
+            sleep(time).await;
+        }
         let moved = self.new_key.lock().expect("lock").clone();
         let moved = moved.filter(|(old, _)| old == key).map(|(_, now)| now);
         let key = moved.as_ref().unwrap_or(key);
@@ -809,6 +843,7 @@ impl Jira for Fake {
         if like.is_some() {
             details.key = key.clone();
         }
+        self.reworded.lock().expect("lock")(&mut details);
         if self.no_details.load(SeqCst) {
             details.title.clear();
             details.description.clear();
@@ -877,6 +912,8 @@ impl Jira for Fake {
         if self.no_forms.load(SeqCst) {
             return Err(PortError::Offline);
         }
+        let asked = project.map(String::from);
+        self.form_projects.lock().expect("lock").push(asked);
         let mut form = self.world.jira.form(project, kind).await?;
         let required = self.required.lock().expect("lock").clone();
         form.fields.extend(required.map(|name| FormField {
@@ -1010,7 +1047,9 @@ impl Jira for Fake {
 
     async fn find_change(&self, change: &StoryChange) -> Result<Landed, PortError> {
         self.note(format!("look {}", change.key));
-        answer(&self.searches, self.world.jira.find_change(change).await?).await
+        let mut landed = self.world.jira.find_change(change).await?;
+        landed.gone = self.searches.lock().expect("lock").gone.map(Into::into);
+        answer(&self.searches, landed).await
     }
 
     async fn sprints(&self) -> Result<Vec<SprintFacts>, PortError> {
@@ -1190,6 +1229,18 @@ impl GitHub for Fake {
         let (takes, merged) = self.merged.lock().expect("lock").clone();
         sleep(takes).await;
         merged
+    }
+
+    async fn may_write(&self, _: &str, person: &Person) -> Result<bool, PortError> {
+        let mut asked = self.asked_about.lock().expect("lock");
+        asked.push(person.name.clone());
+        let known = self
+            .writers
+            .lock()
+            .expect("lock")
+            .get(&person.name)
+            .cloned();
+        known.unwrap_or_else(|| Err(PortError::Refused("Not told.".into())))
     }
 
     async fn about_repo(&self, _: &str) -> Result<AboutRepo, PortError> {

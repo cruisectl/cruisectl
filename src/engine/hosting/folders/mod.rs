@@ -5,7 +5,13 @@
 //! a question, and by then nothing has changed.
 
 mod beside;
+mod changes;
 mod failure;
+mod finished;
+mod fix;
+mod fix_place;
+mod given_values;
+mod guide;
 mod half_merge;
 mod inspect;
 mod linked;
@@ -14,15 +20,18 @@ mod logins;
 mod lost;
 mod main_tests;
 mod prepare;
+mod push;
 mod put_aside;
 mod quiet;
 mod reading;
 mod review;
 mod room;
 mod since_main;
+mod take_fix;
 mod temp;
 mod template;
 mod tests_at;
+mod try_place;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -34,7 +43,12 @@ use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
 pub(super) use self::beside::Beside;
+pub(in crate::engine) use self::changes::ChangedFolders;
+pub(super) use self::changes::FolderPlace;
 use self::failure::{failed, question};
+pub(super) use self::finished::REST;
+pub(in crate::engine) use self::finished::{FinishedFolders, MadeFolder};
+pub(in crate::engine) use self::guide::RepoGuides;
 pub(in crate::engine) use self::half_merge::HalfMerges;
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
@@ -43,6 +57,7 @@ pub(super) use self::live::{
 };
 pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
 use self::prepare::{ended, most_memory, place, variables};
+pub(super) use self::push::{NotPushed, PushStep, SayPushStep};
 pub(in crate::engine) use self::put_aside::AsideFolders;
 use self::room::NoRoom;
 use self::since_main::RemoteWaits;
@@ -56,7 +71,8 @@ use crate::domain::weakened::{FilePair, Judged};
 use crate::domain::work::{AgreedLoss, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
-    Cut, Failure, FolderHands, Folders, LoopCommit, PartStart, Readied, Start, TestRun, Tested,
+    AppPlace, ChangedFiles, Cut, Failure, FileStamps, FolderHands, Folders, LoopCommit, PartStart,
+    Pictures, Readied, Start, TestRun, Tested, TrialRequest,
 };
 use crate::git::{
     AgentGit, Agreed, AgreedFiles, Commit, Committed, GitError, Head, LostLook, MainMerged,
@@ -74,6 +90,7 @@ pub(super) struct GitFolders {
     linked: Linked,
     runner: Arc<Runner>,
     temps: Temps,
+    pictures: Pictures,
     home: Option<PathBuf>,
     waits: RemoteWaits,
     /// What a merge lacked at the last look. An open page asks for it again and again.
@@ -87,6 +104,7 @@ impl GitFolders {
             linked: Linked::new(data_dir, settings),
             runner,
             temps: Temps::new(data_dir),
+            pictures: Pictures::new(data_dir),
             home: std::env::home_dir(),
             waits: RemoteWaits::default(),
             lost: Mutex::default(),
@@ -205,15 +223,8 @@ impl GitFolders {
         // The last fetch can be hours ago, and what the checks use can have changed since.
         let folders = self.linked.newest(&work.repo).await?;
         let folder = folder_of(&folders, work).await?;
-        let (_, repo) = self.linked.settings_of(work).await?;
-        let main = main_of(&folders).await?;
-        // A script that only the setup runs decides about the tests too.
-        let commands: Vec<String> = [repo.prepare.setup, repo.test]
-            .into_iter()
-            .flatten()
-            .collect();
-        let commit = commit_of(commit)?;
-        inspect::judged(&folders, &folder, &main, &commit, &commands.join("\n")).await
+        self.judged_in(work, (&folders, &folder), &commit_of(commit)?)
+            .await
     }
 }
 
@@ -284,6 +295,23 @@ impl FolderHands for GitFolders {
 
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
         self.copy_for_reader(work, Some(commit)).await
+    }
+
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        request: &TrialRequest,
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        self.start_app(work, request, stop).await
+    }
+
+    async fn changed_in_app(
+        &self,
+        place: &AgentPlace,
+        files: &FileStamps,
+    ) -> Result<ChangedFiles, Failure> {
+        try_place::changed_since(place, files).await
     }
 
     async fn leave_place(&self, place: &AgentPlace) {
@@ -566,7 +594,16 @@ async fn main_of(folders: &WorkFolders) -> Result<Commit, Failure> {
 /// Git ignores don't count.
 async fn untouched(folders: &WorkFolders, folder: &WorkFolder) -> Result<Option<Start>, Failure> {
     let main = main_of(folders).await?;
-    let state = folders.state(folder, Some(&main)).await.map_err(failed)?;
+    untouched_since(folders, folder, &main).await
+}
+
+/// The same for one that didn't begin at the main branch.
+async fn untouched_since(
+    folders: &WorkFolders,
+    folder: &WorkFolder,
+    base: &Commit,
+) -> Result<Option<Start>, Failure> {
+    let state = folders.state(folder, Some(base)).await.map_err(failed)?;
     let is_new = state.head == Head::Branch(folder.branch().into())
         && state.doing.is_none()
         && state.changed == 0

@@ -8,8 +8,8 @@ use crate::ui::{Cmd, ScreenId};
 fn gap_of(cmd: Cmd) -> Option<IssueGap> {
     match cmd {
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint => Some(IssueGap::Plan),
-        Cmd::Edit | Cmd::Improve => Some(IssueGap::Edit),
-        Cmd::NewStory | Cmd::AskAi => Some(IssueGap::Create),
+        Cmd::Improve => Some(IssueGap::Improve),
+        Cmd::AskAi => Some(IssueGap::Create),
         Cmd::Sprints | Cmd::Sprint(_) => Some(IssueGap::Sprints),
         Cmd::LogTime => Some(IssueGap::LoggedTime),
         Cmd::StartAgent => Some(IssueGap::Agents),
@@ -24,7 +24,6 @@ impl App {
         let gap = gap_of(cmd).filter(|_| s.service == StoryService::GitHub)?;
         // These keys mean something else there.
         let is_other = match cmd {
-            Cmd::Edit => self.code_at_cursor().is_some(),
             Cmd::StartAgent => self.can_give_comment(),
             // Without sprints, this is about the column that is the backlog.
             Cmd::ToggleSprint | Cmd::ToSprint => !s.board.has_sprints() || s.can_plan(),

@@ -218,8 +218,6 @@ async fn if_the_folder_of_the_repo_is_missing_the_form_says_so() {
     let missing = "\n[[repos]]\npath = \"~/away\"\ngithub = \"shop/web\"\nagents = [\"claude\"]\n";
     let settings = settings("\"claude\"", "\"claude\"") + missing;
     let stage = stage(settings).await;
-    assert_eq!(stage.look().await.repos.len(), 2);
-
     stage.call_story(&GuideStory::of("shop/web").title);
     let offer = stage.look().await;
 
@@ -237,6 +235,147 @@ async fn if_the_folder_of_the_repo_is_missing_the_form_says_so() {
 
     *stage.settings.lock().expect("no panic") = missing.into();
     assert_eq!(stage.look().await.repos[0].why_not(), Some(why));
+}
+
+/// Only the user chooses another one.
+#[tokio::test]
+async fn the_form_does_not_pass_over_the_usual_repo_if_its_folder_is_missing() {
+    let why = "The folder ~/away of shop/billing-api is missing. Connect its disk, or correct the \
+               path in your settings.";
+    let of_pay =
+        settings("\"opencode: ollama/small\"", "\"claude\"").replace("~/billing", "~/away");
+    // Without a repo for the project, the first one is the usual one.
+    for settings in [of_pay.clone(), of_pay.replace("PAY", "OPS")] {
+        let stage = stage(settings).await;
+        let offer = stage.look().await;
+        assert_eq!(first(&offer), usual(None));
+        assert_eq!(offer.repos[0].why_not(), Some(why));
+        assert_eq!(offer.repos[1].name, API);
+        assert_eq!(offer.repos[1].why_not(), None, "the user can choose it");
+    }
+
+    let stage = stage(of_pay).await;
+    stage.call_story(&GuideStory::of(API).title);
+    let limit = "The title names shop/api. Your settings allow only models on this computer for \
+                 shop/billing-api, but not for shop/api.";
+    let offer = stage.look().await;
+    assert_eq!(first(&offer), usual(Some(limit)));
+    assert_eq!(offer.repos[0].why_not(), Some(why));
+}
+
+const UNNAMED: &str = "The folder ~/away is missing, so nobody can tell which repo it has. Connect \
+                       its disk, or correct the path in your settings.";
+
+/// Only the folder could say which repo it has.
+#[tokio::test]
+async fn a_missing_folder_without_a_name_keeps_its_place_too() {
+    let here = "\"opencode: ollama/small\"";
+    let of_pay = settings(here, "\"claude\"").replace("~/billing", "~/away");
+    let of_pay = of_pay.replace("github = \"shop/billing-api\"\n", "");
+    let away = |why: Option<&str>| ("~/away".to_owned(), why.map(Into::into));
+    for settings in [of_pay.clone(), of_pay.replace("PAY", "OPS")] {
+        let stage = stage(settings).await;
+        let offer = stage.look().await;
+        assert_eq!(first(&offer), away(None));
+        assert_eq!(offer.repos[0].why_not(), Some(UNNAMED));
+        assert_eq!(offer.repos[1].name, API);
+        assert_eq!(offer.repos[1].why_not(), None, "the user can choose it");
+    }
+
+    let stage = stage(of_pay.clone()).await;
+    stage.call_story(&GuideStory::of(API).title);
+    let limit = "The title names shop/api. Your settings allow only models on this computer for \
+                 ~/away, but not for shop/api.";
+    assert_eq!(stage.first().await, away(Some(limit)));
+
+    let other = of_pay.replace(here, "\"claude\"");
+    *stage.settings.lock().expect("no panic") = other;
+    let why = "The title names shop/api. Your settings have ~/away first for PAY.";
+    assert_eq!(stage.first().await, api(why));
+}
+
+#[tokio::test]
+async fn a_missing_folder_without_a_name_does_not_go_before_the_repo_of_the_project() {
+    let away = "[[repos]]\npath = \"~/away\"\nagents = [\"claude\"]\n";
+    let settings = away.to_owned() + &settings("\"claude\"", "\"claude\"");
+    let stage = stage(settings).await;
+    let offer = stage.look().await;
+    let names: Vec<_> = offer.repos.iter().map(|repo| &*repo.name).collect();
+    assert_eq!(names, ["shop/billing-api", "~/away", API]);
+}
+
+#[tokio::test]
+async fn if_all_folders_are_missing_the_form_names_them() {
+    let away = "[[repos]]\npath = \"~/away\"\nagents = [\"claude\"]\n";
+    let stage = stage(away.into()).await;
+    let offer = stage.look().await;
+    assert_eq!(offer.repos.len(), 1);
+    assert_eq!(offer.repos[0].why_not(), Some(UNNAMED));
+}
+
+/// On this system they are two folders, and only one of them is for the story.
+#[tokio::test]
+async fn folders_whose_names_differ_only_in_case_are_two() {
+    let away = |name: &str, project: &str| {
+        format!("\n[[repos]]\npath = \"~/{name}\"\njira_projects = [\"{project}\"]\n")
+    };
+    let settings = settings("\"claude\"", "\"claude\"").replace("[\"PAY\"]", "[\"OPS\"]");
+    let stage = stage(settings + &away("Away", "OPS") + &away("away", "PAY")).await;
+    let offer = stage.look().await;
+    let names: Vec<_> = offer.repos.iter().map(|repo| &*repo.name).collect();
+    assert_eq!(names, ["~/away", "shop/billing-api", "shop/api", "~/Away"]);
+}
+
+/// The work folders are found under exactly this name.
+#[tokio::test]
+async fn a_repo_has_the_name_of_the_folder_that_is_there() {
+    let away =
+        "[[repos]]\npath = \"~/away\"\ngithub = \"Shop/Billing-API\"\nagents = [\"claude\"]\n";
+    let settings = away.to_owned() + &settings("\"claude\"", "\"claude\"");
+    let settings = settings.replace("jira_projects = [\"PAY\"]\n", "");
+    let stage = stage(settings).await;
+    let offer = stage.look().await;
+    let names: Vec<_> = offer.repos.iter().map(|repo| &*repo.name).collect();
+    assert_eq!(names, ["shop/billing-api", API]);
+    assert_eq!(offer.repos[0].why_not(), None, "its other folder is there");
+}
+
+/// Nothing starts there, so the name of a branch doesn't matter.
+#[tokio::test]
+async fn github_is_only_asked_about_repos_whose_folder_is_there() {
+    let away = "\n[[repos]]\npath = \"~/away\"\n";
+    let settings = settings("\"claude\"", "\"claude\"") + away + "github = \"shop/web\"\n" + away;
+    let stage = stage(settings.replacen("~/away\"\ngithub", "~/gone\"\ngithub", 1)).await;
+    assert_eq!(stage.look().await.repos.len(), 4);
+    let mut asked = stage.fake.asked_about.lock().expect("no panic").clone();
+    asked.sort();
+    assert_eq!(asked, [API, "shop/billing-api"]);
+}
+
+#[tokio::test]
+async fn a_repo_with_a_missing_folder_keeps_its_place() {
+    let away = |name: &str, project: &str| {
+        format!(
+            "\n[[repos]]\npath = \"~/{name}\"\ngithub = \"shop/{name}\"\njira_projects = [\"{project}\"]\n"
+        )
+    };
+    let settings = [
+        away("one", "OPS"),
+        settings("\"claude\"", "\"claude\""),
+        away("two", "OPS"),
+        away("three", "PAY"),
+    ];
+    let stage = stage(settings.concat()).await;
+    let offer = stage.look().await;
+    let names: Vec<_> = offer.repos.iter().map(|repo| &*repo.name).collect();
+    let wanted = [
+        "shop/billing-api",
+        "shop/three",
+        "shop/one",
+        "shop/api",
+        "shop/two",
+    ];
+    assert_eq!(names, wanted);
 }
 
 #[tokio::test]

@@ -18,6 +18,7 @@ use crate::domain::put_aside::AsideKind;
 use crate::domain::replies::{Proposed, PutReplyAway};
 use crate::domain::report::{Detail, PageToTell, StoryToTell, ToldPage, ToldSentence};
 use crate::domain::samples::*;
+use crate::domain::slides::{SlideText, SlidesByAi};
 use crate::domain::*;
 
 const WHAT_TO_DO: &str = "The format of the messages changed, so other versions no longer \
@@ -57,6 +58,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::AiEnded(_)
             | StoryAnswer::Ideas(_)
             | StoryAnswer::Told(_)
+            | StoryAnswer::Slides(_)
             | StoryAnswer::Improved { .. }
             | StoryAnswer::NotSent { .. }
             | StoryAnswer::Done(_)
@@ -82,6 +84,7 @@ fn check_that_the_sample_has_all_variants() {
             | FormKind::Many(_)
             | FormKind::Person(_)
             | FormKind::Labels
+            | FormKind::Names
             | FormKind::Parent => {}
         }
     };
@@ -135,10 +138,15 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
         | AiRequest::Split { .. }
+        | AiRequest::Rules { .. }
+        | AiRequest::DeclineRule { .. }
+        | AiRequest::TakeBackRule { .. }
         | AiRequest::Report { .. }
+        | AiRequest::Slides { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
+        | AiRequest::ChangeSplit(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }
@@ -205,7 +213,12 @@ fn snapshot() -> Snapshot {
             is_made: true,
         }],
         texts: vec![kept_text()],
-        reviews: vec![review_draft()],
+        reviews: vec![
+            review_draft(),
+            folder_notes(),
+            moved_notes(),
+            notes_on_one_file(),
+        ],
         last_looks: vec![last_look()],
         cancelled: vec![Cancelled {
             repo: "shop/pay".into(),
@@ -307,7 +320,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 18] {
+fn ai_requests() -> [AiRequest; 23] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -365,24 +378,35 @@ fn ai_requests() -> [AiRequest; 18] {
             pr: pr_id(),
             head: sha(),
             agreed: Some(target()),
+            gives_up: Some(changed_split().said.parts),
+        },
+        AiRequest::Rules {
+            id,
+            repo: pr_id().repo,
+            agreed: Some(target()),
+        },
+        AiRequest::DeclineRule {
+            repo: pr_id().repo,
+            rule: Box::new(repo_rules().declined.remove(0)),
+        },
+        AiRequest::TakeBackRule {
+            repo: pr_id().repo,
+            rule: Box::new(repo_rules().declined.remove(0)),
         },
         AiRequest::Report {
             id,
             page: Box::new(page_to_tell()),
             agreed: Some(target()),
         },
-        AiRequest::PutAway(Box::new(PutAway {
-            pr: pr_id(),
-            head: Sha("c0ffee".into()),
-            place: hints_with_lines().said.places.remove(0),
-            is_away: true,
-        })),
-        AiRequest::PutReplyAway(Box::new(PutReplyAway {
-            pr: pr_id(),
-            thread: ThreadId("PRRT_1".into()),
-            what: Proposed::Reply("One call can fail.".into()),
-            is_away: true,
-        })),
+        AiRequest::Slides {
+            id,
+            goal: Some("Cards for everybody".into()),
+            stories: vec![StoryKey("PAY-1".into())],
+            agreed: Some(target()),
+        },
+        AiRequest::PutAway(Box::new(put_away())),
+        AiRequest::PutReplyAway(Box::new(put_reply_away())),
+        AiRequest::ChangeSplit(Box::new(split_change())),
         AiRequest::Reject {
             title: "Pay by card".into(),
         },
@@ -395,6 +419,24 @@ fn ai_requests() -> [AiRequest; 18] {
             confirmed: true,
         },
     ]
+}
+
+fn put_away() -> PutAway {
+    PutAway {
+        pr: pr_id(),
+        head: Sha("c0ffee".into()),
+        place: hints_with_lines().said.places.remove(0),
+        is_away: true,
+    }
+}
+
+fn put_reply_away() -> PutReplyAway {
+    PutReplyAway {
+        pr: pr_id(),
+        thread: ThreadId("PRRT_1".into()),
+        what: Proposed::Reply("One call can fail.".into()),
+        is_away: true,
+    }
 }
 
 fn page_to_tell() -> PageToTell {
@@ -517,6 +559,7 @@ fn story_form() -> StoryForm {
         FormKind::Many(options()),
         FormKind::Person(options()),
         FormKind::Labels,
+        FormKind::Names,
         FormKind::Parent,
     ];
     let field = |kind| FormField {
@@ -526,6 +569,8 @@ fn story_form() -> StoryForm {
         is_required: true,
     };
     StoryForm {
+        projects: vec!["PAY".into(), "WEB".into()],
+        is_public: true,
         project: "PAY".into(),
         kinds: vec!["Story".into()],
         kind: "Story".into(),
@@ -533,10 +578,11 @@ fn story_form() -> StoryForm {
         cannot: vec!["Region".into()],
         text: Some("## Why".into()),
         has_estimate: true,
+        notes: vec!["The list is short.".into()],
     }
 }
 
-fn story_answers() -> [StoryAnswer; 18] {
+fn story_answers() -> [StoryAnswer; 19] {
     let id = Uuid::from_u128(1);
     let page = StoryPage {
         id,
@@ -573,6 +619,16 @@ fn story_answers() -> [StoryAnswer; 18] {
                 from: vec![1],
             }],
             left_out: 1,
+        }),
+        StoryAnswer::Slides(SlidesByAi {
+            by: "Claude Code".into(),
+            texts: vec![SlideText {
+                key: StoryKey("PAY-1".into()),
+                better: "Customers can pay by card.".into(),
+                for_whom: "Shops".into(),
+                show: "Pay with a card".into(),
+            }],
+            left_out: vec![StoryKey("PAY-2".into())],
         }),
         StoryAnswer::Improved {
             question: "Save this in Jira?".into(),
@@ -767,20 +823,23 @@ fn deeds_to_do() -> Vec<ToEngine> {
     does.chain(whole).collect()
 }
 
-fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
+fn drafts() -> ([ToEngine; 9], [ToUi; 4]) {
     let drafts = [
-        DraftRequest::Read(pr_id()),
+        DraftRequest::Read(pr_id().into()),
+        DraftRequest::Read(folder_notes().of),
         DraftRequest::Note {
-            pr: pr_id(),
+            of: pr_id().into(),
             head: sha(),
             was: None,
             now: Some(Box::new(review_draft().lines[0].clone())),
+            is_lost: false,
         },
         DraftRequest::Note {
-            pr: pr_id(),
+            of: pr_id().into(),
             head: sha(),
             was: Some(Box::new(review_draft().lines[1].clone())),
             now: None,
+            is_lost: false,
         },
         DraftRequest::Move {
             was: Box::new(review_draft()),
@@ -797,7 +856,7 @@ fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
         },
         DraftRequest::DropText(Uuid::nil().into()),
         DraftRequest::Give {
-            pr: pr_id(),
+            of: pr_id().into(),
             session: Uuid::nil(),
             notes: vec![work::Noted {
                 note: review_draft().lost.remove(0),
@@ -807,7 +866,7 @@ fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
             }],
         },
         DraftRequest::Forget {
-            pr: pr_id(),
+            of: pr_id().into(),
             note: Uuid::nil(),
         },
     ];
@@ -905,11 +964,14 @@ fn a_changed_format_needs_a_new_sample() {
         Ok(Box::new(details())),
         Err(Unread::for_now("You're offline.")),
     ];
+    let answers = answers.into_iter();
+    let answers = answers.chain(details_by_author().map(|details| Ok(Box::new(details))));
     let answers = answers.map(|answer| ToUi::Details {
         ask: 1,
         key: key(),
         answer,
     });
+    let answers: Vec<_> = answers.collect();
     let ask = ToEngine::Details {
         ask: 1,
         key: key(),

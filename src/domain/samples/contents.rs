@@ -2,13 +2,16 @@
 
 use super::settling::lost_change;
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, own_memory_full,
-    place, pr_id, replies_put_away, repo_page, report, settling, sha, spent, to_review, to_team,
+    alex, at, changed_split, demo_material, hints_with_lines, key, known_split, noticed_page,
+    numbers_page, own_memory_full, place, pr_id, replies_put_away, repo_page, report, rules_page,
+    settling, sha, spent, to_review, to_team,
 };
+use crate::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, WhyLeftOut};
 use crate::domain::half_merge::{
     ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
     MergeStage, OpenInMerge, UndoneMerge, WaitingMerge,
 };
+use crate::domain::numbers::Filter;
 use crate::domain::proof::{
     CheckBy, CiJob, CriterionId, Fit, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen,
     SeenCheck, SeenDispute, SeenProof, SeenWay, Target, Why,
@@ -46,11 +49,13 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Hints(_)
         | Subject::Replies(_)
         | Subject::Split(_)
+        | Subject::Rules(_)
         | Subject::ToReview { .. }
         | Subject::Repo(_)
         | Subject::Repos
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Noticed
+        | Subject::Numbers(Filter { .. })
         | Subject::Slides(_)
         | Subject::ToTeam(_)
         | Subject::PutAside
@@ -58,7 +63,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
             kind: AsideKind::WorkFolder | AsideKind::AgentGit | AsideKind::LeftByAgent,
             ..
         })
-        | Subject::HalfMerge(_) => {}
+        | Subject::HalfMerge(_)
+        | Subject::FolderChanges(FolderOwner::Work(_) | FolderOwner::Session(_)) => {}
     }
     match content {
         Content::Changes(_)
@@ -77,16 +83,19 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Hints(_)
         | Content::Replies(_)
         | Content::Split(_)
+        | Content::Rules(_)
         | Content::ToReview(_)
         | Content::Report(_)
         | Content::Noticed(_)
+        | Content::Numbers(_)
         | Content::Slides(_)
         | Content::ToTeam(_)
         | Content::Repo(_)
         | Content::Repos(_)
         | Content::PutAside(_)
         | Content::OnlyAside(_)
-        | Content::HalfMerge(_) => {}
+        | Content::HalfMerge(_)
+        | Content::FolderChanges(_) => {}
     }
     match body {
         ChangeBody::Rows(_)
@@ -195,6 +204,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Hints(pr_id()),
         Subject::Replies(pr_id()),
         Subject::Split(pr_id()),
+        Subject::Rules(REPO.into()),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
@@ -206,11 +216,18 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Repo(REPO.into()),
         Subject::Repos,
         Subject::Noticed,
+        Subject::Numbers(Filter::default()),
+        Subject::Numbers(Filter {
+            repo: Some(REPO.into()),
+            period: Some(at(1)..at(9)),
+        }),
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
         Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
         Subject::OnlyAside(aside_id(AsideKind::LeftByAgent)),
         Subject::HalfMerge(merge_at()),
+        Subject::FolderChanges(FolderOwner::Work(WorkId(Uuid::from_u128(1)))),
+        Subject::FolderChanges(FolderOwner::Session(Uuid::from_u128(2))),
     ]
 }
 
@@ -261,7 +278,11 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(hints_with_lines()))].map(Content::Hints))
     .chain([None, Some(Box::new(replies_put_away()))].map(Content::Replies))
-    .chain([None, Some(Box::new(known_split()))].map(Content::Split))
+    .chain(
+        [None, Some(known_split()), Some(changed_split())]
+            .map(|split| Content::Split(split.map(Box::new))),
+    )
+    .chain([Content::Rules(Box::new(rules_page()))])
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
@@ -271,10 +292,42 @@ pub fn contents() -> Vec<Content> {
         Content::Repos(vec!["shop/pay".into(), "shop/web".into()]),
     ])
     .chain([Content::Noticed(Box::new(noticed_page()))])
+    .chain([Content::Numbers(Box::new(numbers_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
     .chain(merge_folders())
+    .chain([None, Some(Box::new(folder_changes()))].map(Content::FolderChanges))
     .collect()
+}
+
+pub fn folder_changes() -> FolderChanges {
+    FolderChanges {
+        repo: REPO.into(),
+        branch: "feat/card".into(),
+        from: sha(),
+        changes: changes(),
+        left_out: left_out(),
+    }
+}
+
+/// One for each reason.
+fn left_out() -> FirstOf<LeftOutFile> {
+    let files = [
+        (Some(".env"), WhyLeftOut::LooksPrivate),
+        (None, WhyLeftOut::AgentLogin),
+        (Some("local.toml"), WhyLeftOut::Hidden),
+        (Some("a.lock"), WhyLeftOut::NotForGit),
+        (Some("vendor/card"), WhyLeftOut::OtherRepo),
+        (Some("vendor/tax"), WhyLeftOut::Submodule),
+    ];
+    let files = files.map(|(path, why)| LeftOutFile {
+        path: path.map(Into::into),
+        why,
+    });
+    FirstOf {
+        total: files.len(),
+        first: files.into(),
+    }
 }
 
 pub fn merge_at() -> MergeAt {
@@ -381,7 +434,7 @@ pub fn aside_id(kind: AsideKind) -> AsideId {
     }
 }
 
-fn aside_list() -> AsideList {
+pub fn aside_list() -> AsideList {
     let entry = |kind, story| AsideEntry {
         id: aside_id(kind),
         branch: "feat/card".into(),
@@ -620,6 +673,7 @@ fn work_pages() -> Vec<WorkPage> {
         is_setup: true,
         how,
         output: "1 failed".into(),
+        failed_at: Some(0),
         blocked: vec!["example.com".into()],
         is_memory_open: true,
         at: at(2),
@@ -631,6 +685,7 @@ fn work_pages() -> Vec<WorkPage> {
         earlier: 2,
         words: Some("Only Visa".into()),
         to_settle: None,
+        review: Some(settling::seen_review()),
         plan: Some(SeenPlan {
             text: "1. Add a form".into(),
             at: at(1),

@@ -108,17 +108,17 @@ fn notes_are_refused_if_the_agent_can_do_nothing_about_them() {
 
     refuses(&wish(&work, Wish::TakeOver).work, &one, NotNoted::NotNow);
     refuses(&wish(&work, Wish::Drop).work, &one, NotNoted::NotNow);
+    // Nothing begins before its parts are over.
+    refuses(&wish(&work, Wish::Split(2)).work, &one, NotNoted::NotNow);
     refuses(&until(queued(), Step::Build), &one, NotNoted::NotNow);
-    let without_pr = Work {
-        pr: None,
-        ..work.clone()
-    };
-    refuses(&without_pr, &one, NotNoted::NotNow);
-    let not_pushed = Work {
-        pushed: None,
-        ..work.clone()
-    };
-    refuses(&not_pushed, &one, NotNoted::NotNow);
+    // Its folder isn't there yet.
+    let new = wish(&until(queued(), Step::Folder), Wish::Pause).work;
+    refuses(&new, &one, NotNoted::NotNow);
+    // Nothing is built yet, so no line there is about the work of an agent.
+    for step in [Step::Prepare, Step::Readiness, Step::Plan] {
+        let planned = wish(&until(queued(), step), Wish::Pause).work;
+        refuses(&planned, &one, NotNoted::NotNow);
+    }
 
     let most = u64::try_from(MOST_NOTED).expect("small");
     let many: Vec<Noted> = (0..most).map(noted_at).collect();
@@ -133,6 +133,218 @@ fn notes_are_refused_if_the_agent_can_do_nothing_about_them() {
     };
     assert_eq!(work.why_not_noted(&[long(LONGEST_NOTED)]), None);
     refuses(&work, &[long(LONGEST_NOTED + 1)], NotNoted::TooLong);
+}
+
+fn on_folder(number: u64) -> Noted {
+    Noted {
+        commit: Some(Sha::of_files("9f8e")),
+        ..noted_at(number)
+    }
+}
+
+#[test]
+fn notes_on_the_files_go_to_the_agent_that_builds() {
+    for step in [Step::Test, Step::Inspect] {
+        let paused = wish(&until(queued(), step), Wish::Pause).work;
+        assert_eq!((&paused.pr, &paused.pushed), (&None, &None), "{step:?}");
+        let note = on_folder(7);
+        assert_eq!(paused.why_not_noted(std::slice::from_ref(&note)), None);
+        let notes = vec![note.clone()];
+        let text = String::new();
+        let sent = wish(&paused, Wish::SendNotes { text, notes });
+        let mut begun = begun_until(&sent, Step::Build);
+        // Tests can change files, so the folder is read after them.
+        begun.retain(|begun| *begun != Step::ReadFolder);
+        // Nobody waits for tests of files that change anyway.
+        assert_eq!(begun, [Step::Build], "{step:?}");
+        let sent = sent.work;
+        let id = OrderId(1);
+        // Nothing has been committed since, so the user saw the newest lines.
+        assert_eq!(sent.open, [Open::Noted { id, note }], "{step:?}");
+        assert_eq!(sent.hold, None);
+
+        let built = until(sent, Step::Build);
+        let record = built.step.as_ref().expect("a step");
+        assert_eq!(record.before.told, built.open, "{step:?}");
+        assert_eq!(built.phase, Phase::Doing(Step::Build), "{step:?}");
+        let done = checking(built);
+        assert_eq!((&*done.open, done.has_done(id)), (&[][..], true));
+    }
+}
+
+/// The steps that begin after this, up to the first one of this kind.
+fn begun_until(next: &Next, step: Step) -> Vec<Step> {
+    let (mut next, mut begun) = (next.clone(), Vec::new());
+    for _ in 0..50 {
+        if let Some(Order::Do(record)) = &next.order {
+            begun.push(record.step);
+            if record.step == step {
+                return begun;
+            }
+        }
+        next = super::support::send(&next.work, &well(&next.work));
+    }
+    panic!("it never gets there: {begun:?}");
+}
+
+/// The orders that the agent hears with each step of its own, until the first push begins.
+fn told_before_push(work: Work) -> Vec<(Step, usize)> {
+    let (mut work, mut told) = (work, Vec::new());
+    for _ in 0..50 {
+        let next = super::support::send(&work, &well(&work));
+        if let Some(Order::Do(record)) = &next.order {
+            if record.step == Step::Push {
+                assert_eq!(next.work.open, [], "a note is still open");
+                return told;
+            }
+            if record.step.needs_agent() {
+                told.push((record.step, record.before.told.len()));
+            }
+        }
+        work = next.work;
+    }
+    panic!("it never pushes: {work:?}");
+}
+
+/// The user saw the files before anybody else did, and wants the note done before that ends. It
+/// can come at any time, and nobody can take back a push.
+#[test]
+fn nothing_is_pushed_while_a_note_waits() {
+    let built_once = [(Step::Build, 1)];
+    for step in [
+        Step::Build,
+        Step::Test,
+        Step::Commit,
+        Step::Inspect,
+        Step::Push,
+    ] {
+        for is_done in [true, false] {
+            let paused = wish(&until(queued(), step), Wish::Pause).work;
+            let found = if is_done && step != Step::Push {
+                Found::Done(good(&paused))
+            } else {
+                Found::NotDone
+            };
+            let sent = send_on_folder(&paused, 7);
+            let work = super::support::send(&sent, &finds(&sent, found)).work;
+            assert_eq!(
+                told_before_push(work.clone()),
+                built_once,
+                "{step:?} {is_done}"
+            );
+            let done = checking(work);
+            assert!(done.has_done(OrderId(1)), "{step:?} {is_done}");
+        }
+    }
+}
+
+fn send_on_folder(work: &Work, number: u64) -> Work {
+    let notes = vec![on_folder(number)];
+    let text = String::new();
+    wish(work, Wish::SendNotes { text, notes }).work
+}
+
+/// It is at work on the first one, and has come to its end when the second one is there.
+#[test]
+fn a_second_note_is_built_before_the_push_too() {
+    let paused = wish(&until(queued(), Step::Test), Wish::Pause).work;
+    let build = until(send_on_folder(&paused, 7), Step::Build);
+    let paused = wish(&build, Wish::Pause).work;
+    let end = Found::Done(good(&paused));
+    let sent = send_on_folder(&paused, 8);
+    let work = super::support::send(&sent, &finds(&sent, end)).work;
+    assert_eq!(told_before_push(work), [(Step::Build, 1)]);
+}
+
+/// Nobody knows whether the user has done it there, so the agent looks.
+#[test]
+fn a_note_is_built_before_the_push_after_the_user_had_the_folder() {
+    let paused = wish(&until(queued(), Step::Test), Wish::Pause).work;
+    let end = Found::Done(good(&paused));
+    let tested = super::support::send(&paused, &finds(&paused, end)).work;
+    let sent = send_on_folder(&tested, 7);
+    assert_eq!((sent.phase, &sent.step), (Phase::Doing(Step::Build), &None));
+    let back = hand_back(&wish(&sent, Wish::TakeOver).work).work;
+    assert_eq!(back.phase, Phase::Doing(Step::Test));
+    assert_eq!(told_before_push(back), [(Step::Build, 1)]);
+}
+
+/// Then nobody knows which files were there in between. So the user is asked about the note
+/// before anything is pushed.
+#[test]
+fn a_note_is_a_question_before_the_push_if_the_user_took_the_folder_from_a_build() {
+    let paused = wish(&until(queued(), Step::Test), Wish::Pause).work;
+    let build = until(send_on_folder(&paused, 7), Step::Build);
+    let taken = wish(&build, Wish::TakeOver).work;
+    let taken = super::support::send(&taken, &ends(&taken, StepEnd::Stopped)).work;
+    let mut work = hand_back(&taken).work;
+    while work.hold.is_none() {
+        work = super::support::send(&work, &well(&work)).work;
+    }
+    assert_eq!(work.pushed, None);
+    assert!(
+        matches!(&work.hold, Some(Hold::Needs(Need::NoProgress { open, .. })) if open.len() == 1),
+        "{:?}",
+        work.hold
+    );
+    assert_eq!(told_before_push(wish(&work, Wish::Go).work), []);
+}
+
+/// "Ready to push" would be wrong as long as a note waits.
+#[test]
+fn a_work_that_asks_before_it_pushes_builds_the_note_first() {
+    let rules = LoopRules {
+        ask_before_push: true,
+        ..LoopRules::default()
+    };
+    let paused = wish(&until(queued(), Step::Commit), Wish::Pause).work;
+    let mut work = send_on_folder(&paused, 7);
+    let mut builds = 0;
+    while work.hold.is_none() {
+        let next = next(&work, &well(&work), &rules, now());
+        let is_build = |record: &StepRecord| record.step == Step::Build;
+        builds += usize::from(matches!(&next.order, Some(Order::Do(record)) if is_build(record)));
+        work = next.work;
+    }
+    assert_eq!((builds, &work.hold), (1, &Some(Hold::AskPush)));
+    assert_eq!(work.open, []);
+    let pushes = next(&work, &Event::User(Wish::Go), &rules, now()).work;
+    assert_eq!(pushes.step.map(|record| record.step), Some(Step::Push));
+}
+
+/// GitHub has the branch by then, so another round tells the agent as always.
+#[test]
+fn a_push_that_has_arrived_is_not_built_again() {
+    let paused = wish(&until(queued(), Step::Push), Wish::Pause).work;
+    let end = Found::Done(good(&paused));
+    let sent = send_on_folder(&paused, 7);
+    let work = super::support::send(&sent, &finds(&sent, end)).work;
+    let waits = checking(work);
+    assert!(waits.pr.is_some());
+    assert_eq!(waits.open.len(), 1);
+    assert!(!waits.has_done(OrderId(1)));
+}
+
+/// Its tests may have ended well, and then the fix is pushed before the next one begins.
+#[test]
+fn after_the_first_push_the_step_that_was_paused_ends_first() {
+    let fix = until(wish(&clean_work(), send("", [7])).work, Step::Fix);
+    for step in [Step::Test, Step::Inspect] {
+        let paused = wish(&until(fix.clone(), step), Wish::Pause).work;
+        let next = wish(&paused, send("", [8]));
+        let looks = matches!(&next.order, Some(Order::LookUp(record)) if record.step == step);
+        assert!(looks, "{step:?}: {:?}", next.order);
+        assert_eq!(next.work.phase, Phase::Doing(step));
+    }
+}
+
+/// What was in no commit then is in one now, and more can have changed with it.
+#[test]
+fn a_note_on_the_files_is_older_than_any_push() {
+    let work = clean_work();
+    assert!(work.is_ahead_of(&on_folder(7)));
+    let pushed = None;
+    assert!(!Work { pushed, ..work }.is_ahead_of(&on_folder(7)));
 }
 
 /// Those that it hasn't done yet count too.

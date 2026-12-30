@@ -31,6 +31,8 @@ pub enum Step {
     Open,
     AskCopilot,
     Review,
+    /// An agent starts the app and tries it, once nothing else is left to do.
+    Try,
     /// Writes our part of the text of the pull request.
     Describe,
     /// Changes the title of the pull request after a check has refused it.
@@ -59,6 +61,7 @@ impl Step {
                 | Self::Reply
                 | Self::Build
                 | Self::Review
+                | Self::Try
                 | Self::Fix
         )
     }
@@ -66,13 +69,16 @@ impl Step {
     /// Whether an agent does it that only judges what others write. It gets a conversation
     /// of its own, so that neither of them can talk the other into something.
     pub fn is_apart(self) -> bool {
-        matches!(self, Self::Readiness | Self::Agree | Self::Review)
+        matches!(
+            self,
+            Self::Readiness | Self::Agree | Self::Review | Self::Try
+        )
     }
 
     /// Whether the agent does it that the settings name for reviews, which can be another
     /// program than the one that writes.
     pub fn is_by_reviewer(self) -> bool {
-        matches!(self, Self::Agree | Self::Review)
+        matches!(self, Self::Agree | Self::Review | Self::Try)
     }
 
     /// Whether agents only settle in it how the criteria will be checked.
@@ -250,6 +256,10 @@ pub enum Yield {
     /// The review has an answer that we could use. Its findings come with the
     /// facts.
     Reviewed,
+    /// The same for a trial of the app.
+    Tried,
+    /// The settings don't say any more how to start the app.
+    NothingToTry,
     MergedMain(Merged),
 }
 
@@ -289,12 +299,21 @@ pub struct Spent {
     pub seconds: u64,
     /// `None` if the program doesn't say.
     pub turns: Option<u64>,
+    /// All that went through the model, also what came from a cache.
     pub tokens: Option<u64>,
+    /// How many of them came from a cache, which costs far less. `None` if nobody knows that
+    /// for all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached: Option<u64>,
     /// In millionths of a dollar, as the program estimates it.
     pub micro_dollars: Option<u64>,
     /// `false` if a part of it has no known price, so that it cost more.
     #[serde(default)]
     pub is_price_complete: bool,
+    /// How many tokens the parts without a known price took. `None` for one step alone, and for
+    /// a sum from an older version. See [`Self::unpriced`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unpriced: Option<u64>,
 }
 
 /// Nothing, which costs nothing.
@@ -304,8 +323,10 @@ impl Default for Spent {
             seconds: 0,
             turns: None,
             tokens: None,
+            cached: None,
             micro_dollars: None,
             is_price_complete: true,
+            unpriced: None,
         }
     }
 }
@@ -317,8 +338,10 @@ impl Spent {
         seconds: 0,
         turns: None,
         tokens: None,
+        cached: None,
         micro_dollars: Some(0),
         is_price_complete: true,
+        unpriced: None,
     };
 
     /// Both together. If one is unknown, the known one counts, so the sum may
@@ -333,9 +356,25 @@ impl Spent {
             seconds: self.seconds.saturating_add(other.seconds),
             turns: add(self.turns, other.turns),
             tokens: add(self.tokens, other.tokens),
+            cached: match (self.tokens, other.tokens) {
+                (_, None) => self.cached,
+                (None, _) => other.cached,
+                (Some(_), Some(_)) => {
+                    let both = self.cached.zip(other.cached);
+                    both.map(|(one, other)| one.saturating_add(other))
+                }
+            },
             micro_dollars: add(self.micro_dollars, other.micro_dollars),
             is_price_complete: self.is_price_complete && other.is_price_complete,
+            unpriced: Some(self.unpriced().saturating_add(other.unpriced())),
         }
+    }
+
+    /// The tokens of the parts whose price nobody knows. No limit in dollars holds these. In a
+    /// sum from an older version, any part can be one of them, so all count.
+    pub fn unpriced(self) -> u64 {
+        let of_all = || (!self.is_price_complete).then_some(self.tokens).flatten();
+        self.unpriced.or_else(of_all).unwrap_or(0)
     }
 }
 
@@ -383,6 +422,10 @@ pub struct StepRecord {
     /// agent keeps its slot.
     #[serde(default)]
     pub is_gone: bool,
+    /// Its program ended, or the engine did, before anybody heard how it went. A pause that comes
+    /// later doesn't change that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_lost: bool,
     /// What was said when it failed, until a look shows whether it did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,

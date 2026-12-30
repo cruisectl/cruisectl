@@ -30,20 +30,27 @@ use crate::pty::Network;
 use crate::pty::tests::fake::{script, wait_until};
 
 mod at_commit;
+mod changes;
 mod crashes;
 mod failures;
+pub(in crate::engine::hosting) mod finished;
+mod fix;
+mod guide;
 mod half_merge;
 mod leftovers;
 mod live;
 mod logins;
 mod main_tests;
+mod make_fix;
 mod part;
 mod prepare;
+mod push;
 mod put_aside;
 mod reviews;
 mod texts;
+mod try_place;
 
-const BRANCH: &str = "feat/PAY-142-round-totals";
+pub(in crate::engine::hosting) const BRANCH: &str = "feat/PAY-142-round-totals";
 
 /// The commit, if nothing of the main branch was missing.
 fn made(committed: Result<LoopCommit, Failure>) -> Option<Sha> {
@@ -62,7 +69,7 @@ pub struct Site {
 }
 
 impl Site {
-    async fn new() -> Self {
+    pub(in crate::engine::hosting) async fn new() -> Self {
         Self::with("").await
     }
 

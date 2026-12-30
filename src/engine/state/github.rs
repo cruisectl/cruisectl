@@ -22,6 +22,7 @@ impl State {
         }
         if old == Some(OldGitHub::All) {
             self.empty_said();
+            self.empty_rules();
         } else {
             self.github = Hub::of_saved(GitHubData {
                 me: self.loaded(Source::SavedPrs, self.store.load()).pop(),
@@ -89,6 +90,7 @@ impl State {
         if let Some(me) = self.github.data.me.clone().filter(was_other) {
             self.keep_only_said_to(&me);
             self.keep_only_comments_of(&me);
+            self.keep_only_rules_of(&me);
             self.delete_github_of_others(me);
         } else if self.trouble.is_in(Source::OldGitHub) && !self.store.waits(Source::OldGitHub) {
             // One that waits does more than this, so it keeps its place.
@@ -99,6 +101,7 @@ impl State {
         if is_new || self.trouble.is_in(Source::SavedPrs) {
             self.save_github();
         }
+        self.move_folder_notes();
         self.settle_turns(&doubtful);
     }
 
@@ -116,6 +119,7 @@ impl State {
         self.github.empty();
         self.empty_said();
         self.empty_comments();
+        self.empty_rules();
         self.trouble.forget(Source::GitHub);
         self.delete_old_github(Store::forget_github);
         // Otherwise a save that still waits would bring it back.

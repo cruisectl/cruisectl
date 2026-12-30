@@ -52,8 +52,10 @@
 //!   If a new version makes it in another way, every folder looks changed.
 //! - `Readiness`, `Plan`, `Agree`, `Reply` and `Review` only read.
 //! - A review reads `before.head`, which is the pushed commit.
+//! - `Try` works in a copy of `before.head`, the pushed commit, and nothing of it gets into the
+//!   work folder.
 //! - The facts are from after the last push, and `findings` is `None` until our
-//!   review of exactly that commit has been read.
+//!   review of exactly that commit has been read. The same is true of the findings of a trial.
 
 mod accidents;
 mod agree;
@@ -72,6 +74,7 @@ mod noted;
 mod order_text;
 mod own_words;
 mod page;
+mod part;
 mod pick;
 mod points;
 mod progress;
@@ -91,6 +94,7 @@ mod tests;
 mod text;
 mod tidying;
 mod title;
+mod trying;
 mod turn;
 mod user;
 mod view;
@@ -122,13 +126,15 @@ pub use next::next;
 pub use noted::{LONGEST_NOTED, MOST_NOTED, MOST_SEEN_NOTES, NotNoted, Noted, RefusedNote};
 pub use order_text::{
     FixAnswers, FixOrder, LOST_PART, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold,
-    PointFacts, answers_shape, fix_order, needs_code, read_answers, settle_findings, words_order,
+    PointFacts, answers_shape, fix_order, needs_code, notes_order, read_answers, settle_findings,
+    words_order,
 };
 pub use own_words::OwnWords;
 pub use page::{
-    CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd,
-    Tried, WorkPage,
+    CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenFinding, SeenNote, SeenPlan,
+    SeenReview, SeenTests, TestsEnd, Tried, WorkPage,
 };
+pub use part::{Part, PartEnd, PartOf, PartState};
 pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub(super) use points::each_once;
 pub use points::{failed_checks, page_of};
@@ -138,7 +144,7 @@ pub use readiness::CheckWord;
 pub use recover::{after_restart, inspect_anew};
 pub use rules::{
     CHECK_SHARE, FACTS_EVERY, LoopLimits, LoopRules, MERGES, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
-    TRIES,
+    TRIALS, TRIES,
 };
 pub use running::{Act, AgentNow, Deed, Running};
 pub use settle::{
@@ -154,6 +160,7 @@ pub use step::{
 
 pub use tidying::{TakeLess, Tidying};
 pub use title::refusing_title;
+pub use trying::TrialFacts;
 pub use view::{HandOver, RunNotes, UserWish, WorkRequest, WorkView};
 pub use whole::in_few_words;
 

@@ -68,14 +68,20 @@ impl App {
             // The way back is for no item, and it would move the numbers of the others.
             optional.retain(|hint| hint.target != Some(Target::Cmd(Cmd::Back)));
         }
+        let is_move = |hint: &Hint| hint.target == Some(Target::Cmd(Cmd::Status));
+        let has_move = optional.iter().any(is_move);
         let entry = |hint: Hint| {
+            if is_move(&hint) {
+                // Here is room to say where to.
+                return self.column_entry();
+            }
             let label = format!("{} ({})", hint.what, hint.keys);
             let target = hint.target.filter(|target| subject.is_meant_by(target));
             Some((label, target?))
         };
         let entries = optional.into_iter().filter_map(entry);
         let entries = entries.chain(self.undo_entry());
-        let entries = entries.chain(self.column_entry());
+        let entries = entries.chain(self.column_entry().filter(|_| !has_move));
         let entries = entries.chain(self.link_entry());
         let entries = entries.chain(self.run_entries());
         let entries = entries.chain(self.pr_entries());
@@ -84,6 +90,7 @@ impl App {
         let entries = entries
             .chain(self.improve_entry())
             .chain(self.advice_entries())
+            .chain(self.parts_entry())
             .chain(self.answers_entry())
             .chain(self.ready_entries());
         let title = subject.name().unwrap_or_else(|| "What to do".into());

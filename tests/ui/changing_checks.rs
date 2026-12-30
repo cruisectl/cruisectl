@@ -229,7 +229,7 @@ fn what_the_user_wrote_is_only_thrown_away_after_a_yes() {
         }
         ui.key(ESC);
         assert_eq!(
-            ui.shows("Throw away what you wrote?"),
+            ui.shows("Throw your text away?"),
             asks,
             "{field:?}\n{}",
             ui.text()

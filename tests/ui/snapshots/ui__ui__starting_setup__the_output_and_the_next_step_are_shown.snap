@@ -4,25 +4,25 @@ expression: ui.text()
 ---
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
- ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
- │  Repo     ← shop/billing-api (1 of 2) →                                    │
- │  Agent    Claude Code                                                      │
- │  Story    ← goes from To Do to In Progress →                               │
- │  Branch   feat/PAY-155-cache-customer-lookup                               │
- │  Commits  Robin Example <12345678+robin-example@users.noreply.github.com>  │
- │                                                                            │
- │  You tell the agent:                                                       │
- │  Work on the story.                                                        │
- │  Don't push.                                                               │
- │ ❯The setup wrote this (rows 38 to 40 of 40):                               │
- │  npm says 38                                                               │
- │  npm says 39                                                               │
- │  npm says 40                                                               │
- │ The setup "npm ci" failed with exit code 1, so no agent has started. It    │
- │ could not reach everything: example.com isn't on the list of allowed       │
- │ hosts. If it needs a server, add it to "package_servers" in your settings. │
- │ The branch was on GitHub already.                                          │
- │ Ctrl+s Start   Tab Next   Ctrl+e Editor   Esc Cancel                       │
- └────────────────────────────────────────────────────────────────────────────┘
+ Start an agent for PAY-155
+   Repo     ← shop/billing-api (1 of 2) →
+   Agent    Claude Code
+   Story    ← goes from To Do to In Progress →
+   Branch   feat/PAY-155-cache-customer-lookup
+   Commits  Robin Example <12345678+robin-example@users.noreply.github.com>
+
+   You tell the agent:
+   Work on the story.
+   Don't push.
+ ❯ The setup wrote this (rows 38 to 40 of 40):
+   npm says 38
+   npm says 39
+   npm says 40
+   The setup "npm ci" failed with exit code 1, so no agent has started. It
+   could not reach everything: example.com isn't on the list of allowed hosts.
+   If it needs a server, add it to "package_servers" in your settings.
+   The branch was on GitHub already.
+   Start the agent   Ctrl+s or F2
+ Ctrl+s Start   Tab Next   ← Fold   Ctrl+e Editor   Esc Cancel
 
                                                                 synced just now

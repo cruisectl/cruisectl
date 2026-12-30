@@ -8,9 +8,23 @@ use crate::domain::agreed::Agreed;
 use crate::domain::weakened::WeakId;
 use crate::domain::{Gap, PrId, ReadyAnswer, RemarkId, Sha};
 
-/// A finding of our own reviewer.
+/// A finding of our own reviewer, or of an agent that has tried the app.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct FindingId(pub String);
+
+/// Before the ID of what a trial has found. The one of a review is only a hash.
+const OF_TRIAL: &str = "trial/";
+
+impl FindingId {
+    pub(in crate::domain) fn of_trial(hash: &str) -> Self {
+        Self(format!("{OF_TRIAL}{hash}"))
+    }
+
+    /// Whether the app has shown it, so that only another trial can tell what became of it.
+    pub fn is_of_trial(&self) -> bool {
+        self.0.starts_with(OF_TRIAL)
+    }
+}
 
 /// An order of the user. The work counts them, and no number comes twice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -117,6 +131,12 @@ pub enum Need {
     NoChange,
     /// The whole work reached its limit.
     WorkLimit(LimitKind),
+    /// Too many tokens went through models whose price nobody tells.
+    TokensUsed {
+        /// So many in the whole work.
+        used: u64,
+        limit: u64,
+    },
     RoundsUsed(Vec<Open>),
     NoProgress {
         sign: Standstill,
@@ -133,6 +153,8 @@ pub enum Need {
     MergesUsed,
     /// Our reviewer read as many commits as it may without the user.
     ReviewsUsed,
+    /// The app was tried as often as it may without the user.
+    TrialsUsed,
     /// The agent has rejected these, and our reviewer still holds them up. The user decides
     /// about each.
     Disputed(Vec<Open>),
@@ -175,6 +197,16 @@ pub enum Need {
     /// The team has the pull request, and these came up since.
     NotCleanWithTeam(Vec<Open>),
     WaitedTooLong(Why),
+    /// This part of the work, which was split, was dropped or its pull request was closed.
+    PartDropped {
+        number: u8,
+        of: u8,
+    },
+    /// The same if the work of the part isn't there any more, so nobody knows how it ended.
+    PartGone {
+        number: u8,
+        of: u8,
+    },
     /// The parts of the saved work that this version can't read.
     NotReadable(Vec<String>),
 }
@@ -347,7 +379,7 @@ pub enum Why {
     Answers,
     /// GitHub doesn't answer, or not completely.
     Unreachable,
-    /// Jira hasn't told the type of the story, which a new title needs.
+    /// Nobody has told the type of the story, which a new title needs.
     Jira,
     /// Something of our own can't be read, such as the settings.
     OwnData,
@@ -357,4 +389,9 @@ pub enum Why {
     OtherHead,
     /// Nobody can tell yet how a step ended.
     StepUnclear,
+    /// The work was split, and this part comes first.
+    Part {
+        number: u8,
+        of: u8,
+    },
 }

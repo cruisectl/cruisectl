@@ -4,15 +4,14 @@ use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::fields::{EDIT, Fields, SEND};
-use super::start::page::{Page, draw_long_trouble, hint};
+use super::fields::{EDIT, Fields};
+use super::start::page::{Page, draw_long_trouble, hint, that_fit};
 use super::{After, Form, FormStep, Opened};
 use crate::domain::{
     Cleanliness, Content, Deed, MergeMethod, MergePlan, MergeState, MergeWay, Pr, PrId, Sha,
     Snapshot, StoryKey, Subject, in_quotes,
 };
 use crate::ui::app::hints::Hint;
-use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::text::clean;
 
@@ -20,7 +19,7 @@ const HOW: &str = "How";
 const TITLE: &str = "Title";
 const TEXT: &str = "Text";
 /// So many reasons leave room for the rest. The question before the merge has all of them.
-const MOST_REASONS: usize = 3;
+pub(super) const MOST_REASONS: usize = 3;
 /// If it can't be merged, there is nothing else to show.
 const MORE_REASONS: usize = 8;
 const NEW_COMMITS: &str = "New commits came since you looked. Close this and look at them first.";
@@ -191,7 +190,7 @@ impl MergeForm {
     fn show(&mut self, place: usize) {
         self.shown = place;
         let Some(way) = self.ways.get(place).filter(|_| !self.has_queue()) else {
-            self.fields = Fields::default();
+            self.fields = Fields::default().and_send();
             return;
         };
         let names = self.ways.iter().map(|way| name_of(way.method)).collect();
@@ -201,10 +200,12 @@ impl MergeForm {
             MergeMethod::Merge | MergeMethod::Squash => {
                 fields.line(TITLE, &way.title).long(TEXT, &way.body)
             }
-        };
+        }
+        .and_send();
     }
 
-    fn about(&self) -> Vec<String> {
+    /// `room` is the most reasons that a list may show.
+    fn about(&self, room: usize) -> Vec<String> {
         let Some(plan) = &self.plan else {
             return Vec::new();
         };
@@ -235,8 +236,8 @@ impl MergeForm {
         } else {
             MOST_REASONS
         };
-        about.extend(listed(&reasons, most));
-        let doubts = doubts(&plan.clean, &self.head);
+        about.extend(listed(&reasons, most.min(room)));
+        let doubts = doubts(&plan.clean, &self.head, room);
         about.extend(doubts);
         if plan.has_queue && !plan.is_stacked {
             about.push(
@@ -259,14 +260,21 @@ impl MergeForm {
         about
     }
 
-    fn hints(&self) -> Vec<Hint> {
-        let what = if self.has_queue() {
+    fn can_send(&self) -> bool {
+        self.plan.is_some() && self.refusal().is_none()
+    }
+
+    fn verb(&self) -> &'static str {
+        if self.has_queue() {
             "Into the queue"
         } else {
             "Merge"
-        };
-        let can_send = self.plan.is_some() && self.refusal().is_none();
-        let send = can_send.then(|| Hint::new("Ctrl+s", what, Target::Key(SEND)));
+        }
+    }
+
+    fn hints(&self) -> Vec<Hint> {
+        let can_send = self.can_send();
+        let send = self.fields.send_hint(self.verb()).filter(|_| can_send);
         let fields = self.fields.hints().into_iter().filter(|_| can_send);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         send.into_iter().chain(fields).chain([close]).collect()
@@ -324,7 +332,7 @@ fn name_of(method: MergeMethod) -> &'static str {
 }
 
 /// Whether it is clean, with what speaks against that.
-pub(super) fn doubts(clean: &Cleanliness, head: &Sha) -> Vec<String> {
+pub(super) fn doubts(clean: &Cleanliness, head: &Sha, most: usize) -> Vec<String> {
     let (first, all) = match clean {
         Cleanliness::Clean(its) if its == head => return vec!["It is clean.".into()],
         Cleanliness::Clean(_) => return vec!["Nobody knows whether it is clean.".into()],
@@ -340,11 +348,17 @@ pub(super) fn doubts(clean: &Cleanliness, head: &Sha) -> Vec<String> {
     };
     [first.to_string()]
         .into_iter()
-        .chain(listed(&all, MOST_REASONS))
+        .chain(listed(&all, most.min(MOST_REASONS)))
         .collect()
 }
 
 fn listed(all: &[String], most: usize) -> Vec<String> {
+    match (most, all.len()) {
+        (0, 0) => return Vec::new(),
+        (0, 1) => return vec!["- 1 reason. A larger window shows it.".into()],
+        (0, count) => return vec![format!("- {count} reasons. A larger window shows more.")],
+        _ => {}
+    }
     let mut shown: Vec<_> = all
         .iter()
         .map(|text| format!("- {}", clean(text)))
@@ -359,10 +373,21 @@ fn listed(all: &[String], most: usize) -> Vec<String> {
 
 impl Form for MergeForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
+        // With a refusal nobody sees the fields. Otherwise the reasons give way to them and to
+        // the row that sends them.
+        let (below, least_inside) = match self.refusal() {
+            Some(_) => (0, 0),
+            None => (self.fields.good_rows() + 1, self.fields.least_rows()),
+        };
         let page = Page {
             title: &format!("Merge {} {}", self.pr, self.name),
-            about: &self.about(),
+            about: &that_fit(area, below, MORE_REASONS, |most| self.about(most)),
+            least_inside,
             problem: self.problem.or_else(|| self.refusal()),
+            send: self
+                .fields
+                .send_row(self.verb())
+                .filter(|_| self.can_send()),
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
@@ -373,15 +398,20 @@ impl Form for MergeForm {
         }
     }
 
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.fields.sends(key)
+    }
+
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         self.problem = None;
         if key.code == KeyCode::Esc {
             return FormStep::Close;
-        } else if key == SEND {
+        } else if self.fields.sends(key) {
             return self.send();
         } else if let Some(text) = self.fields.to_edit().filter(|_| key == EDIT) {
             return FormStep::Edit(text);
         }
+        self.problem = self.fields.stops_enter(key);
         self.fields.on_key(key);
         self.turn();
         FormStep::Stay
@@ -395,6 +425,10 @@ impl Form for MergeForm {
 
     fn on_point(&mut self, text: &str, limit: usize, column: usize) {
         self.fields.on_point(text, limit, column);
+    }
+
+    fn fields(&mut self) -> Option<&mut Fields> {
+        Some(&mut self.fields)
     }
 
     fn on_paste(&mut self, text: &str) {

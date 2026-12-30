@@ -30,8 +30,10 @@ use super::weakened::FilePair;
 use super::work::FindingId;
 use crate::clean::clean;
 use crate::domain::pr_text::{code_without_secrets, cut_before_hidden};
+pub(super) use carry::{Now, Word, seen_again};
 pub(super) use findings::object;
 pub use findings::{NoReview, read_review, shape};
+pub(super) use places::hash;
 
 /// More new findings than this are only counted. Those that matter come first.
 pub const MOST_FINDINGS: usize = 50;
@@ -172,7 +174,7 @@ pub enum PlaceFound {
 pub enum Weight {
     /// Only shown. The writer isn't asked to do anything about it.
     Low,
-    /// It makes the story wrong, unsafe or untrue.
+    /// Somebody would notice it or lose something, or the change isn't what it says.
     High,
 }
 
@@ -271,7 +273,7 @@ impl Said {
 
     /// All of the text in one line. The end of a private key is only found as long as each of
     /// its lines stands alone, so that is hidden before.
-    fn whole(text: &str) -> String {
+    pub(in crate::domain) fn whole(text: &str) -> String {
         let in_line = |text: &str| {
             let text = clean(text);
             text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -305,12 +307,23 @@ impl AiFinding {
     }
 
     /// Whether it still speaks against the change.
-    fn stands(&self) -> bool {
+    pub fn stands(&self) -> bool {
         match (&self.decision, &self.state) {
             (Some(Decision::Rejects(_)), _) | (_, FindingState::Gone { .. }) => false,
             (None, FindingState::Rejected { reply, .. }) => *reply != Reply::Agrees,
             _ => true,
         }
+    }
+
+    /// Whether the writer has rejected it, and whoever found it hasn't taken it back. Only the
+    /// user can decide about it.
+    pub fn is_disputed(&self) -> bool {
+        self.is_rejected(Reply::No)
+    }
+
+    /// Whether the writer has rejected it, and nobody has looked at that yet.
+    pub fn is_unanswered(&self) -> bool {
+        self.is_rejected(Reply::NotYet)
     }
 
     /// Whether it is important, the writer has rejected it with this reply, and
@@ -336,14 +349,14 @@ impl ReviewAnswer {
     /// back. Only the user can decide about them.
     pub fn disputes(&self) -> Vec<&AiFinding> {
         let all = self.findings.iter();
-        all.filter(|one| one.is_rejected(Reply::No)).collect()
+        all.filter(|one| one.is_disputed()).collect()
     }
 
     /// The findings that the writer has rejected since the last review. They need
     /// one more, also if the commit is still the same.
     pub fn unanswered(&self) -> Vec<&AiFinding> {
         let all = self.findings.iter();
-        all.filter(|one| one.is_rejected(Reply::NotYet)).collect()
+        all.filter(|one| one.is_unanswered()).collect()
     }
 
     /// Whether no finding stands in the way of `head`. It says nothing about the

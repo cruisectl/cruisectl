@@ -278,12 +278,12 @@ fn a_message_that_offers_an_action_can_be_clicked() {
 
     let mut ui = Ui::demo();
     ui.command(":nonsense");
-    ui.click("Press ? for help");
-    assert!(ui.shows("Commands"), "{}", ui.text());
+    ui.click(":help lists all");
+    assert!(ui.shows("Half a page down"), "{}", ui.text());
 
     let mut ui = Ui::demo();
     ui.keys("q");
-    assert_eq!(ui.click("Type :q to quit"), [Effect::Quit]);
+    assert_eq!(ui.click("Type :qa to quit"), [Effect::Quit]);
 
     let mut ui = open(":pipelines", snapshot());
     ui.keys("l");

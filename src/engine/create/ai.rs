@@ -12,15 +12,19 @@ mod compare;
 mod consent;
 mod hints;
 mod improve;
+mod inquiry;
 mod notes;
 mod older;
 mod outcome;
+mod promise;
 mod rejected;
 mod replies;
+mod repo_rules;
 mod report;
 mod rules;
 mod same_note;
 mod secrets;
+mod slides;
 mod split;
 mod suggest;
 mod take_back;
@@ -46,9 +50,17 @@ use crate::story_draft::Draft;
 use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
 use self::replies::ForAuthor;
-pub(in crate::engine) use self::rules::are_all_local;
+use self::repo_rules::ForRepo;
+pub(in crate::engine) use self::rules::{are_all_local, stays_here};
+use self::slides::WantedSlides;
 use self::split::ForSplit;
 pub(super) use self::suggest::Look;
+
+// Which AI may read the issues of a repo.
+pub(in crate::engine) use self::rules::{
+    issues_stay_here, leave_out_titles, may_read_all, projects_beside, unknown_issues_stay_here,
+    why_no_issue,
+};
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
 const NO_AI: &str = "No AI can write stories here.";
@@ -116,26 +128,49 @@ impl Engine {
                 agreed,
             } => {
                 let wanted = ForReviewer { pr, head };
-                Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
+                Box::pin(self.ask_about_code(account, id, &wanted, agreed.as_ref())).await
             }
             AiRequest::Split {
                 id,
                 pr,
                 head,
                 agreed,
+                gives_up,
             } => {
-                let wanted = ForSplit { pr, head };
-                Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
+                let wanted = ForSplit { pr, head, gives_up };
+                Box::pin(self.ask_about_code(account, id, &wanted, agreed.as_ref())).await
             }
             AiRequest::Replies { id, pr, agreed } => {
                 let wanted = ForAuthor { pr };
-                Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
+                Box::pin(self.ask_about_code(account, id, &wanted, agreed.as_ref())).await
+            }
+            AiRequest::Rules { id, repo, agreed } => {
+                let wanted = ForRepo::new(repo);
+                Box::pin(self.ask_about_code(account, id, &wanted, agreed.as_ref())).await
+            }
+            AiRequest::DeclineRule { repo, rule } => {
+                self.decide_about_rule(&repo, &rule, true)?;
+                Ok(StoryAnswer::Done(String::new()))
+            }
+            AiRequest::TakeBackRule { repo, rule } => {
+                self.decide_about_rule(&repo, &rule, false)?;
+                Ok(StoryAnswer::Done(String::new()))
             }
             AiRequest::Report { id, page, agreed } => {
                 Box::pin(self.tell_report(account, id, &page, agreed.as_ref())).await
             }
+            AiRequest::Slides {
+                id,
+                goal,
+                stories,
+                agreed,
+            } => {
+                let wanted = WantedSlides { goal, stories };
+                Box::pin(self.write_slides(account, id, wanted, agreed.as_ref())).await
+            }
             AiRequest::PutAway(wish) => self.put_away(&wish),
             AiRequest::PutReplyAway(wish) => self.put_reply_away(&wish),
+            AiRequest::ChangeSplit(change) => self.change_split(*change),
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,

@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::findings::Findings;
 use super::outside::Failure;
 use super::seen_notes::seen_notes;
-use super::settle::to_settle;
+use super::settle::{safe_review, to_settle};
 use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines, cut_after};
 use crate::domain::Readiness;
@@ -67,6 +67,9 @@ impl Works {
             }
             _ => Ok(LostInMerge::default()),
         };
+        page.review = Findings::of(&findings, &saved.work)
+            .seen_review(&saved.work)
+            .map(safe_review);
         page.to_settle = to_settle(&saved, &findings, &lost);
         let asked = page.to_settle.as_ref().map(|asked| &asked.what);
         let has_findings = matches!(
@@ -128,6 +131,7 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         earlier,
         words: words.map(|words| clean_lines(words.as_str())),
         to_settle: None,
+        review: None,
         plan,
         setup,
         tests,
@@ -197,9 +201,10 @@ fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
             }
             (StepPart::Ended { result, spent, at }, Some(place)) => {
                 let task = tasks.get(&line.step);
-                let end = Some((&result, spent.as_ref()));
+                let end = Some((&result, spent.as_deref()));
                 steps[place].tried = task.and_then(|task| tried(task, end));
                 let how = how_ended(result);
+                let spent = spent.map(|spent| *spent);
                 steps[place].end = Some(PastEnd { at, how, spent });
             }
             // It goes on after a look, or nobody can read how it began.

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{OutOfMemory, Spent, Step, ToSettle};
+use crate::domain::review::{AiFinding, Described, LeftOut};
 
 /// All of its texts are safe to show.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +25,8 @@ pub struct WorkPage {
     pub words: Option<String>,
     /// If it asks for more than a yes to go on.
     pub to_settle: Option<ToSettle>,
+    /// `None` if none of our own reviewers has looked at it yet.
+    pub review: Option<SeenReview>,
     pub plan: Option<SeenPlan>,
     /// The last setup of its work folder.
     pub setup: Option<SeenTests>,
@@ -48,6 +51,42 @@ impl fmt::Debug for WorkPage {
             .field("steps", &self.steps.len())
             .finish_non_exhaustive()
     }
+}
+
+/// The newest review by an agent that cruisectl has started, with what became of it since.
+/// Comments of others aren't in here, also if this agent was asked about them.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenReview {
+    /// The program that reviewed. `None` if nobody knows.
+    pub by: Option<String>,
+    /// The short name of the commit that it has read. `None` if the review can't be read.
+    pub commit: Option<String>,
+    /// cruisectl has pushed another commit by now. It may not know those of others.
+    pub is_old: bool,
+    /// All that was ever found, also what is settled.
+    pub findings: Vec<SeenFinding>,
+    /// `None` if it didn't get the description, or if nobody knows.
+    pub description: Option<Described>,
+    /// What it said besides that was only counted.
+    pub left_out: LeftOut,
+    /// A part of it, or of what became of it, can't be read any more.
+    pub has_lost_parts: bool,
+}
+
+/// Its texts must not get into a log.
+impl fmt::Debug for SeenReview {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SeenReview")
+            .field("findings", &self.findings.len())
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenFinding {
+    pub finding: AiFinding,
+    /// The words of the criterion that isn't met because of it, as far as they are known.
+    pub criterion: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +212,9 @@ pub struct SeenTests {
     pub how: TestsEnd,
     /// The end of what they wrote.
     pub output: String,
+    /// The row of `output` where they begin to say what failed, from 0. `None` if they failed
+    /// without a clear word, or if they passed.
+    pub failed_at: Option<usize>,
     /// What the sandbox kept from them.
     pub blocked: Vec<String>,
     /// Nothing limited their memory.
@@ -211,6 +253,7 @@ mod tests {
             is_setup: true,
             how: TestsEnd::Code(1),
             output: "a secret".into(),
+            failed_at: None,
             blocked: vec!["a secret".into()],
             is_memory_open: false,
             at: Timestamp::UNIX_EPOCH,

@@ -17,6 +17,7 @@ use super::new_story::{NOT_HERE, Writing, Yes};
 use super::pasted::Texts;
 use super::posts::Posting;
 use super::questions::{Answer, Question, ToShow};
+use super::review_hints::Advice;
 use super::sprints::SprintBox;
 use super::start_agent::Starting;
 use super::typed::TypedWord;
@@ -289,7 +290,7 @@ impl Dialog {
 
     /// Whether a yes lets this request go to an AI program.
     pub fn lets_ai(&self, ask: u64) -> bool {
-        let is_it = |yes: &Answer| matches!(yes, Answer::Story(Yes::LetAi(asked)) if *asked == ask);
+        let is_it = |yes: &Answer| matches!(yes, Answer::Story(Yes::LetAi(asked) | Yes::CheckStories(asked)) if *asked == ask);
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
@@ -622,6 +623,10 @@ impl App {
             Answer::DropText => {
                 self.dialogs.pop_front();
                 self.drop_text()
+            }
+            Answer::SplitAnew(parts) => {
+                self.dialogs.pop_front();
+                self.run_advice_without(Advice::Split, Some(parts))
             }
             Answer::DropWords => {
                 self.dialogs.pop_front();

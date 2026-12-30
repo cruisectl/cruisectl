@@ -5,7 +5,8 @@ use uuid::Uuid;
 
 use super::replies::PutReplyAway;
 use super::report::PageToTell;
-use super::{PrId, PutAway, Sha, StoryKey};
+use super::rule::RuleSuggestion;
+use super::{PrId, ProposedPart, PutAway, Sha, SplitChange, StoryKey};
 
 /// The most stories that one request may make.
 pub const MOST_AI_STORIES: usize = 5;
@@ -122,6 +123,9 @@ pub enum AiRequest {
         /// The commit that the user sees. With another one, nothing is sent.
         head: Sha,
         agreed: Option<AiTarget>,
+        /// The parts that the user has changed and gives up for a new proposal. If they have
+        /// changed others, those stay.
+        gives_up: Option<Vec<ProposedPart>>,
     },
     /// Turns a page of the report into sentences. It has all that the program gets.
     Report {
@@ -130,16 +134,47 @@ pub enum AiRequest {
         page: Box<PageToTell>,
         agreed: Option<AiTarget>,
     },
+    /// Says in plain words what these finished stories have made better, for the slides of a
+    /// demo. The engine reads the stories anew.
+    Slides {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        /// That of the sprint.
+        goal: Option<String>,
+        stories: Vec<StoryKey>,
+        agreed: Option<AiTarget>,
+    },
     /// Puts a hint of [`AiRequest::Hints`] away, or brings it back. No AI hears of it.
     PutAway(Box<PutAway>),
+    /// Looks for rules that would make comments of reviews in this repo unnecessary. The
+    /// answer is only for this user, see [`Subject::Rules`](super::Subject::Rules).
+    Rules {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        repo: String,
+        agreed: Option<AiTarget>,
+    },
+    /// Never suggests this for the repo again. The newest answer has to have it.
+    DeclineRule {
+        repo: String,
+        rule: Box<RuleSuggestion>,
+    },
+    /// Takes back [`AiRequest::DeclineRule`].
+    TakeBackRule {
+        repo: String,
+        rule: Box<RuleSuggestion>,
+    },
     /// The same for an answer of [`AiRequest::Replies`].
     PutReplyAway(Box<PutReplyAway>),
+    /// Keeps the parts of a proposed split as the user has changed them. No AI hears of it.
+    ChangeSplit(Box<SplitChange>),
     /// Never suggests this title again.
     Reject { title: String },
     /// Takes back [`AiRequest::Reject`].
     Restore { title: String },
     /// Stops the AI that writes this draft, or that looks for stories, checks one,
-    /// improves one, looks at a pull request or tells a report under this ID. The note stays.
+    /// improves one, looks at a pull request or a repo, tells a report or writes slides under
+    /// this ID. The note stays.
     Stop { id: Uuid },
     /// Deletes a story that was made from this draft, if nobody changed it.
     TakeBack { id: Uuid, confirmed: bool },

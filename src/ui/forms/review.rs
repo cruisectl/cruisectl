@@ -9,12 +9,14 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
-use super::fields::{EDIT, Fields, SEND, one_row};
-use super::start::page::{Page, hint};
+use super::fields::{EDIT, Fields, beside_margin, one_row};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep, Opened};
+use crate::domain::folder_changes::FolderOwner;
 use crate::domain::pr_text::span;
 use crate::domain::{
-    Content, Deed, LineRemark, Pr, PrId, ReviewDraft, ReviewKind, Sha, Snapshot, Subject, in_quotes,
+    Changes, Content, Deed, LineRemark, NotedBranch, NotesOf, Pr, PrId, ReviewDraft, ReviewKind,
+    Sha, Snapshot, Subject, in_quotes,
 };
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
@@ -23,6 +25,7 @@ use crate::ui::screens::View;
 
 const VERDICT: &str = "Verdict";
 const TEXT: &str = "Text";
+const VERB: &str = "Send";
 const NAMES: [(ReviewKind, &str); 3] = [
     (ReviewKind::Approve, "Approve"),
     (ReviewKind::RequestChanges, "Request changes"),
@@ -31,9 +34,12 @@ const NAMES: [(ReviewKind, &str); 3] = [
 /// So many notes leave room for the text.
 const MOST_NOTES: usize = 5;
 const TAKE: KeyEvent = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
+pub(super) const NOT_OPEN: &str = "Notes on lines are for open pull requests.";
+const NO_CHANGES: &str = "The changes aren't here yet, so this can't be a note on a line.";
 const NO_PR: &str = "This pull request isn't in the list any more.";
 pub(super) const NEW_COMMITS: &str =
     "New commits came since you looked. Close this and look at them first.";
+/// Whether it is still on its way, gone or can't be read, which the page says.
 const NOT_READ: &str = "Wait until your notes are here.";
 const NOT_PLACED: &str = "Wait until the changes are here, to see where your notes belong.";
 const NO_WORDS: &str = "GitHub wants a text for this. Write one first.";
@@ -64,6 +70,17 @@ pub struct Seen {
     pub named: Option<String>,
     /// The hint of an AI under the cursor. The lines are its own then.
     pub hint: Option<SeenHint>,
+    /// The note of the user under the cursor, or that the selected lines have already. The lines
+    /// are its own then.
+    pub own: Option<OwnNote>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwnNote {
+    pub of: NotesOf,
+    pub note: LineRemark,
+    /// Whether its lines aren't in the changes any more.
+    pub is_lost: bool,
 }
 
 /// A hint that can become a part of the review.
@@ -130,6 +147,40 @@ impl FromHint {
     }
 }
 
+/// The work folder that is in front, for a note on its lines.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeenFolder {
+    pub owner: FolderOwner,
+    /// `None` as long as its changes aren't here.
+    pub branch: Option<NotedBranch>,
+    /// What to say where nothing can be written.
+    pub why_no_code: &'static str,
+}
+
+pub fn open_in_folder(folder: &SeenFolder, seen: Option<&Seen>) -> Result<Opened, String> {
+    let seen = seen.ok_or(folder.why_no_code)?;
+    let own = seen.own.as_ref().map(|own| own.of.clone());
+    let branch = || folder.branch.clone().map(NotesOf::Folder);
+    let of = own.or_else(branch).ok_or(folder.why_no_code)?;
+    let lines = (seen.lines.clone()?, seen.named.clone());
+    let changes = Subject::FolderChanges(folder.owner);
+    Ok(note::open(NotedCode { of, changes }, seen, lines))
+}
+
+/// Why nothing in front of the user can get a note.
+pub fn no_note(id: &PrId, seen: Option<&Seen>, s: &Snapshot) -> Option<&'static str> {
+    let pr = s.prs.iter().find(|pr| pr.id == *id);
+    if pr.is_none_or(|pr| !pr.is_open()) {
+        return Some(NOT_OPEN);
+    }
+    let Some(seen) = seen else {
+        return Some(NO_CHANGES);
+    };
+    // A hint for the text of the review needs no line.
+    let is_for_text = seen.hint.as_ref().is_some_and(|hint| hint.is_for_text);
+    seen.lines.as_ref().err().filter(|_| !is_for_text).copied()
+}
+
 pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<Opened, String> {
     let pr = s.prs.iter().find(|pr| pr.id == *id).ok_or(NO_PR)?;
     if !pr.is_open() {
@@ -141,20 +192,36 @@ pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<
     let verdict = match wish {
         Wish::SendToTeam => return Ok(team::open(pr, head, s)),
         Wish::Note => {
-            let hint = seen.and_then(|seen| seen.hint.as_ref());
-            if let Some(hint) = hint.filter(|hint| hint.is_for_text) {
+            let seen = seen.ok_or(note::NO_CODE)?;
+            if let Some(hint) = seen.hint.as_ref().filter(|hint| hint.is_for_text) {
                 let form = ReviewForm::new(pr, head, None, is_mine).with_hint(hint);
                 return Ok(Opened::Form(Box::new(form)));
             }
-            let lines = seen.map_or(Err(note::NO_CODE), |seen| seen.lines.clone())?;
-            let named = seen.and_then(|seen| seen.named.clone());
-            return Ok(note::open(pr, head, (lines, named), hint));
+            let lines = (seen.lines.clone()?, seen.named.clone());
+            return Ok(note::open(NotedCode::on_pr(&pr.id), seen, lines));
         }
         Wish::Approve => ReviewKind::Approve,
         Wish::RequestChanges => ReviewKind::RequestChanges,
     };
     let form = ReviewForm::new(pr, head, Some(verdict), is_mine);
     Ok(Opened::Form(Box::new(form)))
+}
+
+/// What the notes of a form are about.
+#[derive(Debug, Clone, PartialEq)]
+struct NotedCode {
+    of: NotesOf,
+    /// Tells where older notes belong now.
+    changes: Subject,
+}
+
+impl NotedCode {
+    fn on_pr(pr: &PrId) -> Self {
+        Self {
+            of: pr.clone().into(),
+            changes: Subject::Changes(pr.clone()),
+        }
+    }
 }
 
 /// The notes as they are on this computer, for the commit that the user sees.
@@ -169,12 +236,11 @@ enum Notes {
 
 impl Notes {
     /// What came from the engine, and what to read next.
-    fn take(draft: Option<&ReviewDraft>, head: &Sha) -> (Self, FormStep) {
+    fn take(draft: Option<&ReviewDraft>, on: &NotedCode, head: &Sha) -> (Self, FormStep) {
         let draft = draft.cloned().map(Box::new);
         match draft {
             Some(draft) if draft.head != *head => {
-                let look = FormStep::Look(Subject::Changes(draft.pr.clone()));
-                (Self::Older(draft), look)
+                (Self::Older(draft), FormStep::Look(on.changes.clone()))
             }
             draft => (Self::Here(draft, None), FormStep::Stay),
         }
@@ -188,11 +254,23 @@ impl Notes {
         if changes.head != *head {
             return false;
         }
-        if let Self::Older(draft) = self {
-            let moved = draft.clone().moved_to(changes);
-            *self = Self::Here(Some(Box::new(moved)), Some(draft.clone()));
+        if matches!(self, Self::Older(_)) {
+            self.place(changes);
         }
         true
+    }
+
+    /// Finds their lines in these changes. They can have been placed in others before.
+    fn place(&mut self, changes: &Changes) {
+        let was = match self {
+            Self::Older(draft) | Self::Here(_, Some(draft)) | Self::Here(Some(draft), None) => {
+                draft.clone()
+            }
+            Self::Asked | Self::Here(None, None) => return,
+        };
+        let moved = was.clone().moved_to(changes);
+        let is_same = moved == *was;
+        *self = Self::Here(Some(Box::new(moved)), (!is_same).then_some(was));
     }
 
     /// What the engine has to hear before anything else if they moved.
@@ -251,7 +329,7 @@ impl ReviewForm {
             head: head.clone(),
             is_mine,
             kinds: kinds.into_iter().map(|(kind, _)| kind).collect(),
-            fields: fields.long(TEXT, "").at(TEXT),
+            fields: fields.long(TEXT, "").at(TEXT).and_send(),
             notes: Notes::Asked,
             in_text: Vec::new(),
             is_old: false,
@@ -355,13 +433,12 @@ impl ReviewForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let send = Hint::new("Ctrl+s", "Send", Target::Key(SEND));
+        let send = self.fields.send_hint(VERB);
         let take = Hint::new("Ctrl+t", "Notes into the text", Target::Key(TAKE));
         let take = (!self.lost().is_empty()).then_some(take);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints().into_iter();
-        [send]
-            .into_iter()
+        send.into_iter()
             .chain(take)
             .chain(fields)
             .chain([close])
@@ -369,8 +446,8 @@ impl ReviewForm {
     }
 
     /// The rows above the fields. Those without a line come first, since they need an
-    /// answer.
-    fn rows(&self, columns: usize, view: &View) -> Vec<Line<'static>> {
+    /// answer. Each part shows so many notes at the most.
+    fn rows(&self, most: usize, columns: usize, view: &View) -> Vec<Line<'static>> {
         let (lost, lines) = (self.lost(), self.lines());
         let lines: Vec<&LineRemark> = lines.iter().collect();
         let row = |note: &LineRemark| {
@@ -383,15 +460,14 @@ impl ReviewForm {
             if notes.is_empty() {
                 return Vec::new();
             }
+            if most == 0 {
+                // It has the number of them.
+                return vec![Line::styled(title.replace(':', "."), style)];
+            }
             let mut rows = vec![Line::styled(title, style)];
-            rows.extend(
-                notes
-                    .iter()
-                    .take(MOST_NOTES)
-                    .map(|note| Line::raw(row(note))),
-            );
-            if notes.len() > MOST_NOTES {
-                let more = format!("  And {} more.", notes.len() - MOST_NOTES);
+            rows.extend(notes.iter().take(most).map(|note| Line::raw(row(note))));
+            if notes.len() > most {
+                let more = format!("  And {} more.", notes.len() - most);
                 rows.push(Line::styled(more, view.theme.dim()));
             }
             rows
@@ -435,25 +511,37 @@ impl Form for ReviewForm {
         let page = Page {
             title: &format!("Review {} {}", self.pr, self.name),
             about: &self.about(),
+            least_inside: LEAST_INSIDE,
             problem: self.problem.or(self.is_old.then_some(NEW_COMMITS)),
+            send: self.fields.send_row(VERB),
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
-        let rows = self.rows(usize::from(inside.width), view);
+        let [_, inner] = beside_margin(inside);
+        let room = usize::from(inside.height.saturating_sub(self.fields.good_rows()));
+        let rows = |most| self.rows(most, usize::from(inner.width), view);
+        let mut all = (0..=MOST_NOTES).rev().map(rows);
+        let rows = all.find(|all| all.len() <= room);
+        let rows = rows.unwrap_or_else(|| self.rows(0, usize::from(inner.width), view));
         let height = u16::try_from(rows.len()).unwrap_or(u16::MAX);
         let parts = [Constraint::Length(height), Constraint::Fill(1)];
         let [notes, fields] = Layout::vertical(parts).areas(inside);
+        let [_, notes] = beside_margin(notes);
         for (line, row) in rows.into_iter().zip(notes.rows()) {
             frame.render_widget(line, row);
         }
         self.fields.draw(frame, fields, view);
     }
 
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.fields.sends(key)
+    }
+
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         self.problem = None;
         if key.code == KeyCode::Esc {
             return FormStep::Close;
-        } else if key == SEND {
+        } else if self.fields.sends(key) {
             return self.send();
         } else if key == TAKE {
             self.take_lost();
@@ -474,6 +562,10 @@ impl Form for ReviewForm {
         self.fields.on_point(text, limit, column);
     }
 
+    fn fields(&mut self) -> Option<&mut Fields> {
+        Some(&mut self.fields)
+    }
+
     fn on_paste(&mut self, text: &str) {
         self.fields.on_paste(text);
     }
@@ -483,14 +575,14 @@ impl Form for ReviewForm {
     }
 
     fn first_draft(&self) -> Option<DraftRequest> {
-        Some(DraftRequest::Read(self.pr.clone()))
+        Some(DraftRequest::Read(self.pr.clone().into()))
     }
 
     fn on_draft(&mut self, answer: Result<Option<&ReviewDraft>, &str>) -> FormStep {
         let is_sending = std::mem::take(&mut self.is_sending);
         match answer {
             Ok(draft) => {
-                let (notes, next) = Notes::take(draft, &self.head);
+                let (notes, next) = Notes::take(draft, &NotedCode::on_pr(&self.pr), &self.head);
                 let old = std::mem::replace(&mut self.notes, notes);
                 if !is_sending {
                     return next;
@@ -509,6 +601,7 @@ impl Form for ReviewForm {
 
     fn on_look(&mut self, content: &Content) {
         self.is_old = !self.notes.look(content, &self.head);
+        self.fields.let_send(!self.is_old);
     }
 
     /// The notes stay anyway, so only the text could be lost.

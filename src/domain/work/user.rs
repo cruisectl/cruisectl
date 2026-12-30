@@ -61,6 +61,7 @@ impl Turn<'_> {
             Wish::NotSent if work.is_sending => self.not_sent(work),
             Wish::MaybeSent if work.is_sending => self.maybe_sent(work),
             Wish::GoAs { .. } | Wish::NotSent | Wish::MaybeSent => Next::rest(work),
+            Wish::Split(of) => self.split(work, *of),
             Wish::Drop => self.finish(work, Phase::Dropped),
         }
     }
@@ -252,12 +253,12 @@ impl Turn<'_> {
             ..work
         };
         match work.step.clone() {
-            // First it has to be clear what this step did. Another plan comes in place of those
-            // two, whatever they did.
+            // First it has to be clear what this step did, unless something else comes in its
+            // place anyway.
             Some(record)
                 if !record.is_left
                     && work.phase == Phase::Doing(record.step)
-                    && !matches!(record.step, Step::Agree | Step::Reply) =>
+                    && !is_replaced(&work, record.step) =>
             {
                 // The fix that goes on is the first of the new rounds.
                 let round = u8::from(record.step == Step::Fix);
@@ -372,6 +373,13 @@ impl Turn<'_> {
                 };
                 self.resume(Work { counts, ..work })
             }
+            Need::TokensUsed { .. } => {
+                let counts = Counts {
+                    tokens_before: work.spent.unpriced(),
+                    ..work.counts
+                };
+                self.resume(Work { counts, ..work })
+            }
             Need::RerunsUsed { run } => {
                 let others = work.reruns.iter().filter(|reruns| reruns.run != *run);
                 let reruns = others.copied().collect();
@@ -428,7 +436,24 @@ impl Turn<'_> {
     }
 }
 
+/// Whether an order of the user comes in place of this step, whatever it did. Another plan comes
+/// for those about the planned checks. As long as nothing is on GitHub, another build comes for
+/// those that only look at the files, so nobody waits for tests that count for nothing then.
+fn is_replaced(work: &Work, step: Step) -> bool {
+    match step {
+        Step::Agree | Step::Reply => true,
+        Step::Test | Step::Inspect => work.pushed.is_none(),
+        _ => false,
+    }
+}
+
 impl Work {
+    /// Whether the user wants something that no agent has done yet, and nothing is on GitHub.
+    /// They want it before others can see the change, and a push can't be taken back.
+    pub(super) fn has_orders_to_build(&self) -> bool {
+        self.pushed.is_none() && self.open.iter().any(|open| open.order().is_some())
+    }
+
     /// Whether nothing is under way that an order of the user would have to wait for.
     pub(super) fn takes_orders(&self) -> bool {
         let rests = matches!(self.phase, Phase::Checking | Phase::Clean | Phase::WithTeam);
@@ -516,6 +541,7 @@ pub(super) fn start_afresh(work: Work) -> Work {
         red: 0,
         merges: 0,
         reviews: 0,
+        trials: 0,
         lost: LOST_TRIES,
         ..work.counts
     };

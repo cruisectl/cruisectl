@@ -420,6 +420,107 @@ async fn a_finding_is_fixed_and_the_next_reviewer_looks_whether_it_is_gone() {
     assert_eq!(notes(&stage, id).len(), 2);
 }
 
+/// Or each review finds something else in the same code, and there is no end.
+#[tokio::test(start_paused = true)]
+async fn the_next_reviewer_only_looks_at_what_has_changed_since() {
+    let (stage, id) = office([finds_one(), Turn::fixes("+yen"), says("gone")]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let jobs = jobs(&stage);
+    let (first, second) = (&jobs[2], &jobs[4]);
+
+    assert_eq!(first.data.get("repairs"), None);
+    let everything = "Read the code around the changes too";
+    assert!(first.instructions.contains(everything));
+    assert!(!first.instructions.contains("`repairs`"));
+    let change = json!({
+        "path": "src/pay.rs",
+        "how": "changed",
+        "lines": "@@ -1,2 +1,3 @@\n start\n form\n+yen\n",
+    });
+    assert_eq!(second.data["repairs"], json!([change]));
+    let all = "@@ -1 +1,3 @@\n start\n+form\n+yen\n";
+    assert_eq!(second.data["changes"][0]["lines"], all);
+    assert!(!second.instructions.contains(everything));
+    for told in [
+        "Don't search the rest of `changes` once more.",
+        "Look at each one in `earlier`.",
+        "against its planned check as it is now",
+        "go through `repairs` for that",
+    ] {
+        assert!(second.instructions.contains(told), "{told}");
+    }
+}
+
+/// The commit is the same, and only the reason is new.
+#[tokio::test(start_paused = true)]
+async fn who_only_judges_a_reason_searches_nothing_anew() {
+    let (stage, id) = office([finds_one(), rejects(WHY), says("gone")]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let second = &jobs(&stage)[4];
+
+    assert_eq!(second.data["repairs"], json!([]));
+    assert_eq!(second.data["earlier"][0]["reason"], WHY);
+}
+
+/// Then nobody has read the change for what the story wants now.
+#[tokio::test(start_paused = true)]
+async fn another_story_is_reviewed_as_a_whole_again() {
+    let (stage, id) = office([finds_one(), Turn::fixes("+yen"), says("gone")]).await;
+    stage.until_step(id, Step::Fix).await;
+    let team = stage.team.as_ref().expect("a team");
+    team.change_story(|story| story.criteria = vec!["Visa and Amex work".into()]);
+    stage.until_phase(id, Phase::Clean).await;
+
+    assert_reviews_all(&jobs(&stage)[4]);
+}
+
+/// A reviewer who only gets a part of it, and is told that this is all, misses the rest.
+#[tokio::test(start_paused = true)]
+async fn repairs_that_are_too_long_are_reviewed_with_all_the_rest() {
+    let long: &str = format!("+{}", "yen ".repeat(30_000)).leak();
+    let (stage, id) = office([finds_one(), Turn::fixes(long), says("gone")]).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_reviews_all(&jobs(&stage)[4]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn repairs_that_nobody_can_tell_are_reviewed_with_all_the_rest() {
+    let plan = Plan {
+        loses_changes: true,
+        ..plan()
+    };
+    let turns = [finds_one(), Turn::fixes("+yen"), says("gone")];
+    let (stage, id) = office_in(plan, turns).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_reviews_all(&jobs(&stage)[4]);
+}
+
+fn assert_reviews_all(job: &StepJob) {
+    assert_eq!(job.data.get("repairs"), None);
+    let everything = "Read the code around the changes too";
+    assert!(job.instructions.contains(everything));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_hears_what_is_worth_another_round() {
+    let (stage, id) = office([finds_nothing()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let words = &jobs(&stage)[2].instructions;
+
+    for told in [
+        "a user or a colleague would notice it",
+        "somebody can lose data or money",
+        "somebody can see or do what they may not",
+        "All else is `low`",
+    ] {
+        assert!(words.contains(told), "{told}");
+    }
+    assert!(!words.contains("{all}"));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_small_finding_is_kept_but_starts_nothing() {
     let small = review("met", &json!([finding("An odd name", "low")]), &json!([]));

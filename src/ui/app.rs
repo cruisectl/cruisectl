@@ -7,7 +7,9 @@ mod account;
 mod address;
 mod all_actions;
 mod before;
+mod changed_split;
 mod choices;
+mod closing;
 mod code;
 mod commands;
 mod count;
@@ -36,7 +38,9 @@ mod news;
 mod next_need;
 mod next_step;
 mod noticed;
+mod numbers;
 mod on_screen;
+mod on_top;
 mod pane_frame;
 mod pane_input;
 mod pane_news;
@@ -49,6 +53,7 @@ mod pauses;
 mod possible;
 mod posts;
 mod prepared_answers;
+mod pushing;
 mod put_aside;
 mod questions;
 mod reading;
@@ -58,6 +63,7 @@ mod reports;
 mod repos;
 mod review_hints;
 mod right_click;
+mod settings;
 mod shown;
 mod slides;
 mod split;
@@ -69,6 +75,7 @@ mod sprints;
 mod start_agent;
 mod stopping;
 mod subject;
+mod tab_bar;
 mod telling;
 mod terminals;
 mod tip;
@@ -85,6 +92,7 @@ pub(super) use choices::list::List;
 pub(super) use hints::{Hint, place};
 pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
+pub use settings::SettingsCheck;
 pub use tip::FirstSetup;
 
 pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
@@ -116,6 +124,7 @@ use dialogs::{Dialog, Sent};
 use engine::{Engine, RestartOffer, WorksNews};
 use messages::Messages;
 use mouse::Click;
+use on_top::OnTop;
 use panes::Panes;
 use split_frame::Part;
 use subject::Seen;
@@ -185,7 +194,7 @@ impl Effect {
     }
 }
 
-const HOW_TO_QUIT: &str = "Type :q to quit.";
+const HOW_TO_QUIT: &str = "Type :qa to quit.";
 
 /// A hint about the last key. It goes with the next one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,6 +214,7 @@ pub struct Scene {
     /// Only on the screen of the agents.
     panes: Option<Vec<Part>>,
     has_help: bool,
+    has_page: bool,
     redraws: usize,
 }
 
@@ -257,6 +267,7 @@ pub struct App {
     unseen: Unseen,
     note: Option<Note>,
     help: Option<Help>,
+    on_top: Option<OnTop>,
     /// The first one is open.
     dialogs: VecDeque<Dialog>,
     messages: Messages,
@@ -306,6 +317,7 @@ pub struct App {
     site: Option<String>,
     reports: reports::Reports,
     repos: repos::ReposAsked,
+    settings: settings::OwnSettings,
     /// How often the user asked to draw everything anew.
     redraws: usize,
     /// Whether the last frame had no room for anything but a hint.
@@ -367,6 +379,7 @@ impl App {
             unseen: Unseen::default(),
             note: None,
             help: None,
+            on_top: None,
             dialogs: VecDeque::new(),
             messages: Messages::default(),
             sent: Vec::new(),
@@ -396,6 +409,7 @@ impl App {
             site: None,
             reports: reports::Reports::default(),
             repos: repos::ReposAsked::default(),
+            settings: settings::OwnSettings::default(),
             redraws: 0,
             too_small: Cell::new(false),
             covered: Cell::new(Rect::ZERO),
@@ -462,6 +476,7 @@ impl App {
             detail: self.detail.as_ref().map(Detail::scene),
             panes: self.panes.parts(),
             has_help: self.help.is_some(),
+            has_page: self.on_top.is_some(),
             redraws: self.redraws,
         }
     }
@@ -598,7 +613,10 @@ impl App {
         // Only the user ends the way through what needs them.
         self.way.seen_needs = seen.unwrap_or_default();
         self.fell_back.set(true);
-        self.prompt.take_if(|prompt| prompt.kind == Kind::Filter);
+        // One for the page on top goes on.
+        let is_behind = self.on_top.is_none();
+        self.prompt
+            .take_if(|prompt| is_behind && prompt.kind == Kind::Filter);
     }
 
     /// Gives actions their IDs. Without an engine nothing is sent, and the user
@@ -638,12 +656,12 @@ impl App {
     fn note_text(&self, note: Note) -> String {
         match (note, self.engine) {
             (Note::HowToQuit, _) => HOW_TO_QUIT.into(),
-            (Note::QuitAgain, _) => "Type :q again to quit: something would be lost.".into(),
+            (Note::QuitAgain, _) => "Type :qa again to quit: something would be lost.".into(),
             (Note::NoEngine, Engine::Starting) => "The engine isn't ready yet.".into(),
             (Note::NoEngine, Engine::Late) => self.late(""),
             (Note::NoEngine, Engine::OtherVersion) => self.other_version(),
             (Note::NoEngine, _) => {
-                let key = self.restart_key();
+                let key = self.way_to_restart();
                 format!("The engine isn't running. Press {key} to restart it.")
             }
         }

@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::samples::review_draft;
-use crate::domain::work::{MOST_NOTED, Need, Noted, Open};
-use crate::domain::{LineRemark, PrId, Sha};
+use crate::domain::work::{MOST_NOTED, Need, Noted, Open, Step};
+use crate::domain::{LineRemark, NotedBranch, NotesOf, PrId, Sha};
 use crate::protocol::DraftRequest;
 
 const CHANGED: &str = "Your notes have changed since, so the agent got nothing. Press Ctrl+s to \
@@ -48,17 +48,18 @@ async fn change(
     now: Option<LineRemark>,
 ) -> Vec<LineRemark> {
     let request = DraftRequest::Note {
-        pr: pr(office),
+        of: pr(office).into(),
         head: head(office),
         was: was.map(Box::new),
         now: now.map(Box::new),
+        is_lost: false,
     };
     let draft = office.t.engine.draft(request).await.expect("saves");
     draft.map_or_else(Vec::new, |draft| draft.lines)
 }
 
 async fn left(office: &Office) -> Vec<String> {
-    let request = DraftRequest::Read(pr(office));
+    let request = DraftRequest::Read(pr(office).into());
     let draft = office.t.engine.draft(request).await.expect("reads");
     let notes = draft.into_iter().flat_map(|draft| {
         let draft = *draft;
@@ -130,7 +131,7 @@ async fn notes_leave_the_list_once_the_agent_has_them() {
 #[tokio::test(start_paused = true)]
 async fn a_note_without_a_line_goes_too() {
     let (office, id, notes) = with_notes(&["One"]).await;
-    let request = DraftRequest::Read(pr(&office));
+    let request = DraftRequest::Read(pr(&office).into());
     let was = office.t.engine.draft(request).await.expect("reads");
     let was = was.expect("a draft");
     let mut now = was.clone();
@@ -148,6 +149,53 @@ async fn a_note_without_a_line_goes_too() {
     // The user has seen the doubt, so nothing about it is new.
     assert_eq!(outcome, done("The agent has your note now."));
     assert_eq!(left(&office).await, [""; 0]);
+}
+
+/// The notes stand under the branch then, since there is no pull request.
+#[tokio::test(start_paused = true)]
+async fn notes_on_the_files_go_to_the_agent_too() {
+    let office = Office::open(Plan::default()).await;
+    let id = office.begin().await;
+    let work = office
+        .until_work("tested", |work| work.phase == Phase::Doing(Step::Test))
+        .await;
+    assert_eq!(work.pr, None);
+    let of = NotesOf::Folder(NotedBranch::new(&work.repo, &work.branch));
+    let files = Sha::of_files("9f8e");
+    let request = DraftRequest::Note {
+        of: of.clone(),
+        head: files.clone(),
+        was: None,
+        now: Some(Box::new(LineRemark {
+            id: Uuid::nil(),
+            body: "One".into(),
+            ..review_draft().lines[0].clone()
+        })),
+        is_lost: false,
+    };
+    let draft = office.t.engine.draft(request).await.expect("saves");
+    let kept = draft.expect("a draft").lines;
+    let sends = |body: &str| UserWish::SendNotes {
+        text: String::new(),
+        notes: vec![Noted {
+            is_wanted: false,
+            note: LineRemark {
+                body: body.into(),
+                ..kept[0].clone()
+            },
+            commit: Some(files.clone()),
+            may_not_fit: false,
+        }],
+    };
+
+    assert_eq!(office.tell(id, UserWish::Pause).await, done(""));
+    assert_eq!(office.tell(id, sends("Other")).await, failed(CHANGED));
+    let outcome = office.tell(id, sends("One")).await;
+    assert_eq!(outcome, done("The agent has your note now."));
+    let read = office.t.engine.draft(DraftRequest::Read(of)).await;
+    assert_eq!(read.expect("reads"), None);
+    assert_eq!(office.tell(id, UserWish::Pause).await, done(""));
+    assert_eq!(orders(&office), ["One"]);
 }
 
 /// Another window can have changed or deleted one.

@@ -157,6 +157,15 @@ fn file() -> ProofFile {
     }
 }
 
+/// The file with the first proof.
+pub fn opened() -> Ui {
+    let mut ui = overview(Ok(mixed()));
+    ui.click("Part of a payment can be refunded");
+    ui.key(ENTER);
+    tell(&mut ui, Ok(Content::Proof(file())));
+    ui
+}
+
 /// Below the heading at the end, in this order.
 fn assert_details(ui: &Ui, texts: &[&str]) {
     let lines = ui.lines();
@@ -518,7 +527,7 @@ fn a_long_file_opens_where_the_proof_is() {
     tell(&mut ui, Ok(Content::Proof(long)));
 
     assert_shows(&ui, &["> 1400 line no 1400", "1399 line no 1399"]);
-    ui.keys("g");
+    ui.keys("gg");
     assert_shows(&ui, &["1000 lines before", "1001 line no 1001"]);
     ui.keys("G");
     assert_shows(&ui, &["1600 line no 1600", "7 lines after"]);

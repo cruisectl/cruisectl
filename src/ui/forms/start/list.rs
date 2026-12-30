@@ -179,9 +179,14 @@ pub fn scrolled(top: &Cell<usize>, cursor: usize, rows: usize, height: u16) -> u
     now
 }
 
+/// So many columns a text has in [`row_line`].
+pub fn columns_of_row(columns: u16) -> usize {
+    usize::from(columns).saturating_sub(GAP.len())
+}
+
 /// With a mark in front if the cursor is on it.
 pub fn row_line(text: &str, has_cursor: bool, columns: u16, theme: Theme) -> Line<'static> {
-    let text = fit(text, usize::from(columns).saturating_sub(GAP.len()));
+    let text = fit(text, columns_of_row(columns));
     if !has_cursor {
         return Line::raw(format!("{GAP}{text}"));
     }

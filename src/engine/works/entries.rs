@@ -10,7 +10,9 @@ use crate::domain::weakened::Agreed;
 use crate::domain::work::{
     CheckWord, Event, Found, Hold, Need, Phase, Spent, Step, StepRecord, WeakId, Wish, Work,
 };
-use crate::store::{Beside, Note, NoteKind, StepLine, StepPart, StepResult, StoryCheck};
+use crate::store::{
+    Beside, Note, NoteKind, StepLine, StepPart, StepResult, StoryCheck, TrialSecrets,
+};
 
 /// The version of the notes about accepted checks.
 pub(super) const ACCEPTED: u32 = 1;
@@ -32,6 +34,9 @@ pub(super) fn learned(beside: &Beside, before: &Work, outcome: Option<&Outcome>)
     }
     if outcome.weakened.is_some() {
         beside.weakened.clone_from(&outcome.weakened);
+    }
+    if outcome.found_places.is_some() {
+        beside.found_places.clone_from(&outcome.found_places);
     }
     if is_answered(before, &outcome.event) {
         beside.sent = None;
@@ -56,6 +61,18 @@ pub(super) fn with_secrets(beside: Beside, outcome: Option<&Outcome>, after: &Wo
         return beside;
     };
     let mut beside = beside;
+    if let Some(new) = &outcome.trial_secrets {
+        let old = beside.trial_secrets.take();
+        let old = old.filter(|old| old.reader == new.reader);
+        let old = old.into_iter().flat_map(|old| old.files);
+        let mut files: Vec<String> = old.chain(new.files.iter().cloned()).collect();
+        files.sort();
+        files.dedup();
+        beside.trial_secrets = Some(TrialSecrets {
+            files,
+            ..new.clone()
+        });
+    }
     for file in &outcome.new_secrets {
         if !beside.known_secrets.contains(file) {
             beside.known_secrets.push(file.clone());
@@ -157,6 +174,7 @@ pub(super) fn lines(
     }
     let ended = id(before).map(|step| {
         let (result, spent) = result_of(step, event);
+        let spent = spent.map(Box::new);
         let part = StepPart::Ended { result, spent, at };
         StepLine { step, part }
     });

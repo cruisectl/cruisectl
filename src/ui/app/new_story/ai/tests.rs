@@ -12,7 +12,7 @@ fn target() -> AiTarget {
 }
 
 /// All that needs a yes before a text goes to an AI, without that yes.
-fn that_need_a_yes() -> [AiRequest; 8] {
+fn that_need_a_yes() -> [AiRequest; 10] {
     let id = Uuid::nil();
     let agreed = None;
     let story = StoryKey("PAY-1".into());
@@ -56,9 +56,10 @@ fn that_need_a_yes() -> [AiRequest; 8] {
         },
         AiRequest::Split {
             id,
-            pr,
+            pr: pr.clone(),
             head,
             agreed: agreed.clone(),
+            gives_up: Some(Vec::new()),
         },
         AiRequest::Report {
             id,
@@ -69,6 +70,17 @@ fn that_need_a_yes() -> [AiRequest; 8] {
                 sure: Vec::new(),
                 is_unsure: false,
             }),
+            agreed: agreed.clone(),
+        },
+        AiRequest::Slides {
+            id,
+            goal: Some("Cards for everybody".into()),
+            stories: vec![StoryKey("PAY-1".into())],
+            agreed: agreed.clone(),
+        },
+        AiRequest::Rules {
+            id,
+            repo: pr.repo,
             agreed,
         },
     ]
@@ -84,10 +96,15 @@ fn yes_in(request: &mut AiRequest) -> Option<&mut Option<AiTarget>> {
         | AiRequest::Hints { agreed, .. }
         | AiRequest::Replies { agreed, .. }
         | AiRequest::Split { agreed, .. }
-        | AiRequest::Report { agreed, .. } => Some(agreed),
+        | AiRequest::Report { agreed, .. }
+        | AiRequest::Slides { agreed, .. }
+        | AiRequest::Rules { agreed, .. } => Some(agreed),
         AiRequest::CountChecks { .. }
         | AiRequest::CheckMany { .. }
         | AiRequest::StopChecks
+        | AiRequest::DeclineRule { .. }
+        | AiRequest::TakeBackRule { .. }
+        | AiRequest::ChangeSplit(_)
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
         | AiRequest::Reject { .. }

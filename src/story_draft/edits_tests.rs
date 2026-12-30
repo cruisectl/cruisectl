@@ -1,7 +1,9 @@
-use std::os::unix::fs::PermissionsExt;
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
 
 use serde_json::json;
 
+use super::super::json_folder::saved_if;
 use super::*;
 use crate::domain::samples::{account, account_on_github};
 use crate::domain::{Base, IssueId, StoryKey, TITLE};
@@ -27,6 +29,7 @@ fn edit(title: &str) -> StoryEdit {
         base: Base::new([(TITLE.to_string(), json!("Old"))].into(), String::new()),
         fields: Vec::new(),
         locked: [].into(),
+        notes: Vec::new(),
     };
     let mut input = story.input();
     input.title = title.into();
@@ -56,12 +59,12 @@ fn an_edit_comes_back_as_it_was_and_only_the_user_can_read_it() {
     one.input.title = "Newer".into();
     store.save(&one).expect("saved again");
     // A crash left this.
-    fs::write(store.folder.join("x.partial"), "half").expect("written");
+    fs::write(store.folder().join("x.partial"), "half").expect("written");
 
     assert_eq!(store.all(), (vec![one.clone()], Vec::new()));
     let mode = |path: &Path| fs::metadata(path).expect("there").permissions().mode() & 0o777;
-    assert_eq!(mode(&store.path(one.id)), 0o600);
-    assert_eq!(mode(&store.folder), 0o700);
+    assert_eq!(mode(&store.files.file(one.id)), 0o600);
+    assert_eq!(mode(store.folder()), 0o700);
 
     store.remove(one.id).expect("removed");
     store.remove(one.id).expect("nothing to remove");
@@ -90,15 +93,113 @@ fn what_can_t_be_read_stays_and_is_named() {
     store.save(&edit("New")).expect("saved");
     let broken = [("a.json", "half"), ("b.json", r#"{"version": 99}"#)];
     for (name, text) in broken {
-        fs::write(store.folder.join(name), text).expect("written");
+        fs::write(store.folder().join(name), text).expect("written");
     }
     let (edits, mut problems) = store.all();
     problems.sort();
     assert_eq!(edits.len(), 1);
     assert_eq!(problems.len(), 2);
-    assert!(problems[0].contains("It is damaged"), "{problems:?}");
+    assert!(problems[0].contains("its file is damaged"), "{problems:?}");
     assert!(problems[1].contains("newer cruisectl"), "{problems:?}");
-    assert!(store.folder.join("a.json").exists());
+    assert!(store.folder().join("a.json").exists());
+}
+
+#[test]
+fn a_folder_that_can_t_be_read_is_named() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let store = store(home.path());
+    fs::create_dir_all(store.folder().parent().expect("a parent")).expect("a folder");
+    fs::write(store.folder(), "no folder").expect("written");
+    let (edits, problems) = store.all();
+    assert!(edits.is_empty());
+    let [why] = &problems[..] else {
+        panic!("{problems:?}")
+    };
+    assert!(
+        why.starts_with("cruisectl can't read your unsaved changes of stories:"),
+        "{why}"
+    );
+    let folder = store.folder().display().to_string();
+    assert!(
+        why.contains("start cruisectl again") && why.contains(&folder),
+        "{why}"
+    );
+}
+
+/// Such as to a disk that isn't connected.
+#[test]
+fn a_folder_behind_a_link_to_nowhere_is_not_empty() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let store = store(home.path());
+    fs::create_dir_all(store.folder().parent().expect("a parent")).expect("a folder");
+    symlink(home.path().join("disk"), store.folder()).expect("a link");
+    let (edits, problems) = store.all();
+    assert!(edits.is_empty());
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].contains("leads nowhere"), "{problems:?}");
+}
+
+/// Such as on a disk of the network.
+#[test]
+fn a_folder_that_ends_in_the_middle_is_named_once() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let store = store(home.path());
+    let one = edit("New");
+    store.save(&one).expect("saved");
+    let lost = || Err(io::ErrorKind::TimedOut.into());
+    let files = [lost(), Ok(store.files.file(one.id)), lost()];
+    let (records, problems) = store.files.read::<Record>(files.into_iter());
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].edit, one);
+    assert_eq!(problems.len(), 1);
+    assert!(
+        problems[0].contains("some of your unsaved changes"),
+        "{problems:?}"
+    );
+}
+
+/// The disk took the file, but can't promise that it survives a power cut.
+#[test]
+fn an_edit_counts_as_saved_also_if_it_may_not_last() {
+    assert!(saved_if::<Record>(Err(io::ErrorKind::Other.into())).is_ok());
+}
+
+/// Its name says which one is removed later.
+#[test]
+fn a_file_with_a_wrong_name_says_how_to_get_the_words_back() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let store = store(home.path());
+    let one = edit("New");
+    store.save(&one).expect("saved");
+    let (right, wrong) = (store.files.file(one.id), store.folder().join("copy.json"));
+    fs::copy(&right, &wrong).expect("copied");
+    let (edits, problems) = store.all();
+    assert_eq!(edits, std::slice::from_ref(&one));
+    assert_eq!(problems.len(), 1);
+    // Renaming it now would replace the other one.
+    assert!(problems[0].contains("Compare them"), "{problems:?}");
+    assert!(wrong.exists());
+
+    fs::remove_file(&right).expect("removed");
+    let (edits, problems) = store.all();
+    assert!(edits.is_empty());
+    let step = format!("Rename it to {}.json.", one.id);
+    assert!(problems[0].contains(&step), "{problems:?}");
+    fs::rename(&wrong, &right).expect("renamed");
+    assert_eq!(store.all(), (vec![one], Vec::new()));
+}
+
+#[test]
+fn a_damaged_file_is_named_without_its_words() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let store = store(home.path());
+    store.save(&edit("New")).expect("saved");
+    let damaged = r#"{"version": 2, "edit": "private words"}"#;
+    fs::write(store.folder().join("a.json"), damaged).expect("written");
+    let (_, problems) = store.all();
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].contains("its file is damaged."), "{problems:?}");
+    assert!(!problems[0].contains("private words"), "{problems:?}");
 }
 
 /// The first version didn't know which edits an AI wrote.
@@ -108,7 +209,7 @@ fn an_edit_of_the_first_version_is_one_of_the_user() {
     let store = store(home.path());
     let one = edit("New");
     store.save(&one).expect("saved");
-    let path = store.path(one.id);
+    let path = store.files.file(one.id);
     let mut file: serde_json::Value =
         serde_json::from_slice(&fs::read(&path).expect("read")).expect("JSON");
     // A program of the first version would send the change of an AI without a word.
@@ -119,13 +220,29 @@ fn an_edit_of_the_first_version_is_one_of_the_user() {
     assert_eq!(store.all(), (vec![one], Vec::new()));
 }
 
+/// The notes came later, and a file without them has the same version.
+#[test]
+fn an_edit_without_notes_can_be_read() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let store = store(home.path());
+    let one = edit("New");
+    store.save(&one).expect("saved");
+    let path = store.files.file(one.id);
+    let mut file: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).expect("read")).expect("JSON");
+    let story = file["edit"]["story"].as_object_mut().expect("fields");
+    assert_eq!(story.remove("notes"), Some(json!([])));
+    fs::write(&path, file.to_string()).expect("written");
+    assert_eq!(store.all(), (vec![one], Vec::new()));
+}
+
 /// The same as with drafts of new stories.
 #[test]
 fn only_an_edit_on_github_needs_the_newest_version() {
     for (account, version) in [
         (None, 2),
         (Some(account()), 2),
-        (Some(account_on_github()), 3),
+        (Some(account_on_github()), 4),
     ] {
         let home = tempfile::tempdir().expect("temp dir");
         let store = store(home.path());
@@ -134,7 +251,7 @@ fn only_an_edit_on_github_needs_the_newest_version() {
             ..edit("New")
         };
         store.save(&one).expect("saved");
-        let file = fs::read(store.path(one.id)).expect("read");
+        let file = fs::read(store.files.file(one.id)).expect("read");
         let file: serde_json::Value = serde_json::from_slice(&file).expect("JSON");
         assert_eq!(file["version"], version);
         assert_eq!(store.all(), (vec![one], Vec::new()));
@@ -145,10 +262,11 @@ fn only_an_edit_on_github_needs_the_newest_version() {
 fn a_failed_save_says_so() {
     let home = tempfile::tempdir().expect("temp dir");
     let store = store(home.path());
-    fs::create_dir_all(store.folder.parent().expect("a parent")).expect("a folder");
-    fs::write(&store.folder, "no folder").expect("written");
+    fs::create_dir_all(store.folder().parent().expect("a parent")).expect("a folder");
+    fs::write(store.folder(), "no folder").expect("written");
     let why = store.save(&edit("New")).expect_err("no place for it");
     assert!(why.starts_with("Could not save the change"), "{why}");
+    assert!(why.contains(&store.folder().display().to_string()), "{why}");
 }
 
 /// The disk hung, and nobody waits for the older ones any more.
@@ -158,13 +276,13 @@ fn a_late_save_never_undoes_a_newer_one() {
     let store = store(home.path());
     for round in 0..40 {
         let old = edit("Old words");
-        let hold = store.order.hold();
-        let count = store.order.count();
+        let hold = store.files.order.hold();
+        let count = store.files.order.count();
         let late = [(); 3].map(|()| {
             let (store, old) = (store.clone(), old.clone());
             std::thread::spawn(move || store.save(&old).expect("saved"))
         });
-        while store.order.count() < count + 3 {
+        while store.files.order.count() < count + 3 {
             std::thread::yield_now();
         }
         drop(hold);
@@ -202,7 +320,7 @@ fn an_edit_that_another_one_goes_on_with_does_not_come_back() {
         store.save(edit).expect("saved");
     }
     assert_eq!(store.all(), (vec![new], Vec::new()));
-    assert!(!store.path(old.id).exists());
+    assert!(!store.files.file(old.id).exists());
 }
 
 /// The disk hung while the user threw the change away. They typed on meanwhile.
@@ -217,10 +335,10 @@ fn a_late_removal_never_takes_newer_words() {
             ..edit("Old words")
         };
         store.save(&old).expect("saved");
-        let hold = store.order.hold();
-        let count = store.order.count();
+        let hold = store.files.order.hold();
+        let count = store.files.order.count();
         let wait_for = |more| {
-            while store.order.count() < count + more {
+            while store.files.order.count() < count + more {
                 std::thread::yield_now();
             }
         };

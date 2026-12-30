@@ -8,7 +8,7 @@ use ratatui::layout::Rect;
 
 use super::answer::marked;
 use super::fields::{EDIT, Fields, SEND};
-use super::start::page::{Page, hint};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::Snapshot;
 use crate::domain::agreed::{Left, NoWay, Point, Way};
@@ -131,7 +131,7 @@ fn laid_out(kind: Kind, what: &str, file: &str) -> Fields {
     } else {
         fields
     };
-    fields.long(WHAT, what).empty("Write it here.")
+    fields.long_or(WHAT, what, "Write it here.")
 }
 
 impl CheckForm {
@@ -206,7 +206,9 @@ impl Form for CheckForm {
         let page = Page {
             title: "Change how this criterion gets checked",
             about: &about,
+            least_inside: LEAST_INSIDE,
             problem: self.problem,
+            send: None,
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);

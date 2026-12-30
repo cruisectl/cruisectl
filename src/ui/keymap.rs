@@ -42,7 +42,8 @@ pub enum Press {
     Nothing,
 }
 
-/// The keys of all actions. No key or sequence starts another one.
+/// The keys of all actions. No key or sequence starts another one, and an action can be
+/// without any.
 #[derive(Debug, Clone)]
 pub struct KeyMap {
     bindings: Vec<Binding>,
@@ -57,8 +58,9 @@ impl Default for KeyMap {
 }
 
 impl KeyMap {
-    /// The default keys, with those of the named actions replaced.
-    /// Returns every problem found.
+    /// The default keys, with those of the named actions replaced. A key of the user is
+    /// taken away from the action that has it by default, so that a new default key never
+    /// keeps anybody out. Returns every problem found.
     pub fn with(overrides: &BTreeMap<String, Vec<String>>) -> Result<Self, Vec<KeyProblem>> {
         let mut problems = unknown_actions(overrides);
         let mut bindings = Vec::new();
@@ -71,7 +73,13 @@ impl KeyMap {
             bindings.push(binding);
             problems.extend(found);
         }
-        problems.extend(clashes(&bindings, overrides));
+        let (own, defaults): (Vec<_>, Vec<_>) = bindings
+            .iter_mut()
+            .partition(|binding| overrides.contains_key(binding.action.name));
+        problems.extend(clashes(&own));
+        for binding in defaults {
+            problems.extend(give_way(binding, &own));
+        }
         if problems.is_empty() {
             Ok(Self { bindings })
         } else {
@@ -130,8 +138,7 @@ fn custom_binding(action: &'static Action, typed: &[String]) -> (Binding, Vec<Ke
             Err(problem) => report(format!("{name}: {problem}")),
         }
     }
-    // Without these two there is no way out of a screen or of the program.
-    if typed.is_empty() && matches!(action.cmd, Cmd::Back | Cmd::CommandPrompt) {
+    if typed.is_empty() && needs_key(action) {
         report(format!("{name} needs a key."));
     }
     (Binding { action, keys }, problems)
@@ -150,9 +157,41 @@ fn unknown_actions(overrides: &BTreeMap<String, Vec<String>>) -> Vec<KeyProblem>
         .collect()
 }
 
-/// Keys used twice, and keys that would hide a longer sequence.
-fn clashes(bindings: &[Binding], overrides: &BTreeMap<String, Vec<String>>) -> Vec<KeyProblem> {
-    let used: Vec<_> = bindings
+/// Takes the keys from a default binding that the user has for something else.
+fn give_way(binding: &mut Binding, own: &[&mut Binding]) -> Option<KeyProblem> {
+    let mut taken = None;
+    binding.keys.retain(|keys| {
+        let mut others = own.iter();
+        let other = others.find(|other| other.keys.iter().any(|own| hides(own, keys)));
+        if let Some(other) = other {
+            taken = Some((other.action.name, display(keys)));
+        }
+        other.is_none()
+    });
+    let (other, key) = taken?;
+    if !binding.keys.is_empty() || !needs_key(binding.action) {
+        return None;
+    }
+    let name = binding.action.name;
+    let text = format!(
+        "\"{key}\" is the only key of {name}. Set another key for {other}, or one for {name}."
+    );
+    Some(KeyProblem::new(other, text))
+}
+
+/// Without these two there is no way out of a screen or of the program.
+fn needs_key(action: &Action) -> bool {
+    matches!(action.cmd, Cmd::Back | Cmd::CommandPrompt)
+}
+
+/// Whether one of them can't be typed because of the other.
+fn hides(one: &[Key], other: &[Key]) -> bool {
+    one.starts_with(other) || other.starts_with(one)
+}
+
+/// Keys that the user has twice, and those that would hide a longer sequence of theirs.
+fn clashes(own: &[&mut Binding]) -> Vec<KeyProblem> {
+    let used: Vec<_> = own
         .iter()
         .flat_map(|binding| {
             let name = binding.action.name;
@@ -163,11 +202,6 @@ fn clashes(bindings: &[Binding], overrides: &BTreeMap<String, Vec<String>>) -> V
     let mut starts: BTreeMap<(&str, String), usize> = BTreeMap::new();
     for (index, first) in used.iter().enumerate() {
         for second in &used[index + 1..] {
-            // The default keys never clash, so the user changed one of the two.
-            let changed = [second.0, first.0]
-                .into_iter()
-                .find(|name| overrides.contains_key(*name));
-            let name = changed.unwrap_or(first.0);
             let Some(text) = clash(*first, *second) else {
                 continue;
             };
@@ -183,7 +217,7 @@ fn clashes(bindings: &[Binding], overrides: &BTreeMap<String, Vec<String>>) -> V
                     continue;
                 }
             }
-            problems.push(KeyProblem::new(name, text));
+            problems.push(KeyProblem::new(second.0, text));
         }
     }
     let many = starts.into_iter().filter(|(_, count)| *count > MOST_ALIKE);
@@ -199,14 +233,14 @@ fn clashes(bindings: &[Binding], overrides: &BTreeMap<String, Vec<String>>) -> V
 const MOST_ALIKE: usize = 3;
 
 fn clash(first: (&str, &Vec<Key>), second: (&str, &Vec<Key>)) -> Option<String> {
+    if !hides(first.1, second.1) {
+        return None;
+    }
     let (short, long) = if first.1.len() <= second.1.len() {
         (first, second)
     } else {
         (second, first)
     };
-    if !long.1.starts_with(short.1) {
-        return None;
-    }
     let (start, whole) = (display(short.1), display(long.1));
     let (one, other) = (short.0, long.0);
     Some(if short.1 == long.1 {

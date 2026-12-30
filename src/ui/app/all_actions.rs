@@ -15,17 +15,21 @@ use super::possible::{Offers, is_for_no_item, is_general, is_move};
 use super::shown::Shown;
 use super::subject::Subject;
 use super::{App, Effect, Engine};
-use crate::ui::Cmd;
 use crate::ui::below;
+use crate::ui::command::{PaneCmd, ReportCmd, SlidesCmd};
 use crate::ui::entries::{Entry, entries};
 use crate::ui::find::{Findable, Found, find};
 use crate::ui::forms::start::list::{is_arrow, scrolled};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::key::{Key, display};
+use crate::ui::layout::Flow;
+use crate::ui::screens::detail::Tab;
+use crate::ui::screens::help;
 use crate::ui::screens::prompt::input::Input;
 use crate::ui::signs::CURSOR;
 use crate::ui::text::{fit, pad, width};
 use crate::ui::theme::Theme;
+use crate::ui::{Cmd, ScreenId};
 
 const SEARCH: &str = "Search ";
 const NOT_NOW: &str = "Not possible now";
@@ -50,6 +54,8 @@ struct Row {
     keys: Vec<Vec<Key>>,
     /// Why it isn't possible now.
     why: Option<&'static str>,
+    /// Whether it changes nothing here but what the user sees.
+    only_looks: bool,
     target: Target,
 }
 
@@ -103,7 +109,7 @@ pub(super) struct AllActions {
     search: Input,
     /// The places of the rows that fit, in their order on the screen.
     found: Vec<usize>,
-    /// Among `found`. Nothing is chosen at first, so that a stray `Enter` does nothing.
+    /// Among `found`.
     cursor: Option<usize>,
     /// Whether the last key was an arrow, so that the user reads the rows.
     is_reading: bool,
@@ -123,7 +129,7 @@ impl AllActions {
     fn new(app: &App) -> Self {
         let subject = app.subject();
         let rows = app.rows();
-        Self {
+        let mut new = Self {
             title: title(&subject),
             found: (0..rows.len()).collect(),
             rows,
@@ -134,7 +140,20 @@ impl AllActions {
             is_reading: false,
             top: Cell::new(0),
             shown: Shown::default(),
-        }
+        };
+        new.cursor = new.first();
+        new
+    }
+
+    /// The row that is chosen before the user has said anything. A stray `Enter` runs it,
+    /// so it must not change anything.
+    fn first(&self) -> Option<usize> {
+        let mut rows = self.found.iter().map(|row| &self.rows[*row]);
+        rows.position(|row| row.why.is_none() && row.only_looks)
+    }
+
+    fn is_searched(&self) -> bool {
+        !self.search.text().trim().is_empty()
     }
 
     pub fn takes_answers(&self, now: Timestamp) -> bool {
@@ -195,11 +214,15 @@ impl AllActions {
     /// Takes these rows, with the same search and the same choice. The user has a moment to
     /// see them before something runs.
     fn renew(&mut self, new: Self) {
-        let chosen = self.chosen().map(|row| row.cmd);
+        let has_chosen = self.is_reading || self.is_searched();
+        let chosen = self.chosen().filter(|_| has_chosen).map(|row| row.cmd);
         let old = std::mem::replace(self, new);
         self.search = old.search;
         self.is_reading = old.is_reading;
         self.look_for_it();
+        if !has_chosen {
+            return;
+        }
         let mut found = self.found.iter();
         self.cursor = chosen.and_then(|cmd| found.position(|row| self.rows[*row].cmd == cmd));
     }
@@ -223,12 +246,16 @@ impl AllActions {
         // The best one, even if it isn't possible now. Else `Enter` would do something
         // that was meant less.
         let best = places.first().copied();
-        let is_meant = !is_guess && !self.search.text().trim().is_empty();
         let is_possible = |row: &usize| self.rows[*row].why.is_none();
         let (possible, others): (Vec<_>, Vec<_>) = places.into_iter().partition(is_possible);
         self.found = [possible, others].concat();
-        let chosen = self.found.iter().position(|row| Some(*row) == best);
-        self.cursor = chosen.filter(|_| is_meant);
+        self.cursor = if !self.is_searched() {
+            self.first()
+        } else if is_guess {
+            None
+        } else {
+            self.found.iter().position(|row| Some(*row) == best)
+        };
         self.top.set(0);
     }
 
@@ -269,9 +296,12 @@ impl AllActions {
     }
 
     fn draw_search(&self, frame: &mut Frame, area: Rect, theme: Theme, hits: &Hits) {
-        let is_searched = !self.search.text().trim().is_empty();
         let count = format!("{} of {}", self.found.len(), self.rows.len());
-        let count = if is_searched { count } else { String::new() };
+        let count = if self.is_searched() {
+            count
+        } else {
+            String::new()
+        };
         // The cursor behind the text needs a column too.
         let taken = width(SEARCH) + 1 + GAP + width(&count);
         let limit = usize::from(area.width).saturating_sub(taken);
@@ -377,13 +407,58 @@ fn line_of(row: &Row, has_cursor: bool, keys: usize, columns: u16, theme: Theme)
     Line::from(spans)
 }
 
-/// For what a short text can't name.
+/// For what a short text can't name, and how other programs call it.
 fn other_words(cmd: Cmd) -> &'static [&'static str] {
     match cmd {
-        Cmd::Stop => &["Stop an agent", "Cancel a run", "Drop a work"],
-        Cmd::Status => &["Change the status"],
+        Cmd::Stop => &[
+            "Stop an agent",
+            "Cancel a run",
+            "Drop a work",
+            "Request changes",
+            "Kill",
+        ],
+        Cmd::Status => &["Change the status", "Transition"],
+        Cmd::Shell => &["Bash"],
+        Cmd::RankUp | Cmd::RankDown => &["Reorder"],
+        Cmd::Approve => &["Give a review"],
+        Cmd::Rerun => &["Resume", "Continue"],
+        // What stands in its form.
+        Cmd::Edit => &[
+            "Assign", "Assignee", "Labels", "Priority", "Points", "Estimate", "Rename",
+        ],
+        Cmd::Undo => &["Revert"],
+        Cmd::Why => &["Blocked", "Waiting"],
+        Cmd::Browser => &["URL", "Web page"],
+        Cmd::Copy => &["Clipboard", "Yank"],
+        Cmd::Select => &["Visual mode", "Highlight"],
+        Cmd::Mute => &["Silence", "Alerts"],
+        Cmd::Help => &["Manual"],
+        Cmd::Connect => &["Token"],
+        Cmd::AskAi => &["Suggest", "Generate"],
+        Cmd::OpenPr => &["Push a branch"],
+        Cmd::StartRun => &["Deploy"],
+        Cmd::Tab(4) => &["Diff"],
+        Cmd::Show(ScreenId::Work) => &["Home", "Inbox", "Dashboard"],
+        Cmd::Show(ScreenId::Board) => &["Kanban"],
+        Cmd::Show(ScreenId::Pipelines) => &["Deployments"],
+        Cmd::Show(ScreenId::Log) => &["History", "Activity"],
+        Cmd::Show(ScreenId::PutAside) => &["Trash", "Stash", "Archive"],
+        Cmd::Report(ReportCmd::Open) => &["Standup"],
+        Cmd::Report(ReportCmd::Save) | Cmd::Slides(SlidesCmd::Save) => &["Export"],
+        Cmd::Slides(SlidesCmd::Open) => &["Presentation"],
+        Cmd::Pane(PaneCmd::Split(Flow::Row)) => &["vsplit"],
+        Cmd::Pane(PaneCmd::Split(Flow::Column)) => &["hsplit"],
+        Cmd::Pane(PaneCmd::Grow(_) | PaneCmd::Shrink(_)) => &["Resize"],
         _ => &[],
     }
+}
+
+/// What stands above the text of an open story.
+fn tab_name(cmd: Cmd) -> Option<&'static str> {
+    let Cmd::Tab(number) = cmd else { return None };
+    let mut tabs = Tab::ALL.into_iter();
+    let tab = tabs.find(|tab| tab.index() + 1 == usize::from(number))?;
+    Some(tab.name())
 }
 
 /// Where a row belongs. Smaller is further up.
@@ -393,7 +468,12 @@ fn order(cmd: Cmd, why: Option<&str>, offers: &Offers) -> (bool, u8, usize) {
         _ if is_general(cmd) => 1,
         _ => 0,
     };
-    let place = offers.place(cmd).filter(|_| group == 0);
+    let place = match cmd {
+        // It is what most people want, and it is chosen before they have said anything.
+        Cmd::Open => Some(0),
+        _ => offers.place(cmd).map(|place| place + 1),
+    };
+    let place = place.filter(|_| group == 0);
     (why.is_some(), group, place.unwrap_or(usize::MAX))
 }
 
@@ -449,6 +529,46 @@ impl App {
         rows.into_iter().map(|(_, row)| row).collect()
     }
 
+    /// What the menu calls the command now, if it has it.
+    pub(super) fn name_in_menu(&self, cmd: Cmd) -> Option<String> {
+        let mut rows = self.rows().into_iter();
+        rows.find(|row| row.cmd == cmd).map(|row| row.text)
+    }
+
+    /// For the help: what this page offers, the most useful first. The panes have a long
+    /// group of their own there.
+    pub(super) fn possible_here(&self) -> Vec<help::Row> {
+        let offers = self.offers();
+        let entries = entries(self.board()).into_iter();
+        let is_of_page = |cmd| {
+            let is_for_panes = matches!(
+                cmd,
+                Cmd::Pane(_) | Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight
+            );
+            let is_for_all = is_general(cmd) || is_move(cmd) || is_for_panes;
+            // Without the engine, only its restart has a name here.
+            !is_for_all && (offers.place(cmd).is_some() || offers.name_here(cmd).is_some())
+        };
+        let mut rows: Vec<_> = entries
+            .filter(|entry| is_of_page(entry.cmd))
+            .filter_map(|entry| self.row(&entry, &offers))
+            .filter(|row| row.why.is_none())
+            // Without a name of its own here, it only repeats what the next group says.
+            .filter(|row| row.cmd != Cmd::Open || row.name_here.is_some())
+            .collect();
+        rows.sort_by_key(|row| order(row.cmd, None, &offers));
+        let rows = rows.into_iter().map(|row| help::Row {
+            keys: row.shown_key(),
+            // Without a key, nobody could be told to press it.
+            target: match row.commands.first() {
+                Some(name) if row.keys.is_empty() => Target::Typed(name),
+                _ => Target::Cmd(row.cmd),
+            },
+            what: row.text,
+        });
+        rows.collect()
+    }
+
     fn row(&self, entry: &Entry, offers: &Offers) -> Option<Row> {
         let mut bindings = self.keymap.bindings().iter();
         let binding = bindings.find(|binding| binding.action.cmd == entry.cmd);
@@ -458,6 +578,9 @@ impl App {
         let words = [text].into_iter().chain(entry.key_text());
         let words = words.chain(offers.names(entry.cmd));
         let words = words.chain(other_words(entry.cmd).iter().copied());
+        let why = self.why_not(entry.cmd, offers);
+        // Elsewhere, "agent" or "story" rather means something else.
+        let words = words.chain(tab_name(entry.cmd).filter(|_| why.is_none()));
         Some(Row {
             cmd: entry.cmd,
             text: name_here.clone().unwrap_or_else(|| self.says(text)),
@@ -465,7 +588,8 @@ impl App {
             words: words.map(str::to_string).collect(),
             commands: entry.command.map_or(&[], |command| command.names),
             keys: binding.map_or(Vec::new(), |binding| binding.keys.clone()),
-            why: self.why_not(entry.cmd, offers),
+            why,
+            only_looks: self.only_looks_here(entry.cmd),
             target: match entry.cmd {
                 Cmd::Undo => match self.undo_behind() {
                     Some(offer) => Target::Undo(offer.clone()),
@@ -477,6 +601,12 @@ impl App {
                 cmd => self.offer(cmd),
             },
         })
+    }
+
+    /// `Enter` on a step of a page does that step.
+    fn only_looks_here(&self, cmd: Cmd) -> bool {
+        let step = self.step_at_cursor().filter(|_| cmd == Cmd::Open);
+        step.map_or(cmd, |(step, _)| step).only_looks()
     }
 
     /// Runs what was chosen in the menu, unless that would be for something else by now.

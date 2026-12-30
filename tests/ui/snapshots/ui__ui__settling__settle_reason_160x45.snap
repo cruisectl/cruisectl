@@ -37,13 +37,13 @@ expression: ui.text()
 
 
 
-
  Others can read your reason in the pull request.
- The old command is gone
+ ❯ The old command is gone
 
 
 
 
- Ctrl+s Send   Ctrl+e Editor   Esc Back
+   Send   Ctrl+s or F2
+ Ctrl+s Send   Tab Next   Ctrl+e Editor   Esc Back
 
                                                                                                                                                 synced just now

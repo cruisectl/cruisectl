@@ -307,7 +307,7 @@ fn another_protocol_offers_a_restart_too() {
 
 #[test]
 fn without_a_common_protocol_only_a_restart_or_a_stop_helps() {
-    let text = "The engine is another version. Restart it with r, or quit with :q.";
+    let text = "The engine is another version. Restart it with r, or quit with :qa.";
     let mut ui = Ui::fresh();
     ui.app.on_message(welcome(PROTOCOL + 1, "0.0.9", 1));
     assert!(ui.shows("Restart it?"));
@@ -497,7 +497,7 @@ fn after_a_restart_the_welcome_counts_until_new_data_arrives() {
 }
 
 #[test]
-fn r_restarts_the_engine_even_if_it_means_something_else() {
+fn ctrl_r_restarts_the_engine_if_r_means_something_else() {
     let own = BTreeMap::from([
         ("rerun".to_string(), Vec::new()),
         ("open".to_string(), vec!["r".to_string()]),
@@ -505,13 +505,14 @@ fn r_restarts_the_engine_even_if_it_means_something_else() {
     let keymap = KeyMap::with(&own).expect("valid keys");
     let mut ui = Ui::with(App::with_screens(keymap, probe_pages()));
     ui.app.on_message(ToUi::Snapshot(Box::new(snapshot())));
+    ui.size = (100, 24);
     ui.app.on_disconnect();
 
-    assert_eq!(ui.bottom().trim(), BROKE_OFF);
-    assert_eq!(ui.keys("r"), [Effect::RestartEngine]);
-    ui.app.on_message(same_version());
-    ui.keys("r");
+    let text = BROKE_OFF.replace("Press r", "Press Ctrl+r");
+    assert_eq!(ui.bottom().trim(), text);
+    assert_eq!(ui.keys("r"), []);
     assert!(ui.shows("last=Some(Open)"));
+    assert_eq!(ui.ctrl('r'), [Effect::RestartEngine]);
 }
 
 #[test]

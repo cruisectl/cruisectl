@@ -126,13 +126,6 @@ fn reason(place: Place) -> Link {
     }
 }
 
-fn service_of(key: &StoryKey) -> StoryService {
-    match key.issue() {
-        Some(_) => StoryService::GitHub,
-        None => StoryService::Jira,
-    }
-}
-
 /// What the user said about pull requests.
 #[derive(Default)]
 pub struct Links {
@@ -150,7 +143,7 @@ impl Links {
     /// A story of the other service can't be on this board, so what the user said there doesn't
     /// count here. It stays saved, for the way back.
     fn said_with(&self, pr: &PrId, service: StoryService) -> Option<&Option<StoryKey>> {
-        let is_here = |key: &StoryKey| service_of(key) == service;
+        let is_here = |key: &StoryKey| key.service() == service;
         let said = self.said.get(pr)?;
         said.as_ref().is_none_or(is_here).then_some(said)
     }
@@ -316,6 +309,18 @@ impl State {
     pub fn named_by_pr(&self, id: &PrId) -> Option<NamedByPr> {
         let mut prs = self.github.shown_prs().into_iter();
         let pr = prs.find(|pr| pr.id == *id && pr.is_open())?;
+        Some(self.named_by(pr))
+    }
+
+    /// The keys that this one names, if GitHub's list has it. It can be merged.
+    pub fn keys_in_pr(&self, id: &PrId) -> Option<Vec<StoryKey>> {
+        let mut prs = self.github.shown_prs().into_iter();
+        let pr = prs.find(|pr| pr.id == *id)?;
+        Some(self.named_by(pr).keys)
+    }
+
+    fn named_by(&self, pr: Pr) -> NamedByPr {
+        let id = &pr.id;
         let said = self.links.said_with(id, self.service());
         let mut keys = Vec::new();
         let texts = named(&pr.branch, &pr.title, &pr.also).into_iter();
@@ -344,7 +349,7 @@ impl State {
         {
             keys.push(story.clone());
         }
-        Some(NamedByPr { story, keys })
+        NamedByPr { story, keys }
     }
 
     fn story_among(&self, pr: Pr, keys: &[StoryKey]) -> StoryOfPr {

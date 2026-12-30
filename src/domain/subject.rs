@@ -5,12 +5,15 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::folder_changes::{FolderChanges, FolderOwner};
 use super::half_merge::{MergeAt, MergeFolder};
 use super::noticed::NoticedPage;
+use super::numbers::{Filter, NumbersPage};
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::put_aside::{AsideId, AsideList, OnlyAside};
 use super::repo_check::RepoPage;
 use super::report::{Report, ReportOf};
+use super::rule::RulesPage;
 use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
 use super::{Input, KnownHints, KnownReplies, KnownSplit, PrId, Sha, StoryKey, ToReview, ToTeam};
@@ -87,6 +90,8 @@ pub enum Subject {
     Replies(PrId),
     /// How an AI would split it. The engine has this too.
     Split(PrId),
+    /// What an AI suggested last as rules for this repo. The engine has this too.
+    Rules(String),
     /// Where the story goes once a pull request of this repo is with the team. The engine
     /// asks Jira.
     ToReview {
@@ -98,6 +103,8 @@ pub enum Subject {
     /// What agents noticed outside of their stories, and the user hasn't put away. The engine
     /// has this.
     Noticed,
+    /// How well agents get on by themselves. The engine has this too.
+    Numbers(Filter),
     /// What slides about these days can show. The engine asks Jira and GitHub.
     Slides(ReportOf),
     /// What the user has to know before this draft goes to the team. GitHub knows whom it
@@ -110,6 +117,9 @@ pub enum Subject {
     /// The merge of the main branch that waits in a work folder, and what was kept there. The
     /// engine looks into the folder.
     HalfMerge(MergeAt),
+    /// What the work folder of a story has changed, before there is a pull request. The engine
+    /// looks into it.
+    FolderChanges(FolderOwner),
     /// What this repo of the settings lacks before agents work in it. The engine collects it.
     Repo(String),
     /// The names of all repos of the settings. The engine reads them.
@@ -138,15 +148,19 @@ pub enum Content {
     Replies(Option<Box<KnownReplies>>),
     /// The same.
     Split(Option<Box<KnownSplit>>),
+    Rules(Box<RulesPage>),
     ToReview(ToReview),
     Report(Box<Report>),
     Noticed(Box<NoticedPage>),
+    Numbers(Box<NumbersPage>),
     Slides(Box<DemoMaterial>),
     ToTeam(Box<ToTeam>),
     PutAside(AsideList),
     OnlyAside(Box<OnlyAside>),
     /// `None` if there is no such work folder.
     HalfMerge(Option<Box<MergeFolder>>),
+    /// The same.
+    FolderChanges(Option<Box<FolderChanges>>),
     Repo(Box<RepoPage>),
     /// As the settings have them, each one once, and in their order.
     Repos(Vec<String>),
