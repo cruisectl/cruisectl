@@ -985,6 +985,45 @@ fn a_long_reason_can_be_read_in_a_small_window() {
     }
 }
 
+/// The next frame can take a second, and the user decides about what stands there.
+#[test]
+fn the_text_belongs_to_the_row_under_the_cursor_at_once() {
+    let mut ui = list_of(&[(PAY, Ok(suggested()))]);
+    ui.app.on_message(same_version());
+    ui.key(ENTER);
+    let first = ui.text();
+    assert!(first.contains("A linter could find this"), "{first}");
+    assert_eq!(first, ui.text());
+
+    let mut ui = page_of(suggested());
+    let (ask, _) = wanted(&ui.keys("x"));
+    answer(&mut ui, ask, StoryAnswer::Done(String::new()));
+    let mut page = suggested();
+    page.rules.declined.push(clock());
+    let (ask, at) = ui.looks_for(now()).expect("a look");
+    let content = Content::Rules(Box::new(page));
+    // `tell` would draw once more.
+    ui.app.on_message(ToUi::Look {
+        ask,
+        at,
+        answer: Ok(Box::new(content)),
+    });
+    let first = ui.text();
+    assert!(first.contains("│ Name the unit"), "{first}");
+    assert_eq!(first, ui.text());
+}
+
+#[test]
+fn a_long_text_leaves_the_row_that_it_belongs_to() {
+    let mut page = suggested();
+    page.comments[0].words = said(&"many words ".repeat(130));
+    let mut ui = page_of(page);
+    ui.key(ENTER);
+    ui.keys("j");
+    assert!(cursor_row(&ui).contains("#85"), "{}", ui.text());
+    assert_shows(&ui, &["▾ Linter", "A larger window shows more."]);
+}
+
 /// Otherwise the second click of two would hit another row.
 #[test]
 fn the_list_stays_in_its_place_for_a_long_suggestion() {

@@ -72,6 +72,9 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &View, open: &OpenRules) {
         now: view.now,
         theme,
     };
+    // Drawing the list does that too, but the text needs the row before.
+    open.rows
+        .update(groups.iter().flat_map(|group| &group.entries));
     let row = open.rows.current();
     if let Some(row) = &row {
         text.about(page, row);
