@@ -298,6 +298,24 @@ fn each_question_says_what_to_do_next() {
     }
 }
 
+/// Where only the question stands, nobody sees the answers below it.
+#[test]
+fn a_question_names_good_enough_if_it_can_be_answered_like_that() {
+    let finding = || Open::Finding(FindingId("f".into()));
+    let used_up = |open| Need::RoundsUsed(open).to_string();
+    let unchanged = |open| {
+        let sign = Standstill::NothingChanged;
+        Need::NoProgress { sign, open }.to_string()
+    };
+    let enough = "or call the findings good enough";
+    assert!(used_up(vec![finding()]).ends_with(&format!("take over, {enough}.")));
+    assert!(used_up(vec![finding(), open_check("lint")]).contains(enough));
+    assert!(!used_up(vec![open_check("lint")]).contains(enough));
+    assert!(unchanged(vec![finding()]).contains(enough));
+    // Going on settles the check too, so it can't be answered like that.
+    assert!(!unchanged(vec![finding(), open_check("lint")]).contains(enough));
+}
+
 /// Whoever reads a question has to be able to do what it says.
 #[test]
 fn a_question_offers_only_what_a_key_can_do() {

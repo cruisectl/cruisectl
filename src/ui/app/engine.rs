@@ -218,6 +218,7 @@ impl App {
         self.lose_deeds();
         self.undo = None;
         self.panes.lose(&mut self.messages);
+        self.take_story_out();
         let others = self.panes.other_stories_and_ways_mut();
         let details = self.way.stories_mut().chain(&mut self.detail).chain(others);
         details.for_each(Detail::forget_questions);

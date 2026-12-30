@@ -82,6 +82,9 @@ impl Ledger {
         };
         // They have read why the agent did nothing about it.
         let is_decided = |item: &Mark| matches!(wish, Wish::Decide { point, is_wanted: false } if mark(point).as_ref() == Some(item));
+        let is_enough =
+            |item: &Mark| matches!(wish, Wish::LeaveRest(points) if names(points, item));
+        let is_decided = |item: &Mark| is_decided(item) || is_enough(item);
         let is_told = |item: &Mark| is_told(item) || is_left(item) || is_decided(item);
         self.items.retain(|item| !is_told(item));
     }
@@ -94,9 +97,8 @@ fn names(open: &[Open], item: &Mark) -> bool {
 /// The orders that the user has just given. The work has to know them at once.
 fn new_orders(before: &Work, wish: &Wish, after: &Work) -> Vec<Mark> {
     let told = |work: &Work| {
-        work.answer_retry
-            .as_ref()
-            .map_or(0, |retry| retry.guidance.len())
+        let retries = work.answer_retries.iter();
+        retries.map(|retry| retry.guidance.len()).sum::<usize>()
     };
     let count = match (wish, &before.hold) {
         // It's about the last answer, and the next try hears it.

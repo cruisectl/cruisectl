@@ -8,6 +8,7 @@ use jiff::SignedDuration;
 
 use super::detail_support::*;
 use super::form_rows::*;
+use super::good_enough;
 use super::reviewing;
 use super::reviewing_team as team;
 use super::support::*;
@@ -36,6 +37,7 @@ fn all_forms() -> Vec<(&'static str, Ui)> {
         ("review", commenting()),
         ("note", noting()),
         ("team", team::form_of(snapshot(), READY, team::goes)),
+        ("leave", good_enough::form()),
     ]
 }
 
@@ -385,8 +387,9 @@ fn what_can_not_be_sent_any_more_has_no_row_for_it() {
 #[test]
 fn while_it_is_on_its_way_nothing_else_is_offered() {
     let forms = all_forms().into_iter();
-    // A note goes to the engine alone, and a story that moves closes the form.
-    for (name, mut ui) in forms.filter(|(name, _)| !["note", "team"].contains(name)) {
+    // A note and what is left go to the engine alone, and a story that moves closes the form.
+    let to_engine = ["note", "leave", "team"];
+    for (name, mut ui) in forms.filter(|(name, _)| !to_engine.contains(name)) {
         goes_to_the_last_row(&mut ui);
         assert!(is_deed(&ui.key(ENTER)), "{name}\n{}", ui.text());
         assert!(ui.shows("Waiting for GitHub."), "{name}\n{}", ui.text());

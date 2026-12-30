@@ -70,6 +70,7 @@ mod split;
 mod split_frame;
 mod split_hints;
 mod split_mouse;
+mod split_new;
 mod split_stories;
 mod sprints;
 mod start_agent;
@@ -554,6 +555,7 @@ impl App {
         let were_there = self.are_open_texts_there();
         snapshot.problems.extend(self.warnings.iter().cloned());
         let before = self.snapshot.as_ref();
+        let is_first = before.is_none();
         let was_muted = before.map(Snapshot::is_muted);
         if before.is_some_and(|before| snapshot.has_other_owner(before)) {
             self.put_story_back();
@@ -580,7 +582,12 @@ impl App {
         self.tell_gone(were_there);
         self.tell_works();
         self.offer_when_idle();
+        if is_first {
+            self.leave_ended_panes();
+        }
         self.panes.leave_missing_panes(&mut self.messages);
+        // As in `follow_stories`.
+        self.take_story_out();
         self.panes.follow_notes(self.snapshot.as_ref());
         self.follow_story_held();
         self.follow_session_held();

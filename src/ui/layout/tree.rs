@@ -21,6 +21,16 @@ pub enum Flow {
     Column,
 }
 
+impl Flow {
+    /// Where a new pane goes.
+    pub(super) fn forward(self) -> Direction {
+        match self {
+            Self::Row => Direction::Right,
+            Self::Column => Direction::Down,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Node {
     Pane(PaneId),
@@ -138,6 +148,22 @@ impl Node {
             return self.with_edge(new, side);
         }
         self.map(&|weight, node| (weight, node.beside(pane, new, side)))
+    }
+
+    /// Puts a new pane at the end of the split of this flow that a pane lies in, or else
+    /// beside that pane.
+    pub(super) fn behind(&self, pane: PaneId, new: PaneId, flow: Flow) -> Self {
+        let is_in_it = |children: &[(Weight, Self)]| {
+            children.iter().any(|(_, node)| *node == Self::Pane(pane))
+        };
+        match self {
+            Self::Pane(own) if *own == pane => self.with_edge(new, flow.forward()),
+            Self::Split {
+                direction,
+                children,
+            } if *direction == flow && is_in_it(children) => self.with_edge(new, flow.forward()),
+            _ => self.map(&|weight, node| (weight, node.behind(pane, new, flow))),
+        }
     }
 
     /// With a new pane on this side of everything.

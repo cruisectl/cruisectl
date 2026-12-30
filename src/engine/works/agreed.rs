@@ -22,7 +22,7 @@ use super::outside::{Book, Failure, NoJob, Reading};
 use super::plan::{self, Checks};
 use super::words::{Briefing, Words, refused, unread};
 use crate::domain::agreed::{
-    Agreed, Answers, Left, NoAnswer, Point, State, Way, accepted, read_checks, told, unanswered,
+    Agreed, Answers, Left, Point, State, Way, accepted, read_checks, told, unanswered,
 };
 use crate::domain::proof::{CriterionId, SeenCheck, Target};
 use crate::domain::review::Said;
@@ -556,8 +556,7 @@ pub(super) fn read_plan(attempt: u8, asked: Option<&Agreed>, answer: &Value) -> 
     let answers = match read_checks(&answer["checks"], asked) {
         Ok(answers) => answers,
         Err(checks) if attempt < TRIES && !checks.said.is_half(asked, Left::Check) => {
-            let why = checks.to_string();
-            return refused(Failure { why, again: true }, checks.why == NoAnswer::Form);
+            return refused(checks);
         }
         // Another plan would cost as much as this one, and it often lacks the same check. If most
         // are missing, the answer is bad and not the criteria, so it's worth that.

@@ -430,6 +430,7 @@ impl App {
                 Vec::new()
             }
             Target::Folder(folder) => self.start_shell(folder),
+            Target::NewPane(at, what) => self.open_new_pane(at, what),
             Target::Row(row, link) => self.on_row(&row, link.filter(|_| is_double), is_double),
             _ => Vec::new(),
         }

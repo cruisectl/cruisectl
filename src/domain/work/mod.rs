@@ -110,7 +110,7 @@ use super::StoryKey;
 pub use super::weakened::WeakId;
 
 pub use agree::ChecksLeft;
-pub use answer_retry::AnswerRetry;
+pub use answer_retry::{AnswerRetry, MessageIs};
 pub(super) use copilot::is_about_copilot;
 pub use copilot::{COPILOT_NOT_IN_SETTINGS, Copilot, CopilotPart, CopilotView, Refusal};
 pub use event::{Event, Facts, FirstError, Found, GivenBack, Next, Order, Told, Wish};

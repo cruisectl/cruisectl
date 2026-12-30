@@ -102,6 +102,7 @@ fn the_number_of_panes_has_a_limit() {
     }
     assert_eq!(tabs.open("", shell(1)), None);
     assert_eq!(tabs.split(Flow::Row, shell(1)), None);
+    assert_eq!(tabs.split_behind(Flow::Row, shell(1)), None);
     let (onto, edge) = (tabs.current().focused(), Zone::Edge(Direction::Up));
     assert_eq!(tabs.drop_new(shell(1), onto, edge), None);
 }
@@ -126,12 +127,29 @@ fn the_current_tab_is_searched_first() {
 }
 
 #[test]
+fn of_panes_that_show_the_same_the_first_one_found_stays() {
+    let tabs = Tabs::new("1", shell(1));
+    let tabs = tabs.split(Flow::Row, shell(1)).expect("room");
+    let tabs = tabs.split(Flow::Row, shell(2)).expect("room");
+    let tabs = tabs.open("2", shell(1)).expect("room");
+    let tabs = tabs.open("3", shell(3)).expect("room").go_to(1);
+
+    let once = tabs.without_doubles();
+    let here = tabs.current().focused();
+    assert_eq!(once.find(&shell(1)), Some(here));
+    assert_eq!(once.current().focused(), here);
+    let numbers = once.list().iter().map(|tab| tab.root().count());
+    assert_eq!(numbers.collect::<Vec<_>>(), [1, 1, 1]);
+    assert_eq!(once.without_doubles(), once);
+}
+
+#[test]
 fn the_focused_pane_is_searched_before_the_others() {
     let tabs = Tabs::new("", shell(1));
     let last = tabs.current().focused();
     let tabs = tabs.split(Flow::Row, shell(1)).expect("room");
     let first = tabs.current().focused();
-    assert_eq!(tabs.current().root().panes(), [first, last]);
+    assert_eq!(tabs.current().root().panes(), [last, first]);
     for pane in [first, last] {
         assert_eq!(tabs.focus_on(pane).find(&shell(1)), Some(pane));
     }

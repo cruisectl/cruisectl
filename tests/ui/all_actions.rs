@@ -4,6 +4,7 @@ use std::fmt::Write;
 use std::sync::OnceLock;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
+use cruisectl::domain::proof::SeenCheck;
 use cruisectl::domain::work::{Hold, Phase};
 use cruisectl::domain::{
     Actor, AiRequest, AiResult, AiStory, DeedId, Denied, Doubt, How, Mute, PostStage, Right,
@@ -19,6 +20,7 @@ use ratatui::layout::Position;
 use uuid::Uuid;
 
 use super::accounts;
+use super::changing_checks::at_criterion;
 use super::clicks::{offers, split};
 use super::detail_support::{detail, open_tab, pr, show, story, tab, two_prs, with};
 use super::lists::{cursor_row, go_to, log_entry, open, with_log, without_cursor};
@@ -363,6 +365,7 @@ const PLACES: &[Place] = &[
     ("two panes", || {
         let mut ui = Running::open("$ ls", (120, 40)).ui;
         press(&mut ui, "Ctrl+w v");
+        ui.click("The list of sessions");
         ui
     }),
     ("something to undo", a_story_that_can_not_be_undone),
@@ -954,6 +957,30 @@ fn each_impossible_entry_says_why_in_a_story_and_a_pull_request() {
 }
 
 #[test]
+fn each_impossible_entry_says_why_on_a_criterion() {
+    let running: Reasons = (
+        "a criterion",
+        || at_criterion(one(|_| {}), Some(SeenCheck::Open)),
+        &[("E", None)],
+    );
+    let ended: Reasons = (
+        "a criterion of a work that has ended",
+        || at_criterion(one(|work| work.phase = Phase::Merged), None),
+        &[("E", Some("its work has ended"))],
+    );
+    let beside: Reasons = (
+        "the Overview, above the criteria",
+        || {
+            let mut ui = at_criterion(one(|_| {}), Some(SeenCheck::Open));
+            ui.keys("gg");
+            ui
+        },
+        &[("E", Some("go to a criterion first"))],
+    );
+    check_reasons(&[running, ended, beside]);
+}
+
+#[test]
 fn each_impossible_entry_says_why_at_a_place_in_the_text() {
     let comment: Reasons = (
         "a comment of somebody else",
@@ -1031,6 +1058,7 @@ fn each_impossible_entry_says_why_in_panes() {
         || {
             let mut ui = Running::open("$ ls", (80, 24)).ui;
             press(&mut ui, "Ctrl+w v");
+            ui.click("The list of sessions");
             ui
         },
         &[("Ctrl+w <", Some("the window is too small"))],
@@ -1636,7 +1664,7 @@ fn panes_stay_where_they_are() {
     let mut split = Split::new((120, 40));
     split.open("alpha");
     split.write("alpha", "one\r\ntwo");
-    split.window("sJ");
+    split.list_beside('s');
     let before = split.ui.lines();
     let cursor = split.ui.app.chosen_place().expect("a row");
     split.ui.key(SPACE);
@@ -1862,10 +1890,10 @@ fn the_chosen_row_stays_in_view_above_a_long_message() {
 #[test]
 fn it_finds_an_entry_by_all_its_names() {
     for (make, typed, keys) in [
-        (of_lena("3"), "request changes", "x"),
-        (open(":board", real_snapshot()), "end a sprint", "B"),
+        ((|| of_lena("3")) as fn() -> Ui, "request changes", "x"),
+        (|| open(":board", real_snapshot()), "end a sprint", "B"),
     ] {
-        let mut ui = make;
+        let mut ui = make();
         ui.size = HIGH;
         ui.key(SPACE);
         ui.keys(typed);

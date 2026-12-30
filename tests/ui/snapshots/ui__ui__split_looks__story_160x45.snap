@@ -3,23 +3,23 @@ source: tests/ui/split_looks.rs
 expression: look(size).ui.text()
 ---
  My work 6  Board  Backlog  Pipelines [Agents 2] Log                                                                              DEMO   Sprint 42, 4 days left
-─ NAVIGATION ─ PAY-151 ────────────────────────────────────────────────────────│─ shell in alpha ─ ● running ───────────────────────────────────────────────────
- PAY-151  Add rate limit                                           In Progress │$ cargo test
- 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks              │all fine in alpha
-                                                                               │$
- claude   ● working   12m   shop/billing-api                                   │
- Recorded output. Live terminals are in :agents.                               │
+─ shell in alpha ─ ● running ──────────────────────────────────────────────────│─ NAVIGATION ─ PAY-151 ─────────────────────────────────────────────────────────
+$ cargo test                                                                   │ PAY-151  Add rate limit                                            In Progress
+all fine in alpha                                                              │ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
+$                                                                              │
+                                                                               │ claude   ● working   12m   shop/billing-api
+                                                                               │ Recorded output. Live terminals are in :agents.
                                                                                │
- I'll add the limiter as middleware so every                                   │
- route gets it.                                                                │
+                                                                               │ I'll add the limiter as middleware so every
+                                                                               │ route gets it.
                                                                                │
- ● Edit  src/http/limit.rs                                                     │
-   + pub struct RateLimit {                                                    │
-   +     per_minute: u32,                                                      │
-   + }                                                                         │
+                                                                               │ ● Edit  src/http/limit.rs
+                                                                               │   + pub struct RateLimit {
+                                                                               │   +     per_minute: u32,
+                                                                               │   + }
                                                                                │
- ● Run   cargo test limit                                                      │
-❯  running 6 tests...                                                          │
+                                                                               │ ● Run   cargo test limit
+                                                                               │❯  running 6 tests...
                                                                                │
                                                                                │
                                                                                │
@@ -46,4 +46,4 @@ expression: look(size).ui.text()
                                                                                │
                                                                                │
 
- Esc Back   e Edit   c Comment   o Browser   m Move   / Search   Tab Next tab   T Log time   s Start an agent   Ctrl+w v Split   Space Menu   ? Keys
+ Esc Back   e Edit   c Comment   o Browser   m Move   / Search   Tab Next tab   T Log time   s Start an agent   Ctrl+w v Beside   Space Menu   ? Keys

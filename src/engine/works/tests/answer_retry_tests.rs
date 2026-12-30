@@ -1,6 +1,6 @@
 //! What the user says about an answer that was refused for its form.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::fix_tests::about_words;
 use super::readiness_tests as check;
@@ -78,7 +78,7 @@ async fn a_message_about_an_answer_outlives_another_failure() {
     stage.until_phase(id, Phase::Clean).await;
 
     assert_eq!(guided(&stage)[8..], [true]);
-    assert_eq!(stage.saved(id).work.answer_retry, None);
+    assert_eq!(stage.saved(id).work.answer_retries, []);
 }
 
 /// The last thing that failed wasn't the form, so this is about the code.
@@ -219,7 +219,36 @@ async fn whoever_checks_the_story_hears_how_the_answer_has_to_look() {
         assert_eq!(now.word, None);
         // What the refused tries have cost doesn't count for these.
         assert_ne!(now.before, tried.before);
-        assert_eq!(saved.work.answer_retry, None);
+        assert_eq!(saved.work.answer_retries, []);
         assert_eq!(saved.work.open, []);
+    }
+}
+
+/// The program takes these answers, and only our own reader sees what they lack.
+#[tokio::test(start_paused = true)]
+async fn a_review_that_is_not_whole_is_about_the_answer_too() {
+    let changes: [fn(&mut Value); 3] = [
+        |answer| answer["description"] = json!(null),
+        |answer| answer["checked"] = json!([]),
+        |answer| answer["criteria"] = json!([]),
+    ];
+    for change in changes {
+        let bad = || {
+            let mut turn = finds_nothing();
+            change(turn.answer.as_mut().expect("an answer"));
+            turn.with_checked_form()
+        };
+        let (stage, id) = office([bad(), bad(), finds_nothing()]).await;
+        let hold = stage.until_held(id).await;
+        assert!(
+            matches!(hold, Hold::Needs(Need::StepFailed { .. })),
+            "{hold:?}"
+        );
+
+        tell(&stage, id, GUIDANCE).await;
+        stage.until_phase(id, Phase::Clean).await;
+        let told = guided(&stage);
+        assert_eq!(told.last(), Some(&true));
+        assert_eq!(told.iter().filter(|told| **told).count(), 1);
     }
 }

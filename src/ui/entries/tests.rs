@@ -28,10 +28,15 @@ fn every_pane_cmd() -> Vec<PaneCmd> {
     let flows = || every!(Flow { Row, Column });
     every!(
         PaneCmd {
+            New,
+            Next,
+            Previous,
+            Last,
             Swap,
             Equal,
             Zoom,
             Close,
+            Only,
             NewTab,
             ToNewTab,
             NextTab,
@@ -136,6 +141,7 @@ fn every_cmd() -> Vec<Cmd> {
             Merge,
             OpenPr,
             StartRun,
+            LeaveRest,
             WithoutCopilot,
             Pause,
         }

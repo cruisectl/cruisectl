@@ -409,8 +409,13 @@ fn behind_a_form_or_a_question_no_row_has_an_arrow() {
 /// With panes, the keys go to one of them.
 #[test]
 fn only_the_pane_with_the_focus_has_an_arrow() {
-    let mut split = Split::new((160, 30));
-    split.window("v");
+    let mut split = Split::columns((160, 30), &["alpha"]);
+    split.list_beside('v');
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    split.keys("gs");
+    split.window("h");
+    split.key(ESC);
     let rows = |split: &Split| {
         let lines = split.ui.lines().into_iter();
         let halves = lines.map(|line| {
@@ -424,6 +429,7 @@ fn only_the_pane_with_the_focus_has_an_arrow() {
     split.window("l");
     let second = rows(&split);
     assert_eq!((first, second), ([1, 0], [0, 1]), "{}", split.ui.text());
+    split.window("h");
     split.keys("x");
     assert_eq!(rows(&split), [0, 0], "{}", split.ui.text());
 }
@@ -431,9 +437,9 @@ fn only_the_pane_with_the_focus_has_an_arrow() {
 #[test]
 fn a_list_beside_the_terminal_that_gets_the_keys_has_no_arrow() {
     let mut split = Split::columns((160, 30), &["alpha"]);
-    split.window("v");
+    split.list_beside('v');
     assert_eq!(arrows(&split.ui), 1, "{}", split.ui.text());
-    split.window("l");
+    split.window("h");
     assert_eq!(arrows(&split.ui), 0, "{}", split.ui.text());
 }
 

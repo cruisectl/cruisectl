@@ -31,10 +31,10 @@ pub struct Work {
     pub hold: Option<Hold>,
     /// The step that has begun and hasn't ended, as far as we know.
     pub step: Option<StepRecord>,
-    /// The last answer of a step was refused for its form, or the user has said how the next one
-    /// has to look.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub answer_retry: Option<AnswerRetry>,
+    /// At most one for each step whose last answer was refused, or for which the user has said how
+    /// the next one has to look.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub answer_retries: Vec<AnswerRetry>,
     /// The conversation of the agent that writes. A reviewer never gets it.
     pub conversation: Option<Conversation>,
     /// The commit that the branch started from. The work folder exists once
@@ -329,7 +329,7 @@ impl Work {
             carried_out: Vec::new(),
             begun: Vec::new(),
             next_order: OrderId(1),
-            answer_retry: None,
+            answer_retries: Vec::new(),
             rejected: Vec::new(),
             agreed_losses: Vec::new(),
             left_out: Vec::new(),

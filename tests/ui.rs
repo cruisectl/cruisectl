@@ -16,6 +16,7 @@ mod ui {
     mod changed_split;
     mod changes;
     mod changes_rows;
+    mod changing_checks;
     mod choosing;
     mod choosing_columns;
     mod choosing_looks;
@@ -63,6 +64,7 @@ mod ui {
     mod giving_comments;
     mod go_to;
     mod going_on;
+    mod good_enough;
     mod guide;
     mod guide_support;
     mod half_merge;
@@ -160,6 +162,7 @@ mod ui {
     mod split_looks;
     mod split_mouse;
     mod split_names;
+    mod split_open;
     mod split_panes;
     mod split_random;
     mod split_select;

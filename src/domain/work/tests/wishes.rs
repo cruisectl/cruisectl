@@ -34,6 +34,9 @@ impl Life {
             _ => Open::Finding(FindingId("other".into())),
         };
         let is_wanted = self.random.bool();
+        let enough = self.work.hold.as_ref().map(Hold::findings_to_leave);
+        let enough = enough.filter(|_| self.random.u8(..4) > 0);
+        let enough = enough.unwrap_or_else(|| vec![point.clone()]);
         // They may have looked before the last change.
         let left = self.work.left_over().filter(|_| self.random.bool());
         let points = Vec::new();
@@ -58,6 +61,7 @@ impl Life {
             Wish::AskCopilot,
             Wish::WithoutCopilot,
             Wish::Decide { point, is_wanted },
+            Wish::LeaveRest(enough),
             Wish::SendBack(format!("Wish {}", self.orders)),
             Wish::SendNotes {
                 text: format!("Wish {}", self.orders),

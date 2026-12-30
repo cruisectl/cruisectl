@@ -10,18 +10,28 @@ use crate::ui::layout::{Arrangement, Direction, Flow};
 use crate::ui::pane::Pane;
 use crate::ui::{Cmd, PaneCmd};
 
-const GO: [Cmd; 4] = [Cmd::PaneLeft, Cmd::PaneDown, Cmd::PaneUp, Cmd::PaneRight];
-const MOVES: [PaneCmd; 4] = [
+const GO: [Cmd; 7] = [
+    Cmd::PaneLeft,
+    Cmd::PaneDown,
+    Cmd::PaneUp,
+    Cmd::PaneRight,
+    Cmd::Pane(PaneCmd::Next),
+    Cmd::Pane(PaneCmd::Previous),
+    Cmd::Pane(PaneCmd::Last),
+];
+const MOVES: [PaneCmd; 5] = [
     PaneCmd::Move(Direction::Left),
     PaneCmd::Move(Direction::Down),
     PaneCmd::Move(Direction::Up),
     PaneCmd::Move(Direction::Right),
+    PaneCmd::Swap,
 ];
-const SIZES: [PaneCmd; 4] = [
+const SIZES: [PaneCmd; 5] = [
     PaneCmd::Shrink(Flow::Row),
     PaneCmd::Grow(Flow::Row),
     PaneCmd::Grow(Flow::Column),
     PaneCmd::Shrink(Flow::Column),
+    PaneCmd::Equal,
 ];
 const READY_MADE: [PaneCmd; 4] = [
     PaneCmd::Arrange(Arrangement::Columns),
@@ -45,7 +55,9 @@ impl App {
             return Vec::new();
         }
         let hints = self.panes.pane_commands().into_iter();
-        let hints = hints.filter(|(cmds, ..)| cmds.len() == 1);
+        // This one asks, and the others do so too if nothing is chosen.
+        let new = Cmd::Pane(PaneCmd::New);
+        let hints = hints.filter(|(cmds, ..)| cmds.len() == 1 && cmds[0] != new);
         let hints = hints.filter_map(|(cmds, what)| {
             let cmd = cmds[0];
             Some(Hint::new(self.keys_for(cmd)?, what, Target::Cmd(cmd)))
@@ -143,13 +155,12 @@ impl Panes {
             "Type together"
         };
         let all = [
-            (one(PaneCmd::Split(Flow::Row)), "Split", true),
-            (one(PaneCmd::Split(Flow::Column)), "Split below", true),
+            (one(PaneCmd::Split(Flow::Row)), "Beside", true),
+            (one(PaneCmd::Split(Flow::Column)), "Below", true),
             (one(PaneCmd::Close), "Close", !self.is_alone()),
             (GO.to_vec(), "Go to", has_others),
             (many(&MOVES), "Move", has_others),
             (many(&SIZES), "Size", has_sizes),
-            (one(PaneCmd::Equal), "Equal", has_sizes),
             (many(&READY_MADE), "Arrange", has_others),
             (one(PaneCmd::Zoom), "Full screen", has_sizes),
             (one(PaneCmd::NewTab), "New tab", true),
@@ -161,7 +172,8 @@ impl Panes {
                 together,
                 is_on || self.together.is_ready(),
             ),
-            (one(PaneCmd::Swap), "Swap", has_others),
+            (one(PaneCmd::Only), "Only this", has_others),
+            (one(PaneCmd::New), "New", true),
         ];
         let works = all.into_iter().filter(|(.., works)| *works);
         works.map(|(cmds, what, _)| (cmds, what)).collect()

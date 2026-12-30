@@ -128,7 +128,7 @@ impl Reader {
             carried_out: self.list("carried_out"),
             begun: self.list_or_none("begun"),
             next_order: self.or("next_order", OrderId(0)),
-            answer_retry: self.or("answer_retry", None),
+            answer_retries: self.list_or_none("answer_retries"),
             rejected: self.list_or_none("rejected"),
             agreed_losses: self.list_or_none("agreed_losses"),
             left_out: self.list_or_none("left_out"),

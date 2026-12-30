@@ -47,7 +47,7 @@ fn rows_look_like_this() {
 fn a_story_beside_a_session_looks_like_this() {
     sizes("story", |size| {
         let mut split = filled(size, &["alpha"]);
-        split.window("v");
+        split.list_beside('v');
         split.keys("/PAY-151");
         split.key(ENTER);
         split.keys("gs");
@@ -59,7 +59,7 @@ fn a_story_beside_a_session_looks_like_this() {
 fn two_tabs_look_like_this() {
     sizes("tabs", |size| {
         let mut split = filled(size, &["alpha"]);
-        split.window("t");
+        split.list_beside('t');
         split.keys("/PAY");
         split.key(ENTER);
         split
@@ -92,11 +92,11 @@ fn a_drag_looks_like_this() {
 #[test]
 fn every_size_can_be_drawn() {
     let mut split = filled((240, 60), &["alpha", "bravo", "coral", "delta"]);
-    split.window("s");
+    split.list_beside('s');
     split.keys("/PAY-151");
     split.key(ENTER);
     split.keys("gs");
-    split.window("s");
+    split.list_beside('s');
     for keys in ["", "1", "2", "3", "4"] {
         split.window(keys);
         for width in (80..240).step_by(7) {
