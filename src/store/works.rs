@@ -16,8 +16,8 @@ use crate::domain::noticed::StepNoticed;
 use crate::domain::numbers::{CleanPoint, WorkRecord};
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
 use crate::domain::work::{
-    CheckWord, Conversation, OwnWords, PriceBefore, RunNotes, Spent, Step, StepEnd, StepRecord,
-    Work, WorkId, WorkPlace, Yield,
+    CheckWord, Conversation, OutOfMemory, OwnWords, PriceBefore, RunNotes, Spent, Step, StepEnd,
+    StepRecord, Work, WorkId, WorkPlace, Yield,
 };
 use crate::domain::{
     Fingerprint, JiraAccount, LogEntry, OwnTask, PrId, ReadyRecord, Sha, StoryKey,
@@ -100,6 +100,9 @@ pub struct Beside {
     /// The deed that was sent last, or is about to be.
     pub sent: Option<SentDeed>,
     pub last_run: Option<RunNotes>,
+    /// That happened to the last agent that could start programs. Others may have run since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_ran_out: Option<OutOfMemory>,
     /// The story as an agent has read it last.
     pub told: Option<ToldStory>,
     /// The weakened checks as the newest inspection has found them. The work itself
