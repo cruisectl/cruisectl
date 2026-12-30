@@ -29,7 +29,7 @@ fn at(text: &str) -> Timestamp {
     text.parse().expect("a time")
 }
 
-fn days(first: &str, last: &str) -> Period {
+pub fn days(first: &str, last: &str) -> Period {
     Period::of_days(date(first), date(last), &TimeZone::UTC).expect("a period")
 }
 
