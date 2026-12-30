@@ -45,6 +45,10 @@ impl Key {
         self.ctrl || self.alt
     }
 
+    pub(super) fn has_alt(self) -> bool {
+        self.alt
+    }
+
     /// `None` for key releases and for keys that cannot be bound.
     pub fn from_event(event: KeyEvent) -> Option<Self> {
         if event.kind == KeyEventKind::Release {

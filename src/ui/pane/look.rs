@@ -94,11 +94,22 @@ fn checked(text: &str, width: u16) -> Cow<'_, str> {
 }
 
 /// A line of our own above the program: parts with a rule between and behind
-/// them. What doesn't fit is cut at the end.
-pub fn draw_head(buffer: &mut Buffer, area: Rect, theme: Theme, parts: Vec<Span<'_>>) {
+/// them, which is thick above the one with the keys. What doesn't fit is cut at the end.
+pub fn draw_head(
+    buffer: &mut Buffer,
+    area: Rect,
+    theme: Theme,
+    has_keys: bool,
+    parts: Vec<Span<'_>>,
+) {
     let area = area.intersection(buffer.area);
-    let rule = "─".repeat(usize::from(area.width));
-    buffer.set_stringn(area.x, area.y, rule, area.width.into(), theme.line());
+    let (rule, style) = if has_keys {
+        ("━", theme.here())
+    } else {
+        ("─", theme.line())
+    };
+    let rule = rule.repeat(usize::from(area.width));
+    buffer.set_stringn(area.x, area.y, rule, area.width.into(), style);
     let mut x = area.x + 1;
     for part in parts {
         // For the text with a space at both ends.
@@ -107,7 +118,7 @@ pub fn draw_head(buffer: &mut Buffer, area: Rect, theme: Theme, parts: Vec<Span<
             return;
         }
         let text = format!(" {} ", fit(&part.content, room));
-        // The rule is pale, and a sign such as `TYPING` must not become that too.
+        // The rule can be pale, and a sign such as `NEEDS YOU` must not become that too.
         let style = Style::new().fg(Color::Reset).not_dim().patch(part.style);
         (x, _) = buffer.set_stringn(x, area.y, text, room + 2, style);
         x += 1;
@@ -214,7 +225,13 @@ mod tests {
     fn the_head_is_cut_where_the_window_ends() {
         let mut buffer = Buffer::empty(Rect::new(0, 0, 24, 1));
         let parts = vec![Span::raw("TYPING"), Span::raw("a shell with a long name")];
-        draw_head(&mut buffer, Rect::new(0, 0, 24, 1), Theme::default(), parts);
+        draw_head(
+            &mut buffer,
+            Rect::new(0, 0, 24, 1),
+            Theme::default(),
+            false,
+            parts,
+        );
 
         assert_eq!(line(&buffer, 0), "─ TYPING ─ a shell wit… ");
     }
@@ -233,7 +250,7 @@ mod tests {
             Span::styled("TYPING", theme.typing()),
             Span::styled("title", theme.title()),
         ];
-        draw_head(&mut buffer, area, theme, parts);
+        draw_head(&mut buffer, area, theme, false, parts);
 
         let [line, typing] = [theme.line(), theme.typing()].map(|style| style.fg.expect("a color"));
         let of = |x: u16| buffer[(x, 0)].fg;

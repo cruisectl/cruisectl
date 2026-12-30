@@ -62,7 +62,13 @@ impl App {
         let goes_on = self.is_on_way_to_news();
         self.messages.on_input(goes_on, now);
         if self.is_typing() {
-            let effects = self.type_key(event, now);
+            let effects = match self.side_while_typing(event) {
+                Some(side) => {
+                    self.go_to_pane(side);
+                    Vec::new()
+                }
+                None => self.type_key(event, now),
+            };
             if !self.is_typing() {
                 self.messages.engine.leave_program(now);
             }

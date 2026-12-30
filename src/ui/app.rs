@@ -46,6 +46,7 @@ mod pane_input;
 mod pane_news;
 mod pane_notes;
 mod pane_questions;
+mod pane_sides;
 mod panes;
 mod pasted;
 mod pasting;

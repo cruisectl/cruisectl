@@ -29,6 +29,16 @@ pub fn theme(variable: impl Fn(&str) -> Option<String>, colors: &Colors) -> Them
         .fitted(colors, depth)
 }
 
+/// Whether an `Esc` and a letter soon after it can arrive as `Alt` with that letter. tmux and
+/// GNU Screen wait a moment after an `Esc`, as more of a key could follow.
+pub fn joins_escape(variable: impl Fn(&str) -> Option<String>) -> bool {
+    let term = variable("TERM").unwrap_or_default();
+    // Over SSH, only `TERM` arrives.
+    let is_inside = |name: &str| variable(name).is_some_and(|value| !value.is_empty());
+    ["TMUX", "STY"].into_iter().any(is_inside)
+        || ["tmux", "screen"].iter().any(|name| term.starts_with(name))
+}
+
 /// Such as `de_CH.UTF-8`, `C.utf8` or only `UTF-8` on a Mac.
 fn has_utf8(locale: &str) -> bool {
     let locale = locale.to_ascii_lowercase();
@@ -81,6 +91,16 @@ mod tests {
         assert!(plain(&[("TERM", "dumb")]));
         assert!(!plain(&[]));
         assert!(!plain(&[("NO_COLOR", "")]), "empty counts as not set");
+    }
+
+    #[test]
+    fn inside_of_tmux_and_screen_an_escape_can_join_the_next_key() {
+        let joins = |name: &'static str, value: &'static str| {
+            joins_escape(|other| (other == name).then(|| value.to_string()))
+        };
+        assert!(joins("TMUX", "/run/tmux/1") && joins("STY", "1.pts"));
+        assert!(joins("TERM", "tmux-256color") && joins("TERM", "screen.xterm"));
+        assert!(!joins("TERM", "xterm-256color") && !joins("TMUX", ""));
     }
 
     #[test]

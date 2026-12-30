@@ -301,7 +301,7 @@ fn a_click_chooses_a_session_and_two_open_its_terminal() {
 
     ui.double_click("PAY-151");
     assert!(ui.shows("claude on PAY-151"), "{}", ui.text());
-    assert!(ui.shows("NAVIGATION"), "{}", ui.text());
+    assert!(ui.shows("i Type"), "{}", ui.text());
 }
 
 /// Its session ended a moment ago.

@@ -35,7 +35,7 @@ fn both_ways_lead_out_and_the_screen_says_so() {
         for key in way {
             assert_eq!(open.ui.ctrl(*key), []);
         }
-        assert!(open.ui.shows("NAVIGATION"), "{}", open.ui.text());
+        assert!(open.ui.shows("i Type"), "{}", open.ui.text());
         assert!(!open.ui.shows("TYPING"));
         assert_eq!(open.ui.keys("j"), []);
     }
@@ -69,7 +69,7 @@ fn ctrl_q_twice_sends_it() {
 fn the_way_out_can_be_clicked() {
     let mut open = Running::typing("$ ", SMALL);
     open.ui.click("Stop typing");
-    assert!(open.ui.shows("NAVIGATION"), "{}", open.ui.text());
+    assert!(open.ui.shows("i Type"), "{}", open.ui.text());
     open.ui.click("Type");
     assert!(open.ui.shows("TYPING"), "{}", open.ui.text());
     // Another screen as well.
@@ -141,7 +141,7 @@ fn keys_without_an_engine_do_nothing() {
     assert!(open.ui.shows("The engine stopped. Press Esc and then r"));
     assert_eq!(open.ui.keys("r:q"), []);
     open.ui.key(ESC);
-    assert!(open.ui.shows("NAVIGATION"));
+    assert!(!open.ui.shows("TYPING"));
     assert_eq!(open.ui.keys("r"), [Effect::RestartEngine]);
 
     let mut open = Running::typing("$ ", SMALL);

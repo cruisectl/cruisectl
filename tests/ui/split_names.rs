@@ -79,7 +79,7 @@ fn sessions_with_the_same_name_get_numbers_that_stay() {
     split.window("v");
     split.pick("shell in api 2");
     assert!(split.ui.shows("─ shell in api 1 ─"), "{}", split.ui.text());
-    assert!(split.ui.shows("─ shell in api 2 ─"), "{}", split.ui.text());
+    assert!(split.ui.shows("━ shell in api 2 ━"), "{}", split.ui.text());
     let second = |split: &mut Split| {
         split.keys("x");
         let is_named = split.ui.shows("Stop shell in api 2?");
