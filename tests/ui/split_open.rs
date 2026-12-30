@@ -567,7 +567,7 @@ fn an_agent_that_is_dropped_leaves_no_pane_that_waits() {
     // Onto the edge, and in the place of the list.
     for to in [(120, 42), (30, 20)] {
         let mut split = recorded_beside_the_list();
-        let row = split.ui.place_of("claude   PAY-151");
+        let row = split.ui.place_of("claude  PAY-151");
         split.drag(row, to);
         only_these_two(&mut split);
     }

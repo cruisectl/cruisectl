@@ -589,11 +589,12 @@ impl App {
             Answer::Leave(leaving) => self.leave(leaving),
             Answer::ReplaceFile(file) => {
                 self.front.dialogs.pop_front();
-                self.write(*file)
+                vec![self.reports.write(*file, &mut self.front)]
             }
             Answer::WriteAnew => {
                 self.front.dialogs.pop_front();
-                self.write_text()
+                let wish = self.report().write_text();
+                self.grant_told(wish)
             }
             Answer::OtherLogin(both) => {
                 self.front.dialogs.pop_front();
@@ -619,7 +620,7 @@ impl App {
             }
             Answer::Aside(wish) => {
                 self.front.dialogs.pop_front();
-                self.ask_about_aside(*wish)
+                self.saved_work.ask(*wish, &mut self.front)
             }
             Answer::TellAsItIs(request) => {
                 self.front.dialogs.pop_front();
@@ -631,7 +632,7 @@ impl App {
             }
             Answer::EndMerge(wish) => {
                 self.front.dialogs.pop_front();
-                self.end_merge(*wish)
+                self.merges.end(*wish, &mut self.front)
             }
             Answer::Seen(doubt) => self.settle_doubt(*doubt, true),
             Answer::Known => {

@@ -9,6 +9,7 @@ mod improve;
 mod known;
 mod log;
 mod older;
+mod other_login;
 mod replies;
 mod repo_rules;
 mod report;
@@ -19,6 +20,7 @@ mod stops;
 mod suggest;
 pub mod support;
 mod take_back;
+mod waiting;
 
 use self::support::*;
 use super::*;

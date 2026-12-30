@@ -122,13 +122,10 @@ fn a_sign_says_the_same_as_the_reason_beside_it() {
         (limit(false), "! usage limit"),
         (SessionState::Stalled, "! agent stalled"),
         (SessionState::Failed(String::new()), "✗ agent failed"),
-        (SessionState::Working, "● copilot works"),
-        (
-            SessionState::Running { quiet_since: None },
-            "● copilot runs",
-        ),
-        (SessionState::Running { quiet_since }, "~ copilot is quiet"),
-        (limit(true), "○ copilot waits for its usage limit"),
+        (SessionState::Working, "● codex works"),
+        (SessionState::Running { quiet_since: None }, "● codex runs"),
+        (SessionState::Running { quiet_since }, "~ codex is quiet"),
+        (limit(true), "○ codex waits for its usage limit"),
     ] {
         let mut data = snapshot();
         for session in &mut data.sessions {
@@ -462,7 +459,7 @@ fn names_begin_in_the_sixth_column_of_all_lists() {
         (":work", "PAY-139"),
         (":backlog", "PAY-155"),
         (":pipelines", "Nightly"),
-        (":agents", "copilot"),
+        (":agents", "codex"),
         (":queue", "PAY-155"),
     ] {
         let ui = open(command, full());

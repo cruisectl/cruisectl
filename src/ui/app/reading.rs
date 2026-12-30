@@ -308,7 +308,7 @@ impl App {
 
     pub(super) fn open_page(&mut self) -> Vec<Effect> {
         if let Some((work, name)) = self.picture_at_cursor() {
-            return self.open_picture(work, &name);
+            return self.to_open.open_picture(work, &name, &mut self.front);
         }
         let detail = self.detail.as_ref();
         let pr = detail.zip(self.snapshot.as_ref());
@@ -432,7 +432,7 @@ impl App {
             return Vec::new();
         }
         if let Link::Picture(work, name) = link {
-            return self.open_picture(*work, name);
+            return self.to_open.open_picture(*work, name, &mut self.front);
         }
         if matches!(link, Link::Story(key) if self.open_linked(key)) {
             return Vec::new();

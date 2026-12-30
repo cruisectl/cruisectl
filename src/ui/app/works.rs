@@ -443,8 +443,7 @@ impl App {
             return None;
         }
         let leaves_team = self.leaves_team(&request);
-        self.last_id += 1;
-        let id = self.last_id;
+        let id = self.front.next_id();
         self.works_asked.push(Asked {
             id,
             request: request.clone(),
@@ -483,7 +482,7 @@ impl App {
             return Vec::new();
         }
         let effects = self.ask_works(request);
-        let id = (!effects.is_empty()).then_some(self.last_id);
+        let id = (!effects.is_empty()).then_some(self.front.last_id);
         if let Some(form) = self.form() {
             form.waits_for = id;
         }
@@ -492,7 +491,13 @@ impl App {
 
     pub(super) fn on_work_outcome(&mut self, id: u64, outcome: ActionOutcome) {
         let Some(index) = self.works_asked.iter().position(|asked| asked.id == id) else {
-            return self.on_repo_outcome(id, outcome);
+            let is_of_repo = self
+                .repos
+                .on_outcome(id, &outcome, &mut self.front, &mut self.looks);
+            if !is_of_repo {
+                self.on_deed_outcome(id, outcome);
+            }
+            return;
         };
         let Asked {
             request,

@@ -341,8 +341,8 @@ impl App {
         if let Some(why) = &edited.why {
             self.front.messages.fail(why);
         }
-        if self.on_slide_text(edited.text.as_deref()) || self.on_report_text(edited.text.as_deref())
-        {
+        let text = edited.text.as_deref();
+        if self.slides().on_edited(text) || self.report().on_edited(text) {
             return;
         }
         if self.on_agent_text(edited.text.as_deref()) {
@@ -398,7 +398,7 @@ impl App {
             text: errand.text.or(text),
             ..errand
         };
-        let id = self.last_id + 1;
+        let id = self.front.last_id + 1;
         let asked = Asked {
             id,
             me,
@@ -407,7 +407,7 @@ impl App {
         };
         let effects = self.send_deed(asked, Consent::None);
         if !effects.is_empty() {
-            self.last_id = id;
+            self.front.last_id = id;
         }
         effects
     }

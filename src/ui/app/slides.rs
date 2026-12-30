@@ -4,17 +4,21 @@ mod text;
 
 use std::path::{Path, PathBuf};
 
-use super::reports::end_of;
-use super::{App, Effect, NewFile};
+use uuid::Uuid;
+
+use super::reports::{Reports, days, end_of, usual_report};
+use super::told::ToldWish;
+use super::{App, Around, Effect, Front, NewFile, around};
 use crate::domain::report::{Missing, ReportOf};
 use crate::domain::slides::{AgentsOnSlides, Deck};
-use crate::domain::{StoryKey, Subject};
+use crate::domain::{AiRequest, StoryKey, Subject};
+use crate::ui::Cmd;
 use crate::ui::command::{DaysCommand, SlidesCmd};
 use crate::ui::hits::Target;
 use crate::ui::saving::{FileAbout, SavedGaps, SlidesFormat, SlidesInFile};
+use crate::ui::screens::looks::Looks;
 use crate::ui::screens::slides::{NOT_HERE, SlidesScreen};
 use crate::ui::text::clean;
-use crate::ui::{Cmd, ScreenId};
 
 /// So many characters of the title are in the name of a file.
 const LONGEST_NAME: usize = 40;
@@ -29,10 +33,36 @@ const WITHOUT_AGENTS: &str = "Without agents";
 /// How many stories or pictures a message names.
 const MOST_NAMED: usize = 3;
 
+/// The slides, and all that their commands work with.
+pub(super) struct SlidesPart<'a> {
+    screen: Option<&'a mut SlidesScreen>,
+    /// Whether nothing lies on top of them.
+    is_open: bool,
+    /// The texts that an AI writes now.
+    under_way: Option<Uuid>,
+    looks: &'a mut Looks,
+    own: &'a mut Reports,
+    home: &'a Path,
+    around: Around<'a>,
+}
+
 impl App {
-    fn slides_screen(&mut self) -> Option<&mut SlidesScreen> {
+    pub(super) fn slides(&mut self) -> SlidesPart<'_> {
+        let is_open = self.open_slides().is_some();
+        let under_way = self.request_under_way(|wanted| match wanted {
+            AiRequest::Slides { id, .. } => Some(*id),
+            _ => None,
+        });
         let mut pages = self.pages.iter_mut();
-        pages.find_map(|page| page.screen.slides_mut())
+        SlidesPart {
+            screen: pages.find_map(|page| page.screen.slides_mut()),
+            is_open,
+            under_way,
+            looks: &mut self.looks,
+            own: &mut self.reports,
+            home: &self.panes.home,
+            around: around!(self),
+        }
     }
 
     /// The slides, if nothing lies on top of them.
@@ -42,53 +72,56 @@ impl App {
         }
         self.pages.get(self.open)?.screen.slides()
     }
+}
 
-    pub(super) fn run_slides(&mut self, cmd: SlidesCmd) -> Vec<Effect> {
-        self.uncover();
-        match cmd {
-            SlidesCmd::Open => self.open_usual_slides(),
-            SlidesCmd::Save => self.offer_slides(),
-            SlidesCmd::Text => return self.write_slide_texts(),
-        }
-        Vec::new()
+impl SlidesPart<'_> {
+    /// The slides, if nothing lies on top of them.
+    fn open(&self) -> Option<&SlidesScreen> {
+        self.screen.as_deref().filter(|_| self.is_open)
     }
 
-    pub(super) fn run_typed_slides(&mut self, command: Result<DaysCommand, String>) -> Vec<Effect> {
-        self.uncover();
+    pub(super) fn run(&mut self, cmd: SlidesCmd) -> ToldWish {
+        match cmd {
+            SlidesCmd::Open => self.open_usual(),
+            SlidesCmd::Save => self.offer_files(),
+            SlidesCmd::Text => self.write_texts(),
+        }
+    }
+
+    pub(super) fn run_typed(&mut self, command: Result<DaysCommand, String>) -> ToldWish {
         match command {
-            Ok(DaysCommand::Days(first, last)) => {
-                if let Some(of) = self.days(first, last) {
-                    self.read_slides(Some(of));
-                }
-                Vec::new()
-            }
-            Ok(DaysCommand::Save(name)) => self.save_slides_as(&name),
+            Ok(DaysCommand::Days(first, last)) => match days(first, last, &mut self.around) {
+                Some(of) => ToldWish::OpenSlides(Some(of)),
+                None => ToldWish::Nothing,
+            },
+            Ok(DaysCommand::Save(name)) => self.save_as(&name),
             Err(why) => {
-                self.front.messages.fail(&why);
-                Vec::new()
+                self.around.front.messages.fail(&why);
+                ToldWish::Nothing
             }
         }
     }
 
     /// Teams often end a sprint before they show it. So the user is asked if these slides
     /// were about another one before.
-    fn open_usual_slides(&mut self) {
-        let usual = self.usual_report();
-        let zone = self.time_zone.clone();
-        let screen = self.slides_screen();
-        let before = screen.zip(usual.as_ref());
-        let before = before.map_or(Vec::new(), |(screen, usual)| screen.before(usual, &zone));
-        let Some(usual) = usual.filter(|_| !before.is_empty()) else {
-            return self.read_slides(self.usual_report());
+    fn open_usual(&self) -> ToldWish {
+        let Some(usual) = usual_report(&self.around) else {
+            return ToldWish::OpenSlides(None);
         };
+        let screen = self.screen.as_deref();
+        let before = screen.map(|screen| screen.before(&usual, self.around.time_zone));
+        let before = before.unwrap_or_default();
+        if before.is_empty() {
+            return ToldWish::OpenSlides(Some(usual));
+        }
         let name = self.name_of_usual(&usual);
         let all = before.into_iter().chain([(name, usual)]);
         let entries = all.map(|(name, of)| (name, Target::OpenSlides(of)));
-        self.list_choices("Which slides?", entries.collect());
+        ToldWish::Choose("Which slides?".into(), entries.collect())
     }
 
     fn name_of_usual(&self, of: &ReportOf) -> String {
-        let sprints = self.snapshot.iter().flat_map(|snapshot| &snapshot.sprints);
+        let sprints = self.around.snapshot.iter().flat_map(|s| &s.sprints);
         let sprint = match of {
             ReportOf::Sprint(id, _) => sprints.into_iter().find(|sprint| sprint.id == *id),
             ReportOf::Days(_) => None,
@@ -96,14 +129,10 @@ impl App {
         sprint.map_or_else(|| LAST_DAYS.into(), |sprint| sprint.name.clone())
     }
 
-    /// Shows the slides about this and reads anew what they can be about.
-    pub(super) fn read_slides(&mut self, of: Option<ReportOf>) {
-        self.show(ScreenId::Slides);
-        let Some(of) = of else {
-            return;
-        };
-        self.note_usual_slides(&of);
-        if let Some(screen) = self.slides_screen() {
+    /// Reads anew what the slides can be about.
+    pub(super) fn read(&mut self, of: ReportOf) {
+        self.note_usual(&of);
+        if let Some(screen) = &mut self.screen {
             screen.open(of.clone());
         }
         let at = Subject::Slides(of);
@@ -113,236 +142,166 @@ impl App {
     }
 
     /// They have to be about something, also before the first data and after another login.
-    pub(super) fn settle_slides(&mut self) {
-        let mut pages = self.pages.iter_mut();
-        let screen = pages.find_map(|page| page.screen.slides_mut());
-        if let Some((screen, snapshot)) = screen.zip(self.snapshot.as_ref()) {
-            screen.follow_sprints(snapshot);
-        }
-        let usual = self.usual_report();
-        if let Some(screen) = self.slides_screen()
-            && screen.of().is_none()
-            && let Some(of) = usual
-        {
-            screen.open(of);
+    pub(super) fn settle(&mut self) {
+        let usual = usual_report(&self.around);
+        if let Some(screen) = &mut self.screen {
+            if let Some(snapshot) = self.around.snapshot {
+                screen.follow_sprints(snapshot);
+            }
+            if screen.of().is_none()
+                && let Some(of) = usual
+            {
+                screen.open(of);
+            }
         }
         // Whoever never looks at them isn't asked about an old sprint.
-        let shown = self.open_slides().and_then(SlidesScreen::of).cloned();
+        let shown = self.open().and_then(SlidesScreen::of).cloned();
         if let Some(of) = shown {
-            self.note_usual_slides(&of);
+            self.note_usual(&of);
         }
     }
 
-    fn note_usual_slides(&mut self, of: &ReportOf) {
-        if self.usual_report().as_ref() != Some(of) {
+    fn note_usual(&mut self, of: &ReportOf) {
+        if usual_report(&self.around).as_ref() != Some(of) {
             return;
         }
         let name = self.name_of_usual(of);
-        if let Some(screen) = self.slides_screen() {
+        if let Some(screen) = &mut self.screen {
             screen.note_usual(of, &name);
         }
     }
 
     /// Somebody else is logged in on GitHub. The board and its stories are the same, so what
     /// the user has chosen and written stays.
-    pub(super) fn read_slides_anew(&mut self) {
-        if let Some(screen) = self.slides_screen() {
+    pub(super) fn drop_read(&mut self) {
+        if let Some(screen) = &mut self.screen {
             screen.drop_read();
         }
     }
 
     /// They were about the stories of somebody else, who can have the same keys.
-    pub(super) fn forget_slides(&mut self) {
-        let has_texts = self.unsaved_slides().is_some();
-        if let Some(screen) = self.slides_screen() {
-            screen.forget();
-        }
+    pub(super) fn forget(&mut self) {
+        let Some(screen) = &mut self.screen else {
+            return;
+        };
+        let has_texts = unsaved(screen).is_some();
+        screen.forget();
         if has_texts {
-            self.front
+            self.around
+                .front
                 .messages
                 .fail("The login changed, so your texts for the slides are gone.");
         }
     }
 
-    /// Why the end of the program would lose something.
-    pub(super) fn unsaved_slides(&self) -> Option<String> {
-        let mut pages = self.pages.iter();
-        let screen = pages.find_map(|page| page.screen.slides())?;
-        let keys = screen.unsaved();
-        match &keys[..] {
-            [] => None,
-            [key] => Some(format!("Your text for {} is in no file yet.", clean(key))),
-            _ => {
-                let names = named(keys.iter().map(|key| clean(key)).collect());
-                Some(format!("Your texts for {names} are in no file yet."))
-            }
-        }
-    }
-
     /// `None` if the command isn't for the slides, or if they can do it by themselves.
-    pub(super) fn run_on_slides(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
-        let screen = self.open_slides()?;
+    pub(super) fn run_on(&mut self, cmd: Cmd) -> Option<ToldWish> {
+        let screen = self.open()?;
         match cmd {
-            Cmd::Browser => {
-                let link = screen.link();
-                Some(self.open_deed(link))
-            }
+            Cmd::Browser => Some(ToldWish::Browse(screen.link())),
             Cmd::Reload => {
                 let at = Subject::Slides(screen.of()?.clone());
-                self.read_stories_again(&at);
-                Some(Vec::new())
+                self.read_again(&at);
+                Some(ToldWish::Nothing)
             }
             Cmd::Copy => Some(self.offer_copy()),
-            Cmd::Edit => Some(self.edit_slide()),
+            Cmd::Edit => Some(self.edit()),
             _ => None,
         }
     }
 
-    fn read_stories_again(&mut self, at: &Subject) {
-        if !self.front.finds_engine() {
+    fn read_again(&mut self, at: &Subject) {
+        let front = &mut *self.around.front;
+        if !front.finds_engine() {
             return;
         }
         if self.looks.awaited() == Some(at) {
-            self.front
+            front
                 .messages
                 .inform("The stories are on their way already.");
         } else {
             self.looks.read_again(at);
-            self.front.messages.inform("Reading the stories again.");
+            front.messages.inform("Reading the stories again.");
         }
     }
 
-    fn edit_slide(&mut self) -> Vec<Effect> {
-        let Some(screen) = self.slides_screen() else {
-            return Vec::new();
-        };
-        match screen.edit() {
-            Ok(text) => vec![Effect::EditText(text)],
-            Err(why) => {
-                let text = self.with_keys(why);
-                self.front.messages.inform(&text);
-                Vec::new()
-            }
+    fn edit(&mut self) -> ToldWish {
+        match self.screen.as_mut().map(|screen| screen.edit()) {
+            Some(Ok(text)) => ToldWish::Do(Effect::EditText(text)),
+            Some(Err(why)) => ToldWish::Say(why, None),
+            None => ToldWish::Nothing,
         }
     }
 
     /// What came back from the user's editor. `false` if it wasn't a slide.
-    pub(super) fn on_slide_text(&mut self, text: Option<&str>) -> bool {
-        self.slides_screen()
-            .is_some_and(|screen| screen.on_edited(text))
+    pub(super) fn on_edited(&mut self, text: Option<&str>) -> bool {
+        let screen = self.screen.as_mut();
+        screen.is_some_and(|screen| screen.on_edited(text))
     }
 
-    /// The slides as they would be saved now. Says why if there are none.
-    fn deck_to_give(&mut self) -> Option<Deck> {
-        let Some(screen) = self.open_slides() else {
-            let offer = Target::Typed(":demo");
-            self.front.messages.inform_with(NOT_OPEN, Some(offer));
-            return None;
+    /// The slides as they would be saved now, or else what tells the user why there are none.
+    fn deck_to_give(&self) -> Result<Deck, Box<ToldWish>> {
+        let Some(screen) = self.open() else {
+            return Err(Box::new(not_open()));
         };
-        let deck = screen.deck();
-        let nothing = screen.nothing_to_give();
-        match (deck, nothing) {
-            (Some(deck), None) => Some(deck),
+        match (screen.deck(), screen.nothing_to_give()) {
+            (Some(deck), None) => Ok(deck),
             (_, why) => {
-                let text = self.with_keys(why.unwrap_or(NOT_HERE).into());
-                self.front.messages.inform(&text);
-                None
+                let why = why.unwrap_or(NOT_HERE).into();
+                Err(Box::new(ToldWish::Say(why, None)))
             }
         }
     }
 
     /// Lets the user choose what to write, under a name that they see.
-    fn offer_slides(&mut self) {
-        let Some(deck) = self.deck_to_give() else {
-            return;
+    fn offer_files(&self) -> ToldWish {
+        let deck = match self.deck_to_give() {
+            Ok(deck) => deck,
+            Err(wish) => return *wish,
         };
         let name = name_of_file(&deck.title);
         let entry = |format: SlidesFormat| {
             let name = format!("{name}.{}", format.ending());
-            let path = self.path_of(&name);
+            let path = self.own.path_of(&name, self.home);
             (labeled(&name, format), Target::SaveSlides(path, None))
         };
         let entries = vec![
             entry(SlidesFormat::Markdown),
             entry(SlidesFormat::PowerPoint),
         ];
-        self.list_choices(&self.save_in(), entries);
+        ToldWish::Choose(self.own.save_in(), entries)
     }
 
-    /// The user has to know what others will read, so each choice says only that.
-    fn offer_agents(&mut self, path: &Path) {
-        let entry = |label: &str, agents| {
-            let target = Target::SaveSlides(path.to_path_buf(), Some(agents));
-            (label.to_string(), target)
-        };
-        let entries = vec![
-            entry(WITH_AGENTS, AgentsOnSlides::Named),
-            entry(WITHOUT_AGENTS, AgentsOnSlides::LeftOut),
-        ];
-        self.list_choices(&format!("Save as {}", end_of(path)), entries);
-    }
-
-    /// Pandoc only runs once nothing has to be asked any more, and this is the last step
-    /// before it.
-    pub(super) fn tell_making(&mut self, file: &NewFile) {
-        if is_presentation(file) {
-            self.front.messages.inform(MAKING);
-        }
-    }
-
-    pub(super) fn end_making(&mut self, file: &NewFile) {
-        if is_presentation(file) {
-            self.front.messages.take_back(MAKING);
-        }
-    }
-
-    /// Nothing here can make the presentation that the user wanted.
-    pub(super) fn offer_markdown(&mut self, file: &NewFile, why: &str) {
-        let FileAbout::Slides(slides) = &file.about else {
-            return;
-        };
-        let format = SlidesFormat::Markdown;
-        let path = file.path.with_extension(format.ending());
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let label = labeled(&format!("Save {name} instead"), format);
-        let target = Target::SaveSlides(path, Some(slides.agents));
-        self.list_choices(why, vec![(label, target)]);
-    }
-
-    fn save_slides_as(&mut self, name: &str) -> Vec<Effect> {
-        let path = self.path_of(name);
+    fn save_as(&mut self, name: &str) -> ToldWish {
+        let path = self.own.path_of(name, self.home);
         if name.ends_with('/') || SlidesFormat::of(&path).is_none() {
-            self.front.messages.fail(OTHER_ENDING);
-            return Vec::new();
+            self.around.front.messages.fail(OTHER_ENDING);
+            return ToldWish::Nothing;
         }
-        self.write_slides(path, None)
+        self.write(path, None)
     }
 
     /// As they are now, which can be another moment than that of the question. `agents` is
     /// `None` as long as nobody was asked about them.
-    pub(super) fn write_slides(
-        &mut self,
-        path: PathBuf,
-        agents: Option<AgentsOnSlides>,
-    ) -> Vec<Effect> {
+    pub(super) fn write(&mut self, path: PathBuf, agents: Option<AgentsOnSlides>) -> ToldWish {
         let Some(format) = SlidesFormat::of(&path) else {
-            self.front.messages.fail(OTHER_ENDING);
-            return Vec::new();
+            self.around.front.messages.fail(OTHER_ENDING);
+            return ToldWish::Nothing;
         };
-        let Some(deck) = self.deck_to_give() else {
-            return Vec::new();
+        let deck = match self.deck_to_give() {
+            Ok(deck) => deck,
+            Err(wish) => return *wish,
         };
         if agents.is_none() && knows_of_agents(&deck) {
-            self.offer_agents(&path);
-            return Vec::new();
+            return which_agents(&path);
         }
         let agents = agents.unwrap_or(AgentsOnSlides::Named);
         let text = match format {
             SlidesFormat::Markdown => deck.markdown(agents),
             SlidesFormat::PowerPoint => String::new(),
         };
-        let template = self.reports.demo_template.clone();
-        self.write(NewFile {
+        let template = self.own.demo_template.clone();
+        let file = NewFile {
             path,
             text,
             about: FileAbout::Slides(Box::new(SlidesInFile {
@@ -352,28 +311,30 @@ impl App {
                 template,
             })),
             replaces: false,
-        })
+        };
+        ToldWish::Do(self.own.write(file, self.around.front))
     }
 
-    fn offer_copy(&mut self) -> Vec<Effect> {
-        let Some(deck) = self.deck_to_give() else {
-            return Vec::new();
+    fn offer_copy(&mut self) -> ToldWish {
+        let deck = match self.deck_to_give() {
+            Ok(deck) => deck,
+            Err(wish) => return *wish,
         };
         if !knows_of_agents(&deck) {
-            return self.copy_slides(AgentsOnSlides::Named);
+            return self.copy(AgentsOnSlides::Named);
         }
         let entry = |label: &str, agents| (label.to_string(), Target::CopySlides(agents));
         let entries = vec![
             entry(WITH_AGENTS, AgentsOnSlides::Named),
             entry(WITHOUT_AGENTS, AgentsOnSlides::LeftOut),
         ];
-        self.list_choices("Copy the slides", entries);
-        Vec::new()
+        ToldWish::Choose("Copy the slides".into(), entries)
     }
 
-    pub(super) fn copy_slides(&mut self, agents: AgentsOnSlides) -> Vec<Effect> {
-        let Some(deck) = self.deck_to_give() else {
-            return Vec::new();
+    pub(super) fn copy(&mut self, agents: AgentsOnSlides) -> ToldWish {
+        let deck = match self.deck_to_give() {
+            Ok(deck) => deck,
+            Err(wish) => return *wish,
         };
         let slides = match deck.slides.len() {
             1 => "1 slide".into(),
@@ -381,14 +342,16 @@ impl App {
         };
         let said = format!("Copied {slides} as Markdown.");
         let dropped = deck.dropped.iter().map(|story| &story.key);
-        self.front.messages.inform(&with_dropped(said, dropped));
-        vec![Effect::Copy(deck.markdown(agents))]
+        let messages = &mut self.around.front.messages;
+        messages.inform(&with_dropped(said, dropped));
+        ToldWish::Do(Effect::Copy(deck.markdown(agents)))
     }
 
-    pub(super) fn on_slides_saved(&mut self, path: &str, slides: &SlidesInFile, gaps: &SavedGaps) {
-        if let Some(screen) = self.slides_screen() {
+    pub(super) fn on_saved(&mut self, path: &Path, slides: &SlidesInFile, gaps: &SavedGaps) {
+        if let Some(screen) = &mut self.screen {
             screen.saved(&slides.deck.slides);
         }
+        let path = path.to_string_lossy();
         let dropped = slides.deck.dropped.iter().map(|story| &story.key);
         let is_whole = slides.deck.dropped.is_empty() && *gaps == SavedGaps::default();
         let dot = if is_whole { "" } else { "." };
@@ -397,8 +360,65 @@ impl App {
         if !lacks.is_empty() {
             said = format!("{said} {}", lacks.join(". "));
         }
-        self.front.messages.inform(&said);
+        self.around.front.messages.inform(&said);
     }
+}
+
+fn not_open() -> ToldWish {
+    ToldWish::Say(NOT_OPEN.into(), Some(Target::Typed(":demo")))
+}
+
+/// Why the end of the program would lose something.
+pub(super) fn unsaved(screen: &SlidesScreen) -> Option<String> {
+    let keys = screen.unsaved();
+    match &keys[..] {
+        [] => None,
+        [key] => Some(format!("Your text for {} is in no file yet.", clean(key))),
+        _ => {
+            let names = named(keys.iter().map(|key| clean(key)).collect());
+            Some(format!("Your texts for {names} are in no file yet."))
+        }
+    }
+}
+
+/// The user has to know what others will read, so each choice says only that.
+fn which_agents(path: &Path) -> ToldWish {
+    let entry = |label: &str, agents| {
+        let target = Target::SaveSlides(path.to_path_buf(), Some(agents));
+        (label.to_string(), target)
+    };
+    let entries = vec![
+        entry(WITH_AGENTS, AgentsOnSlides::Named),
+        entry(WITHOUT_AGENTS, AgentsOnSlides::LeftOut),
+    ];
+    ToldWish::Choose(format!("Save as {}", end_of(path)), entries)
+}
+
+/// Pandoc only runs once nothing has to be asked any more, and this is the last step
+/// before it.
+pub(super) fn tell_making(file: &NewFile, front: &mut Front) {
+    if is_presentation(file) {
+        front.messages.inform(MAKING);
+    }
+}
+
+pub(super) fn end_making(file: &NewFile, front: &mut Front) {
+    if is_presentation(file) {
+        front.messages.take_back(MAKING);
+    }
+}
+
+/// What to offer if nothing here can make the presentation that the user wanted.
+pub(super) fn markdown_instead(file: &NewFile) -> Option<(String, Target)> {
+    let FileAbout::Slides(slides) = &file.about else {
+        return None;
+    };
+    let format = SlidesFormat::Markdown;
+    let path = file.path.with_extension(format.ending());
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let label = labeled(&format!("Save {name} instead"), format);
+    let target = Target::SaveSlides(path, Some(slides.agents));
+    Some((label, target))
 }
 
 fn is_presentation(file: &NewFile) -> bool {

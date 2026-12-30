@@ -84,6 +84,7 @@ mod telling;
 mod terminals;
 mod tip;
 mod together;
+mod told;
 mod typed;
 mod undoing;
 mod unheard;
@@ -288,7 +289,6 @@ pub struct App {
     made: Option<ItemRef>,
     /// Whether the user has heard of the texts from before.
     told_texts: bool,
-    last_id: u64,
     /// The latest change that can be undone, as the engine says.
     undo: Option<UndoOffer>,
     /// What this engine knows to be in front of the user.
@@ -308,8 +308,7 @@ pub struct App {
     agents: start_agent::Agents,
     /// What the screens show from GitHub. The detail view has its own.
     looks: Looks,
-    /// The file that the user waits for.
-    opening: Option<code::Opening>,
+    to_open: code::FileToOpen,
     /// What the engine doesn't know yet.
     seen_commits: Vec<(PrId, Sha)>,
     ai: new_story::AiStories,
@@ -386,7 +385,6 @@ impl App {
             offers: Vec::new(),
             made: None,
             told_texts: false,
-            last_id: 0,
             undo: None,
             on_screen: None,
             elsewhere: 0,
@@ -399,7 +397,7 @@ impl App {
             sprints: sprints::Sprints::default(),
             agents: start_agent::Agents::default(),
             looks: Looks::default(),
-            opening: None,
+            to_open: code::FileToOpen::default(),
             seen_commits: Vec::new(),
             ai: new_story::AiStories::default(),
             posts: posts::Posts::default(),
@@ -532,15 +530,29 @@ impl App {
             ToUi::Details { ask, key, answer } => self.on_details(ask, &key, answer),
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
-            ToUi::File { ask, answer } => self.on_file(ask, answer),
-            ToUi::Picture { ask, answer } => self.on_picture(ask, answer),
+            ToUi::File { ask, answer } => {
+                self.to_open.on_file(ask, answer, &mut self.front.messages);
+            }
+            ToUi::Picture { ask, answer } => {
+                self.to_open
+                    .on_picture(ask, answer, &mut self.front.messages);
+            }
             ToUi::News {
                 text,
                 account,
                 cause,
             } => self.on_news(&text, account.as_deref(), cause),
             ToUi::Bye => self.on_goodbye(),
-            message => self.on_saved_work(message),
+            ToUi::PutBack { ask, answer } => {
+                self.saved_work
+                    .on_put_back(ask, answer, &mut self.front, &mut self.looks);
+            }
+            ToUi::DeleteAside { ask, answer } => {
+                self.saved_work
+                    .on_deletion(ask, answer, &mut self.front, &mut self.looks);
+            }
+            ToUi::EndMerge { ask, answer } => self.on_merge_end(ask, answer),
+            message => self.on_session(message),
         }
     }
 
@@ -559,7 +571,7 @@ impl App {
         let snapshot = among_others(snapshot);
         self.panes.names.follow(&snapshot);
         self.snapshot = Some(snapshot);
-        self.settle_report();
+        self.settle_told();
         self.snapshots += 1;
         self.busy = None;
         self.follow_muting(was_muted);
@@ -645,10 +657,10 @@ impl App {
                 Effect::Send(ToEngine::Act {
                     action, confirmed, ..
                 }) => {
-                    self.last_id += 1;
-                    self.sent.push(Sent::new(self.last_id, action.clone()));
+                    let id = self.front.next_id();
+                    self.sent.push(Sent::new(id, action.clone()));
                     Some(Effect::Send(ToEngine::Act {
-                        id: self.last_id,
+                        id,
                         account: account.clone(),
                         action,
                         confirmed,
