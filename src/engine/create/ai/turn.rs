@@ -25,6 +25,8 @@ pub(super) struct AiQuestion<'a> {
     pub cancel: &'a CancellationToken,
     /// What the user is asked about.
     pub about: (&'static str, Purpose),
+    /// To which program the user has said yes.
+    pub agreed: Option<&'a AiTarget>,
     /// What the user hears if somebody else has logged in meanwhile.
     pub other_login: &'static str,
     /// Whether each look costs requests. Then there is no second one if nobody was ahead.
@@ -32,7 +34,7 @@ pub(super) struct AiQuestion<'a> {
 }
 
 /// What an AI would get, and all that decides which one may.
-pub(super) struct JustRead<'a, T> {
+pub(super) struct JustRead<T> {
     /// As they were read. Nobody looks for secrets in them or asks the user about any, so the
     /// job has to hide them, with [`crate::domain::pr_text::without_secrets`].
     pub texts: T,
@@ -42,8 +44,6 @@ pub(super) struct JustRead<'a, T> {
     pub prs: Vec<PrId>,
     /// The same for stories, also for those that are only named.
     pub keys: Vec<StoryKey>,
-    /// To which program the user has said yes, as far as that still counts.
-    pub agreed: Option<&'a AiTarget>,
 }
 
 pub(super) enum AiTurn<'a, T> {
@@ -75,7 +75,7 @@ impl Engine {
         read: impl Fn() -> F,
     ) -> Result<AiTurn<'a, T>, String>
     where
-        F: Future<Output = Result<JustRead<'a, T>, String>>,
+        F: Future<Output = Result<JustRead<T>, String>>,
     {
         let cancel = question.cancel;
         let look = async || {
@@ -84,7 +84,6 @@ impl Engine {
                 mut rules,
                 prs,
                 keys,
-                agreed,
             } = read().await?;
             let account = question.account;
             if rules.stays_here.is_none() {
@@ -94,15 +93,18 @@ impl Engine {
             if rules.stays_here.is_none() {
                 rules.stays_here = self.promise_by_old_key(account, &keys).await?;
             }
+            // The yes can be for a program that may not read all of it any more. Another one may,
+            // after a yes of its own.
+            let agreed = question.agreed.filter(|agreed| {
+                let mut programs = rules.programs.iter();
+                programs.any(|(program, _)| program.command() == agreed.program)
+            });
             // The job hides them, see [`JustRead::texts`].
             let none = ShownSecrets::default();
             let chosen = ai.choose(account, question.about, &rules, agreed, &none);
             let chosen = chosen.await?;
-            // It can take some seconds until the program has said who gets the texts, and
-            // whoever is logged in now may not know these stories.
-            if self.lock().whose.account != *account {
-                return Err(question.other_login.into());
-            }
+            self.check_same_login(account)
+                .map_err(|_| question.other_login)?;
             Ok::<_, String>((texts, chosen))
         };
         let mut now = unless_stopped(cancel, look()).await?;

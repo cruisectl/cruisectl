@@ -68,8 +68,10 @@ impl Engine {
         let choose = async |secrets: &ShownSecrets| {
             let rules = desk.rules(&project).await?;
             let purpose = (&*project, Purpose::Improve);
-            ai.choose(account, purpose, &rules, wanted.agreed, secrets)
-                .await
+            let chosen = ai.choose(account, purpose, &rules, wanted.agreed, secrets);
+            let chosen = chosen.await?;
+            self.check_same_login(account)?;
+            Ok::<_, String>(chosen)
         };
         // Whoever has to say yes first doesn't wait for other stories. So the question is
         // about all that would be sent.
