@@ -296,7 +296,7 @@ fn a_long_list_is_cut_and_says_how_to_see_the_rest() {
     assert_asks(&ui, "- src/part_5.rs");
     assert_asks(&ui, "- and 2 more");
     assert!(!ui.shows("part_6"), "{}", ui.text());
-    assert_asks(&ui, "keep it and press Enter in the list");
+    assert_asks(&ui, "keep it and open it in the list");
 
     for only in [
         OnlyAside {
@@ -308,7 +308,7 @@ fn a_long_list_is_cut_and_says_how_to_see_the_rest() {
             ..nothing()
         },
     ] {
-        assert_asks(&asked_about(only), "keep it and press Enter in the list");
+        assert_asks(&asked_about(only), "keep it and open it in the list");
     }
 
     let ui = asked_about(OnlyAside {
@@ -387,11 +387,24 @@ fn a_second_wish_waits_for_the_first_answer() {
 fn the_question_waits_behind_what_is_open() {
     let mut ui = showing(three());
     let (ask, ..) = delete(&ui.keys("x"));
-    ui.key(KeyCode::Enter);
+    ui.keys("w");
+    assert_shows(&ui, &["New story"]);
     asks(&mut ui, ask, nothing(), mark("one"));
     assert!(!ui.shows("for good?"), "{}", ui.text());
     ui.key(KeyCode::Esc);
     assert_shows(&ui, &["for good?"]);
+}
+
+#[test]
+fn the_question_comes_over_the_page_of_a_work() {
+    let mut ui = showing(three());
+    let (ask, ..) = delete(&ui.keys("x"));
+    ui.key(KeyCode::Enter);
+    asks(&mut ui, ask, nothing(), mark("one"));
+    assert_shows(&ui, &["for good?", "A whole work folder"]);
+    ui.keys("n");
+    assert!(!ui.shows("for good?"), "{}", ui.text());
+    assert_shows(&ui, &["To get a file back"]);
 }
 
 #[test]

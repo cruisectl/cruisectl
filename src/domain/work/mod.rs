@@ -74,6 +74,7 @@ mod noted;
 mod order_text;
 mod own_words;
 mod page;
+mod part;
 mod pick;
 mod points;
 mod progress;
@@ -83,6 +84,7 @@ mod recover;
 mod rules;
 mod running;
 mod saved;
+mod seen_trial;
 mod settle;
 mod stage;
 mod standing;
@@ -125,13 +127,15 @@ pub use next::next;
 pub use noted::{LONGEST_NOTED, MOST_NOTED, MOST_SEEN_NOTES, NotNoted, Noted, RefusedNote};
 pub use order_text::{
     FixAnswers, FixOrder, LOST_PART, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold,
-    PointFacts, answers_shape, fix_order, needs_code, read_answers, settle_findings, words_order,
+    PointFacts, answers_shape, fix_order, needs_code, notes_order, read_answers, settle_findings,
+    words_order,
 };
 pub use own_words::OwnWords;
 pub use page::{
-    CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd,
-    Tried, WorkPage,
+    CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenFinding, SeenNote, SeenPlan,
+    SeenReview, SeenTests, TestsEnd, Tried, WorkPage,
 };
+pub use part::{Part, PartEnd, PartOf, PartState};
 pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub(super) use points::each_once;
 pub use points::{failed_checks, page_of};
@@ -144,9 +148,10 @@ pub use rules::{
     TRIALS, TRIES,
 };
 pub use running::{Act, AgentNow, Deed, Running};
+pub use seen_trial::{AboutTrial, FindingNow, SeenCriterion, SeenTrial, SeenTrialFinding};
 pub use settle::{
     Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, LossNow, PersonsAnswer,
-    PersonsAnswers, ToSettle, Unsettled,
+    PersonsAnswers, PointTrial, ToSettle, Unsettled,
 };
 pub use stage::{PrNeeds, StageFacts, StagePr, StageResult, StageState, WorkStage};
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};

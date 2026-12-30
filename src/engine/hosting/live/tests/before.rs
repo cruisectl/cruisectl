@@ -14,7 +14,7 @@ use crate::domain::samples::account_on_github;
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentNote, AgentRepo, AgentRequest, AgentStart, Alone, BoardId, ByItself,
-    JiraAccount, LocalNote, Price, Reviewer,
+    JiraAccount, LocalNote, Price, RepoChecks, Reviewer,
 };
 use crate::engine::hosting::branches::UntoldInBranch;
 use crate::engine::hosting::folders::NotOpen;
@@ -611,6 +611,7 @@ async fn an_offer_says_who_can_work_by_itself_and_how_far() {
 [loop]
 hours = 2
 dollars = 5
+million_tokens = 6
 
 [[repos]]
 path = \"~/billing\"
@@ -618,6 +619,7 @@ github = \"shop/billing-api\"
 agents = [\"claude\", \"copilot\", \"opencode: anthropic/claude-sonnet-5\"]
 test = \"just test\"
 copilot_review = \"lite\"
+plan_checks = false
 
 [[repos]]
 path = \"~/api\"
@@ -631,12 +633,15 @@ agents = [\"claude: opus\", \"opencode\"]
     let limits = ByItself {
         hours: 2,
         dollars: 5,
+        million_tokens: 6,
     };
     assert_eq!(offer.by_itself, Some(limits));
     let has_tests: Vec<_> = offer.repos.iter().map(|repo| repo.has_tests).collect();
     assert_eq!(has_tests, [true, false]);
     let copilot: Vec<_> = offer.repos.iter().map(|repo| repo.asks_copilot).collect();
     assert_eq!(copilot, [true, false]);
+    let checks: Vec<_> = offer.repos.iter().map(|repo| repo.checks).collect();
+    assert_eq!(checks, [RepoChecks::LeftOut, RepoChecks::Planned]);
     let of = |repo: &str, agent: &str| {
         let repo = offer.repo(repo).expect("a repo");
         repo.agent(agent).expect("an agent").by_itself.clone()
@@ -868,6 +873,7 @@ async fn an_offer_says_what_is_known_about_models_on_this_computer() {
         agent: "opencode".into(),
         model: model.into(),
         is_here,
+        is_elsewhere: !is_here,
         warning: Some(about.what),
         advice: about.advice,
     };
@@ -905,7 +911,7 @@ async fn the_form_does_not_wait_long_for_ollama() {
     let offer = offer.expect("it opens");
     assert_eq!(offer.local.len(), 2);
     for note in &offer.local {
-        assert!(!note.is_here);
+        assert!(!note.is_here && !note.is_elsewhere);
         assert_eq!(note.warning, Some(LocalError::Slow.to_string()));
     }
 }
@@ -972,4 +978,67 @@ async fn what_an_agent_can_not_do_is_said_before_the_start() {
         panic!("it has to be shown again");
     };
     assert_eq!(now.notes, wanted);
+}
+
+#[tokio::test]
+async fn an_agent_gets_no_title_of_a_linked_story_that_it_may_not_read() {
+    let ops = |agent: &str| {
+        format!(
+            "\n[[repos]]\npath = \"~/api\"\njira_projects = [\"OPS\"]\nagents = [\"{agent}\"]\n"
+        )
+    };
+    for (agent, is_told) in [("claude", true), ("codex", false)] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = of_repo(&ops(agent));
+        stage.fake.now().link = Some(("OPS-7", "Rotate the keys"));
+
+        let offer = stage.look().await;
+        stage.begin_with(yes_to(&offer)).await;
+
+        let brief = stage.fake.job().brief.expect("a task");
+        for text in [offer.task, brief.text().expect("short enough")] {
+            assert!(text.contains("OPS-7"), "{text}");
+            assert_eq!(text.contains("Rotate the keys"), is_told, "{text}");
+            let gap = "the title of 1 linked story";
+            assert_eq!(text.contains(gap), !is_told, "{text}");
+        }
+    }
+}
+
+/// The text is the same for all of them.
+#[tokio::test]
+async fn a_title_that_an_agent_of_another_repo_may_not_read_is_left_out_for_all() {
+    let rest = |agent: &str| {
+        format!(
+            "\n[[repos]]\npath = \"~/folder\"\ngithub = \"shop/app\"\nagents = [\"{agent}\"]\n\
+             \n[[repos]]\npath = \"~/api\"\njira_projects = [\"OPS\"]\nagents = [\"claude\"]\n"
+        )
+    };
+    for (agent, is_told) in [("claude", true), ("codex", false)] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = of_repo(&rest(agent));
+        stage.fake.now().link = Some(("OPS-7", "Rotate the keys"));
+
+        let offer = stage.look().await;
+
+        assert_eq!(offer.repos.len(), 2);
+        let text = offer.task;
+        assert_eq!(text.contains("Rotate the keys"), is_told, "{text}");
+    }
+}
+
+/// It would keep the title until its end.
+#[tokio::test]
+async fn an_agent_does_not_start_with_a_title_that_is_forbidden_meanwhile() {
+    let stage = Stage::new().await;
+    let ops = "\n[[repos]]\npath = \"~/api\"\njira_projects = [\"OPS\"]\nagents = [\"claude\"]\n";
+    *stage.settings.lock().expect("no panic") = of_repo(ops);
+    stage.fake.now().link = Some(("OPS-7", "Rotate the keys"));
+    let start = stage.seen().await;
+    stage.take_out_meanwhile("jira_projects = [\"OPS\"]\n");
+
+    let why = failed(stage.begin_with(start).await);
+
+    assert!(why.starts_with("Your settings changed, so"), "{why}");
+    assert_eq!(stage.fake.did()[1..], ["login", "login back", "leave"]);
 }

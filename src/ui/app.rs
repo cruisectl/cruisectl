@@ -7,6 +7,7 @@ mod account;
 mod address;
 mod all_actions;
 mod before;
+mod changed_split;
 mod choices;
 mod closing;
 mod code;
@@ -39,6 +40,7 @@ mod next_step;
 mod noticed;
 mod numbers;
 mod on_screen;
+mod on_top;
 mod pane_frame;
 mod pane_input;
 mod pane_news;
@@ -51,6 +53,7 @@ mod pauses;
 mod possible;
 mod posts;
 mod prepared_answers;
+mod pushing;
 mod put_aside;
 mod questions;
 mod reading;
@@ -122,6 +125,7 @@ use dialogs::{Dialog, Sent};
 use engine::{Engine, RestartOffer, WorksNews};
 use messages::Messages;
 use mouse::Click;
+use on_top::OnTop;
 use panes::Panes;
 use split_frame::Part;
 use subject::Seen;
@@ -152,6 +156,9 @@ pub enum Effect {
     EditText(String),
     /// Show the user this file in an editor of their own, and tell [`App::on_viewed`].
     View(FoundFile),
+    /// Show this picture in the program that the user has for them. Tell
+    /// [`App::on_no_viewer`] if there is none.
+    ShowPicture(String),
     /// Put this into the clipboard. The user wants it or has agreed.
     Copy(String),
     /// Write this file, and tell [`App::on_saved`] what became of it.
@@ -211,6 +218,7 @@ pub struct Scene {
     /// Only on the screen of the agents.
     panes: Option<Vec<Part>>,
     has_help: bool,
+    has_page: bool,
     redraws: usize,
 }
 
@@ -263,6 +271,7 @@ pub struct App {
     unseen: Unseen,
     note: Option<Note>,
     help: Option<Help>,
+    on_top: Option<OnTop>,
     /// The first one is open.
     dialogs: VecDeque<Dialog>,
     messages: Messages,
@@ -374,6 +383,7 @@ impl App {
             unseen: Unseen::default(),
             note: None,
             help: None,
+            on_top: None,
             dialogs: VecDeque::new(),
             messages: Messages::default(),
             sent: Vec::new(),
@@ -470,6 +480,7 @@ impl App {
             detail: self.detail.as_ref().map(Detail::scene),
             panes: self.panes.parts(),
             has_help: self.help.is_some(),
+            has_page: self.on_top.is_some(),
             redraws: self.redraws,
         }
     }
@@ -529,6 +540,7 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
+            ToUi::Picture { ask, answer } => self.on_picture(ask, answer),
             ToUi::News {
                 text,
                 account,
@@ -612,7 +624,10 @@ impl App {
         // Only the user ends the way through what needs them.
         self.way.seen_needs = seen.unwrap_or_default();
         self.fell_back.set(true);
-        self.prompt.take_if(|prompt| prompt.kind == Kind::Filter);
+        // One for the page on top goes on.
+        let is_behind = self.on_top.is_none();
+        self.prompt
+            .take_if(|prompt| is_behind && prompt.kind == Kind::Filter);
     }
 
     /// Gives actions their IDs. Without an engine nothing is sent, and the user
@@ -657,7 +672,7 @@ impl App {
             (Note::NoEngine, Engine::Late) => self.late(""),
             (Note::NoEngine, Engine::OtherVersion) => self.other_version(),
             (Note::NoEngine, _) => {
-                let key = self.restart_key();
+                let key = self.way_to_restart();
                 format!("The engine isn't running. Press {key} to restart it.")
             }
         }

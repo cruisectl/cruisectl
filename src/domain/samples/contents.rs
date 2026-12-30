@@ -2,9 +2,9 @@
 
 use super::settling::lost_change;
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, numbers_page,
-    own_memory_full, place, pr_id, replies_put_away, repo_page, report, settling, sha, spent,
-    to_review, to_team,
+    alex, at, changed_split, demo_material, hints_with_lines, key, known_split, noticed_page,
+    numbers_page, own_memory_full, place, pr_id, replies_put_away, repo_page, report, rules_page,
+    settling, sha, spent, to_review, to_team,
 };
 use crate::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, WhyLeftOut};
 use crate::domain::half_merge::{
@@ -21,9 +21,11 @@ use crate::domain::put_aside::{
     FirstOf, OnlyAside, PutBack, RescuedWork, UnreadAside,
 };
 use crate::domain::report::{ReportOf, Zone};
+use crate::domain::trial::TrialOutcome;
 use crate::domain::work::{
-    HowEnded, LostWhat, NoteEnd, OutOfMemory, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests,
-    Step, TestsEnd, ToSettle, Tried, WorkId, WorkPage,
+    AboutTrial, FindingNow, HowEnded, LostWhat, NoteEnd, OutOfMemory, PastEnd, PastStep,
+    SeenCriterion, SeenNote, SeenPlan, SeenTests, SeenTrial, SeenTrialFinding, Step, TestsEnd,
+    ToSettle, Tried, WorkId, WorkPage,
 };
 use crate::domain::*;
 use jiff::Timestamp;
@@ -49,6 +51,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Hints(_)
         | Subject::Replies(_)
         | Subject::Split(_)
+        | Subject::Rules(_)
         | Subject::ToReview { .. }
         | Subject::Repo(_)
         | Subject::Repos
@@ -82,6 +85,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Hints(_)
         | Content::Replies(_)
         | Content::Split(_)
+        | Content::Rules(_)
         | Content::ToReview(_)
         | Content::Report(_)
         | Content::Noticed(_)
@@ -202,6 +206,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Hints(pr_id()),
         Subject::Replies(pr_id()),
         Subject::Split(pr_id()),
+        Subject::Rules(REPO.into()),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
@@ -275,7 +280,11 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(hints_with_lines()))].map(Content::Hints))
     .chain([None, Some(Box::new(replies_put_away()))].map(Content::Replies))
-    .chain([None, Some(Box::new(known_split()))].map(Content::Split))
+    .chain(
+        [None, Some(known_split()), Some(changed_split())]
+            .map(|split| Content::Split(split.map(Box::new))),
+    )
+    .chain([Content::Rules(Box::new(rules_page()))])
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
@@ -589,6 +598,7 @@ fn checks() -> Vec<SeenCheck> {
         SeenCheck::Missing,
         SeenCheck::Open,
         SeenCheck::Without,
+        planned(test(None), CheckBy::User, Some(Fit::NotCompared)),
     ]
 }
 
@@ -665,6 +675,7 @@ fn work_pages() -> Vec<WorkPage> {
         is_setup: true,
         how,
         output: "1 failed".into(),
+        failed_at: Some(0),
         blocked: vec!["example.com".into()],
         is_memory_open: true,
         at: at(2),
@@ -676,6 +687,7 @@ fn work_pages() -> Vec<WorkPage> {
         earlier: 2,
         words: Some("Only Visa".into()),
         to_settle: None,
+        review: Some(settling::seen_review()),
         plan: Some(SeenPlan {
             text: "1. Add a form".into(),
             at: at(1),
@@ -683,6 +695,7 @@ fn work_pages() -> Vec<WorkPage> {
         }),
         setup: Some(tests(TestsEnd::Passed)),
         tests: Some(tests(TestsEnd::Code(1))),
+        trial: Some(seen_trial()),
         notes: seen_notes(),
         earlier_notes: 4,
         folder: Some("/home/alex/work/feat-pay-1".into()),
@@ -706,6 +719,46 @@ fn work_pages() -> Vec<WorkPage> {
         ..WorkPage::default()
     });
     [first].into_iter().chain(others).chain(asking).collect()
+}
+
+/// With everything that can be known of one.
+fn seen_trial() -> SeenTrial {
+    let criterion = |outcome| SeenCriterion {
+        words: Some("Takes Visa".into()),
+        outcome,
+        says: Some("It took the card.".into()),
+    };
+    let outcomes = [
+        TrialOutcome::Works,
+        TrialOutcome::Fails,
+        TrialOutcome::NotTried,
+    ];
+    let states = [
+        FindingNow::Open,
+        FindingNow::Wanted,
+        FindingNow::SaidFixed,
+        FindingNow::Rejected { is_agreed: true },
+        FindingNow::Left,
+    ];
+    let finding = |state| SeenTrialFinding {
+        words: "The total is wrong.".into(),
+        state,
+        steps: vec!["Open /pay".into()],
+        output: Some("12".into()),
+        picture: Some("total.png".into()),
+    };
+    SeenTrial {
+        by: Some("Claude Code".into()),
+        commit: "1a2b3c4".into(),
+        is_old: true,
+        at: Some(at(2)),
+        about: Some(about_trial()),
+        criteria: outcomes.map(criterion).into(),
+        findings: states.map(finding).into(),
+        gone: 1,
+        left_out: 2,
+        checked: vec!["Paid with a card".into()],
+    }
 }
 
 /// With every end that a note can have.
@@ -1005,4 +1058,14 @@ fn inputs() -> Vec<Input> {
         default: Some(given()),
     };
     kinds.map(input).into()
+}
+
+pub fn about_trial() -> AboutTrial {
+    AboutTrial {
+        has_started: true,
+        has_browser: true,
+        changed: Some(vec!["src/pay.rs".into()]),
+        more_changed: 2,
+        lost_pictures: 1,
+    }
 }

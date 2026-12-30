@@ -189,7 +189,7 @@ impl Store {
         kept
     }
 
-    async fn removed(&self) -> Result<Vec<Removed>, GitError> {
+    pub(super) async fn removed(&self) -> Result<Vec<Removed>, GitError> {
         let format = "--format=%(objectname) %(refname)";
         let call = self.call(["for-each-ref", format, REMOVED]);
         let answer = self.git.ask(&call).await?;

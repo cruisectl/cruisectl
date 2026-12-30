@@ -461,6 +461,7 @@ async fn a_story_is_handed_over_only_in_a_repo_of_the_settings() {
         },
         words: None,
         asks_copilot: false,
+        plans_checks: true,
         only_here: false,
         prepare: Preparing::default(),
         setup: None,

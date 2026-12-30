@@ -1,7 +1,5 @@
 //! What the engine tells the user.
 
-use std::slice;
-
 use crate::clean::{clean, cut_after};
 use crate::domain::{StoryKey, StoryService};
 use crate::ports::{PortError, Refusal};
@@ -58,21 +56,18 @@ pub fn who(keys: &[StoryKey]) -> String {
 
 /// Where these stories are. One change is only about those of one service.
 pub fn service_of(keys: &[StoryKey]) -> StoryService {
-    match keys.first().and_then(StoryKey::issue) {
-        Some(_) => StoryService::GitHub,
-        None => StoryService::Jira,
-    }
+    keys.first().map_or(StoryService::Jira, StoryKey::service)
 }
 
 /// The engine has the newest board already, so another sync doesn't bring the story back.
 pub fn missing(key: &StoryKey) -> String {
-    let next = service_of(slice::from_ref(key)).says("Look for it in Jira.");
+    let next = key.service().says("Look for it in Jira.");
     format!("Can't find {key} on your board. {next}")
 }
 
 /// The same for an undo, which is gone after that.
 pub fn missing_for_undo(key: &StoryKey) -> String {
-    let next = service_of(slice::from_ref(key)).says("Look for it in Jira.");
+    let next = key.service().says("Look for it in Jira.");
     format!("Can't find {key} on your board any more, so this can't be undone. {next}")
 }
 

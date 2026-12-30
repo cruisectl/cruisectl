@@ -6,6 +6,7 @@ use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
 use super::{App, Effect, Engine, Note};
+use crate::domain::work::WorkId;
 use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
 use crate::ui::hits::Target;
@@ -38,7 +39,7 @@ impl App {
         let told = self.tell_panes(now);
         let panes = self.keep_panes();
         let post = self.keep_post(now);
-        let file = self.view_code();
+        let file = self.open_found();
         let all = kept.into_iter().chain(post).chain(asked).chain(on_screen);
         let all = all.chain(form).chain(offered).chain(moved).chain(set_up);
         all.chain(told)
@@ -101,7 +102,10 @@ impl App {
                 return None;
             }
             match self.ask_for_form(now) {
-                None if !self.has_form() => self.ask_for_look(now),
+                None if self.has_form() => None,
+                // Nobody sees what is behind the page.
+                None if self.on_top.is_some() => self.ask_for_page_on_top(now),
+                None => self.ask_for_look(now),
                 look => look,
             }
         });
@@ -186,6 +190,9 @@ impl App {
         for looks in all.filter(|looks| !looks.waits_for(ask)) {
             looks.forget_question();
         }
+        if let Some(top) = self.on_top.as_mut() {
+            top.lose_question_before(ask);
+        }
         for form in self.all_forms().filter(|form| !form.looks.waits_for(ask)) {
             form.looks.forget_question();
         }
@@ -193,7 +200,8 @@ impl App {
 
     /// The question may be from a story or from the screen behind it.
     pub(super) fn on_look(&mut self, ask: u64, answer: Result<Box<Content>, String>) {
-        let Some(answer) = self.take_form_look(ask, answer) else {
+        let answer = self.take_form_look(ask, answer);
+        let Some(answer) = answer.and_then(|answer| self.take_look_on_top(ask, answer)) else {
             return;
         };
         let others = self.panes.other_stories_mut();
@@ -227,6 +235,7 @@ impl App {
     pub(super) fn look_again(&mut self) -> Vec<Effect> {
         let text = match self.list_of_noticed() {
             // Both are on this computer.
+            _ if self.on_top.is_some() => "Reading this page again.",
             Some(_) => "Reading the notes again.",
             None if self.is_on(ScreenId::Numbers) => "Reading the numbers again.",
             None if self.is_on(ScreenId::PutAside) => "Reading the saved work again.",
@@ -240,6 +249,9 @@ impl App {
     /// again at once.
     pub(super) fn sync(&mut self) -> Vec<Effect> {
         self.looks.retry();
+        if let Some(top) = &mut self.on_top {
+            top.looks_mut().retry();
+        }
         let others = self.panes.other_stories_mut();
         for detail in self.detail.iter_mut().chain(others) {
             detail.looks_mut().retry();
@@ -294,6 +306,9 @@ impl App {
     }
 
     pub(super) fn open_page(&mut self) -> Vec<Effect> {
+        if let Some((work, name)) = self.picture_at_cursor() {
+            return self.open_picture(work, &name);
+        }
         let detail = self.detail.as_ref();
         let pr = detail.zip(self.snapshot.as_ref());
         if let Some((pr, has_changes)) = pr.and_then(|(detail, s)| detail.page(s)) {
@@ -364,6 +379,15 @@ impl App {
         detail?.links(self.snapshot.as_ref()?)
     }
 
+    /// What an agent has made, by its name.
+    pub(super) fn picture_at_cursor(&self) -> Option<(WorkId, String)> {
+        let mut links = self.links_at_cursor()?.into_iter();
+        links.find_map(|(_, link)| match link {
+            Link::Picture(work, name) => Some((work, name)),
+            _ => None,
+        })
+    }
+
     pub(super) fn has_link_at_cursor(&self) -> bool {
         let found = self.links_at_cursor();
         found.is_some_and(|links| !links.is_empty())
@@ -405,6 +429,9 @@ impl App {
             }
             return Vec::new();
         }
+        if let Link::Picture(work, name) = link {
+            return self.open_picture(*work, name);
+        }
         if matches!(link, Link::Story(key) if self.open_linked(key)) {
             return Vec::new();
         }
@@ -415,7 +442,7 @@ impl App {
         let page = match link {
             Link::Web(address) => browser::address(address, &site),
             Link::Story(key) => browser::page_of(key, &site),
-            Link::Step(_) | Link::Part(_) => None,
+            Link::Step(_) | Link::Part(_) | Link::Picture(..) => None,
         };
         let Some(page) = page else {
             let text = format!("This link isn't on {site}, so it wasn't opened.");
@@ -424,6 +451,13 @@ impl App {
         };
         self.messages.inform("Opening the link in the browser.");
         vec![Effect::Browse(page)]
+    }
+
+    /// Shows where the picture is, so that the user can open it elsewhere.
+    pub fn on_no_viewer(&mut self, path: &str) {
+        self.messages.forget_news();
+        self.dialogs
+            .push_back(Dialog::Address(Address::of_picture(path, self.mouse)));
     }
 
     /// Shows the address, so that the user can take it elsewhere.

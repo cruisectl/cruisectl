@@ -4,12 +4,12 @@ use std::fs;
 
 use super::{Part, Sources, Words, known};
 use crate::config::{
-    AGENTS, AgentEntry, AiConfig, AiProject, AiStories, CheckPlans, Config, ConfigProblem,
-    DEFAULT_BRANCH, GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare,
-    RepoConfig, Sound, Sounds, TokenFrom,
+    AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
+    GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, Sound,
+    Sounds, TokenFrom,
 };
-use crate::domain::Effort;
 use crate::domain::tidy_up::{TidyEvery, TidyTopics};
+use crate::domain::{Effort, RepoChecks};
 use crate::files::is_missing;
 use crate::paths::Paths;
 use crate::pty::Network;
@@ -254,6 +254,7 @@ fn about_loop(limits: LoopConfig) -> Words {
         turns,
         hours,
         dollars,
+        million_tokens,
     } = limits;
     Words::list(&[
         Words::of(&[&agents, &" at once"]),
@@ -262,6 +263,7 @@ fn about_loop(limits: LoopConfig) -> Words {
         Words::of(&[&turns, &" turns"]),
         Words::of(&[&hours, &" hours"]),
         Words::of(&[&dollars, &" dollars"]),
+        Words::of(&[&million_tokens, &" million tokens"]),
     ])
 }
 
@@ -330,7 +332,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         reviewer,
         branch,
         test,
-        check_plans,
+        checks,
         ask_before_push,
         copilot_review,
         pr_title,
@@ -351,6 +353,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
             minutes: _,
             files,
         },
+        app,
         memory_gb,
         tidy_ups,
     } = repo;
@@ -362,7 +365,8 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (branch != DEFAULT_BRANCH, "own names for branches"),
         (test.is_some(), "a test"),
         (setup.is_some(), "a setup"),
-        (*check_plans == CheckPlans::Off, "no planned checks"),
+        (app.is_some(), "an app to start"),
+        (*checks == RepoChecks::LeftOut, "no planned checks"),
         (*ask_before_push, "asks before a push"),
         (pr_title.is_some(), "own titles"),
         (pr_template.is_some(), "a template for descriptions"),

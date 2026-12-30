@@ -14,12 +14,13 @@ use crate::domain::{AboutWork, Answered, PrId, Remark, Snapshot, StoryKey, Talk}
 use crate::engine::Engine;
 use crate::engine::linking::{LinkStories, story_of_branch};
 use crate::engine::text::sentence;
-use crate::engine::works::{Around, Failure, WorkState};
+use crate::engine::works::{Around, Failure, Guide, WorkState};
 
 /// Whoever sends something to the team waits for that.
 const LONGEST_LOOK: Duration = Duration::from_secs(20);
 const BEFORE_NEXT_TRY: Duration = Duration::from_secs(10);
 const NOTHING_ASIDE: &str = "The demo puts nothing aside.";
+const NO_REPOS: &str = "The demo has no repos on this computer.";
 const NO_WORKS: &str = "The demo has no works of agents.";
 
 impl Engine {
@@ -27,6 +28,16 @@ impl Engine {
     pub(in crate::engine) async fn work_page(&self, work: WorkId) -> Result<WorkPage, String> {
         let host = self.host().ok_or(NO_WORKS)?;
         host.works.page(work).await
+    }
+
+    /// Where a picture is that an agent has made while it tried an app. An error is for the user.
+    pub(in crate::engine) async fn picture(
+        &self,
+        work: WorkId,
+        name: &str,
+    ) -> Result<String, String> {
+        let host = self.host().ok_or(NO_WORKS)?;
+        host.works.picture(work, name).await
     }
 
     /// What was put aside in all repos, with its stories.
@@ -50,6 +61,14 @@ impl Engine {
             .only_aside(id)
             .await
             .map_err(|why| whole(&why))
+    }
+
+    /// What a repo tells everybody who works in it, as its main branch has it now.
+    pub(in crate::engine) async fn guide_of(&self, repo: &str) -> Result<Guide, String> {
+        let host = self.host();
+        let guides = host.and_then(|host| host.guides.clone());
+        let guides = guides.ok_or(NO_REPOS)?;
+        guides.guide_of(repo).await.map_err(|why| whole(&why))
     }
 
     pub(super) fn aside(&self) -> Result<Arc<dyn AsideFolders>, String> {
@@ -175,6 +194,9 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
     let may_run = is_busy || work.may_be_in_folder();
     let step = work.step.as_ref().filter(|_| may_run);
     let conflict = work.conflict_for_user();
+    // While it is held, it waits for the user.
+    let wait = work.wait.filter(|_| work.hold.is_none());
+    let was_stopped = work.was_stopped();
     WorkView {
         id: work.id,
         account: beside.account,
@@ -188,7 +210,7 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         // Whoever shows the works knows it.
         running: None,
         hold: work.hold,
-        wait: work.wait,
+        wait,
         since: work.since,
         round: work.round,
         pr: work.pr,
@@ -202,6 +224,9 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         puts_back,
         left,
         conflict,
+        part: work.part,
+        parts: work.parts,
+        was_stopped,
     }
 }
 

@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
 use crossterm::event::{KeyCode, KeyEvent};
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
@@ -22,12 +22,12 @@ use super::new_story::Yes;
 use super::pasted::Texts;
 use super::posts::PostYes;
 use super::put_aside::AsideWish;
-use super::shown::{Shown, TOO_SOON};
+use super::shown::{FIRST_REPEAT, Shown, TOO_SOON};
 use super::sprints;
 use super::stopping::Unsaved;
 use super::{Leaving, unheard};
 use crate::domain::work::{UserWish, WorkId, WorkRequest};
-use crate::domain::{Action, Doubt, Errand, Person, PostRequest};
+use crate::domain::{Action, Doubt, Errand, Person, PostRequest, ProposedPart};
 use crate::ui::below;
 use crate::ui::forms::tell_session::Giving;
 use crate::ui::hits::{Hits, Pane, Target};
@@ -52,9 +52,6 @@ const NO_TEXT: &str = "This needs your OK. Go ahead?";
 pub(super) const SIGNS: usize = 2;
 /// The rows for the title, the word about a key and the keys.
 const FIXED: usize = 3;
-/// A key that is held down on the last row of the text comes again within this time. Some
-/// keyboards wait much longer before the first repeat than between the others.
-const FIRST_REPEAT: SignedDuration = SignedDuration::from_secs(1);
 
 /// Where a secret seems to be in the words of the user for an agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +121,8 @@ pub(super) enum Answer {
     StartAsItIs(Option<String>),
     /// End a merge that waits in a work folder.
     EndMerge(Box<MergeWish>),
+    /// Ask an AI anew how to split the pull request in front. These parts of the user go then.
+    SplitAnew(Vec<ProposedPart>),
     /// This is on GitHub. A no says that it isn't.
     Seen(Box<Doubt>),
     /// Nothing more. The text is only to be read, but no other key may take it away.
@@ -923,6 +922,8 @@ impl Running {
 
 #[cfg(test)]
 mod tests {
+    use jiff::SignedDuration;
+
     use super::*;
 
     /// The screen with this question at this time, in a window of these columns.

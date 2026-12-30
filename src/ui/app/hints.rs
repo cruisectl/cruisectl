@@ -289,6 +289,7 @@ impl App {
             ];
         }
         let keep = match (&self.detail, self.panes.open()) {
+            _ if self.on_top.is_some() => "Keep the search",
             (Some(_), _) | (_, Some(_)) => "Keep the search",
             _ => "Keep the filter",
         };
@@ -316,11 +317,11 @@ impl App {
         }
         let optional = match self.engine {
             Engine::Stopped | Engine::BrokeOff | Engine::OtherVersion => {
-                let key = self.restart_key();
+                let key = self.restart_key().unwrap_or_default();
                 vec![Hint::new(key, "Restart the engine", Target::Restart)]
             }
             Engine::Late => {
-                let key = self.restart_key();
+                let key = self.restart_key().unwrap_or_default();
                 vec![Hint::new(key, "Try again", Target::Restart)]
             }
             Engine::Connected if self.panes.open().is_some() => {
@@ -330,10 +331,12 @@ impl App {
             Engine::Connected => self.key_hints(&self.available_here()),
             Engine::Starting => Vec::new(),
         };
-        let optional = if self.engine == Engine::Connected {
-            [optional, self.split_hints()].concat()
-        } else {
-            optional
+        let is_connected = self.engine == Engine::Connected;
+        let optional = match self.on_top {
+            // It can be read without an engine.
+            Some(_) if !is_connected => [optional, self.key_hints(&self.available_here())].concat(),
+            None if is_connected => [optional, self.split_hints()].concat(),
+            _ => optional,
         };
         let help = self.key_hints(&[Cmd::Help]);
         (optional, self.menu_hint().into_iter().chain(help).collect())
@@ -342,6 +345,9 @@ impl App {
     /// What the open screen has to offer, whether the engine is there or not. A terminal has
     /// its own hints.
     pub(super) fn available_here(&self) -> Vec<Cmd> {
+        if let Some(top) = &self.on_top {
+            return top.available();
+        }
         if let Some(pane) = self.panes.open() {
             let hints = self.pane_hints(pane).into_iter();
             let cmds = hints.filter_map(|hint| match hint.target {
@@ -438,6 +444,9 @@ impl App {
 
     /// What the command does with what is chosen, if that isn't what it does elsewhere.
     pub(super) fn name_here(&self, cmd: Cmd) -> Option<&'static str> {
+        if let Some(top) = self.on_top.as_ref().filter(|_| self.help.is_none()) {
+            return top.name_of(cmd);
+        }
         let report = self.open_report();
         if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
             return Some(name);
@@ -462,11 +471,13 @@ impl App {
                 Cmd::StartAgent if self.can_give_comment() => Some("Give to agent"),
                 Cmd::Answer if self.is_at_session() => Some("Give notes"),
                 Cmd::Rerun if self.has_list_of_sessions() => Some("Go on"),
+                Cmd::SendToTeam if self.has_list_of_sessions() => Some("Push"),
                 Cmd::Approve if self.doubt().is_some() => Some("Settled"),
                 Cmd::OnlyNew => self.name_of_new(),
                 Cmd::Back => self.name_of_back(),
                 Cmd::Edit if self.code_at_cursor().is_some() => Some("Open in editor"),
                 Cmd::Open => self.name_of_open(),
+                Cmd::Browser if self.picture_at_cursor().is_some() => Some("Open the picture"),
                 _ => None,
             })
     }

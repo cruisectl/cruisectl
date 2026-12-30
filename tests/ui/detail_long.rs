@@ -46,13 +46,13 @@ fn the_keys_for_switching_stand_next_to_the_pull_request() {
     ui.keys("1");
     assert!(!ui.shows("to switch"));
 
-    let own = [("move_left", "z"), ("move_right", "Z")];
+    let own = [("move_left", "X"), ("move_right", "Y")];
     let own = own.map(|(name, key)| (name.to_string(), vec![key.to_string()]));
     let keymap = KeyMap::with(&own.into()).expect("valid keys");
     let mut ui = list_with(keymap, s, &[story(142)]);
     ui.key(ENTER);
     ui.keys("4");
-    assert!(ui.shows("1 of 2, z/Z to switch"), "{}", ui.text());
+    assert!(ui.shows("1 of 2, X/Y to switch"), "{}", ui.text());
 
     let mut ui = detail(snapshot(), story(142));
     ui.keys("4");
@@ -71,7 +71,8 @@ fn long_paths_lose_their_start_in_the_changes() {
     let other = line(&ui, "+7 -0");
     assert_eq!(column(&other, "+7"), column(&listed, "+8"));
     let headings = body(&ui).into_iter();
-    let headings = headings.filter(|line| line.ends_with("/webhook/retry.rs"));
+    let headings = headings.filter(|line| line.starts_with(" ▾ …/"));
+    let headings = headings.filter(|line| line.contains("/webhook/retry.rs   +8 -1"));
     assert_eq!(headings.count(), 1, "{}", ui.text());
 }
 

@@ -41,6 +41,7 @@ pub(super) async fn add_local_notes(agents: &Arc<dyn LiveAgents>, offer: &mut Ag
             let looked = timeout(PATIENCE, agents.look_for_model(&name)).await;
             let looked = looked.unwrap_or(Err(LocalError::Slow));
             let is_here = looked.is_ok();
+            let is_elsewhere = matches!(looked, Err(LocalError::Elsewhere { .. }));
             let warning = match looked {
                 Ok(model) => model.warning(),
                 Err(error) => Some(error.to_string().into()),
@@ -50,6 +51,7 @@ pub(super) async fn add_local_notes(agents: &Arc<dyn LiveAgents>, offer: &mut Ag
                 agent,
                 model,
                 is_here,
+                is_elsewhere,
                 warning,
                 advice: advice.flatten(),
             }
@@ -67,7 +69,7 @@ pub(super) mod tests {
     use crate::agent::live::{LiveJob, NotOpened, Opened};
     use crate::ai::Program;
     use crate::ai::local::LocalModel;
-    use crate::domain::{AgentKind, AgentRepo, Alone, Reviewer, StoryKey};
+    use crate::domain::{AgentKind, AgentRepo, Alone, RepoChecks, Reviewer, StoryKey};
 
     pub struct Nothing;
 
@@ -117,6 +119,7 @@ pub(super) mod tests {
             why_first: None,
             has_tests: true,
             asks_copilot: false,
+            checks: RepoChecks::Planned,
             prepare: crate::domain::Preparing::default(),
             has_servers: true,
             idea: None,

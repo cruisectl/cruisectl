@@ -4,6 +4,7 @@
 //! removed from texts before they get here.
 
 mod cache;
+mod commented_prs;
 mod deeds;
 mod drafts;
 mod go_back;
@@ -14,7 +15,9 @@ pub(crate) mod look;
 mod main_runs;
 mod noticed;
 mod numbers;
+mod promised_stories;
 mod remarks;
+mod repo_rules;
 mod rules;
 mod said;
 mod sessions;
@@ -48,6 +51,7 @@ use thiserror::Error;
 use crate::files::remove_if_there;
 
 pub use cache::{Cached, Loaded, Meta};
+pub use commented_prs::CommentedPrs;
 pub use deeds::{DeedState, SavedDeed};
 pub use drafts::DraftChange;
 pub use go_back::WayBack;
@@ -55,17 +59,19 @@ pub use links::PrLink;
 pub use main_runs::SavedMainRun;
 #[cfg(test)]
 pub(crate) use numbers::tests::work_records;
+pub use promised_stories::PromisedStory;
 pub use remarks::RemarkAnswer;
+pub use repo_rules::{SavedRules, UnreadRules};
 pub use rules::CommentsOfPr;
 pub use said::{Said, SavedSaid};
-pub use sessions::{Program, SavedSession};
+pub use sessions::{OpenPush, Program, SavedSession};
 pub use setup_answers::SavedSetupAnswer;
 pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
 #[cfg(test)]
 pub(crate) use works::tests::saved_works;
 pub use works::{
     Beside, LostWork, Note, NoteKind, SavedReady, SavedWork, SentDeed, StepLine, StepPart,
-    StepResult, StoryCheck, ToldStory,
+    StepResult, StoryCheck, ToldStory, TrialSecrets,
 };
 
 /// One entry per database version, oldest first. Never change a released one.
@@ -287,6 +293,31 @@ const MIGRATIONS: &[&str] = &[
         branch TEXT NOT NULL,
         json TEXT NOT NULL,
         PRIMARY KEY (repo, branch)
+    );
+",
+    // What an AI suggested as rules for a repo, and what the user didn't want. It costs usage
+    // to get it again. What the pull requests of the comments say about their stories. And the
+    // stories whose code goes to no AI service, once the works on them are gone.
+    "
+    CREATE TABLE repo_rules (
+        whose TEXT NOT NULL,
+        repo TEXT NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (whose, repo)
+    );
+    CREATE TABLE commented_prs (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        whose TEXT NOT NULL,
+        read INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number)
+    );
+    CREATE TABLE promised_stories (
+        story TEXT NOT NULL,
+        site TEXT NOT NULL,
+        kept INTEGER NOT NULL,
+        PRIMARY KEY (story, site)
     );
 ",
 ];

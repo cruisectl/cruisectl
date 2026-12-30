@@ -3,26 +3,26 @@ source: tests/ui/terminal_looks.rs
 expression: look(size).ui.text()
 ---
  My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
-─ NAVIGATION ─ shell in api ─ ● running ─ 10 lines below ─ "~/work/api" ────────
-row 71
-row 72
-row 73
-row 74
-row 75
-row 76
-row 77
-row 78
-row 79
-row 80
-row 81
-row 82
-row 83
-row 84
-row 85
-row 86
-row 87
-row 88
-row 89
-row 90
+─ NAVIGATION ─ shell in api ─ ● running ─ 36 lines below ─ "~/work/api" ────────
+row 45
+row 46
+row 47
+row 48
+row 49
+row 50
+row 51
+row 52
+row 53
+row 54
+row 55
+row 56
+row 57
+row 58
+row 59
+row 60
+row 61
+row 62
+row 63
+row 64
 
  i Type   Esc Back   / Search   v Select   Space Menu   ? Keys

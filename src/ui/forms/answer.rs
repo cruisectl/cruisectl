@@ -2,22 +2,21 @@
 
 use std::cell::Cell;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent};
 use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 
+use super::fields::{EDIT, Fields};
 use super::noted::NoteList;
 use super::start::page::{LEAST_INSIDE, Page, hint};
-use super::text::draw_text;
 use super::{Form, FormStep};
+use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::{Noted, UserWish, WorkId, WorkRequest, WorkView};
-use crate::domain::{BAR, Content, ReviewDraft, Snapshot, quoted};
+use crate::domain::{BAR, Content, NotedBranch, NotesOf, ReviewDraft, Snapshot, Subject, quoted};
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
-use crate::ui::hits::Target;
 use crate::ui::screens::View;
-use crate::ui::screens::post::Area;
 use crate::ui::screens::words::POINT;
 use crate::ui::text::{clean, wrap_quoted};
 
@@ -31,8 +30,11 @@ const EMPTY: &str = "Write something first.";
 const OTHER: &str = "The question is another one now. Read it, then send your answer again.";
 const NO_QUESTION: &str = "It asks nothing now. Send this only if something should still change.";
 const NOT_NOW: &str = "It takes no answer now. Ctrl+e opens your text in an editor, to copy it.";
-/// The rows for the title, the problem, the keys and a blank one.
-const FIXED_ROWS: u16 = 4;
+/// The rows for the title, the problem, the row that sends it, the keys and a blank one.
+const FIXED_ROWS: u16 = 5;
+/// The name of the only field.
+const TEXT: &str = "Text";
+const SEND: &str = "Send";
 /// However long the question is, the answer gets so many.
 const ROWS_OF_TEXT: u16 = 4;
 const TOO_LONG: &str = "An answer has at most 10,000 characters. Make it shorter.";
@@ -40,6 +42,8 @@ const TOO_LONG: &str = "An answer has at most 10,000 characters. Make it shorter
 #[derive(Debug)]
 struct AnswerForm {
     work: WorkId,
+    /// Its work folder, if the notes are about that.
+    folder: Option<Subject>,
     /// Since when the work was as the user has seen it.
     seen: Timestamp,
     /// Its name, which is safe to show.
@@ -53,11 +57,10 @@ struct AnswerForm {
     /// How many rows of them are visible.
     room: Cell<usize>,
     notes: NoteList,
-    /// Whether the keys go to the notes instead of the text.
-    is_in_notes: bool,
     /// What it wanted to send before it read the notes again.
     sent_before: Option<Box<SentBefore>>,
-    text: Area,
+    /// Only the text, and the row that sends it. While they rest, the notes have the keys.
+    text: Fields,
     problem: Option<&'static str>,
     /// The engine has refused the answer, and nothing newer is known since.
     is_refused: bool,
@@ -73,12 +76,25 @@ struct SentBefore {
     news: Option<&'static str>,
 }
 
+/// Under which branch the user has notes on its files that it can get, as long as it has no pull
+/// request. Without any, nobody has to wait for a look at the folder.
+pub fn noted_folder(work: &WorkView, s: &Snapshot) -> Option<NotedBranch> {
+    let branch = NotedBranch::new(&work.repo, &work.branch);
+    let of = NotesOf::Folder(branch.clone());
+    let has_notes = || s.reviews.iter().any(|draft| draft.of == of);
+    let has_built = work.pr.is_none() && !work.phase.is_before_build();
+    (has_built && has_notes()).then_some(branch)
+}
+
 pub fn open(work: &WorkView, s: &Snapshot) -> Box<dyn Form> {
     let story = clean(&s.story_of_work(work));
     let pr = s.prs.iter().find(|pr| Some(&pr.id) == work.pr.as_ref());
     let head = pr.map(|pr| &pr.head);
+    let branch = noted_folder(work, s);
+    let owner = Subject::FolderChanges(FolderOwner::Work(work.id));
     Box::new(AnswerForm {
         work: work.id,
+        folder: branch.as_ref().map(|_| owner),
         seen: work.since,
         title: title(work, &story),
         story,
@@ -86,10 +102,14 @@ pub fn open(work: &WorkView, s: &Snapshot) -> Box<dyn Form> {
         top: Cell::default(),
         last_top: Cell::default(),
         room: Cell::new(1),
-        notes: NoteList::new(work.pr.as_ref(), head),
-        is_in_notes: false,
+        notes: match branch {
+            Some(branch) => NoteList::in_folder(branch),
+            None => NoteList::new(work.pr.as_ref(), head),
+        },
         sent_before: None,
-        text: Area::new(String::new()),
+        text: Fields::default()
+            .long_or(TEXT, "", "Say what the agent should do.")
+            .and_send(),
         problem: None,
         is_refused: false,
         is_open: true,
@@ -139,6 +159,7 @@ impl AnswerForm {
     fn renew(&mut self, work: Option<&WorkView>) {
         let open = work.filter(|work| work.can_be_told());
         self.is_open = open.is_some();
+        self.text.let_send(self.is_open);
         self.about = open.map(question).unwrap_or_default();
         self.top.set(0);
         if let Some(work) = open {
@@ -175,28 +196,19 @@ impl AnswerForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let ctrl = |keys: &str, what, c| {
-            let event = KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
-            Hint::new(keys, what, Target::Key(event))
-        };
         let top = self.top.get();
         let below = top < self.last_top.get();
-        [
-            Some(ctrl("Ctrl+s", "Send", 's')),
+        let first = [
+            self.text.send_hint(SEND),
             below.then(|| hint("PgDn", "Read on", KeyCode::PageDown)),
             (top > 0).then(|| hint("PgUp", "Back", KeyCode::PageUp)),
-            (!self.is_in_notes).then(|| ctrl("Ctrl+e", "Editor", 'e')),
-            self.is_in_notes
+            self.text
+                .is_resting()
                 .then(|| hint("Space", self.notes.verb(), KeyCode::Char(' '))),
-            (!self.notes.is_empty()).then(|| {
-                let other = if self.is_in_notes { "Text" } else { "Notes" };
-                hint("Tab", other, KeyCode::Tab)
-            }),
-            Some(hint("Esc", "Cancel", KeyCode::Esc)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
+        ];
+        let first = first.into_iter().flatten();
+        let last = hint("Esc", "Cancel", KeyCode::Esc);
+        first.chain(self.text.hints()).chain([last]).collect()
     }
 
     fn send(&mut self) -> FormStep {
@@ -232,7 +244,7 @@ impl AnswerForm {
     }
 
     fn request(&self) -> Result<WorkRequest, &'static str> {
-        let text = self.text.text().trim();
+        let text = self.text.text(TEXT).trim();
         let notes = self.notes.chosen();
         if text.is_empty() && notes.is_empty() {
             return Err(EMPTY);
@@ -260,25 +272,27 @@ impl Form for AnswerForm {
             about: &about,
             least_inside: LEAST_INSIDE,
             problem: self.problem,
-            send: None,
+            send: self.text.send_row(SEND),
             hints: &self.hints(),
         };
         let area = page.draw(frame, area, view);
         let height = u16::try_from(self.notes.height()).unwrap_or(u16::MAX);
         let parts = [Constraint::Length(height), Constraint::Fill(1)];
         let [notes, text] = Layout::vertical(parts).areas(area);
-        self.notes.draw(frame, notes, self.is_in_notes, view);
-        let empty = "Say what the agent should do.";
-        draw_text(frame, text, &self.text, empty, !self.is_in_notes, view);
+        self.notes.draw(frame, notes, self.text.is_resting(), view);
+        self.text.draw(frame, text, view);
+    }
+
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.text.sends(key)
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
-        if key.modifiers == KeyModifiers::CONTROL {
-            match key.code {
-                KeyCode::Char('s') => return self.send(),
-                KeyCode::Char('e') => return FormStep::Edit(self.text.text().into()),
-                _ => {}
-            }
+        if self.text.sends(key) {
+            return self.send();
+        }
+        if key == EDIT {
+            return FormStep::Edit(self.text.text(TEXT).into());
         }
         if key.code == KeyCode::Esc {
             return FormStep::Close;
@@ -289,20 +303,20 @@ impl Form for AnswerForm {
         match key.code {
             KeyCode::PageDown => self.top.set((top + page).min(self.last_top.get())),
             KeyCode::PageUp => self.top.set(top.saturating_sub(page)),
-            KeyCode::Tab | KeyCode::BackTab => {
-                self.is_in_notes = !self.is_in_notes && !self.notes.is_empty();
+            KeyCode::Tab | KeyCode::BackTab if !self.notes.is_empty() => {
+                self.text.on_tab_beside(key);
                 return FormStep::Stay;
             }
-            _ if self.is_in_notes => {
+            _ if self.text.is_resting() => {
                 self.notes.on_key(key);
                 self.problem = None;
                 return FormStep::Stay;
             }
             _ => {}
         }
-        let before = self.text.text().len();
+        let before = self.text.text(TEXT).len();
         self.text.on_key(key);
-        if self.text.text().len() != before {
+        if self.text.text(TEXT).len() != before {
             self.problem = None;
         }
         FormStep::Stay
@@ -323,7 +337,9 @@ impl Form for AnswerForm {
 
     fn on_draft(&mut self, answer: Result<Option<&ReviewDraft>, &str>) -> FormStep {
         let next = self.notes.take(answer);
-        self.is_in_notes &= !self.notes.is_empty();
+        if self.text.is_resting() && self.notes.is_empty() {
+            self.text.begin();
+        }
         self.problem = None;
         let Some(before) = self.sent_before.take() else {
             return next;
@@ -347,31 +363,40 @@ impl Form for AnswerForm {
     }
 
     fn on_look(&mut self, content: &Content) {
-        if let Content::Changes(changes) = content {
-            self.notes.look(changes);
+        match content {
+            Content::Changes(changes) => self.notes.look(changes),
+            // On another branch, the lines say nothing about these notes.
+            Content::FolderChanges(Some(found)) => {
+                let of = NotesOf::Folder(found.noted_branch());
+                if self.notes.of() == Some(&of) {
+                    self.notes.look(&found.changes);
+                }
+            }
+            _ => {}
         }
     }
 
-    fn on_point(&mut self, text: &str, _: usize, column: usize) {
-        if let Ok(row) = text.parse() {
-            self.is_in_notes = false;
-            self.text.point(row, column);
-        }
+    /// Only the files tell where the lines of the notes are by now.
+    fn first_look(&self) -> Option<Subject> {
+        self.folder.clone()
+    }
+
+    fn on_point(&mut self, text: &str, limit: usize, column: usize) {
+        self.text.on_point(text, limit, column);
     }
 
     fn on_paste(&mut self, text: &str) {
-        self.text.insert(text);
-        self.is_in_notes = false;
+        self.text.paste_long(text);
         self.problem = None;
     }
 
     fn on_text(&mut self, text: String) {
-        self.text = Area::new(text);
+        self.text.edited(text);
         self.problem = None;
     }
 
     fn has_unkept_text(&self) -> bool {
-        !self.text.text().trim().is_empty()
+        !self.text.text(TEXT).trim().is_empty()
     }
 
     fn on_refusal(&mut self) {

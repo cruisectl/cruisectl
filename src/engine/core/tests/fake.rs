@@ -50,6 +50,8 @@ pub struct Reply {
     pub missing: &'static [Option<u64>],
     /// Whether the client sends its old copies of these stories.
     pub has_copies: bool,
+    /// Why a look for a change finds no story any more.
+    pub gone: Option<&'static str>,
 }
 
 pub fn after(seconds: u64) -> Reply {
@@ -174,6 +176,9 @@ pub struct Fake {
     pr_changes: Mutex<Option<Changes>>,
     /// What was said in every pull request.
     pr_talk: Mutex<Option<Result<Talk, PortError>>>,
+    /// Who may change the repos, by their names. GitHub doesn't tell about others.
+    writers: Mutex<HashMap<String, Result<bool, PortError>>>,
+    asked_about: Mutex<Vec<String>>,
     /// The last question about all that GitHub has.
     github_ask: Mutex<GitHubAsk>,
     /// The environments of every repo for which a yes is enough.
@@ -292,6 +297,8 @@ impl Fake {
             pr_texts: Mutex::default(),
             pr_changes: Mutex::default(),
             pr_talk: Mutex::default(),
+            writers: Mutex::default(),
+            asked_about: Mutex::default(),
             github_ask: Mutex::default(),
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
@@ -539,6 +546,16 @@ impl Fake {
 
     pub fn tell_talk(&self, talk: Result<Talk, PortError>) {
         *self.pr_talk.lock().expect("lock") = Some(talk);
+    }
+
+    pub fn may_write(&self, name: &str, may_write: Result<bool, PortError>) {
+        let mut writers = self.writers.lock().expect("lock");
+        writers.insert(name.into(), may_write);
+    }
+
+    /// Whether they may change a repo, as somebody wanted to know so far.
+    pub fn asked_about(&self) -> Vec<String> {
+        self.asked_about.lock().expect("lock").clone()
     }
 
     pub fn github_asked(&self) -> GitHubAsk {
@@ -1030,7 +1047,9 @@ impl Jira for Fake {
 
     async fn find_change(&self, change: &StoryChange) -> Result<Landed, PortError> {
         self.note(format!("look {}", change.key));
-        answer(&self.searches, self.world.jira.find_change(change).await?).await
+        let mut landed = self.world.jira.find_change(change).await?;
+        landed.gone = self.searches.lock().expect("lock").gone.map(Into::into);
+        answer(&self.searches, landed).await
     }
 
     async fn sprints(&self) -> Result<Vec<SprintFacts>, PortError> {
@@ -1210,6 +1229,18 @@ impl GitHub for Fake {
         let (takes, merged) = self.merged.lock().expect("lock").clone();
         sleep(takes).await;
         merged
+    }
+
+    async fn may_write(&self, _: &str, person: &Person) -> Result<bool, PortError> {
+        let mut asked = self.asked_about.lock().expect("lock");
+        asked.push(person.name.clone());
+        let known = self
+            .writers
+            .lock()
+            .expect("lock")
+            .get(&person.name)
+            .cloned();
+        known.unwrap_or_else(|| Err(PortError::Refused("Not told.".into())))
     }
 
     async fn about_repo(&self, _: &str) -> Result<AboutRepo, PortError> {

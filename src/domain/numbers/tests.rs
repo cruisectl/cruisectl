@@ -460,7 +460,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             }
             | Need::UsageLimit
             | Need::WaitedTooLong(Why::UsageLimit) => "UsageLimit",
-            Need::StepLimit { .. } | Need::WorkLimit(_) => "Limit",
+            Need::StepLimit { .. } | Need::WorkLimit(_) | Need::TokensUsed { .. } => "Limit",
             Need::Login(_) | Need::ReviewerLogin(_) => "LoginMissing",
             Need::GaveUp(_) => "GaveUp",
             Need::TestsRed => "TestsRed",
@@ -483,7 +483,10 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             Need::Disputed(_) | Need::LinesLost { .. } => "Disputed",
             Need::NotesRefused(_) => "NotesRefused",
             Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => "OpenWithTeam",
-            Need::ForeignCommit | Need::PrClosed(_) => "ChangedOutside",
+            Need::ForeignCommit
+            | Need::PrClosed(_)
+            | Need::PartDropped { .. }
+            | Need::PartGone { .. } => "ChangedOutside",
             Need::NotReadable(_) | Need::ChecksUnread => "NotReadable",
         },
     };
@@ -503,6 +506,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
         Why::OwnData,
         Why::OtherHead,
         Why::StepUnclear,
+        Why::Part { number: 1, of: 3 },
     ];
     let waits = waits.map(|why| Hold::Needs(Need::WaitedTooLong(why)));
     let price = Hold::Needs(Need::PriceUnknown {

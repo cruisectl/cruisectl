@@ -172,6 +172,7 @@ fn one_note(s: &Snapshot, number: u32) -> ReviewDraft {
         from: None,
         code: "pay();".into(),
         near: None,
+        file: None,
         written_at: None,
         body: "Round down".into(),
     };

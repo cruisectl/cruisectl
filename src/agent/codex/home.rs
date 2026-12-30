@@ -21,6 +21,7 @@ use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prep
 use crate::agent::leak::{self, LoginValues};
 use crate::agent::plain;
 use crate::agent::steps;
+use crate::agent::used::UsedTokens;
 use crate::ai::Program;
 use crate::domain::work::{Conversation, WorkId};
 use crate::files;
@@ -91,9 +92,11 @@ impl StepHome {
         Some(Meter::new(own.join(SESSIONS), self.thread, most))
     }
 
-    /// What the conversation had used up before this step. `None` if nobody knows.
-    pub fn tokens_before(&self) -> Option<u64> {
-        self.thread.map_or(Some(0), |thread| thread.tokens)
+    /// What the conversation had used up before this step. `None` if nobody knows. What
+    /// the first step of a conversation took isn't counted if it ended together with cruisectl.
+    pub fn tokens_before(&self) -> Option<UsedTokens> {
+        let nothing = Some(UsedTokens::NOTHING);
+        self.thread.map_or(nothing, |thread| thread.used())
     }
 
     /// Keeps the name of the conversation for the next step. Without one, or if that fails,

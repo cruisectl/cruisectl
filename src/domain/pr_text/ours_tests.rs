@@ -2,8 +2,8 @@ use super::*;
 use crate::domain::Sha;
 use crate::domain::pr_text::private::nothing_private;
 use crate::domain::pr_text::{
-    Proven, SecondReview, Section, SummaryFacts, Template, TestsRun, accepted, add_part, fill,
-    own_part, summary,
+    AgentWords, AppTrial, Count, Proven, SecondReview, Section, SummaryFacts, Template, TestsRun,
+    TrialCount, accepted, add_part, fill, own_part, summary,
 };
 use crate::domain::work::LeftOut;
 
@@ -198,6 +198,23 @@ fn the_longest_text_fits() {
     let above = format!("{heads}{}", "a".repeat(19_800));
     let above = fill(Template::Text(&above), &sections, &nothing_private());
     let commit = Sha("0".repeat(40));
+    let count = Count {
+        found: 60,
+        fixed: 10,
+        settled: 10,
+        rejected: 10,
+        disputed: 10,
+        dismissed: 10,
+        open: 10,
+    };
+    let tried = TrialCount {
+        works: 10,
+        fails: 10,
+        untried: 10,
+        had_no_browser: true,
+        changed: Some(100),
+        findings: count,
+    };
     let line = format!("* `{}`\n", "a".repeat(60));
     let reviewed = line.repeat(66);
     let proven = Proven {
@@ -207,13 +224,13 @@ fn the_longest_text_fits() {
     let facts = SummaryFacts {
         commit: &commit,
         tests: TestsRun::Passed,
-        review: SecondReview::NotYet,
+        review: SecondReview::Done(count),
         proven: Some(&proven),
         reviewed: Some(&reviewed),
-        lacks_copilot: false,
+        trial: AppTrial::Tried(tried),
+        lacks_copilot: true,
         is_clean: true,
-        said: Some(&words),
-        is_withheld: false,
+        said: AgentWords::Here(&words),
     };
     let accepted = accepted(None).map(|text| text + &"fixes # 1 ".repeat(2_200));
     let summary = summary(&facts, &nothing_private());

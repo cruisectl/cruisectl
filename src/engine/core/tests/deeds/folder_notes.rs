@@ -36,6 +36,7 @@ async fn change(
         head: files(),
         was: was.cloned().map(Box::new),
         now: now.cloned().map(Box::new),
+        is_lost: false,
     };
     ask(w, request).await
 }
@@ -180,6 +181,7 @@ async fn they_never_replace_those_on_the_pull_request() {
         head: Sha("abc".into()),
         was: None,
         now: Some(Box::new(note(7, "On the pull request"))),
+        is_lost: false,
     };
     ask(&w, request).await.expect("saves");
     w.t.engine.sync().await;
@@ -277,6 +279,7 @@ async fn notes_go_back_to_the_folder_if_their_pull_request_is_closed() {
         head: files(),
         was: None,
         now: Some(Box::new(note(7, "Two"))),
+        is_lost: false,
     };
     ask(&w, two).await.expect("saves");
 
@@ -294,6 +297,7 @@ async fn notes_go_back_to_the_folder_if_their_pull_request_is_closed() {
         head: files(),
         was: Some(Box::new(one)),
         now: Some(Box::new(note(5, "Newer"))),
+        is_lost: false,
     };
     let answer = ask(&w, newer).await.expect("saves").expect("a draft");
     assert_eq!(answer.of, folder(&w));
@@ -347,6 +351,7 @@ async fn a_closed_pull_request_keeps_its_own_review() {
         head: files(),
         was: None,
         now: Some(Box::new(note(7, "Own"))),
+        is_lost: false,
     };
     ask(&w, own).await.expect("saves");
     w.t.engine.sync().await;
@@ -408,6 +413,45 @@ async fn new_places_from_a_window_with_the_folder_reach_the_notes() {
     let answer = ask(&w, moves).await.expect("saves");
     assert_eq!(everywhere(&w), [at(900, "One")]);
     assert_eq!(answer, read_pr(&w, &id).await);
+}
+
+/// Somebody can always change or delete a note of theirs. The page may show other files than
+/// the engine knows it from, or none.
+#[tokio::test(start_paused = true)]
+async fn a_known_note_can_be_changed_whatever_became_of_its_files() {
+    for is_lost in [false, true] {
+        let w = World::new().await;
+        let (one, two) = (write(&w, 5, "One").await, write(&w, 9, "Two").await);
+        let was = read_folder(&w).await.expect("a draft");
+        let mut now = was.clone();
+        now.head = Sha("f22".into());
+        if is_lost {
+            now.lost.append(&mut now.lines);
+        }
+        let moves = DraftRequest::Move {
+            was: Box::new(was),
+            now: Box::new(now),
+        };
+        ask(&w, moves).await.expect("saves");
+
+        let newer = change(&w, Some(&one), Some(&note(80, "Newer"))).await;
+        let newer = newer.expect("saves").expect("a draft");
+        let all = [&newer.lines[..], &newer.lost].concat();
+        let expected = LineRemark {
+            body: "Newer".into(),
+            ..one.clone()
+        };
+        assert_eq!(all, [expected, two.clone()]);
+        assert_eq!(newer.lines.is_empty(), is_lost);
+        assert_eq!(newer.head, Sha("f22".into()));
+
+        change(&w, Some(&two), None).await.expect("saves");
+        assert_eq!(everywhere(&w), [at(0, "Newer")]);
+        // A new one needs the files that the user sees.
+        let refused = change(&w, None, Some(&note(7, "Three"))).await;
+        let why = refused.expect_err("other files");
+        assert!(why.starts_with("The files have changed"), "{why}");
+    }
 }
 
 /// The branch can be gone by then, so nobody would see it on the folder.
@@ -553,4 +597,45 @@ async fn a_note_that_an_agent_has_leaves_the_folder_too() {
     close_pr(&w).await;
     assert!(w.t.engine.drop_notes(&[one]).await);
     assert_eq!(everywhere(&w), []);
+}
+
+/// Two windows have a note without a line open. The other one changes or deletes it first.
+#[tokio::test(start_paused = true)]
+async fn a_note_without_a_line_gets_none_from_another_window() {
+    for other in [Some("One. B"), None] {
+        let w = World::new().await;
+        let one = write(&w, 5, "One").await;
+        let was = read_folder(&w).await.expect("a draft");
+        let mut now = was.clone();
+        now.lost.append(&mut now.lines);
+        let (was, now) = (Box::new(was), Box::new(now));
+        let moved = ask(&w, DraftRequest::Move { was, now }).await;
+        moved.expect("saves");
+        let with = |body: &str| LineRemark {
+            body: body.into(),
+            ..one.clone()
+        };
+        let save = |now: Option<LineRemark>| DraftRequest::Note {
+            of: folder(&w),
+            // The files can have changed too, which says nothing about a note without a line.
+            head: Sha("later".into()),
+            was: Some(Box::new(one.clone())),
+            now: now.map(Box::new),
+            is_lost: true,
+        };
+        ask(&w, save(other.map(with))).await.expect("saves");
+        if other.is_some() {
+            // This window has nothing of its own, so nothing of the other one's is doubled.
+            assert!(ask(&w, save(Some(with("One")))).await.is_err());
+        }
+
+        let kept = ask(&w, save(Some(with("One. A")))).await.expect("saves");
+        let kept = kept.expect("a draft");
+        assert_eq!(kept.lines, []);
+        let both: Vec<_> = other.into_iter().chain(["One. A"]).collect();
+        assert_eq!(bodies(&kept.lost), both);
+        // The same once more, such as after an answer that got lost.
+        let again = ask(&w, save(Some(with("One. A")))).await.expect("saves");
+        assert_eq!(bodies(&again.expect("a draft").lost), both);
+    }
 }

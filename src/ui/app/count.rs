@@ -70,7 +70,7 @@ impl App {
             // As in Neovim, the number is the tab to go to.
             Cmd::NextTab if self.run_on_tab_bar(cmd, Some(count)) => Vec::new(),
             // As in Neovim, this many cells.
-            Cmd::Pane(cmd) if self.help.is_none() => self.run_on_panes(cmd, Some(count)),
+            Cmd::Pane(cmd) if !self.is_covered() => self.run_on_panes(cmd, Some(count)),
             cmd if is_move(cmd) => self.repeat(cmd, count),
             cmd => self.run(cmd),
         }
@@ -130,6 +130,12 @@ fn is_move(cmd: Cmd) -> bool {
             | Cmd::MoveRight
             | Cmd::HalfDown
             | Cmd::HalfUp
+            | Cmd::PageDown
+            | Cmd::PageUp
+            | Cmd::ScrollDown
+            | Cmd::ScrollUp
+            | Cmd::NextBlock
+            | Cmd::PreviousBlock
             | Cmd::NextMatch
             | Cmd::PreviousMatch
             | Cmd::NextChange

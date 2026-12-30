@@ -207,13 +207,13 @@ fn a_small_window_has_room_for_all_screens() {
 
 #[test]
 fn your_own_keys_are_shown() {
-    let mut ui = with_keys(&[("go_to_board", &["g z"]), ("go_to_log", &["z"])]);
+    let mut ui = with_keys(&[("go_to_board", &["g z"]), ("go_to_log", &["X"])]);
     ui.keys("g");
     assert!(ui.hints().contains("z Board"), "{}", ui.hints());
     assert!(!ui.hints().contains(" Log"), "{}", ui.hints());
     ui.keys("z");
     assert!(is_on(&ui, "[Board"), "{}", ui.text());
-    ui.keys("z");
+    ui.keys("X");
     assert!(is_on(&ui, "[Log"), "{}", ui.text());
 
     ui.size = (120, 90);

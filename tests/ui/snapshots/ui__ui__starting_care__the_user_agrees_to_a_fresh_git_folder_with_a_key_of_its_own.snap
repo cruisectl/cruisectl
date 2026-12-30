@@ -4,25 +4,25 @@ expression: ui.text()
 ---
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
- ┌ Start an agent for PAY-155 ────────────────────────────────────────────────┐
- │  Repo     ← shop/billing-api (1 of 2) →                                    │
- │  Agent    Claude Code                                                      │
- │  Story    ← goes from To Do to In Progress →                               │
- │  Branch   feat/PAY-155-cache-customer-lookup                               │
- │  Commits  Robin Example <12345678+robin-example@users.noreply.github.com>  │
- │                                                                            │
- │ ❯You tell the agent:                                                       │
- │  Work on the story. Read only the tests.                                   │
- │  Don't push.                                                               │
- │                                                                            │
- │  It also gets this (rows 1 to 1 of 30):                                    │
- │  Line 1 of the story                                                       │
- │ The agent before still has commits that were taken out of the branch       │
- │ feat/PAY-155-cache-customer-lookup. The branch lacks 1 commit: 1a2b3c4d    │
- │ "Round the totals". Start with a fresh Git folder (Ctrl+f)? The old one is │
- │ kept, with all that is in it. The branch and the files stay as they are.   │
- │ Make the window larger to see what else you can do.                        │
- │ Ctrl+s Start   Ctrl+f Start fresh   Tab Next   Ctrl+e Editor   Esc Cancel  │
- └────────────────────────────────────────────────────────────────────────────┘
+ Start an agent for PAY-155
+
+   Repo     ← shop/billing-api (1 of 2) →
+   Agent    Claude Code
+   Story    ← goes from To Do to In Progress →
+   Branch   feat/PAY-155-cache-customer-lookup
+   Commits  Robin Example <12345678+robin-example@users.noreply.github.com>
+
+   You tell the agent:
+ ❯ Work on the story. Read only the tests.
+   Don't push.
+
+
+   It also gets the rules and the story (30 rows)
+   The agent before still has commits that were taken out of the branch
+   feat/PAY-155-cache-customer-lookup. The branch lacks 1 commit: 1a2b3c4d
+   "Round the totals". Start with a fresh Git folder (Ctrl+f)? The old one is
+   kept, with all that is in it. The branch and the files stay as they are.
+   Make the window larger to see what else you can do.
+ Ctrl+s Start   Ctrl+f Start fresh   Tab Next   Ctrl+e Editor   Esc Cancel
 
                                                                 synced just now

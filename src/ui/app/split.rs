@@ -188,7 +188,7 @@ impl App {
         if !self.panes.is_shown {
             self.show(ScreenId::Agents);
         }
-        self.help = None;
+        self.uncover();
     }
 }
 

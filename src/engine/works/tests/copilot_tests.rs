@@ -6,6 +6,8 @@ use super::review_tests::{WHY, finds_one, office_in, plan, rejects, review, says
 use super::*;
 use serde_json::json;
 
+use crate::engine::works::LocalIssues;
+
 const NO_QUOTA: &str = "You have no reviews by Copilot left.";
 
 fn no_copilot(text: &str, is_lasting: bool) -> PortError {
@@ -87,6 +89,35 @@ async fn copilot_never_gets_code_that_is_only_for_this_computer() {
 
     assert_eq!(asked(&stage), []);
     assert!(!stage.works.rules_for(&stage.saved(id)).copilot);
+}
+
+/// Also if the user has said so for the repo of the issue only after they handed it over.
+#[tokio::test(start_paused = true)]
+async fn copilot_is_not_asked_for_an_issue_that_is_only_for_this_computer() {
+    for (story, of_web, of_others, is_asked) in [
+        ("shop/web#1", true, false, false),
+        ("Shop/Web#1", true, false, false),
+        ("shop/web#1", false, true, true),
+        ("shop/old-web#1", false, true, false),
+        ("PAY-1", true, true, true),
+    ] {
+        let settings = Settings {
+            local_issues: LocalIssues {
+                of_repos: vec![("shop/web".into(), of_web)],
+                of_others,
+            },
+            ..settings()
+        };
+        let stage = Stage::new(Plan::default(), settings);
+        stage.start().await;
+        let mut new = new_work(1);
+        new.story = StoryKey(story.into());
+        let id = stage.works.add(new).await.expect("add");
+        stage.until_phase(id, Phase::Clean).await;
+
+        assert_eq!(!asked(&stage).is_empty(), is_asked, "{story}");
+        assert_eq!(stage.works.rules_for(&stage.saved(id)).copilot, is_asked);
+    }
 }
 
 #[tokio::test(start_paused = true)]

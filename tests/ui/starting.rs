@@ -3,7 +3,7 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, ByItself,
-    Preparing, Reviewer,
+    Preparing, RepoChecks, Reviewer,
 };
 use cruisectl::domain::{Session, SessionState, Snapshot, StoryKey};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
@@ -66,6 +66,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 why_first: None,
                 has_tests: true,
                 asks_copilot: false,
+                checks: RepoChecks::Planned,
                 prepare: Preparing::default(),
                 has_servers: true,
                 idea: None,
@@ -80,6 +81,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 why_first: None,
                 has_tests: false,
                 asks_copilot: true,
+                checks: RepoChecks::Planned,
                 prepare: Preparing::default(),
                 has_servers: true,
                 idea: None,
@@ -189,6 +191,7 @@ fn passed_over(size: (u16, u16), by_itself: bool) -> Ui {
     offer.by_itself = by_itself.then_some(ByItself {
         hours: 4,
         dollars: 20,
+        million_tokens: 30,
     });
     let mut ui = with_form(offer);
     ui.size = size;
@@ -225,6 +228,7 @@ fn the_form_says_why_it_does_not_begin_with_the_repo_of_the_settings() {
     offer.by_itself = Some(ByItself {
         hours: 4,
         dollars: 20,
+        million_tokens: 30,
     });
     let mut ui = with_form(offer);
     ui.size = (80, 24);
@@ -252,6 +256,7 @@ fn the_form_says_that_main_has_moved_on_since_the_branch_began() {
     offer.by_itself = Some(ByItself {
         hours: 4,
         dollars: 20,
+        million_tokens: 30,
     });
     let mut ui = with_form(offer);
     ui.size = (160, 45);
@@ -264,6 +269,8 @@ fn the_form_says_that_main_has_moved_on_since_the_branch_began() {
     ui.click("in a terminal, with you");
     assert!(!ui.text().contains(told), "{}", ui.text());
     ui.click("by itself, and");
+    assert!(!ui.text().contains(told), "{}", ui.text());
+    ui.click("by itself, without planned checks");
     assert!(ui.text().contains(&whole), "{}", ui.text());
     ui.click("shop/billing-api");
     assert!(!ui.text().contains(told), "{}", ui.text());
@@ -344,9 +351,13 @@ fn another_repo_and_another_agent_can_be_chosen_with_keys_and_the_mouse() {
     assert!(ui.ctrl('s').is_empty());
 }
 
+/// Stands for the rules and the story until somebody opens them.
+pub const FOLDED: &str = "It also gets the rules and the story";
+
 #[test]
 fn the_whole_story_can_be_read() {
     let mut ui = form();
+    ui.click(FOLDED);
     assert!(ui.shows("Line 1 of the story"));
     assert!(!ui.shows("Line 30 of the story"));
     ui.click("Line 1 of the story");
@@ -361,17 +372,19 @@ fn the_whole_story_can_be_read() {
 #[test]
 fn long_instructions_say_that_there_is_more() {
     let mut long = offer(STORY);
-    let lines = (1..=9).map(|line| format!("Order {line}"));
+    let lines = (1..=20).map(|line| format!("Order {line:02}"));
     long.instructions = lines.collect::<Vec<_>>().join("\n");
     let mut ui = with_form(long);
     // The cursor is at the end, where most users add something.
-    assert!(ui.shows("Order 9") && !ui.shows("Order 1"), "{}", ui.text());
-    assert!(ui.shows("You tell the agent (rows 5 to 9 of 9):"));
-    ui.click("Order 5");
-    for _ in 0..4 {
+    let text = ui.text();
+    assert!(ui.shows("Order 20") && !ui.shows("Order 01"), "{text}");
+    assert!(ui.shows("You tell the agent (rows "), "{text}");
+    assert!(ui.shows(" to 20 of 20):"), "{text}");
+    ui.click("Order 19");
+    for _ in 0..18 {
         ui.key(KeyCode::Up);
     }
-    assert!(ui.shows("Order 1"), "{}", ui.text());
+    assert!(ui.shows("Order 01"), "{}", ui.text());
     assert!(ui.shows("You tell the agent (rows 1 to "), "{}", ui.text());
 }
 

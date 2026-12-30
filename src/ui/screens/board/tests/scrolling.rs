@@ -1,5 +1,7 @@
 //! Columns with more cards than fit.
 
+use crossterm::event::KeyCode;
+
 use super::support::*;
 use crate::domain::{Run, RunState, Snapshot, Story};
 
@@ -16,6 +18,92 @@ fn a_column_scrolls_and_counts_what_is_hidden() {
     ui.keys("G");
     assert!(ui.shows("↑ 4 above"));
     assert!(!ui.shows("below"));
+}
+
+/// The last card of a page stays in view as the first of the next one.
+#[test]
+fn a_page_is_as_long_as_the_column() {
+    let mut ui = Ui::showing(tall_sprint(30), SMALL);
+    ui.ctrl('f');
+    assert_eq!(ui.card().as_deref(), Some("PAY-9"), "{}", ui.text());
+    assert!(ui.shows("↑ 8 above "), "{}", ui.text());
+    ui.ctrl('b');
+    assert_eq!(ui.card().as_deref(), Some("PAY-9"));
+    assert!(!ui.shows("above"), "{}", ui.text());
+    ui.ctrl('b');
+    assert_eq!(ui.card().as_deref(), Some("PAY-1"));
+}
+
+#[test]
+fn a_page_turned_while_filtering_keeps_the_card_that_it_went_to() {
+    let mut ui = Ui::showing(tall_sprint(30), SMALL);
+    ui.filter("PAY-1");
+    ui.ctrl('f');
+    let card = ui.card();
+    assert_ne!(card.as_deref(), Some("PAY-1"));
+    ui.key(KeyCode::Esc);
+    assert_eq!(ui.card(), card, "{}", ui.text());
+}
+
+#[test]
+fn whoever_turns_the_pages_sees_every_card() {
+    const COUNT: usize = 24;
+    let snapshot = tall_sprint(COUNT);
+    let stories = snapshot.stories.iter().cloned().map(|story| Story {
+        title: "Words of a title ".repeat((story.rank as usize * 7) % 23),
+        ..story
+    });
+    let snapshot = Snapshot {
+        stories: stories.collect(),
+        ..snapshot
+    };
+    for size in [SMALL, (100, 24), LARGE] {
+        let mut ui = Ui::showing(snapshot.clone(), size);
+        for (key, last) in [('f', COUNT), ('b', 1)] {
+            let mut seen = ui.text();
+            let last = Some(format!("PAY-{last}"));
+            for _ in 0..COUNT {
+                let before = hidden(&ui, "above");
+                ui.ctrl(key);
+                seen.push_str(&ui.text());
+                let has_turned = hidden(&ui, "above") != before;
+                assert!(has_turned || ui.card() == last, "{}", ui.text());
+            }
+            assert_eq!(ui.card(), last);
+            for number in 1..=COUNT {
+                assert!(seen.contains(&format!("PAY-{number} ")), "{key} {number}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_column_scrolls_by_a_card_and_takes_the_cursor_along_only_at_its_edge() {
+    let mut ui = Ui::showing(tall_sprint(30), SMALL);
+    ui.keys("j");
+    ui.ctrl('e');
+    assert!(ui.shows("↑ 1 above "), "{}", ui.text());
+    assert_eq!(ui.card().as_deref(), Some("PAY-2"));
+    ui.ctrl('e');
+    assert_eq!(ui.card().as_deref(), Some("PAY-3"));
+    ui.ctrl('y');
+    assert!(ui.shows("↑ 1 above "), "{}", ui.text());
+    assert_eq!(ui.card().as_deref(), Some("PAY-3"));
+}
+
+#[test]
+fn the_card_of_the_cursor_goes_to_the_middle_of_its_column() {
+    let mut ui = Ui::showing(tall_sprint(30), SMALL);
+    ui.keys("14jzz");
+    assert_eq!(ui.card().as_deref(), Some("PAY-15"));
+    assert!(ui.shows("↑ 10 above "), "{}", ui.text());
+    let (above, below) = (hidden(&ui, "above"), hidden(&ui, "below"));
+    assert_eq!((14 - above, 30 - below - 15), (4, 4), "{}", ui.text());
+    // There is nothing before the first card.
+    ui.keys("ggjzz");
+    assert!(!ui.shows("above"), "{}", ui.text());
+    ui.keys("Gzz");
+    assert!(!ui.shows("below"), "{}", ui.text());
 }
 
 #[test]

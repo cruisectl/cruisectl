@@ -13,8 +13,9 @@ use cruisectl::domain::weakened::{
     Weakened,
 };
 use cruisectl::domain::work::{
-    Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Hold, Need, Open, PersonsAnswer,
-    PersonsAnswers, Phase, Step, ToSettle, Unsettled, UserWish, WorkPage, WorkRequest,
+    AboutTrial, Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Hold, Need, Open,
+    PersonsAnswer, PersonsAnswers, Phase, PointTrial, Step, ToSettle, Unsettled, UserWish,
+    WorkPage, WorkRequest,
 };
 use cruisectl::domain::{Content, RemarkId, Sha, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToUi};
@@ -49,7 +50,7 @@ fn weak(id: &str) -> WeakId {
     WeakId(id.into())
 }
 
-fn check(id: &str, name: &str) -> WeakChange {
+pub fn check(id: &str, name: &str) -> WeakChange {
     WeakChange::Check(Weakened {
         id: weak(id),
         kind: WeakKind::TestWeaker,
@@ -314,6 +315,7 @@ fn point(id: &str, words: &str) -> AskedPoint {
         }),
         criterion: None,
         reason: Some(WHY.into()),
+        trial: None,
         is_answer_lost: false,
         answers: PersonsAnswers::default(),
         echo: Echo::default(),
@@ -421,6 +423,23 @@ fn nobody_accepts_what_they_have_not_read_to_the_end() {
     assert!(ui.shows("step 40"), "{}", ui.text());
     assert!(!ui.shows("Read it to the end first."), "{}", ui.text());
     assert_eq!(asked_for(&ui.ctrl('s')).len(), 1);
+}
+
+/// The keys for moving are the same as everywhere.
+#[test]
+fn one_key_leads_to_the_end_of_a_long_check_and_one_back() {
+    let mut ui = weakened_page(vec![workflow(40)]);
+    let start = ui.text();
+    for (to_end, to_start) in [("G", "gg"), ("GG", "g")] {
+        ui.keys(to_end);
+        assert!(ui.shows("step 40"), "{}", ui.text());
+        ui.keys(to_start);
+        assert_eq!(ui.text(), start);
+    }
+    ui.ctrl('d');
+    assert_ne!(ui.text(), start);
+    ui.ctrl('u');
+    assert_eq!(ui.text(), start);
 }
 
 /// Who doesn't look up types on, and `x` and `y` are in many words.
@@ -1084,7 +1103,7 @@ fn a_reason_stays_with_its_check() {
     assert!(ui.shows("It was old"), "{}", ui.text());
     ui.key(ESC);
     ui.key(ESC);
-    assert!(ui.shows("Throw your answer away?"), "{}", ui.text());
+    assert!(ui.shows("Throw your text away?"), "{}", ui.text());
     ui.keys("n");
     assert!(ui.shows("Weakened check 1 of 2"), "{}", ui.text());
 }
@@ -1946,6 +1965,135 @@ fn a_reason_that_waits_is_not_sent_for_another_check() {
     ui.keys("a");
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     assert_eq!(ui.ctrl('e'), [Effect::EditText("It was old".into())]);
+}
+
+/// A point that an agent has seen in the app.
+fn point_of_the_app() -> AskedPoint {
+    let mut asked = point("trial/1", "It is paid twice");
+    asked.finding.as_mut().expect("a finding").place = None;
+    asked.trial = Some(PointTrial {
+        by: Some("codex".into()),
+        steps: vec!["Open /pay".into(), "Press Pay twice".into()],
+        output: Some("2 payments\n    of 5 euros".into()),
+        has_picture: false,
+        checked: vec!["Paid with a card".into()],
+        about: Some(AboutTrial {
+            has_started: true,
+            has_browser: true,
+            changed: Some(Vec::new()),
+            more_changed: 0,
+            lost_pictures: 0,
+        }),
+    });
+    asked
+}
+
+/// Without the steps nobody could tell which of the two agents is right.
+#[test]
+fn a_question_about_the_app_shows_how_to_see_it() {
+    let text = all_of(dispute_page(dispute(vec![point_of_the_app()])));
+    let parts = [
+        "The agent that tried the app (codex) has found this and calls it important:",
+        "│ It is paid twice",
+        "This is how to see it in the app:",
+        "│ 1. Open /pay",
+        "│ 2. Press Pay twice",
+        "The app showed this:",
+        "│ 2 payments",
+        "│     of 5 euros",
+        "says why this is wrong:",
+        "The agent that tried the app (codex) hasn't agreed",
+        "The agent that tried the app (codex) tried this:",
+        "│ Paid with a card",
+    ];
+    let mut rest = &text[..];
+    for part in parts {
+        let at = rest.find(part);
+        let at = at.unwrap_or_else(|| panic!("{part} isn't there or too early\n{text}"));
+        rest = &rest[at + part.len()..];
+    }
+    // The reviewer has never seen the app.
+    for not_there in ["opencode", "The form", "The reviewer"] {
+        assert!(!text.contains(not_there), "{not_there}\n{text}");
+    }
+}
+
+#[test]
+fn a_question_about_the_app_can_know_only_a_part() {
+    let mut asked = point_of_the_app();
+    let trial = asked.trial.as_mut().expect("a trial");
+    (trial.by, trial.output) = (None, None);
+    (trial.steps, trial.checked) = (Vec::new(), Vec::new());
+    let text = all_of(dispute_page(dispute(vec![asked])));
+    assert!(
+        text.contains("The agent that tried the app has found this"),
+        "{text}"
+    );
+    for not_there in ["how to see it", "The app showed", "tried this:", "The form"] {
+        assert!(!text.contains(not_there), "{not_there}\n{text}");
+    }
+}
+
+#[test]
+fn a_lost_point_says_which_agent_has_found_it() {
+    for (id, who) in [
+        ("f1", "the reviewer (opencode)"),
+        ("trial/1", "the agent that tried the app"),
+    ] {
+        let mut asked = point(id, "It forgets yen");
+        asked.finding = None;
+        let text = all_of(dispute_page(dispute(vec![asked])));
+        let is_review_shown = text.contains("looked at this");
+        assert_eq!(is_review_shown, id == "f1", "{text}");
+        let text = text.replace(['│', '\n'], " ");
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            text.contains(&format!("What {who} has found can't be read any more")),
+            "{text}"
+        );
+    }
+}
+
+/// Otherwise the user could side with an agent that has tried something else.
+#[test]
+fn a_question_about_the_app_says_what_limits_the_trial() {
+    let ask = |change: fn(&mut PointTrial)| {
+        let mut asked = point_of_the_app();
+        change(asked.trial.as_mut().expect("a trial"));
+        let text = all_of(dispute_page(dispute(vec![asked])));
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let picture = "There is a picture of it. You can open it on the Agent tab.";
+    let no_browser = "The agent had no browser, so it has seen no page.";
+    let changed = "may have tried something else: src/tax.rs and 2 more";
+    let unknown = "It isn't known any more how the app was tried.";
+    let all = [picture, no_browser, changed, unknown];
+    let asked = [
+        ask(|trial| trial.has_picture = true),
+        ask(|trial| trial.about.as_mut().expect("a look").has_browser = false),
+        ask(|trial| {
+            let about = trial.about.as_mut().expect("a look");
+            (about.changed, about.more_changed) = (Some(vec!["src/tax.rs".into()]), 2);
+        }),
+        ask(|trial| trial.about = None),
+    ];
+    for (number, text) in asked.iter().enumerate() {
+        for (other, limit) in all.iter().enumerate() {
+            assert_eq!(text.contains(limit), number == other, "{limit}\n{text}");
+        }
+    }
+}
+
+/// No agent has seen an app that doesn't start.
+#[test]
+fn a_question_about_an_app_that_did_not_start_names_no_agent_that_tried_it() {
+    let mut asked = point_of_the_app();
+    let trial = asked.trial.as_mut().expect("a trial");
+    trial.about.as_mut().expect("a look").has_started = false;
+    let text = all_of(dispute_page(dispute(vec![asked])));
+    assert!(text.contains("cruisectl has found this"), "{text}");
+    assert!(text.contains("so no agent has tried anything"), "{text}");
+    assert!(!text.contains("The agent that tried the app"), "{text}");
 }
 
 #[test]

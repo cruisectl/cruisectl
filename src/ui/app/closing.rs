@@ -24,14 +24,14 @@ impl App {
         self.run(Cmd::Quit)
     }
 
-    /// Closes the help, or else the pane, or else the story. `false` on a bare screen: the
-    /// one from before doesn't lie below it.
+    /// Closes the help, or else the page over all, the pane or the story. `false` on a bare
+    /// screen: the one from before doesn't lie below it.
     fn closes_top(&mut self) -> bool {
         // Something has closed by itself, and nobody has seen yet what is on top now.
         if self.fell_back.get() {
             return true;
         }
-        if self.help.take().is_some() {
+        if self.help.take().is_some() || self.close_on_top() {
             return true;
         }
         let is_alone = self.panes.tabs.close(self.panes.focused()).is_none();
@@ -52,7 +52,7 @@ impl App {
 
     /// Whether nothing lies on the panes that `:split` could be about.
     pub(super) fn is_among_panes(&self) -> bool {
-        self.panes.is_shown && self.detail.is_none() && self.help.is_none()
+        self.panes.is_shown && self.detail.is_none() && !self.is_covered()
     }
 
     pub(super) fn run_vim_word(&mut self, word: VimWord) -> Vec<Effect> {

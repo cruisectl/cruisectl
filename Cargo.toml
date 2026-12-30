@@ -27,6 +27,7 @@ categories = ["command-line-utilities", "development-tools"]
 include = [
     "/build.rs",
     "/src/**/*.rs",
+    "/src/agent/app.sh",
     "/src/protocol/sample.json",
     "/src/story_draft/included/*.md",
     "/CHANGELOG.md",
@@ -86,8 +87,8 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 unicode-segmentation = "1.12"
 unicode-width = "0.2"
 uuid = { version = "1.29", features = ["v4", "serde"] }
-# Older ones have a security hole: RUSTSEC-2026-0724.
-zbus = { version = "6.9", default-features = false, features = ["default-rt", "proxy"] }
+# Older ones have a security hole: RUSTSEC-2026-0740.
+zbus = { version = "6.10", default-features = false, features = ["default-rt", "proxy"] }
 zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] }
 zeroize = "1"
 
@@ -97,7 +98,7 @@ portable-pty = "0.9"
 proc-macro2 = { version = "1", default-features = false }
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 vt100 = "0.18"
-zbus = { version = "6.9", default-features = false, features = ["p2p", "service"] }
+zbus = { version = "6.10", default-features = false, features = ["p2p", "service"] }
 
 # Tests spend most of their time in these, above all in the layout of screens.
 # They are built once, so this costs nothing afterwards. Their checks stay on.

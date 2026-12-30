@@ -131,6 +131,12 @@ pub enum Need {
     NoChange,
     /// The whole work reached its limit.
     WorkLimit(LimitKind),
+    /// Too many tokens went through models whose price nobody tells.
+    TokensUsed {
+        /// So many in the whole work.
+        used: u64,
+        limit: u64,
+    },
     RoundsUsed(Vec<Open>),
     NoProgress {
         sign: Standstill,
@@ -191,6 +197,16 @@ pub enum Need {
     /// The team has the pull request, and these came up since.
     NotCleanWithTeam(Vec<Open>),
     WaitedTooLong(Why),
+    /// This part of the work, which was split, was dropped or its pull request was closed.
+    PartDropped {
+        number: u8,
+        of: u8,
+    },
+    /// The same if the work of the part isn't there any more, so nobody knows how it ended.
+    PartGone {
+        number: u8,
+        of: u8,
+    },
     /// The parts of the saved work that this version can't read.
     NotReadable(Vec<String>),
 }
@@ -289,6 +305,11 @@ impl Open {
         }
     }
 
+    /// Whether the app has shown it, and not a look at the code.
+    pub fn is_of_trial(&self) -> bool {
+        matches!(self, Self::Finding(id) if id.is_of_trial())
+    }
+
     /// Whether an agent can say of it that nothing has to be done. A check, a conflict or the
     /// word of the user is there whatever it says.
     pub(super) fn can_be_rejected(&self) -> bool {
@@ -363,7 +384,7 @@ pub enum Why {
     Answers,
     /// GitHub doesn't answer, or not completely.
     Unreachable,
-    /// Jira hasn't told the type of the story, which a new title needs.
+    /// Nobody has told the type of the story, which a new title needs.
     Jira,
     /// Something of our own can't be read, such as the settings.
     OwnData,
@@ -373,4 +394,9 @@ pub enum Why {
     OtherHead,
     /// Nobody can tell yet how a step ended.
     StepUnclear,
+    /// The work was split, and this part comes first.
+    Part {
+        number: u8,
+        of: u8,
+    },
 }

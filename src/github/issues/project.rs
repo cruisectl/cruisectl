@@ -244,6 +244,18 @@ pub(super) struct StatusField {
     pub is_locked: bool,
 }
 
+/// Where a Project has its estimates.
+#[derive(Clone, Debug)]
+pub(super) struct EstimateField {
+    /// The ID of the Project.
+    pub project: String,
+    /// Whether GitHub says that this login can't change the Project.
+    pub is_read_only: bool,
+    pub id: String,
+    /// As GitHub has it, not for the screen.
+    pub name: String,
+}
+
 /// A Project, and how to read it.
 pub(super) struct Project<'a> {
     pub on: &'a Reader,
@@ -327,6 +339,19 @@ impl Project<'_> {
             name: used.name,
             choices: fields.choices,
             is_locked: fields.is_locked,
+        }))
+    }
+
+    /// The field for estimates, if there is one.
+    pub async fn estimate_field(&self, on: &Reader) -> Result<Option<EstimateField>, Failed> {
+        let (owner, number) = self.address()?;
+        let fields = self.fields(on, owner, number).await;
+        let (fields, _) = fields.map_err(in_our_words)?;
+        Ok(fields.estimate.map(|used| EstimateField {
+            project: fields.project,
+            is_read_only: fields.is_locked,
+            id: used.id,
+            name: used.name,
         }))
     }
 

@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use super::draft_tests::IS_AROUND;
 use super::review_tests::*;
 use super::reword_tests::*;
 use super::*;
@@ -113,6 +114,115 @@ async fn a_repair_renews_the_words_below_the_headings() {
     let start = format!("## What\n\nIt takes cards.\n\n## Test plan\n\n{NEW}\n\n- [ ] Tried\n");
     assert!(after.starts_with(&start), "{after}");
     assert!(after.contains("It adds +yen."), "{after}");
+}
+
+fn with_summary() -> Plan {
+    Plan {
+        template: Some("## Summary\n\n## Test plan\n".into()),
+        ..plan()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_repair_renews_the_summary_too() {
+    let (stage, id) = repaired(with_summary(), &json!([])).await;
+    stage.until_step(id, Step::Fix).await;
+    let before = body(&stage);
+    let start = format!("## Summary\n\nIt adds +form.\n\n## Test plan\n\n{OLD}\n");
+    assert!(before.starts_with(&start), "{before}");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let after = body(&stage);
+    let start = format!("## Summary\n\nIt adds +yen.\n\n## Test plan\n\n{OLD}\n");
+    assert!(after.starts_with(&start), "{after}");
+    // Whoever reviews it next reads the same.
+    for text in [after, seen_by_reviewer(&stage, 4)] {
+        assert_eq!(text.matches("It adds").count(), 1, "{text}");
+        assert!(text.contains(IS_AROUND), "{text}");
+    }
+}
+
+/// Works from before have such words, and some agents write them all the same.
+#[tokio::test(start_paused = true)]
+async fn a_new_summary_comes_before_older_words_for_its_heading() {
+    let first = json!([
+        section("Summary", "It takes only cards."),
+        section("Test plan", OLD)
+    ]);
+    let turns = [
+        Turn::plans(),
+        writes("+form", 0, &first),
+        finds_one(),
+        writes("+yen", 1, &json!([])),
+        says("gone"),
+    ];
+    let stage = Stage::with_team(with_summary(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+    let after = body(&stage);
+    let start = format!("## Summary\n\nIt adds +yen.\n\n## Test plan\n\n{OLD}\n");
+    assert!(after.starts_with(&start), "{after}");
+    assert!(!after.contains("only cards"), "{after}");
+}
+
+/// An agent that says nothing about it has changed nothing about it.
+#[tokio::test(start_paused = true)]
+async fn an_empty_summary_keeps_the_one_from_before() {
+    let mut last = writes("+yen", 1, &json!([section("Test plan", NEW)]));
+    let answer = last.answer.as_mut().expect("an answer");
+    answer["pull_request"]["summary"] = json!(" ");
+    let turns = [
+        Turn::plans(),
+        writes("+form", 0, &first_words(OLD)),
+        finds_one(),
+        last,
+        says("gone"),
+    ];
+    let stage = Stage::with_team(with_summary(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+    let after = body(&stage);
+    let start = format!("## Summary\n\nIt adds +form.\n\n## Test plan\n\n{NEW}\n");
+    assert!(after.starts_with(&start), "{after}");
+}
+
+/// The other new words may not stand there, since they tell something private together with the
+/// heading below them. So the old text stays, and the summary has to go elsewhere.
+#[tokio::test(start_paused = true)]
+async fn a_summary_beside_refused_words_stands_in_our_part() {
+    let plan = Plan {
+        is_public: true,
+        message: Some("Take cards".into()),
+        template: Some("## Summary\n\n## Test plan\n\n## Card\n".into()),
+        ..plan()
+    };
+    let (stage, id) = repaired(plan, &json!([section("Test plan", "Pay by")])).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let after = body(&stage);
+    assert!(
+        after.starts_with("## Summary\n\nIt adds +form.\n"),
+        "{after}"
+    );
+    let below = after.find("### What the agent says").expect("our part");
+    assert!(after[below..].contains("It adds +yen."), "{after}");
+}
+
+/// Then it can't go where the template asks for it, but nobody should miss it.
+#[tokio::test(start_paused = true)]
+async fn a_summary_that_has_no_place_above_stands_in_our_part() {
+    let (stage, id) = repaired(with_summary(), &json!([])).await;
+    stage.until_step(id, Step::Fix).await;
+    edit(&stage, OLD, "I tried it by hand.");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let after = body(&stage);
+    let start = "## Summary\n\nIt adds +form.\n\n## Test plan\n\nI tried it by hand.\n";
+    assert!(after.starts_with(start), "{after}");
+    let below = after.find("### What the agent says").expect("our part");
+    assert!(after[below..].contains("It adds +yen."), "{after}");
+    assert!(after.contains(IS_OLD), "{after}");
 }
 
 /// Otherwise it would find fault with words that are about to go.
@@ -232,6 +342,8 @@ async fn whoever_repairs_knows_the_words_that_would_stay() {
         "- `template_words`",
         "keeps the words from before",
         "an empty `text`",
+        "since the branch began",
+        "still true",
     ] {
         assert!(words.contains(part), "{part} is missing:\n{words}");
     }

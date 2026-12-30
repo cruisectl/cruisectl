@@ -554,6 +554,7 @@ async fn a_demo_is_not_abandoned_while_a_shell_runs() {
         state: SessionState::Running { quiet_since: None },
         since: Timestamp::UNIX_EPOCH,
         notes: Vec::new(),
+        open_push: None,
     });
     let server = setup.server.clone();
     let abandoned = tokio::spawn(async move { server.abandoned().await });

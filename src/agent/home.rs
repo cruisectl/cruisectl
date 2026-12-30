@@ -162,9 +162,14 @@ impl Folders {
         }
     }
 
+    /// Where the folders of all works are.
+    pub fn works(&self) -> PathBuf {
+        self.all.join("works")
+    }
+
     /// Has a folder for each conversation of this work, once there was one.
     pub fn of_work(&self, work: &WorkId) -> PathBuf {
-        self.all.join("works").join(work.0.to_string())
+        self.works().join(work.0.to_string())
     }
 
     pub fn own(&self, work: &WorkId, conversation: Uuid) -> PathBuf {

@@ -92,7 +92,7 @@ impl Engine {
             let about = About::new(&keys, &read, goal.as_deref());
             let mut rules = desk.rules_for_slides(about.places).await?;
             if rules.stays_here.is_none() {
-                rules.stays_here = self.promise(account, &[], &about.keys).await?;
+                rules.stays_here = self.promise_about_prs(account, &[], &about.keys).await?;
             }
             if rules.stays_here.is_none() {
                 rules.stays_here = self.promise_by_old_key(account, &about.keys).await?;

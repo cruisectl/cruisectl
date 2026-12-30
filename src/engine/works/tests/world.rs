@@ -1,10 +1,13 @@
 //! Git, GitHub, agents and tests, made up. The world keeps the truth and goes on
 //! when an engine dies, and it panics at once about what must never happen.
 
+use tempfile::TempDir;
+
 use super::*;
 use crate::ai::Program;
 use crate::domain::Remark;
 use crate::domain::tidy_up::TidyChange;
+use crate::engine::works::TrialRequest;
 use crate::ports::NamedTemplate;
 
 /// How long each call takes.
@@ -156,6 +159,8 @@ pub struct Plan {
     pub failed_jobs: usize,
     /// Git can't read the commits.
     pub has_no_commits: bool,
+    /// Git can't tell the changes of a commit any more once there is a newer one.
+    pub loses_changes: bool,
     /// Git hangs for a minute when somebody looks for one of these files in a commit.
     pub slow_files: Vec<String>,
     /// Nobody can look where the work folder is, and it takes so long to find that out.
@@ -255,7 +260,29 @@ pub struct Plan {
     pub checks: Option<Vec<Check>>,
     /// What stands in the file of the work, if it matters.
     pub code: Option<String>,
+    /// How the app starts, if the settings name one.
+    pub app: Option<AppPlan>,
+    /// How long the setup and the start of the app take.
+    pub app_takes: Duration,
+    /// The files that somebody writes to while the app is tried.
+    pub changed_in_app: Vec<String>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppPlan {
+    Starts,
+    /// It ends by itself.
+    Ends,
+    /// It runs, but it isn't ready.
+    Hangs,
+    /// Its setup fails.
+    LacksSetup,
+    /// The user has to hear of a secret first.
+    HasSecret,
+}
+
+/// What a file of the user says that only the app may know.
+pub const APP_WORD: &str = "Horse-battery-7";
 
 #[derive(Clone, Debug, Default)]
 pub struct People {
@@ -282,6 +309,12 @@ pub struct Truth {
     pub remote: BTreeMap<String, Commit>,
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
+    /// How often an app was to start.
+    pub app_starts: usize,
+    /// What each of these was to know.
+    pub trials: Vec<TrialRequest>,
+    /// On the disk, since the step puts the script for the app there.
+    pub app_folders: Vec<TempDir>,
     /// How often a setup began.
     pub setups: usize,
     /// How often the user knew that a setup had undone something.
@@ -329,6 +362,8 @@ pub struct Truth {
     pub looks: usize,
     /// How often somebody looked for tests in the files of a commit.
     pub test_looks: usize,
+    /// The files of a commit that somebody wanted to read together.
+    pub asked_texts: Vec<Vec<String>>,
     /// How often somebody asked which commit came first.
     pub history_looks: usize,
     pub most_looks: usize,
@@ -344,6 +379,8 @@ pub struct World {
     /// How many points were passed, and at which one everything stands still.
     points: Mutex<(usize, Option<usize>)>,
     pub died: Notify,
+    /// The data folder.
+    pub data: TempDir,
 }
 
 /// Counts somebody as long as it lives, also if the engine dies meanwhile.
@@ -368,6 +405,7 @@ impl World {
             slept: AtomicI64::new(0),
             points: Mutex::new((0, None)),
             died: Notify::new(),
+            data: tempfile::tempdir().expect("a folder"),
         }
     }
 

@@ -6,7 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::work::{HandOver, OwnWords, Phase, WorkRequest};
 use cruisectl::domain::{
     AgentAnswer, AgentNote, AgentOffer, Alone, BoardId, ByItself, CopiedFile, JiraAccount,
-    LocalNote, Preparing, Price, Reviewer, Snapshot, StoryKey,
+    LocalNote, Preparing, Price, RepoChecks, Reviewer, Snapshot, StoryKey,
 };
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::editor::Edited;
@@ -30,6 +30,7 @@ pub fn both() -> AgentOffer {
         by_itself: Some(ByItself {
             hours: 4,
             dollars: 20,
+            million_tokens: 30,
         }),
         ..offer(STORY)
     }
@@ -41,6 +42,13 @@ pub fn by_itself(offer: AgentOffer) -> Ui {
     ui.click(LIVE);
     assert!(ui.shows(BY_ITSELF), "{}", ui.text());
     ui
+}
+
+/// From an agent that works by itself, past the one without planned checks.
+fn back_to_terminal(ui: &mut Ui) {
+    ui.click(BY_ITSELF);
+    ui.click(NO_CHECKS);
+    assert!(ui.shows(LIVE), "{}", ui.text());
 }
 
 #[track_caller]
@@ -88,6 +96,7 @@ fn the_user_sees_the_setup_and_each_copied_file_before_they_hand_a_story_over() 
             path: ".env.test".into(),
             may_be_secret: true,
         }],
+        tries_app: false,
     };
     let mut ui = by_itself(offer.clone());
     assert_snapshot!(ui.text());
@@ -134,6 +143,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         setup: Some("npm ci".into()),
         minutes: 7,
         files: Vec::new(),
+        tries_app: false,
     };
     offer.repos[1].prepare = prepare.clone();
     let mut ui = with_form(offer.clone());
@@ -157,6 +167,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         reviewer: alone(None).reviewer,
         words: None,
         asks_copilot: true,
+        plans_checks: true,
         only_here: false,
         prepare: prepare.clone(),
         setup: None,
@@ -219,6 +230,106 @@ fn the_user_sees_that_copilot_is_asked_before_they_hand_a_story_over() {
     ui.click(LIVE);
     says(&ui, text);
     assert!(hands_over(&mut ui).1.asks_copilot);
+}
+
+const NO_CHECKS: &str = "by itself, without planned checks, for small stories";
+const WITH_CHECKS: &str = "by itself, with planned checks";
+const WITHOUT: &str = "Without planned checks, the agents don't agree first on how to check each \
+    criterion. The tests and the review stay the same.";
+
+/// For a small story, planning them takes longer than it helps.
+#[test]
+fn the_user_can_hand_a_story_over_without_planned_checks() {
+    let mut ui = by_itself(both());
+    ui.click(BY_ITSELF);
+    says(&ui, NO_CHECKS);
+    assert!(!hands_over(&mut ui).1.plans_checks);
+
+    let mut ui = by_itself(both());
+    assert!(hands_over(&mut ui).1.plans_checks);
+}
+
+#[test]
+fn the_keys_go_through_all_ways_to_work_in_both_directions() {
+    let mut ui = with_form(both());
+    ui.key(KeyCode::Down);
+    for way in [BY_ITSELF, NO_CHECKS, LIVE] {
+        ui.key(KeyCode::Right);
+        says(&ui, way);
+    }
+    for way in [NO_CHECKS, BY_ITSELF, LIVE] {
+        ui.key(KeyCode::Left);
+        says(&ui, way);
+    }
+}
+
+/// Without that, it would read as if nobody tested the story.
+#[test]
+fn the_form_says_what_is_left_out_without_planned_checks() {
+    let mut ui = by_itself(both());
+    ui.size = (100, 40);
+    assert!(!words(&ui).contains("agree first"), "{}", ui.text());
+    ui.click(BY_ITSELF);
+    assert!(words(&ui).contains(WITHOUT), "{}", ui.text());
+
+    // The terminal has no plan at all.
+    ui.click(NO_CHECKS);
+    assert!(!words(&ui).contains("agree first"), "{}", ui.text());
+}
+
+/// It is no reason to ask for a larger window. A long branch takes the room here.
+#[test]
+fn a_small_window_leaves_out_what_the_choice_means() {
+    let (mut told, mut silent) = (0, 0);
+    for length in (0..900).step_by(60) {
+        let mut offer = both();
+        offer.repos[0].branch = Ok(format!("feat/{}", "x".repeat(length)));
+        let mut planned = with_form(offer);
+        planned.size = (80, 60);
+        planned.click(LIVE);
+        planned.size = (80, 24);
+        let does_start = planned.shows("Ctrl+s");
+
+        let mut without = planned;
+        without.size = (80, 60);
+        without.click(BY_ITSELF);
+        without.size = (80, 24);
+        let text = without.text();
+        assert_eq!(without.shows("Ctrl+s"), does_start, "{length}: {text}");
+        if does_start {
+            assert!(without.shows(NO_CHECKS), "{length}: {text}");
+            let is_told = words(&without).contains(WITHOUT);
+            told += usize::from(is_told);
+            silent += usize::from(!is_told);
+        }
+    }
+    assert!(told > 0 && silent > 0, "{told} {silent}");
+}
+
+/// So the settings only decide what comes first.
+#[test]
+fn a_repo_without_planned_checks_still_offers_them_for_one_story() {
+    let mut offer = both();
+    offer.repos[0].checks = RepoChecks::LeftOut;
+    let mut ui = with_form(offer.clone());
+    ui.click(LIVE);
+    says(&ui, NO_CHECKS);
+    assert!(!hands_over(&mut ui).1.plans_checks);
+
+    let mut ui = with_form(offer.clone());
+    ui.click(LIVE);
+    ui.click(NO_CHECKS);
+    says(&ui, WITH_CHECKS);
+    assert!(hands_over(&mut ui).1.plans_checks);
+
+    // What was chosen for one repo says nothing about the next one.
+    let mut ui = with_form(offer);
+    ui.click(LIVE);
+    ui.click(NO_CHECKS);
+    ui.click("shop/billing-api");
+    says(&ui, BY_ITSELF);
+    ui.click("shop/web-shop");
+    says(&ui, NO_CHECKS);
 }
 
 #[test]
@@ -352,7 +463,7 @@ fn own_words_come_along_when_the_agent_works_another_way() {
     assert!(!ui.shows("Don't push."), "{}", ui.text());
 
     writes(&mut ui, "Only Visa.\nNo form.");
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     // They wrote there too, so it stays as it was.
     assert!(ui.shows("Don't push."), "{}", ui.text());
     assert!(ui.shows("Only Visa."), "{}", ui.text());
@@ -362,7 +473,7 @@ fn own_words_come_along_when_the_agent_works_another_way() {
 
     let mut ui = by_itself(both());
     writes(&mut ui, "Only Visa.");
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     let start = starts(&ui.ctrl('s')).1;
     assert_eq!(
         start.instructions,
@@ -462,7 +573,7 @@ fn the_user_reads_that_all_changes_of_the_folder_are_pushed() {
         says(&ui, "You can tell the agent more:");
     }
     // An agent in a terminal pushes nothing.
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     assert!(!words(&ui).contains(text), "{}", ui.text());
 }
 
@@ -596,7 +707,7 @@ fn an_agent_that_cant_work_that_way_says_why() {
     let mut ui = by_itself(offer.clone());
     says(&ui, "It has no single model.");
     assert_eq!(ui.ctrl('s'), []);
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     assert!(!ui.shows("It has no single model."), "{}", ui.text());
 
     offer.repos[0].agents[0].why_not = Some("Not in a terminal.".into());
@@ -681,7 +792,7 @@ fn a_name_from_github_reaches_the_terminal_only_cleaned() {
 fn an_older_version_of_sent_words_does_not_come_back() {
     let mut ui = by_itself(both());
     writes(&mut ui, "Only Visa.");
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     ui.click(LIVE);
     writes(&mut ui, "Only Visa and Mastercard.");
     let (id, _) = hands_over(&mut ui);
@@ -711,6 +822,7 @@ fn note(model: &str, warning: Option<&str>) -> LocalNote {
         agent: "opencode".into(),
         model: model.into(),
         is_here: true,
+        is_elsewhere: false,
         warning: warning.map(Into::into),
         advice: warning.map(|_| ADVICE.into()),
     }
@@ -1076,36 +1188,21 @@ const NO_WAY_BACK: &str = "Once it has ended, its conversation can't go on.";
 /// Nobody may believe in a limit that doesn't hold.
 #[test]
 fn a_limit_in_dollars_is_only_named_as_far_as_it_holds() {
-    let of_codex = "Codex doesn't say what it costs, so that doesn't count.";
-    let some = "What OpenCode costs only counts if it knows the price.";
+    let of_codex = "Codex doesn't say what it costs, so tokens count too.";
+    let some = "OpenCode only knows some prices. Without one, tokens count too.";
     let none = "Codex doesn't say what it costs, so there is no limit in dollars.";
+    let (dollars, both) = (
+        "after 4 hours or $20 of work",
+        "after 4 hours, $20 or 30 million tokens of work",
+    );
+    let tokens = "after 4 hours or 30 million tokens of work";
     for (writer, reviewer, limit, texts) in [
-        (CODEX, CODEX, "after 4 hours of work", vec![none]),
-        (
-            CODEX,
-            CLAUDE,
-            "after 4 hours or $20 of work",
-            vec![of_codex],
-        ),
-        (
-            CLAUDE,
-            CODEX,
-            "after 4 hours or $20 of work",
-            vec![of_codex],
-        ),
-        (
-            CLAUDE,
-            OPEN_CODE,
-            "after 4 hours or $20 of work",
-            vec![some],
-        ),
-        (
-            CODEX,
-            OPEN_CODE,
-            "after 4 hours or $20 of work",
-            vec![of_codex, some],
-        ),
-        (CLAUDE, CLAUDE, "after 4 hours or $20 of work", vec![]),
+        (CODEX, CODEX, tokens, vec![none]),
+        (CODEX, CLAUDE, both, vec![of_codex]),
+        (CLAUDE, CODEX, both, vec![of_codex]),
+        (CLAUDE, OPEN_CODE, both, vec![some]),
+        (CODEX, OPEN_CODE, both, vec![of_codex, some]),
+        (CLAUDE, CLAUDE, dollars, vec![]),
     ] {
         for size in [(80, 24), (160, 45)] {
             let mut ui = by_itself(with_notes(writer, reviewer));
@@ -1180,6 +1277,7 @@ fn a_small_window_leaves_out_why_another_agent_is_first_before_what_the_agent_ne
                 setup: None,
                 minutes: 15,
                 files: files.collect(),
+                tries_app: false,
             };
             let ui = with_form(offer);
             assert_eq!(ui.size, (80, 24));
@@ -1219,6 +1317,51 @@ fn with_missing_keys(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOff
         note.needs = Some(needs.into());
     }
     offer
+}
+
+/// The user agrees that a second program reads their files, so the form names it.
+#[test]
+fn the_form_says_that_the_second_agent_tries_the_app() {
+    let mut offer = with_notes(CLAUDE, CODEX);
+    offer.repos[0].prepare = Preparing {
+        setup: None,
+        minutes: 15,
+        files: vec![CopiedFile {
+            path: ".env.test".into(),
+            may_be_secret: true,
+        }],
+        tries_app: true,
+    };
+    let trial = "Then a second agent reviews it and tries the app: Codex";
+    let reads = "The second agent, Codex, can too when it tries the app.";
+    let mut ui = with_form(offer.clone());
+    ui.size = (160, 45);
+    assert!(!words(&ui).contains("tries the app"), "{}", ui.text());
+    ui.click(LIVE);
+    says(&ui, "can read .env.test, which may hold secrets.");
+    says(&ui, reads);
+    says(&ui, trial);
+
+    // The same program can ask another service, and that one gets the file then.
+    let mut other = offer.clone();
+    let alone = other.repos[0].agents[0].by_itself.as_mut().expect("it can");
+    alone.reviewer.name = "OpenCode".into();
+    alone.reviewer.model = Some("openai/gpt-5".into());
+    let mut ui = with_form(other);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    says(
+        &ui,
+        "The second agent, OpenCode (openai), can too when it tries",
+    );
+
+    // Without such a file, there is nothing else to agree to.
+    offer.repos[0].prepare.files.clear();
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    says(&ui, trial);
+    assert!(!words(&ui).contains("can too"), "{}", ui.text());
 }
 
 /// Below it stands the command, and the user may have run it already.
@@ -1289,6 +1432,11 @@ fn what_an_agent_needs_gives_way_to_the_start() {
                 may_be_secret,
             })
             .into(),
+        tries_app: false,
+    };
+    let with_trial = Preparing {
+        tries_app: true,
+        ..setup.clone()
     };
     let programs = [CODEX, CLAUDE, OPEN_CODE];
     let pairs = programs.map(|one| programs.map(|other| (one, other)));
@@ -1300,6 +1448,7 @@ fn what_an_agent_needs_gives_way_to_the_start() {
             (false, false, None),
             (true, false, None),
             (false, true, Some(&setup)),
+            (false, true, Some(&with_trial)),
         ] {
             let form = |mut offer: AgentOffer, is_alone: bool| {
                 let repo = &mut offer.repos[0];
@@ -1336,6 +1485,9 @@ fn what_an_agent_needs_gives_way_to_the_start() {
                         for text in SETUP {
                             assert!(seen.contains(text), "{text}: {}", with.text());
                         }
+                        let tries = is_alone && prepare.is_some_and(|with| with.tries_app);
+                        let says_so = seen.contains("can too when it tries the app.");
+                        assert_eq!(says_so, tries, "{}", with.text());
                         agreed += 1;
                     }
                 }
@@ -1443,7 +1595,7 @@ fn who_reviews_is_named_also_if_ollama_has_not_answered() {
         "For the review, your code goes to Anthropic and to Copilot.",
     );
     // In a terminal, nobody reviews.
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     says_nothing_of_services(&ui);
 }
 

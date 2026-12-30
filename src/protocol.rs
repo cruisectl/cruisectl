@@ -121,6 +121,8 @@ pub enum DraftRequest {
         head: Sha,
         was: Option<Box<LineRemark>>,
         now: Option<Box<LineRemark>>,
+        /// That commit doesn't have the lines of the note any more, so they are from before.
+        is_lost: bool,
     },
     /// New commits have moved the notes. If they aren't as in `was` any more, nothing
     /// changes, and the answer has them as they are.
@@ -269,6 +271,13 @@ pub enum ToEngine {
     OpenFile {
         ask: u64,
         wish: Box<FileWish>,
+    },
+    /// The user wants to see a picture that an agent has made while it tried an app. Every wish
+    /// gets an answer with the same number.
+    OpenPicture {
+        ask: u64,
+        work: WorkId,
+        name: String,
     },
     /// The changes of the pull request up to this commit are in front of the user.
     Seen {
@@ -458,6 +467,11 @@ pub enum ToUi {
     File {
         ask: u64,
         answer: Result<FoundFile, String>,
+    },
+    /// Where the picture is on this computer. The error is for the user.
+    Picture {
+        ask: u64,
+        answer: Result<String, String>,
     },
     Bye,
 }

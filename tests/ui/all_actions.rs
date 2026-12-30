@@ -132,8 +132,11 @@ fn press(ui: &mut Ui, shown: &str) -> Vec<Effect> {
     let parts = shown.split_inclusive(|c| c == ' ' && !is_command);
     let events = parts.map(str::trim_end).flat_map(|part| {
         if let Some(letter) = part.strip_prefix("Ctrl+") {
-            let letter = letter.chars().next().expect("a letter");
-            let code = KeyCode::Char(letter);
+            let code = match letter {
+                "Down" => KeyCode::Down,
+                "Up" => KeyCode::Up,
+                _ => KeyCode::Char(letter.chars().next().expect("a letter")),
+            };
             return vec![KeyEvent::new(code, KeyModifiers::CONTROL)];
         }
         if part == "Alt+Right" {
@@ -1861,10 +1864,10 @@ fn the_chosen_row_stays_in_view_above_a_long_message() {
 #[test]
 fn it_finds_an_entry_by_all_its_names() {
     for (make, typed, keys) in [
-        (of_lena("3"), "request changes", "x"),
-        (open(":board", real_snapshot()), "end a sprint", "B"),
+        ((|| of_lena("3")) as fn() -> Ui, "request changes", "x"),
+        (|| open(":board", real_snapshot()), "end a sprint", "B"),
     ] {
-        let mut ui = make;
+        let mut ui = make();
         ui.size = HIGH;
         ui.key(SPACE);
         ui.keys(typed);
