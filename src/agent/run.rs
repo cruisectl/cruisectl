@@ -24,14 +24,17 @@ use super::program::Program;
 use super::refusal::Refusal;
 use super::watch::{Limit, Watch};
 use super::words::Words;
-use super::{AgentEnd, AgentPlace, News, Rights, Sign, StepJob, StepRunner, Tell};
+use super::{AgentEnd, AgentPlace, News, Rights, Sign, StepJob, StepRunner, Tell, local_model};
 use crate::ai;
 use crate::ai::local::OLLAMA_PORT;
-use crate::domain::work::{Act, AgentNow, LimitKind, OutOfMemory, StepEnd, WorkId};
-use crate::pty::{Launch, Limits, Piped, Size, StartError, start_piped};
+use crate::domain::work::{Act, AgentNow, LimitKind, OutOfMemory, StepEnd, WorkId, memory_rule};
+use crate::pty::{self, Launch, Limits, Piped, Size, StartError, start_piped};
 
 /// Starts a program, or says why not.
 type Start = Arc<dyn Fn(Launch, Vec<u8>) -> Result<Piped, StartError> + Send + Sync>;
+
+/// See [`pty::most_memory`].
+type MostMemory = Arc<dyn Fn(&[(String, String)], Option<u64>, bool) -> Option<u64> + Send + Sync>;
 
 /// Runs agents, and the tests of a repo. There is no way to do it without the
 /// sandbox. At most one step of a conversation may run at a time.
@@ -63,6 +66,7 @@ pub struct Runner {
     pub(super) pause: Duration,
     /// Tells how much is free on a disk.
     pub(super) room: Room,
+    pub(super) most_memory: MostMemory,
     /// Where a company has the folders with its settings.
     pub(super) company: PathBuf,
     /// The port of Ollama on this computer.
@@ -84,6 +88,7 @@ impl Runner {
             pause: Duration::from_secs(2),
             about_left: Arc::default(),
             room,
+            most_memory: Arc::new(pty::most_memory),
             company: company::PLACE.into(),
             ollama: OLLAMA_PORT,
             ollama_wait: Duration::from_secs(30),
@@ -188,6 +193,7 @@ impl StepRunner for Runner {
         if stop.is_cancelled() {
             return AgentEnd::only(StepEnd::Stopped);
         }
+        let (ref place, job) = self.with_memory_rule(place, job).await;
         let step = match step_for(&job, place) {
             Ok(step) => step,
             Err(why) => return AgentEnd::only(StepEnd::Failed { why, again: false }),
@@ -292,6 +298,34 @@ impl StepRunner for Runner {
 }
 
 impl Runner {
+    /// An agent that runs programs has to know how much memory they may take. What it is told is
+    /// what it gets, also if less is free a moment later.
+    pub(super) async fn with_memory_rule(
+        &self,
+        place: &AgentPlace,
+        job: StepJob,
+    ) -> (AgentPlace, StepJob) {
+        let (mut place, mut job) = (place.clone(), job);
+        let builds = job.rights != Rights::Read;
+        let choice = &job.choice;
+        // Ollama loads its model only once the agent asks for something, and outside of what we
+        // limit. So what is free now isn't free for long.
+        let has_model_here = local_model(choice.program.command(), choice.model.as_deref());
+        let may_grow = builds && has_model_here.is_none();
+        let (look, env) = (Arc::clone(&self.most_memory), self.env.clone());
+        let wanted = place.most_memory;
+        // Without an answer, the start still limits it.
+        let most = spawn_blocking(move || look(&env, wanted, may_grow)).await;
+        if let Some(most) = most.ok().flatten() {
+            place.most_memory = Some(most);
+            if builds {
+                let rule = memory_rule(most / 1024 / 1024);
+                job.instructions = format!("{}\n\n{rule}", job.instructions);
+            }
+        }
+        (place, job)
+    }
+
     /// Its program said only beside its output that the service refuses the login.
     fn after_bad_login(&self, is_outdated: bool, job: &StepJob) -> StepEnd {
         if is_outdated {
