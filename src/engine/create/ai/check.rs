@@ -202,9 +202,7 @@ impl Engine {
         // The question hides them.
         let none = ShownSecrets::default();
         let chosen = ai.choose(account, (named, Purpose::Check), &rules, agreed, &none);
-        let chosen = chosen.await?;
-        self.check_same_login(account).map_err(|_| OTHER_LOGIN)?;
-        Ok(chosen)
+        chosen.await
     }
 
     /// Waits until no other AI writes or checks.
@@ -232,7 +230,7 @@ impl Engine {
             Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => return Ok(Checked::NeedsYes(first)),
         };
-        let record = self.judge(ai, &choice, &story, cancel).await?;
+        let record = self.judge(account, ai, (&choice, &story), cancel).await?;
         let told = self.tell_judged(account, *story, record).await;
         Ok(Checked::Judged(told))
     }
@@ -384,9 +382,9 @@ impl Engine {
 
     async fn judge(
         &self,
+        account: &Account,
         ai: &AiDesk,
-        choice: &Choice,
-        story: &Story,
+        (choice, story): (&Choice, &Story),
         cancel: &CancellationToken,
     ) -> Result<ReadyRecord, Trouble> {
         let desk = self.desk().ok_or(NO_AI)?;
@@ -395,6 +393,7 @@ impl Engine {
         let known = self.hidden_in_comments().for_agents();
         let job = ready_job(&readable, None, &known);
         let program = choice.program.name();
+        self.check_same_login(account).map_err(|_| OTHER_LOGIN)?;
         let reply = ai.programs.run(choice, &job, cancel).await;
         let record = reply.map_err(Trouble::from).and_then(|reply| {
             let Answer::Checked(value) = reply.answer else {
