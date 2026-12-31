@@ -53,7 +53,7 @@ You can also [work with an agent in a terminal](docs/agent-in-a-terminal.md). Th
 
 ## Install
 
-You need Linux, or [Windows with WSL 2](docs/windows.md), Rust 1.89 or newer and a C compiler. Agents also need the package `bubblewrap`, in version 0.8 or newer.
+You need Linux or [Windows with WSL 2](docs/windows.md), Rust 1.89 or newer and a C compiler. Agents also need the package `bubblewrap`, in version 0.8 or newer.
 
 ```
 cargo install --locked --git https://github.com/cruisectl/cruisectl

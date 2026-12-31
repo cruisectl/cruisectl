@@ -12,7 +12,7 @@ On Windows, cruisectl runs in WSL 2, the Linux that comes with Windows. Agents w
 
    If you have it, `wsl --list --verbose` shows its version, which has to be 2.
 
-2. Open Ubuntu and install what cruisectl needs:
+2. Open Ubuntu, which has to be 24.04 or newer (`cat /etc/os-release` shows yours), and install what cruisectl needs:
 
    ```
    sudo apt update
