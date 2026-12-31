@@ -65,7 +65,7 @@ To try it with made-up data, without a login, run:
 cruisectl --demo
 ```
 
-With [Nix](https://nixos.org), you can try it without installing it:
+With [Nix](https://nixos.org) on Linux, you can try it without installing it:
 
 ```
 nix run github:cruisectl/cruisectl -- --demo
