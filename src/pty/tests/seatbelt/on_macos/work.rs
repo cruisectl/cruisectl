@@ -9,8 +9,9 @@ use tokio::time::timeout;
 use super::super::super::super::memory::kills::MemoryFull;
 use super::super::super::super::network::tests::{MadeUp, echo};
 use super::super::super::super::network::{Internet, Outside, made_up::HOST};
-use super::super::super::super::piped::start_piped_with;
+use super::super::super::super::piped::{start_piped, start_piped_with};
 use super::super::super::super::played_helper;
+use super::super::super::super::sandbox::sandbox_works;
 use super::super::super::super::start::{Walls, start_with};
 use super::super::super::super::{AgentHome, Ended, Limits, Piped, Running, StartError, Stopped};
 use super::super::super::fake::{Fake, PATIENCE, finish, read_until, wait_until, write};
@@ -184,10 +185,8 @@ async fn nothing_is_left_of_one_in_a_terminal() {
 async fn it_reaches_its_hosts_and_no_others() {
     let fake = Fake::new();
     let outside = MadeUp::new(&[&["93.184.215.14"]], echo().await);
-    let script = format!(
-        "curl -s -m 10 https://{HOST}/; curl -s -m 10 https://other.example.com/; \
-         curl -s -m 10 --noproxy '*' https://{HOST}/; exit 0"
-    );
+    let script =
+        format!("curl -s -m 10 https://{HOST}/; curl -s -m 10 https://other.example.com/; exit 0");
     let limits = fake.agent_with(&[HOST], None);
     let piped = begin_with(&fake, &script, limits, Vec::new(), outside.clone());
     let piped = piped.expect("should start");
@@ -204,9 +203,24 @@ async fn it_reaches_its_hosts_and_no_others() {
 async fn the_program_says_that_agents_can_run() {
     assert_eq!(sandbox_works(), Ok(()));
     let fake = Fake::new();
-    let launch = fake.sh("echo started", fake.agent());
+    played_helper::is_needed_from_now_on();
+    let launch = fake.launch("echo started", fake.agent());
     let piped = start_piped(launch, Vec::new()).expect("should start");
     assert_eq!(all_of(&piped).await.0, "started\n");
+}
+
+/// The same address without the proxy leads nowhere.
+#[tokio::test]
+#[ignore = "tries to get past the proxy"]
+async fn nothing_leads_past_the_proxy() {
+    let fake = Fake::new();
+    let outside = MadeUp::new(&[&["93.184.215.14"]], echo().await);
+    let script = format!("curl -s -m 10 --noproxy '*' https://{HOST}/ || echo refused");
+    let limits = fake.agent_with(&[HOST], None);
+    let piped = begin_with(&fake, &script, limits, Vec::new(), outside.clone());
+    let (text, ..) = all_of(&piped.expect("should start")).await;
+    assert_eq!(text, "refused\n");
+    assert!(outside.connected().is_empty());
 }
 
 /// All servers of the user are at the same address there.

@@ -279,7 +279,7 @@ fn the_program_of_the_system_is_named_in_full() {
     assert_eq!(seatbelt::SANDBOX_EXEC, "/usr/bin/sandbox-exec");
 }
 
-/// There, it would end all programs of the user.
+/// There, only one of its two safeguards would be left.
 #[test]
 fn a_holder_notices_that_it_is_in_no_sandbox() {
     assert!(!holder::is_closed_off());
@@ -300,6 +300,8 @@ mod on_macos {
 
     use super::*;
 
+    const PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+
     impl Site {
         fn command(&self, access: Access, port: Option<u16>) -> Command {
             self.command_of(Path::new("/bin/sh"), access, port)
@@ -311,7 +313,7 @@ mod on_macos {
             command
                 .args(rules.expect("rules").arguments())
                 .env_clear()
-                .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+                .env("PATH", PATH)
                 .env("TMPDIR", self.path("temp"))
                 .current_dir(self.path("work"));
             command
@@ -331,7 +333,9 @@ mod on_macos {
 
         /// The same script shows this without the sandbox, and not with it.
         fn only_outside(&self, script: &str, shown: &str) {
-            let outside = Command::new("/bin/sh").args(["-c", script]).output();
+            let mut outside = Command::new("/bin/sh");
+            // Else it could ask another program of the same name.
+            let outside = outside.args(["-c", script]).env("PATH", PATH).output();
             let shows = |output: &Output| {
                 let text = String::from_utf8_lossy(&output.stdout);
                 text.contains(shown)
@@ -428,9 +432,16 @@ mod on_macos {
             site.refused(script);
         }
         // Two folders trade places in one step.
-        let swap = "mkdir -p other/covered && perl -e \
-            'exit(syscall(488, -2, \"deep\", -2, \"other\", 2) == 0 ? 0 : 1)'";
-        let output = site.run_as(Access::Write, swap);
+        let swap = |one: &str| {
+            // Perl gives no constants to the system.
+            format!(
+                "perl -e 'my @both = qw({one} other); \
+                 exit(syscall(488, -2, $both[0], -2, $both[1], 2) == 0 ? 0 : 1)'"
+            )
+        };
+        site.works("mkdir -p other/covered free && echo x >free/mine");
+        site.works(&format!("{} && cat other/mine", swap("free")));
+        let output = site.run_as(Access::Write, &swap("deep"));
         assert!(!output.status.success(), "{output:?}");
         site.refused("cat deep/covered/file");
     }

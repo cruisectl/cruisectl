@@ -36,7 +36,10 @@ impl Adapter for Terminal {
         if ask.words.is_some() {
             // It lies outside of the work folder, so there would be a question.
             // In a rule, a second slash begins a full path.
-            add("--allowedTools", format!("Read(/{})", task_place(&ask.places.temp)));
+            add(
+                "--allowedTools",
+                format!("Read(/{})", task_place(&ask.places.temp)),
+            );
         }
         // The options for tools take any number of values, so the first words may
         // not follow them.
