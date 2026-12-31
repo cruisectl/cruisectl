@@ -37,13 +37,19 @@ pub(super) fn is_quiet_within(folder: &Path, temps: &Path) -> io::Result<bool> {
 
 /// Why nothing can be done in a work folder that isn't quiet.
 pub(super) fn still_runs(folder: impl std::fmt::Display) -> String {
-    // Nobody could find it there, so only this ends it for sure.
-    let way_out = if cfg!(target_os = "macos") {
-        ". If this doesn't change, restart your Mac"
-    } else {
-        ""
-    };
-    format!("A program from earlier still runs in the work folder {folder}{way_out}")
+    with_way_out(format!(
+        "A program from earlier still runs in the work folder {folder}"
+    ))
+}
+
+/// Adds what helps for sure if one of our programs doesn't end.
+pub(super) fn with_way_out(why: impl Into<String>) -> String {
+    let mut why = why.into();
+    // Nobody could find it there.
+    if cfg!(target_os = "macos") {
+        why.push_str(". If this doesn't change, restart your Mac");
+    }
+    why
 }
 
 /// Notes have real paths. A folder that is gone has none, and then its name has to do.

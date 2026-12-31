@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::failure::{failed, question, without_work};
 use super::live::{Next, given_in, not_on_branch};
-use super::{GitFolders, commit_of, folder_of, sha, without_stop};
+use super::{GitFolders, commit_of, folder_of, quiet, sha, without_stop};
 use crate::clean::{clean, cut_after};
 use crate::domain::work::WorkPlace;
 use crate::domain::{Sha, ToPush};
@@ -54,7 +54,8 @@ impl GitFolders {
         say(PushStep::TakesOver);
         let (folders, folder) = self.open(work).await?;
         if !self.is_folder_quiet(&folder).await? {
-            return Err(question("One of the programs of the agent still runs"));
+            let why = "One of the programs of the agent still runs";
+            return Err(question(quiet::with_way_out(why)));
         }
         match folders.import(&folder).await.map_err(failed)? {
             Imported::Nothing | Imported::Commits { .. } => {}

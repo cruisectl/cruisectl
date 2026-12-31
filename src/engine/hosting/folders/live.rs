@@ -299,7 +299,7 @@ impl LiveFolders for GitFolders {
         let (folders, folder) = GitFolders::open(self, work).await?;
         if !self.is_folder_quiet(&folder).await? {
             return Err(Failure {
-                why: "One of its programs still runs".into(),
+                why: quiet::with_way_out("One of its programs still runs"),
                 again: true,
             });
         }

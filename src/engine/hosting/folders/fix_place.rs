@@ -59,10 +59,10 @@ impl From<io::Error> for NotDropped {
 impl fmt::Display for NotDropped {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InUse => f.write_str(
+            Self::InUse => f.write_str(&quiet::with_way_out(
                 "The agent of this fix still runs, or a terminal is open in its folder. Close it \
                  first",
-            ),
+            )),
             Self::Mounted => {
                 f.write_str("Something is mounted in the folder of this fix. Unmount it first")
             }

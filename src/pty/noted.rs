@@ -5,6 +5,9 @@
 //! holder changes that: it gets the open file, which nobody else in the sandbox has. An agent that
 //! has ended its holder may have left somebody behind, whom nobody can find any more. Its note
 //! then never says that all have ended, and counts until the computer starts again.
+//!
+//! Each start of the computer has a folder of its own. So those from before are deleted without a
+//! look, whatever another version has written there: no program lives longer.
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
@@ -52,12 +55,11 @@ impl ToNote {
         let agent = Agent {
             holder: holder.id,
             start: holder.start,
-            boot: boot()?,
             folders: self.folders,
         };
         let mut text = vec![NEW];
         serde_json::to_writer(&mut text, &agent)?;
-        let folder = self.root.join(FOLDER);
+        let folder = self.root.join(FOLDER).join(boot()?);
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -81,6 +83,13 @@ pub(super) struct Note {
 impl AsFd for Note {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.file.as_fd()
+    }
+}
+
+impl Note {
+    /// The holder has said that all have ended. On a full disk, it can't write that down.
+    pub fn delete(self) {
+        let _ = fs::remove_file(&self.path);
     }
 }
 
@@ -119,8 +128,6 @@ impl State {
 struct Agent {
     holder: i32,
     start: u64,
-    /// This start of the computer. No program lives longer.
-    boot: String,
     folders: Vec<PathBuf>,
 }
 
@@ -155,16 +162,17 @@ pub fn wake_left(temps: &Path) -> io::Result<()> {
 
 /// Those of which something may run. The notes of those that have ended are deleted.
 fn left(temps: &Path) -> io::Result<Vec<Agent>> {
-    let folder = temps.join(FOLDER);
-    let notes = match fs::read_dir(&folder) {
-        Ok(notes) => notes,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error),
+    let Some(all) = entries(&temps.join(FOLDER))? else {
+        return Ok(Vec::new());
     };
     let mut left = Vec::new();
+    let now = temps.join(FOLDER).join(boot()?);
+    for before in all.into_iter().filter(|folder| *folder != now) {
+        let _ = fs::remove_dir_all(before);
+    }
+    let notes = entries(&now)?.unwrap_or_default();
     for note in notes {
-        let path = note?.path();
-        let text = match fs::read(&path) {
+        let text = match fs::read(&note) {
             Ok(text) => text,
             // It was deleted meanwhile.
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
@@ -173,20 +181,27 @@ fn left(temps: &Path) -> io::Result<Vec<Agent>> {
         // The one of an engine that has ended before the agent could start stays, which does no
         // harm. It can't be told from one whose agent is about to start.
         if let Some((&STARTED, agent)) = text.split_first() {
-            let agent: Agent = serde_json::from_slice(agent)?;
-            if agent.boot == boot()? {
-                left.push(agent);
-                continue;
-            }
-        } else if text.first() != Some(&ENDED) {
-            continue;
+            left.push(serde_json::from_slice(agent)?);
+        } else if text.first() == Some(&ENDED) {
+            let _ = fs::remove_file(&note);
         }
-        let _ = fs::remove_file(&path);
     }
     Ok(left)
 }
 
-/// Another one after each start of the computer.
+/// What is in this folder, if it is there.
+fn entries(folder: &Path) -> io::Result<Option<Vec<PathBuf>>> {
+    match fs::read_dir(folder) {
+        Ok(all) => {
+            let paths = all.map(|entry| entry.map(|entry| entry.path()));
+            paths.collect::<io::Result<_>>().map(Some)
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Another one after each start of the computer. It is the name of a folder.
 fn boot() -> io::Result<String> {
     #[cfg(target_os = "linux")]
     let said = fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
@@ -200,7 +215,8 @@ fn boot() -> io::Result<String> {
         String::from_utf8_lossy(&said.stdout).into_owned()
     };
     let said = said.trim();
-    if said.is_empty() {
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    if said.is_empty() || !said.chars().all(is_plain) {
         return Err(io::Error::other(
             "the system doesn't tell when it has started",
         ));
@@ -244,8 +260,12 @@ mod tests {
         }
 
         fn count(&self) -> usize {
-            let notes = fs::read_dir(self.temps().join(FOLDER));
-            notes.expect("a folder").count()
+            let folder = self
+                .temps()
+                .join(FOLDER)
+                .join(boot().expect("should be told"));
+            let notes = entries(&folder).expect("should be read");
+            notes.expect("a folder").len()
         }
     }
 
@@ -297,15 +317,30 @@ mod tests {
     }
 
     #[test]
+    fn a_note_goes_with_an_engine_that_has_heard_of_the_end() {
+        let site = Site::new();
+        let note = site.note();
+        state_of(&note).is_started().expect("should be written");
+        // The disk was full, so the note doesn't say it.
+        note.delete();
+        assert!(!site.may_run());
+        assert_eq!(site.count(), 0);
+    }
+
+    /// Another version may have written what this one can't read.
+    #[test]
     fn nothing_runs_any_more_after_a_new_start_of_the_computer() {
         let site = Site::new();
         let note = site.note();
-        let text = fs::read_to_string(&note.path).expect("a note");
-        let boot = boot().expect("should be told");
-        assert!(text.contains(&boot));
-        let text = text.replace(&boot, "another").replacen('n', "s", 1);
-        fs::write(&note.path, text).expect("write");
+        let before = site.temps().join(FOLDER).join("before");
+        fs::create_dir(&before).expect("a folder");
+        for (name, text) in [("started", "s{"), ("new", "n")] {
+            fs::write(before.join(name), text).expect("write");
+        }
         assert!(!site.may_run());
+        assert!(!before.exists());
+        state_of(&note).is_started().expect("should be written");
+        assert!(site.may_run());
     }
 
     #[test]
