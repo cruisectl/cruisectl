@@ -21,8 +21,8 @@ use zbus::{Guid, OwnedObjectPath, OwnedVariant, Variant, connection, fdo, interf
 
 use super::super::LAST_WORDS;
 use super::*;
-use crate::service::Service;
 use crate::secrets::{Keyring, SecretError, SecretStore};
+use crate::service::Service;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 /// The bus itself, which has no number.
