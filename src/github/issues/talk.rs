@@ -17,7 +17,7 @@ use crate::clean::{clean, clean_draft};
 use crate::domain::{Person, PostForm, PostKind, RichComment, StoryKey};
 use crate::github::answer::{GitHubAnswer, Missing};
 use crate::github::cloud::of_change;
-use crate::github::error::{Failed, unreadable};
+use crate::github::error::{Failed, unclear, unreadable};
 use crate::github::prs::{About, Account, Answer, denied, person};
 use crate::github::reader::{Hands, Reader};
 use crate::ports::{
@@ -346,8 +346,7 @@ fn made(answer: Option<Value>) -> Result<Posted, NotPosted> {
     if answer.is_some_and(|comment| comment["id"].is_u64()) {
         return Ok(Posted::AsSaid);
     }
-    let text = "GitHub didn't say what became of this.";
-    Err(of_change(Failed::NoAnswer(text.into())).into())
+    Err(of_change(unclear()).into())
 }
 
 /// Something that went wrong before the change.

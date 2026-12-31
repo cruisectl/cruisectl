@@ -54,6 +54,12 @@ pub fn clean(text: &str) -> String {
     out
 }
 
+/// What [`clean`] gives, with one space between two words however many there were.
+pub fn one_line(text: &str) -> String {
+    let words = clean(text);
+    words.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// What stands for the rest of a text that was cut.
 const CUT: &str = "…";
 

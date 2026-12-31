@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use super::action::other_owner;
 use super::quote::without_quotes;
-use super::{Action, JiraAccount, Person, Pr, Snapshot, Status, StoryKey, StoryService, in_quotes};
+use super::{
+    Action, JiraAccount, Person, Pr, Snapshot, Status, StoryKey, StoryService, in_quotes, listed,
+};
 
 const BY_ITSELF: &str = " GitHub may still move it by itself.";
 
@@ -116,13 +118,13 @@ fn may_go_by_itself(key: &StoryKey, s: &Snapshot) -> bool {
 /// Says that these aren't moved, but only what is true if GitHub does it. All belong to the
 /// same pull request. `None` without any.
 pub fn left_alone(keys: &[&StoryKey], s: &Snapshot) -> Option<String> {
-    let (last, rest) = keys.split_last()?;
-    let rest: Vec<&str> = rest.iter().map(|key| &*key.0).collect();
-    let (names, stay, are, them) = if rest.is_empty() {
-        (last.0.clone(), "stays where it is", "it is", "it")
+    let last = keys.last()?;
+    let names: Vec<&str> = keys.iter().map(|key| &*key.0).collect();
+    let names = listed(&names);
+    let (stay, are, them) = if keys.len() == 1 {
+        ("stays where it is", "it is", "it")
     } else {
-        let names = format!("{} and {last}", rest.join(", "));
-        (names, "stay where they are", "they are", "them")
+        ("stay where they are", "they are", "them")
     };
     Some(if may_go_by_itself(last, s) {
         format!("cruisectl leaves {names} where {are}. GitHub may move {them} by itself.")

@@ -6,21 +6,22 @@ use serde_json::{Value, json};
 use super::build::{code, node, one_line, paragraph, renamed, text_node, with, with_attrs};
 use super::ids::Ids;
 use super::line::normal;
-use super::markdown::{Page, parse, parse_github, tidy};
+use super::markdown::{Page, parse, parse_github};
 use super::node::{children, is_inline, kind};
 use super::parts::Parts;
 use super::place::{Place, fits, has_no_marks};
 use super::placeholder::Shelf;
 use super::tree::{Block, Inline, Item, Style};
+use crate::clean::clean_but_tabs;
 
 /// A document that Jira takes, whatever the Markdown.
 pub fn from_markdown(text: &str) -> Value {
-    document(&parse(&tidy(text), None))
+    document(&parse(&clean_but_tabs(text), None))
 }
 
 /// The same for the text of an issue or a comment of GitHub, to show it.
 pub fn from_github(text: &str) -> Value {
-    document(&parse_github(&tidy(text)))
+    document(&parse_github(&clean_but_tabs(text)))
 }
 
 fn document(page: &Page) -> Value {

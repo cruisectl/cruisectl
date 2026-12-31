@@ -5,9 +5,8 @@ use std::time::Duration;
 use tokio::task::spawn_blocking;
 
 use super::Engine;
-use super::details::LOGIN_CHANGED;
 use super::settings_file::too_slow;
-use super::text::REPORT;
+use super::text::{LOGIN_CHANGED, REPORT};
 use crate::blocking::within;
 use crate::domain::review_column::{ReviewFacts, ReviewMove, review_move};
 use crate::domain::{ReviewTrip, Status, StoryKey, ToReview};

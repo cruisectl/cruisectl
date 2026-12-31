@@ -5,6 +5,7 @@ use crossterm::event::KeyEvent;
 use ratatui::text::Line;
 
 use super::hints::Hint;
+use crate::domain::either;
 use crate::ui::key::{Key, display};
 use crate::ui::signs::LOOK;
 use crate::ui::theme::Theme;
@@ -27,11 +28,10 @@ pub(super) fn others(hints: &[Hint]) -> String {
     // Some hints name two keys.
     let keys = hints.iter().flat_map(|hint| hint.keys.split(' '));
     let keys: Vec<&str> = keys.collect();
-    match keys.split_last() {
-        Some((last, [])) => format!("Press {last}."),
-        Some((last, before)) => format!("Press {} or {last}.", before.join(", ")),
-        None => String::new(),
+    if keys.is_empty() {
+        return String::new();
     }
+    format!("Press {}.", either(&keys))
 }
 
 pub(super) fn row(note: Option<&str>, theme: Theme) -> Line<'static> {

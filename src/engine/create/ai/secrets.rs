@@ -3,8 +3,8 @@
 
 use sha2::{Digest, Sha256};
 
-use crate::domain::AiTarget;
 use crate::domain::pr_text::shows_secret;
+use crate::domain::{AiTarget, listed};
 
 /// The texts of a request that seem to show one.
 #[derive(Debug, Default)]
@@ -58,11 +58,7 @@ impl ShownSecrets {
     }
 
     fn places(&self) -> String {
-        match &self.places[..] {
-            [] => String::new(),
-            [one] => one.clone(),
-            [first @ .., last] => format!("{} and {last}", first.join(", ")),
-        }
+        listed(&self.places)
     }
 }
 

@@ -10,7 +10,7 @@ use std::fmt;
 
 use icu_normalizer::ComposingNormalizerBorrowed;
 
-use super::{Column, Status, in_quotes};
+use super::{Column, Status, either, in_quotes};
 use crate::clean::clean;
 
 /// What Jira and the settings say about one story.
@@ -575,10 +575,7 @@ fn choice(candidates: &[Candidate]) -> String {
         })
     };
     let shown: Vec<String> = candidates.iter().map(name).collect();
-    match shown.split_last() {
-        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
-        _ => shown.concat(),
-    }
+    either(&shown)
 }
 
 #[cfg(test)]

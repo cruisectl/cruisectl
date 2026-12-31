@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use super::{Consent, Deed, Errand, RerunWhat, StartNames, sending};
-use crate::clean::{clean, show_hidden};
+use crate::clean::{one_line, show_hidden};
 use crate::domain::{
     BAR, Cleanliness, MergeMethod, MergeState, Pr, PrId, ReviewKind, Run, Sha, Snapshot, in_quotes,
 };
@@ -288,11 +288,6 @@ fn list<'a>(names: impl Iterator<Item = &'a String>) -> String {
         .map(|name| in_quotes(name))
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-fn one_line(name: &str) -> String {
-    let name = clean(name);
-    name.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn review(pr: &PrId, head: &Sha, verdict: ReviewKind, notes: usize, s: &Snapshot) -> String {

@@ -4,13 +4,13 @@
 use serde_json::Value;
 
 use super::line::{is_address, normal};
-use super::markdown::tidy;
 use super::node::{attr, children, is_inline, kind};
 use super::place::{Place, fits};
 use super::placeholder::Shelf;
 use super::render::{is_read_as, render};
 use super::table::is_too_large;
 use super::tree::{Block, Inline, Item, Link, Style};
+use crate::clean::clean_but_tabs;
 
 /// A task of the original, by which it is known after an edit.
 #[derive(Clone, Debug)]
@@ -222,7 +222,7 @@ impl Outline {
     fn word(&mut self, node: &Value) -> Option<Inline> {
         match kind(node) {
             "text" => {
-                let text = tidy(node.get("text")?.as_str()?);
+                let text = clean_but_tabs(node.get("text")?.as_str()?);
                 let plain = |style: &Style| *style == Style::default();
                 let style = style(node).filter(|style| !self.holds_styles || plain(style));
                 match style {
@@ -288,8 +288,8 @@ fn code(node: &Value) -> Option<Block> {
     }
     let language = attr(node, "language").and_then(Value::as_str);
     Some(Block::Code {
-        language: tidy(language.unwrap_or("")),
-        text: tidy(&text),
+        language: clean_but_tabs(language.unwrap_or("")),
+        text: clean_but_tabs(&text),
     })
 }
 
@@ -332,8 +332,10 @@ fn link(mark: &Value) -> Option<Link> {
         None | Some(Value::Null) => "",
         Some(title) => title.as_str()?,
     };
-    (attrs.keys().all(known) && tidy(title) == title && !title.contains('\n')).then(|| Link {
-        href: href.into(),
-        title: title.into(),
-    })
+    (attrs.keys().all(known) && clean_but_tabs(title) == title && !title.contains('\n')).then(
+        || Link {
+            href: href.into(),
+            title: title.into(),
+        },
+    )
 }

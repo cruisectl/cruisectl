@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::sentence::listed;
 use super::sprint_name::called;
 use super::{ON_BOARD, Person, Snapshot, Status, StatusId, Story, StoryKey};
 
@@ -239,14 +240,6 @@ fn listed_or_counted(names: &[&str]) -> String {
     }
     let more = format!("{} more", names.len() - MOST_NAMES);
     listed(&[&names[..MOST_NAMES], &[more.as_str()]].concat())
-}
-
-/// Such as `a, b and c`.
-fn listed(texts: &[&str]) -> String {
-    match texts {
-        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
-        _ => texts.concat(),
-    }
 }
 
 #[cfg(test)]

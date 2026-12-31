@@ -21,7 +21,9 @@ use crate::domain::review::{Decision, Said};
 use crate::domain::work::{
     HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest,
 };
-use crate::domain::{IssueGap, LineRemark, NotedBranch, NotesOf, Story, StoryKey, StoryService};
+use crate::domain::{
+    IssueGap, LineRemark, NotedBranch, NotesOf, Story, StoryKey, StoryService, either,
+};
 use crate::engine::Engine;
 use crate::engine::create::{issues_stay_here, why_no_issue};
 use crate::engine::text::missing;
@@ -538,10 +540,7 @@ pub(super) fn program_of(agent: &str) -> Result<Program, String> {
         .find(|program| program.command() == agent)
         .ok_or_else(|| {
             let able: Vec<_> = agent_programs().map(Program::command).collect();
-            let able = match able.split_last() {
-                Some((last, first)) => format!("{} or {last}", first.join(", ")),
-                None => "no program".into(),
-            };
+            let able = either(&able);
             let agent = clean(agent);
             format!("{agent} can't work on a story by itself yet, only {able} can.")
         })

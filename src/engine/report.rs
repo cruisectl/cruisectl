@@ -16,11 +16,10 @@ use self::board::Board;
 use self::from_log::{Live, Logged};
 use self::from_works::{Trace, Works};
 use self::past::Past;
-use self::same_repo::{Names, pr_of};
+use self::same_repo::Names;
 use super::Engine;
-use super::details::LOGIN_CHANGED;
 use super::linking::{LinkStories, Links};
-use super::text::one_line;
+use super::text::{LOGIN_CHANGED, one_line};
 use crate::domain::report::{
     Done, Facts, Item, MOST_DAYS, Missing, Period, PrNames, Report, ReportOf, Unread, Who, Zone,
 };
@@ -337,7 +336,7 @@ impl Parts {
                 .take()
                 .or_else(|| page_of(&item.done, site.as_ref()?));
             prs.complete(item);
-            if let Some((title, story)) = pr_of(&item.done).and_then(|pr| board.prs.get(pr)) {
+            if let Some((title, story)) = item.done.pr().and_then(|pr| board.prs.get(pr)) {
                 set_title(&mut item.done, title);
                 item.story = item.story.take().or_else(|| story.clone());
             }
@@ -444,7 +443,7 @@ impl<'a> KnownPrs<'a> {
     fn of(&self, done: &Done) -> Option<&KnownPr<'a>> {
         let is_it = |known: &&KnownPr<'_>| match done {
             Done::Committed { sha, .. } => known.pr.commits.contains(sha),
-            done => pr_of(done).is_some_and(|pr| is_same_pr(pr, &known.pr.id)),
+            done => done.pr().is_some_and(|pr| is_same_pr(pr, &known.pr.id)),
         };
         let mut found = self.0.iter().filter(is_it);
         let first = found.next()?;
@@ -493,7 +492,7 @@ fn page_of(done: &Done, site: &str) -> Option<String> {
     if let Done::Deployed { repo, run, .. } = done {
         return Some(format!("{site}/{repo}/actions/runs/{run}"));
     }
-    let pr = pr_of(done)?;
+    let pr = done.pr()?;
     Some(format!("{site}/{}/pull/{}", pr.repo, pr.number))
 }
 

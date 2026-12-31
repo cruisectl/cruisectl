@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::answer::{Denied, GitHubAnswer, Missing};
-use super::error::{Failed, unreadable};
+use super::error::{Failed, stopping, unreadable};
 use super::log_text::tidy;
 use super::reader::Reader;
 use super::workflow_file::{self, BadWorkflow};
@@ -13,6 +13,7 @@ use crate::http::aside::aside;
 
 /// Of a repo. Nobody finds one among more than these.
 const MOST: usize = 300;
+const NO_OWNER: &str = "This repo has no owner.";
 /// Whatever is elsewhere, such as Dependabot, is started by GitHub alone.
 const FOLDER: &str = ".github/workflows/";
 
@@ -274,13 +275,15 @@ pub(super) fn whole_but_files<T>(found: GitHubAnswer<T>, files: &[&str]) -> Resu
     whole(GitHubAnswer::new(value, missing))
 }
 
-fn stopping() -> Failed {
-    Failed::NoAnswer("cruisectl is stopping.".into())
-}
-
 pub(super) fn owner_and_name(repo: &str) -> Result<(&str, &str), Failed> {
     let parts = repo.split_once('/');
-    parts.ok_or_else(|| Failed::NotSent("This repo has no owner.".into()))
+    parts.ok_or_else(|| Failed::NotSent(NO_OWNER.into()))
+}
+
+/// The same where nobody has to try it again, since it would end the same way.
+pub(super) fn owner_and_name_or_never(repo: &str) -> Result<(&str, &str), Failed> {
+    let parts = repo.split_once('/');
+    parts.ok_or_else(|| Failed::Refused(NO_OWNER.into()))
 }
 
 pub(super) fn check_ref(name: &str) -> Result<(), Failed> {

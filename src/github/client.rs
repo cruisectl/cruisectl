@@ -12,7 +12,9 @@ use tokio::time::Instant;
 
 use super::answer::{GitHubAnswer, Missing};
 use super::budget::{Api, Pace};
-use super::error::{Failed, explain, explain_change, is_too_late, read_failed, sso, unreadable};
+use super::error::{
+    Failed, explain, explain_change, is_too_late, read_failed, sso, stopping, unreadable,
+};
 use super::graphql::{Trouble, answer, halved, is_question};
 use super::keys::{Keys, Locked};
 use super::line::{Line, Whose, get, with_body};
@@ -418,8 +420,4 @@ where
         })
     });
     parsed.await.unwrap_or_else(|| Err(stopping()))
-}
-
-fn stopping() -> Failed {
-    Failed::NoAnswer("cruisectl is stopping.".into())
 }

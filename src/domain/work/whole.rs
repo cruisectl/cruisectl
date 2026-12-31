@@ -8,7 +8,7 @@ use super::copilot::unclear_review;
 use super::{Change, Hold, LeftOver, LeftWithout, Need, Open, Standstill};
 use crate::clean::cut_after;
 use crate::domain::quote::{in_quotes, without_quotes};
-use crate::domain::{Readiness, ReadyAnswer};
+use crate::domain::{Readiness, ReadyAnswer, listed};
 
 impl Hold {
     /// The texts from outside that are a part of this question and that its words lack, or
@@ -220,9 +220,7 @@ pub fn in_few_words(points: &[Open], had_failed_tests: bool) -> Vec<String> {
     all.extend(match &checks[..] {
         [] => None,
         [only] => Some(format!("the check {only}")),
-        [first @ .., last] if first.len() <= MOST_NAMED => {
-            Some(format!("the checks {} and {last}", first.join(", ")))
-        }
+        some if some.len() <= MOST_NAMED + 1 => Some(format!("the checks {}", listed(some))),
         many => {
             let (named, rest) = many.split_at(MOST_NAMED);
             let named = named.join(", ");

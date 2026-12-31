@@ -17,7 +17,7 @@ use crate::domain::{
     StoryDetails, StoryKey, criteria, is_cut,
 };
 use crate::github::answer::Missing;
-use crate::github::error::{Failed, unreadable};
+use crate::github::error::{Failed, stopping, unreadable};
 use crate::github::prs::{About, Account, Answer, denied, person, person_or_bot};
 use crate::github::reader::Reader;
 use crate::http::aside::aside;
@@ -35,7 +35,6 @@ const ARCHIVED: &str = "This repo is archived, so nobody can comment.";
 const LACKS_SOME: &str = "GitHub didn't give everything about this issue, such as all sub-issues \
                           and links. Open it on GitHub to see the rest.";
 const LACKS_COMMENTS: &str = "GitHub didn't give all comments, or not all about them.";
-const STOPPING: &str = "cruisectl is stopping.";
 
 /// Another issue in a list of this one.
 macro_rules! other {
@@ -284,10 +283,6 @@ pub(super) fn parts(key: &StoryKey) -> Option<(&str, &str, u32)> {
     let (repo, number) = key.issue()?;
     let (owner, name) = repo.split_once('/')?;
     Some((owner, name, number))
-}
-
-fn stopping() -> Failed {
-    Failed::NoAnswer(STOPPING.into())
 }
 
 /// What a page of the comments brings.

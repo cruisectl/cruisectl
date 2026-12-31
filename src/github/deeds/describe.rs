@@ -9,12 +9,12 @@ use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::now::{Answer, Count, WithPr, check_open, gone, latest, unclear, whole};
+use super::now::{Answer, Count, WithPr, check_open, gone, latest, whole};
 use crate::domain::pr_text::{
     PartMissing, add_part, describe_anew, is_around_old, own_part, part_hash,
 };
 use crate::domain::{Deed, Made, PartHash, PrId, TextAround};
-use crate::github::error::Failed;
+use crate::github::error::{Failed, unclear};
 use crate::github::prs::Part;
 use crate::github::reader::{Hands, Reader};
 use crate::github::workflows::owner_and_name;

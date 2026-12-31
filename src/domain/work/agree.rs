@@ -7,6 +7,7 @@ use super::text::OTHER_REVIEWER;
 use super::turn::Turn;
 use super::user::start_afresh;
 use super::{Hold, Need, Next, Step, Work};
+use crate::clean::one_line;
 use crate::domain::agreed::{Agreed, Left, Point, State, Way};
 use crate::domain::checks::quoted;
 use crate::domain::proof::CriterionId;
@@ -150,8 +151,9 @@ pub(super) fn both_sides(list: &Agreed) -> Vec<String> {
 
 fn sides(point: &Point) -> String {
     const NO_ANSWER: &str = "no answer";
-    let mut lines = vec![format!("Criterion: {}", in_one_line(point.criterion()))];
-    let mut add = |name: &str, text: &str| lines.push(format!("{name}: {}", in_one_line(text)));
+    // Else the words of an agent could look like a line of ours.
+    let mut lines = vec![format!("Criterion: {}", one_line(point.criterion()))];
+    let mut add = |name: &str, text: &str| lines.push(format!("{name}: {}", one_line(text)));
     match point.state() {
         State::NotProposed => add("Check", "none, since no agent has said how to check it"),
         State::NotRead(way) => {
@@ -194,9 +196,4 @@ fn told(way: &Way) -> String {
         Way::Run { name } => format!("the run {}", name.as_str()),
         Way::Look { at } => format!("you look at it: {}", at.as_str()),
     }
-}
-
-/// Else the words of an agent could look like a line of ours.
-fn in_one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }

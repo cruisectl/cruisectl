@@ -28,7 +28,7 @@ use super::Sha;
 use super::proof::{CriterionId, Proposal};
 use super::weakened::FilePair;
 use super::work::FindingId;
-use crate::clean::clean;
+use crate::clean::{clean, one_line};
 use crate::domain::pr_text::{code_without_secrets, cut_before_hidden};
 pub(super) use carry::{Now, Word, seen_again};
 pub(super) use findings::object;
@@ -274,15 +274,11 @@ impl Said {
     /// All of the text in one line. The end of a private key is only found as long as each of
     /// its lines stands alone, so that is hidden before.
     pub(in crate::domain) fn whole(text: &str) -> String {
-        let in_line = |text: &str| {
-            let text = clean(text);
-            text.split_whitespace().collect::<Vec<_>>().join(" ")
-        };
-        let whole = in_line(text);
+        let whole = one_line(text);
         if !text.trim().contains('\n') {
             return whole;
         }
-        let safe = in_line(&code_without_secrets(text));
+        let safe = one_line(&code_without_secrets(text));
         if safe == code_without_secrets(&whole) {
             // Who hides it later still finds all of it.
             whole

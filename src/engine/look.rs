@@ -3,11 +3,10 @@
 use super::Engine;
 use super::review_story::in_time;
 use super::sync::{Feed, fetch};
+use super::text::LOGIN_CHANGED;
 use super::trouble::Source;
 use crate::domain::{Content, NewPr, Subject};
 use crate::ports::{LOOK_LIMIT, PortError};
-
-pub(super) const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 impl Engine {
     /// Works and what agents noticed are here, and what a proof needs is in their folder and in

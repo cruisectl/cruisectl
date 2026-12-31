@@ -24,6 +24,8 @@ pub const ACCOUNT_CHANGED: &str = "This wasn't sent to Jira, because the account
     in as before if you still want it.";
 pub const ACCOUNT_CHANGED_MEANWHILE: &str = "The account changed before Jira had answered, so it's \
     unclear whether this worked. Look at it in Jira.";
+/// Nothing of the old account may go into the new one, so the answer is thrown away.
+pub const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 pub const OVERTAKEN: &str = "Someone else moved a story in the meantime.";
 pub const NO_STORY: &str = "No story was chosen. Choose one first.";
 pub const OLD_PLACES: &str = "where they were";

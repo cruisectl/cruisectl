@@ -6,11 +6,12 @@ use std::time::Duration;
 use serde::Deserialize;
 use tokio::time::Instant;
 
-use super::error::Failed;
+use super::error::{Failed, stopping};
 use super::line::WHOLE_READ_OF_USER;
 use super::log_text::tidy;
 use super::patch::patch;
 use super::reader::Reader;
+use super::workflows::owner_and_name_or_never;
 use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Hunk, PrId, Row, Sha, Since};
 use crate::http::aside::aside;
 
@@ -116,9 +117,7 @@ pub(super) async fn read(on: &Reader, pr: &PrId) -> Result<Changes, Failed> {
 
 /// The same for somebody who has read something else before.
 pub(super) async fn read_until(on: &Reader, pr: &PrId, end: Instant) -> Result<Changes, Failed> {
-    let Some((owner, name)) = pr.repo.split_once('/') else {
-        return Err(Failed::Refused("This repo has no owner.".into()));
-    };
+    let (owner, name) = owner_and_name_or_never(&pr.repo)?;
     let number = pr.number.to_string();
     let at = ["repos", owner, name, "pulls", &number, "files"];
     let end_of_files = end - LAST_QUESTION;
@@ -154,9 +153,7 @@ pub(super) async fn read_until(on: &Reader, pr: &PrId, end: Instant) -> Result<C
 
 /// What came on top of a commit of the pull request that the user has seen.
 pub(super) async fn since(on: &Reader, pr: &PrId, from: &Sha, to: &Sha) -> Result<Since, Failed> {
-    let Some((owner, name)) = pr.repo.split_once('/') else {
-        return Err(Failed::Refused("This repo has no owner.".into()));
-    };
+    let (owner, name) = owner_and_name_or_never(&pr.repo)?;
     if !from.is_id() || !to.is_id() {
         return Err(Failed::Refused("This is no commit.".into()));
     }
@@ -256,7 +253,6 @@ async fn described(files: Vec<Listed>) -> Result<(Vec<FileChange>, usize), Faile
         let files = files.collect();
         (files, room.size())
     };
-    let stopping = || Failed::NoAnswer("cruisectl is stopping.".into());
     aside(size, work).await.ok_or_else(stopping)
 }
 
