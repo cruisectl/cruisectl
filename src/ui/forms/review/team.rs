@@ -16,7 +16,7 @@ use crate::domain::{
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::fields::{Fields, beside_margin};
 use crate::ui::forms::merge::{MOST_REASONS, doubts};
-use crate::ui::forms::start::page::{Page, at_most, hint, that_fit};
+use crate::ui::forms::start::page::{Page, at_most, that_fit};
 use crate::ui::forms::{After, Form, FormStep, Opened};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -347,7 +347,7 @@ impl TeamForm {
 
     fn hints(&self) -> Vec<Hint> {
         let send = self.fields.send_hint(VERB);
-        let close = hint("Esc", "Cancel", KeyCode::Esc);
+        let close = Hint::key("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints().into_iter();
         send.into_iter().chain(fields).chain([close]).collect()
     }

@@ -202,7 +202,7 @@ impl LinkForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let key = Hint::key;
         let link = self.cursor.is_some() && !self.found().is_empty();
         let link = link.then(|| key("Enter", "Link", KeyCode::Enter));
         let others = [

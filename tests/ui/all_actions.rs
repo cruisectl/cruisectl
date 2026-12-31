@@ -2554,7 +2554,7 @@ fn it_notices_that_the_engine_is_there() {
 /// The words in the docs that stand for what to type there.
 #[test]
 fn the_examples_of_the_docs_find_something() {
-    let docs = include_str!("../../docs/reference.md");
+    let docs = include_str!("../../docs/keys.md");
     let rest = docs
         .split_once("Type a word, such as ")
         .expect("examples")

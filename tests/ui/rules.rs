@@ -16,6 +16,7 @@ use cruisectl::ui::app::Effect;
 
 use super::lists::*;
 use super::new_story_support::{answer, asked};
+use super::signs::{in_colors, look_of, on_white};
 use super::support::*;
 
 const PAY: &str = "shop/pay";
@@ -505,6 +506,23 @@ fn a_page_that_cannot_be_read_is_never_empty() {
     ui.key(ENTER);
     assert_shows(&ui, &[PAY, why]);
     assert!(!ui.shows("No AI has"), "{}", ui.text());
+}
+
+/// Else it would look like any other text above a list, and nobody would notice it.
+#[test]
+fn each_row_of_a_problem_above_a_list_has_its_color() {
+    let why = format!(
+        "Nobody could read this. {} So look again later.",
+        PASS_IT.repeat(3)
+    );
+    let mut ui = list_of(&[(PAY, Err(&why))]);
+    ui.key(ENTER);
+    let ui = in_colors(ui);
+    let (first, last) = ("Nobody could", "again later");
+    assert!(ui.place_of(first).1 < ui.place_of(last).1, "{}", ui.text());
+    for words in [first, last] {
+        assert_eq!(look_of(&ui, words).0, on_white().warning().fg, "{words}");
+    }
 }
 
 const DAMAGED: &str = "What an AI suggested for shop/pay, and what you declined there, can't be \

@@ -9,7 +9,7 @@ use ratatui::layout::Rect;
 use super::choices::page::{Asks, Entry, Page};
 use super::deeds::Asked;
 use super::hints::Hint;
-use crate::ui::hits::{Hits, Target};
+use crate::ui::hits::Hits;
 use crate::ui::theme::Theme;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -88,13 +88,13 @@ impl TypedWord {
     pub fn draw(&self, frame: &mut Frame, area: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
         self.page.shown.note(now);
         let mut hints = vec![
-            Hint::new("Enter", "Go on", Target::key(KeyCode::Enter)),
-            Hint::new("Esc", "Cancel", Target::key(KeyCode::Esc)),
+            Hint::key("Enter", "Go on", KeyCode::Enter),
+            Hint::key("Esc", "Cancel", KeyCode::Esc),
         ];
         if self.page.scrolls() {
             hints.extend([
-                Hint::new("Down", "Read on", Target::key(KeyCode::Down)),
-                Hint::new("Up", "Back up", Target::key(KeyCode::Up)),
+                Hint::key("Down", "Read on", KeyCode::Down),
+                Hint::key("Up", "Back up", KeyCode::Up),
             ]);
         }
         let title = self.page.title;

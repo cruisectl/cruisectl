@@ -6,7 +6,7 @@ use ratatui::layout::Rect;
 
 use super::fields::{EDIT, Fields};
 use super::notices::{NEW_COMMITS, NO_PR, NO_TITLE};
-use super::start::page::{Page, draw_long_trouble, hint, that_fit};
+use super::start::page::{Page, draw_long_trouble, that_fit};
 use super::{After, Form, FormStep, Opened};
 use crate::domain::{
     Cleanliness, Content, Deed, MergeMethod, MergePlan, MergeState, MergeWay, Pr, PrId, Sha,
@@ -275,7 +275,7 @@ impl MergeForm {
         let can_send = self.can_send();
         let send = self.fields.send_hint(self.verb()).filter(|_| can_send);
         let fields = self.fields.hints().into_iter().filter(|_| can_send);
-        let close = hint("Esc", "Cancel", KeyCode::Esc);
+        let close = Hint::key("Esc", "Cancel", KeyCode::Esc);
         send.into_iter().chain(fields).chain([close]).collect()
     }
 }

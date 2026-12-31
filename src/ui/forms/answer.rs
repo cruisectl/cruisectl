@@ -10,7 +10,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use super::fields::{EDIT, Fields};
 use super::noted::NoteList;
 use super::notices::{NO_TEXT, NOTES_NOT_READ, OTHER_NOTES};
-use super::start::page::{LEAST_INSIDE, Page, hint};
+use super::start::page::{LEAST_INSIDE, Page};
 use super::{Form, FormStep};
 use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::{MessageIs, Noted, UserWish, WorkId, WorkRequest, WorkView};
@@ -205,14 +205,14 @@ impl AnswerForm {
         let below = top < self.last_top.get();
         let first = [
             self.text.send_hint(SEND),
-            below.then(|| hint("PgDn", "Read on", KeyCode::PageDown)),
-            (top > 0).then(|| hint("PgUp", "Back", KeyCode::PageUp)),
+            below.then(|| Hint::key("PgDn", "Read on", KeyCode::PageDown)),
+            (top > 0).then(|| Hint::key("PgUp", "Back", KeyCode::PageUp)),
             self.text
                 .is_resting()
-                .then(|| hint("Space", self.notes.verb(), KeyCode::Char(' '))),
+                .then(|| Hint::key("Space", self.notes.verb(), KeyCode::Char(' '))),
         ];
         let first = first.into_iter().flatten();
-        let last = hint("Esc", "Cancel", KeyCode::Esc);
+        let last = Hint::key("Esc", "Cancel", KeyCode::Esc);
         first.chain(self.text.hints()).chain([last]).collect()
     }
 

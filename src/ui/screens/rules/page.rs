@@ -9,8 +9,8 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use super::OpenRules;
 use super::rows::{self, comment, source, suggestion};
-use super::{OpenRules, draw_above};
 use crate::domain::rule::{
     CommentHand, CommentHands, GuideEntry, GuideRemoval, KeptComment, RuleSuggestion, RuleWay,
     RulesPage, SuggestedRule,
@@ -18,11 +18,12 @@ use crate::domain::rule::{
 use crate::domain::{BAR, Subject};
 use crate::ui::hits::RuleRow;
 use crate::ui::screens::View;
+use crate::ui::screens::above::draw_texts_above;
 use crate::ui::screens::looks::place;
 use crate::ui::screens::table::{Column, Table};
 use crate::ui::screens::words::{age, count};
 use crate::ui::signs::LOOK;
-use crate::ui::text::{chop, clean, width, wrap};
+use crate::ui::text::{chop, clean, width, wrap, wrapped};
 use crate::ui::theme::Theme;
 
 const COLUMNS: [Column; 4] = [Column::Sign, Column::Left, Column::Title, Column::Right];
@@ -52,14 +53,14 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &View, open: &OpenRules) {
     frame.render_widget(Line::styled(clean(&open.repo), theme.title()), title);
     let mut above: Vec<_> = view.looks.state(&at, view.now, theme).into_iter().collect();
     let Some(page) = view.looks.rules(&open.repo) else {
-        draw_above(frame, area, above);
+        draw_texts_above(frame, area, above);
         return;
     };
     above.push((who_looked(page, view.now), theme.dim()));
     if rows::lacks_something(page) {
         above.push((format!("{LOOK} {NOT_ALL}"), theme.warning()));
     }
-    let area = draw_above(frame, area, above);
+    let area = draw_texts_above(frame, area, above);
     let groups = open.groups(page);
     // Each has its name and then an empty row, or a line that says that there is nothing.
     let rows = groups.iter().map(|group| group.entries.len().max(1) + 2);
@@ -164,8 +165,7 @@ struct Text {
 
 impl Text {
     fn say(&mut self, text: &str, style: Style) {
-        let rows = wrap(text, self.width).into_iter();
-        self.lines.extend(rows.map(|row| Line::styled(row, style)));
+        self.lines.extend(wrapped(text, self.width, style));
     }
 
     /// Words from outside. They could pass for ours without the bar.

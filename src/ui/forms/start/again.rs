@@ -5,8 +5,9 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::list::{Entry, List};
-use super::page::{LEAST_INSIDE, Page, hint};
+use super::page::{LEAST_INSIDE, Page};
 use crate::domain::{Deed, RerunWhat, Run, RunState, in_quotes};
+use crate::ui::app::hints::Hint;
 use crate::ui::forms::{Form, FormStep};
 use crate::ui::screens::View;
 use crate::ui::screens::words::run_word;
@@ -83,11 +84,11 @@ impl AgainForm {
 impl Form for AgainForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let again = self.list.chosen();
-        let again = again.map(|_| hint("Enter", "Run again", KeyCode::Enter));
+        let again = again.map(|_| Hint::key("Enter", "Run again", KeyCode::Enter));
         let others = [
-            hint("\u{2193}", "Down", KeyCode::Down),
-            hint("\u{2191}", "Up", KeyCode::Up),
-            hint("Esc", "Cancel", KeyCode::Esc),
+            Hint::key("\u{2193}", "Down", KeyCode::Down),
+            Hint::key("\u{2191}", "Up", KeyCode::Up),
+            Hint::key("Esc", "Cancel", KeyCode::Esc),
         ];
         let hints: Vec<_> = again.into_iter().chain(others).collect();
         let page = Page {

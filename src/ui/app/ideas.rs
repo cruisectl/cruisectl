@@ -18,7 +18,7 @@ use crate::domain::{AiIdea, AiIdeas, AiNote, BAR, JiraAccount, StoryKey};
 use crate::ui::below;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::prompt::input::Input;
-use crate::ui::text::{clean, fit, width, wrap, wrap_quoted};
+use crate::ui::text::{clean, fit, width, wrap, wrap_quoted, wrapped};
 use crate::ui::theme::Theme;
 
 const WAITING: &str = "One moment, until your picks are saved...";
@@ -270,8 +270,7 @@ impl Ideas {
     /// The remark and what is known about the one under the cursor.
     fn details(&self, columns: usize, theme: Theme) -> Vec<Line<'static>> {
         let remark = self.remark.iter();
-        let remark = remark.flat_map(|text| wrap(&clean(text), columns));
-        let remark = remark.map(|text| Line::styled(text, theme.warning()));
+        let remark = remark.flat_map(|text| wrapped(&clean(text), columns, theme.warning()));
         let row = self.rows.get(self.cursor);
         let more = row.map(|row| row.details(columns, theme));
         remark.chain(more.unwrap_or_default()).collect()
@@ -357,14 +356,14 @@ impl Ideas {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let key = |c| Target::key(KeyCode::Char(c));
-        let enter = |what| Hint::new("Enter", what, Target::key(KeyCode::Enter));
-        let esc = |what| Hint::new("Esc", what, Target::key(KeyCode::Esc));
+        let key = Hint::key;
+        let enter = |what| key("Enter", what, KeyCode::Enter);
+        let esc = |what| key("Esc", what, KeyCode::Esc);
         if self.asking.is_some() {
             return vec![enter("Next"), esc("Leave open")];
         }
         let back = self.rejected.as_ref();
-        let back = back.map(|_| Hint::new("u", "Bring it back", key('u')));
+        let back = back.map(|_| Hint::letter('u', "Bring it back"));
         if self.is_sent() {
             return vec![esc("Close")];
         }
@@ -376,15 +375,15 @@ impl Ideas {
         } else {
             "Write a draft"
         };
-        let mut hints = vec![enter(write), Hint::new("v", "Pick", key('v'))];
+        let mut hints = vec![enter(write), Hint::letter('v', "Pick")];
         if self.rows.len() > 1 {
             hints.insert(0, Hint::moves());
         }
         let row = self.rows.get(self.cursor);
         if row.is_some_and(|row| !row.idea.questions.is_empty()) {
-            hints.push(Hint::new("a", "Answer", key('a')));
+            hints.push(Hint::letter('a', "Answer"));
         }
-        hints.push(Hint::new("x", "Never", key('x')));
+        hints.push(Hint::letter('x', "Never"));
         hints.push(esc("Close"));
         hints
     }
@@ -424,8 +423,7 @@ impl Row {
                 Some(answer) => format!("{question} {answer}"),
                 None => format!("Open: {question}"),
             };
-            let rows = wrap(&clean(&text), columns).into_iter();
-            lines.extend(rows.map(|row| Line::styled(row, theme.dim())));
+            lines.extend(wrapped(&clean(&text), columns, theme.dim()));
         }
         lines
     }
