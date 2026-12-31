@@ -1,6 +1,11 @@
 //! Finds the processes that a program started, also those that left its group.
 //! That takes a moment, so the search may not be called where others wait.
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
@@ -13,9 +18,10 @@ use tokio::task::spawn_blocking;
 
 use crate::clean::clean;
 
-#[cfg_attr(target_os = "linux", path = "family/linux.rs")]
-#[cfg_attr(target_os = "macos", path = "family/macos.rs")]
-mod system;
+#[cfg(target_os = "linux")]
+use linux as system;
+#[cfg(target_os = "macos")]
+use macos as system;
 
 /// In characters. The system allows 15 bytes for programs.
 const LONGEST_NAME: usize = 32;
