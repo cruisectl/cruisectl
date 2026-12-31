@@ -34,8 +34,15 @@ pub struct Real {
 impl Real {
     pub fn new(list: &str, documented: &'static [&'static str]) -> Self {
         let answers: Value = serde_json::from_str(list).expect("a list of real answers");
-        let mut fields = HashMap::new();
+        let mut fields: HashMap<String, Vec<Value>> = HashMap::new();
         collect(&answers, &mut fields);
+        // One that was `null` allows everything, so it only counts if there is no other.
+        for all in fields
+            .values_mut()
+            .filter(|all| all.iter().any(|x| x != "null"))
+        {
+            all.retain(|x| x != "null");
+        }
         let mut all = answers.as_object().into_iter().flatten();
         let errors = all.find_map(|(question, answers)| {
             let errors = answers["200"].get("errors")?;
@@ -162,11 +169,9 @@ fn collect(answer: &Value, fields: &mut HashMap<String, Vec<Value>>) {
     }
 }
 
-/// Whether this is the end of the place, where a `*` stands for one part of it.
+/// Whether this is the end of the place, where a `*` stands for one part of it. A place
+/// starts with a `/`, so an end that does so too is all of it.
 fn ends_with(place: &str, end: &str) -> bool {
-    if end.starts_with('/') {
-        return fits(end, place);
-    }
     let count = end.split('/').count();
     let parts: Vec<&str> = place.split('/').collect();
     let start = parts.len().saturating_sub(count);
@@ -236,6 +241,7 @@ mod tests {
         }},
         "GET /story/new": {"200": {"id": "number"}},
         "GET /stories": {"200": {"found": [{"fields": {"points": "number", "due": "number"}}]}},
+        "GET /backlog": {"200": {"fields": {"points": "null"}}},
         "PUT /story/*": {"204": "null"},
         "graphql Stories": {"200": {"data": {"id": "text"}}},
         "graphql Files": {"200": {"errors": [{"type": "text"}]}}
@@ -349,6 +355,14 @@ mod tests {
         );
         let rest = unlike("GET /story/7", 200, &json!({"errors": []}));
         assert_eq!(rest, ["GET /story/7 200: /errors is not in it"]);
+    }
+
+    #[test]
+    fn a_field_can_be_like_the_one_of_any_other_question() {
+        let backlog = |due: Value| unlike("GET /backlog", 200, &json!({"fields": {"due": due}}));
+        assert!(backlog(json!(3)).is_empty());
+        assert!(backlog(json!("any")).is_empty());
+        assert_eq!(backlog(json!([])).len(), 1);
     }
 
     /// Each has a kind of its own, so only the one of the same question can tell.

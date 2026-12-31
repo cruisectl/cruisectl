@@ -577,7 +577,6 @@ const DOCUMENTED: &[&str] = &[
     "fields/created",
     "fields/duedate",
     "fields/labels",
-    "fields/priority",
     "fields/statuscategorychangedate",
     "fields/worklog",
 ];
