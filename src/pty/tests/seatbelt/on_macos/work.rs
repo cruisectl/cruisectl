@@ -99,7 +99,8 @@ async fn the_usual_tools_work() {
          git -c user.name=Sam -c user.email=sam@example.com commit -qm x && git status",
         "echo 'int main(void) { return 0; }' >a.c && cc a.c && ./a.out",
         "perl -e 'print 1' && sed -n 1p file && grep one file",
-        "/bin/zsh -c 'test \"$(cat <<END\nword\nEND\n)\" = word'",
+        "cd / && /bin/zsh -c 'test \"$(cat <<END\nword\nEND\n)\" = word'",
+        "/bin/sh -c 'test \"$(cat <<END\nword\nEND\n)\" = word'",
         // Not everybody has it.
         "PATH=$PATH:/opt/homebrew/bin:/usr/local/bin; command -v node || exit 0; \
          node -e 'require(\"child_process\").execSync(\"true\")'",
