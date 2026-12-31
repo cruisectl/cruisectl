@@ -6,7 +6,7 @@ use std::num::NonZeroU16;
 
 use ratatui::buffer::{Buffer, CellDiffOption, CellWidth};
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::Span;
 
 use crate::terminal::Row;
@@ -118,8 +118,7 @@ pub fn draw_head(
             return;
         }
         let text = format!(" {} ", fit(&part.content, room));
-        // The rule can be pale, and a sign such as `NEEDS YOU` must not become that too.
-        let style = Style::new().fg(Color::Reset).not_dim().patch(part.style);
+        let style = theme.in_line(part.style);
         (x, _) = buffer.set_stringn(x, area.y, text, room + 2, style);
         x += 1;
     }
@@ -128,6 +127,8 @@ pub fn draw_head(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratatui::style::Color;
+
     use crate::terminal::{Colors, Rgb, Screen, Size};
     use crate::ui::theme::Depth;
 

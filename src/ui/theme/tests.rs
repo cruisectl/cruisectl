@@ -2,6 +2,7 @@ use super::readable::{contrast, of_index};
 use super::schemes::SCHEMES;
 use super::*;
 use crate::terminal::Colors;
+use crate::ui::sources;
 
 const ENOUGH: f64 = 4.5;
 const DEPTHS: [Depth; 2] = [Depth::Indexed, Depth::Full];
@@ -236,4 +237,36 @@ fn only_what_needs_you_or_is_broken_colors_its_words() {
         assert_eq!(theme.sign(tone), sign, "{tone:?}");
         assert_eq!(theme.word(tone), word, "{tone:?}");
     }
+}
+
+/// Otherwise nobody could change a look in one place, and a color that a screen chooses by
+/// itself isn't made readable.
+#[test]
+fn no_screen_makes_a_color_by_itself() {
+    let names = [
+        "black", "red", "green", "yellow", "blue", "magenta", "cyan", "gray", "white",
+    ];
+    let kinds = ["", "light_", "dark_"];
+    let colors = names
+        .iter()
+        .flat_map(|name| kinds.map(|kind| format!("{kind}{name}()")))
+        .flat_map(|color| [format!(".{color}"), format!(".on_{color}")]);
+    let others = ["Color::", "Modifier::", ".fg(", ".bg(", ".reversed()"];
+    let own: Vec<String> = others.map(Into::into).into_iter().chain(colors).collect();
+    // What is quiet is pale too, and only the theme knows how pale can still be read.
+    let pale = ".dim()";
+    sources::each(|name, code| {
+        if name.contains("/theme") {
+            return;
+        }
+        let code: String = code.split_whitespace().collect();
+        for look in &own {
+            let has_it = code.contains(look);
+            assert!(!has_it, "{name} has {look}, give it a name in ui::theme");
+        }
+        for (at, _) in code.match_indices(pale) {
+            let is_of_theme = code[..at].ends_with("theme");
+            assert!(is_of_theme, "{name} has {pale}, take it from the theme");
+        }
+    });
 }

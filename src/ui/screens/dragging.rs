@@ -116,7 +116,7 @@ pub fn draw_label(
         Landing::Sends(_, text) => (text.trim_end_matches('.').into(), theme.selected()),
         Landing::Refused(_) => {
             let text = format!("{} {key} can't go here", signs::FAILED);
-            (text, theme.warning().bold().reversed())
+            (text, theme.badge())
         }
         Landing::Nothing(_) => (key, theme.selected()),
     };

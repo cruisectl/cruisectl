@@ -199,8 +199,7 @@ impl Detail {
         let selected = |row: usize| selection.as_ref().is_some_and(|rows| rows.contains(&row));
         for (index, row) in (top..bottom).zip(text.rows()) {
             if selected(index) {
-                let style = Style::new().reversed();
-                frame.buffer_mut().set_style(row, style);
+                frame.buffer_mut().set_style(row, doc.theme.marked());
             }
         }
         let Some(footer) = area.rows().next_back().filter(|_| has_footer) else {

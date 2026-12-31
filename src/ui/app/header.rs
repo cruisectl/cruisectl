@@ -106,7 +106,7 @@ pub(super) fn around_page(
 }
 
 fn badge(view: &View) -> Span<'static> {
-    Span::styled(DEMO, view.theme.warning().bold().reversed())
+    Span::styled(DEMO, view.theme.badge())
 }
 
 /// How many entries of a screen need the user or are at work. `None` for the others, and
