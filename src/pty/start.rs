@@ -192,18 +192,18 @@ pub(super) fn plan(
         hold: None,
     };
     match (places.zip(inside), walls) {
-        (Some((places, inside)), Walls::Bwrap(Some(bwrap))) => {
+        (Some(((places, real_folder), inside)), Walls::Bwrap(Some(bwrap))) => {
             let mut sandbox = Sandbox::for_agent(bwrap, &places, inside.access);
             let home = places.agent_home.as_ref();
             let empty = home.and_then(|home| home.starts_in.as_ref());
-            sandbox.go_to(empty.unwrap_or(&plan.folder));
+            sandbox.go_to(empty.unwrap_or(&real_folder));
             if !has_terminal {
                 sandbox.without_terminal();
             }
             let way = WayOut::new(inside.network, outside, has_terminal)?;
             plan.enter(sandbox, way, Instant::now() + MOST_TIME)?;
         }
-        (Some((places, inside)), Walls::Seatbelt) => {
+        (Some(((places, _), inside)), Walls::Seatbelt) => {
             plan.enter_seatbelt(&places, inside, outside)?;
         }
         (Some(_), Walls::Bwrap(None)) => return Err(StartError::NoSandbox(sandbox::missing())),
@@ -212,13 +212,14 @@ pub(super) fn plan(
     Ok(plan)
 }
 
-/// Checks the places of an agent, and tells it about them in its variables.
+/// Checks the places of an agent, and tells it about them in its variables. The second one is
+/// where it starts, without links, since the sandbox doesn't show those.
 fn places_of(
     limits: &Limits,
     folder: &Path,
     walls: Walls<'_>,
     variables: &mut Variables,
-) -> Result<Places, StartError> {
+) -> Result<(Places, PathBuf), StartError> {
     let Limits::Agent {
         folder: work_folder,
         git,
@@ -279,7 +280,7 @@ fn places_of(
         variables.retain(|(other, _)| *other != name);
         variables.push((name, value));
     }
-    Ok(places)
+    Ok((places, folder))
 }
 
 impl Plan {
@@ -374,7 +375,7 @@ fn open(
     }
     let is_shell = plan.mark.is_none();
     let crew = match (held, plan.mark) {
-        (Some(held), _) => Crew::held(id, held, true),
+        (Some(held), mark) => Crew::held(id, held, mark.unwrap_or_default(), true),
         (None, Some(mark)) => Crew::in_sandbox(id, mark),
         (None, None) => Crew::in_terminal(id, name.into(), send),
     };
@@ -383,7 +384,7 @@ fn open(
     Running::new(pty, session, is_shell, left_out, refusals)
 }
 
-/// Without its holder, nothing else has started yet.
+/// The agent only starts once this has succeeded, so its holder is all there is to end.
 pub(super) fn begin(hold: Option<Hold>, holder: &mut Child) -> io::Result<Option<Held>> {
     let begun = hold.map(|hold| hold.begin(Instant::now() + MOST_TIME));
     begun.transpose().inspect_err(|_| {

@@ -99,6 +99,31 @@ fn the_number_of_an_empty_session_can_go_to_a_stranger() {
     assert_eq!(among(&mut ours, &[agent, stranger], &[]), [501]);
 }
 
+/// Between two looks, all of a session of the agent ended, and its number went to others.
+#[test]
+fn a_session_with_the_number_of_an_ended_one_is_not_ours() {
+    let agent = one(501, ME, ME);
+    let later = |id, parent| Process {
+        start: 9,
+        ..one(id, parent, 502)
+    };
+    // It comes from a terminal that was open before, or nobody knows from whom.
+    for parent in [40, 1] {
+        let mut ours = ours();
+        let before = [agent, one(502, 501, 502)];
+        assert_eq!(among(&mut ours, &before, &[]), [501, 502]);
+        let now = [agent, later(502, parent), later(503, 502), one(600, 40, 40)];
+        assert_eq!(among(&mut ours, &now, &[]), [501], "{parent}");
+    }
+}
+
+/// Not even if it was in a session of the agent.
+#[test]
+fn who_comes_from_a_stranger_is_one() {
+    let found = among(&mut ours(), &[one(501, ME, ME), one(502, 40, ME)], &[]);
+    assert_eq!(found, [501]);
+}
+
 /// As if the rules of the sandbox had no effect at all.
 #[test]
 fn without_a_sandbox_no_program_of_the_user_is_ended() {
