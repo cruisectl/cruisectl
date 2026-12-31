@@ -633,7 +633,7 @@ impl SettleForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let letter = |keys: &str, what, c| Hint::key(keys, what, KeyCode::Char(c));
+        let letter = Hint::letter;
         let [below, above] = self.reader.hints();
         let (accept, refuse) = match self.point() {
             Point::Check(_) => ("Accept", "Undo"),
@@ -655,8 +655,8 @@ impl SettleForm {
                 Some(Hint::key("Esc", "Close", KeyCode::Esc)),
             ],
             Stage::Read => vec![
-                Some(letter("a", accept, 'a')),
-                Some(letter("x", refuse, 'x')),
+                Some(letter('a', accept)),
+                Some(letter('x', refuse)),
                 below,
                 above,
                 (self.current > 0).then(|| Hint::key("←", "Before", KeyCode::Left)),
@@ -670,9 +670,9 @@ impl SettleForm {
                 .chain([Some(Hint::key("Esc", "Back", KeyCode::Esc))])
                 .collect(),
             Stage::Sure(way) => {
-                let no = letter("n", "Not now", 'n');
-                let before = [letter("a", accept, 'a'), letter("x", refuse, 'x')];
-                let yes = letter("y", sure(way), 'y');
+                let no = letter('n', "Not now");
+                let before = [letter('a', accept), letter('x', refuse)];
+                let yes = letter('y', sure(way));
                 // A second click on one of those keys must not be a yes.
                 let free = Hint::free_up_to(end_of(&before), &no);
                 vec![Some(no), free, Some(yes)]

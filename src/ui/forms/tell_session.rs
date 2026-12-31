@@ -123,7 +123,7 @@ impl SessionForm {
             self.can_send()
                 .then(|| Hint::key("Tab", "Next", KeyCode::Tab)),
             is_in_notes.then(|| Hint::key("Space", self.notes.verb(), KeyCode::Char(' '))),
-            is_given.then(|| Hint::key("x", "Delete", KeyCode::Char('x'))),
+            is_given.then(|| Hint::letter('x', "Delete")),
             Some(Hint::key("Esc", "Cancel", KeyCode::Esc)),
         ]
         .into_iter()

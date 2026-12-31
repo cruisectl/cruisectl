@@ -331,8 +331,8 @@ impl PostSheet {
             // The last one is cut off first, and here the text matters least.
             vec![main, Hint::ctrl('o', "Only here"), close, away, editor]
         } else if self.text.is_navigating() {
-            let write = key("i", "Type", KeyCode::Char('i'));
-            let undo = key("u", "Undo", KeyCode::Char('u'));
+            let write = Hint::letter('i', "Type");
+            let undo = Hint::letter('u', "Undo");
             vec![write, main, close, undo, editor, away]
         } else if self.is_time() {
             vec![main, editor, close, away]

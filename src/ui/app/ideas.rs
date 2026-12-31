@@ -364,7 +364,7 @@ impl Ideas {
             return vec![enter("Next"), esc("Leave open")];
         }
         let back = self.rejected.as_ref();
-        let back = back.map(|_| key("u", "Bring it back", KeyCode::Char('u')));
+        let back = back.map(|_| Hint::letter('u', "Bring it back"));
         if self.is_sent() {
             return vec![esc("Close")];
         }
@@ -376,15 +376,15 @@ impl Ideas {
         } else {
             "Write a draft"
         };
-        let mut hints = vec![enter(write), key("v", "Pick", KeyCode::Char('v'))];
+        let mut hints = vec![enter(write), Hint::letter('v', "Pick")];
         if self.rows.len() > 1 {
             hints.insert(0, Hint::moves());
         }
         let row = self.rows.get(self.cursor);
         if row.is_some_and(|row| !row.idea.questions.is_empty()) {
-            hints.push(key("a", "Answer", KeyCode::Char('a')));
+            hints.push(Hint::letter('a', "Answer"));
         }
-        hints.push(key("x", "Never", KeyCode::Char('x')));
+        hints.push(Hint::letter('x', "Never"));
         hints.push(esc("Close"));
         hints
     }

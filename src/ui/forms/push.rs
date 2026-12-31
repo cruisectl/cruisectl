@@ -124,7 +124,7 @@ impl PushForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let letter = |keys: &str, what, c| Hint::key(keys, what, KeyCode::Char(c));
+        let letter = Hint::letter;
         let [below, above] = self.reader.hints();
         let hints = if self.facts.is_none() {
             vec![]
@@ -136,9 +136,9 @@ impl PushForm {
                 .collect()
         } else {
             let yes = if self.needs_reason() {
-                letter("a", "Accept", 'a')
+                letter('a', "Accept")
             } else {
-                letter("y", "Push", 'y')
+                letter('y', "Push")
             };
             let close = Hint::key("Esc", "Close", KeyCode::Esc);
             vec![Some(yes), below, above, Some(close)]

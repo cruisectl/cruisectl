@@ -52,6 +52,11 @@ impl Hint {
         Self::new(keys, what, Target::key(code))
     }
 
+    /// The same for a key that is called what it types, so the hint can't name another one.
+    pub fn letter(letter: char, what: &'static str) -> Self {
+        Self::key(&letter.to_string(), what, KeyCode::Char(letter))
+    }
+
     /// The same for a letter while `Ctrl` is held.
     pub fn ctrl(letter: char, what: &'static str) -> Self {
         let event = KeyEvent::new(KeyCode::Char(letter), KeyModifiers::CONTROL);

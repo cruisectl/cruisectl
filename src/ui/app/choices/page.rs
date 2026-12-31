@@ -412,7 +412,7 @@ impl Entry {
         let key = Hint::key;
         let (keys, skip) = match self {
             Self::List(list) => {
-                let skip = key("u", "Skip", KeyCode::Char(SKIP));
+                let skip = Hint::letter(SKIP, "Skip");
                 (list.hints(), Some(skip))
             }
             Self::Text { input, .. } => {

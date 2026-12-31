@@ -301,8 +301,7 @@ impl SplitForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let letter =
-            |letter: char, what| Hint::key(&letter.to_string(), what, KeyCode::Char(letter));
+        let letter = Hint::letter;
         if self.title.is_some() {
             return vec![
                 Hint::key("Enter", "Take it", KeyCode::Enter),
