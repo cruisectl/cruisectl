@@ -492,17 +492,20 @@ mod on_macos {
             ("security list-keychains", "login.keychain"),
             ("security find-certificate -a", "keychain:"),
             ("printf made-up | pbcopy; pbpaste", "made-up"),
-            // The path of another program.
-            (
-                &format!(
-                    "perl -e 'my $path = qq(\\0) x 4096; \
-                     syscall(336, 2, {me}, 11, 0, $path, 4096); print $path'"
-                ),
-                "cruisectl",
-            ),
         ] {
             site.only_outside(script, shown);
         }
+        let path_of = |id: &str| {
+            format!(
+                "python3 -c 'import ctypes, os; path = ctypes.create_string_buffer(4096); \
+                 ctypes.CDLL(None).proc_pidpath({id}, path, 4096); print(path.value)'"
+            )
+        };
+        site.only_outside(&path_of(&me.to_string()), "cruisectl");
+        // Else it could have failed inside for another reason.
+        let own = site.run_as(Access::Write, &path_of("os.getpid()"));
+        let own = String::from_utf8_lossy(&own.stdout).to_lowercase();
+        assert!(own.contains("python"), "{own}");
     }
 
     /// An agent of another story, or a second one of the same.
