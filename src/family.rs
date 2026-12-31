@@ -41,6 +41,8 @@ pub struct Process {
 pub(crate) struct Family {
     /// `None` if it has ended before anybody could look.
     leader: Option<Process>,
+    /// The number of a session whose members all count.
+    session: Option<i32>,
     mark: Vec<u8>,
     known: HashSet<Process>,
 }
@@ -51,8 +53,18 @@ impl Family {
     pub fn new(leader: Pid, mark: OsString) -> Self {
         Self {
             leader: Process::of(leader),
+            session: None,
             mark: mark.into_vec(),
             known: HashSet::new(),
+        }
+    }
+
+    /// The same with all in the session of this program. Nobody may look any more once
+    /// somebody has waited for it, since others can have the number then.
+    pub fn with_session(leader: Pid, mark: OsString) -> Self {
+        Self {
+            session: Some(leader.as_raw_nonzero().get()),
+            ..Self::new(leader, mark)
         }
     }
 
@@ -75,7 +87,10 @@ impl Family {
         let known = self.known.iter().chain(&self.leader);
         let known = known.filter(|process| process.is_there());
         let mut ids: HashSet<i32> = known.map(|process| process.id).collect();
-        ids.extend(all.iter().map(|one| one.id).filter(|id| self.has_mark(*id)));
+        let is_marked = |one: &&Process| {
+            self.session.is_some_and(|session| one.session == session) || self.has_mark(one.id)
+        };
+        ids.extend(all.iter().filter(is_marked).map(|one| one.id));
         // Each round finds one more generation.
         loop {
             let before = ids.len();

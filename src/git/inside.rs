@@ -90,11 +90,13 @@ const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
 /// What every Git gets on macOS: the programs of the system, and nothing of the user.
 ///
-/// What the second line closes would stay open without it. Everything on the disk is a second
-/// time in `/System/Volumes/Data`. `sysctl-read` names what tells nothing about other programs.
+/// What the two lines after the first close would stay open without them. Everything on the disk
+/// is a second time in `/System/Volumes/Data`. `sysctl-read` names what tells nothing about other
+/// programs.
 const RULES: &str = r#"(version 1)
 (deny default)
 (deny darwin-notification-post file-ioctl iokit-get-properties process-info* socket-ioctl)
+(deny mach-lookup (xpc-service-name-prefix ""))
 (allow process-exec process-fork)
 (allow signal process-info* (target same-sandbox))
 (allow sysctl-read

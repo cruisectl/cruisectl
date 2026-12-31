@@ -213,7 +213,7 @@ pub(super) fn open(mut plan: Plan, is_short: bool) -> io::Result<Started> {
     let input = input.map(|input| ChildStdin::from_std(input.into()));
     let mark = plan.mark.unwrap_or_default();
     let crew = match held {
-        Some(held) => Crew::held(id, held, is_short),
+        Some(held) => Crew::held(id, held, mark, is_short),
         None if is_short => Crew::in_sandbox(id, mark),
         None => Crew::with_pipes(id, mark),
     };

@@ -182,6 +182,9 @@ impl Session {
             if self.crew.left().is_empty() {
                 break;
             }
+            if self.is_ending {
+                self.crew.wake();
+            }
             sleep(PAUSE).await;
         }
     }

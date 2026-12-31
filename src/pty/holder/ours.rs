@@ -8,12 +8,12 @@
 //! - Who comes from the agent, or is in a session that it began, is its own. No program can
 //!   change from whom it comes, or enter the session of a stranger.
 //! - Who comes from another program that still runs is a stranger. So is who shares the
-//!   session of the first program of the system, as all that the user opens in the Dock.
+//!   session of the first program of the system, as the apps that the user opens do.
 //!
-//! One case is left: a program with a session of its own whose parent has ended before anybody
-//! looked. That can be one of the agent, which wants to stay, or a service that the user has
-//! started since. Only there the sandbox decides, and only as long as it hasn't shown us any
-//! stranger.
+//! One case is left: a program with a session of its own that comes from the first program. That
+//! can be one of the agent, whose parent ended before anybody looked, or a service that an app
+//! has asked for since. Only there the sandbox decides, and only as long as it hasn't shown us
+//! any stranger. The holder also makes sure before each signal that it still refuses the engine.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -100,8 +100,10 @@ impl Ours {
             let now = seen.get(id);
             now.is_some_and(|now| now.start == one.start)
         });
-        // The number of a session can go to a stranger once nobody is in it any more.
-        let is_in_use = |id: &i32| *id == self.me || seen.values().any(|one| one.session == *id);
+        // The number of a session can go to a stranger once nobody is in it any more, also
+        // between two looks. So only somebody who is still known speaks for it.
+        let known: Vec<_> = self.known.keys().filter_map(|id| seen.get(id)).collect();
+        let is_in_use = |id: &i32| *id == self.me || known.iter().any(|one| one.session == *id);
         self.sessions.retain(is_in_use);
         while self.learn(&seen) {}
         let readable = seen.len();
@@ -128,10 +130,11 @@ impl Ours {
     fn learn(&mut self, seen: &BTreeMap<i32, Process>) -> bool {
         let before = self.known.len();
         for (id, one) in seen {
+            let is_strangers = one.parent != FIRST && self.strangers.contains(&one.parent);
             let is_ours = one.parent == self.me
                 || self.known.contains_key(&one.parent)
                 || self.sessions.contains(&one.session);
-            if is_ours && !self.known.contains_key(id) {
+            if is_ours && !is_strangers && !self.known.contains_key(id) {
                 self.known.insert(*id, *one);
                 // Else it is in the session of somebody else.
                 if one.session == *id {

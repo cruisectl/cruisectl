@@ -107,6 +107,28 @@ fn all_end_when_the_engine_says_so_or_is_gone() {
     child.wait().expect("should end");
 }
 
+/// It could end the holder in the moment in which that starts the agent.
+#[test]
+#[ignore = "tries to break out, see above"]
+fn no_agent_starts_for_an_engine_that_has_given_up() {
+    let site = Site::new();
+    let mut hold = Hold::new(false, None).expect("a socket");
+    let me = std::env::current_exe().expect("a path");
+    let me = me.canonicalize().expect("a path");
+    let mut command = site.command_of(&me, Access::Write, None);
+    command.args(played_helper::holder(&me));
+    command.args(["/usr/bin/touch", "started"]);
+    command.stdin(hold.socket().expect("the only one"));
+    let mut child = command.spawn().expect("should start");
+
+    // It has no time at all.
+    assert!(hold.begin(Instant::now()).is_err());
+
+    let status = child.wait().expect("should end");
+    assert!(!status.success());
+    assert!(!site.path("work/started").exists());
+}
+
 /// Each one starts the next and is gone.
 #[test]
 #[ignore = "tries to break out, see above"]
