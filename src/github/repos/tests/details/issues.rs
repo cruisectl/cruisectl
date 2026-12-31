@@ -87,6 +87,7 @@ async fn without_the_right_for_issues_only_these_stay_unknown() {
     world.answers_in_full(Reply::graph(&answer, &[("FORBIDDEN", &path)]));
     let mut listed = closing();
     listed[CLOSES] = Value::Null;
+    listed.as_object_mut().expect("an object").remove("whole");
     let list = json!({"repository": {
         "viewerPermission": "WRITE",
         "defaultBranchRef": {"name": "main"},

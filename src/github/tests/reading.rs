@@ -155,6 +155,8 @@ async fn a_list_can_be_inside_of_something() {
         json!(null),
     ];
     let (fake, client) = start(alex().page(FILES_PATH, runs)).await;
+    // Files are no list inside of something.
+    fake.edit(|github| github.is_strange = true);
 
     let read = client.pages::<Named>(&FILES, &[], 100).await.expect("runs");
     assert_eq!(whole(read), [Named { name: "ci".into() }]);

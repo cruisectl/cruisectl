@@ -8,7 +8,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
-use super::data::{Data, Issue, shown};
+use super::data::{Data, Issue, found_as, shown};
 use super::writes::body;
 use super::{Reply, Seen};
 
@@ -171,7 +171,9 @@ impl Data {
         let fields = asked["fields"].as_array().expect("fields").iter();
         let fields: Vec<&str> = fields.filter_map(Value::as_str).collect();
         let issues = found.iter().skip(start).take(most);
-        let issues: Vec<Value> = issues.map(|x| self.with_entries(x, &fields)).collect();
+        let issues: Vec<Value> = issues
+            .map(|x| found_as(self.with_entries(x, &fields), asked))
+            .collect();
         let end = start + issues.len();
         let mut page = json!({ "issues": issues });
         if end < found.len() {

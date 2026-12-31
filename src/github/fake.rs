@@ -7,6 +7,7 @@ pub mod failures;
 pub mod workflows;
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use jiff::Timestamp;
@@ -15,6 +16,7 @@ use sha2::{Digest, Sha256};
 
 use self::actions::Actions;
 use crate::http::fake::Service;
+use crate::http::fake::real::{Real, question};
 
 pub use crate::http::fake::{Reply, Seen};
 
@@ -41,6 +43,10 @@ pub struct Data {
     pub time: Option<Timestamp>,
     /// After so many more requests, each gets only this answer.
     pub away: Option<(usize, Reply)>,
+    /// Whether it sends what no real GitHub does, to see that nothing breaks.
+    pub is_strange: bool,
+    /// What the last answer has that a real one doesn't.
+    unlike: Vec<String>,
 }
 
 /// Makes the answer to a question from its variables and its text.
@@ -60,6 +66,8 @@ impl Default for Data {
             actions: Actions::default(),
             time: Some(Timestamp::now()),
             away: None,
+            is_strange: false,
+            unlike: Vec::new(),
         }
     }
 }
@@ -249,6 +257,25 @@ fn has_scopes(token: &str) -> bool {
         .any(|start| token.starts_with(start))
 }
 
+/// Fields of the real GitHub that no recorded answer happens to have.
+const DOCUMENTED: &[&str] = &[
+    "closingIssuesReferences",
+    "configuration",
+    "errors",
+    "issueFieldValue",
+    "previous_filename",
+];
+
+fn unlike(seen: &Seen, reply: &Reply) -> Vec<String> {
+    static REAL: LazyLock<Real> =
+        LazyLock::new(|| Real::new(include_str!("fake/real.json"), DOCUMENTED));
+    let question = match seen.url.path() {
+        "/graphql" => format!("graphql {}", seen.operation().unwrap_or_default()),
+        _ => question(seen),
+    };
+    REAL.unlike(&question, reply)
+}
+
 impl Service for Data {
     fn refuses(&mut self, seen: &Seen) -> Option<Reply> {
         match &mut self.away {
@@ -284,10 +311,19 @@ impl Service for Data {
             ("GET", _) => self.read(seen),
             _ => None,
         };
+        if let Some(reply) = &reply
+            && !self.is_strange
+        {
+            self.unlike = unlike(seen, reply);
+        }
         let Some(time) = self.time else {
             return reply;
         };
         reply.map(|reply| reply.or_header("Date", &date(time)))
+    }
+
+    fn unlike(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.unlike)
     }
 
     fn missing(_: &str) -> Reply {
@@ -311,8 +347,12 @@ impl Reply {
             .header("X-RateLimit-Reset", &reset.to_string())
     }
 
-    /// An answer in GraphQL with these errors, which are pairs of type and path.
+    /// An answer in GraphQL with these errors, which are pairs of type and path. Without
+    /// any, GitHub doesn't mention them.
     pub fn graph(data: &Value, errors: &[(&str, &str)]) -> Self {
+        if errors.is_empty() {
+            return Self::json(200, &json!({"data": data}));
+        }
         let error = |(kind, path): &(&str, &str)| {
             let path: Vec<_> = path.split('.').collect();
             json!({"type": kind, "path": path, "message": format!("Something is {kind}")})

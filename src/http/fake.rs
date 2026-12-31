@@ -1,7 +1,9 @@
 //! A server for tests that any service can fill. It listens on a socket in a
 //! temp folder, and every host leads to it, so no test can reach a real one.
 
-use std::collections::{HashMap, VecDeque};
+pub mod real;
+
+use std::collections::{BTreeSet, HashMap, VecDeque};
 #[cfg(test)]
 use std::io::Write;
 use std::path::PathBuf;
@@ -140,6 +142,11 @@ pub trait Service: Send + 'static {
     /// `None` if it has nothing for this request.
     fn answer(&mut self, seen: &Seen) -> Option<Reply>;
 
+    /// What its last answer has that the real service doesn't send, see [`real`].
+    fn unlike(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// How it says that there is no answer for this route.
     fn missing(route: &str) -> Reply;
 }
@@ -150,6 +157,8 @@ struct State<S> {
     /// Answers what `replies` leaves open.
     data: Option<S>,
     seen: Vec<Seen>,
+    /// Where the answers of `data` are not like those of the real service.
+    unlike: BTreeSet<String>,
     working: usize,
     most_at_once: usize,
 }
@@ -160,6 +169,7 @@ impl<S: Service> State<S> {
             replies: HashMap::new(),
             data: None,
             seen: Vec::new(),
+            unlike: BTreeSet::new(),
             working: 0,
             most_at_once: 0,
         }
@@ -176,7 +186,14 @@ impl<S: Service> State<S> {
         match self.replies.get_mut(&route) {
             Some(replies) if replies.len() > 1 => replies.pop_front(),
             Some(replies) => replies.front().cloned(),
-            None => self.data.as_mut().and_then(|data| data.answer(seen)),
+            None => {
+                let data = self.data.as_mut();
+                data.and_then(|data| {
+                    let reply = data.answer(seen);
+                    self.unlike.extend(data.unlike());
+                    reply
+                })
+            }
         }
         .unwrap_or_else(|| S::missing(&route))
     }
@@ -248,6 +265,11 @@ impl<S: Service> Fake<S> {
 impl<S> Drop for Fake<S> {
     fn drop(&mut self) {
         self.server.abort();
+        // A test that fails already has another reason, and a second panic would hide it.
+        if !std::thread::panicking() {
+            let unlike = &lock(&self.state).unlike;
+            assert!(unlike.is_empty(), "not like the real service: {unlike:#?}");
+        }
     }
 }
 

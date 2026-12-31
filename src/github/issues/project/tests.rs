@@ -424,6 +424,13 @@ async fn read(shop: Shop) -> Fetched {
     World::new(shop).await.all().await
 }
 
+/// The same from a GitHub that sends what no real one does.
+async fn read_strange(shop: Shop) -> Fetched {
+    let world = World::new(shop).await;
+    world.fake.edit(|github| github.is_strange = true);
+    world.all().await
+}
+
 pub(super) fn of(items: Vec<Value>) -> Shop {
     Shop {
         items,
@@ -1070,7 +1077,7 @@ async fn without_the_right_and_without_repos_there_is_an_error() {
 
 #[tokio::test(start_paused = true)]
 async fn a_project_that_is_not_there_is_named() {
-    let nothing = json!({"repositoryOwner": {"login": "shop", "projectV2": null}});
+    let nothing = json!({"repositoryOwner": {"__typename": "User", "projectV2": null}});
     for owner in [nothing, json!({"repositoryOwner": null})] {
         let mut shop = of(Vec::new());
         shop.broken = Some(Reply::graph(&owner, &[]));
@@ -1412,7 +1419,7 @@ mod oddities {
     #[tokio::test(start_paused = true)]
     async fn a_sprint_of_an_unknown_form_is_named_without_an_old_board() {
         let values = json!({"Iteration": {"iterationId": 5}});
-        let fetched = read(with_sprints(vec![item(issue(1), &values)])).await;
+        let fetched = read_strange(with_sprints(vec![item(issue(1), &values)])).await;
         assert_eq!(fetched.cut, [Part::Stories(None)]);
         assert!(fetched.problems[0].contains("left out something"));
     }
@@ -1460,6 +1467,7 @@ mod oddities {
     async fn a_sprint_of_an_unknown_form_leaves_the_old_board() {
         let world = World::new(with_sprints(vec![in_sprint(issue(1), &now())])).await;
         let before = world.all().await;
+        world.fake.edit(|github| github.is_strange = true);
         world.edit(|shop| shop.items[0]["values"]["Iteration"] = json!({"iterationId": 5}));
         advance(Duration::from_secs(61)).await;
         assert_eq!(world.all().await.data, before.data);
@@ -1501,7 +1509,7 @@ mod oddities {
             ),
         ]);
         shop.fields.push(field("F_estimate", "Estimate", "NUMBER"));
-        let fetched = read(shop).await;
+        let fetched = read_strange(shop).await;
         assert_eq!(status_of(&fetched, 0), ("project:unread", "Unknown"));
         assert_eq!(status_of(&fetched, 1), ("project:O1", "Todo"));
         assert_eq!(fetched.cut, [Part::Stories(None)]);
@@ -1510,7 +1518,7 @@ mod oddities {
             &json!({"Estimate": {"number": "many"}}),
         )]);
         shop.fields.push(field("F_estimate", "Estimate", "NUMBER"));
-        assert_eq!(read(shop).await.cut, [Part::Stories(None)]);
+        assert_eq!(read_strange(shop).await.cut, [Part::Stories(None)]);
     }
 
     #[tokio::test(start_paused = true)]

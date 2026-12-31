@@ -1,7 +1,7 @@
 //! A small Jira that holds boards, sprints and stories.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use jiff::Timestamp;
@@ -14,6 +14,7 @@ use super::posts::Posts;
 use super::writes::{RANK_FIELD, Writes, way};
 use super::{Reply, Seen};
 use crate::domain::ON_BOARD;
+use crate::http::fake::real::{Real, question};
 
 /// The time in this Jira and on the computer of the user.
 #[derive(Clone)]
@@ -110,6 +111,10 @@ pub struct Data {
     pub forms: Forms,
     pub posts: Posts,
     pub activity: Activity,
+    /// Whether it sends what no real Jira does, to see that nothing breaks.
+    pub is_strange: bool,
+    /// What the last answer has that a real one doesn't.
+    pub unlike: Vec<String>,
 }
 
 impl Data {
@@ -159,6 +164,8 @@ impl Data {
             forms: Forms::new(),
             posts: Posts::new(),
             activity: Activity::new(),
+            is_strange: false,
+            unlike: Vec::new(),
         };
         for (number, sprint) in [(1, Some(1)), (2, Some(1)), (3, Some(2)), (4, None)] {
             data.add(number, sprint);
@@ -286,6 +293,9 @@ impl Data {
         }
         let slow = self.slow.get(path).copied();
         let reply = self.usual_answer(seen)?;
+        if !self.is_strange {
+            self.unlike = unlike(seen, &reply);
+        }
         Some(match slow {
             Some(delay) => reply.after(delay),
             None => reply,
@@ -544,6 +554,40 @@ impl Data {
         }
         all
     }
+}
+
+/// Fields of the real Jira that no recorded answer happens to have.
+const DOCUMENTED: &[&str] = &[
+    "allowedValues",
+    "attrs",
+    "changelog",
+    "completeDate",
+    "defaultValue",
+    "max",
+    "min",
+    "nextPageToken",
+    "properties",
+    "visibility",
+];
+
+/// What a usual answer has that the one of the real Jira doesn't.
+fn unlike(seen: &Seen, reply: &Reply) -> Vec<String> {
+    static REAL: LazyLock<Real> =
+        LazyLock::new(|| Real::new(include_str!("real.json"), DOCUMENTED));
+    // The recorded searches only asked for IDs.
+    let body: Value = serde_json::from_slice(&seen.body).unwrap_or_default();
+    if seen.url.path() == "/rest/api/3/search/jql" && body["fields"] != json!(["id"]) {
+        return Vec::new();
+    }
+    REAL.unlike(&question(seen), reply)
+}
+
+/// A story that a search found. It has nothing but its ID if only that was asked for.
+pub fn found_as(issue: Value, asked: &Value) -> Value {
+    if asked["fields"] == json!(["id"]) {
+        return json!({"id": issue["id"]});
+    }
+    issue
 }
 
 /// A story with only the fields that were asked for.
