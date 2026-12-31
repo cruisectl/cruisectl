@@ -265,11 +265,6 @@ impl Draft {
         self.tries.iter().map(|one| one.at).max()
     }
 
-    /// When it was sent first. A search has to go back that far.
-    pub fn first_sent_at(&self) -> Option<Timestamp> {
-        self.tries.iter().map(|one| one.at).min()
-    }
-
     /// Whether nobody knows for sure of one of the tries that it made no story.
     pub fn has_open_try(&self) -> bool {
         self.tries.iter().any(|one| !one.is_refused)
