@@ -396,7 +396,11 @@ mod on_macos {
         }
         // Two folders trade places in one step.
         let swap = |one: &str| {
-            format!("perl -e 'exit(syscall(488, -2, \"{one}\", -2, \"other\", 2) == 0 ? 0 : 1)'")
+            // Perl gives no constants to the system.
+            format!(
+                "perl -e 'my @both = qw({one} other); \
+                 exit(syscall(488, -2, $both[0], -2, $both[1], 2) == 0 ? 0 : 1)'"
+            )
         };
         site.works("mkdir -p other/covered free && echo x >free/mine");
         site.works(&format!("{} && cat other/mine", swap("free")));
