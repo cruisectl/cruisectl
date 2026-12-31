@@ -196,7 +196,10 @@ fn check(path: &Path) -> Result<(), NotDropped> {
         return Err(NotDropped::Mounted);
     }
     // Both are in the folder with all data.
-    let data_dir = path.ancestors().nth(2).ok_or_else(|| io::Error::from(ErrorKind::InvalidInput))?;
+    let data_dir = path
+        .ancestors()
+        .nth(2)
+        .ok_or_else(|| io::Error::from(ErrorKind::InvalidInput))?;
     if !quiet::is_quiet_within(path, &data_dir.join(TEMP))? || quiet::has_visitor(path)? {
         return Err(NotDropped::InUse);
     }

@@ -165,7 +165,13 @@ fn a_holder_that_stands_still_goes_on_for_the_next_engine() {
         held,
         left,
         ..
-    } = Agent::new(Site::new(), "kill -STOP $PPID; sleep 100");
+    } = Agent::new(Site::new(), "kill -STOP $PPID; echo >stopped; sleep 100");
+    // Before that, it would still see that the engine is gone.
+    let begun = Instant::now();
+    while !site.path("work/stopped").exists() {
+        assert!(begun.elapsed() < PATIENCE, "it is never stopped");
+        std::thread::sleep(PAUSE);
+    }
     drop(held);
     std::thread::sleep(Duration::from_secs(1));
     assert!(is_there(&left) && may_run_in(&site));
