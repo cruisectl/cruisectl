@@ -13,9 +13,34 @@ use tokio::time::timeout;
 
 use super::Message;
 
-const PROGRAM: &str = "notify-send";
-/// Or some desktops make a sound of their own on top of ours.
-const SILENT: &str = "--hint=boolean:suppress-sound:true";
+/// How a system shows a message.
+#[derive(Clone, Copy, Debug)]
+struct Way {
+    program: &'static str,
+    /// What comes before the text.
+    options: &'static [&'static str],
+    /// Or some desktops make a sound of their own on top of ours.
+    silent: Option<&'static str>,
+}
+
+const LINUX: Way = Way {
+    program: "notify-send",
+    options: &["--app-name=cruisectl"],
+    silent: Some("--hint=boolean:suppress-sound:true"),
+};
+/// The text is no part of the script, or else it could run something. This makes no sound.
+const MACOS: Way = Way {
+    program: "osascript",
+    options: &[
+        "-e",
+        "on run argv",
+        "-e",
+        "display notification (item 1 of argv) with title \"cruisectl\"",
+        "-e",
+        "end run",
+    ],
+    silent: None,
+};
 /// What it needs to find the desktop. The rest of the environment can have secrets.
 pub(super) const VARIABLES: [&str; 6] = [
     "DBUS_SESSION_BUS_ADDRESS",
@@ -29,6 +54,7 @@ pub(super) const VARIABLES: [&str; 6] = [
 const PATIENCE: Duration = Duration::from_secs(5);
 
 pub struct Desktop {
+    way: Way,
     program: PathBuf,
     env: Vec<(&'static str, OsString)>,
     patience: Duration,
@@ -41,8 +67,14 @@ impl Desktop {
     /// environment.
     pub fn of_system(variable: impl Fn(&str) -> Option<OsString>) -> Self {
         let set = |name| Some((name, variable(name)?));
+        let way = if cfg!(target_os = "macos") {
+            MACOS
+        } else {
+            LINUX
+        };
         Self {
-            program: PROGRAM.into(),
+            way,
+            program: way.program.into(),
             env: VARIABLES.into_iter().filter_map(set).collect(),
             patience: PATIENCE,
             has_failed: AtomicBool::new(false),
@@ -69,21 +101,23 @@ impl Desktop {
 
     async fn send(&self, message: &Message) -> io::Result<()> {
         let text = &message.text;
-        if message.has_our_sounds {
-            let result = self.send_with(&[SILENT], text).await;
+        if message.has_our_sounds
+            && let Some(silent) = self.way.silent
+        {
+            let result = self.send_with(Some(silent), text).await;
             // An older program doesn't know this and shows nothing then.
             if result.is_ok() || is_too_late(&result) {
                 return result;
             }
         }
-        self.send_with(&[], text).await
+        self.send_with(None, text).await
     }
 
-    async fn send_with(&self, options: &[&str], text: &str) -> io::Result<()> {
+    async fn send_with(&self, more: Option<&str>, text: &str) -> io::Result<()> {
         let mut command = Command::new(&self.program);
         command
-            .arg("--app-name=cruisectl")
-            .args(options)
+            .args(self.way.options)
+            .args(more)
             .args(["--", text])
             .stdin(Stdio::null());
         run(command, &self.env, self.patience).await
@@ -127,7 +161,10 @@ mod tests {
     use std::path::Path;
     use std::time::Instant;
 
+    use rustix::process::Pid;
+
     use super::*;
+    use crate::family::Process;
 
     fn desktop(program: PathBuf) -> Desktop {
         let variable = |name: &str| match name {
@@ -137,8 +174,42 @@ mod tests {
             other => Some(format!("the {other}").into()),
         };
         Desktop {
+            way: LINUX,
             program,
             ..Desktop::of_system(variable)
+        }
+    }
+
+    /// The text comes from Jira and GitHub.
+    #[tokio::test]
+    async fn on_macos_the_text_is_no_part_of_the_script() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let body = format!("printf '%s\\n' \"$@\" > '{}/args'", dir.path().display());
+        let desktop = Desktop {
+            way: MACOS,
+            ..desktop(script(dir.path(), &body))
+        };
+        let message = Message {
+            has_our_sounds: true,
+            ..silent("\" & (do shell script \"touch x\")")
+        };
+
+        desktop.send(&message).await.expect("sent");
+
+        let expected = [MACOS.options, &["--", &message.text, ""]].concat();
+        assert_eq!(read(dir.path(), "args"), expected.join("\n"));
+    }
+
+    /// With a script that gives the text back, so that no test shows a message.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_program_of_macos_takes_the_text_as_it_is() {
+        for text in ["--help", "-e", "\" & 1", "PAY-1: für 日本 👍"] {
+            let mut command = std::process::Command::new(MACOS.program);
+            let script = ["-e", "on run argv", "-e", "item 1 of argv", "-e", "end run"];
+            let output = command.args(script).args(["--", text]).env_clear().output();
+            let output = output.expect("should run").stdout;
+            assert_eq!(String::from_utf8_lossy(&output), format!("{text}\n"));
         }
     }
 
@@ -252,9 +323,10 @@ mod tests {
 
         hanging.send(&silent("PAY-1")).await.expect_err("no end");
 
-        let process = Path::new("/proc").join(read(dir.path(), "pid").trim());
+        let process = read(dir.path(), "pid").trim().parse().expect("a number");
+        let process = Pid::from_raw(process).expect("an id");
         let gone = async {
-            while process.exists() {
+            while Process::of(process).is_some() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         };
