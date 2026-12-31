@@ -2,6 +2,7 @@
 //! however it ends.
 
 mod asking;
+mod clipboard;
 mod editing;
 mod kind;
 mod late;
@@ -31,13 +32,13 @@ use super::inbox::{Receiver, Sender};
 use super::saving::{NewFile, SavedFile};
 use crate::protocol::ToUi;
 pub use asking::{can_ask, for_questions};
+pub(crate) use clipboard::Clipboard;
 use editing::Gate;
 use late::Late;
 use lifecycle::{ALONE, Modes, Session, listen_for_signals};
 pub use lifecycle::{end_on_ctrl_c, end_on_panic, end_program, ends_on_ctrl_c};
 use pace::{Pace, next};
 use parked::Parked;
-pub(crate) use write::copy;
 
 /// The age of the data changes even if nothing else does.
 const REDRAW: Duration = Duration::from_secs(1);
@@ -125,7 +126,8 @@ pub fn run(
     let theme = kind::theme(variable, &answers.outer.colors);
     let outer = Outer {
         joins_escape: kind::joins_escape(variable),
-        takes_alt: is_in_zellij(),
+        // Most terminals of a Mac type signs with it, unless the user changes that.
+        hides_alt: is_in_zellij() || cfg!(target_os = "macos"),
         ..answers.outer
     };
     let mut app = app.with_theme(theme).with_outer(outer);
@@ -139,10 +141,11 @@ pub fn run(
         }
         Ok(())
     };
+    let clipboard = Clipboard::of_system(variable);
     let edit = |what: What| editing::edit(editor, what, &gate, modes);
     let ended = event_loop(&mut app, inputs, draw, edit, |effect| match effect {
         // A terminal that can't take it says nothing either.
-        Effect::Copy(text) => drop(write::copy(&mut stdout(), &text)),
+        Effect::Copy(text) => drop(clipboard.copy(&mut stdout(), &text)),
         effect => on_effect(effect),
     });
     gate.leave();
@@ -157,7 +160,7 @@ fn screen() -> io::Result<Screen> {
 }
 
 /// The value of a variable, also if it isn't valid text.
-fn variable(name: &str) -> Option<String> {
+pub(crate) fn variable(name: &str) -> Option<String> {
     Some(env::var_os(name)?.to_string_lossy().into_owned())
 }
 

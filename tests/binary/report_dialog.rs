@@ -67,6 +67,8 @@ impl Desk {
 
     fn open(&self) -> Ui {
         let mut env = self.home.env();
+        // Else it would be the clipboard of whoever runs the tests.
+        self.program("pbcopy", "cat >\"$HOME/copied\"");
         env.push(("DISPLAY", ":0".into()));
         env.push(("VISUAL", self.programs.join("editor").display().to_string()));
         env.push(("PATH", format!("{}:/usr/bin:/bin", self.programs.display())));
@@ -242,6 +244,23 @@ fn the_terminal_works_after_an_editor_that_crashed() {
     ui.press("e\r");
     wait_for_question_after(&ui, "editor ended with an error");
     assert!(!desk.home.stored().contains("zqx"), "its copy is gone");
+    ui.press("q\r");
+    assert_eq!(ui.ended(), 0);
+}
+
+/// Apple's terminal ignores what the others take.
+#[test]
+#[cfg(target_os = "macos")]
+fn on_macos_the_system_gets_a_copy_too() {
+    let desk = Desk::new();
+    let mut ui = desk.open();
+    ui.wait_for(&[QUESTION]);
+
+    ui.press("c\r");
+    wait_for_question_after(&ui, "Copied.");
+
+    let copied = fs::read_to_string(desk.mark("copied")).expect("copied");
+    assert!(copied.starts_with("# Bug report\n"), "{copied}");
     ui.press("q\r");
     assert_eq!(ui.ended(), 0);
 }
