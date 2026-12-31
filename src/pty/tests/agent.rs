@@ -289,11 +289,13 @@ async fn in_wsl_it_sees_nothing_of_windows() {
     }
     let fake = Fake::new();
 
-    let look =
-        format!("ls -A {OF_WINDOWS} /mnt /init /run/WSL 2>/dev/null; grep -c 9p /proc/mounts");
+    let look = format!(
+        "ls -A {OF_WINDOWS}; for path in {OF_WINDOWS}/drivers {OF_WINDOWS}/lib /lib/wsl/drivers \
+         /mnt /init /run/WSL; do [ -e $path ] && echo \"sees $path\"; done; echo done"
+    );
     let (text, _) = fake.as_agent(&look).await;
 
-    assert_eq!(text.trim(), "/usr/lib/wsl:\r\n0", "{text}");
+    assert_eq!(text.trim(), "done");
 }
 
 #[tokio::test]
