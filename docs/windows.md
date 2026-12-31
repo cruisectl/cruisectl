@@ -26,7 +26,7 @@ On Windows, cruisectl runs in WSL 2, the Linux that comes with Windows. Agents w
 
 Keep them on the drive of Linux, such as in `~/work`, and not below `/mnt/c`. Git is many times slower on a Windows drive, and `chmod` can't keep your files private there.
 
-## Tokens
+## Tokens and logins
 
 Ubuntu in WSL has no keyring at first, so cruisectl can't save a token. Put it into a variable before you start cruisectl, best from a password manager:
 
@@ -35,6 +35,8 @@ export CRUISECTL_JIRA_TOKEN="$(password-manager show jira)"
 ```
 
 For GitHub, use the variable `CRUISECTL_GITHUB_TOKEN`, or the login of `gh`, which `gh` keeps in a plain file if there is no keyring. More is in [Setup](setup.md).
+
+Git needs [a login of its own](setup.md#a-login-for-git), and a new Ubuntu has none. Without it, nothing can be pushed, also not the work of an agent.
 
 ## Keep a window open while agents work
 
