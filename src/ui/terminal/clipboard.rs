@@ -60,34 +60,54 @@ fn hand_over(program: &str, text: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::path::Path;
+    use std::time::Instant;
 
     use super::*;
+
+    /// A clipboard with this script as its program.
+    fn with_script(folder: &Path, script: &str) -> Clipboard {
+        let program = folder.join("copies");
+        // Another program writes it: else a test that starts one right then could keep it
+        // open, and nobody could run it.
+        let done = Command::new("/bin/sh")
+            .args(["-c", "printf %s \"$2\" >\"$1\" && chmod 700 \"$1\"", "sh"])
+            .arg(&program)
+            .arg(format!("#!/bin/sh\n{script}\n"))
+            .status();
+        assert!(done.expect("should run").success());
+        Clipboard {
+            program: Some(program.display().to_string()),
+        }
+    }
 
     #[test]
     fn the_program_of_the_system_and_the_terminal_both_get_the_text() {
         let folder = tempfile::tempdir().expect("a folder");
-        let (program, got) = (folder.path().join("copies"), folder.path().join("got"));
-        // Another program writes it: else a test that starts one right then could keep it
-        // open, and nobody could run it.
-        let script = format!(
-            "#!/bin/sh\ncat >'{0}'; echo \"$LC_ALL\" >>'{0}'\n",
-            got.display()
-        );
-        let done = Command::new("/bin/sh")
-            .args(["-c", "printf %s \"$2\" >\"$1\" && chmod 700 \"$1\"", "sh"])
-            .arg(&program)
-            .arg(script)
-            .status();
-        assert!(done.expect("should run").success());
-        let clipboard = Clipboard {
-            program: Some(program.display().to_string()),
-        };
+        let got = folder.path().join("got");
+        let script = format!("cat >'{0}'; echo \"$LC_ALL\" >>'{0}'", got.display());
+        let clipboard = with_script(folder.path(), &script);
 
         let mut out = Vec::new();
         clipboard.copy(&mut out, "für ∆\n").expect("write");
 
         let got = fs::read_to_string(got).expect("it should have run");
         assert_eq!(got, "für ∆\nen_US.UTF-8\n");
+        assert!(out.starts_with(b"\x1b]52;c;"));
+    }
+
+    #[test]
+    fn a_program_that_hangs_does_not_freeze_the_window() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let clipboard = with_script(folder.path(), "exec sleep 20");
+        // No pipe holds that much, so already writing it hangs.
+        let text = "a".repeat(1_000_000);
+
+        let begun = Instant::now();
+        let mut out = Vec::new();
+        clipboard.copy(&mut out, &text).expect("write");
+
+        assert!(begun.elapsed() < Duration::from_secs(10));
         assert!(out.starts_with(b"\x1b]52;c;"));
     }
 

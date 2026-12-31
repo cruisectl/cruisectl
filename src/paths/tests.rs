@@ -240,6 +240,7 @@ fn a_linked_folder_in_temp_is_refused() {
         temp: temp.path().to_path_buf(),
     };
     let paths = Paths::in_folders(&folders, 501, &profile("work"));
+    refuse_shared(&paths.runtime_dir);
     let parent = paths.runtime_dir.parent().expect("has a parent");
     let elsewhere = temp.path().join("elsewhere");
     fs::create_dir(&elsewhere).expect("create");
