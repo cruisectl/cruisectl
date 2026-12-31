@@ -239,7 +239,7 @@ fn where_esc_and_a_letter_look_the_same_the_program_gets_them() {
 #[test]
 fn keys_that_zellij_takes_are_not_shown_but_work() {
     let zellij = Outer {
-        takes_alt: true,
+        hides_alt: true,
         ..Outer::default()
     };
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);

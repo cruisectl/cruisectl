@@ -41,11 +41,13 @@ impl Proxy {
             patience,
             quiet: LONG,
             shared: Arc::clone(shared),
+            login: None,
         };
         let listeners = Listeners {
             proxy: listener,
             local: None,
             model: None,
+            held: None,
         };
         let (end, ended) = oneshot::channel();
         start(listeners, rules, ended).expect("a thread");

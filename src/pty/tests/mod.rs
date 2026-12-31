@@ -15,6 +15,7 @@ mod outside;
 mod piped;
 mod quiet;
 mod refused;
+mod seatbelt;
 #[cfg(target_os = "linux")]
 mod sockets;
 mod talking;

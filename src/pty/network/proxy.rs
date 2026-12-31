@@ -13,6 +13,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::{Semaphore, oneshot};
 use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
+use zeroize::Zeroizing;
 
 use super::hello::{self, Hello};
 use super::model::WayToModel;
@@ -43,6 +44,20 @@ pub(super) struct Rules {
     pub quiet: Duration,
     /// The places for connections that all steps share.
     pub shared: Arc<Semaphore>,
+    /// What a request has to have as `Proxy-Authorization`, if others can reach the
+    /// proxy too.
+    pub login: Option<ProxySecret>,
+}
+
+/// What only the programs of one step know. It has no `Debug`, so that it can't be printed by
+/// accident, and its memory is wiped in the end.
+#[derive(Clone)]
+pub(super) struct ProxySecret(pub Zeroizing<String>);
+
+impl ProxySecret {
+    pub fn text(&self) -> &str {
+        &self.0
+    }
 }
 
 /// The sockets that listen in the sandbox.
@@ -52,6 +67,8 @@ pub(super) struct Listeners {
     pub local: Option<TcpListener>,
     /// For the port of the local model.
     pub model: Option<TcpListener>,
+    /// Only taken as long as the proxy runs, so that nobody else listens there.
+    pub held: Option<TcpListener>,
 }
 
 /// Runs a proxy until the other side of `ended` is gone.
@@ -66,6 +83,7 @@ pub(super) fn start(
         proxy,
         local,
         model,
+        held,
     } = listeners;
     let context = runtime.enter();
     let proxy = listener(proxy)?;
@@ -73,6 +91,7 @@ pub(super) fn start(
     let model = model.map(listener).transpose()?;
     drop(context);
     thread::Builder::new().name(THREAD.into()).spawn(move || {
+        let _held = held;
         runtime.block_on(async {
             let places = Places::new(&rules.shared);
             if let (Some(local), Some(port)) = (local, rules.network.local_port) {
@@ -125,6 +144,10 @@ async fn to_host(mut stream: TcpStream, rules: Rules) {
     let Ok((head, rest)) = read_head(&mut stream, rules.patience).await else {
         return;
     };
+    if !rules.login.as_ref().is_none_or(|login| knows(&head, login)) {
+        // Whoever that is, it says nothing about the agent, so nothing is noted.
+        return ask_for_login(&mut stream).await;
+    }
     let host = target(&head, &rules.network.hosts);
     let connected = match host {
         Ok(host) => connect(&rules.outside, &host)
@@ -143,6 +166,39 @@ async fn to_host(mut stream: TcpStream, rules: Rules) {
         }
         Err(refusal) => refuse(&mut stream, &refusal, &rules.refusals).await,
     }
+}
+
+/// Whether the request has this login and no other one.
+fn knows(head: &[u8], login: &ProxySecret) -> bool {
+    const NAME: &[u8] = b"proxy-authorization";
+    let lines = head.split(|byte| *byte == b'\n');
+    let mut given = lines.filter_map(|line| {
+        let colon = line.iter().position(|byte| *byte == b':')?;
+        let (name, value) = line.split_at(colon);
+        let is_it = name.eq_ignore_ascii_case(NAME);
+        is_it.then(|| value[1..].trim_ascii())
+    });
+    let right = login.text().as_bytes();
+    given.next().is_some_and(|one| is_same(one, right)) && given.next().is_none()
+}
+
+/// Takes the same time wherever the first difference is, so that nobody can guess the
+/// login piece by piece.
+fn is_same(one: &[u8], other: &[u8]) -> bool {
+    let differences = one.iter().zip(other).map(|(one, other)| one ^ other);
+    one.len() == other.len() && differences.fold(0, |all, bits| all | bits) == 0
+}
+
+/// Some programs only send the login when they are asked for it.
+async fn ask_for_login(stream: &mut TcpStream) {
+    const ANSWER: &[u8] = b"HTTP/1.1 407 Proxy Authentication Required\r\n\
+        Proxy-Authenticate: Basic realm=\"cruisectl\"\r\n\
+        Content-Length: 0\r\nConnection: close\r\n\r\n";
+    let _ = timeout(PATIENCE, async {
+        stream.write_all(ANSWER).await?;
+        stream.shutdown().await
+    })
+    .await;
 }
 
 /// Why there is no request.

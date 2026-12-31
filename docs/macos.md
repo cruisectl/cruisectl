@@ -20,8 +20,9 @@ The key is called Option on a Mac, and most terminals type signs such as `∆` w
 
 - **Terminal:** Settings, Profiles, Keyboard, "Use Option as Meta key"
 - **iTerm2:** Settings, Profiles, Keys, "Left Option key", `Esc+`
+- **kitty:** `macos_option_as_alt yes` in `kitty.conf`
 
-Other terminals have a setting for it as well. Everything also works without these keys, for example with `Ctrl+w` and a letter for panes. For `F12` and the other function keys, you may have to hold `fn`.
+Other terminals have a setting for it as well. Everything also works without these keys, for example with `Ctrl+w` and a letter for panes. While you type in a terminal, press `Ctrl+q` before that. The last line doesn't show keys with `Alt` on a Mac, except for [your own](keys.md#your-own-keys). For `F12` and the other function keys, you may have to hold `fn`.
 
 ## Notifications
 
