@@ -19,7 +19,7 @@ These parts of cruisectl use an AI:
 | Everything else | `~/.local/share/cruisectl/<profile>/` |
 | The socket of the engine | `$XDG_RUNTIME_DIR/cruisectl/<profile>/` |
 
-`<profile>` is `default`, unless you chose another one with `--profile`. The demo uses `demo`.
+These are the places on Linux, and [macOS has others](macos.md#files). `<profile>` is `default`, unless you chose another one with `--profile`. The demo uses `demo`.
 
 The data folder is open only to your user, but nothing in it is encrypted. It contains:
 

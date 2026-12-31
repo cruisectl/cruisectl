@@ -415,14 +415,13 @@ fn a_file_with_a_wrong_name_is_named() {
     let store = home.store("work");
     let saved = save(&store, &draft("a"));
     let id = saved.id;
-    let upper = id.to_string().to_uppercase();
-    let names = [
-        "copy".into(),
-        upper,
-        id.simple().to_string(),
-        format!("{{{id}}}"),
-    ];
-    let mut copies = names.map(|name| store.folder.join(format!("{name}.json")));
+    let mut names = vec!["copy".into(), id.simple().to_string(), format!("{{{id}}}")];
+    // The disk of a Mac takes that for the same name.
+    if !cfg!(target_os = "macos") {
+        names.push(id.to_string().to_uppercase());
+    }
+    let path = |name| store.folder.join(format!("{name}.json"));
+    let mut copies: Vec<_> = names.iter().map(path).collect();
     for copy in &copies {
         fs::copy(file(&store, &saved), copy).expect("copy");
     }

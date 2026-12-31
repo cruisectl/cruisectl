@@ -220,5 +220,6 @@ impl GoAhead {
     }
 }
 
-#[cfg(test)]
+// All of it is about programs in the sandbox of Linux.
+#[cfg(all(test, target_os = "linux"))]
 mod tests;

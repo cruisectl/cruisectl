@@ -197,11 +197,18 @@ fn that_nothing_was_sent_is_only_said_before_anything_can_be() {
 #[test]
 fn a_byte_that_is_no_text_is_no_answer_and_loses_nothing() {
     let person = Person::who_writes(&["new\n"]);
-    let output = person.types_bytes(b"e\n\xffc\no\n\xffy\nc\ns\n~/\xff.md\nq\n");
+    // macOS has no names that aren't text.
+    let name: &[u8] = if cfg!(target_os = "macos") {
+        b"new.md"
+    } else {
+        b"\xff.md"
+    };
+    let typed = [b"e\n\xffc\no\n\xffy\nc\ns\n~/", name, b"\nq\n"].concat();
+    let output = person.types_bytes(&typed);
 
     assert_eq!(copied(&output), ["new\n"], "{output}");
     assert_eq!(person.opened(), [""; 0]);
-    let file = person.home.path().join(OsStr::from_bytes(b"\xff.md"));
+    let file = person.home.path().join(OsStr::from_bytes(name));
     assert_eq!(fs::read_to_string(file).expect("read"), "new\n");
 }
 

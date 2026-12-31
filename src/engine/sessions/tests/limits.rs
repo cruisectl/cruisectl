@@ -6,6 +6,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use rustix::process::{Pid, test_kill_process};
 use tokio::time::{Instant, timeout};
 use uuid::Uuid;
 
@@ -166,8 +167,11 @@ async fn a_program_that_starts_too_late_is_ended() {
     let expected = "The engine is stopping, so no session starts any more.";
     assert_eq!(refused.as_deref(), Some(expected));
     let id = fs::read_to_string(folder.join("ready")).expect("an ID");
-    let process = format!("/proc/{}", id.trim());
-    assert!(!fs::exists(process).expect("Linux"), "it still runs");
+    let process = id.trim().parse().ok().and_then(Pid::from_raw);
+    assert!(
+        test_kill_process(process.expect("a number")).is_err(),
+        "it still runs"
+    );
 }
 
 /// What it says now, without waiting.

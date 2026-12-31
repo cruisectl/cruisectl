@@ -663,6 +663,7 @@ fn the_end_after_a_crash_waits_a_moment_for_the_disk() {
 
 /// Which can be the reason for the crash. The terminal matters more than the disk.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "there is no limit for memory")]
 fn a_crash_gives_the_terminal_back_without_another_thread() {
     assert_eq!(crash("without_another_thread"), "told\nkept\n");
 

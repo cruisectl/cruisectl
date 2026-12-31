@@ -29,11 +29,15 @@ impl Computer {
     fn speaker(&self) -> Speaker {
         let system = std::env::var("PATH").expect("a path");
         let path = format!("{}:{system}", self.folder.path().display());
-        Speaker::of_system(|name| match name {
+        let speaker = Speaker::of_system(|name| match name {
             "PATH" => Some(path.clone().into()),
             "PULSE_SERVER" => Some("a server".into()),
             _ => None,
-        })
+        });
+        Speaker {
+            players: LINUX,
+            ..speaker
+        }
     }
 
     fn read(&self, name: &str) -> String {
@@ -57,6 +61,10 @@ const PULSE: &str = "paplay --client-name=cruisectl --property=media.role=event 
 const PIPE: &str = "pw-play --media-role=Notification --";
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Linux opens /dev/stdin from its beginning"
+)]
 async fn our_sound_gets_to_the_program_without_a_file_of_ours() {
     let computer = Computer::with(&[("paplay", "cat \"$4\" > \"${0%/*}/sound\"")]);
 
@@ -65,6 +73,34 @@ async fn our_sound_gets_to_the_program_without_a_file_of_ours() {
     assert_eq!(calls, format!("{PULSE} /dev/stdin\n"));
     let sound = fs::read(computer.folder.path().join("sound")).expect("a sound");
     assert_eq!(sound, wav(Tone::Failed));
+}
+
+/// Its program finds out from the end of the name what it plays.
+#[tokio::test]
+async fn on_macos_our_sound_is_a_file_that_is_gone_afterwards() {
+    let does = "[ ! -e \"$1\" ] || cat \"$1\" > \"${0%/*}/sound\"";
+    let computer = Computer::with(&[("afplay", does)]);
+    let files = tempfile::tempdir().expect("temp dir");
+    let speaker = Speaker {
+        players: MACOS,
+        folder: files.path().into(),
+        ..computer.speaker()
+    };
+
+    let ours = speaker.problem_with(&play(Tone::Failed, None)).await;
+    let sound = fs::read(computer.folder.path().join("sound")).expect("a sound");
+    let own = play(Tone::Failed, Some("/a b.aiff"));
+    let own = speaker.problem_with(&own).await;
+
+    assert_eq!((ours, own), (None, None));
+    assert_eq!(sound, wav(Tone::Failed));
+    let calls = computer.read("calls");
+    let calls: Vec<_> = calls.lines().collect();
+    let end = Path::new(calls[0]).extension();
+    assert_eq!(end, Some("wav".as_ref()), "{calls:?}");
+    assert_eq!(calls[1..], ["afplay /a b.aiff"]);
+    let left = fs::read_dir(files.path()).expect("read").count();
+    assert_eq!(left, 0);
 }
 
 #[tokio::test]

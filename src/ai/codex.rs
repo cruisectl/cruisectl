@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::about::About;
-use super::codex_company::check_company;
+use super::codex_company::{check_company, check_profiles};
 use super::error::explain;
 use super::events::{candidate, events};
 use super::prompt::prompt;
@@ -104,6 +104,8 @@ pub(super) struct Codex {
     store: Option<String>,
     /// What an organization has set for it is in here.
     company: PathBuf,
+    /// The profiles of macOS, which can hold the same.
+    profiles: PathBuf,
 }
 
 impl Codex {
@@ -114,6 +116,7 @@ impl Codex {
             has_key: key && choice.variables.iter().any(|name| name == KEY),
             store: store(&host.environment),
             company: host.company.clone(),
+            profiles: host.profiles.clone(),
         }
     }
 }
@@ -193,6 +196,7 @@ impl Writer for Codex {
             [version] => {
                 check_version(version)?;
                 check_company(&self.company)?;
+                check_profiles(&self.profiles)?;
                 let mut launch = launch(["features", "list"]);
                 launch.arguments.extend(settings());
                 Ok(Some(launch))

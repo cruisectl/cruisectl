@@ -2,12 +2,17 @@
 //!
 //! All of them run in a sandbox that shows them the folder at its own place, and the
 //! system tells for each program what it was shown. That finds them also if the engine
-//! that started them is gone.
+//! that started them is gone. macOS has no such sandbox, so no step runs there.
 
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
+#[cfg(target_os = "macos")]
+use std::process::Command;
+
+#[cfg(target_os = "macos")]
+use crate::family::programs_in;
 
 const PROGRAMS: &str = "/proc";
 /// The place where something is shown, in a line about it.
@@ -27,10 +32,29 @@ pub(super) fn is_quiet_within(folder: &Path) -> io::Result<bool> {
 }
 
 /// Whether something is mounted in this folder for the engine itself, and so for the user.
+#[cfg(target_os = "linux")]
 pub(super) fn has_mount(folder: &Path) -> io::Result<bool> {
     let place = as_written(folder);
     let shown = fs::read(Path::new(PROGRAMS).join("self/mountinfo"))?;
     Ok(is_shown(&shown, |shown| is_within(shown, &place)))
+}
+
+/// macOS writes `DISK on PLACE (KIND, …)` for each. A name that only looks like that keeps the
+/// folder, which does no harm.
+#[cfg(target_os = "macos")]
+pub(super) fn has_mount(folder: &Path) -> io::Result<bool> {
+    let folder = folder.canonicalize()?;
+    let mounts = Command::new("/sbin/mount").env_clear().output()?;
+    if !mounts.status.success() {
+        return Err(io::Error::other("the disks can't be listed"));
+    }
+    let place = [b" on ", folder.as_os_str().as_bytes()].concat();
+    let is_there = |end: &[u8]| {
+        let wanted = [&place, end].concat();
+        let mut parts = mounts.stdout.windows(wanted.len());
+        parts.any(|part| part == wanted)
+    };
+    Ok(is_there(b" (") || is_there(b"/"))
 }
 
 fn is_within(shown: &[u8], place: &[u8]) -> bool {
@@ -40,6 +64,9 @@ fn is_within(shown: &[u8], place: &[u8]) -> bool {
 
 /// Whether no program was shown a place like that.
 fn is_shown_to_nobody(is_there: impl Fn(&[u8]) -> bool) -> io::Result<bool> {
+    if cfg!(target_os = "macos") {
+        return Ok(true);
+    }
     for entry in fs::read_dir(PROGRAMS)? {
         let name = entry?.file_name();
         let is_program = name.as_bytes().iter().all(u8::is_ascii_digit);
@@ -71,6 +98,7 @@ fn is_shown(shown: &[u8], is_there: impl Fn(&[u8]) -> bool) -> bool {
 
 /// Whether a program of the user has its place in this folder, such as a terminal. It would
 /// go along if the folder was moved. One can still come right after this.
+#[cfg(target_os = "linux")]
 pub(super) fn has_visitor(folder: &Path) -> io::Result<bool> {
     let folder = folder.canonicalize()?;
     for entry in fs::read_dir(PROGRAMS)? {
@@ -81,6 +109,13 @@ pub(super) fn has_visitor(folder: &Path) -> io::Result<bool> {
         }
     }
     Ok(false)
+}
+
+/// The same as on Linux.
+#[cfg(target_os = "macos")]
+pub(super) fn has_visitor(folder: &Path) -> io::Result<bool> {
+    let programs = programs_in(&folder.canonicalize()?)?;
+    Ok(!programs.is_empty())
 }
 
 /// Linux says `EINVAL` for a program that has ended, but is still in the list.
@@ -118,17 +153,34 @@ mod tests {
 
     #[test]
     fn only_a_mount_in_the_folder_itself_counts() {
-        for (folder, has) in [
-            ("/proc", true),
-            ("/", true),
-            ("/pro", false),
-            ("/proc/self/fd", false),
-        ] {
+        #[cfg(target_os = "linux")]
+        let places = [("/proc", true), ("/pro", false), ("/proc/self/fd", false)];
+        #[cfg(target_os = "macos")]
+        let places = [("/dev", true), ("/usr/bin", false)];
+        for (folder, has) in places.into_iter().chain([("/", true)]) {
             assert_eq!(
                 has_mount(Path::new(folder)).expect("a look"),
                 has,
                 "{folder}"
             );
         }
+    }
+
+    #[test]
+    fn a_program_in_the_folder_is_a_visitor() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let inside = folder.path().join("inside");
+        fs::create_dir(&inside).expect("a folder");
+        assert!(!has_visitor(folder.path()).expect("a look"));
+        let mut program = std::process::Command::new("sleep");
+        let program = program.arg("60").current_dir(&inside).spawn();
+        let mut program = program.expect("a program");
+
+        let found = has_visitor(folder.path());
+
+        program.kill().expect("its end");
+        program.wait().expect("its end");
+        assert!(found.expect("a look"));
+        assert!(!has_visitor(folder.path()).expect("a look"));
     }
 }

@@ -190,6 +190,15 @@ fn print(report: &str, output: &mut dyn Write, notes: &mut dyn Write) -> Result<
     Ok(())
 }
 
+const SYSTEM: [&str; 2] = if cfg!(target_os = "macos") {
+    [
+        "/System/Library/CoreServices/SystemVersion.plist",
+        "/System/Library/CoreServices/ServerVersion.plist",
+    ]
+} else {
+    ["/etc/os-release", "/usr/lib/os-release"]
+};
+
 fn sources(profile: &Profile) -> Sources {
     Sources {
         profile: profile.clone(),
@@ -199,8 +208,8 @@ fn sources(profile: &Profile) -> Sources {
             let value = std::env::var_os(name)?;
             Some(value.to_string_lossy().into_owned())
         }),
-        system: vec!["/etc/os-release".into(), "/usr/lib/os-release".into()],
-        kernel: "/proc/sys/kernel/osrelease".into(),
+        system: SYSTEM.map(PathBuf::from).to_vec(),
+        kernel: cfg!(target_os = "linux").then(|| "/proc/sys/kernel/osrelease".into()),
         size: size(),
         started: Started::default(),
     }

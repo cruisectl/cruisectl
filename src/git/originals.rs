@@ -137,6 +137,12 @@ fn read_all(found: Found) -> Result<Vec<Original>, GitError> {
     }
 }
 
+/// What the system says if somebody opens a socket like a file.
+#[cfg(target_os = "macos")]
+const SOCKET: Errno = Errno::OPNOTSUPP;
+#[cfg(not(target_os = "macos"))]
+const SOCKET: Errno = Errno::NXIO;
+
 /// All facts come from the open file, since another one could be there by now.
 fn read(root: &Place, path: &Path) -> io::Result<Result<(Vec<u8>, Metadata), WhyNot>> {
     if path.as_os_str().is_empty() {
@@ -145,7 +151,7 @@ fn read(root: &Place, path: &Path) -> io::Result<Result<(Vec<u8>, Metadata), Why
     }
     let file = match root.file(path) {
         // Nobody can open a socket.
-        Err(error) if Errno::from_io_error(&error) == Some(Errno::NXIO) => {
+        Err(error) if Errno::from_io_error(&error) == Some(SOCKET) => {
             return Ok(Err(WhyNot::NoFile));
         }
         file => file?,

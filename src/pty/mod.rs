@@ -102,6 +102,7 @@ pub(crate) use piped::start_piped_with;
 pub use piped::{Piped, start_piped};
 pub(crate) use places::SHORT_TEMP;
 pub use quiet::{Question, QuestionError, Reply, ask};
+pub(crate) use sandbox::OF_WINDOWS;
 pub use sandbox::{Access, is_of_system, sandbox_works};
 pub(crate) use tail::Tail;
 

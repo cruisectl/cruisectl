@@ -57,7 +57,13 @@ async fn changes_and_commits_are_counted() {
     write("staged.rs".as_ref());
     world.git_in(folder.path(), &["add", "staged.rs"]);
     fs::remove_file(folder.path().join("src/tax.rs")).expect("delete");
-    write(OsStr::from_bytes(b"odd \xff\n-name"));
+    // macOS only has names that are text.
+    let odd: &[u8] = if cfg!(target_os = "macos") {
+        b"odd \n-name"
+    } else {
+        b"odd \xff\n-name"
+    };
+    write(OsStr::from_bytes(odd));
     write("build.log".as_ref());
     // A time that anyone can set doesn't count.
     let mut edited = fs::File::options();

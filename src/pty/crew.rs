@@ -14,8 +14,6 @@ use rustix::process::{Pid, Signal};
 use tokio::task::spawn_blocking;
 
 use super::Leftover;
-#[cfg(not(target_os = "linux"))]
-use crate::family::signal_group;
 use crate::family::{Family, Process, members};
 
 /// How long a program may take to end after its terminal was closed.
@@ -213,11 +211,6 @@ impl Crew {
         }
         for one in &left {
             self.send(one, Signal::KILL);
-        }
-        // Nobody can be found there.
-        #[cfg(not(target_os = "linux"))]
-        if let Self::Terminal { leader, .. } = self {
-            signal_group(*leader, Signal::KILL);
         }
     }
 

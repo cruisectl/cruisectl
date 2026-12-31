@@ -2,28 +2,52 @@
 
 use std::f64::consts::TAU;
 use std::ffi::OsString;
-use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use tempfile::NamedTempFile;
 use tokio::process::Command;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::desktop::{VARIABLES, run};
 use crate::config::{Play, Tone};
 
+/// A program that plays a file.
+#[derive(Clone, Copy, Debug)]
+struct Player {
+    program: &'static str,
+    /// What comes before the file.
+    options: &'static [&'static str],
+    /// Whether it can read a sound that has no file with a name.
+    takes_input: bool,
+}
+
 /// `paplay` comes first. It also works with `PipeWire`, but `pw-play` waits forever where
 /// `PipeWire` is only there for the screen.
-const PLAYERS: [(&str, &[&str]); 2] = [
-    (
-        "paplay",
-        &["--client-name=cruisectl", "--property=media.role=event"],
-    ),
-    ("pw-play", &["--media-role=Notification"]),
+const LINUX: &[Player] = &[
+    Player {
+        program: "paplay",
+        options: &[
+            "--client-name=cruisectl",
+            "--property=media.role=event",
+            "--",
+        ],
+        takes_input: true,
+    },
+    Player {
+        program: "pw-play",
+        options: &["--media-role=Notification", "--"],
+        takes_input: true,
+    },
 ];
+const MACOS: &[Player] = &[Player {
+    program: "afplay",
+    options: &[],
+    takes_input: false,
+}];
 /// Where the sound of a Linux in Windows goes.
 const SERVER: &str = "PULSE_SERVER";
 /// A sound that is longer ends here.
@@ -39,6 +63,8 @@ const FADE: u32 = SAMPLES / 100;
 const LOUDNESS: f64 = 8_000.0;
 
 pub struct Speaker {
+    /// They take turns until one can do it.
+    players: &'static [Player],
     env: Vec<(&'static str, OsString)>,
     patience: Duration,
     /// For temporary files.
@@ -58,6 +84,11 @@ impl Speaker {
     pub fn of_system(variable: impl Fn(&str) -> Option<OsString>) -> Self {
         let names = VARIABLES.into_iter().chain([SERVER]);
         Self {
+            players: if cfg!(target_os = "macos") {
+                MACOS
+            } else {
+                LINUX
+            },
             env: names
                 .filter_map(|name| Some((name, variable(name)?)))
                 .collect(),
@@ -110,18 +141,29 @@ impl Speaker {
         })
     }
 
-    /// The programs take turns until one can do it. Otherwise says what is wrong with each.
+    /// Otherwise says what is wrong with each program.
     async fn with_a_program(&self, source: Source<'_>) -> Result<(), String> {
         let mut problems = Vec::new();
-        for (program, options) in PLAYERS {
+        for player in self.players {
+            let program = player.program;
             let mut command = Command::new(program);
-            command.args(options).arg("--");
+            command.args(player.options).stdin(Stdio::null());
+            let named;
             match source {
-                Source::File(file) => command.arg(file).stdin(Stdio::null()),
+                Source::File(file) => command.arg(file),
+                Source::Ours(tone) if player.takes_input => {
+                    let file = tempfile::tempfile_in(&self.folder);
+                    let file = file.and_then(|file| written(file, tone));
+                    command
+                        .arg("/dev/stdin")
+                        .stdin(file.map_err(|error| no_file(&error))?)
+                }
                 Source::Ours(tone) => {
-                    let file = self.temporary(tone);
-                    let file = file.map_err(|error| format!("no temporary file ({error})"))?;
-                    command.arg("/dev/stdin").stdin(file)
+                    let file = NamedTempFile::with_suffix_in(".wav", &self.folder);
+                    named = file
+                        .and_then(|file| written(file, tone))
+                        .map_err(|error| no_file(&error))?;
+                    command.arg(named.path())
                 }
             };
             let Err(error) = run(command, &self.env, self.patience).await else {
@@ -143,14 +185,16 @@ impl Speaker {
         }
         Err(problems.join(" and "))
     }
+}
 
-    /// It has no name, so nothing is left behind. The program opens it anew, so it reads from
-    /// the start.
-    fn temporary(&self, tone: Tone) -> io::Result<File> {
-        let mut file = tempfile::tempfile_in(&self.folder)?;
-        file.write_all(&wav(tone))?;
-        Ok(file)
-    }
+/// The program opens it anew, so it reads from the start.
+fn written<F: Write>(mut file: F, tone: Tone) -> io::Result<F> {
+    file.write_all(&wav(tone))?;
+    Ok(file)
+}
+
+fn no_file(error: &io::Error) -> String {
+    format!("no temporary file ({error})")
 }
 
 /// The notes of each, in hertz.

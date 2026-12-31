@@ -76,6 +76,36 @@ async fn what_an_organization_says_but_nobody_can_read_stops_codex() {
     assert!(error.to_string().contains("new.toml"), "{error}");
 }
 
+/// They count as much as the files, also if they are only for one user.
+#[tokio::test]
+async fn a_profile_of_an_organization_stops_codex() {
+    for file in ["com.openai.codex.plist", "sam/com.openai.codex.plist"] {
+        let fake = Fake::new(Kind::Codex);
+        fake.put(&format!("profiles/{file}"), "made up");
+        let error = refused(&fake).await;
+        assert!(
+            matches!(error, AiError::Organization { setting: None, .. }),
+            "{error:?}"
+        );
+        assert!(error.to_string().contains(file), "{error}");
+    }
+
+    let fake = Fake::new(Kind::Codex);
+    for other in ["com.example.other.plist", "sam/com.example.other.plist"] {
+        fake.put(&format!("profiles/{other}"), "made up");
+    }
+    ask(&fake).await.expect("should answer");
+}
+
+/// Then nobody knows whether there is one for Codex.
+#[tokio::test]
+async fn profiles_that_nobody_can_read_stop_codex() {
+    let fake = Fake::new(Kind::Codex);
+    fake.put("profiles", "no folder");
+    let error = refused(&fake).await;
+    assert!(matches!(error, AiError::Settings { .. }), "{error:?}");
+}
+
 #[tokio::test]
 async fn an_organization_can_choose_the_login_and_forbid_things() {
     let fake = Fake::new(Kind::Codex);

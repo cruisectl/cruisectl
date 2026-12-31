@@ -123,6 +123,10 @@ async fn whoever_was_away_gets_the_newest_view_and_not_all() {
 /// The memory of a process counts everything in it, so this runs in one of its
 /// own, away from other tests.
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS counts the program itself as well"
+)]
 fn a_flood_takes_at_most_twice_the_memory_of_its_history() {
     let (_, tests) = module_path!().split_once("::").expect("a module");
     let output = Command::new(std::env::current_exe().expect("this program"))
