@@ -50,10 +50,17 @@ pub(super) fn read(program: &mut OpenCode, line: &[u8]) -> Vec<Sign> {
             Sign::Alive
         }
         "retry" => {
-            program.fault = Some(Fault::read(&event["error"], (program.now)()));
+            let fault = Fault::read(&event["error"], (program.now)());
             let at = event["nextRetryAt"].as_i64();
             let at = at.and_then(|at| Timestamp::from_millisecond(at).ok());
-            Sign::Retry { at }
+            // It would ask in vain until the time of the step is up, and nobody would learn why.
+            let is_in_vain = at.is_some_and(|at| fault.outlasts(at));
+            program.fault = Some(fault);
+            if is_in_vain {
+                Sign::Over
+            } else {
+                Sign::Retry { at }
+            }
         }
         "error" => {
             let fault = Fault::read(&event["error"], (program.now)());

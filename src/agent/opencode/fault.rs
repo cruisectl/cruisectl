@@ -16,6 +16,9 @@ use crate::domain::work::StepEnd;
 /// may not stop a work for years.
 const MOST_WAIT: SignedDuration = SignedDuration::from_hours(8 * 24);
 
+/// Both moments are counted from now, but by two programs.
+const SAME_MOMENT: SignedDuration = SignedDuration::from_mins(1);
+
 pub(super) struct Fault {
     kind: Kind,
     /// When it is over, if the service says so.
@@ -50,6 +53,13 @@ impl Fault {
             Kind::Limit => Sign::Limit { until: self.until },
             Kind::Login | Kind::Other(_) => Sign::Alive,
         }
+    }
+
+    /// Whether it is a limit that still holds at the next try. `OpenCode` never waits longer than
+    /// 15 minutes, whatever the service says.
+    pub fn outlasts(&self, next_try: Timestamp) -> bool {
+        let rest = self.until.map(|until| until.duration_since(next_try));
+        self.kind == Kind::Limit && rest.is_some_and(|rest| rest > SAME_MOMENT)
     }
 
     pub fn end(&self, service: &Service) -> StepEnd {
