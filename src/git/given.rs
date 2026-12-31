@@ -75,19 +75,10 @@ impl WorkFolders {
     ///
     /// Copies that nobody has changed become like the original again, or go if they aren't
     /// named any more. All other files stay. No agent may be running.
+    ///
+    /// Nothing at all is copied if one of the `harmless` files may hold a secret by now. That
+    /// is [`GitError::NewSecret`].
     pub async fn give(
-        &self,
-        folder: &WorkFolder,
-        from: &Path,
-        names: &[String],
-    ) -> Result<Given, GitError> {
-        let nothing = Harmless::Named(Vec::new());
-        self.give_known(folder, from, names, &nothing).await
-    }
-
-    /// The same, but nothing at all is copied if one of the `harmless` files may hold a secret
-    /// by now. That is [`GitError::NewSecret`].
-    pub async fn give_known(
         &self,
         folder: &WorkFolder,
         from: &Path,

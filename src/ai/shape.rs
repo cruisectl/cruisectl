@@ -13,7 +13,6 @@ pub enum Shape {
         most: usize,
     },
     OneOf(&'static [&'static str]),
-    Flag,
     /// We ask for a whole one, from 0. Another one isn't worth a second question: what reads
     /// it has to look whether it names something anyway.
     Number,
@@ -39,7 +38,6 @@ impl Shape {
         match self {
             Self::Text { most } => json!({"type": "string", "maxLength": longest(*most)}),
             Self::OneOf(words) => json!({"type": "string", "enum": words}),
-            Self::Flag => json!({"type": "boolean"}),
             Self::Number => json!({"type": "integer", "minimum": 0}),
             Self::List { item, most } => {
                 json!({"type": "array", "maxItems": most, "items": item.schema()})
@@ -79,7 +77,7 @@ impl Shape {
                 Ok(())
             }
             (Self::OneOf(words), Value::String(text)) if words.contains(&text.as_str()) => Ok(()),
-            (Self::Flag, Value::Bool(_)) | (Self::Number, Value::Number(_)) => Ok(()),
+            (Self::Number, Value::Number(_)) => Ok(()),
             (Self::List { most, .. }, Value::Array(items)) if items.len() > *most => {
                 problem(&format!("has more than {most} entries"))
             }
@@ -106,7 +104,6 @@ impl Shape {
         match self {
             Self::Text { .. } => "must be a text".into(),
             Self::OneOf(words) => format!("must be one of: {}", words.join(", ")),
-            Self::Flag => "must be true or false".into(),
             Self::Number => "must be a number".into(),
             Self::List { .. } => "must be a list".into(),
             Self::Object(_) => "must be an object".into(),
@@ -155,7 +152,6 @@ mod tests {
         let story = Shape::Object(vec![
             field("title", text(5), true),
             field("kind", Shape::OneOf(&["story", "bug"]), false),
-            field("ready", Shape::Flag, false),
         ]);
         let stories = Shape::List {
             item: Box::new(story),
@@ -182,7 +178,7 @@ mod tests {
         let fitting = [
             json!({"stories": []}),
             json!({"stories": [{"title": "Größe"}]}),
-            json!({"stories": [{"title": "", "kind": "bug", "ready": true}, {"title": "b"}]}),
+            json!({"stories": [{"title": "", "kind": "bug"}, {"title": "b"}]}),
         ];
         for value in fitting {
             assert_eq!(shape().check(&value), Ok(()), "{value}");
@@ -206,10 +202,6 @@ mod tests {
             (
                 json!({"stories": [{"title": "a", "kind": "epic"}]}),
                 "`stories[0].kind` must be one of: story, bug",
-            ),
-            (
-                json!({"stories": [{"title": "a", "ready": "yes"}]}),
-                "`stories[0].ready` must be true or false",
             ),
             (
                 json!({"stories": [{}, {}, {}]}),
@@ -249,7 +241,6 @@ mod tests {
             fields["kind"],
             json!({"type": "string", "enum": ["story", "bug"]})
         );
-        assert_eq!(fields["ready"], json!({"type": "boolean"}));
     }
 
     #[test]

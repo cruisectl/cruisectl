@@ -105,19 +105,20 @@ async fn an_agent_never_starts_without_a_working_sandbox() {
         "#!/bin/sh\necho 'bwrap: No permissions \x1b[31m' >&2\nexit 1\n",
     );
     let marker = fake.folder.join("started");
-    for (bwrap, reason) in [
+    let on_linux = [
         (None, "bubblewrap"),
         (Some(broken), "No permissions"),
         (Some(PathBuf::from("/no/such/bwrap")), "bwrap"),
-    ] {
+    ];
+    // Nothing is ever taken for a bwrap elsewhere: see `find_bwrap`.
+    let elsewhere = [(None, "only on Linux")];
+    let is_linux = cfg!(target_os = "linux");
+    let on_linux = on_linux.into_iter().filter(|_| is_linux);
+    let elsewhere = elsewhere.into_iter().filter(|_| !is_linux);
+    for (bwrap, reason) in on_linux.chain(elsewhere) {
         let launch = fake.launch("touch started", fake.agent());
         let error = start_with(launch, bwrap.as_deref()).err();
         let error = error.expect("should be refused");
-        let reason = if cfg!(target_os = "linux") {
-            reason
-        } else {
-            "only on Linux"
-        };
         assert!(matches!(error, StartError::NoSandbox(_)), "{error:?}");
         assert!(error.to_string().contains(reason), "{error}");
         assert!(!error.to_string().contains('\x1b'));

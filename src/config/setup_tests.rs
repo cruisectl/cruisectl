@@ -16,6 +16,10 @@ fn make_repo(root: &Path, folder: &str, url: &str) -> PathBuf {
     repo
 }
 
+fn find_repos(root: &Path, depth: usize) -> Vec<FoundRepo> {
+    find_repos_while(root, depth, &|| true)
+}
+
 fn names(found: &[FoundRepo]) -> Vec<&str> {
     found.iter().map(|repo| repo.github.as_str()).collect()
 }

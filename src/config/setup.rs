@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use find::find_repos_while;
-pub use find::{FoundRepo, find_repos, github_remote};
+pub use find::{FoundRepo, github_remote};
 pub use suggest::{Gap, Suggested, SuggestedRepo, suggest};
 pub use talk::{
     AboutQuestion, LeftTalk, Lines, SetupStep, StepEnd, Talk, TickOption, Ticked, Ticks, Wait,
