@@ -98,6 +98,9 @@ fn a_folder_of_the_system_is_refused() {
         "/run/user",
         "/var/lib",
         "/root",
+        "/usr/lib/wsl",
+        "/usr/lib/wsl/lib",
+        "/lib/wsl/drivers",
     ] {
         let found = problems(&repo(&format!("tools = [\"{wrong}\"]")));
         let message = format!(
@@ -105,6 +108,18 @@ fn a_folder_of_the_system_is_refused() {
              with the programs, like ~/.cargo/bin."
         );
         assert_eq!(found, one(3, &message));
+    }
+}
+
+/// The drivers of Windows below them stay hidden.
+#[test]
+fn a_folder_around_the_drivers_of_windows_is_fine() {
+    for folder in ["/usr", "/usr/lib", "/usr/lib/wsl-tools"] {
+        assert_eq!(
+            refusal(Path::new(folder), Path::new("/home/alex")),
+            None,
+            "{folder}"
+        );
     }
 }
 
