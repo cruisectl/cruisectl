@@ -115,8 +115,11 @@ impl Others {
     /// Before the agent starts, since all that are there now are none of its programs.
     fn before() -> io::Result<Self> {
         let me = getpid();
-        let leads = getsid(None).is_ok_and(|session| session == me);
-        let ours = Ours::new(me.as_raw_nonzero().get(), leads, system::ids()?);
+        if getsid(None)? != me {
+            // Then the session of the agent would be that of strangers too.
+            return Err(io::Error::other("this program leads no session"));
+        }
+        let ours = Ours::new(me.as_raw_nonzero().get(), system::ids()?);
         Ok(Self(Arc::new(Mutex::new(ours))))
     }
 
