@@ -124,14 +124,13 @@ impl WayOut {
     /// The command that makes the sockets.
     pub fn command(&self) -> Vec<OsString> {
         let ports = self.ports().map(|port| port.to_string().into());
-        let helper: &[&str] = &HELPER;
+        let mut command = HELPER.map(OsString::from).to_vec();
         #[cfg(any(test, feature = "testing"))]
-        let helper = if crate::pty::played_helper::is_needed() {
-            &crate::pty::played_helper::NETWORK
-        } else {
-            helper
-        };
-        helper.iter().map(OsString::from).chain(ports).collect()
+        if crate::pty::played_helper::is_needed() {
+            command = crate::pty::played_helper::network();
+        }
+        command.extend(ports);
+        command
     }
 
     fn ports(&self) -> impl Iterator<Item = u16> {

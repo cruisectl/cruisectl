@@ -6,25 +6,44 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{open_network, own_sockets};
 
-/// Each crate whose tests start a real sandbox has a test whose name ends like this.
-pub(super) const NETWORK: [&str; 5] = [
-    "/usr/bin/env",
+/// Where the tests are that play it. The tests of the engine are a program of their own.
+const PLAYERS: &str = if cfg!(test) {
+    "pty::played_helper::tests"
+} else {
+    "engine::sandbox_tests"
+};
+
+/// The words that start the one for the network.
+pub(super) fn network() -> Vec<OsString> {
+    let test = format!("{PLAYERS}::plays_the_network_helper");
     // Nothing can be written there.
-    "LLVM_PROFILE_FILE=/dev/null",
-    "/proc/self/fd/7",
-    "--ignored",
-    "plays_the_network_helper",
-];
-/// The same. It writes something of its own first, which nobody may see.
-pub(super) const SOCKETS: [&str; 4] = [
-    "/bin/bash",
-    "-c",
-    "exec 8>&1 >/dev/null
-     LLVM_PROFILE_FILE=/dev/null exec /proc/self/fd/7 --ignored \
-     plays_the_sockets_helper -- /bin/bash -c \
-     'unset LLVM_PROFILE_FILE; exec >&8 8>&-; exec \"$@\"' bash \"$@\"",
-    "bash",
-];
+    let no_profile = "LLVM_PROFILE_FILE=/dev/null";
+    let program = "/proc/self/fd/7";
+    [
+        "/usr/bin/env",
+        no_profile,
+        program,
+        "--ignored",
+        "--exact",
+        &test,
+    ]
+    .map(OsString::from)
+    .into()
+}
+
+/// The words that start the one for sockets. A program with tests writes something of
+/// its own first, which nobody may see.
+pub(super) fn sockets() -> Vec<OsString> {
+    let script = format!(
+        "exec 8>&1 >/dev/null
+         LLVM_PROFILE_FILE=/dev/null exec /proc/self/fd/7 --ignored --exact \
+         {PLAYERS}::plays_the_sockets_helper -- /bin/bash -c \
+         'unset LLVM_PROFILE_FILE; exec >&8 8>&-; exec \"$@\"' bash \"$@\""
+    );
+    ["/bin/bash", "-c", &script, "bash"]
+        .map(OsString::from)
+        .into()
+}
 
 static HAS_TESTS: AtomicBool = AtomicBool::new(cfg!(test));
 

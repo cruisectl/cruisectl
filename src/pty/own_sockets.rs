@@ -36,15 +36,12 @@ pub fn are_possible() -> bool {
 }
 
 /// The words before a command that starts it without a way to other sockets.
-pub(super) fn before() -> impl Iterator<Item = OsString> {
-    let helper: &[&str] = &HELPER;
+pub(super) fn before() -> Vec<OsString> {
     #[cfg(any(test, feature = "testing"))]
-    let helper = if super::played_helper::is_needed() {
-        &super::played_helper::SOCKETS
-    } else {
-        helper
-    };
-    helper.iter().map(OsString::from)
+    if super::played_helper::is_needed() {
+        return super::played_helper::sockets();
+    }
+    HELPER.map(OsString::from).into()
 }
 
 /// It fails if the kernel doesn't know one of these rights.

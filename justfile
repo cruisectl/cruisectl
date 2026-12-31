@@ -136,6 +136,16 @@ unused:
     mkdir -p "$copy"
     find "$PWD" -mindepth 1 -maxdepth 1 ! -name target ! -name src ! -name .git -exec ln -s -t "$copy" {} +
     cp -r src "$copy/src"
+    # All of the code is one crate there, so that needs the libraries of all crates.
+    rm "$copy/Cargo.toml" "$copy/Cargo.lock"
+    cp Cargo.lock "$copy"
+    libraries() { sed -n '/^\[dependencies\]$/,/^\[/p' | grep '^[a-z]' | grep -v ' path = '; }
+    {
+        sed '/^\[dependencies\]$/,$d' Cargo.toml
+        echo '[dependencies]'
+        cat Cargo.toml crates/*/Cargo.toml | libraries | sort -u -t ' ' -k 1,1
+        sed '1,/^\[dependencies\]$/d' Cargo.toml | sed -n '/^\[/,$p'
+    } > "$copy/Cargo.toml"
     mkdir "$copy/src/crates"
     modules=() places=()
     for manifest in crates/*/Cargo.toml; do
@@ -163,7 +173,7 @@ unused:
     } > "$copy/src/lib.rs"
     log=$copy/log.txt
     echo "Checking all of the code. This takes a few minutes the first time."
-    cargo check --locked --lib --message-format short --manifest-path "$copy/Cargo.toml" \
+    cargo check --lib --message-format short --manifest-path "$copy/Cargo.toml" \
         --target-dir "{{ unused_target }}" 2> "$log" || { cat "$log"; exit 1; }
     sed -nE 's/^(src\/[^ ]+): warning: (.*)$/\1 \2/p' "$log" | sed "${places[@]}" | sort -V | tee "$copy/list.txt"
     echo
