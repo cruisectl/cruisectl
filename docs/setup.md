@@ -90,7 +90,7 @@ To approve a deployment, you type the name of its environment. For those in `qui
 
 Without `login`, the login of gh comes first, and your token counts only if gh isn't installed or nobody is logged in there. For GitHub Enterprise Cloud with an address of its own, add `host = "example.ghe.com"`. A saved token belongs to the host it was saved for, and cruisectl sends it only to the API of that host.
 
-Without `read:org`, cruisectl can't name a team that has to review. If you add a scope to a token later, type `:sync` once. A fine-grained token works too, but GitHub doesn't let it read checks, so cruisectl can't tell whether a pull request is clean. For the pipeline runs it needs the permission "Actions: read", and to start, rerun or cancel them "Actions: write". To approve or reject deployments, it needs "Deployments: write".
+Without `read:org`, cruisectl can't name a team that has to review. If you add a scope to a token later, type `:sync` once. A fine-grained token works too, but GitHub may not let it read checks. Then cruisectl says that it can't tell whether a pull request is clean. For the pipeline runs it needs the permission "Actions: read", and to start, rerun or cancel them "Actions: write". To approve or reject deployments, it needs "Deployments: write".
 
 `cruisectl logout github` removes the token, and the saved pull requests and issues with it. A login of gh ends only with `gh auth logout`.
 
