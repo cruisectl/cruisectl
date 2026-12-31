@@ -10,6 +10,7 @@ use crate::domain::work::Noted;
 use crate::domain::{Session, SessionState, Wants, notes_in_words};
 use crate::protocol::{DraftRequest, MAX_INPUT};
 use crate::terminal::shown_paste;
+use crate::ui::forms::notices::TOO_MANY_NOTES;
 use crate::ui::forms::tell_session::{self, Giving, NOT_GIVEN};
 use crate::ui::text::clean;
 
@@ -22,7 +23,6 @@ const MAY_ASK: &str = "cruisectl can't see whether it is asking you something no
 const MAY_HAVE_MENU: &str = "It has reached a usage limit. If its terminal shows a menu, close \
     that before you paste this.";
 const GONE: &str = "This agent isn't there any more. Your notes are still on the list.";
-const TOO_LONG: &str = "These notes are too long for one message. Leave some out.";
 const NOT_SEEN: &str =
     "Its terminal wasn't on the screen yet, so nothing was pasted. Please try again.";
 const CHANGED: &str = "These notes were changed or given in another window meanwhile, so nothing \
@@ -109,7 +109,7 @@ impl App {
         let doubt = session.and_then(doubt_about);
         let refused = match session {
             None => Some(GONE),
-            Some(_) if text.len() > MAX_INPUT => Some(TOO_LONG),
+            Some(_) if text.len() > MAX_INPUT => Some(TOO_MANY_NOTES),
             Some(session) => why_not(session),
         };
         if let Some(why) = refused {

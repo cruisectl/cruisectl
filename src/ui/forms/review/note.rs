@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::{CHANGED, FromHint, NEW_COMMITS, NOT_PLACED, NOT_READ, NotedCode, Notes, Seen};
+use super::{FromHint, NOT_PLACED, NotedCode, Notes, Seen};
 use crate::domain::folder_changes::FolderChanges;
 use crate::domain::{
     Changes, Content, Deed, LineRemark, NotesOf, PrId, ReviewDraft, ReviewKind, Sha, Subject,
@@ -13,6 +13,7 @@ use crate::domain::{
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::fields::{EDIT, Fields, one_row};
+use crate::ui::forms::notices::{NEW_COMMITS, NO_TEXT, NOTES_NOT_READ, OTHER_NOTES};
 use crate::ui::forms::start::page::{LEAST_INSIDE, Page, hint};
 use crate::ui::forms::{Form, FormStep, Opened};
 use crate::ui::hits::Target;
@@ -21,7 +22,6 @@ use crate::ui::screens::View;
 pub const NO_CODE: &str = "Go to a line of code in Changes first.";
 const TEXT: &str = "Text";
 const VERB: &str = "Save";
-const EMPTY: &str = "Write something first.";
 const STAYS_HERE: &str = "It stays on this computer until you send your review.";
 const STAYS_WITH_FOLDER: &str = "It stays on this computer until you give it to the agent, or send your \
     review once there is a pull request.";
@@ -208,7 +208,7 @@ impl NoteForm {
             self.outdated
         } else {
             match self.notes {
-                Notes::Asked => Some(NOT_READ),
+                Notes::Asked => Some(NOTES_NOT_READ),
                 Notes::Older(_) => Some(NOT_PLACED),
                 Notes::Here(..) => None,
             }
@@ -236,7 +236,7 @@ impl NoteForm {
 
     fn save(&mut self) -> FormStep {
         if self.text().is_empty() {
-            self.problem = Some(EMPTY);
+            self.problem = Some(NO_TEXT);
             return FormStep::Stay;
         }
         self.keep(Change::Save(self.note()))
@@ -360,7 +360,7 @@ impl Form for NoteForm {
             (Some(change), FormStep::Stay) => self.keep(change),
             // Another window was faster, so the notes have to find their places again.
             (Some(_), _) => {
-                self.problem = Some(CHANGED);
+                self.problem = Some(OTHER_NOTES);
                 next
             }
             (None, _) => {

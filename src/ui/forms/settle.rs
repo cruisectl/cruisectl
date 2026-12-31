@@ -18,10 +18,13 @@ use self::words::{Agents, is_answered, last_words, of_note, of_point, of_wrong_w
 pub(super) use self::words::{Text, of_change, ours, quoted};
 use super::fields::Fields;
 use super::reader::{Reader, is_plain};
+use super::reason::{
+    CHANGED, NOT_HERE, NOT_READ, PUBLIC, REASON, ROWS_OF_REASON, SETTLED, reason_field,
+    why_not_public,
+};
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
 use crate::domain::Sha;
-use crate::domain::pr_text::fits_as_reason;
 use crate::domain::weakened::WeakChange;
 use crate::domain::work::{
     AskedLoss, AskedPoint, Dispute, Hold, LossNow, LostFile, LostSeal, Need, Open, RefusedNote,
@@ -33,30 +36,19 @@ use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::text::clean;
 
-/// For the reason, with a row above it that says who reads it, and an empty one.
-const ROWS_OF_REASON: u16 = 4;
-/// The name of the only field.
-const REASON: &str = "Reason";
 const SEND: &str = "Send";
 /// For the title, the problem, the keys and an empty one.
 const FIXED_ROWS: u16 = 4;
-const PUBLIC: &str = "Others can read your reason in the pull request.";
 
 const NOT_ALL: &str = "Not all of it is shown here. What you decide counts for the rest too.";
 
-const NOT_HERE: &str = "Wait until all of it is here.";
-const NOT_READ: &str = "Read it to the end first.";
-const EMPTY: &str = "Write why this is fine.";
-const TOO_LONG: &str = "The pull request shows at most 300 characters of it. Make it shorter.";
 const HAS_REASON: &str = "Your reason is for this one. Send it or delete it first.";
 const LOST: &str = "Nobody knows what it was. Run cruisectl stop, then start cruisectl again.";
 const NO_WORDS: &str = "No agent can fix what nobody can read. Leave it for a reason.";
 const OTHER: &str = "The question is another one now.";
 const AGAIN: &str = "This is asked again.";
-const CHANGED: &str = "Something else is shown now. Read it before you send your reason.";
 /// They stay while the user types, who may not look up at once.
 const NEWS: [&str; 3] = [OTHER, AGAIN, CHANGED];
-const SETTLED: &str = "This isn't asked any more, so there is nothing left to answer.";
 const OTHERS_LEFT: &str = "This one isn't asked any more. Close the page to answer the others.";
 const SETTLED_WITH_REASON: &str =
     "This isn't asked any more. Ctrl+e opens your reason in an editor, to copy it.";
@@ -234,7 +226,7 @@ pub fn open(work: &WorkView, story: &str) -> Option<Box<dyn Form>> {
         seal: None,
         reader: Reader::default(),
         is_new: false,
-        reason: no_reason(),
+        reason: reason_field(""),
         problem: None,
         sent: None,
         is_answered: false,
@@ -262,12 +254,6 @@ fn points(work: &WorkView) -> Vec<Point> {
             .collect(),
         _ => work.wrong_words.iter().cloned().map(Point::Words).collect(),
     }
-}
-
-fn no_reason() -> Fields {
-    Fields::default()
-        .long_or(REASON, "", "Say why this is fine.")
-        .and_send()
 }
 
 impl SettleForm {
@@ -601,10 +587,8 @@ impl SettleForm {
         let reason = self.reason.text(REASON).trim().to_owned();
         self.problem = if let Some(why) = self.why_not_fine() {
             Some(why)
-        } else if !clean(&reason).contains(char::is_alphanumeric) {
-            Some(EMPTY)
-        } else if !fits_as_reason(&reason) {
-            Some(TOO_LONG)
+        } else if let Some(why) = why_not_public(&reason) {
+            Some(why)
         } else {
             let wish = match self.point() {
                 Point::Check(id) => UserWish::Accept {
@@ -868,7 +852,7 @@ impl Form for SettleForm {
         self.current = self.current.min(self.points.len() - 1);
         self.is_answered = true;
         self.stage = Stage::Read;
-        self.reason = no_reason();
+        self.reason = reason_field("");
         self.problem = None;
         self.show_point();
         true

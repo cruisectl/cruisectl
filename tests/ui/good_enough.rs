@@ -134,6 +134,25 @@ fn the_reason_can_be_another_one() {
     assert_eq!(request, told(9, UserWish::LeaveRest(reason)));
 }
 
+/// It stands in the pull request, where the rest of it would be missing.
+#[test]
+fn a_reason_that_is_empty_or_too_long_is_not_sent() {
+    let mut ui = form();
+    ui.text();
+    ui.ctrl('u');
+    for nothing in ["", " ", "?!"] {
+        ui.keys(nothing);
+        assert_eq!(asked_for(&ui.ctrl('s')), [], "{nothing:?}");
+        assert!(ui.shows("Write why this is fine."), "{}", ui.text());
+    }
+    ui.ctrl('u');
+    ui.app.on_paste(&"x".repeat(301));
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    assert!(ui.shows("at most 300 characters"), "{}", ui.text());
+    ui.key(BACKSPACE);
+    assert_eq!(asked_for(&ui.ctrl('s')).len(), 1);
+}
+
 #[test]
 fn nobody_leaves_what_they_have_not_read_to_the_end() {
     let long = "It rounds down for amounts above one hundred. ".repeat(40);
