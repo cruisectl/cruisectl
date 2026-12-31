@@ -2,7 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Position, Rect};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph};
@@ -530,8 +530,7 @@ impl AgentSheet {
 
     fn label(&self, row: Row, name: &str, theme: Theme) -> Span<'static> {
         let has_focus = self.focus == row;
-        let style = if has_focus { theme.here() } else { theme.dim() };
-        Span::styled(pad(name, LABELS), style)
+        Span::styled(pad(name, LABELS), theme.label(has_focus))
     }
 
     /// Where the work goes and whom its commits name, as rows with the name of each before its
@@ -558,41 +557,28 @@ impl AgentSheet {
 
     fn draw_name(&self, frame: &mut Frame, area: Rect, row: Row, name: &str, theme: Theme) {
         let has_focus = self.focus == row;
-        let style = if has_focus { theme.here() } else { theme.dim() };
-        frame.render_widget(Line::styled(fit(name, area.width.into()), style), area);
+        let name = fit(name, area.width.into());
+        frame.render_widget(Line::styled(name, theme.label(has_focus)), area);
     }
 
     /// Its name says whether there is more than what is visible.
     fn draw_told(&self, frame: &mut Frame, area: Rect, theme: Theme, hits: &Hits) {
         let [margin, area] = beside_margin(area);
         let [name, area] = below_name(area);
-        // The cursor behind the last letter needs a column too.
-        let columns = usize::from(area.width).saturating_sub(1);
         let text = self.told.area(self.is_alone);
-        let visible = text.view(columns, usize::from(area.height));
-        let rows = text.rows();
-        let field = |row| Target::Field {
-            row,
-            limit: columns,
-        };
-        hits.add(area, field(rows.len().saturating_sub(1)));
-        for (at, row) in visible.clone().zip(area.rows()) {
-            frame.render_widget(Line::raw(text.shown(&rows[at])), row);
-            hits.add(row, field(at));
-        }
+        let field = |row, limit| Target::Field { row, limit };
+        let drawn = text.draw(frame, area, "", (theme, hits), field);
         if self.focus == Row::Told {
-            let place = text.place();
-            let y = area.y + small(place.row.saturating_sub(visible.start));
-            let x = (area.x + small(place.column)).min(area.right().saturating_sub(1));
-            frame.set_cursor_position(Position::new(x, y));
+            frame.set_cursor_position(drawn.cursor);
             let beside = Rect {
-                y,
+                y: drawn.cursor.y,
                 height: 1,
                 ..margin
             };
             draw_sign(frame, beside, true, theme, hits);
         }
-        let place = [visible.start + 1, visible.end, rows.len()];
+        let visible = drawn.visible;
+        let place = [visible.start + 1, visible.end, drawn.rows];
         let is_optional = self.is_alone && text.text().trim().is_empty();
         let title = if is_optional {
             "You can tell the agent more"
@@ -851,10 +837,6 @@ pub(super) fn draw_alone(
         frame.render_widget(line, row);
         place(hits, row, &close);
     }
-}
-
-fn small(number: usize) -> u16 {
-    u16::try_from(number).unwrap_or(0)
 }
 
 fn draw_facts(frame: &mut Frame, area: Rect, facts: Vec<(&str, String)>, theme: Theme) {

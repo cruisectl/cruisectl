@@ -25,6 +25,25 @@ fn a_click_puts_the_cursor_into_the_text() {
     assert_eq!(typed(&ui.ctrl('s')).input.text, "One\nTwo and three");
 }
 
+/// Nobody has to hit the last letter.
+#[test]
+fn a_click_beside_or_below_the_text_goes_to_the_end_next_to_it() {
+    for (right, down, text) in [
+        (20, 0, "One\nTwo, and more\nThree"),
+        (0, 5, "One\nTwo\n, and moreThree"),
+        (20, 5, "One\nTwo\nThree, and more"),
+    ] {
+        let mut page = page(PostKind::Comment);
+        page.input.text = "One\nTwo\nThree".into();
+        let mut ui = form_with(page);
+        let (column, row) = ui.place_of("Two");
+        ui.mouse(LEFT, (column + right, row + down));
+        ui.keys(", and more");
+        let input = typed(&ui.ctrl('s')).input;
+        assert_eq!(input.text, text, "{right} right, {down} down");
+    }
+}
+
 #[test]
 fn a_click_goes_to_the_row_of_a_time() {
     let mut page = page(PostKind::Time);
