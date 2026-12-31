@@ -19,7 +19,7 @@ use super::server::Server;
 use super::socket::Socket;
 use super::{Desk, Engine};
 use crate::agent::company::PLACE;
-use crate::ai::{Environment, Host, Limits, Ollama, Programs};
+use crate::ai::{Environment, Host, Limits, Ollama, PROFILES, Programs};
 use crate::cli::VERSION;
 use crate::demo;
 use crate::engine::hosting::{Host as WorkHost, settings_in};
@@ -231,6 +231,7 @@ fn programs(paths: &Paths, demo: bool) -> Arc<dyn Programs> {
         environment: Environment::of_this_process(),
         folder: paths.data_dir.join(AI_FOLDER),
         company: PLACE.into(),
+        profiles: PROFILES.into(),
         limits: Limits::default(),
         models: Arc::new(Ollama),
     })

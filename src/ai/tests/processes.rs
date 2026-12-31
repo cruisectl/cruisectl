@@ -174,10 +174,13 @@ async fn a_program_that_answers_but_does_not_end_is_stopped() {
 #[tokio::test]
 async fn a_child_that_leaves_the_group_is_stopped() {
     for kind in Kind::ALL {
-        let fake = Fake::new(kind);
-        fake.set("behavior", "runaway");
-        ask(&fake).await.expect("should answer");
-        assert_eq!(fake.running(), 0, "{kind:?}: after the answer");
+        // Without its parent only the mark leads to it, and only Linux shows that.
+        if cfg!(target_os = "linux") {
+            let fake = Fake::new(kind);
+            fake.set("behavior", "runaway");
+            ask(&fake).await.expect("should answer");
+            assert_eq!(fake.running(), 0, "{kind:?}: after the answer");
+        }
 
         let fake = Fake::new(kind);
         fake.set("behavior", "runaway");
@@ -312,6 +315,10 @@ async fn nothing_survives_a_killed_engine() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Linux shows the mark that leads to it"
+)]
 async fn a_child_that_left_the_group_does_not_survive_a_killed_engine() {
     let fake = Fake::new(Kind::Claude);
     fake.set("behavior", "runaway");
@@ -344,6 +351,10 @@ async fn a_child_that_left_the_group_does_not_survive_a_killed_engine() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Linux shows the mark that says whose it is"
+)]
 async fn a_wrong_number_does_not_end_the_group_of_others() {
     let fake = Fake::new(Kind::Claude);
     fake.set("behavior", "stubborn");

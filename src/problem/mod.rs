@@ -52,8 +52,8 @@ pub struct Sources {
     pub variables: Variables,
     /// The files that can say which system this is, the best one first.
     pub system: Vec<PathBuf>,
-    /// The file with the version of the kernel.
-    pub kernel: PathBuf,
+    /// The file with the version of the kernel. `None` on macOS, whose own version says it.
+    pub kernel: Option<PathBuf>,
     /// Columns and rows of the terminal.
     pub size: Option<(u16, u16)>,
     /// Gets the programs that the report asks for their versions. Once the report is done,

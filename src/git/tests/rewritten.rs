@@ -184,6 +184,10 @@ async fn what_the_same_branch_has_again_is_forgotten() {
 
 /// Read as text, both names are the same.
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS has no such names for the files of Git"
+)]
 async fn branches_with_names_that_are_no_text_stay_apart() {
     let world = World::new().await;
     let names = [&b"a\xff"[..], b"a\xfe"].map(OsStr::from_bytes);

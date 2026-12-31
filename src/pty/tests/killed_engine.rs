@@ -329,6 +329,7 @@ fn is_ready(mut ready: PipeReader) -> bool {
 const QUICK: Duration = Duration::from_millis(1500);
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "a part of the sandbox for Linux")]
 fn nothing_starts_before_the_engine_says_so() {
     let (said, took) = last_steps("2", |ready, mut go| {
         assert!(is_ready(ready));
@@ -355,6 +356,7 @@ fn nothing_starts_before_the_engine_says_so() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "a part of the sandbox for Linux")]
 fn nothing_is_ready_before_it_is_tied_to_the_engine() {
     let (said, took) = last_steps("1", |ready, go| {
         assert!(!is_ready(ready));

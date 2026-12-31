@@ -35,6 +35,10 @@ async fn a_signal_is_told_from_a_code() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "there, a program only ends once its output is read"
+)]
 async fn everything_before_the_end_is_read() {
     let shell = Shell::new();
     let running = shell.start("seq 1 1000");
@@ -64,7 +68,12 @@ async fn it_has_a_terminal_with_job_control() {
     let running = shell.start("set -m; stty size; tty; sleep 1000 & jobs; kill %1");
     let (text, _) = finish(&running).await;
     assert!(text.contains("24 80"), "{text:?}");
-    assert!(text.contains("/dev/pts/"), "{text:?}");
+    let terminal = if cfg!(target_os = "macos") {
+        "/dev/ttys"
+    } else {
+        "/dev/pts/"
+    };
+    assert!(text.contains(terminal), "{text:?}");
     assert!(text.contains("Running"), "{text:?}");
 }
 
@@ -191,7 +200,11 @@ async fn no_other_child_gets_our_side_of_a_terminal() {
     let first = shell.start("echo ready; exec sleep 1000");
     read_until(&first, "ready").await;
 
-    let list = "ls -l /proc/self/fd";
+    let (list, files) = if cfg!(target_os = "macos") {
+        ("/usr/sbin/lsof -p $$", "/dev/")
+    } else {
+        ("ls -l /proc/self/fd", "/proc/")
+    };
     let (inside, _) = finish(&shell.start(list)).await;
     let mut other = std::process::Command::new("/bin/sh");
     let output = other.args(["-c", list]).output();
@@ -200,7 +213,7 @@ async fn no_other_child_gets_our_side_of_a_terminal() {
 
     assert_eq!(first.stop().await, Stopped::Gone);
     for text in [inside, outside] {
-        assert!(text.contains("/proc/"), "{text}");
+        assert!(text.contains(files), "{text}");
         assert!(!text.contains("ptmx"), "{text}");
     }
 }

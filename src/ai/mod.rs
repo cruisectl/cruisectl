@@ -199,6 +199,10 @@ pub struct Job {
     pub shape: Shape,
 }
 
+/// Where macOS keeps the profiles of an organization, for all users, and in a folder of each
+/// user for this one. Other systems have no such folder.
+pub const PROFILES: &str = "/Library/Managed Preferences";
+
 /// Where and how long programs run.
 pub struct Host {
     pub environment: Environment,
@@ -207,6 +211,8 @@ pub struct Host {
     pub folder: PathBuf,
     /// Where the programs look for what an organization has set on this computer.
     pub company: PathBuf,
+    /// The same for profiles of macOS: [`PROFILES`].
+    pub profiles: PathBuf,
     pub limits: Limits,
     /// Says whether a model of Ollama runs on this computer.
     pub models: Arc<dyn Models>,
