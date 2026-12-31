@@ -59,7 +59,7 @@ use script::Script;
 
 use super::collector::{is_in, merged};
 use super::names::{is_folder_of_tests, is_of_tests};
-use super::other_tests::OtherTests;
+use super::other_languages::OtherTests;
 use super::reading::{Place, Reading, extension, file_name, folders};
 use super::said;
 use super::scan::{BYTES, Scan, Tongue};

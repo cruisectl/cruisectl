@@ -1,8 +1,8 @@
 # Keys and commands
 
-## Keys
+The most important keys, and all commands. In cruisectl, `?` shows every key and begins with what is possible on the page you are on.
 
-The most important keys. Press `?` in cruisectl for all of them. It begins with how to move and with what is possible on the page you are on.
+## Keys
 
 | Key | What it does |
 |---|---|
@@ -66,35 +66,67 @@ The most important keys. Press `?` in cruisectl for all of them. It begins with 
 | `:` | Type a command |
 | `?` | Show all keys |
 
-These moves are the same in lists, on the board, in a story, on a page such as a log, in the text of a report and in a terminal while you don't type in it. `Ctrl+Down` goes to the next group of a list, the next column of the board, the next file in the Changes tab and the end of a paragraph elsewhere. `Ctrl+e` and `Ctrl+y` move what you see, and the cursor stays on its row as long as that is in view.
+## Move around
 
-`Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. It also finds words that other programs use, such as `inbox` or `diff`. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
+These moves are the same in lists, on the board, in a story, on a page such as a log, in the text of a report and in a terminal while you don't type in it.
 
-After `g`, the last line shows where the next key leads, and you can click it. `Esc` leads back to the screen from before, and to the story that was open there. If a filter or a selection is on, `Esc` ends that first.
+- **A number before a key** repeats a move: `7j` goes down 7 times, and `7G` or `:7` goes to line 7.
+- **`Ctrl+Down`** goes to the next group of a list, the next column of the board, the next file in the Changes tab and the end of a paragraph elsewhere.
+- **`Ctrl+e` and `Ctrl+y`** move what you see, and the cursor stays on its row as long as that is in view.
+- **After `g`,** the last line shows where the next key leads, and you can click it.
 
-`Tab` and `Shift+Tab` go along the names in the first lines and start again at the other end: the screens above a list, the tabs above an open story. `gt` and `gT` do the same, and a number names the place: `3gt` opens the third one. In a story, `h` and `l` go to the tab beside too, and the digit alone is enough. In the Changes, Review and Checks tabs of a story with several pull requests, `h` and `l` go from one pull request to the other instead, and in the Changes tab through the work folders of its agents too.
+### Screens and tabs
 
-`Ctrl+o` goes one step back, as `Esc` does, but leaves a filter, a selection or a search on. `Alt+Right` goes forward again, step by step, to the stories, screens and terminals that you came back from, and a story opens where you were reading. The help and pages such as a log don't open again. A number says how many steps. Once you open something else, there is nothing to go forward to.
+`Tab` and `Shift+Tab`, or `gt` and `gT`, go along the screens, or along the tabs of an open story. They start again at the other end. A number names the place: `3gt` opens the third one.
 
-Many terminals send the same for `Ctrl+i` and `Tab`. There, `Alt+Right` goes forward. If you press `Ctrl+i` or `Tab` right after `Ctrl+o`, the last line tells you so, and nothing else happens until you press it again. In forms, `Ctrl+i` is always `Tab`.
+In a story, `h` and `l` go to the tab beside too, and the digit alone is enough. In the Changes, Review and Checks tabs of a story with several pull requests, `h` and `l` go from one pull request to the other instead. In the Changes tab, they also go through the work folders of its agents.
 
-A question lies below what it is about, and each answer says what it does, such as **Merge** or **Not now**. `Up` and `Down` go to an answer and `Enter` gives it. The key at the right gives it at once: `y` does what the question asks about, and `n` doesn't. The cursor never starts on `y`, and `Esc` never means it. If the text is longer than the window, `Down` reads on first, and `y` counts only after the end.
+### Back and forward
+
+- **`Esc`** ends a filter or a selection first, and then leads back to the screen and the story from before.
+- **`Ctrl+o`** goes one step back too, but leaves a filter, a selection or a search on.
+- **`Alt+Right`** goes forward again, to the stories, screens and terminals that you came back from. The help and pages such as a log don't open again. Once you open something else, there is nothing to go forward to.
+
+A number says how many steps. Many terminals send the same for `Ctrl+i` and `Tab`; there, use `Alt+Right`. If you press `Ctrl+i` or `Tab` right after `Ctrl+o`, the last line tells you so, and nothing else happens until you press it again. In forms, `Ctrl+i` is always `Tab`.
+
+### What needs you
 
 `gn` opens the first story, pull request or run under **Needs you** in My work and says why it is there. Press it again for the next one. `Esc` leads back to where you began. In a pane with a program, the program goes on without its pane, and `Esc` leads to the list of agents.
 
-A number before a key repeats a move: `7j` goes down 7 times, and `7G` or `:7` goes to line 7.
+### The menu
 
-On the board, `/@lena` shows the cards of one person and `/@me` your own. More words after the name search in these cards.
+`Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. It also finds words that other programs use, such as `inbox` or `diff`. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
 
-In the Review tab, `c` answers the comment under the cursor, `a` resolves its conversation or opens it again, and `x` rejects a comment of an AI with a reason. [Comments on a pull request](pull-requests.md#comments-on-a-pull-request) says more. On [what an AI prepared](pull-requests-with-ai.md#answers-prepared-by-an-ai), `c` opens the form with its draft, and `x` puts it away or brings it back.
+### Answer a question
 
-On a pull request, `a` approves the code, `x` asks for changes and `p` sends it to the team. In its Changes tab, `c` writes a note on the selected lines, `d` shows only what is new since you last looked, and `e` opens the file in your own [editor](pull-requests.md#the-changes-of-a-pull-request). On a [hint](pull-requests-with-ai.md#hints-for-a-review) of an AI, `c` turns it into a note and `x` puts it away or brings it back. There is a page with [the whole way](pull-requests.md#from-a-branch-to-a-merge).
+A question lies below what it is about, and each answer says what it does, such as **Merge** or **Not now**. `Up` and `Down` go to an answer and `Enter` gives it.
 
-In a story, `Enter` also opens the link in the selected row, and `Esc` then goes back to the story before.
+The key at the right gives it at once: `y` does what the question asks about, and `n` doesn't. The cursor never starts on `y`, and `Esc` never means it. If the text is longer than the window, `Down` reads on first, and `y` counts only after the end.
 
-Above an open story stand the way back, its title and its state, and what else needs you. A click on the name before the title leads back. A form over it hides the tabs. In a narrow pane, only the open tab has its name.
+## Keys on some pages
 
-The Overview tab begins with what needs you, the next step with its key, and what others do. "Next" instead of "Needs you" means that nobody waits for it. `Enter` on that step does it. On a criterion, `Enter` opens [its proof](follow-agents.md#what-shows-that-a-criterion-is-met): the file as the reviewed commit has it, or the log of the check. Without a proof, it goes to the reason.
+Some keys do what fits the page:
+
+| Where | Key | What it does |
+|---|---|---|
+| Board | `/@lena`, `/@me` | Shows the cards of one person, or your own. More words after the name search in these cards |
+| Story | `Enter` | Opens the link in the selected row. `Esc` then goes back to the story before |
+| Overview | `Enter` | Does the next step, or opens [the proof](follow-agents.md#what-shows-that-a-criterion-is-met) of a criterion: the file as the reviewed commit has it, or the log of the check. Without a proof, it goes to the reason |
+| Pull request | `a`, `x`, `p` | Approves the code, asks for changes, sends it to the team |
+| Changes | `c` | Writes a note on the selected lines |
+| Changes | `d` | Shows only what is new since you last looked |
+| Changes | `e` | Opens the file in your own [editor](review.md#the-changes-of-a-pull-request) |
+| Changes, on a [hint](pull-requests-with-ai.md#hints-for-a-review) of an AI | `c`, `x` | Turns it into a note, puts it away or brings it back |
+| Review | `c` | Answers [the comment](review.md#comments-on-a-pull-request) under the cursor |
+| Review | `a` | Resolves its conversation or opens it again |
+| Review | `x` | Rejects a comment of an AI with a reason |
+| Review, on [what an AI prepared](pull-requests-with-ai.md#answers-prepared-by-an-ai) | `c`, `x` | Opens the form with its draft, puts it away or brings it back |
+
+The Overview tab begins with what needs you, the next step with its key, and what others do. "Next" instead of "Needs you" means that nobody waits for it.
+
+[From a branch to a merge](pull-requests.md#from-a-branch-to-a-merge) shows the whole way of a pull request.
+
+## Commands
 
 | Command | What it does |
 |---|---|
@@ -135,7 +167,7 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:report text` | Let an AI [turn the open page into sentences](reports.md#a-report-as-text), show them, or stop that |
 | `:demo` | Slides about what was finished in the sprint. `:demo 2026-12-01 2026-12-14` takes other days |
 | `:demo save` | Save the slides in a file. `:demo save demo.pptx` makes a PowerPoint file, `:demo save demo.md` a text |
-| `:demo text` | Let an AI [write what is on the slides](reports.md#slides-for-a-demo), or stop that |
+| `:demo text` | Let an AI [write what is on the slides](slides.md#let-an-ai-write-the-text), or stop that |
 | `:connect` | Close cruisectl and open [the setup](setup.md) of Jira, repos, GitHub and agents; the engine keeps running |
 | `:sync` | Get new data now |
 | `:mute` | Get no notifications and sounds until you type it again |
@@ -146,9 +178,13 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:qa` | Close cruisectl, whatever is open; the engine keeps running |
 | `:shutdown` | Stop the engine |
 
-Other words that Vim users know work as well: `:w` saves the report or the slides on the screen, `:wq` and `:x` are `:q` where nothing has to be saved first, `:close` closes without ever ending cruisectl, `:noh` ends a filter, `:u` undoes, `:e` edits, `:term` opens a shell and `:tabnew` a tab of panes.
+### Words from Vim
 
-While you type a line, `Home` or `Ctrl+a` goes to its start and `End` or `Ctrl+e` to its end. In a form that opens your editor with `Ctrl+e`, only `End` does. `Ctrl+w` deletes a word and `Ctrl+u` everything before the cursor.
+These work as well: `:w` saves the report or the slides on the screen, `:wq` and `:x` are `:q` where nothing has to be saved first, `:close` closes without ever ending cruisectl, `:noh` ends a filter, `:u` undoes, `:e` edits, `:term` opens a shell and `:tabnew` a tab of panes.
+
+### While you type
+
+In a line, `Home` or `Ctrl+a` goes to its start and `End` or `Ctrl+e` to its end. In a form that opens your editor with `Ctrl+e`, only `End` does. `Ctrl+w` deletes a word and `Ctrl+u` everything before the cursor.
 
 ## Your own keys
 
@@ -161,7 +197,9 @@ undo = ["U"]
 go_to_log = ["g h"]
 ```
 
-A key that you set replaces the default keys of that action. If it is the default key of another action, that action loses it. The help (`?`) then says `no key` if it has none left, and you still find it in the menu and with `:menu`. Two actions of your own can't share a key, and `back` and `command` always need one. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
+A key that you set replaces the default keys of that action. If it is the default key of another action, that action loses it. The help (`?`) then says `no key` if it has none left, and you still find it in the menu and with `:menu`.
+
+Two actions of your own can't share a key, and `back` and `command` always need one. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
 
 ### Keys that other programs take
 

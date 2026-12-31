@@ -10,6 +10,7 @@ use super::open_code::{BUILD, KEY, Open, open_job};
 use super::*;
 use crate::agent::agents::Care;
 use crate::ai::Program;
+use crate::pty::HomeLock;
 
 const SAID: &str = "The total now has the discount.";
 
@@ -111,10 +112,12 @@ async fn a_new_engine_knows_the_logins_of_a_step_that_was_cut_off() {
             let (_, copy, _) = open_home(&folders, &WORK, CONVERSATION).expect("a home");
             write(&copy.home().join(".credentials.json"), &a_login("renewed"));
             let people = Arc::clone(&stage.people) as _;
+            let lock = copy.lock();
             let mut keeper = Keeper::new(copy, people, Arc::default(), Duration::ZERO);
             if has_looked {
                 keeper.look(false).await;
             }
+            lock.let_go().expect("unlock");
             drop(keeper);
             stage.people.is_silent(is_silent);
             if has_new_login {
@@ -147,9 +150,11 @@ async fn a_renewed_login_that_can_not_be_noted_is_noted_later() {
     fs::remove_file(&notes).expect("remove");
     fs::create_dir(&notes).expect("create");
     let people = Arc::clone(&stage.people) as _;
+    let lock = copy.lock();
     let keeper = Keeper::new(copy, people, Arc::default(), Duration::ZERO);
 
     assert!(Box::new(keeper).finish().await.is_left);
+    lock.let_go().expect("unlock");
     new_runner(&stage).settle_logins(Program::Claude).await;
     assert_eq!(
         (stage.counts(), stage.copies()),
@@ -165,12 +170,14 @@ async fn a_renewed_login_that_can_not_be_noted_is_noted_later() {
 }
 
 /// A step in its home, and the file with its login.
-fn step(stage: &Stage) -> (Keeper, PathBuf) {
+fn step(stage: &Stage) -> (Keeper, PathBuf, HomeLock) {
     let folders = prepare(&stage.data, Program::Claude).expect("folders");
     let (_, copy, _) = open_home(&folders, &WORK, CONVERSATION).expect("a home");
     let file = copy.home().join(".credentials.json");
     let (people, seen) = (Arc::clone(&stage.people), Arc::clone(&stage.runner.seen));
-    (Keeper::new(copy, people, seen, Duration::ZERO), file)
+    let lock = copy.lock();
+    let keeper = Keeper::new(copy, people, seen, Duration::ZERO);
+    (keeper, file, lock)
 }
 
 /// A login without its second token.
@@ -197,7 +204,7 @@ async fn a_login_counts_also_if_nobody_asks_whose_it_is() {
         let stage = Stage::new();
         stage.people.belongs("renewed", "sam");
         stage.people.belongs("strange", "mallory");
-        let (mut keeper, file) = step(&stage);
+        let (mut keeper, file, _) = step(&stage);
         for login in before {
             write(&file, &login);
             keeper.look(false).await;
@@ -223,7 +230,7 @@ async fn a_login_counts_also_if_nobody_asks_whose_it_is() {
 #[tokio::test]
 async fn an_agent_can_not_leave_half_logins_all_the_time() {
     let stage = Stage::new();
-    let (mut keeper, file) = step(&stage);
+    let (mut keeper, file, _) = step(&stage);
     for number in 0..25 {
         write(&file, &half(&number.to_string()));
         let verdict = if number < 20 {
@@ -242,7 +249,7 @@ async fn an_agent_can_not_leave_half_logins_all_the_time() {
 async fn a_strange_login_that_can_not_be_noted_is_still_strange() {
     let stage = Stage::new();
     stage.people.belongs("strange", "mallory");
-    let (mut keeper, file) = step(&stage);
+    let (mut keeper, file, lock) = step(&stage);
     write(&file, &a_login("strange"));
     assert_eq!(keeper.look(false).await, Verdict::Foreign);
     write(&file, &a_login("renewed"));
@@ -258,6 +265,7 @@ async fn a_strange_login_that_can_not_be_noted_is_still_strange() {
         (finished.verdict, finished.is_left),
         (Verdict::Foreign, true)
     );
+    lock.let_go().expect("unlock");
     fs::remove_dir(&notes).expect("remove");
     write(&notes, &before);
     new_runner(&stage).settle_logins(Program::Claude).await;
@@ -268,10 +276,11 @@ async fn a_strange_login_that_can_not_be_noted_is_still_strange() {
 #[tokio::test]
 async fn many_more_values_hide_no_login_of_a_step_that_was_cut_off() {
     let stage = Stage::new();
-    let (keeper, file) = step(&stage);
+    let (keeper, file, lock) = step(&stage);
     let more: Vec<_> = (0..25).map(|number| a_token(&number.to_string())).collect();
     let more = format!(r#"{{"tokens":["{}"],"#, more.join(r#"",""#));
     write(&file, &a_login("renewed").replacen('{', &more, 1));
+    lock.let_go().expect("unlock");
     drop(keeper);
     write(&stage.login(), &a_login("another"));
 
@@ -474,7 +483,7 @@ async fn nothing_of_a_former_agent_goes_while_one_runs() {
     assert!(work.join(CONVERSATION.to_string()).exists());
     assert!(all.join("login/.credentials.json").exists());
 
-    drop(lock);
+    lock.let_go().expect("unlock");
     runner.settle_all_logins().await;
     assert!(!work.join(CONVERSATION.to_string()).exists());
     assert!(!all.join("login").exists());

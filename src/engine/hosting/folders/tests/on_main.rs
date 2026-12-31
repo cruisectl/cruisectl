@@ -157,7 +157,7 @@ async fn a_stopped_run_leaves_nothing() {
 #[tokio::test]
 async fn what_the_settings_lack_is_said_before_anything_else() {
     let no_folder = "test = \"true\"\ntools = [\"/there/is/no/such/tool\"]";
-    let no_command = super::super::main_tests::NO_COMMAND;
+    let no_command = super::super::on_main::NO_COMMAND;
     for (more, expected) in [("", no_command), (no_folder, "/there/is/no/such/tool")] {
         let site = Site::with(more).await;
         std::fs::remove_dir_all(site.world.path("remote")).expect("delete");
@@ -191,7 +191,7 @@ async fn what_is_taken_out_while_the_copy_is_made_is_not_run() {
     let Some(site) = site("").await else { return };
     let folders = site.with_a_change_during_the_copy("test = \"echo meters\"", "");
     let why = run_with(&folders).await.map(drop).expect_err("gone").why;
-    assert_eq!(why, super::super::main_tests::NO_COMMAND);
+    assert_eq!(why, super::super::on_main::NO_COMMAND);
     assert_eq!(site.temps(), 0);
 }
 

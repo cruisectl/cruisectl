@@ -101,7 +101,7 @@ mod dependencies;
 mod differ;
 mod difference;
 mod digest;
-mod doc_tests;
+mod doc_examples;
 mod doubt;
 mod ends;
 mod examples;
@@ -130,8 +130,7 @@ mod moved;
 mod named;
 mod names;
 mod numbers;
-mod old_tests;
-mod other_tests;
+mod other_languages;
 mod prints;
 mod python;
 mod python_lines;
@@ -155,6 +154,7 @@ mod strength;
 mod tree;
 mod truth;
 mod unreached;
+mod untouched;
 mod used;
 mod whole;
 mod words;
@@ -172,13 +172,13 @@ pub use change::{
 pub use classes::classes_around;
 pub use controls::{controls_checks, is_manifest};
 pub use generated::is_generated;
-pub use old_tests::changes_old_tests;
 pub use search::{Budget, can_have_tests, tests_named};
 pub use seen::{Agreed, SeenChange, WeakChange};
+pub use untouched::changes_old_tests;
 pub use used::{NotRead, UsedByChecks, WantedTexts};
 
 use code::Code;
-use other_tests::OtherTests;
+use other_languages::OtherTests;
 use snapshots::Snapshots;
 
 /// How many findings of one file are named one by one.

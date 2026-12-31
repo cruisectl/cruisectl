@@ -4,8 +4,8 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::first_tests::FirstTests;
 use super::outside::{TestRun, Tested};
+use super::read_first::FirstTests;
 use crate::agent::{TestStop, is_unittest_sum, surely_passed};
 use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::pr_text::TestsRun;

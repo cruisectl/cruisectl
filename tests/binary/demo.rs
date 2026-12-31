@@ -96,22 +96,30 @@ fn a_moved_card_is_still_there_after_a_restart_of_the_ui() {
     ui.quit();
 }
 
-/// The keys from "The demo" in the first steps, in the smallest window.
+/// The keys from the numbered list in the first steps, in the smallest window.
 #[test]
 fn the_first_steps_in_the_guide_work() {
     let steps = include_str!("../../docs/first-steps.md");
     let steps = steps
         .lines()
-        .find(|line| line.starts_with("The demo needs"));
+        .filter(|line| line.starts_with(|first: char| first.is_ascii_digit()));
     let steps: Vec<_> = steps
-        .expect("the steps")
-        .split('`')
-        .skip(1)
-        .step_by(2)
+        .flat_map(|step| step.split('`').skip(1).step_by(2))
         .collect();
     assert_eq!(
         steps,
-        [":board", "L", "u", "PAY-133", "l", "j", "L", ":q"],
+        [
+            ":board",
+            "Enter",
+            "L",
+            "u",
+            "PAY-133",
+            "l",
+            "j",
+            "L",
+            ":ai pay by invoice",
+            ":q"
+        ],
         "this test presses these keys"
     );
     let home = Home::new();
@@ -126,6 +134,10 @@ fn the_first_steps_in_the_guide_work() {
     ui.wait_for(&["❯ ○ PAY-133"]);
     ui.press("L");
     ui.wait_for(&["PAY-133 needs one more approval first."]);
+    ui.command(":ai pay by invoice");
+    ui.wait_for(&["May Claude Code write stories for PAY?"]);
+    ui.answer("y");
+    ui.wait_for(&["Created PAY-", "written by Claude Code. u takes it back."]);
     ui.quit();
 }
 
