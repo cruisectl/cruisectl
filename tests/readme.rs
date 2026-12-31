@@ -303,13 +303,13 @@ const LONG_PAGES: [&str; 18] = [
     "work-folders.md",
 ];
 
-/// The lines of a page that are text, with their numbers. Code and tables are left out.
+/// The lines of a page with their numbers, without code.
 fn text_lines(page: &str) -> impl Iterator<Item = (usize, &str)> {
     let mut is_code = false;
     (1..).zip(page.lines()).filter(move |(_, line)| {
         let is_fence = line.trim_start().starts_with("```");
         is_code ^= is_fence;
-        !is_code && !is_fence && !line.starts_with('|')
+        !is_code && !is_fence
     })
 }
 
@@ -318,7 +318,7 @@ fn text_lines(page: &str) -> impl Iterator<Item = (usize, &str)> {
 fn no_paragraph_is_too_long() {
     for page in pages() {
         let text = fs::read_to_string(&page).expect("a page");
-        let mut lines = text_lines(&text);
+        let mut lines = text_lines(&text).filter(|(_, line)| !line.starts_with('|'));
         let long = lines.find(|(_, line)| line.split_whitespace().count() > 100);
         let name = page.file_name().expect("a name").to_string_lossy();
         if LONG_PAGES.contains(&name.as_ref()) {

@@ -16,12 +16,12 @@ How to see what agents do by themselves, answer them, and take their work over.
 | `t` | [Take over by hand](#take-over-by-hand), or hand the work back, each after a question |
 | `S` | Open a shell in the work folder that you have taken over |
 | `p` | [Send the pull request to the team](#send-it-to-the-team) |
-| `r` | Check the story again while cruisectl asks whether it is ready, or have the planned checks tried again. Otherwise, have Copilot asked for a review again, after a question |
+| `r` | Check the story again while cruisectl asks whether it is ready, or have the planned checks tried again. Otherwise, have Copilot asked for a review again. Both after a question, because they can cost money |
 | `A` | Go on without Copilot in this story, after a question |
 | `O` | Call it good enough, once the rounds are used up and something important is still open. You see all of it first, and others can read your reason in the pull request |
 | `x` | [Drop the work](#drop-the-work), or take a story that has ended off the list |
 
-They work on the Agent tab. `a` after a pause and `p` also work in `:queue`.
+They work on the Agent tab, and most of them in `:queue` too. cruisectl tells you if you have to open the story first, for example to answer a question.
 
 ## Answer a question
 
@@ -33,6 +33,11 @@ In these cases, `a` opens a page where you decide:
 - Two agents [can't agree on a finding](agent-checks.md#when-the-agents-disagree).
 - The agent did nothing about [a note of yours](#notes-on-lines).
 - The title or the description of the pull request is wrong.
+- A merge [may lack something](agent-checks.md#decide-what-may-be-missing) of the main branch.
+- A comment of an AI [waits for you](agent-checks.md#when-cruisectl-asks-you-first).
+- The agents can't agree on a fault from a [trial of the app](try-the-app.md).
+
+For other questions, `a` goes on with the work, after a question.
 
 If you have logged in to GitHub as somebody else since you handed the story over, cruisectl asks whether the work goes on as that login.
 

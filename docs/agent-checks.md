@@ -8,7 +8,7 @@ What happens with the change of an agent that [works by itself](agents.md), unti
 4. The first agent repairs [checks that fail on GitHub](#checks-that-fail-on-github), and fixes or rejects the [comments of AIs](#comments-on-github).
 5. If you have set it up, an agent [tries the app](try-the-app.md) at the end.
 
-This repeats until nothing important is open or the rounds are used up. When cruisectl needs a decision, `a` on the Agent tab opens a page for it.
+This repeats until nothing important is open or the rounds are used up. For most decisions, `a` on the Agent tab opens a page.
 
 **Every commit takes all that has changed in the work folder,** also what you changed there yourself, but nothing that Git ignores. Then it is pushed, and cruisectl can't take it back. Move away what doesn't belong in the pull request, such as notes or a password, before you go on or tell the agent something.
 
@@ -110,7 +110,7 @@ Each commit gets one request, and `r` sends another one. If somebody else has as
 
 | What happens | What cruisectl does |
 |---|---|
-| You have no quota left, or Copilot isn't switched on | It isn't asked any more for this story, until you press `r` |
+| GitHub refuses, because you have no quota left or Copilot isn't switched on | It isn't asked any more for this story, until you press `r` |
 | Copilot says that it couldn't do the review | This commit gets none, and the next one asks again |
 | Copilot says that it met an error | One more request goes out |
 | GitHub is busy | It asks a few more times, with at least ten minutes in between |
@@ -198,7 +198,7 @@ The page shows up to ten answers, those of people who may change the repo first,
 
 ### If you have answered on GitHub
 
-If you have answered in the same thread after the others, and cruisectl could read all of it, it doesn't ask. The agent gets your answer, and has to reject the comment if you say that it should stay as it is. It can misread that. So if it calls such a comment fixed, the step on the Agent tab shows the comment and the newest answer: look whether the change is right.
+If you have answered in the same thread after the others and after the last change of the comment, and cruisectl could read all of it, it doesn't ask. The agent gets your answer, and has to reject the comment if you say that it should stay as it is. It can misread that. So if it calls such a comment fixed, the step on the Agent tab shows the comment and the newest answer: look whether the change is right.
 
 People who may change the repo can also change your answer. Then it doesn't count as your word any more, and cruisectl asks you.
 
