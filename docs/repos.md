@@ -137,7 +137,7 @@ The connections go straight to the internet and don't use your own proxy.
 
 The settings that a company has put on this computer for all users, in `/etc/claude-code`, `/etc/opencode`, `/etc/codex`, `/etc/antigravity` or `/etc/github-copilot`, count for agents too. If they can allow or start more than cruisectl does, such as a hook, a server or a plugin, no agent starts with that program, and the message names the setting and the file. Settings that only forbid more stop nothing, apart from a few that agents can't work with, such as Claude Code's own sandbox: it can't start inside the one of cruisectl. Antigravity CLI and GitHub Copilot CLI don't take these settings in the sandbox, so with them an agent only starts if there are none. When you hand over a story, cruisectl looks at this first, also for the program that reviews.
 
-Codex doesn't write or check stories either (`:ai`, `:improve` and `:ready`) if the files in `/etc/codex` could give it more than cruisectl allows, such as a server or a web search. Hooks don't stop it, and you read about them before you agree.
+Codex doesn't write or check stories either (`:ai`, `:improve` and `:ready`) if the files in `/etc/codex` could give it more than cruisectl allows, such as a server or a web search. Hooks don't stop it, and you read about them before you agree. On macOS, a configuration profile for Codex always stops it, because cruisectl can't read what it allows.
 
 A company can also set this in its account at Claude. Claude Code gets that only when it starts, so cruisectl can't look at it first. Hooks and rules from there count for agents, also if they allow more. The sandbox holds in any case.
 

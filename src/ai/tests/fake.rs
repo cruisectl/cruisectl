@@ -203,6 +203,7 @@ impl Fake {
                 .collect(),
             folder: self.path("runs"),
             company: self.path("etc"),
+            profiles: self.path("profiles"),
             limits: self.limits,
             models: self.ollama.clone(),
         }
