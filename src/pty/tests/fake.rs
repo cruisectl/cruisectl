@@ -391,8 +391,21 @@ impl Shell {
     }
 
     /// The processes of this shell, also those that it detached.
+    #[cfg(target_os = "linux")]
     pub fn all(&self) -> Vec<u32> {
         with_variable(&format!("LC_NAME={}", self.folder.path().display()))
+    }
+
+    /// The same where variables can't be read: all of them stay in its folder.
+    #[cfg(not(target_os = "linux"))]
+    pub fn all(&self) -> Vec<u32> {
+        let folder = self.folder.path().canonicalize().expect("a path");
+        let mut list = std::process::Command::new("/usr/sbin/lsof");
+        let list = list.args(["-w", "-t", "-a", "-d", "cwd", "--"]).arg(folder);
+        let list = list.output().expect("should run").stdout;
+        let list = String::from_utf8(list).expect("numbers");
+        let ids = list.lines().map(|id| id.parse().expect("a number"));
+        ids.collect()
     }
 }
 
@@ -405,6 +418,23 @@ impl Drop for Shell {
             let _ = id.map(|id| kill_process(id, Signal::KILL));
         }
     }
+}
+
+/// With which words it was started. Empty if it has ended.
+#[cfg(target_os = "linux")]
+pub fn command_line(id: u32) -> String {
+    let line = fs::read(format!("/proc/{id}/cmdline")).unwrap_or_default();
+    let line = String::from_utf8_lossy(&line).replace('\0', " ");
+    line.trim_end().to_string()
+}
+
+/// With which words it was started. Empty if it has ended.
+#[cfg(not(target_os = "linux"))]
+pub fn command_line(id: u32) -> String {
+    let mut line = std::process::Command::new("/bin/ps");
+    let line = line.args(["-ww", "-o", "command=", "-p", &id.to_string()]);
+    let line = line.output().expect("should run").stdout;
+    String::from_utf8_lossy(&line).trim_end().to_string()
 }
 
 /// The numbers of all processes with this variable.

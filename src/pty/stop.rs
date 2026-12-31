@@ -293,7 +293,7 @@ mod tests {
     use super::*;
     use crate::family::Process;
     use crate::family::fake::{
-        LINK, Link, Started, finish_searches, hold_searches, process, slow_runtime,
+        LINK, Link, Started, finish_searches, hold_searches, in_own_session, process, slow_runtime,
     };
 
     /// A shell with a `LINK`, of which neither ends when it is hung up.
@@ -311,8 +311,8 @@ mod tests {
             let terminal = "/dev/null";
             let script = format!("trap '' HUP; exec 3<&0; ({LINK}) & echo $!; wait");
             let (mut link, input, output) = Link::new();
-            let mut command = Command::new("setsid");
-            command.args(["sh", "-c", &script]).stdin(input);
+            let mut command = Command::from(in_own_session(&script));
+            command.stdin(input);
             command.stdout(output).stderr(Stdio::null());
             let child = command.spawn().expect("start");
             // Or else the output would never end.
@@ -405,8 +405,7 @@ mod tests {
     async fn what_was_found_before_is_killed_first_if_the_runtime_ends() {
         static KILLED: Mutex<Vec<i32>> = Mutex::new(Vec::new());
         let script = "trap '' HUP; for _ in 1 2; do sleep 1000 & echo $!; done; wait";
-        let mut command = Command::new("setsid");
-        command.args(["sh", "-c", script]);
+        let mut command = Command::from(in_own_session(script));
         command.stdin(Stdio::null()).stdout(Stdio::piped());
         // A shell closes the input of a new job for a moment. Without this, the job
         // would look detached then.

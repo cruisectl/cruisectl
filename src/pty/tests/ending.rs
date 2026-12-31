@@ -14,25 +14,25 @@ use tokio::sync::oneshot;
 use super::super::start::start_sending;
 use super::super::*;
 use super::fake::{
-    Fake, Other, Shell, finish, has_sandbox, read_until, temp_dir, wait_until, with_variable,
+    Fake, Other, Shell, command_line, finish, has_sandbox, read_until, temp_dir, wait_until,
+    with_variable,
 };
+use crate::family::fake::SETSID;
+use crate::family::processes;
 
 const FOLDER: &str = "CRUISECTL_TEST_PTY_FOLDER";
 /// One that ends with its terminal, one that doesn't want to, and two that the
 /// user detached.
-const CHILDREN: &str = "sleep 1001 & (trap '' HUP TERM INT; while :; do sleep 1; done) & \
-    nohup sleep 1002 >/dev/null 2>&1 & setsid sleep 1003 & ";
+fn children() -> String {
+    format!(
+        "sleep 1001 & (trap '' HUP TERM INT; while :; do sleep 1; done) & \
+         nohup sleep 1002 >/dev/null 2>&1 & {SETSID} sleep 1003 & "
+    )
+}
 
 /// The command lines of what is left of a shell, in order.
 fn left(shell: &Shell) -> Vec<String> {
-    let line = |id: u32| {
-        let line = fs::read(format!("/proc/{id}/cmdline")).unwrap_or_default();
-        String::from_utf8_lossy(&line)
-            .replace('\0', " ")
-            .trim_end()
-            .to_string()
-    };
-    let mut all: Vec<_> = shell.all().into_iter().map(line).collect();
+    let mut all: Vec<_> = shell.all().into_iter().map(command_line).collect();
     all.sort();
     all
 }
@@ -50,7 +50,7 @@ async fn all_run(shell: &Shell) {
 #[tokio::test]
 async fn a_shell_ends_like_in_any_terminal() {
     let shell = Shell::new();
-    let running = shell.start(&format!("{CHILDREN} exec sleep 1000"));
+    let running = shell.start(&format!("{} exec sleep 1000", children()));
     all_run(&shell).await;
     let start = Instant::now();
 
@@ -66,7 +66,7 @@ async fn a_shell_ends_like_in_any_terminal() {
 #[tokio::test]
 async fn a_shell_that_ends_by_itself_leaves_the_same() {
     let shell = Shell::new();
-    let running = shell.start(&format!("{CHILDREN} read -r _; exit 3"));
+    let running = shell.start(&format!("{} read -r _; exit 3", children()));
     all_run(&shell).await;
     running.write(b"\r").expect("should write");
     assert_eq!(finish(&running).await.1, Ended::Code(3));
@@ -90,7 +90,7 @@ async fn jobs_in_the_background_hear_that_the_shell_is_gone() {
 #[tokio::test]
 async fn a_dropped_shell_ends_at_once() {
     let shell = Shell::new();
-    let running = shell.start(&format!("{CHILDREN} exec sleep 1000"));
+    let running = shell.start(&format!("{} exec sleep 1000", children()));
     all_run(&shell).await;
     let start = Instant::now();
     drop(running);
@@ -104,7 +104,7 @@ async fn an_agent_can_not_detach_anything() {
         return;
     }
     let fake = Fake::new();
-    let script = format!("{CHILDREN} : >\"$TMPDIR/ready\"; exec sleep 1000");
+    let script = format!("{} : >\"$TMPDIR/ready\"; exec sleep 1000", children());
     for is_dropped in [false, true] {
         let mut launch = fake.launch(&script, fake.agent());
         let mark = fake.root.display().to_string();
@@ -127,15 +127,16 @@ async fn an_agent_can_not_detach_anything() {
 #[tokio::test]
 async fn what_detaches_itself_at_the_end_stays() {
     let shell = Shell::new();
-    let job = "trap \"exec $1 $2 </dev/null >/dev/null 2>&1\" HUP; echo >ready-$1; \
+    let job = "trap \"exec $2 $3 </dev/null >/dev/null 2>&1\" HUP; echo >ready-$1; \
                while :; do sleep 0.05; done";
     fs::write(shell.path("job"), job).expect("should write");
     // With a group of their own, they only hear of the end from us. They may not lead
     // it, or else `setsid` would go on as another process.
-    let mut launch = shell.launch(
-        "set -m; (sh ./job setsid 'sleep 1002' & wait) & (sh ./job nohup 'sleep 1003' & wait) & \
-         trap '' HUP; while :; do sleep 0.05; done",
-    );
+    let mut launch = shell.launch(&format!(
+        "set -m; (sh ./job setsid \"{SETSID}\" 'sleep 1002' & wait) & \
+         (sh ./job nohup nohup 'sleep 1003' & wait) & \
+         trap '' HUP; while :; do sleep 0.05; done"
+    ));
     launch.program = "/bin/bash".into();
     let running = start(launch).expect("should start");
     let is_ready = |job| shell.path(job).exists();
@@ -224,12 +225,8 @@ async fn children_without_parents_are_found_in_the_session() {
 
 /// How many processes have this in their command line.
 fn with_argument(text: &str) -> usize {
-    let entries = std::fs::read_dir("/proc").expect("Linux");
-    let lines = entries.filter_map(|entry| {
-        let line = std::fs::read(entry.ok()?.path().join("cmdline")).ok()?;
-        Some(String::from_utf8_lossy(&line).into_owned())
-    });
-    lines.filter(|line| line.contains(text)).count()
+    let ids = processes().into_iter().map(|one| one.id.unsigned_abs());
+    ids.filter(|id| command_line(*id).contains(text)).count()
 }
 
 #[tokio::test]
@@ -347,7 +344,7 @@ async fn the_thread_that_starts_an_agent_may_end() {
 async fn engine_that_gets_killed() {
     let mark = std::env::var(FOLDER).expect("set by the next test");
     let fake = Fake::new();
-    let script = format!("{CHILDREN} exec sleep 1000");
+    let script = format!("{} exec sleep 1000", children());
     let mut launch = fake.launch(&script, fake.agent());
     launch.env.push(("LC_NAME".into(), mark));
     finish(&start(launch).expect("should start")).await;

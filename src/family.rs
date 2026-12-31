@@ -1,10 +1,8 @@
 //! Finds the processes that a program started, also those that left its group.
-//! It reads `/proc`, so without one it finds nothing. That takes a moment, so
-//! the search may not be called where others wait.
+//! That takes a moment, so the search may not be called where others wait.
 
 use std::collections::HashSet;
-use std::ffi::{OsStr, OsString};
-use std::fs;
+use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::Path;
 
@@ -14,6 +12,10 @@ use rustix::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
 use tokio::task::spawn_blocking;
 
 use crate::clean::clean;
+
+#[cfg_attr(target_os = "linux", path = "family/linux.rs")]
+#[cfg_attr(target_os = "macos", path = "family/macos.rs")]
+mod system;
 
 /// In characters. The system allows 15 bytes for programs.
 const LONGEST_NAME: usize = 32;
@@ -81,9 +83,7 @@ impl Family {
     }
 
     fn has_mark(&self, id: i32) -> bool {
-        let variables = fs::read(format!("/proc/{id}/environ")).unwrap_or_default();
-        let mut variables = variables.split(|byte| *byte == 0);
-        variables.any(|variable| variable == self.mark)
+        system::has_variable(id, &self.mark)
     }
 
     /// Ends all that are known.
@@ -113,25 +113,7 @@ impl Family {
 impl Process {
     /// `None` if it has ended.
     pub fn of(id: Pid) -> Option<Self> {
-        Self::read(id.as_raw_nonzero().get())
-    }
-
-    /// `None` for one that has ended and only waits to be asked about.
-    fn read(id: i32) -> Option<Self> {
-        let text = fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
-        // The name before it may contain anything.
-        let (_, rest) = text.rsplit_once(')')?;
-        let mut words = rest.split_whitespace();
-        let state = words.next()?;
-        let parent = words.next()?.parse().ok()?;
-        let session = words.nth(1)?.parse().ok()?;
-        let start = words.nth(15)?.parse().ok()?;
-        (!["Z", "X"].contains(&state)).then_some(Self {
-            id,
-            parent,
-            session,
-            start,
-        })
+        system::read(id.as_raw_nonzero().get())
     }
 
     /// `None` for what may never be ended: the first process, this one, and
@@ -175,29 +157,14 @@ impl Process {
 
     /// Its name, or `None` if it has ended.
     pub fn name(&self) -> Option<String> {
-        let name = fs::read(format!("/proc/{}/comm", self.id)).ok()?;
+        let name = system::name(self.id)?;
         self.is_there().then(|| plain_name(&name))
     }
 
     /// Whether it goes on without this terminal on purpose, as `nohup` makes
     /// programs do: it ignores that a terminal is closed, and has it not open.
     pub fn is_detached(&self, terminal: &Path) -> bool {
-        let status = fs::read_to_string(format!("/proc/{}/status", self.id));
-        let status = status.unwrap_or_default();
-        let ignored = status.lines().find_map(|line| line.strip_prefix("SigIgn:"));
-        let ignored = ignored.and_then(|text| u64::from_str_radix(text.trim(), 16).ok());
-        // Each signal has a bit, and this one is the first.
-        if ignored.is_none_or(|signals| signals & 1 == 0) {
-            return false;
-        }
-        let Ok(files) = fs::read_dir(format!("/proc/{}/fd", self.id)) else {
-            return false;
-        };
-        let mut files = files.filter_map(|file| fs::read_link(file.ok()?.path()).ok());
-        // The path is marked once our side of the terminal is closed.
-        let mut closed = terminal.as_os_str().to_owned();
-        closed.push(" (deleted)");
-        !files.any(|file| file == terminal || file.as_os_str() == closed)
+        system::is_detached(self.id, terminal)
     }
 
     pub fn is_there(&self) -> bool {
@@ -206,7 +173,7 @@ impl Process {
 
     /// How it is now, or `None` if it has ended.
     pub fn now(&self) -> Option<Self> {
-        Self::read(self.id).filter(|now| now.start == self.start)
+        system::read(self.id).filter(|now| now.start == self.start)
     }
 }
 
@@ -242,18 +209,14 @@ fn plain_name(name: &[u8]) -> String {
 
 /// All that run now, also those of others.
 pub(crate) fn processes() -> Vec<Process> {
-    let Ok(entries) = fs::read_dir("/proc") else {
-        return Vec::new();
-    };
-    let names = entries.filter_map(|entry| Some(entry.ok()?.file_name()));
-    let ids = names.filter_map(|name| OsStr::to_str(&name)?.parse().ok());
-    ids.filter_map(Process::read).collect()
+    system::ids().into_iter().filter_map(system::read).collect()
 }
 
 /// Programs, and a computer on which searches are slow.
 #[cfg(test)]
 pub(crate) mod fake {
     use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
+    use std::process::Command;
     use std::sync::mpsc::{Sender, channel};
     use std::thread;
     use std::time::{Duration, Instant};
@@ -283,6 +246,21 @@ pub(crate) mod fake {
     pub fn process(id: &str) -> Process {
         let id = Pid::from_raw(id.trim().parse().expect("a number"));
         Process::of(id.expect("an id")).expect("it runs")
+    }
+
+    /// The words for a shell that start what follows them in a session of its own.
+    #[cfg(target_os = "linux")]
+    pub const SETSID: &str = "setsid";
+    /// The same where there is no such program.
+    #[cfg(not(target_os = "linux"))]
+    pub const SETSID: &str = "/usr/bin/perl -MPOSIX -e 'setsid; exec @ARGV'";
+
+    /// Runs this script of a shell in a session of its own.
+    pub fn in_own_session(script: &str) -> Command {
+        let mut command = Command::new("sh");
+        let start = format!("exec {SETSID} sh -c \"$1\"");
+        command.args(["-c", &start, "sh", script]);
+        command
     }
 
     /// Does one search after the other, so a test can hold them up.
@@ -347,7 +325,8 @@ pub(crate) mod fake {
 
 #[cfg(test)]
 mod tests {
-    use std::process::{Child, Command};
+    use std::io::{BufRead, BufReader};
+    use std::process::{Child, Command, Stdio};
 
     use super::*;
 
@@ -376,7 +355,7 @@ mod tests {
     #[test]
     fn a_later_process_with_the_same_number_gets_no_signal() {
         let (mut child, id) = sleeper();
-        let now = Process::read(id.as_raw_nonzero().get()).expect("it runs");
+        let now = Process::of(id).expect("it runs");
 
         // 0 as a start is never right, so this can only reach the sleeper.
         Process { start: 0, ..now }.send(Signal::KILL);
@@ -386,6 +365,36 @@ mod tests {
         let status = child.wait().expect("should end");
         assert!(survived);
         assert!(!status.success());
+    }
+
+    #[test]
+    fn children_and_those_in_a_session_are_found() {
+        let script = "sleep 1000 & echo $!; wait";
+        let mut command = fake::in_own_session(script);
+        let mut child = command.stdout(Stdio::piped()).spawn().expect("start");
+        let mut line = String::new();
+        let output = child.stdout.take().expect("an output");
+        BufReader::new(output).read_line(&mut line).expect("read");
+        let sleeper = fake::Started(vec![fake::process(&line)]);
+        let id = i32::try_from(child.id()).ok().and_then(Pid::from_raw);
+        let id = id.expect("an id");
+
+        let mut family = Family::new(id, "NOT=there".into());
+        family.look();
+        let found = family.left();
+        let session = members(id);
+        let name = sleeper.0[0].name();
+        family.kill();
+        child.wait().expect("should end");
+
+        let number = id.as_raw_nonzero().get();
+        assert_eq!(sleeper.0[0].parent, number);
+        for all in [found, session] {
+            assert_eq!(all.len(), 2, "{all:?}");
+            assert!(all.contains(&sleeper.0[0]));
+            assert!(all.iter().all(|one| one.session == number));
+        }
+        assert_eq!(name.as_deref(), Some("sleep"));
     }
 
     #[test]
