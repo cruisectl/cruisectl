@@ -22,7 +22,7 @@ use super::reason::{
     CHANGED, NOT_HERE, NOT_READ, PUBLIC, REASON, ROWS_OF_REASON, SETTLED, reason_field,
     why_not_public,
 };
-use super::start::page::{LEAST_INSIDE, Page, hint};
+use super::start::page::{LEAST_INSIDE, Page};
 use super::{Form, FormStep};
 use crate::domain::Sha;
 use crate::domain::weakened::WeakChange;
@@ -32,7 +32,6 @@ use crate::domain::work::{
 };
 use crate::domain::{Content, Subject};
 use crate::ui::app::hints::{Hint, end_of};
-use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::text::clean;
 
@@ -634,11 +633,7 @@ impl SettleForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let ctrl = |keys: &str, what, c| {
-            let event = KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
-            Hint::new(keys, what, Target::Key(event))
-        };
-        let letter = |keys: &str, what, c| hint(keys, what, KeyCode::Char(c));
+        let letter = Hint::letter;
         let [below, above] = self.reader.hints();
         let (accept, refuse) = match self.point() {
             Point::Check(_) => ("Accept", "Undo"),
@@ -656,27 +651,28 @@ impl SettleForm {
         };
         let hints = match self.stage {
             _ if self.is_over => vec![
-                self.has_reason().then(|| ctrl("Ctrl+e", "Editor", 'e')),
-                Some(hint("Esc", "Close", KeyCode::Esc)),
+                self.has_reason().then(|| Hint::ctrl('e', "Editor")),
+                Some(Hint::key("Esc", "Close", KeyCode::Esc)),
             ],
             Stage::Read => vec![
-                Some(letter("a", accept, 'a')),
-                Some(letter("x", refuse, 'x')),
+                Some(letter('a', accept)),
+                Some(letter('x', refuse)),
                 below,
                 above,
-                (self.current > 0).then(|| hint("←", "Before", KeyCode::Left)),
-                (self.current + 1 < self.points.len()).then(|| hint("→", "Next", KeyCode::Right)),
-                Some(hint("Esc", "Close", KeyCode::Esc)),
+                (self.current > 0).then(|| Hint::key("←", "Before", KeyCode::Left)),
+                (self.current + 1 < self.points.len())
+                    .then(|| Hint::key("→", "Next", KeyCode::Right)),
+                Some(Hint::key("Esc", "Close", KeyCode::Esc)),
             ],
             Stage::Reason => [self.reason.send_hint(SEND), below, above]
                 .into_iter()
                 .chain(self.reason.hints().into_iter().map(Some))
-                .chain([Some(hint("Esc", "Back", KeyCode::Esc))])
+                .chain([Some(Hint::key("Esc", "Back", KeyCode::Esc))])
                 .collect(),
             Stage::Sure(way) => {
-                let no = letter("n", "Not now", 'n');
-                let before = [letter("a", accept, 'a'), letter("x", refuse, 'x')];
-                let yes = letter("y", sure(way), 'y');
+                let no = letter('n', "Not now");
+                let before = [letter('a', accept), letter('x', refuse)];
+                let yes = letter('y', sure(way));
                 // A second click on one of those keys must not be a yes.
                 let free = Hint::free_up_to(end_of(&before), &no);
                 vec![Some(no), free, Some(yes)]

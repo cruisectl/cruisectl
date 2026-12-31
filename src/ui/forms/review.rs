@@ -11,7 +11,7 @@ use ratatui::text::Line;
 
 use super::fields::{EDIT, Fields, beside_margin, one_row};
 use super::notices::{NEW_COMMITS, NO_PR, NOTES_NOT_READ, OTHER_NOTES};
-use super::start::page::{LEAST_INSIDE, Page, hint};
+use super::start::page::{LEAST_INSIDE, Page};
 use super::{Form, FormStep, Opened};
 use crate::domain::folder_changes::FolderOwner;
 use crate::domain::pr_text::span;
@@ -431,7 +431,7 @@ impl ReviewForm {
         let send = self.fields.send_hint(VERB);
         let take = Hint::new("Ctrl+t", "Notes into the text", Target::Key(TAKE));
         let take = (!self.lost().is_empty()).then_some(take);
-        let close = hint("Esc", "Cancel", KeyCode::Esc);
+        let close = Hint::key("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints().into_iter();
         send.into_iter()
             .chain(take)

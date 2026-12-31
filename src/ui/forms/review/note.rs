@@ -14,7 +14,7 @@ use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::fields::{EDIT, Fields, one_row};
 use crate::ui::forms::notices::{NEW_COMMITS, NO_TEXT, NOTES_NOT_READ, OTHER_NOTES};
-use crate::ui::forms::start::page::{LEAST_INSIDE, Page, hint};
+use crate::ui::forms::start::page::{LEAST_INSIDE, Page};
 use crate::ui::forms::{Form, FormStep, Opened};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -246,7 +246,7 @@ impl NoteForm {
         let save = self.fields.send_hint(VERB);
         let delete = Hint::new("Ctrl+x", "Delete", Target::Key(DELETE));
         let delete = self.was.is_some().then_some(delete);
-        let close = hint("Esc", "Cancel", KeyCode::Esc);
+        let close = Hint::key("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints();
         save.into_iter()
             .chain(delete)

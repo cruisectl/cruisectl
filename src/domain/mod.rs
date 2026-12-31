@@ -17,6 +17,7 @@ mod cleanliness;
 mod closing;
 mod code_file;
 pub mod code_owners;
+mod commented_json;
 mod copilot_review;
 mod criteria;
 mod deed;
@@ -62,6 +63,7 @@ pub mod rule;
 mod run;
 mod run_index;
 mod running;
+mod sentence;
 mod session;
 mod setup_idea;
 mod size;
@@ -111,6 +113,7 @@ pub use cleanliness::{
 };
 pub use closing::closes_nothing;
 pub use code_file::{FileWish, FoundFile};
+pub use commented_json::plain_json;
 pub use copilot_review::{
     CopilotReview, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, UNREAD_REVIEWS,
 };
@@ -169,6 +172,7 @@ pub use rich::{
 };
 pub use run::{Job, Run, RunState, StepState};
 pub use run_index::{CountedCheck, RunIndex};
+pub use sentence::{either, listed};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
 pub use setup_idea::{DevContainer, RepoHead, RepoRoot, SetupAnswer, SetupIdea, SuggestedSetup};
 pub use size::{ChangeSize, Generated, HowBig, Most, USUAL_MOST};

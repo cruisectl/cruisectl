@@ -5,7 +5,7 @@ use std::fmt;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::domain::trial::TrialOutcome;
+use crate::domain::trial::{TrialOutcome, none_was_tried};
 
 /// The newest trial of a work. All of its texts are safe to show.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,8 +88,7 @@ pub enum FindingNow {
 impl SeenTrial {
     /// Whether nobody could try any of the criteria.
     pub fn is_all_untried(&self) -> bool {
-        let mut all = self.criteria.iter();
-        !self.criteria.is_empty() && all.all(|one| one.outcome == TrialOutcome::NotTried)
+        none_was_tried(self.criteria.iter().map(|one| one.outcome))
     }
 }
 

@@ -10,9 +10,8 @@ use similar::{Algorithm, DiffTag, TextDiff};
 
 use super::kept::Kept;
 use super::story::{TEMPLATE, read_beside, shape};
-use super::tidy::one_line;
 use super::{BadStory, Job};
-use crate::clean::clean_draft;
+use crate::clean::{clean_draft, one_line};
 use crate::story_draft::Template;
 
 /// All that we say to the AI. Nothing from the user or from Jira may ever get in

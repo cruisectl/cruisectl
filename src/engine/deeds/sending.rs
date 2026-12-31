@@ -5,8 +5,8 @@ use super::{Order, is_sure};
 use crate::domain::work::{Told, Wish, WorkId};
 use crate::domain::{Content, HowBig, Most, Owners, PrId, Subject, ToTeam, told_to};
 use crate::engine::Engine;
-use crate::engine::look::LOGIN_CHANGED;
 use crate::engine::review_story::in_time;
+use crate::engine::text::LOGIN_CHANGED;
 
 impl Engine {
     /// The work on the pull request, and what the question says about it now.

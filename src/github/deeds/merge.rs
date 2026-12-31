@@ -8,9 +8,9 @@ use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::now::{Answer, Count, WithPr, check, gone, latest, moved, unclear, whole};
+use super::now::{Answer, Count, WithPr, check, gone, latest, moved, whole};
 use crate::domain::{Deed, Made, MergeMethod, PrId, Sha};
-use crate::github::error::Failed;
+use crate::github::error::{Failed, unclear};
 use crate::github::log_text::tidy;
 use crate::github::merge_plan::Ways;
 use crate::github::reader::{Hands, Reader};

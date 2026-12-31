@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::now::latest;
 use crate::domain::{Deed, Made, PrId, RemarkId, SeenRemark, ThreadId};
-use crate::github::error::{Failed, unreadable};
+use crate::github::error::{Failed, unclear, unreadable};
 use crate::github::one::said::MOST_COMMENTS;
 use crate::github::prs::Part;
 use crate::github::reader::{Hands, Reader};
@@ -393,10 +393,6 @@ fn may_hide(comments: &Part<Said>, since: Timestamp) -> bool {
 /// GitHub can change how lines end, and what is around the text.
 fn text(body: &str) -> String {
     body.replace("\r\n", "\n").trim().to_string()
-}
-
-fn unclear() -> Failed {
-    Failed::NoAnswer("GitHub didn't say what became of this.".into())
 }
 
 fn not_ours() -> Failed {

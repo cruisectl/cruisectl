@@ -6,12 +6,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use super::now::{self, Answer, Count, WithPr, gone, latest, read_before, unclear, whole};
+use super::now::{self, Answer, Count, WithPr, gone, latest, read_before, whole};
 use crate::domain::{
     Deed, Hunk, LineRemark, Made, PrId, ReviewKind, Sha, Side, in_quotes, is_copilot,
 };
 use crate::github::answer::GitHubAnswer;
-use crate::github::error::Failed;
+use crate::github::error::{Failed, unclear};
 use crate::github::log_text::tidy;
 use crate::github::patch::patch;
 use crate::github::prs::Part;

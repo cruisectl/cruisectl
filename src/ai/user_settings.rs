@@ -12,7 +12,7 @@ use super::address::has_template;
 use super::open_code::Release;
 use super::place::Form;
 use super::{AiError, Environment, LONGEST_HERE, Program, services};
-use crate::domain::split_level;
+use crate::domain::{plain_json, split_level};
 
 const PROGRAM: Program = Program::OpenCode;
 const FILES: [&str; 2] = ["opencode.json", "opencode.jsonc"];
@@ -145,7 +145,7 @@ pub(super) fn provider(
         }
         let text = read_file(PROGRAM, &file)?;
         let settings: Value =
-            serde_json::from_str(&plain(&text)).map_err(|_| AiError::Settings {
+            serde_json::from_str(&plain_json(&text)).map_err(|_| AiError::Settings {
                 program: PROGRAM,
                 file,
             })?;
@@ -356,49 +356,6 @@ fn replaced(
     })
 }
 
-/// JSON without the comments and the commas at the end that `OpenCode` allows.
-fn plain(text: &str) -> String {
-    let mut result = String::new();
-    let mut rest = text;
-    while let Some(next) = rest.chars().next() {
-        let length = match next {
-            '"' => string_length(rest),
-            '/' if rest.starts_with("//") => {
-                rest = &rest[rest.find('\n').unwrap_or(rest.len())..];
-                continue;
-            }
-            '/' if rest.starts_with("/*") => {
-                rest = rest[2..].split_once("*/").map_or("", |(_, after)| after);
-                continue;
-            }
-            '}' | ']' => {
-                let kept = result.trim_end();
-                let kept = kept.strip_suffix(',').unwrap_or(kept).len();
-                result.truncate(kept);
-                1
-            }
-            _ => next.len_utf8(),
-        };
-        result.push_str(&rest[..length]);
-        rest = &rest[length..];
-    }
-    result
-}
-
-/// With both quotes. Without a second one, all of the text.
-fn string_length(text: &str) -> usize {
-    let mut is_escaped = false;
-    for (index, c) in text.char_indices().skip(1) {
-        match c {
-            _ if is_escaped => is_escaped = false,
-            '\\' => is_escaped = true,
-            '"' => return index + 1,
-            _ => {}
-        }
-    }
-    text.len()
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -413,12 +370,12 @@ mod tests {
             "ä": {"c": ",}",},
         }"#;
 
-        let value: Value = serde_json::from_str(&plain(text)).expect("JSON");
+        let value: Value = serde_json::from_str(&plain_json(text)).expect("JSON");
 
         let expected = json!({"a": "// no \" /* comment */", "b": [1, 2], "ä": {"c": ",}"}});
         assert_eq!(value, expected);
         for broken in ["{\"a", "/*", "\"\\", "/"] {
-            plain(broken);
+            plain_json(broken);
         }
     }
 

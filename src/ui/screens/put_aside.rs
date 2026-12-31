@@ -18,7 +18,7 @@ pub use loss::{some, what_is_only_there};
 pub use rows::name;
 
 use super::list::ListState;
-use super::table::{Column, Table};
+use super::table::{Column, LEAST_ROWS_ABOVE_DETAILS, TOO_SMALL_FOR_DETAILS, Table};
 use super::words::notice;
 use super::{Screen, View};
 use crate::domain::put_aside::{AsideEntry, AsideList};
@@ -42,9 +42,6 @@ const NOTHING: &str = "Nothing is put aside. When cruisectl replaces a work fold
 const NOT_THIS: &str = "Nobody could read this, so cruisectl can't put it back or delete it.";
 /// Also while nobody knows yet whether there is any.
 const NONE_CHOSEN: &str = "No saved work is chosen here.";
-const TOO_SMALL: &str = "The window is too small for the rest.";
-/// The list keeps so many rows, however much there is to say.
-const LEAST_ROWS: u16 = 6;
 
 pub(super) fn screen() -> Box<dyn Screen> {
     Box::new(PutAsideScreen {
@@ -88,7 +85,10 @@ impl Screen for PutAsideScreen {
             return frame.render_widget(Paragraph::new(state), area);
         }
         let head = u16::try_from(state.len()).unwrap_or(u16::MAX);
-        let most = area.height.saturating_sub(head).saturating_sub(LEAST_ROWS);
+        let most = area
+            .height
+            .saturating_sub(head)
+            .saturating_sub(LEAST_ROWS_ABOVE_DETAILS);
         self.update();
         let text = || {
             let row = self.list.current();
@@ -118,7 +118,7 @@ impl Screen for PutAsideScreen {
         let room = usize::from(below.height).saturating_sub(1);
         let mut lines = if texts.len() > room {
             let mut lines = texts.most_important(room.saturating_sub(1));
-            lines.extend(say(TOO_SMALL, view.theme.warning()));
+            lines.extend(say(TOO_SMALL_FOR_DETAILS, view.theme.warning()));
             lines
         } else {
             texts.in_order()

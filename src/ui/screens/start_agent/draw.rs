@@ -1,8 +1,8 @@
 //! How the form before the start of an agent looks.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::KeyCode;
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Position, Rect};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph};
@@ -530,8 +530,7 @@ impl AgentSheet {
 
     fn label(&self, row: Row, name: &str, theme: Theme) -> Span<'static> {
         let has_focus = self.focus == row;
-        let style = if has_focus { theme.here() } else { theme.dim() };
-        Span::styled(pad(name, LABELS), style)
+        Span::styled(pad(name, LABELS), theme.label(has_focus))
     }
 
     /// Where the work goes and whom its commits name, as rows with the name of each before its
@@ -558,41 +557,28 @@ impl AgentSheet {
 
     fn draw_name(&self, frame: &mut Frame, area: Rect, row: Row, name: &str, theme: Theme) {
         let has_focus = self.focus == row;
-        let style = if has_focus { theme.here() } else { theme.dim() };
-        frame.render_widget(Line::styled(fit(name, area.width.into()), style), area);
+        let name = fit(name, area.width.into());
+        frame.render_widget(Line::styled(name, theme.label(has_focus)), area);
     }
 
     /// Its name says whether there is more than what is visible.
     fn draw_told(&self, frame: &mut Frame, area: Rect, theme: Theme, hits: &Hits) {
         let [margin, area] = beside_margin(area);
         let [name, area] = below_name(area);
-        // The cursor behind the last letter needs a column too.
-        let columns = usize::from(area.width).saturating_sub(1);
         let text = self.told.area(self.is_alone);
-        let visible = text.view(columns, usize::from(area.height));
-        let rows = text.rows();
-        let field = |row| Target::Field {
-            row,
-            limit: columns,
-        };
-        hits.add(area, field(rows.len().saturating_sub(1)));
-        for (at, row) in visible.clone().zip(area.rows()) {
-            frame.render_widget(Line::raw(text.shown(&rows[at])), row);
-            hits.add(row, field(at));
-        }
+        let field = |row, limit| Target::Field { row, limit };
+        let drawn = text.draw(frame, area, "", (theme, hits), field);
         if self.focus == Row::Told {
-            let place = text.place();
-            let y = area.y + small(place.row.saturating_sub(visible.start));
-            let x = (area.x + small(place.column)).min(area.right().saturating_sub(1));
-            frame.set_cursor_position(Position::new(x, y));
+            frame.set_cursor_position(drawn.cursor);
             let beside = Rect {
-                y,
+                y: drawn.cursor.y,
                 height: 1,
                 ..margin
             };
             draw_sign(frame, beside, true, theme, hits);
         }
-        let place = [visible.start + 1, visible.end, rows.len()];
+        let visible = drawn.visible;
+        let place = [visible.start + 1, visible.end, drawn.rows];
         let is_optional = self.is_alone && text.text().trim().is_empty();
         let title = if is_optional {
             "You can tell the agent more"
@@ -686,7 +672,7 @@ impl AgentSheet {
     }
 
     fn hints(&self, is_waiting: bool) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let key = Hint::key;
         if is_waiting {
             return vec![key("Esc", "Close", KeyCode::Esc)];
         }
@@ -711,13 +697,13 @@ impl AgentSheet {
         let has_command = problem.is_some_and(|problem| problem.command.is_some());
         let is_asked = self.is_asked();
         let others = [
-            is_asked.then(|| with_ctrl('f', "Start fresh")),
-            has_command.then(|| with_ctrl('y', "Copy command")),
+            is_asked.then(|| Hint::ctrl('f', "Start fresh")),
+            has_command.then(|| Hint::ctrl('y', "Copy command")),
             Some(key("Tab", "Next", KeyCode::Tab)),
             // Together they would be too wide for a small window.
             (is_choice && !is_asked).then(|| key("\u{2192}", CHANGE, KeyCode::Right)),
             fold.filter(|_| !is_asked),
-            Some(with_ctrl('e', "Editor")),
+            Some(Hint::ctrl('e', "Editor")),
             Some(key("Esc", "Cancel", KeyCode::Esc)),
         ];
         start
@@ -831,11 +817,6 @@ pub(in crate::ui) fn draw_waiting(
     draw_alone(frame, inside, hits, (text, Style::new()), theme);
 }
 
-pub(super) fn with_ctrl(letter: char, what: &'static str) -> Hint {
-    let event = KeyEvent::new(KeyCode::Char(letter), KeyModifiers::CONTROL);
-    Hint::new(format!("Ctrl+{letter}"), what, Target::Key(event))
-}
-
 /// Only a text and the way out.
 pub(super) fn draw_alone(
     frame: &mut Frame,
@@ -845,16 +826,12 @@ pub(super) fn draw_alone(
     theme: Theme,
 ) {
     frame.render_widget(Line::styled(text.to_string(), style), inside);
-    let close = [Hint::new("Esc", "Close", Target::key(KeyCode::Esc))];
+    let close = [Hint::key("Esc", "Close", KeyCode::Esc)];
     if let Some(row) = inside.rows().next_back() {
         let line: Line = close.iter().flat_map(|hint| hint.draw(theme)).collect();
         frame.render_widget(line, row);
         place(hits, row, &close);
     }
-}
-
-fn small(number: usize) -> u16 {
-    u16::try_from(number).unwrap_or(0)
 }
 
 fn draw_facts(frame: &mut Frame, area: Rect, facts: Vec<(&str, String)>, theme: Theme) {

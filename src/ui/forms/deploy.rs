@@ -8,7 +8,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Text;
 
 use super::start::list::{draw_text, is_arrow, row_line, scrolled};
-use super::start::page::{LEAST_INSIDE, Page, draw_long_trouble, hint};
+use super::start::page::{LEAST_INSIDE, Page, draw_long_trouble};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
     Content, Deed, Deployment, Deployments, Run, RunState, Sha, Snapshot, Subject, in_quotes,
@@ -256,12 +256,12 @@ impl DeployForm {
         let top = self.commits.top.get();
         let below = top < self.commits.last_top.get();
         let hints = [
-            (can_send, hint("Enter", what, KeyCode::Enter)),
-            (below, hint("PgDn", "Read on", KeyCode::PageDown)),
-            (top > 0, hint("PgUp", "Back", KeyCode::PageUp)),
-            (moves, hint("\u{2193}", "Down", KeyCode::Down)),
-            (moves, hint("\u{2191}", "Up", KeyCode::Up)),
-            (true, hint("Esc", "Cancel", KeyCode::Esc)),
+            (can_send, Hint::key("Enter", what, KeyCode::Enter)),
+            (below, Hint::key("PgDn", "Read on", KeyCode::PageDown)),
+            (top > 0, Hint::key("PgUp", "Back", KeyCode::PageUp)),
+            (moves, Hint::key("\u{2193}", "Down", KeyCode::Down)),
+            (moves, Hint::key("\u{2191}", "Up", KeyCode::Up)),
+            (true, Hint::key("Esc", "Cancel", KeyCode::Esc)),
         ];
         let hints = hints.into_iter().filter(|(works, _)| *works);
         hints.map(|(_, hint)| hint).collect()

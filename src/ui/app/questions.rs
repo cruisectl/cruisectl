@@ -191,7 +191,7 @@ impl Reply {
     }
 
     fn hint(&self) -> Hint {
-        Hint::new(self.key.as_str(), self.what, Target::key(self.code))
+        Hint::key(self.key.as_str(), self.what, self.code)
     }
 }
 
@@ -762,7 +762,7 @@ impl Question {
             ) if !is_read => unheard::row(Some(&self.read_first()), theme),
             Some(Unheard::TooSoon { why, .. }) => unheard::row(Some(why), theme),
             Some(Unheard::Other) => {
-                let enter = Hint::new("Enter", "", Target::key(KeyCode::Enter));
+                let enter = Hint::key("Enter", "", KeyCode::Enter);
                 let keys = self
                     .replies()
                     .iter()
@@ -828,7 +828,7 @@ impl Question {
 
     /// The other keys that work now.
     fn hints(&self, offset: usize, last: usize, replies: &[Reply]) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let key = Hint::key;
         let can_scroll_up = offset > 0 && self.chosen(replies) == 0;
         let mut hints = match (offset < last, can_scroll_up) {
             (false, false) => vec![Hint::moves()],

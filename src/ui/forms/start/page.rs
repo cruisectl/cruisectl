@@ -1,6 +1,5 @@
 //! What all steps look like: a title, what there is to say, and the keys.
 
-use crossterm::event::KeyCode;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Text};
@@ -33,10 +32,6 @@ pub struct Page<'a> {
     /// The row that sends it, if it can be sent and has one.
     pub send: Option<SendRow>,
     pub hints: &'a [Hint],
-}
-
-pub fn hint(keys: &str, what: &'static str, code: KeyCode) -> Hint {
-    Hint::new(keys, what, Target::key(code))
 }
 
 /// The rows of these texts on a page.

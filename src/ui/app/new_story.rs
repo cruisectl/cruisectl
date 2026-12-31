@@ -27,7 +27,7 @@ use super::{App, Effect, Engine};
 use crate::domain::noticed::NoticedPart;
 use crate::domain::{JiraAccount, StoryKey, StoryPage, StoryRequest, Subject};
 use crate::protocol::ToEngine;
-use crate::ui::hits::{Hits, Target};
+use crate::ui::hits::Hits;
 use crate::ui::screens::new_story::{Form, Wish, draw_frame};
 use crate::ui::screens::repos::ReposScreen;
 use crate::ui::text::clean;
@@ -193,7 +193,7 @@ impl Writing {
             let (title, text) = self.while_loading();
             let inside = draw_frame(frame, body, theme, &title);
             frame.render_widget(text, inside);
-            let close = [Hint::new("Esc", "Close", Target::key(KeyCode::Esc))];
+            let close = [Hint::key("Esc", "Close", KeyCode::Esc)];
             if let Some(row) = inside.rows().next_back() {
                 let line: Line = close.iter().flat_map(|hint| hint.draw(theme)).collect();
                 frame.render_widget(line, row);

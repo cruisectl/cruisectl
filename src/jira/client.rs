@@ -14,7 +14,7 @@ use super::limit::Limit;
 use super::login::{basic, secret_forms};
 use super::wait::{self, Next};
 use super::web::address;
-use crate::http::aside::aside;
+use crate::http::aside::{STOPPING, aside};
 use crate::http::login::Login;
 use crate::http::outdated::Outdated;
 use crate::http::text::presentable;
@@ -196,7 +196,7 @@ impl Client {
         let size = reply.body.len();
         let work = move || turn(parse(&path, &reply.body)?);
         let done = aside(size, work).await;
-        let stopping = || Err(PortError::Other("cruisectl is stopping.".into()));
+        let stopping = || Err(PortError::Other(STOPPING.into()));
         Ok(done.unwrap_or_else(stopping)?)
     }
 

@@ -27,6 +27,11 @@ const AFTER_SIGN: usize = 1;
 /// From this width on, the columns stand further apart.
 const ROOMY: u16 = 100;
 
+/// The table keeps so many rows, however much stands below it about the chosen one.
+pub const LEAST_ROWS_ABOVE_DETAILS: u16 = 6;
+/// In the place of the rest, if what stands below the table has no room.
+pub const TOO_SMALL_FOR_DETAILS: &str = "The window is too small for the rest.";
+
 /// Entries under a heading.
 pub struct Group<E> {
     pub name: String,

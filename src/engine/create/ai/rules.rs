@@ -6,7 +6,7 @@ use crate::ai::local::is_of_cloud;
 use crate::ai::{Choice, Program};
 use crate::clean::clean;
 use crate::config::{AgentEntry, AiStories, Config};
-use crate::domain::{StoryDetails, StoryKey, is_github_repo, split_level};
+use crate::domain::{StoryDetails, StoryKey, is_github_repo, listed, split_level};
 use crate::engine::create::desk::{Desk, on_disk};
 use crate::engine::github_account::{names, with_names};
 use crate::engine::hosting::{self, folders_of, repos_of};
@@ -473,13 +473,12 @@ fn not_for_repo(repo: &str) -> String {
 }
 
 fn not_in_both(repo: &str) -> String {
-    let mut usual: Vec<_> = Program::usual().map(Program::command).collect();
-    let last = usual.pop().unwrap_or_default();
-    let others = usual.join(", ");
+    let usual: Vec<_> = Program::usual().map(Program::command).collect();
+    let usual = listed(&usual);
     format!(
         "No AI program is both under \"agents\" of each folder of {repo} and in \"programs\" \
          under [ai], so nothing was sent. Name one in both, with the same model. Without \
-         \"programs\", only {others} and {last} count, without a model."
+         \"programs\", only {usual} count, without a model."
     )
 }
 

@@ -4,8 +4,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::markdown::{escaped, linked, top};
-use super::words::{address, name, one_line};
+use super::words::{address, name};
 use super::{Detail, Done, Item, Missing, Page, Place, PrNames, StoryLine, Who};
+use crate::clean::one_line;
 use crate::domain::{PrId, StoryKey};
 
 /// So many entries stand behind a sentence with their names.
@@ -114,20 +115,10 @@ impl PrNames {
     fn is_about(&self, done: &Done) -> bool {
         match done {
             Done::Committed { sha, .. } => self.commits.contains(sha),
-            done => pr_of(done).is_some_and(|pr| {
+            done => done.pr().is_some_and(|pr| {
                 pr.number == self.pr.number && pr.repo.eq_ignore_ascii_case(&self.pr.repo)
             }),
         }
-    }
-}
-
-fn pr_of(done: &Done) -> Option<&PrId> {
-    match done {
-        Done::Opened { pr, .. }
-        | Done::Merged { pr, .. }
-        | Done::Reviewed { pr, .. }
-        | Done::Answered(Place::Pr(pr)) => Some(pr),
-        _ => None,
     }
 }
 
@@ -136,12 +127,21 @@ impl Done {
     pub fn repo(&self) -> Option<&str> {
         match self {
             Self::Committed { repo, .. } | Self::Deployed { repo, .. } => Some(repo),
-            done => pr_of(done).map(|pr| pr.repo.as_str()),
+            done => done.pr().map(|pr| pr.repo.as_str()),
         }
     }
 
     pub fn pr(&self) -> Option<&PrId> {
-        pr_of(self)
+        match self {
+            Self::Opened { pr, .. }
+            | Self::Merged { pr, .. }
+            | Self::Reviewed { pr, .. }
+            | Self::Answered(Place::Pr(pr)) => Some(pr),
+            Self::Moved(_)
+            | Self::Answered(Place::Story)
+            | Self::Committed { .. }
+            | Self::Deployed { .. } => None,
+        }
     }
 }
 

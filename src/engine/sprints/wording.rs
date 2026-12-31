@@ -1,6 +1,6 @@
 //! What the user reads about a change of a sprint.
 
-use crate::domain::{Right, SprintItem, StoryKey};
+use crate::domain::{Right, SprintItem, StoryKey, listed};
 use crate::engine::text::{MAX_NAMED, one_line};
 use crate::ports::PortError;
 
@@ -140,11 +140,4 @@ fn some(keys: &[&StoryKey]) -> String {
         names.push(format!("{} more", keys.len() - MAX_NAMED));
     }
     listed(&names)
-}
-
-fn listed(names: &[String]) -> String {
-    match names {
-        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
-        _ => names.concat(),
-    }
 }

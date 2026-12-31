@@ -60,8 +60,7 @@ impl TrialAnswer {
     /// story can have none that an app shows. So whoever tells the user what was tried has to
     /// say this, or it looks like a good one.
     pub fn is_all_untried(&self) -> bool {
-        let mut all = self.criteria.iter();
-        !self.criteria.is_empty() && all.all(|one| one.outcome == TrialOutcome::NotTried)
+        none_was_tried(self.criteria.iter().map(|one| one.outcome))
     }
 
     /// Whether it has seen each criterion work, and nothing speaks against the change.
@@ -312,9 +311,14 @@ pub fn read_trial(answer: &Value, asked: &AskedTrial) -> Result<TrialAnswer, NoT
 fn is_untried(finding: &AiFinding, criteria: &[TriedCriterion]) -> bool {
     let its = criteria.iter();
     let its = its.filter(|one| finding.criterion.as_ref() == Some(&one.criterion));
-    let mut its = its.peekable();
     // The story can have lost it since.
-    its.peek().is_some() && its.all(|one| one.outcome == TrialOutcome::NotTried)
+    none_was_tried(its.map(|one| one.outcome))
+}
+
+/// Whether there are some, and nobody could try any of them.
+pub(super) fn none_was_tried(outcomes: impl Iterator<Item = TrialOutcome>) -> bool {
+    let mut outcomes = outcomes.peekable();
+    outcomes.peek().is_some() && outcomes.all(|one| one == TrialOutcome::NotTried)
 }
 
 /// Which of two that say the same is the better one to keep.

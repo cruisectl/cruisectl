@@ -54,7 +54,7 @@ impl Farewell {
             None => (rest, None),
         };
         let (repo, pr) = match rest.split_once(", ") {
-            Some((repo, pr)) => (repo, Some(read_pr(pr)?)),
+            Some((repo, pr)) => (repo, Some(PrId::read(pr)?)),
             None => (rest, None),
         };
         Some(Self {
@@ -89,14 +89,6 @@ impl Farewell {
 fn read_minute(text: &str) -> Option<Timestamp> {
     let minute = DateTime::strptime(MINUTE, text).ok()?;
     Some(minute.to_zoned_datetime(TimeZone::UTC).ok()?.timestamp())
-}
-
-fn read_pr(text: &str) -> Option<PrId> {
-    let (repo, number) = text.rsplit_once('#')?;
-    Some(PrId {
-        repo: repo.into(),
-        number: number.parse().ok()?,
-    })
 }
 
 /// The entries of one action, which has the ID of the work.

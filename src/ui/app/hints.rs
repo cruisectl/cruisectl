@@ -1,5 +1,6 @@
 //! The keys in the last row: what works now, and where to click for it.
 
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
@@ -44,6 +45,22 @@ impl Hint {
             what,
             target: Some(target),
         }
+    }
+
+    /// A click is the same as this key.
+    pub fn key(keys: &str, what: &'static str, code: KeyCode) -> Self {
+        Self::new(keys, what, Target::key(code))
+    }
+
+    /// The same for a key that is called what it types, so the hint can't name another one.
+    pub fn letter(letter: char, what: &'static str) -> Self {
+        Self::key(&letter.to_string(), what, KeyCode::Char(letter))
+    }
+
+    /// The same for a letter while `Ctrl` is held.
+    pub fn ctrl(letter: char, what: &'static str) -> Self {
+        let event = KeyEvent::new(KeyCode::Char(letter), KeyModifiers::CONTROL);
+        Self::new(format!("Ctrl+{letter}"), what, Target::Key(event))
     }
 
     /// For the arrows in a list. A click there couldn't say which way.
@@ -222,8 +239,7 @@ impl App {
     /// What the last row offers.
     pub(super) fn hints(&self) -> Hints {
         if self.can_cancel_drag() {
-            let esc = Target::key(crossterm::event::KeyCode::Esc);
-            return Hints::only(vec![Hint::new("Esc", "Cancel", esc)]);
+            return Hints::only(vec![Hint::key("Esc", "Cancel", KeyCode::Esc)]);
         }
         if let Some(prompt) = &self.prompt {
             return Hints::only(self.prompt_hints(prompt.kind));
@@ -281,7 +297,7 @@ impl App {
 
     fn prompt_hints(&self, kind: Kind) -> Vec<Hint> {
         use crossterm::event::KeyCode::{Enter, Esc, Tab};
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let key = Hint::key;
         if kind == Kind::Command {
             return vec![
                 key("Enter", "Run", Enter),

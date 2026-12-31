@@ -120,8 +120,3 @@ pub(super) fn gone(pr: &PrId) -> Failed {
         "{pr} isn't on GitHub any more, or your login may not see it."
     ))
 }
-
-/// GitHub gave an answer to a change that says nothing.
-pub(super) fn unclear() -> Failed {
-    Failed::NoAnswer("GitHub didn't say what became of this.".into())
-}

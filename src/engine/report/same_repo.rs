@@ -8,8 +8,8 @@
 use std::collections::{HashMap, HashSet};
 
 use super::from_works::Trace;
+use crate::domain::Sha;
 use crate::domain::report::{Done, Item, Place};
-use crate::domain::{PrId, Sha};
 use crate::ports::{ActivePr, GitHubActivity};
 
 /// The names of today, by the old ones in small letters.
@@ -19,7 +19,7 @@ impl Names {
     /// Only what GitHub never names can be an old name.
     pub fn find(did: &GitHubActivity, ours: &[Item], traces: &[Trace]) -> Self {
         let theirs = &did.facts.items;
-        let of_items = theirs.iter().filter_map(|item| repo_of(&item.done));
+        let of_items = theirs.iter().filter_map(|item| item.done.repo());
         let of_prs = did.prs.iter().map(|pr| pr.id.repo.as_str());
         let now: HashSet<String> = of_items.chain(of_prs).map(str::to_lowercase).collect();
         let mut names = Self(HashMap::new());
@@ -79,26 +79,6 @@ impl Names {
         if let Some(pr) = &mut trace.pr {
             self.renew(&mut pr.repo);
         }
-    }
-}
-
-fn repo_of(done: &Done) -> Option<&str> {
-    match done {
-        Done::Committed { repo, .. } | Done::Deployed { repo, .. } => Some(repo),
-        done => pr_of(done).map(|pr| pr.repo.as_str()),
-    }
-}
-
-pub fn pr_of(done: &Done) -> Option<&PrId> {
-    match done {
-        Done::Opened { pr, .. }
-        | Done::Merged { pr, .. }
-        | Done::Reviewed { pr, .. }
-        | Done::Answered(Place::Pr(pr)) => Some(pr),
-        Done::Moved(_)
-        | Done::Answered(Place::Story)
-        | Done::Committed { .. }
-        | Done::Deployed { .. } => None,
     }
 }
 

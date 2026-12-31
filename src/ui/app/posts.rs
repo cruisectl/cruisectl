@@ -39,7 +39,7 @@ use crate::domain::{
 use crate::protocol::ToEngine;
 use crate::ui::Cmd;
 use crate::ui::browser::page_of_comment;
-use crate::ui::hits::{Hits, Target};
+use crate::ui::hits::Hits;
 use crate::ui::screens::new_story::draw_frame;
 use crate::ui::screens::post::{PostSheet, PostWish, title};
 use crate::ui::text::clean;
@@ -148,7 +148,7 @@ impl Posting {
         let inside = draw_frame(frame, body, theme, &self.heading);
         let service = StoryService::of(self.account.as_ref());
         frame.render_widget(service.says(LOADING), inside);
-        let close = [Hint::new("Esc", "Close", Target::key(KeyCode::Esc))];
+        let close = [Hint::key("Esc", "Close", KeyCode::Esc)];
         if let Some(row) = inside.rows().next_back() {
             let line: Line = close.iter().flat_map(|hint| hint.draw(theme)).collect();
             frame.render_widget(line, row);

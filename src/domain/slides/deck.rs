@@ -3,7 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{DemoMaterial, DemoStory, PrLine, StoryState};
-use crate::domain::report::{StoryLine, Unread, one_line};
+use crate::clean::one_line;
+use crate::domain::report::{StoryLine, Unread};
 
 /// Slides that can be saved.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

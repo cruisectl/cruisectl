@@ -245,7 +245,7 @@ impl GuideView<'_> {
             } else {
                 (KeyCode::PageDown, "PgDn", "More")
             };
-            let hint = Hint::new(key, what, Target::key(code));
+            let hint = Hint::key(key, what, code);
             let mut spans = vec![Span::raw(" ")];
             spans.extend(hint.draw(self.theme));
             shown.push(scrolls(GuideRow::of(spans)).with(Target::key(code)));
@@ -504,7 +504,7 @@ impl GuideView<'_> {
 
     /// Those give way that the rows above say too. How to stop always stays.
     fn hints(&self, room: usize) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let key = Hint::key;
         let ticks = matches!(
             &self.below,
             GuideBelow::Question(GuideQuestion { answer: GuideAnswer::Several(several), .. })

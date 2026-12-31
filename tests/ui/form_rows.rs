@@ -7,10 +7,13 @@ use cruisectl::protocol::{DraftRequest, ToEngine};
 use cruisectl::ui::app::Effect;
 
 use super::detail_support::*;
+use super::posts_care::time_page;
 use super::pull_requests;
 use super::reviewing;
 use super::reviewing_team;
+use super::signs::{in_colors, look_of, on_white};
 use super::support::*;
+use super::{new_story_support, posts_support, starting};
 
 pub const SEND_ROW: &str = "Ctrl+s or F2";
 
@@ -70,6 +73,38 @@ fn names_and_values_stand_in_columns_and_one_sign_says_where_the_keys_go() {
     ui.keys("Two");
     assert_eq!(chosen(&ui), [" ❯ Two"]);
     assert_eq!(row_with(&ui, "First"), "   First");
+}
+
+/// Otherwise the user has to learn anew in each form where the keys go.
+#[test]
+fn the_name_of_the_chosen_field_looks_the_same_in_every_form() {
+    let forms = vec![
+        (merging(|_| {}), "How"),
+        (new_story_support::form(), "Title*"),
+        (posts_support::form_with(time_page()), "Time spent"),
+        (
+            posts_support::form_with(time_page()),
+            "Comment, if you like",
+        ),
+        (starting::form(), "Repo"),
+        (starting::form(), "You tell the agent"),
+    ];
+    let (here, dim) = (on_white().here(), on_white().dim());
+    for (ui, name) in forms {
+        let mut ui = in_colors(ui);
+        let is_chosen = |ui: &Ui| look_of(ui, name) == (here.fg, here.add_modifier);
+        for _ in 0..8 {
+            if !is_chosen(&ui) {
+                ui.key(KeyCode::Tab);
+            }
+        }
+        assert!(is_chosen(&ui), "{name}\n{}", ui.text());
+
+        ui.key(KeyCode::Tab);
+
+        let other = look_of(&ui, name);
+        assert_eq!(other, (dim.fg, dim.add_modifier), "{name}\n{}", ui.text());
+    }
 }
 
 #[test]

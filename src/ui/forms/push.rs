@@ -11,7 +11,7 @@ use super::fields::{EDIT, Fields};
 use super::reader::{Reader, is_plain};
 use super::reason::{NOT_READ, REASON, ROWS_OF_REASON, reason_field, why_empty};
 use super::settle::{Text, of_change, ours, quoted};
-use super::start::page::{LEAST_INSIDE, Page, hint};
+use super::start::page::{LEAST_INSIDE, Page};
 use super::{Form, FormStep};
 use crate::domain::{AgentRequest, PushOrder, ToPush};
 use crate::ui::app::hints::Hint;
@@ -124,7 +124,7 @@ impl PushForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let letter = |keys: &str, what, c| hint(keys, what, KeyCode::Char(c));
+        let letter = Hint::letter;
         let [below, above] = self.reader.hints();
         let hints = if self.facts.is_none() {
             vec![]
@@ -132,15 +132,15 @@ impl PushForm {
             [self.reason.send_hint(SEND), below, above]
                 .into_iter()
                 .chain(self.reason.hints().into_iter().map(Some))
-                .chain([Some(hint("Esc", "Back", KeyCode::Esc))])
+                .chain([Some(Hint::key("Esc", "Back", KeyCode::Esc))])
                 .collect()
         } else {
             let yes = if self.needs_reason() {
-                letter("a", "Accept", 'a')
+                letter('a', "Accept")
             } else {
-                letter("y", "Push", 'y')
+                letter('y', "Push")
             };
-            let close = hint("Esc", "Close", KeyCode::Esc);
+            let close = Hint::key("Esc", "Close", KeyCode::Esc);
             vec![Some(yes), below, above, Some(close)]
         };
         hints.into_iter().flatten().collect()

@@ -13,7 +13,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::list::ListState;
-use super::table::{Column, Group, Table};
+use super::table::{Column, Group, LEAST_ROWS_ABOVE_DETAILS, TOO_SMALL_FOR_DETAILS, Table};
 use super::words::notice;
 use super::{PutAway, Screen, View};
 use crate::domain::noticed::{Noticed, NoticedId, NoticedPage};
@@ -34,9 +34,6 @@ const COLUMNS: [Column; 5] = [
 const NONE_IN_DEMO: &str = "The demo has no notes of agents.";
 const NOTHING: &str = "Nothing is here. Agents that build a story by themselves note here what \
     they notice outside of their stories, such as a bug in other code.";
-const TOO_SMALL: &str = "The window is too small for the rest.";
-/// The list keeps so many rows, however long a note is.
-const LEAST_ROWS: u16 = 6;
 
 pub(super) fn screen() -> Box<dyn Screen> {
     Box::new(NoticedScreen {
@@ -163,7 +160,10 @@ impl Screen for NoticedScreen {
         let height = |row| rows::height(&seen.page, row, view, columns);
         let foot = seen.longest(columns, height) + 1;
         let head = u16::try_from(state.len()).unwrap_or(u16::MAX);
-        let most = area.height.saturating_sub(head).saturating_sub(LEAST_ROWS);
+        let most = area
+            .height
+            .saturating_sub(head)
+            .saturating_sub(LEAST_ROWS_ABOVE_DETAILS);
         let foot = u16::try_from(foot).unwrap_or(u16::MAX).min(most);
         let parts = [
             Constraint::Length(head),
@@ -187,7 +187,7 @@ impl Screen for NoticedScreen {
         let room = usize::from(below.height).saturating_sub(1);
         if lines.len() > room {
             lines.truncate(room.saturating_sub(1));
-            lines.extend(say(TOO_SMALL, view.theme.warning()));
+            lines.extend(say(TOO_SMALL_FOR_DETAILS, view.theme.warning()));
         }
         lines.insert(0, Line::default());
         frame.render_widget(Paragraph::new(lines), below);

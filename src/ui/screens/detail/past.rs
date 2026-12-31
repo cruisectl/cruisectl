@@ -8,9 +8,10 @@ use super::doc::{Doc, GAP};
 use super::shorten::Long;
 use super::words::{count, duration, price};
 use super::work::ago;
+use crate::domain::listed;
 use crate::domain::work::{Hold, HowEnded, PastStep, Tried, WorkPage, WorkView};
 use crate::ui::signs;
-use crate::ui::text::{listed, pad, width};
+use crate::ui::text::{pad, width};
 use crate::ui::theme::Theme;
 
 /// For texts that belong to the row above.
