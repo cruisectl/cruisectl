@@ -11,7 +11,7 @@ mod go_back;
 mod last_looks;
 mod links;
 mod log;
-pub(crate) mod look;
+pub mod look;
 mod main_runs;
 mod noticed;
 mod numbers;
@@ -27,10 +27,14 @@ mod works;
 
 #[cfg(test)]
 mod go_back_tests;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod left_over;
 #[cfg(test)]
 mod sample_tests;
-#[cfg(test)]
-pub(crate) mod session_samples;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod session_samples;
 #[cfg(test)]
 mod stage_tests;
 #[cfg(test)]
@@ -38,7 +42,10 @@ mod tests;
 #[cfg(test)]
 mod upgrade_tests;
 #[cfg(test)]
-pub(crate) mod wipe_tests;
+mod wipe_tests;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod work_samples;
 
 use std::fs::{self, OpenOptions, Permissions};
 use std::io::{self, ErrorKind};
@@ -59,8 +66,7 @@ pub use drafts::DraftChange;
 pub use go_back::WayBack;
 pub use links::PrLink;
 pub use main_runs::SavedMainRun;
-#[cfg(test)]
-pub(crate) use numbers::tests::work_records;
+
 pub use promised_stories::PromisedStory;
 pub use remarks::RemarkAnswer;
 pub use repo_rules::{SavedRules, UnreadRules};
@@ -69,8 +75,8 @@ pub use said::{Said, SavedSaid};
 pub use sessions::{OpenPush, Program, SavedSession};
 pub use setup_answers::SavedSetupAnswer;
 pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
-#[cfg(test)]
-pub(crate) use works::tests::saved_works;
+#[cfg(any(test, feature = "testing"))]
+pub use work_samples::{saved_works, work_records};
 pub use works::{
     Beside, LostWork, Note, NoteKind, SavedReady, SavedWork, SentDeed, StepLine, StepPart,
     StepResult, StoryCheck, ToldStory, TrialSecrets,

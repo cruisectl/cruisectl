@@ -5,7 +5,6 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 
 use super::*;
-use crate::cli::Service;
 use crate::config::JiraConfig;
 use crate::domain::StatusId;
 use crate::engine::account::{Access, Account};
@@ -19,6 +18,7 @@ use crate::ports::{GitHub, GitHubAsk};
 use crate::secrets::Hidden;
 use crate::secrets::jira::entry;
 use crate::secrets::{Secret, SecretStore};
+use crate::service::Service;
 
 pub(in crate::engine) const ISSUES: &str = "\n[issues]\nrepos = [\"shop/pay\"]";
 pub(in crate::engine) const JIRA: &str =

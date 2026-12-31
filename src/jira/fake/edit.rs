@@ -16,7 +16,7 @@ const LENA: (&str, &str) = ("lena-2", "Lena");
 const LONGEST_TITLE: usize = 255;
 
 /// The fields on the edit screen of a story.
-pub(super) fn screen() -> Vec<Value> {
+pub fn screen() -> Vec<Value> {
     let mut priority = field("priority", "Priority", false, &json!({"type": "priority"}));
     priority["allowedValues"] = json!([
         {"id": "2", "name": "High"}, {"id": "3", "name": "Medium"}, {"id": "4", "name": "Low"},
@@ -45,12 +45,12 @@ pub(super) fn screen() -> Vec<Value> {
 
 impl Data {
     /// Takes a field off the edit screen.
-    pub(crate) fn hide(&mut self, id: &str) {
+    pub fn hide(&mut self, id: &str) {
         self.forms.screen.retain(|field| field["fieldId"] != id);
     }
 
     /// Somebody writes a field, which the changelog keeps with the old value.
-    pub(crate) fn write_as(&mut self, who: (&str, &str), number: u64, field: &str, value: Value) {
+    pub fn write_as(&mut self, who: (&str, &str), number: u64, field: &str, value: Value) {
         self.write_all_as(who, number, vec![(field.into(), value)]);
     }
 
@@ -79,16 +79,16 @@ impl Data {
     }
 
     /// The user writes a field in the browser.
-    pub(crate) fn i_write(&mut self, number: u64, field: &str, value: Value) {
+    pub fn i_write(&mut self, number: u64, field: &str, value: Value) {
         self.write_as(ME, number, field, value);
     }
 
     /// Lena, a colleague, writes a field.
-    pub(crate) fn lena_writes(&mut self, number: u64, field: &str, value: Value) {
+    pub fn lena_writes(&mut self, number: u64, field: &str, value: Value) {
         self.write_as(LENA, number, field, value);
     }
 
-    pub(super) fn answer_edit(&mut self, seen: &Seen) -> Option<Reply> {
+    pub fn answer_edit(&mut self, seen: &Seen) -> Option<Reply> {
         let path = seen.url.path();
         if path == "/rest/api/3/user/assignable/search" {
             let person = |(id, name): (&str, &str)| json!({"accountId": id, "displayName": name});

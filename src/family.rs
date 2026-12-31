@@ -23,14 +23,14 @@ use linux as system;
 #[cfg(target_os = "macos")]
 use macos as system;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::programs_in;
+pub use macos::programs_in;
 
 /// In characters. The system allows 15 bytes for programs.
 const LONGEST_NAME: usize = 32;
 
 /// One process. The time of its start tells it from a later one with its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Process {
+pub struct Process {
     pub id: i32,
     pub parent: i32,
     pub session: i32,
@@ -221,8 +221,9 @@ pub(crate) fn processes() -> Vec<Process> {
 }
 
 /// Programs, and a computer on which searches are slow.
-#[cfg(test)]
-pub(crate) mod fake {
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod fake {
     use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
     use std::process::Command;
     use std::sync::mpsc::{Sender, channel};
@@ -232,7 +233,7 @@ pub(crate) mod fake {
     use tokio::runtime::{Builder, Runtime};
     use tokio::task::spawn_blocking;
 
-    use super::*;
+    use super::{Pid, Process, Signal};
 
     /// What a test started. It ends with the test, also if that fails.
     pub struct Started(pub Vec<Process>);

@@ -14,8 +14,8 @@ use super::support::*;
 use crate::engine::sessions::Told;
 use crate::engine::sessions::begin::{Start, blocked_note};
 use crate::protocol::ToUi;
-use crate::pty::network_tests::{HOST, ask};
-use crate::pty::tests::fake::{Fake, has_sandbox};
+use crate::pty::fake::{Fake, has_sandbox};
+use crate::pty::network_made_up::{HOST, ask};
 use crate::terminal::Colors;
 
 #[tokio::test]

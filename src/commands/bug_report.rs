@@ -20,10 +20,10 @@ use signal_hook::iterator::Signals;
 use signal_hook::low_level::emulate_default_handler;
 
 use crate::blocking::within;
-use crate::cli::Service;
 use crate::paths::{Paths, Profile};
 use crate::problem::{Sources, Started, hide_crashes, report};
 use crate::secrets::from_env;
+use crate::service::Service;
 use crate::ui::browser::Browser;
 use crate::ui::editor::{Edited, Editor};
 use desk::Desk;

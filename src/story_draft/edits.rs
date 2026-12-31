@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 use std::io;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 use std::path::Path;
 
 use jiff::{SignedDuration, Timestamp};
@@ -123,21 +123,21 @@ impl EditStore {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn folder(&self) -> &Path {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn folder(&self) -> &Path {
         &self.files.path
     }
 
     /// The disk hangs until this is dropped.
-    #[cfg(test)]
-    pub(crate) fn hang(&self) -> std::sync::mpsc::Sender<()> {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn hang(&self) -> std::sync::mpsc::Sender<()> {
         self.files.order.hang()
     }
 
     /// Ends once one more than now waits for the disk, for longer than anyone waits
     /// for it.
-    #[cfg(test)]
-    pub(crate) fn until_too_late(&self) -> impl Future<Output = ()> + use<> {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn until_too_late(&self) -> impl Future<Output = ()> + use<> {
         self.files.until_too_late()
     }
 

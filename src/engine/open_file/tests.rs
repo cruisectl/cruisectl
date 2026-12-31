@@ -9,13 +9,13 @@ use jiff::Timestamp;
 use tempfile::TempDir;
 
 use super::*;
-use crate::cli::Service;
 use crate::config::Config;
 use crate::demo;
 use crate::domain::{Content, Pr, PrId, Subject};
-use crate::git::tests::world::World;
+use crate::git::world::World;
 use crate::github::patch;
 use crate::ports::{GitHub, GitHubAsk, GitHubFetched, PortError, Ports, PrTexts};
+use crate::service::Service;
 use crate::store::Store;
 
 const PATH: &str = "src/tax.rs";

@@ -10,7 +10,8 @@ pub(crate) mod turns;
 pub(crate) mod wait;
 pub(crate) mod web;
 
-#[cfg(test)]
-pub(crate) mod fake;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod fake;
 #[cfg(test)]
 mod tests;

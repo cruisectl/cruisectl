@@ -101,7 +101,8 @@ fn the_other_tests_of_the_way_in_are_found() {
     let package = env!("CARGO_PKG_NAME");
     for (folder, kind, package) in [
         ("src/domain", "--lib", "cruisectl-domain"),
-        ("src", "--lib", package),
+        ("src/engine", "--lib", package),
+        ("src", "--lib", "cruisectl-services"),
         ("tests/ui", "--test ui", package),
     ] {
         let row = WAY_IN
@@ -142,4 +143,41 @@ fn every_part_of_the_code_is_in_the_table() {
 /// A module can have a file, a folder or both.
 fn module(path: &str) -> &str {
     path.strip_suffix(".rs").unwrap_or(path)
+}
+
+/// What is behind it plays Jira, GitHub or the keyring, and none of that belongs in the
+/// program that users get.
+#[test]
+fn only_tests_turn_on_what_is_for_tests() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let crates = fs::read_dir(root.join("crates")).expect("the crates");
+    let crates = crates.map(|its| its.expect("a crate").path().join("Cargo.toml"));
+    let mut uses = 0;
+    for file in crates.chain([root.join("Cargo.toml")]) {
+        let manifest = fs::read_to_string(&file).expect("a manifest");
+        let mut part = "";
+        for line in manifest.lines() {
+            if line.starts_with('[') {
+                part = line;
+            } else if line.contains("testing") {
+                let is_for_tests = part == "[dev-dependencies]"
+                    || part == "[features]" && line.starts_with("testing = [");
+                assert!(is_for_tests, "{}: {part} {line}", file.display());
+                uses += 1;
+            }
+        }
+    }
+    assert!(uses > 0, "the feature has another name now");
+}
+
+/// Jira, GitHub and programs in a terminal hear the version of the crate that talks to them.
+#[test]
+fn all_crates_have_the_version_of_the_program() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let version = format!("\nversion = \"{}\"\n", env!("CARGO_PKG_VERSION"));
+    for its_crate in fs::read_dir(root.join("crates")).expect("the crates") {
+        let file = its_crate.expect("a crate").path().join("Cargo.toml");
+        let manifest = fs::read_to_string(&file).expect("a manifest");
+        assert!(manifest.contains(&version), "{}", file.display());
+    }
 }

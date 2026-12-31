@@ -6,7 +6,7 @@ use std::ops::Range;
 use super::{AiError, Program};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Version(pub u32, pub u32, pub u32);
+pub struct Version(pub u32, pub u32, pub u32);
 
 impl Version {
     /// The first word of exactly three numbers. An address of the network has four, and

@@ -2,6 +2,7 @@
 //! temp folder, and every host leads to it, so no test can reach a real one.
 
 use std::collections::{HashMap, VecDeque};
+#[cfg(test)]
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -14,12 +15,12 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::task::AbortHandle;
 use tokio::time::{Instant, sleep};
-use tracing::Level;
-use tracing::instrument::WithSubscriber;
+#[cfg(test)]
+use tracing::{Level, instrument::WithSubscriber};
 
 /// What the server says to one request.
 #[derive(Clone)]
-pub(crate) struct Reply {
+pub struct Reply {
     status: u16,
     headers: Vec<(&'static str, String)>,
     body: Vec<u8>,
@@ -39,7 +40,7 @@ enum Ending {
 }
 
 impl Reply {
-    pub(crate) fn text(status: u16, body: impl Into<Vec<u8>>) -> Self {
+    pub fn text(status: u16, body: impl Into<Vec<u8>>) -> Self {
         Self {
             status,
             headers: Vec::new(),
@@ -49,12 +50,13 @@ impl Reply {
         }
     }
 
-    pub(crate) fn json(status: u16, body: &Value) -> Self {
+    pub fn json(status: u16, body: &Value) -> Self {
         Self::text(status, body.to_string()).header("Content-Type", "application/json")
     }
 
     /// With another body, if it has one in JSON.
-    pub(crate) fn changed(mut self, change: impl Fn(&mut Value)) -> Self {
+    #[must_use]
+    pub fn changed(mut self, change: impl Fn(&mut Value)) -> Self {
         if let Ok(mut body) = serde_json::from_slice(&self.body) {
             change(&mut body);
             self.body = body.to_string().into();
@@ -62,32 +64,38 @@ impl Reply {
         self
     }
 
-    pub(crate) fn header(mut self, name: &'static str, value: &str) -> Self {
+    #[must_use]
+    pub fn header(mut self, name: &'static str, value: &str) -> Self {
         self.headers.push((name, value.to_string()));
         self
     }
 
     /// The same if it has no header of this name yet.
-    pub(crate) fn or_header(self, name: &'static str, value: &str) -> Self {
+    #[must_use]
+    pub fn or_header(self, name: &'static str, value: &str) -> Self {
         if self.headers.iter().any(|(known, _)| *known == name) {
             return self;
         }
         self.header(name, value)
     }
 
-    pub(crate) fn after(self, delay: Duration) -> Self {
+    #[must_use]
+    pub fn after(self, delay: Duration) -> Self {
         Self { delay, ..self }
     }
 
-    pub(crate) fn without_length(self) -> Self {
+    #[must_use]
+    pub fn without_length(self) -> Self {
         self.ending(Ending::WithoutLength)
     }
 
-    pub(crate) fn cut(self) -> Self {
+    #[must_use]
+    pub fn cut(self) -> Self {
         self.ending(Ending::Cut)
     }
 
-    pub(crate) fn lost(self) -> Self {
+    #[must_use]
+    pub fn lost(self) -> Self {
         self.ending(Ending::Lost)
     }
 
@@ -112,17 +120,17 @@ impl Reply {
 
 /// A request that arrived.
 #[derive(Clone, Debug)]
-pub(crate) struct Seen {
-    pub(crate) method: String,
-    pub(crate) url: Url,
+pub struct Seen {
+    pub method: String,
+    pub url: Url,
     /// By lowercase name.
-    pub(crate) headers: HashMap<String, String>,
-    pub(crate) body: Vec<u8>,
-    pub(crate) at: Instant,
+    pub headers: HashMap<String, String>,
+    pub body: Vec<u8>,
+    pub at: Instant,
 }
 
 /// What a service answers on its own.
-pub(crate) trait Service: Send + 'static {
+pub trait Service: Send + 'static {
     /// Its answer if it doesn't even look at this request, such as without a
     /// login. This comes before all other answers.
     fn refuses(&mut self, _seen: &Seen) -> Option<Reply> {
@@ -174,7 +182,7 @@ impl<S: Service> State<S> {
     }
 }
 
-pub(crate) struct Fake<S> {
+pub struct Fake<S> {
     folder: TempDir,
     state: Arc<Mutex<State<S>>>,
     server: AbortHandle,
@@ -182,7 +190,7 @@ pub(crate) struct Fake<S> {
 
 impl<S: Service> Fake<S> {
     /// Needs a Tokio runtime.
-    pub(crate) fn start() -> Self {
+    pub fn start() -> Self {
         let folder = TempDir::new().expect("temp dir");
         let listener = UnixListener::bind(folder.path().join("server")).expect("should listen");
         let state = Arc::new(Mutex::new(State::new()));
@@ -199,39 +207,39 @@ impl<S: Service> Fake<S> {
         }
     }
 
-    pub(super) fn socket(&self) -> PathBuf {
+    pub fn socket(&self) -> PathBuf {
         self.folder.path().join("server")
     }
 
     /// Adds an answer. Several for the same address are given one by one.
-    pub(crate) fn on(&self, method: &str, host: &str, path: &str, reply: Reply) {
+    pub fn on(&self, method: &str, host: &str, path: &str, reply: Reply) {
         let route = format!("{method} {host}{path}");
         let mut state = lock(&self.state);
         state.replies.entry(route).or_default().push_back(reply);
     }
 
     /// From now on, this service answers.
-    pub(crate) fn hold(&self, data: S) {
+    pub fn hold(&self, data: S) {
         lock(&self.state).data = Some(data);
     }
 
     /// Changes what [`Fake::hold`] got, like someone else who uses the service.
-    pub(crate) fn edit<T>(&self, change: impl FnOnce(&mut S) -> T) -> T {
+    pub fn edit<T>(&self, change: impl FnOnce(&mut S) -> T) -> T {
         change(lock(&self.state).data.as_mut().expect("data"))
     }
 
     /// All requests so far, oldest first.
-    pub(crate) fn seen(&self) -> Vec<Seen> {
+    pub fn seen(&self) -> Vec<Seen> {
         lock(&self.state).seen.clone()
     }
 
     /// The highest number of requests that were open at the same time.
-    pub(crate) fn most_at_once(&self) -> usize {
+    pub fn most_at_once(&self) -> usize {
         lock(&self.state).most_at_once
     }
 
     /// From now on, nobody can connect.
-    pub(crate) fn disappear(&self) {
+    pub fn disappear(&self) {
         self.server.abort();
         std::fs::remove_file(self.socket()).expect("should remove");
     }
@@ -307,9 +315,11 @@ async fn read_line(stream: &mut BufReader<UnixStream>) -> Option<String> {
     (count > 0).then(|| line.trim_end().to_string())
 }
 
+#[cfg(test)]
 #[derive(Clone, Default)]
 struct Log(Arc<Mutex<Vec<u8>>>);
 
+#[cfg(test)]
 impl Write for Log {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         Write::write(&mut *self.0.lock().expect("lock"), bytes)
@@ -321,7 +331,8 @@ impl Write for Log {
 }
 
 /// Everything that is logged during the work, before the engine blacks it out.
-pub(crate) async fn log_of(work: impl Future<Output = ()>) -> String {
+#[cfg(test)]
+pub async fn log_of(work: impl Future<Output = ()>) -> String {
     let log = Log::default();
     let writer = log.clone();
     let subscriber = tracing_subscriber::fmt()

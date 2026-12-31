@@ -33,7 +33,6 @@ use uuid::Uuid;
 
 use super::connection::{ConnectionError, OPEN_ACTIONS};
 use super::*;
-use crate::cli::Service;
 use crate::demo;
 use crate::domain::samples::status;
 use crate::domain::{
@@ -47,6 +46,7 @@ use crate::ports::{
 use crate::protocol::{
     ActionOutcome, PROTOCOL, ToEngine, ToUi, UndoOffer, read_frame, write_frame,
 };
+use crate::service::Service;
 use crate::store::{Program, SavedSession, Store};
 
 const STORY: &str = "PAY-155";

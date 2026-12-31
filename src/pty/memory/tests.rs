@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use super::kills::MemoryFull;
 use super::*;
+use crate::pty::fake::{has_memory_limit, script, temp_dir};
 use crate::pty::stop::State;
-use crate::pty::tests::fake::{has_memory_limit, script, temp_dir};
 
 const MB: u64 = 1024 * 1024;
 const MOST: Most = Most {

@@ -2,74 +2,8 @@ use std::fs;
 
 use tempfile::TempDir;
 
-use super::archive::tests::{archive, presentation};
+use super::fake::{Fake, MADE, archive, one_slide, presentation};
 use super::*;
-
-/// A made-up Pandoc, which does what this script says.
-pub(crate) struct Fake {
-    folder: TempDir,
-}
-
-impl Fake {
-    pub fn new(script: &str) -> Self {
-        Self::of_version("echo pandoc 3.1.3", script)
-    }
-
-    /// `version` is what it does if it is asked for that. It has a presentation with one
-    /// slide in its folder.
-    pub fn of_version(version: &str, script: &str) -> Self {
-        let script = format!("[ \"$1\" = --version ] && {{ {version}; exit; }}\n{script}");
-        let folder = TempDir::new().expect("a folder");
-        // Written by another program: a test beside this one can start a program while we
-        // write, and as long as that has our file open, nobody can run it.
-        let written = Command::new("/bin/sh")
-            .args([
-                "-c",
-                "printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"",
-                "sh",
-            ])
-            .arg(format!("#!/bin/sh\n{script}\n"))
-            .arg(folder.path().join("pandoc"))
-            .status();
-        assert!(written.expect("a shell").success());
-        let fake = Self { folder };
-        fs::write(fake.path("made"), one_slide()).expect("write");
-        fake
-    }
-
-    pub fn path(&self, name: &str) -> PathBuf {
-        self.folder.path().join(name)
-    }
-
-    pub fn read(&self, name: &str) -> String {
-        fs::read_to_string(self.path(name)).expect("a file of the program")
-    }
-
-    /// `$HOME` is the folder of the program, so that it can leave notes there.
-    pub fn pandoc(&self) -> Pandoc {
-        let folder = self.folder.path().as_os_str().to_owned();
-        let mut path = folder.clone();
-        path.push(":/usr/bin:/bin");
-        Pandoc::of_system(move |name| match name {
-            "PATH" => Some(path.clone()),
-            "HOME" => Some(folder.clone()),
-            "XDG_DATA_HOME" => None,
-            _ => Some("secret".into()),
-        })
-    }
-
-    fn make(&self) -> Result<PandocFile, PandocError> {
-        self.pandoc().powerpoint("# Sprint 42\n".into(), None)
-    }
-}
-
-/// What gives the presentation of a [`Fake`].
-pub(crate) const MADE: &str = "cat \"$HOME/made\"";
-
-/// The presentation of a [`Fake`].
-pub(crate) fn one_slide() -> Vec<u8> {
-    presentation(1, 1)
-}
 
 #[track_caller]
 fn why(result: Result<PandocFile, PandocError>) -> String {

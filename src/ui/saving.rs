@@ -263,7 +263,7 @@ mod tests {
     use crate::domain::StoryKey;
     use crate::domain::report::StoryLine;
     use crate::domain::slides::Slide;
-    use crate::pandoc::tests::{Fake, MADE, one_slide};
+    use crate::pandoc::fake::{Fake, MADE, one_slide};
 
     /// Where Pandoc isn't installed.
     fn nothing() -> Pandoc {

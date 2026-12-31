@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::{Secret, SecretError, choose};
-use crate::cli::Service;
 use crate::config::JiraConfig;
+use crate::service::Service;
 
 /// Where a token for an account comes from, if there is one.
 #[derive(Debug)]
@@ -32,7 +32,8 @@ struct Entry<'a> {
     token: Cow<'a, str>,
 }
 
-pub(crate) fn entry(jira: &JiraConfig, token: &Secret) -> Secret {
+#[doc(hidden)]
+pub fn entry(jira: &JiraConfig, token: &Secret) -> Secret {
     let entry = Entry {
         site: (&*jira.site).into(),
         email: (&*jira.email).into(),

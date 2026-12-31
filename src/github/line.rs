@@ -58,7 +58,7 @@ impl Whose {
 
 /// How to reach GitHub, and other hosts that it names.
 #[derive(Clone)]
-pub(crate) struct Webs {
+pub struct Webs {
     pub api: Web,
     pub outside: Web,
     pub clock: Clock,

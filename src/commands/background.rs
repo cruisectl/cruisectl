@@ -10,7 +10,6 @@ use tokio::time::{sleep, timeout};
 
 use super::{Context, say};
 use crate::clean::clean;
-use crate::cli::Service;
 use crate::config::Config;
 use crate::demo;
 use crate::domain::Snapshot;
@@ -27,6 +26,7 @@ use crate::paths::Paths;
 use crate::ports::{Ports, not_connected};
 use crate::protocol::{PROTOCOL, ToEngine, ToUi};
 use crate::secrets::Hidden;
+use crate::service::Service;
 use crate::store::{self, Copies, Store, StoreError};
 use crate::ui::client::{self, Client, ClientError};
 

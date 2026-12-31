@@ -105,7 +105,8 @@ impl World {
 
     /// Links the repo as it is now, for a user with more variables or less
     /// patience.
-    pub async fn link_with(&mut self, more: &[(&str, &OsStr)], times: Times) {
+    #[cfg(test)]
+    pub(crate) async fn link_with(&mut self, more: &[(&str, &OsStr)], times: Times) {
         let git = Git::with_environment(environment(&self.root, more), times);
         self.git = git.await.expect("git");
         self.link().await;
@@ -287,6 +288,7 @@ pub fn git_in(root: &Path, folder: impl AsRef<Path>, words: &[&str]) -> String {
 
 /// Whether the sandbox works, so that a test of it can run. In CI it has to.
 pub fn has_sandbox(git: &Git) -> bool {
+    crate::pty::played_helper::is_needed_from_now_on();
     if !git.has_sandbox() {
         let words = ["--unshare-all", "--ro-bind", "/", "/", "true"];
         let plain = Command::new("bwrap").args(words).output();

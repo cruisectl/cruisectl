@@ -6,7 +6,7 @@ use std::process::Command;
 use super::super::home::{open, prepare};
 use super::*;
 use crate::ai::Program;
-use crate::pty::tests::fake::SECRET;
+use crate::pty::fake::SECRET;
 
 /// The look of the terminal, and no line about the program in a commit or a pull request.
 const OUR_SETTINGS: &str =

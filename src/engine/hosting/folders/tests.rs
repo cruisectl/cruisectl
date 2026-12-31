@@ -24,10 +24,10 @@ use crate::domain::work::{
     WorkPlace,
 };
 use crate::engine::works::{Cut, FolderHands, Folders, Guide, LoopCommit};
-use crate::git::tests::world::{World, environment, has_sandbox};
+use crate::git::world::{World, environment, has_sandbox};
 use crate::git::{Address, AgentGit, LeftBehind, Missing, Repo, Store, WorkFolders};
 use crate::pty::Network;
-use crate::pty::tests::fake::{script, wait_until};
+use crate::pty::fake::{script, wait_until};
 
 mod at_commit;
 mod changes;

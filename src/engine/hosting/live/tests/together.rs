@@ -7,12 +7,12 @@ use tokio::time::{sleep, timeout};
 use uuid::Uuid;
 
 use super::stage::*;
-use crate::ai::tests::fake::wait_until;
 use crate::domain::fixtures::key;
 use crate::domain::{AgentAnswer, AgentOffer, BoardId, How, JiraAccount, SessionState};
 use crate::engine::hosting::folders::Look;
 use crate::family::fake::{Started, process};
 use crate::protocol::ActionOutcome;
+use crate::pty::fake::wait_until;
 use crate::store::{Program, SavedSession};
 
 const BUSY: &str = "Another agent still works on PAY-155 or on the branch feat/PAY-155";

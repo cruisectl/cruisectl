@@ -5,7 +5,7 @@ use std::slice;
 
 use super::live::{both_work, git_of};
 use super::*;
-use crate::agent::tests::noted;
+use crate::agent::made_up::noted;
 use crate::domain::ToPush;
 use crate::engine::hosting::folders::push::{may_have_arrived, refused};
 use crate::engine::hosting::folders::{LiveFolders, LiveStart, NotPushed, PushStep};

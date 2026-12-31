@@ -6,7 +6,7 @@
 
 mod blocks;
 mod gap;
-pub(crate) mod local;
+pub mod local;
 mod now;
 mod open;
 mod plan;

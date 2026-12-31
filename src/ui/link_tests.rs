@@ -15,7 +15,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::domain::samples::key;
 use crate::domain::{Snapshot, fixtures};
-use crate::pandoc::tests::Fake;
+use crate::pandoc::fake::Fake;
 use crate::protocol::PROTOCOL;
 use crate::ui::app::App;
 use crate::ui::client;

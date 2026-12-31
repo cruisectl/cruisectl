@@ -10,16 +10,16 @@ use crate::domain::ON_BOARD;
 
 /// A way of the workflow, from one status or from all.
 #[derive(Clone)]
-pub(crate) struct Way {
-    pub(crate) id: &'static str,
-    pub(crate) name: &'static str,
-    pub(crate) from: Option<&'static str>,
-    pub(crate) to: (&'static str, &'static str),
-    pub(crate) looped: bool,
-    pub(crate) fields: Value,
+pub struct Way {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub from: Option<&'static str>,
+    pub to: (&'static str, &'static str),
+    pub looped: bool,
+    pub fields: Value,
 }
 
-pub(crate) fn way(
+pub fn way(
     id: &'static str,
     name: &'static str,
     from: Option<&'static str>,
@@ -37,33 +37,39 @@ pub(crate) fn way(
 
 /// When the connection breaks during a change.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Loss {
+pub enum Loss {
     BeforeIt,
     AfterIt,
 }
 
 #[derive(Clone)]
-pub(crate) struct Writes {
-    pub(crate) ways: Vec<Way>,
+pub struct Writes {
+    pub ways: Vec<Way>,
     /// Whether the user may move stories.
-    pub(crate) can_move: bool,
+    pub can_move: bool,
     /// Whether the lists go on showing what was there before the first change.
-    pub(crate) lags: bool,
+    pub lags: bool,
     /// What happens to the next change.
-    pub(crate) loss: Option<Loss>,
+    pub loss: Option<Loss>,
     /// What someone else does right before the next change.
-    pub(crate) just_before: Option<fn(&mut Data)>,
+    pub just_before: Option<fn(&mut Data)>,
     /// What someone else does right after the next change.
-    pub(crate) meanwhile: Option<fn(&mut Data)>,
+    pub meanwhile: Option<fn(&mut Data)>,
     /// The stories that Jira leaves out of a change of several.
-    pub(crate) locked: Vec<u64>,
+    pub locked: Vec<u64>,
     /// The stories whose rank fails.
-    pub(crate) unranked: Vec<u64>,
+    pub unranked: Vec<u64>,
+}
+
+impl Default for Writes {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Writes {
     /// To Do (1), In Progress (2), In Review (3), Done (4).
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             ways: vec![
                 way("11", "Stop", Some("2"), ("1", "To Do")),
@@ -82,14 +88,14 @@ impl Writes {
     }
 }
 
-pub(super) const RANK_FIELD: u64 = 10_019;
+pub const RANK_FIELD: u64 = 10_019;
 
 /// The story next to which others go, and whether they go after it.
 type Beside = Option<(u64, bool)>;
 
 impl Data {
     /// Answers what is about one story, and all changes.
-    pub(super) fn write(&mut self, seen: &Seen) -> Option<Reply> {
+    pub fn write(&mut self, seen: &Seen) -> Option<Reply> {
         let path = seen.url.path();
         let (get, post) = (seen.method == "GET", seen.method == "POST");
         if let Some(part) = path.strip_prefix("/rest/api/3/issue/") {
@@ -145,7 +151,7 @@ impl Data {
         Reply::text(204, "")
     }
 
-    pub(super) fn make(&mut self, change: impl FnOnce(&mut Self) -> Reply) -> Reply {
+    pub fn make(&mut self, change: impl FnOnce(&mut Self) -> Reply) -> Reply {
         let loss = self.writes.loss.take();
         if loss == Some(Loss::BeforeIt) {
             return Reply::text(204, "").lost();
@@ -162,7 +168,7 @@ impl Data {
 
     /// What the lists show after a change: the named stories as they are, but
     /// still in the old order.
-    pub(super) fn in_old_order(&self, old: &[Issue], named: &HashSet<u64>) -> Vec<Issue> {
+    pub fn in_old_order(&self, old: &[Issue], named: &HashSet<u64>) -> Vec<Issue> {
         let now = |x: &Issue| {
             self.issues
                 .iter()
@@ -299,7 +305,7 @@ impl Data {
     }
 
     /// Changes the sprint of all that are not locked, and says if some are.
-    pub(super) fn leave(&mut self, ids: &[u64], sprint: Option<u64>) -> bool {
+    pub fn leave(&mut self, ids: &[u64], sprint: Option<u64>) -> bool {
         let (now, locked) = (self.clock.now(), self.writes.locked.clone());
         for issue in &mut self.issues {
             if ids.contains(&issue.id) && !locked.contains(&(issue.id - 10_000)) {
@@ -375,7 +381,7 @@ impl Data {
 }
 
 /// The body of a change, which may have only these parts.
-pub(super) fn body(seen: &Seen, names: &[&str]) -> Result<Value, Reply> {
+pub fn body(seen: &Seen, names: &[&str]) -> Result<Value, Reply> {
     assert_eq!(seen.headers["content-type"], "application/json");
     let body: Value = serde_json::from_slice(&seen.body).expect("JSON");
     let mut parts = body.as_object().expect("an object").keys();

@@ -116,7 +116,7 @@ async fn a_renewal_is_told_also_if_the_agent_puts_the_old_login_back() {
     let back = renew(&half_renewed("renewed"));
     stage.play(&format!("{}\n{wait}\n{back}", renew(&a_login("renewed"))));
     let look = async {
-        crate::pty::tests::fake::wait_until(|| stage.counts() == half_renewed("renewed")).await;
+        crate::pty::fake::wait_until(|| stage.counts() == half_renewed("renewed")).await;
         write(&stage.fake.temp.join("taken"), "");
     };
     let (end, ()) = tokio::join!(stage.run(job()), look);
@@ -145,7 +145,7 @@ async fn a_foreign_login_after_a_renewal_tells_to_log_in_again() {
         stage.people.belongs("renewed", "sam");
         stage.people.belongs("swapped", "mallory");
         let look = async {
-            crate::pty::tests::fake::wait_until(|| stage.counts() == half_renewed("renewed")).await;
+            crate::pty::fake::wait_until(|| stage.counts() == half_renewed("renewed")).await;
             write(&stage.fake.temp.join("taken"), "");
         };
         let (end, ()) = tokio::join!(stage.run(job()), look);

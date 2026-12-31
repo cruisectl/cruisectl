@@ -9,13 +9,13 @@ use super::hints::{
     repo, reviewer_with, runs_at,
 };
 use super::*;
-use crate::cli::Service;
 use crate::domain::{
     ChangeBody, Changes, Content, FileChange, HintGap, KnownSplit, PrId, PrState, ProposedPart,
     ProposedSplit, Sha, SplitChange, StoryKey, Subject,
 };
 use crate::engine::core::tests::github::{of_demo, tell};
 use crate::ports::PortError;
+use crate::service::Service;
 
 const RUN: Uuid = Uuid::from_u128(13);
 const REPO: &str = "shop/billing-api";

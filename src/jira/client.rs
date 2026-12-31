@@ -201,7 +201,7 @@ impl Client {
     }
 
     /// Like [`Client::change`], for a single request.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub async fn send(
         &self,
         method: Method,

@@ -36,6 +36,7 @@ pub use self::queue::Deeds;
 use self::queue::{First, Question, item};
 use self::quick::Quick;
 pub use self::texts::Texts;
+use self::tries::Tries as _;
 pub use self::turns::is_told;
 use self::warning::with_past;
 use self::words::{End, ON_ITS_WAY, message, not_sent, refused, result};

@@ -439,5 +439,8 @@ fn reason(said: &str) -> String {
     )
 }
 
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod fake;
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;

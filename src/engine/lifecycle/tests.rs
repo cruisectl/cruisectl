@@ -6,7 +6,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::engine::lock::{holder, wait_until_free};
-use crate::secrets::tests::Locked;
+use crate::secrets::fake::Locked;
 use crate::secrets::{Secret, SecretStore};
 
 /// Notes whether the lock was still held when it went away.

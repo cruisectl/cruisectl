@@ -11,7 +11,7 @@ use super::*;
 use crate::engine::github_account::tests::{TOKEN, World};
 use crate::github::fake::deployments::{APPROVALS, PENDING, answer, run, user, waiting};
 use crate::github::fake::{API, Data, Reply, Seen};
-use crate::github::tests::node;
+use crate::github::made_up::node;
 use crate::ports::not_connected;
 use crate::ui::app::{App, Effect};
 use crate::ui::keymap::KeyMap;

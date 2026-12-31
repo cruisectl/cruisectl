@@ -19,7 +19,6 @@ use uuid::Uuid;
 use super::github_account::GitHubAccount;
 use super::settings_file::{Look, SettingsFile, too_slow};
 use crate::blocking::NoAnswer;
-use crate::cli::Service;
 use crate::config::JiraConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
@@ -35,6 +34,7 @@ use crate::ports::{
 };
 use crate::secrets::jira::{JiraToken, token_for};
 use crate::secrets::{Hidden, Reading, Secret, SecretStore, or_variable};
+use crate::service::Service;
 
 const FOREIGN: &str = "This token belongs to another account.";
 const ON_GITHUB: &str = "Your stories are on GitHub now. Sync to read them.";

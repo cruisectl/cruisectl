@@ -49,87 +49,11 @@ impl Store {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    use crate::domain::StoryKey;
-    use crate::domain::noticed::StepNoticed;
-    use crate::domain::numbers::{End, Ending, Model, Ran, Stop, StopKind};
-    use crate::domain::samples::at;
-    use crate::domain::work::Spent;
-    use crate::store::tests::temp_store;
-    use crate::store::works::tests::{saved_works, work_id};
 
-    /// One of each form that is saved.
-    pub fn work_records() -> Vec<WorkRecord> {
-        let full = WorkRecord {
-            work: work_id(1),
-            site: Some("example.atlassian.net".into()),
-            story: StoryKey("PAY-1".into()),
-            repo: "shop/pay".into(),
-            ran: Ran {
-                agent: Some("claude".into()),
-                model: Model::Named("opus".into()),
-            },
-            began: Some(at(1)),
-            end: Some(End {
-                how: Ending::Merged,
-                at: Some(at(9)),
-            }),
-            stops: [StopKind::Paused, StopKind::TestsRed]
-                .map(|kind| Stop { kind, at: at(3) })
-                .into(),
-            has_all_stops: true,
-            rounds: Some(2),
-            spent: Some(Spent {
-                seconds: 60,
-                turns: Some(3),
-                tokens: Some(4),
-                cached: None,
-                micro_dollars: Some(5),
-                is_price_complete: false,
-                unpriced: None,
-            }),
-            corrected: Corrected::Known {
-                commits: 1,
-                conversations: 2,
-                sent_back: 0,
-                is_all: true,
-            },
-        };
-        let end = |how| Some(End { how, at: None });
-        let model = |model| Ran {
-            agent: Some("opencode".into()),
-            model,
-        };
-        let others = [
-            (
-                end(Ending::Dropped),
-                model(Model::ByProgram),
-                Corrected::NeverClean,
-            ),
-            (
-                end(Ending::ClosedWithTeam),
-                model(Model::Several),
-                Corrected::Unknown,
-            ),
-            (None, Ran::default(), Corrected::Unknown),
-        ];
-        let others = others.into_iter().zip(2..).map(|(other, number)| {
-            let (end, ran, corrected) = other;
-            WorkRecord {
-                work: work_id(number),
-                site: None,
-                ran,
-                began: None,
-                end,
-                stops: Vec::new(),
-                has_all_stops: false,
-                rounds: None,
-                spent: None,
-                corrected,
-                ..full.clone()
-            }
-        });
-        std::iter::once(full.clone()).chain(others).collect()
-    }
+    use crate::domain::noticed::StepNoticed;
+
+    use crate::store::tests::temp_store;
+    use crate::store::work_samples::{saved_works, work_records};
 
     #[test]
     fn a_record_stays_when_its_work_is_forgotten() {

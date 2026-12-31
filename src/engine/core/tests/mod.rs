@@ -67,7 +67,6 @@ use uuid::Uuid;
 
 use self::fake::Fake;
 use super::Engine;
-use crate::cli::Service;
 use crate::domain::samples::status;
 use crate::domain::{Action, IssueId, Snapshot, Status, Story, StoryKey};
 use crate::engine::board::Step;
@@ -77,6 +76,7 @@ use crate::engine::sync::Feed;
 use crate::ports::{PortError, StatusMove};
 use crate::protocol::ActionOutcome::{self, Done, Failed, NeedsConfirmation};
 use crate::protocol::UndoOffer;
+use crate::service::Service;
 use crate::store::Store;
 
 const LISTS: [Option<u64>; 3] = [None, Some(42), Some(43)];

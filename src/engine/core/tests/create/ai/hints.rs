@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 use super::consent::consent;
 use super::*;
 use crate::ai::Place;
-use crate::cli::Service;
 use crate::domain::fixtures::work;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::samples::account_on_github;
@@ -20,7 +19,8 @@ use crate::engine::core::tests::github::{of_demo, tell};
 use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::state::State;
 use crate::ports::{AccountNow, PrTexts};
-use crate::store::wipe_tests::open_next;
+use crate::service::Service;
+use crate::store::left_over::open_next;
 use crate::store::{PrLink, Said, SavedSaid, SavedWork, saved_works};
 
 const RUN: Uuid = Uuid::from_u128(11);

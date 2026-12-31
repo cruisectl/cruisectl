@@ -1,34 +1,17 @@
 use cruisectl_domain::columns;
 pub use cruisectl_domain::{clean, domain};
+#[cfg(any(test, target_os = "macos"))]
+use cruisectl_services::family;
+pub use cruisectl_services::{
+    adf, agent, ai, config, git, github, http, jira, paths, ports, protocol, pty, ready, replies,
+    secrets, store, story_draft, terminal,
+};
+use cruisectl_services::{blocking, clock, files, pandoc, service};
 
-pub mod adf;
-pub mod agent;
-pub mod ai;
-mod blocking;
 pub mod cli;
-mod clock;
 pub mod commands;
-pub mod config;
 mod crash;
 pub mod demo;
 pub mod engine;
-mod family;
-mod files;
-pub mod git;
-pub mod github;
-mod host_names;
-pub mod http;
-pub mod jira;
-mod pandoc;
-pub mod paths;
-pub mod ports;
 mod problem;
-pub mod protocol;
-pub mod pty;
-pub mod ready;
-pub mod replies;
-pub mod secrets;
-pub mod store;
-pub mod story_draft;
-pub mod terminal;
 pub mod ui;

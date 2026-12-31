@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use crate::ai::Environment;
 use crate::clean::clean_lines;
-use crate::cli::{Cli, Command, Service};
+use crate::cli::{Cli, Command};
 use crate::config::Config;
 use crate::config::setup::{Lines, SetupError, Talk};
 use crate::files::is_missing;
@@ -28,6 +28,7 @@ use crate::ports::PortError;
 use crate::secrets::{
     KEYRING_LIMIT, Keyring, SecretError, SecretStore, from_env, variable, within,
 };
+use crate::service::Service;
 use crate::ui::guide::{Guide, GuideWindow};
 use crate::ui::link::{self, LinkError};
 use crate::ui::terminal::{can_ask, end_on_panic, for_questions};

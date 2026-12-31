@@ -4,10 +4,10 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use jiff::Timestamp;
 use tempfile::TempDir;
 use uuid::Uuid;
 
+pub use super::left_over::{at, entry, lena, story};
 use super::*;
 use crate::domain::*;
 
@@ -17,40 +17,6 @@ pub fn temp_store() -> (TempDir, Store) {
     (dir, store)
 }
 
-fn at(second: i64) -> Timestamp {
-    Timestamp::from_second(second).expect("valid timestamp")
-}
-
-fn lena() -> Person {
-    Person {
-        id: "lena".into(),
-        name: "Lena".into(),
-    }
-}
-
-pub fn story(key: &str) -> Story {
-    Story {
-        id: IssueId(key.into()),
-        key: StoryKey(key.into()),
-        title: "Pay by card".into(),
-        kind: "Story".into(),
-        status: samples::status("To Do"),
-        epic: None,
-        sub_task_of: None,
-        assignee: Some(lena()),
-        points: Some(3.0),
-        sprint: Some(1),
-        rank: 1,
-        description: "A card form".into(),
-        criteria: vec!["It takes cards".into()],
-        comments: Vec::new(),
-        readiness: Readiness::Ready,
-        updated: None,
-        mark: None,
-        on_github: None,
-    }
-}
-
 pub fn meta() -> Meta {
     Meta {
         columns: samples::columns(&["To Do", "Done"]),
@@ -58,20 +24,6 @@ pub fn meta() -> Meta {
         board: BoardKind::ColumnsAndBacklog,
         synced_at: Some(at(9)),
         account: Some(samples::account()),
-    }
-}
-
-pub fn entry(what: &str) -> LogEntry {
-    LogEntry {
-        at: at(5),
-        actor: Actor::Agent("claude".into()),
-        what: what.into(),
-        target: Some("PAY-1".into()),
-        result: "ok".into(),
-        id: None,
-        stage: Stage::Finished,
-        site: None,
-        undoes: None,
     }
 }
 

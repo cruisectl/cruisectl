@@ -1,79 +1,7 @@
 //! The pipeline runs in the rounds of the engine.
 
-use jiff::SignedDuration;
-
 use super::*;
-use crate::domain::{Repo, Run};
-use crate::github::runs::tests::{failed, job, passed, waiting, with};
-use crate::ports::RunId;
-
-fn runs_of(repo: &str) -> GitHubPart {
-    GitHubPart::Runs(repo.into())
-}
-
-fn named(repo: &str, id: u64) -> RunId {
-    let repo = repo.into();
-    RunId { repo, id }
-}
-
-/// With this run in front of the user, which the engine then asks for by name.
-fn on_screen(repo: &str, id: u64) -> GitHubAsk {
-    GitHubAsk {
-        on_screen: Some(ItemRef::Run(id)),
-        runs: vec![named(repo, id)],
-        ..next()
-    }
-}
-
-fn run_ids(fetched: &GitHubFetched) -> Vec<u64> {
-    let data = fetched.data.iter();
-    data.flat_map(|data| &data.runs).map(|run| run.id).collect()
-}
-
-impl World {
-    /// How often this was asked for, below the actions of a repo.
-    fn asked_actions(&self, repo: &str, below: &str) -> usize {
-        let path = format!("/repos/{repo}/actions/{below}");
-        let seen = self.fake.seen().into_iter();
-        let seen = seen.filter(|seen| seen.url.path() == path);
-        seen.filter(|seen| !seen.url.query().is_some_and(|x| x.contains("status=")))
-            .count()
-    }
-
-    fn asked_waiting(&self) -> usize {
-        let seen = self.fake.seen().into_iter();
-        let query = |seen: &Seen| seen.url.query().unwrap_or_default().to_string();
-        seen.filter(|seen| query(seen).contains("status=waiting"))
-            .count()
-    }
-
-    fn breaks_runs(&self, repo: &str, reply: Reply) {
-        let path = format!("/repos/{repo}/actions/runs");
-        self.fake.on("GET", API, &path, reply);
-    }
-
-    /// One round of the engine.
-    async fn round(&self, hub: &mut Hub) {
-        let ask = hub.next_ask(Timestamp::now());
-        let fetched = self.fetch(&ask).await;
-        hub.take(&ask, fetched, Timestamp::now()).expect("data");
-    }
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_runs_come_with_the_pull_requests() {
-    let world = World::new(&SHOP[..2], &[7]).await;
-    world.run("shop/pay", failed(1));
-
-    let fetched = world.fetch(&whole()).await;
-
-    assert_eq!((run_ids(&fetched), &fetched.missing), (vec![1], &vec![]));
-    assert_eq!(fetched.problems, [""; 0]);
-    let mut hub = Hub::default();
-    hub.take(&whole(), fetched, Timestamp::now()).expect("data");
-    let is_read = |repo: &Repo| repo.synced_at.is_some();
-    assert!(hub.data.repos.iter().all(is_read), "{:?}", hub.data.repos);
-}
+use crate::github::runs::tests::{failed, job, passed, with};
 
 #[tokio::test(start_paused = true)]
 async fn each_part_has_its_own_pause() {
@@ -140,30 +68,6 @@ async fn whoever_syncs_by_hand_gets_the_runs_at_once() {
     assert_eq!(world.asked_actions("shop/pay", "runs"), 2);
 }
 
-/// Those of the list can be more than one page, and an old one may still wait.
-#[tokio::test(start_paused = true)]
-async fn a_list_of_runs_with_more_behind_it_is_cut() {
-    let world = World::new(&SHOP[..1], &[7]).await;
-    world.run("shop/pay", waiting(1));
-    for id in 2..=60 {
-        world.run("shop/pay", passed(id));
-    }
-    let mut hub = Hub::default();
-
-    world.round(&mut hub).await;
-
-    let known = |hub: &Hub, id| hub.data.runs.iter().any(|run: &Run| run.id == id);
-    assert!(known(&hub, 1), "it waits for somebody");
-    // The next list isn't asked for old ones, and says nothing about it.
-    after(65).await;
-    let ask = next();
-    let fetched = world.fetch(&ask).await;
-    assert_eq!(fetched.cut, [runs_of("shop/pay")]);
-    assert!(!run_ids(&fetched).contains(&1));
-    hub.take(&ask, fetched, Timestamp::now()).expect("data");
-    assert!(known(&hub, 1));
-}
-
 #[tokio::test(start_paused = true)]
 async fn a_run_that_github_does_not_have_is_gone() {
     let world = World::new(&SHOP[..1], &[7]).await;
@@ -205,38 +109,6 @@ async fn a_repo_that_comes_back_into_the_settings_is_read_at_once() {
     assert!(run_ids(&fetched).contains(&1), "{fetched:?}");
 }
 
-/// Such as with a token that may read no actions there.
-#[tokio::test(start_paused = true)]
-async fn a_repo_whose_runs_can_not_be_read_hides_no_others() {
-    let world = World::new(&SHOP[..2], &[7]).await;
-    world.run("shop/web", passed(3));
-    world.breaks_runs("shop/pay", Reply::says(404, "Not Found"));
-    let mut hub = Hub::default();
-    let ask = hub.next_ask(Timestamp::now());
-
-    let fetched = world.fetch(&ask).await;
-
-    assert_eq!(ids(&fetched), ["shop/pay#7", "shop/web#7"]);
-    assert_eq!(run_ids(&fetched), [3]);
-    assert_eq!(fetched.missing, [runs_of("shop/pay")]);
-    let problem = "shop/pay: The pipeline runs couldn't be read. \
-                   Not found, or your login may not see it.";
-    assert_eq!(fetched.problems, [problem]);
-    hub.take(&ask, fetched, Timestamp::now()).expect("data");
-    let read: Vec<_> = hub
-        .data
-        .repos
-        .iter()
-        .map(|x| x.synced_at.is_some())
-        .collect();
-    assert_eq!(read, [false, true]);
-    assert!(hub.data.repos.iter().all(|repo| repo.knows_prs));
-
-    // The engine forgets the problems of each round, and it's still there.
-    after(20).await;
-    assert_eq!(world.fetch(&next()).await.problems, [problem]);
-}
-
 #[tokio::test(start_paused = true)]
 async fn what_is_wrong_with_a_repo_is_told_once() {
     let world = World::new(&SHOP[..1], &[7]).await;
@@ -265,50 +137,6 @@ async fn a_part_of_the_runs_that_fails_is_named() {
     };
     let text = "shop/pay: Some of the pipeline runs couldn't be read. ";
     assert!(problem.starts_with(text), "{problem}");
-}
-
-/// Each of them has to be asked for by name, since they are behind the newest ones.
-#[tokio::test(start_paused = true)]
-async fn a_hundred_old_failures_cost_little() {
-    let world = World::new(&SHOP, &[7]).await;
-    let (began, now) = (Instant::now(), Timestamp::now());
-    let clock = || now + SignedDuration::try_from(began.elapsed()).expect("short");
-    let mut hub = Hub::default();
-    let round = async |hub: &mut Hub| {
-        let ask = hub.next_ask(clock());
-        let fetched = world.fetch(&ask).await;
-        hub.take(&ask, fetched, clock()).expect("data");
-    };
-    let at = now.to_string();
-    let put = |id: u64, run: Value| {
-        let repo = SHOP[usize::try_from(id % 5).expect("small")];
-        let at = json!({"created_at": at, "run_started_at": at, "updated_at": at});
-        world.run(repo, with(run, at));
-    };
-    (1..=100).for_each(|id| put(id, failed(id)));
-    round(&mut hub).await;
-    (101..=375).for_each(|id| put(id, passed(id)));
-    after(65).await;
-    round(&mut hub).await;
-    assert_eq!(
-        hub.data.runs.len(),
-        350,
-        "50 and 20 failed ones in each repo"
-    );
-    let before = world.fake.seen().len();
-
-    for _ in 0..180 {
-        after(20).await;
-        round(&mut hub).await;
-    }
-
-    let seen = world.fake.seen();
-    let runs = seen[before..].iter().filter(|seen| {
-        let path = seen.url.path();
-        path.contains("/actions/runs/") && !path.ends_with("/jobs")
-    });
-    let runs = runs.count();
-    assert!((500..=700).contains(&runs), "{runs} of 5,000");
 }
 
 /// GitHub has the runs, but refuses to list their jobs for as long as they are there.

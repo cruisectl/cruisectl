@@ -18,7 +18,6 @@ use self::issues::LinkIssues;
 use super::hosting::hides_key;
 use super::settings_file::{Look, SettingsFile, too_slow};
 use crate::blocking::NoAnswer;
-use crate::cli::Service;
 use crate::config::setup::github_remote;
 use crate::config::{Config, GitHubConfig, IssuesConfig, RepoConfig, TokenFrom};
 use crate::domain::numbers::PrCommits;
@@ -33,6 +32,7 @@ use crate::ports::{
 };
 use crate::secrets::github::{GitHubToken, entry, token_for};
 use crate::secrets::{Hidden, Reading, Secret, SecretError, SecretStore, or_variable};
+use crate::service::Service;
 
 pub const FOREIGN: &str = "The token in your keyring is for another host.";
 const OTHER_SETTINGS: &str = "Your settings name another login to GitHub by now.";

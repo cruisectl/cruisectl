@@ -7,7 +7,7 @@ rust_version := `sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml`
 # To compile all tests takes more memory than GitHub's machines have. Without debug data
 # for the program itself it takes less, but a backtrace there lacks its line numbers. All
 # recipes with tests share this, or the next one would compile the program once more.
-test_build := if env("CI", "") == "" { "" } else { "--config profile.dev.package.cruisectl.debug=0 --config profile.dev.package.cruisectl-domain.debug=0" }
+test_build := if env("CI", "") == "" { "" } else { "--config profile.dev.package.cruisectl.debug=0 --config profile.dev.package.cruisectl-domain.debug=0 --config profile.dev.package.cruisectl-services.debug=0" }
 
 # Without `--workspace` the report leaves out the inner crates, and says nothing.
 coverage_rules := "--workspace --fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$'"
@@ -136,6 +136,16 @@ unused:
     mkdir -p "$copy"
     find "$PWD" -mindepth 1 -maxdepth 1 ! -name target ! -name src ! -name .git -exec ln -s -t "$copy" {} +
     cp -r src "$copy/src"
+    # All of the code is one crate there, so that needs the libraries of all crates.
+    rm "$copy/Cargo.toml" "$copy/Cargo.lock"
+    cp Cargo.lock "$copy"
+    libraries() { sed -n '/^\[dependencies\]$/,/^\[/p' | grep '^[a-z]' | grep -v ' path = '; }
+    {
+        sed '/^\[dependencies\]$/,$d' Cargo.toml
+        echo '[dependencies]'
+        cat Cargo.toml crates/*/Cargo.toml | libraries | sort -u -t ' ' -k 1,1
+        sed '1,/^\[dependencies\]$/d' Cargo.toml | sed -n '/^\[/,$p'
+    } > "$copy/Cargo.toml"
     mkdir "$copy/src/crates"
     modules=() places=()
     for manifest in crates/*/Cargo.toml; do
@@ -159,11 +169,11 @@ unused:
         echo 'extern crate self as cruisectl;'
         echo 'pub mod program { include!("main.rs"); pub fn start() { main(); } }'
         echo "mod crates { $(printf 'pub mod %s; ' "${modules[@]}")}"
-        grep -v cruisectl_domain src/lib.rs | cat - src/rules.rs | grep -v '^//!' | sed -E 's/^pub mod /mod /'
+        sed -nE 's/^(pub )?mod /mod /p' src/lib.rs src/below_engine.rs src/rules.rs
     } > "$copy/src/lib.rs"
     log=$copy/log.txt
     echo "Checking all of the code. This takes a few minutes the first time."
-    cargo check --locked --lib --message-format short --manifest-path "$copy/Cargo.toml" \
+    cargo check --lib --message-format short --manifest-path "$copy/Cargo.toml" \
         --target-dir "{{ unused_target }}" 2> "$log" || { cat "$log"; exit 1; }
     sed -nE 's/^(src\/[^ ]+): warning: (.*)$/\1 \2/p' "$log" | sed "${places[@]}" | sort -V | tee "$copy/list.txt"
     echo

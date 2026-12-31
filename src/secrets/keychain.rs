@@ -19,7 +19,7 @@ impl Store {
     /// tests, which have a home folder of their own, would change the real one.
     pub fn new() -> Result<Arc<Self>> {
         let home = var_os("HOME").unwrap_or_default();
-        if cfg!(test) || !has_keychain(Path::new(&home)) {
+        if cfg!(any(test, feature = "testing")) || !has_keychain(Path::new(&home)) {
             let error = "there is no keychain in this home folder";
             return Err(Error::NoStorageAccess(error.into()));
         }

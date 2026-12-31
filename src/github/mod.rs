@@ -53,16 +53,26 @@ mod workflows;
 mod writers;
 mod writing;
 
-#[cfg(test)]
-pub(crate) mod fake;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod fake;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod living;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod made_up;
 #[cfg(test)]
 mod random_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod world;
 
 pub use answer::{Denied, GitHubAnswer, Missing};
 pub use budget::{Api, Pace};
-pub(crate) use changes::RowRoom;
+pub use changes::RowRoom;
 pub use client::{Answer, Client, Fresh};
 pub use cloud::GitHubCloud;
 pub use error::Failed;
@@ -70,7 +80,7 @@ pub use every_story::every_story_in;
 pub use first_error::{Annotation, Level, failing_row, first_error};
 pub use issues::Issues;
 pub use log_text::log_lines;
-pub(crate) use log_text::tidy_code;
+pub use log_text::tidy_code;
 pub use login::{
     Abilities, Connected, Connecting, Source, THEN_LOG_IN, Token, TokenKind, Wanted, connect,
 };
@@ -81,5 +91,6 @@ pub use reader::{Hands, Reader};
 pub use repos::Watched;
 pub use runs::{JobsDue, ReadRuns, RunRound, Runs, RunsDue};
 pub use workflow_file::{BadWorkflow, inputs};
-#[cfg(test)]
-pub(crate) use {gh::Gh, login::connect_as};
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub use {gh::Gh, login::connect_as, runs::made_up as made_up_runs};

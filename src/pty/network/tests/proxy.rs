@@ -6,7 +6,7 @@ use tokio::time::timeout;
 use rustix::process::{Resource, getrlimit};
 use tokio::sync::Semaphore;
 
-use super::super::hello::tests::answer;
+use super::super::hello::made_up::answer;
 use super::super::places::most_shared;
 use super::super::proxy::{Listeners, Rules, start};
 use super::*;

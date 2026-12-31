@@ -29,19 +29,7 @@ use super::{Network, PROXY_PORT, Refusals, places};
 const MOST_SOCKETS: usize = 3;
 
 /// How the sandbox starts this program. It is open there as file 7.
-#[cfg(not(test))]
 const HELPER: [&str; 2] = ["/proc/self/fd/7", "open-network"];
-/// The program with the tests plays it.
-#[cfg(test)]
-const HELPER: [&str; 6] = [
-    "/usr/bin/env",
-    // Nothing can be written there.
-    "LLVM_PROFILE_FILE=/dev/null",
-    "/proc/self/fd/7",
-    "--ignored",
-    "--exact",
-    "pty::network::tests::sandbox::plays_the_helper",
-];
 
 /// Everything that is needed until the program starts.
 pub(in crate::pty) struct WayOut {
@@ -136,7 +124,13 @@ impl WayOut {
     /// The command that makes the sockets.
     pub fn command(&self) -> Vec<OsString> {
         let ports = self.ports().map(|port| port.to_string().into());
-        HELPER.iter().map(OsString::from).chain(ports).collect()
+        let mut command = HELPER.map(OsString::from).to_vec();
+        #[cfg(any(test, feature = "testing"))]
+        if crate::pty::played_helper::is_needed() {
+            command = crate::pty::played_helper::network();
+        }
+        command.extend(ports);
+        command
     }
 
     fn ports(&self) -> impl Iterator<Item = u16> {

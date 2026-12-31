@@ -46,7 +46,7 @@ fn all() -> io::Result<Vec<i32>> {
 
 /// The programs of this user that work in this folder, which has to be without links. Those of
 /// others can't be looked at.
-pub(crate) fn programs_in(folder: &Path) -> io::Result<Vec<i32>> {
+pub fn programs_in(folder: &Path) -> io::Result<Vec<i32>> {
     let is_there = |id: &i32| {
         let places = pidinfo::<Places>(*id, 0);
         places.is_ok_and(|places| path_in(&places.own.path).starts_with(folder))

@@ -127,7 +127,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::pty::tests::fake::{script, temp_dir, write};
+    use crate::pty::fake::{script, temp_dir, write};
 
     /// Whatever isn't known for sure stays, since the end of a group ends all
     /// that runs in it.

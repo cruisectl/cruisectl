@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use tokio::time::{sleep, timeout};
 
 use super::{Host, Parts};
-use crate::agent::tests::with_login;
+use crate::agent::made_up::with_login;
 use crate::domain::fixtures::pr;
 use crate::domain::{Pr, PrState};
 use crate::engine::Engine;

@@ -3,6 +3,7 @@
 use jiff::Timestamp;
 
 use super::known::Past;
+use super::tries::Tries as _;
 use crate::domain::{Deed, LogEntry, Made, MadeItem, PrId, RerunWhat, ReviewKind, Sha};
 use crate::engine::text::{Label, one_line};
 use crate::ports::{LoginProblem, PortError};

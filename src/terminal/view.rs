@@ -152,7 +152,7 @@ impl View {
 }
 
 impl Changes {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }

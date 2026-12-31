@@ -16,7 +16,7 @@ use super::super::local::LocalError;
 use super::super::*;
 use crate::family::Process;
 
-const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/ai/tests/fake.sh");
+const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/ai/tests/fake.sh");
 /// In the settings of an MCP server of the user.
 pub const SERVER_TOKEN: &str = "Bearer server-token";
 pub const PATIENCE: Duration = Duration::from_secs(20);

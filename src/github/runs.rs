@@ -386,5 +386,8 @@ fn newest_copies<'a>(runs: impl Iterator<Item = &'a RawRun>) -> Vec<&'a RawRun> 
     newest.into_values().rev().collect()
 }
 
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod made_up;
 #[cfg(test)]
 pub(super) mod tests;

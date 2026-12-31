@@ -135,8 +135,9 @@ mod staged;
 mod stand_in;
 mod state;
 mod status;
-#[cfg(test)]
-pub(crate) mod stops;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod stops;
 mod store;
 mod submodules;
 mod swap;
@@ -157,19 +158,23 @@ mod work_folder;
 mod worktrees;
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+#[path = "tests/world.rs"]
+pub mod world;
 
 pub use address::Address;
 pub use agent::AgentGit;
 pub use agreed_files::AgreedFiles;
 pub use branch::{NameError, branch_name, check_branch, up_to_key};
 pub use changes_now::ChangesNow;
-pub(crate) use changes_now::MOST_CHANGED;
+pub use changes_now::MOST_CHANGED;
 pub use commit::Committed;
 pub use compare::{FileKind, FilePair, FileSide, Text};
 pub use copy::Copied;
 pub use create::Created;
-pub(crate) use error::brought_back;
+pub use error::brought_back;
 pub use error::{Busy, GitError, Operation, Taken, TooBig};
 pub use finish::LostLook;
 pub use forget::{ForgottenMerge, StillOpen, Unsettled};
@@ -208,5 +213,5 @@ pub use to_send::ToSend;
 pub use trash::{TrashList, Trashed, UnreadTrash};
 pub use tree::Tree;
 pub use undo::Undone;
-pub(crate) use walk::delete as delete_folder;
+pub use walk::delete as delete_folder;
 pub use work_folder::{WorkFolder, WorkFolders};
