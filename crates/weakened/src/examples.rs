@@ -5,7 +5,7 @@ use std::hash::Hash;
 
 use super::code::Compared;
 use super::collector::text_number;
-use super::doc_tests::{Example, Level};
+use super::doc_examples::{Example, Level};
 use super::{Judged, Note, NoteKind, WeakKind, Weakened, words};
 
 /// An example and its file.

@@ -18,7 +18,7 @@ mod linked;
 mod live;
 mod logins;
 mod lost;
-mod main_tests;
+mod on_main;
 mod prepare;
 mod push;
 mod put_aside;
@@ -55,7 +55,7 @@ pub(super) use self::linked::repo_in;
 pub(super) use self::live::{
     AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening,
 };
-pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
+pub(super) use self::on_main::{MainRan, MainTests, NO_COMMAND};
 use self::prepare::{ended, most_memory, place, variables};
 pub(super) use self::push::{NotPushed, PushStep, SayPushStep};
 pub(in crate::engine) use self::put_aside::AsideFolders;

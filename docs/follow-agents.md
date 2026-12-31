@@ -130,7 +130,7 @@ If the agent did nothing about a note or gave no clear answer, cruisectl asks yo
 
 ## Send it to the team
 
-When a pull request is clean, `p` [sends it to the team](pull-requests.md#from-a-branch-to-a-merge). The question before that names what you should know:
+When a pull request is clean, `p` [sends it to the team](pull-requests.md#send-it-to-the-team). The question before that names what you should know:
 
 - criteria without a proof, those whose proof isn't the planned check, and those that you have to look at yourself
 - weakened checks that you accepted

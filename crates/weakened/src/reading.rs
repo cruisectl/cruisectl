@@ -8,7 +8,7 @@ use super::WeakKind;
 use super::body::Body;
 use super::checks::Check;
 use super::digest::Digest;
-use super::doc_tests::Example;
+use super::doc_examples::Example;
 use super::groups::{Group, Parents, TOP};
 use super::helpers::Helpers;
 use super::modules::Module;

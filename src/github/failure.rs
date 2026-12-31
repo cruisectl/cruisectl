@@ -9,7 +9,7 @@ use tokio::time::Instant;
 
 use super::answer::GitHubAnswer;
 use super::error::{Failed, read_failed, stopping};
-use super::failed_tests::{MOST as MOST_TESTS, failed_tests};
+use super::failed_names::{MOST as MOST_TESTS, failed_tests};
 use super::first_error::{Annotation, Level, first_error, guess_from_end};
 use super::line::WHOLE_READ_OF_USER;
 use super::log_text::{log_lines, tidy};
