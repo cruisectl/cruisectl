@@ -130,6 +130,8 @@ pub(super) fn settings(program: &OpenCode, source: &Source, home: &Path) -> Valu
         "compaction": { "background": false },
         "experimental": { "background_compaction": false },
         "model": program.model,
+        // It has a tool that removes a work folder with all in it, for all who may edit.
+        "plugins": ["-opencode.tools"],
         "policies": [
             rule("provider.use", "*", "deny"),
             rule("provider.use", source.name(), "allow"),

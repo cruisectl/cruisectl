@@ -116,6 +116,16 @@ fn nothing_of_the_user_or_the_repo_is_used() {
     assert_eq!(settings["update"], "disable");
 }
 
+/// Our rules can't take it away, because it counts as an edit.
+#[test]
+fn no_agent_gets_the_tool_that_removes_a_work_folder() {
+    for job in [writer(), reader(), local(writer())] {
+        let settings = settings(&job);
+        let plugins = settings["plugins"].as_array().expect("a list");
+        assert!(plugins.contains(&json!("-opencode.tools")));
+    }
+}
+
 #[test]
 fn the_reader_gets_no_shell() {
     let job = reader();
@@ -246,7 +256,8 @@ fn opencode_knows_only_the_one_model() {
     }});
     assert_eq!(settings["providers"], providers);
     // Otherwise it would take what Ollama lists instead.
-    assert_eq!(settings["plugins"], json!(["-opencode.provider.ollama"]));
+    let plugins = json!(["-opencode.tools", "-opencode.provider.ollama"]);
+    assert_eq!(settings["plugins"], plugins);
     let policies = settings["policies"].as_array().expect("a list");
     let rule = |resource, effect| json!({"action": "provider.use", "resource": resource, "effect": effect});
     assert_eq!(policies[..2], [rule("*", "deny"), rule("ollama", "allow")]);
