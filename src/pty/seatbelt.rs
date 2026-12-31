@@ -1,0 +1,210 @@
+//! The rules for the sandbox of macOS, for its own `sandbox-exec`.
+//!
+//! `bwrap` builds another tree of folders, in which the rest isn't there. Here, a
+//! program sees the real one, and gets an error for all that no rule allows. The system
+//! follows links first and then compares the path, and the last rule that fits counts.
+//! Nothing can be shown at another place, so the Git folder of an agent can't lie on top
+//! of the one of the user: that one is closed, and the program has to be told where its
+//! own is.
+//!
+//! What a program starts gets the same rules and can't lose them. But it has no numbers
+//! of processes and no network of its own: other programs of the user reach its servers,
+//! and nothing here ends what it leaves behind or limits its memory.
+//!
+//! Apple doesn't describe these rules, and a new macOS can change what they mean. So the
+//! tests that try to break out count for more than the text. No agent uses this yet.
+
+use std::ffi::OsString;
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+
+use super::places::Places;
+use super::sandbox::Access;
+
+pub(super) const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
+
+/// What every program gets: the system, and nothing of the user.
+///
+/// - `sysctl-read` names single values. Others tell the arguments and variables of all
+///   programs of the user, which can hold tokens (`kern.procargs2`), or which ones run.
+/// - `process-info` has to be closed by a rule of its own. Else the paths and the open
+///   files of all programs can be seen.
+/// - Everything on the disk is a second time in `/System/Volumes/Data`.
+/// - Homebrew keeps settings and databases in `etc` and `var`.
+/// - Without the condition for terminals, those in the other windows of the user could be
+///   read and written.
+const FOR_ALL: &str = r#"(version 1)
+(deny default)
+(allow process-exec process-fork)
+(deny process-info*)
+(allow signal process-info* mach-priv-task-port (target same-sandbox))
+(allow sysctl-read
+  (sysctl-name-prefix "hw.") (sysctl-name-prefix "machdep.cpu.")
+  (sysctl-name "sysctl.name") (sysctl-name "sysctl.name2oid") (sysctl-name "sysctl.oidfmt")
+  (sysctl-name "kern.argmax") (sysctl-name "kern.boottime") (sysctl-name "kern.hostname")
+  (sysctl-name "kern.maxfiles") (sysctl-name "kern.maxfilesperproc")
+  (sysctl-name "kern.maxproc") (sysctl-name "kern.maxprocperuid") (sysctl-name "kern.ngroups")
+  (sysctl-name "kern.osproductversion") (sysctl-name "kern.osrelease")
+  (sysctl-name "kern.ostype") (sysctl-name "kern.osvariant_status")
+  (sysctl-name "kern.osversion") (sysctl-name "kern.secure_kernel")
+  (sysctl-name "kern.usrstack64") (sysctl-name "kern.version")
+  (sysctl-name "kern.willshutdown") (sysctl-name "machdep.ptrauth_enabled")
+  (sysctl-name "security.mac.lockdown_mode_state") (sysctl-name "sysctl.proc_cputype")
+  (sysctl-name "sysctl.proc_translated") (sysctl-name "vm.loadavg"))
+(allow mach-lookup
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.system.opendirectoryd.libinfo"))
+(allow file-read*
+  (literal "/")
+  (subpath "/usr") (subpath "/bin") (subpath "/sbin") (subpath "/System")
+  (subpath "/Library/Apple") (subpath "/Library/Developer") (subpath "/Applications/Xcode.app")
+  (subpath "/opt/homebrew")
+  (literal "/private/etc/hosts") (literal "/private/etc/localtime")
+  (literal "/private/etc/passwd") (literal "/private/etc/shells") (subpath "/private/etc/ssl")
+  (subpath "/private/var/db/dyld") (subpath "/private/var/db/timezone")
+  (literal "/private/var/db/xcode_select_link")
+  (literal "/private/var/select/developer_dir") (literal "/private/var/select/sh")
+  (literal "/dev/autofs_nowait") (literal "/dev/dtracehelper") (literal "/dev/null")
+  (literal "/dev/random") (literal "/dev/tty") (literal "/dev/urandom") (literal "/dev/zero"))
+(deny file-read*
+  (subpath "/System/Volumes/Data")
+  (subpath "/opt/homebrew/etc") (subpath "/opt/homebrew/var")
+  (subpath "/usr/local/etc") (subpath "/usr/local/var"))
+(allow file-read*
+  (subpath "/opt/homebrew/etc/ca-certificates") (subpath "/opt/homebrew/etc/openssl@3")
+  (subpath "/usr/local/etc/ca-certificates") (subpath "/usr/local/etc/openssl@3"))
+(allow file-read-metadata
+  (literal "/Library") (literal "/etc") (literal "/private/etc") (literal "/private/var")
+  (literal "/tmp") (literal "/var"))
+(allow file-write-data file-ioctl
+  (literal "/dev/dtracehelper") (literal "/dev/null") (literal "/dev/tty") (literal "/dev/zero"))
+(allow pseudo-tty)
+(allow file-read* file-write* file-ioctl
+  (literal "/dev/ptmx")
+  (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))
+"#;
+
+/// The rules for one program. Paths are never part of the text, where a sign in a name
+/// could end a word and add a rule.
+pub(super) struct Rules {
+    text: String,
+    paths: Vec<PathBuf>,
+}
+
+impl Rules {
+    /// `program` is the real path of what is started, and `proxy` the only port that it
+    /// can reach. An agent with a home isn't possible yet: parts of that lie on top of
+    /// others.
+    pub fn new(
+        places: &Places,
+        access: Access,
+        program: &Path,
+        proxy: Option<u16>,
+    ) -> Result<Self, &'static str> {
+        if places.agent_home.is_some() {
+            return Err("the home of an agent can't be shown in the sandbox of macOS yet.");
+        }
+        let mut rules = Self {
+            text: FOR_ALL.into(),
+            paths: Vec::new(),
+        };
+        rules.read(program, "literal");
+        for path in &places.reads {
+            rules.read(path, "subpath");
+        }
+        let folder = &places.folder;
+        rules.open(folder, access != Access::Read);
+        if let Some(git) = &places.git {
+            rules.open(git, access == Access::Write);
+        }
+        if let Some(temp) = &places.temp {
+            rules.open(temp, true);
+            rules.own_sockets(temp);
+        }
+        if let Some(port) = proxy {
+            let rule = format!("(allow network-outbound (remote ip \"localhost:{port}\"))");
+            rules.line(&rule);
+        }
+        // A rule is about a path. So whoever could move a folder with a closed one in it
+        // would get to see that under its new path.
+        for path in places.above_covered() {
+            rules.keep_in_place(path);
+        }
+        let opened = [Some(folder), places.git.as_ref(), places.temp.as_ref()];
+        for path in opened.into_iter().flatten() {
+            rules.keep_in_place(path);
+        }
+        // The Git folder of the user, with their settings and hooks.
+        rules.close(&folder.join(".git"));
+        for path in &places.covered {
+            rules.close(path);
+        }
+        Ok(rules)
+    }
+
+    /// What comes before the program and its arguments.
+    pub fn arguments(&self) -> Vec<OsString> {
+        let mut all: Vec<OsString> = vec!["-p".into(), self.text.clone().into()];
+        for (index, path) in self.paths.iter().enumerate() {
+            let mut value = OsString::from(format!("{}=", name(index)));
+            value.push(path);
+            all.extend(["-D".into(), value]);
+        }
+        all
+    }
+
+    fn line(&mut self, rule: &str) {
+        self.text.push_str(rule);
+        self.text.push('\n');
+    }
+
+    /// Adds a rule about this path, which is `{}` in it.
+    fn about(&mut self, path: &Path, rule: &str) {
+        let known = self.paths.iter().position(|known| known == path);
+        let index = known.unwrap_or_else(|| {
+            self.paths.push(path.into());
+            self.paths.len() - 1
+        });
+        let mut path = String::new();
+        let _ = write!(path, "(param \"{}\")", name(index));
+        self.line(&rule.replace("{}", &path));
+    }
+
+    /// Programs ask what the folders above a file are, but may not see what else is in them.
+    fn read(&mut self, path: &Path, kind: &str) {
+        self.about(path, "(allow file-read-metadata (path-ancestors {}))");
+        self.about(path, &format!("(allow file-read* ({kind} {{}}))"));
+    }
+
+    fn open(&mut self, path: &Path, can_write: bool) {
+        self.read(path, "subpath");
+        if can_write {
+            self.about(path, "(allow file-write* (subpath {}))");
+        }
+    }
+
+    fn own_sockets(&mut self, path: &Path) {
+        self.line("(allow system-socket (socket-domain AF_UNIX))");
+        self.about(
+            path,
+            "(allow network-bind network-inbound (local unix-socket (subpath {})))",
+        );
+        self.about(
+            path,
+            "(allow network-outbound (remote unix-socket (subpath {})))",
+        );
+    }
+
+    fn keep_in_place(&mut self, path: &Path) {
+        self.about(path, "(deny file-write-unlink (literal {}))");
+    }
+
+    fn close(&mut self, path: &Path) {
+        self.about(path, "(deny file* (subpath {}))");
+    }
+}
+
+fn name(index: usize) -> String {
+    format!("PATH_{index}")
+}
