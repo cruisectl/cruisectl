@@ -287,20 +287,14 @@ fn the_pages_have_no_notes_that_go_out_of_date() {
 }
 
 /// Pages that still have paragraphs which are too long. Take a page off this list once it has none.
-const LONG_PAGES: [&str; 16] = [
+const LONG_PAGES: [&str; 10] = [
     "agent-in-a-terminal.md",
     "agent-programs.md",
     "architecture.md",
-    "first-steps.md",
-    "github-issues.md",
-    "keys.md",
     "pipelines.md",
     "pull-requests.md",
     "reports.md",
     "repos.md",
-    "setup.md",
-    "stories-with-ai.md",
-    "stories.md",
     "terminals.md",
     "try-the-app.md",
     "work-folders.md",

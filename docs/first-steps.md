@@ -1,30 +1,64 @@
 # First steps
 
-Press `Space` in cruisectl to search everything you can do, and `?` for all keys. [Keys and commands](keys.md) lists the most important ones, and all commands.
+How to try the demo and find your way around.
 
-## The demo
+If you get lost, press `Space` to search everything you can do, or `?` for all keys. [Keys and commands](keys.md) lists the most important ones.
 
-The demo needs no login and no network. Type `:board`, move a card with `L`, and take it back with `u`. To see a refused change, go to `PAY-133` in the column In Review, with `l` twice and `j` once, and move it to Done with `L`. Quit with `:q`.
+## Try the demo
 
-`:ai pay by invoice` shows how a story is written. The AI of the demo is made up.
+The demo has made-up stories and needs no login and no network:
 
-So is what agents have done there by themselves. The Overview of `PAY-142` names what proves each criterion, and `Enter` on one opens its test or its line. On the Agent tab of `PAY-157`, a merge of the main branch isn't finished. `:saved` lists work that was put aside.
+```
+cruisectl --demo
+```
+
+1. Type `:board` and press `Enter`.
+2. Move a card to the next column with `L`, and take it back with `u`.
+3. See what happens when Jira refuses a change: go to `PAY-133` in the column In Review, with `l` twice and `j` once, and move it to Done with `L`.
+4. Type `:ai pay by invoice` to see how an AI writes a story. The AI of the demo is made up.
+5. Quit with `:q`.
+
+Agents have already worked there, which is made up too:
+
+- **`PAY-142`:** the Overview names what proves each criterion. `Enter` on one opens its test or its line.
+- **`PAY-157`:** on the Agent tab, a merge of the main branch isn't finished.
+- **`:saved`** lists work that was put aside.
 
 To go on with your own stories, type `:connect`. It closes the demo and opens [the setup](setup.md).
 
-## The first and the last line
+## Find your way
 
-The first line names the screens, with the open one in brackets. The number at My work says how much needs you, and the one at Agents how many are at work. If agents build stories by themselves, Queue has the number that isn't finished. On the right is the sprint. While a story is open, the first line has the way back, the title of the story and its state instead, and its tabs stand below.
+| Key | Where it leads |
+|---|---|
+| `Tab`, `Shift+Tab` | To the next screen or tab, or the one before |
+| `Enter` | Into what is chosen |
+| `Esc` | Back |
+| `Alt+Right` | Forward again |
 
-`Tab` goes to the next screen or tab, and `Shift+Tab` to the one before. `Enter` opens what is chosen, `Esc` goes back, and `Alt+Right` goes forward again. You can also click the names. From Vim you may know `gt` and `gT`, which do the same as `Tab` and `Shift+Tab`, and `Ctrl+o`, which goes back to the page before, but not to an earlier line of the same page.
+You can also click the names. If you know Vim, `gt`, `gT` and `Ctrl+o` work as well.
 
-The last line begins with what you most likely want to do next with the chosen item, if there is something. The other keys that work now follow; the menu has the rest. When the data is older than ten minutes, or Jira wants no requests for now, it says so on the right.
+**The first line** names the screens, with the open one in brackets, and shows the sprint on the right. The number at My work says how much needs you, the one at Agents how many are at work, and the one at Queue how many stories of agents aren't finished. While a story is open, the first line has the way back, its title and its state instead, and its tabs stand below.
+
+**The last line** begins with what you most likely want to do next. The other keys that work now follow. When the data is older than ten minutes, or Jira wants no requests for now, it says so on the right.
 
 The window needs at least 80 columns and 24 rows. In a smaller one, cruisectl only asks you to make it larger.
 
 ## The mouse
 
-Everything on the screen can be clicked, and nothing needs a mouse. A click selects and a double click opens. A right click lists what you can do with a story, or with all selected ones, and the wheel scrolls what is under the pointer. Drag a card to another column, or a story of the backlog to another place or onto the name of a sprint; `Esc` cancels. While you hold a story, a label at the pointer says what a drop does, `≡` marks where the story came from, and a line shows where it would go. At the edges, the board and the backlog scroll. To select text, hold `Shift`; in some terminals it is another key. To turn the mouse off, put this at the top of your [settings file](reference.md#files):
+Everything on the screen can be clicked, and nothing needs a mouse.
+
+| Mouse | What it does |
+|---|---|
+| Click | Selects |
+| Double click | Opens |
+| Right click | Lists what you can do with a story, or with all selected ones |
+| Wheel | Scrolls what is under the pointer |
+| Drag a card | Moves it to another column |
+| Drag a story of the backlog | Moves it to another place, or onto the name of a sprint |
+
+While you drag, a label says what a drop does, and `Esc` cancels.
+
+To select text, hold `Shift`; in some terminals it is another key. To turn the mouse off, put this at the top of your [settings file](settings.md):
 
 ```
 mouse = false
