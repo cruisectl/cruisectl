@@ -19,7 +19,8 @@ use crate::domain::samples::{
 use crate::domain::work::{UserWish, WorkRequest};
 use crate::domain::{
     Action, Ask, Deed, NotesOf, PostKind, PostNotice, PostRequest, SprintContents, SprintReport,
-    SprintRequest, StatusId, StoryForm, StoryInput, StoryKey, StoryPage, StoryRequest, question,
+    SprintRequest, StatusId, StoryForm, StoryInput, StoryKey, StoryPage, StoryRequest,
+    question_about,
 };
 use crate::ui::app::deeds::Asked;
 use crate::ui::app::pasted::Texts;
@@ -72,7 +73,7 @@ fn each_question_about_github_names_its_answers() {
     let snapshot = snapshot_of_deeds(|pr| pr);
     let mut all: Vec<String> = Vec::new();
     for deed in deeds().into_iter().chain(more_deeds()) {
-        let shown = match question(&deed, &snapshot) {
+        let shown = match question_about(&deed.clone().into(), &snapshot) {
             None => continue,
             Some(Ask::Word { question, word }) => {
                 let first = question.lines().next().unwrap_or_default();

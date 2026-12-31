@@ -4,7 +4,7 @@
 //! too. So [`read_trial`] takes nothing but what was asked for. An answer without a word about a
 //! criterion or about what the agent did is no trial, and a finding that nobody could repeat
 //! makes the whole answer none: it is asked for once more. That it couldn't try something is an
-//! answer: see [`TrialAnswer::is_all_untried`].
+//! answer: see [`SeenTrial::is_all_untried`](super::work::SeenTrial::is_all_untried).
 //!
 //! What a trial finds goes the way of a finding of a review: it has a [`FindingId`] that lasts,
 //! the writer can fix it or reject it for a reason, and the next trial or the user has the last
@@ -56,13 +56,6 @@ pub struct TrialAnswer {
 }
 
 impl TrialAnswer {
-    /// Whether the agent couldn't try any of the criteria. It is a trial all the same, since a
-    /// story can have none that an app shows. So whoever tells the user what was tried has to
-    /// say this, or it looks like a good one.
-    pub fn is_all_untried(&self) -> bool {
-        none_was_tried(self.criteria.iter().map(|one| one.outcome))
-    }
-
     /// Whether it has seen each criterion work, and nothing speaks against the change.
     pub fn is_all_well(&self) -> bool {
         let works = |one: &TriedCriterion| one.outcome == TrialOutcome::Works;

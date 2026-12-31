@@ -181,10 +181,6 @@ impl SlideChoice {
         self.chosen.iter().position(|line| line.key == *key)
     }
 
-    pub fn has(&self, key: &StoryKey) -> bool {
-        self.place(key).is_some()
-    }
-
     /// Gives the story a slide at the end, or takes its slide away. Its text stays.
     pub fn toggle(&mut self, story: &StoryLine) {
         self.is_own = true;

@@ -17,6 +17,10 @@ fn merge_at(head: &str) -> Deed {
     }
 }
 
+fn question(deed: &Deed, s: &Snapshot) -> Option<Ask> {
+    question_about(&deed.clone().into(), s)
+}
+
 fn text(deed: &Deed, s: &Snapshot) -> String {
     match question(deed, s) {
         Some(Ask::Yes(text) | Ask::Word { question: text, .. }) => text,
@@ -134,7 +138,8 @@ fn an_unclean_pr_names_everything_before_it_goes_out() {
         draft: false,
     };
     let start = "Send shop/pay#12 \"Add card form\" at a1b2c3d to the team? \
-        Its reviewers get a message.";
+        Its reviewers get a message.\n\
+        Nobody has looked whom GitHub also asks by itself.";
     assert_eq!(text(&send, &s(unclean())), format!("{start}\n{ALL_OF_IT}"));
     let gaps = Cleanliness::Unknown(vec![Gap::NoCheckRan]);
     assert_eq!(

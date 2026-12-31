@@ -37,7 +37,6 @@ fn it_begins_with_what_is_suggested() {
     let choice = suggested(&sprint());
 
     assert_eq!(chosen(&choice, &sprint()), ["PAY-1", "PAY-2", "PAY-3"]);
-    assert!(choice.has(&key("PAY-1")) && !choice.has(&key("PAY-4")));
 }
 
 #[test]
@@ -89,7 +88,7 @@ fn a_story_that_was_dropped_keeps_its_text() {
     choice.edit(with_words(&now, "PAY-1", "Money comes back"), &now);
 
     choice.toggle(&line("PAY-1", "Refunds"));
-    assert!(!choice.has(&key("PAY-1")));
+    assert_eq!(chosen(&choice, &now), ["PAY-2", "PAY-3"]);
     choice.toggle(&line("PAY-1", "Refunds"));
 
     let slides = choice.slides(&now);
