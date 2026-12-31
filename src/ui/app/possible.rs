@@ -10,6 +10,7 @@ use crate::ui::forms::Wanted;
 use crate::ui::forms::review::Wish;
 use crate::ui::forms::text::Step;
 use crate::ui::hits::Target;
+use crate::ui::screens::Screen;
 use crate::ui::screens::detail::Tab;
 use crate::ui::screens::report::ReportScreen;
 use crate::ui::screens::slides::SlidesScreen;
@@ -360,7 +361,11 @@ impl App {
             Cmd::MoveRight if self.is_on(ScreenId::Report) => {
                 self.open_report().is_some_and(ReportScreen::has_later)
             }
-            Cmd::OnlyNew if self.has_months() => true,
+            // Of the keys there, only this one has no reason as long as it works.
+            Cmd::OnlyNew if self.is_on(ScreenId::Numbers) => {
+                let screen = self.screen_in_sight();
+                screen.is_some_and(|screen| screen.why_not(cmd).is_none())
+            }
             Cmd::Unsent | Cmd::NextNeed | Cmd::Mute | Cmd::Ready(ReadyCmd::Stop) => true,
             cmd if cmd.goes_through_rows() => true,
             Cmd::OpenNews => self.has_news_to_open(),
@@ -407,22 +412,13 @@ impl App {
         let is_open = self.detail.is_some();
         let has_item = is_open || self.form_place().item.is_some();
         let is_in_pane = self.panes.open().is_some();
-        let why = self.not_in_report(cmd);
-        if let Some(why) = why
-            .or_else(|| self.not_in_noticed(cmd))
-            .or_else(|| self.not_in_put_aside(cmd))
-            .or_else(|| self.not_in_numbers(cmd))
-        {
-            return why;
-        }
-        let why = self.not_in_slides(cmd);
-        if let Some(why) = why
-            .or_else(|| self.not_in_repos(cmd))
-            .or_else(|| self.not_in_rules(cmd))
-        {
+        let screen = self.screen_in_sight();
+        if let Some(why) = screen.and_then(|screen| screen.why_not(cmd)) {
             return why;
         }
         match cmd {
+            Cmd::Report(_) => "open the report first",
+            Cmd::Slides(_) => "open the slides first",
             Cmd::Stop if self.is_for_own_pr(cmd) => "it's your own pull request",
             Cmd::Status => self.no_other_column(),
             Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight
@@ -488,7 +484,6 @@ impl App {
                 self.no_work_for(cmd)
             }
             Cmd::Copy | Cmd::SelectLines if !is_open => NO_TERMINAL,
-            Cmd::Story if self.is_on(ScreenId::Agents) => "it belongs to no story",
             Cmd::Story => ON_AGENTS,
             Cmd::Undo if is_in_pane => IN_TERMINAL,
             Cmd::Undo => "there is nothing to undo",
@@ -509,56 +504,6 @@ impl App {
             _ if self.is_on_work() => NOT_THIS,
             _ => "go to a comment first",
         }
-    }
-
-    /// Why something isn't possible in a report, or without one.
-    fn not_in_report(&self, cmd: Cmd) -> Option<&'static str> {
-        let is_here = self.is_on(ScreenId::Report);
-        Some(match cmd {
-            Cmd::Report(_) if !is_here => "open the report first",
-            _ if !is_here => return None,
-            Cmd::Report(_) | Cmd::Copy => "the report isn't here yet",
-            Cmd::MoveLeft | Cmd::MoveRight | Cmd::OnlyNew if !self.has_report() => {
-                "the report isn't here yet"
-            }
-            Cmd::MoveLeft => "this is the first day",
-            Cmd::MoveRight => "there is nothing later",
-            Cmd::OnlyNew => "this is the only day",
-            Cmd::Browser => "this row has no page",
-            _ => return None,
-        })
-    }
-
-    /// The same for the check of the repos.
-    fn not_in_repos(&self, cmd: Cmd) -> Option<&'static str> {
-        self.open_repos()?;
-        Some(match cmd {
-            Cmd::Rerun => "its tests can't run now",
-            Cmd::Stop => "none of its tests run",
-            Cmd::Copy => "nothing here is to copy",
-            Cmd::Browser | Cmd::Reload => "go to a repo first",
-            _ => return None,
-        })
-    }
-
-    /// The same for the slides of a demo.
-    fn not_in_slides(&self, cmd: Cmd) -> Option<&'static str> {
-        let screen = self.open_slides();
-        let Some(screen) = screen else {
-            return matches!(cmd, Cmd::Slides(_)).then_some("open the slides first");
-        };
-        Some(match cmd {
-            Cmd::Slides(_) | Cmd::Copy | Cmd::Select | Cmd::RankDown | Cmd::RankUp | Cmd::Edit
-                if !screen.is_here() =>
-            {
-                "the slides aren't here yet"
-            }
-            Cmd::Slides(_) | Cmd::Copy => "no story has a slide",
-            Cmd::Select => "only for a finished story",
-            Cmd::RankDown | Cmd::RankUp | Cmd::Edit => "go to a slide first",
-            Cmd::Browser => "this row has no page",
-            _ => return None,
-        })
     }
 
     /// Why a command for the work of an agent isn't possible.
@@ -590,6 +535,14 @@ impl App {
             Cmd::Pane(_) if self.panes.is_one_at_a_time() => "the window is too small",
             _ => "there is no other pane",
         }
+    }
+
+    /// The open screen, if nothing lies on top of it.
+    pub(super) fn screen_in_sight(&self) -> Option<&dyn Screen> {
+        if self.detail.is_some() || self.is_covered() {
+            return None;
+        }
+        Some(&*self.pages.get(self.open)?.screen)
     }
 
     pub(super) fn is_on(&self, id: ScreenId) -> bool {

@@ -54,10 +54,7 @@ impl ReposAsked {
 impl App {
     /// The check of the repos, if nothing lies on top of it.
     pub(super) fn open_repos(&self) -> Option<&ReposScreen> {
-        if self.detail.is_some() || self.is_covered() {
-            return None;
-        }
-        self.pages.get(self.open)?.screen.repos()
+        self.screen_in_sight()?.repos()
     }
 
     /// `None` if the command isn't for a repo, or if the screen can do it by itself.

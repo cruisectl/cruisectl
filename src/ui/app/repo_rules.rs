@@ -16,10 +16,7 @@ const NO_COMMENT: &str = "Go to a comment first. Press {open} on a suggestion to
 impl App {
     /// The rules, if nothing lies on top of them.
     pub(super) fn open_rules(&self) -> Option<&RulesScreen> {
-        if self.detail.is_some() || self.is_covered() {
-            return None;
-        }
-        self.pages.get(self.open)?.screen.rules()
+        self.screen_in_sight()?.rules()
     }
 
     /// `None` if the command isn't for the rules, or if the screen can do it by itself.
@@ -105,28 +102,13 @@ impl App {
         vec![Effect::Browse(page)]
     }
 
-    pub(super) fn name_in_rules(&self, cmd: Cmd) -> Option<&'static str> {
-        let screen = self.open_rules()?;
-        if cmd != Cmd::Rerun {
-            return screen.name_of(cmd);
-        }
-        let at_work = self.rules_under_way(&screen.repo()?);
+    /// What the key does that asks an AI for rules, or stops it.
+    pub(super) fn name_of_asking_for_rules(&self) -> Option<&'static str> {
+        let at_work = self.rules_under_way(&self.open_rules()?.repo()?);
         Some(if at_work.is_some() {
             "Stop the AI"
         } else {
             "Ask an AI"
-        })
-    }
-
-    /// Why the command has no use here.
-    pub(super) fn not_in_rules(&self, cmd: Cmd) -> Option<&'static str> {
-        self.open_rules()?;
-        Some(match cmd {
-            Cmd::Rerun | Cmd::Reload => "go to a repo first",
-            Cmd::Stop => "go to a suggestion first",
-            Cmd::Copy => "nothing here is to copy",
-            Cmd::Browser => "go to a comment first",
-            _ => return None,
         })
     }
 }

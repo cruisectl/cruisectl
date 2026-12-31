@@ -451,22 +451,13 @@ impl App {
         if let Some(top) = self.on_top.as_ref().filter(|_| self.help.is_none()) {
             return top.name_of(cmd);
         }
-        let report = self.open_report();
-        if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
+        let screen = self.screen_in_sight();
+        if let Some(name) = screen.and_then(|screen| screen.name_of(cmd)) {
             return Some(name);
         }
-        let repos = self.open_repos();
-        if let Some(name) = repos.and_then(|repos| repos.name_of(cmd)) {
-            return Some(name);
-        }
-        let slides = self.open_slides();
-        if let Some(name) = slides.and_then(|slides| slides.name_of(cmd)) {
-            return Some(name);
-        }
-        let in_list = self.name_in_noticed(cmd);
-        let in_list = in_list.or_else(|| self.name_in_numbers(cmd));
-        let in_list = in_list.or_else(|| self.name_in_rules(cmd));
-        if let Some(name) = in_list.or_else(|| self.name_in_put_aside(cmd)) {
+        if cmd == Cmd::Rerun
+            && let Some(name) = self.name_of_asking_for_rules()
+        {
             return Some(name);
         }
         let name = self.name_on_work(cmd);
