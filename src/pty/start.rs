@@ -392,7 +392,10 @@ fn open(
 
 /// The agent only starts once this has succeeded, so its holder is all there is to end.
 pub(super) fn begin(hold: Option<Hold>, holder: &mut Child) -> io::Result<Option<Held>> {
-    let begun = hold.map(|hold| hold.begin(Instant::now() + MOST_TIME));
+    let begun = hold.map(|hold| {
+        let id = id_of(holder.id().unwrap_or_default())?;
+        hold.begin(id, Instant::now() + MOST_TIME)
+    });
     begun.transpose().inspect_err(|_| {
         let _ = holder.start_kill();
     })

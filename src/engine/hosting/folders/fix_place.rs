@@ -12,6 +12,7 @@ use std::{fmt, fs};
 
 use uuid::Uuid;
 
+use super::temp::TEMP;
 use super::{quiet, without_stop};
 use crate::domain::work::WorkId;
 use crate::engine::create::on_disk;
@@ -194,7 +195,9 @@ fn check(path: &Path) -> Result<(), NotDropped> {
     if quiet::has_mount(path)? {
         return Err(NotDropped::Mounted);
     }
-    if !quiet::is_quiet_within(path)? || quiet::has_visitor(path)? {
+    // Both are in the folder with all data.
+    let data_dir = path.ancestors().nth(2).ok_or_else(|| io::Error::from(ErrorKind::InvalidInput))?;
+    if !quiet::is_quiet_within(path, &data_dir.join(TEMP))? || quiet::has_visitor(path)? {
         return Err(NotDropped::InUse);
     }
     Ok(())

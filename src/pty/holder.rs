@@ -32,6 +32,7 @@ use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP};
 
 use self::ours::{Answer, Found, Ours};
 use super::hand_over::{receive, send};
+use super::noted::{Note, State, ToNote};
 use super::own_git::OwnGit;
 
 /// What the engine says first.
@@ -61,6 +62,8 @@ pub fn hold(command: &[OsString]) -> io::Result<i32> {
     else {
         return Err(io::Error::other("this isn't a sandbox of the engine"));
     };
+    let mut files = files.into_iter();
+    let note = State::from(files.next().ok_or(ErrorKind::InvalidInput)?);
     let mut most = [0; 8];
     engine.read_exact(&mut most)?;
     // Without a terminal, `/dev/tty` would still be the one of whoever started the engine.
@@ -70,7 +73,7 @@ pub fn hold(command: &[OsString]) -> io::Result<i32> {
     for signal in [SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP] {
         signal_hook::flag::register(signal, Arc::new(AtomicBool::new(false)))?;
     }
-    let input = match files.into_iter().next() {
+    let input = match files.next() {
         Some(file) => file,
         // The rest is the terminal.
         None => stderr().as_fd().try_clone_to_owned()?,
@@ -84,10 +87,14 @@ pub fn hold(command: &[OsString]) -> io::Result<i32> {
             "the engine doesn't want the agent any more",
         ));
     }
-    let mut agent = Command::new(program)
+    note.is_started()?;
+    let agent = Command::new(program)
         .args(arguments)
         .stdin(Stdio::from(input))
-        .spawn()?;
+        .spawn();
+    let mut agent = agent.inspect_err(|_| {
+        let _ = note.has_ended();
+    })?;
     let mut end = engine.try_clone()?;
     let at_the_end = others.clone();
     thread::spawn(move || {
@@ -107,8 +114,10 @@ pub fn hold(command: &[OsString]) -> io::Result<i32> {
     });
     let status = agent.wait()?;
     if others.end() {
+        // First this, since the engine looks at it once it hears of the end.
+        let is_noted = note.has_ended();
         // Nobody listens any more if the engine has crashed.
-        let _ = engine.write_all(&[ENDED]);
+        let _ = is_noted.and_then(|()| engine.write_all(&[ENDED]));
     }
     let signal = status.signal().map(|signal| 128 + signal);
     Ok(status.code().or(signal).unwrap_or(1))
@@ -237,13 +246,14 @@ pub(super) struct Hold {
     writer: Option<OwnedFd>,
     most: Option<u64>,
     is_full: Arc<AtomicBool>,
+    note: ToNote,
     git: Option<OwnGit>,
 }
 
 impl Hold {
     /// The agent may take this much memory in bytes with all that it starts. A fast one can
     /// take more for a moment.
-    pub fn new(has_terminal: bool, most: Option<u64>) -> io::Result<Self> {
+    pub fn new(has_terminal: bool, most: Option<u64>, note: ToNote) -> io::Result<Self> {
         let (ours, theirs) = UnixStream::pair()?;
         let pipe = if has_terminal { None } else { Some(pipe()?) };
         let (input, writer) = pipe.unzip();
@@ -254,6 +264,7 @@ impl Hold {
             writer: writer.map(OwnedFd::from),
             most,
             is_full: Arc::default(),
+            note,
             git: None,
         })
     }
@@ -280,10 +291,12 @@ impl Hold {
     }
 
     /// Lets the holder start the agent, once it is in the sandbox.
-    pub fn begin(self, deadline: Instant) -> io::Result<Held> {
+    pub fn begin(self, holder: Pid, deadline: Instant) -> io::Result<Held> {
         let mut engine = self.ours;
-        let input: Vec<_> = self.input.iter().map(AsFd::as_fd).collect();
-        send(&engine, HELLO, &input)?;
+        let note = self.note.write(holder)?;
+        let mut files = vec![note.as_fd()];
+        files.extend(self.input.iter().map(AsFd::as_fd));
+        send(&engine, HELLO, &files)?;
         engine.write_all(&self.most.unwrap_or(u64::MAX).to_le_bytes())?;
         let left = deadline.saturating_duration_since(Instant::now());
         engine.set_read_timeout(Some(left.max(PAUSE)))?;
@@ -300,6 +313,7 @@ impl Hold {
             nobody_is_left: false,
             is_gone: false,
             is_full: self.is_full,
+            _note: Some(note),
             _git: self.git,
         })
     }
@@ -312,6 +326,7 @@ pub(super) struct Held {
     nobody_is_left: bool,
     is_gone: bool,
     is_full: Arc<AtomicBool>,
+    _note: Option<Note>,
     _git: Option<OwnGit>,
 }
 
@@ -324,6 +339,7 @@ impl Held {
             nobody_is_left: false,
             is_gone: false,
             is_full: Arc::default(),
+            _note: None,
             _git: None,
         }
     }

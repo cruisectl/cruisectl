@@ -2,34 +2,42 @@
 //!
 //! All of them run in a sandbox that shows them the folder at its own place, and the
 //! system tells for each program what it was shown. That finds them also if the engine
-//! that started them is gone. macOS shows all programs the same places. No step runs there
-//! yet, and an agent in a terminal ends with its engine.
+//! that started them is gone. macOS shows all programs the same places, so there, each start
+//! of an agent leaves a note beside the temporary folders.
 
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 #[cfg(target_os = "macos")]
 use std::process::Command;
 
 #[cfg(target_os = "macos")]
 use crate::family::programs_in;
+use crate::pty::may_run;
 
 const PROGRAMS: &str = "/proc";
 /// The place where something is shown, in a line about it.
 const PLACE: usize = 4;
 
 /// A terminal of the user in this folder doesn't count. Those of others can't be looked
-/// at, but they aren't ours.
-pub(super) fn is_quiet(folder: &Path) -> io::Result<bool> {
+/// at, but they aren't ours. `temps` is where the temporary folders of all steps are.
+pub(super) fn is_quiet(folder: &Path, temps: &Path) -> io::Result<bool> {
     let place = as_written(folder);
-    is_shown_to_nobody(|shown| shown == place)
+    let is_shown = !is_shown_to_nobody(|shown| shown == place)?;
+    Ok(!is_shown && !may_run(temps, |used| used == real(folder))?)
 }
 
 /// The same for this folder and all that is in it.
-pub(super) fn is_quiet_within(folder: &Path) -> io::Result<bool> {
+pub(super) fn is_quiet_within(folder: &Path, temps: &Path) -> io::Result<bool> {
     let place = as_written(folder);
-    is_shown_to_nobody(|shown| is_within(shown, &place))
+    let is_shown = !is_shown_to_nobody(|shown| is_within(shown, &place))?;
+    Ok(!is_shown && !may_run(temps, |used| used.starts_with(real(folder)))?)
+}
+
+/// Notes have real paths. A folder that is gone has none, and then its name has to do.
+fn real(folder: &Path) -> PathBuf {
+    folder.canonicalize().unwrap_or_else(|_| folder.into())
 }
 
 /// Whether something is mounted in this folder for the engine itself, and so for the user.

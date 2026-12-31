@@ -8,10 +8,7 @@ use async_trait::async_trait;
 
 use super::beside::Beside;
 use super::failure::without_work;
-use super::{
-    GitFolders, failed, is_folder_quiet, look_at_programs, main_of, question, quiet, sha,
-    without_stop,
-};
+use super::{GitFolders, failed, look_at_programs, main_of, question, quiet, sha, without_stop};
 use crate::clean::clean;
 use crate::domain::put_aside::{
     AsideCommit, AsideDeletion, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, AsideMark,
@@ -89,7 +86,7 @@ impl AsideFolders for GitFolders {
 
     async fn put_back(&self, id: &AsideId) -> Result<PutBack, Failure> {
         let (found, folders) = self.open_aside(id).await?;
-        check_quiet(&folders, &found).await?;
+        self.check_quiet(&folders, &found).await?;
         let is_taken = |error| in_its_place(error, &found);
         if id.kind == AsideKind::WorkFolder {
             let folder = folders.restore(&found).await.map_err(is_taken)?;
@@ -121,7 +118,7 @@ impl AsideFolders for GitFolders {
         agreed: Option<&AsideMark>,
     ) -> Result<AsideDeletion, Failure> {
         let (found, folders) = self.open_aside(id).await?;
-        check_quiet(&folders, &found).await?;
+        self.check_quiet(&folders, &found).await?;
         check_visitor(&found).await?;
         let folders = self.linked.newest(&id.repo).await.map_err(not_asked)?;
         // That can take long, and somebody can have opened one meanwhile.
@@ -152,21 +149,23 @@ async fn check_visitor(found: &Trashed) -> Result<(), Failure> {
     )))
 }
 
-/// Fails if one of our programs still runs where the work of an entry was.
-async fn check_quiet(folders: &WorkFolders, found: &Trashed) -> Result<(), Failure> {
-    check_folder(&folders.folder_of(&found.branch)).await
-}
-
-/// The same for a work folder.
-pub(super) async fn check_folder(folder: &WorkFolder) -> Result<(), Failure> {
-    if is_folder_quiet(folder).await? {
-        return Ok(());
+impl GitFolders {
+    /// Fails if one of our programs still runs where the work of an entry was.
+    async fn check_quiet(&self, folders: &WorkFolders, found: &Trashed) -> Result<(), Failure> {
+        self.check_folder(&folders.folder_of(&found.branch)).await
     }
-    let path = shown(folder.path());
-    Err(Failure {
-        why: format!("A program from earlier still runs in the work folder {path}"),
-        again: true,
-    })
+
+    /// The same for a work folder.
+    pub(super) async fn check_folder(&self, folder: &WorkFolder) -> Result<(), Failure> {
+        if self.is_folder_quiet(folder).await? {
+            return Ok(());
+        }
+        let path = shown(folder.path());
+        Err(Failure {
+            why: format!("A program from earlier still runs in the work folder {path}"),
+            again: true,
+        })
+    }
 }
 
 /// Runs on the thread of the work folders.

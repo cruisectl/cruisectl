@@ -9,6 +9,7 @@ use super::StartError;
 use super::holder::Hold;
 use super::leftovers::{self, VARIABLE};
 use super::network::{Direct, Network, Outside};
+use super::noted::ToNote;
 use super::own_git::OwnGit;
 use super::places::Places;
 use super::program::find;
@@ -92,7 +93,14 @@ impl Plan {
         } else {
             Some(most_memory(wanted.most_memory)?)
         };
-        let mut hold = Hold::new(wanted.has_terminal, most)?;
+        let temp = places
+            .temp
+            .as_deref()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let others = [Some(&places.folder), places.git.as_ref()];
+        let others: Vec<_> = others.into_iter().flatten().map(PathBuf::as_path).collect();
+        let note = ToNote::new(temp, &others)?;
+        let mut hold = Hold::new(wanted.has_terminal, most, note)?;
         if let Some(git) = git {
             hold.keep(git);
         }
