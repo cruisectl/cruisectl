@@ -13,10 +13,14 @@ use crate::ports::{PortError, StoryWays};
 /// in between, they don't lead away from where it is, and the move itself looks again.
 pub(super) async fn read(client: &Client, key: &StoryKey) -> Result<StoryWays, PortError> {
     let path = path(key)?;
-    let ways = known(ways(client, &path).await)?;
+    let mut ways = known(ways(client, &path).await)?;
     let query = [("fields", "status,project,issuetype")];
     let story: Value = client.get(&path, &query).await?;
     let now = status(&story["fields"]["status"]).ok_or_else(unexpected)?;
+    // A way from every status leads to this one too, and Jira doesn't call it looped.
+    if let Some(ways) = &mut ways {
+        ways.retain(|to| to.id != now.id);
+    }
     let statuses = known(of_kind(client, &story["fields"]).await)?;
     Ok(StoryWays {
         now,
