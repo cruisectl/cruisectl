@@ -5,7 +5,7 @@ What each program needs, how to choose its model, and what cruisectl can't know 
 | Program | In `agents` | Version | Login for agents |
 |---|---|---|---|
 | Claude Code | `claude` | | your account |
-| [OpenCode](#opencode) | `opencode: <service>/<model>` | 2.2.6 or newer | an API key |
+| [OpenCode](#opencode) | `opencode: <service>/<model>` | 2.2.6 or newer, below 3.0 | an API key |
 | [Codex](#codex) | `codex` | 0.180.0 or newer, below 1.0 | an API key of OpenAI |
 | [Antigravity CLI](#antigravity-cli) | `agy` | 1.6.6 or newer, below 2.0 | an API key of Google |
 | [GitHub Copilot CLI](#github-copilot-cli) | `copilot` | 1.0.129 or newer, below 2.0 | a token of GitHub |

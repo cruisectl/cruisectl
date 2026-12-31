@@ -155,7 +155,11 @@ The page then says that this brings them back if somebody has deleted them on Gi
 
 ## Stop it or go on
 
-**`x` in `:agents` stops an agent.** The question before that says how many changes are not committed, where a new folder counts as one, and how many commits aren't pushed. If GitHub doesn't answer within a few seconds, what cruisectl last heard from it counts. They stay in the work folder. Files that Git ignores don't count, and nobody looks into submodules or further worktrees; the question says if there are any. The temporary folder of the agent is deleted at its end, so what it has put there is gone.
+**`x` in `:agents` stops an agent.** The question before that says how many changes are not committed and how many commits aren't pushed. They stay in the work folder. The temporary folder of the agent is deleted at its end, so what it has put there is gone.
+
+- A new folder counts as one change. Files that Git ignores don't count.
+- Nobody looks into submodules or further worktrees. The question says if there are any.
+- If GitHub doesn't answer within a few seconds, what cruisectl last heard from it counts. If cruisectl can't find out what is open, it says so.
 
 **`r` goes on with an ended agent of Claude Code,** with its conversation and in the same folder, also after a restart of the computer. The agent is told nothing new, so write in its terminal what it should do next. It starts with the model that your settings name now, and only if they still allow it for the repo.
 
@@ -167,7 +171,9 @@ An agent keeps its commits in a Git folder of its own, and the next agent for th
 
 **To go on without them,** press `Ctrl+f`. The agent starts with a fresh Git folder.
 
-**To get them back,** go to the work folder that the form names. A small window has no room for that, so make it larger. All that lies in the folder gets committed on the way. So look with `git status` first, and move away what doesn't belong in the repo, such as a file with a password. Then run these commands. If Git finds nothing to commit, go on with the merge.
+**To get them back,** go to the work folder that the form names. A small window has no room for that, so make it larger.
+
+All that lies in the folder gets committed on the way. So look with `git status` first, and move away what doesn't belong in the repo, such as a file with a password. Then run these commands. If Git finds nothing to commit, go on with the merge.
 
 ```sh
 git add --all

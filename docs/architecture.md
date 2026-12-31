@@ -123,7 +123,8 @@ The code uses short, plain words, and many types have the same name in different
 
 ## Where to look first
 
-- **Something new in the window:** a type of its own with its own fields, as `Sprints` in `src/ui/app/sprints.rs`. Its functions get what they need from `src/ui/app/front.rs`: `Front` to speak with the user and the engine, or `Around`, made with `around!`, if they need the board too. It can't reach the other parts. If it belongs to a screen, `App` lends it that too, as in `src/ui/app/reports.rs`. What only the whole window can do, such as opening another screen, it gives back as a wish. `App` in `src/ui/app.rs` only puts the parts together.
+- **Something new in the window:** a type of its own with its own fields, as `Sprints` in `src/ui/app/sprints.rs`. Its functions get what they need from `src/ui/app/front.rs`: `Front` to speak with the user and the engine, or `Around`, made with `around!`, if they need the board too. It can't reach the other parts. If it belongs to a screen, `App` lends it that too, as in `src/ui/app/reports.rs`.
+- **What only the whole window can do,** such as opening another screen: the new type gives it back as a wish. `App` in `src/ui/app.rs` only puts the parts together.
 - **A new page:** a `Screen` in `src/ui/screens`. It says itself what a key is called on it, with `name_of`, and why something isn't possible there, with `why_not`. What stands above a list is drawn by `src/ui/screens/above.rs`, and `wrapped` in `src/ui/text.rs` puts a text on several lines.
 - **A field in a form:** `Fields` in `src/ui/forms/fields.rs` has all kinds. A form that draws its own takes the name from `Theme::label` and a text of several lines from `Area::draw` in `src/ui/screens/post/area/draw.rs`.
 - **A new key:** the command in `src/ui/command.rs`, its key in `src/ui/actions.rs`, then the screen that uses it. What the last row says about it is a `Hint` from `src/ui/app/hints.rs`.

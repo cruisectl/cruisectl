@@ -59,7 +59,7 @@ epic: PAY-7
 
 Write comments in Markdown, in the form or with `Ctrl+e` in your editor. `@` offers the people whom you can mention. `Ctrl+s` sends.
 
-**Who sees it:** the form says so. An answer to a comment that only some people can see stays among them. If more people can see your comment than the form said, or cruisectl can't find out who can, it warns you. The warning stays in `:unsent` until you have read it.
+**Who sees it:** the form says so. An answer to a comment that only some people can see stays among them. If other people can see your comment than the form said, or cruisectl can't find out who can, it warns you. The warning stays in `:unsent` until you have read it.
 
 **Drafts:** what you type is kept until Jira has it, and `:unsent` lists what is left. If Jira's answer gets lost, cruisectl looks for the comment and never sends it a second time unless you say so. If your comment was changed in Jira while you were editing it, cruisectl shows both texts and asks.
 

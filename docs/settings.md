@@ -113,7 +113,7 @@ One such table for each folder of a repo. Only `path` is needed.
 | `copilot_review` | `"lite"` or `"balanced"`: [Copilot on GitHub](agent-checks.md#copilot-on-github) reviews too. **Each review can cost money** | `"off"` |
 | `public_story` | `true` [tells about the story](agent-pull-requests.md#what-the-pull-request-says-about-the-story) even if everybody can see the repo | `false` |
 | `story_key` | `false` [leaves the key out](agent-pull-requests.md#leave-the-key-out) of branches, commits and pull requests | `true` |
-| `review_column` | The status or the column where stories [wait for the team](pull-requests.md#from-a-branch-to-a-merge) | cruisectl looks for it |
+| `review_column` | The status or the column where stories [wait for the team](pull-requests.md#the-story-moves-too) | cruisectl looks for it |
 | `most_lines` | A change with more lines is too big for one pull request. `0` turns this off | `400` |
 
 For `{type}`, bugs get `fix`, and most others `feat`. Write `{key:lower}` in `branch` if the repo only takes lowercase names. A title that is too long is cut at a word.

@@ -37,7 +37,7 @@ In a work folder it runs only once, until you change the command or one of the f
 - With `r`, the agent doesn't go on if the command or a file is new for that folder, or a file that looked harmless may hold a secret by now. Start one with `s` to see them first.
 - For a story that you hand over, nothing begins if one of them has changed since you opened the form. After that, the story can wait for others, and your settings and files at the time of the setup count. If a file may hold a secret by then and the form didn't say so, nothing is copied and cruisectl asks you. `a` goes on with it.
 
-**To stop a setup,** pause, take over or drop the story if you handed it over. For an agent in a terminal, only `cruisectl stop` ends it before `setup_minutes` are over, and that ends everything else that runs too. Closing the form doesn't stop it. While it runs, nobody else can start an agent for that story or on its branch.
+**To stop a setup,** pause, take over or drop the story if you handed it over. For an agent in a terminal, only `cruisectl stop` ends it before `setup_minutes` are over. That doesn't ask because of a setup, and it ends everything else that runs too. Closing the form doesn't stop it. While it runs, nobody else can start an agent for that story or on its branch.
 
 **If changes in a file are gone since a setup ran,** cruisectl names the file: in the form at each start, until an agent has worked there and its notes in `:agents` say it, or in the steps on the Agent tab.
 
@@ -175,7 +175,9 @@ A company can also set this in its account at Claude. Claude Code gets that only
 
 Some tests start a server that listens at a file instead of a port, such as a database. Agents and tests can only do that with **Linux 7.1 or newer** (`uname -r` shows yours). From then on, Linux itself can keep the sockets of your other programs out of their reach, such as those of Docker, your keyring and your SSH keys.
 
-On an older Linux, they can't use any, and a test that needs one fails with "Address family not supported by protocol". cruisectl then says that a socket may be the reason. An agent that runs the tests itself sees only the words. If it works by itself, cruisectl has told it that they say nothing about the code. In a terminal, tell it yourself. If you can't update Linux, let the tests use a port, or leave out those that need a socket.
+On an older Linux, they can't use any, and a test that needs one fails with "Address family not supported by protocol". cruisectl then says that a socket may be the reason. If you can't update Linux, let the tests use a port, or leave out those that need a socket.
+
+An agent that runs the tests itself sees only the words. If it works by itself, cruisectl has told it that they say nothing about the code. In a terminal, tell it yourself.
 
 If your Linux is new enough and cruisectl still says so, there are three other reasons:
 

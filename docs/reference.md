@@ -4,7 +4,9 @@ The signs, the engine, updates and the files. [Problems](problems.md) says what 
 
 ## Colors and signs
 
-cruisectl uses the colors of your terminal. If the terminal shows at least 256 colors and says how yours look, those that are too pale on your background are mixed with the color of your text until they are easier to read. Some, such as tmux, only say how the text and the background look. There, cruisectl uses its own red, green, magenta and cyan that you can read on your background. cruisectl asks for them when it starts, so start it again after you change the colors. To see no colors, set `NO_COLOR=1`.
+cruisectl uses the colors of your terminal. If the terminal shows at least 256 colors and says how yours look, those that are too pale on your background are mixed with the color of your text until they are easier to read. Some, such as tmux, only say how the text and the background look. There, cruisectl uses its own red, green, magenta and cyan that you can read on your background.
+
+cruisectl asks for the colors when it starts, so start it again after you change the colors. To see no colors, set `NO_COLOR=1`.
 
 | Sign | Plain | Meaning |
 |---|---|---|
