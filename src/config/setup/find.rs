@@ -17,12 +17,8 @@ pub struct FoundRepo {
     pub github: String,
 }
 
-/// Searches `root` and up to `depth` folders below it, without following links.
-pub fn find_repos(root: &Path, depth: usize) -> Vec<FoundRepo> {
-    find_repos_while(root, depth, &|| true)
-}
-
-/// The same, but ends early once nobody wants it any more.
+/// Searches `root` and up to `depth` folders below it, without following links. It ends early
+/// once nobody wants it any more.
 pub(super) fn find_repos_while(
     root: &Path,
     depth: usize,

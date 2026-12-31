@@ -434,7 +434,7 @@ mod tests {
         let job = |instructions: &str, data: &str| Job {
             instructions: instructions.into(),
             data: json!(data),
-            shape: Shape::Flag,
+            shape: Shape::Number,
         };
         let first = print(&job("Look", "at this"));
         assert_eq!(first, print(&job("Look", "at this")));
