@@ -1,43 +1,6 @@
 # Repos for agents
 
-What you can set for a repo in which agents work, how the tests get what they need, and what agents and tests can reach.
-
-## Settings of a repo
-
-A repo can have these settings:
-
-```toml
-[[repos]]
-path = "~/work/web"
-agents = ["claude", "codex"] # who may see the code; with several folders of a repo, all have to allow it
-agent = "claude" # the one of them that is chosen first when you start an agent; without it, or if it can't start, that is the first one that can
-branch = "{type}/{key}-{title}" # the names of new branches, also for agents in a terminal; this is the usual one
-plan_checks = true # settle how each acceptance criterion gets checked before a story is built, unless you choose otherwise for one
-ask_before_push = true # look at the commits before anything is pushed
-setup = "npm ci" # what has to be installed before the tests can run
-setup_minutes = 15 # how long that may take, up to 120
-copy_files = [".env.test"] # files that Git ignores and the tests need; see "Prepare a repo"
-test = "npm test" # what has to pass before anything is committed
-start = "npm run dev" # starts the app; with it, an agent tries the app
-ready = "http://localhost:$CRUISECTL_PORT/health" # answers once the app is ready; leave it out if the app is no server
-try_minutes = 20 # how long setting up, starting and trying the app may take together, from 5 to 120
-memory_gb = 8 # how much memory an agent, the setup or the tests may take, with the app that an agent tries; without it, that depends on how much is free
-copilot_review = "lite" # or "balanced"; Copilot reviews too, and each review can cost money, so it is off unless you set it
-pr_title = "{type}: {title} ({key})" # without it, titles look like the ones that the repo has
-pr_template = "docs/pr.md" # only if the repo has several templates or keeps it in an unusual place
-public_story = true # tell about the story even if everybody can see the repo
-story_key = true # false keeps the key of the story out of branches, commits and pull requests
-review_column = "In Review" # the status or the column where stories wait for the team
-most_lines = 400 # a change with more lines is too big for one pull request; 0 turns this off
-```
-
-Other pages say more about [`plan_checks`](agents.md#planned-checks), [`start`, `ready` and `try_minutes`](try-the-app.md), [`memory_gb`](memory.md), [`public_story` and `story_key`](agent-pull-requests.md#what-the-pull-request-says-about-the-story), and [`review_column`](pull-requests.md#from-a-branch-to-a-merge).
-
-For `{type}` in `branch`, bugs get `fix`, and most others `feat`. If the repo only takes lowercase names, write `{key:lower}` instead of `{key}`. A title that is too long is cut at a word.
-
-`most_lines` counts the added and the removed lines. Files whose names say that a program has written them don't count: lock files such as `Cargo.lock`, everything that ends with `.min.js`, `.min.css` or `.snap`, and what is in a folder `__snapshots__`. Without `most_lines`, or if your settings can't be read, more than 400 lines are too many. If you have the repo in several folders, the smallest number that you set counts, and `0` only if no folder has another one.
-
-If you have a repo in several folders, `branch`, `setup`, `setup_minutes`, `copy_files`, `test`, `start`, `ready`, `try_minutes`, `memory_gb`, `tools`, `package_servers`, `local_port`, `pr_title` and `pr_template` count from the folder with the project of the story in `jira_projects`, or else from the first one. If the folder with that project is missing, for example because its disk isn't connected, nothing goes on with the settings of another one: cruisectl says which folder is missing. For that, give each of these folders `github`: without it, one that is missing doesn't count. Agents, a review by Copilot and `public_story` count only if all of these folders allow them, and one `ask_before_push` or `story_key = false` is enough. Checks are planned unless all of them have `plan_checks = false`. An `agent` counts for all of them. If they name different ones, none is preferred, and cruisectl says so before you start an agent. The branches and work folders of all its stories belong to the first one.
+How the tests get what they need, what your repos lack, and what agents and tests can reach. [Settings](settings.md#repos) lists all that you can set for a repo.
 
 ## Prepare a repo
 

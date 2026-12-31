@@ -14,7 +14,9 @@ use cruisectl::ui::pane::way_out::WayOut;
 const README: &str = include_str!("../README.md");
 const SETUP: &str = include_str!("../docs/setup.md");
 const KEYS: &str = include_str!("../docs/keys.md");
+const FIRST_AGENT: &str = include_str!("../docs/first-agent.md");
 const REPOS: &str = include_str!("../docs/repos.md");
+const SETTINGS: &str = include_str!("../docs/settings.md");
 const STORIES: &str = include_str!("../docs/stories.md");
 const TERMINALS: &str = include_str!("../docs/terminals.md");
 
@@ -167,13 +169,49 @@ fn the_example_for_templates_works() {
 }
 
 #[test]
-fn the_example_for_agents_has_the_usual_branch_and_names_an_agent() {
+fn the_example_of_all_settings_works() {
     let home = tempfile::tempdir().expect("temp dir");
     fs::create_dir_all(home.path().join("work/web")).expect("create");
-    let text = block_with(REPOS, "branch =");
+    let config =
+        Config::parse(&example(SETTINGS, "# Settings"), Some(home.path())).expect("valid settings");
+    assert_eq!(config.repos[0].agents[0].name, "claude");
+    assert_eq!(config.of_loop.dollars, 10);
+
+    let text = example(FIRST_AGENT, "## 3. Say how the repo is tested");
     let config = Config::parse(&text, Some(home.path())).expect("valid settings");
-    assert_eq!(config.repos[0].branch, DEFAULT_BRANCH);
-    assert_eq!(config.repos[0].agent.as_deref(), Some("claude"));
+    assert_eq!(config.repos[0].test.as_deref(), Some("npm test"));
+
+    let branch = format!("| `branch` | The names of new branches | `\"{DEFAULT_BRANCH}\"` |");
+    assert!(SETTINGS.contains(&branch));
+}
+
+/// The names in the lists of settings that a check knows.
+fn known_settings(code: &str) -> Vec<String> {
+    let calls = code.split("self.unknown_fields(").skip(1);
+    let calls = calls.filter_map(|rest| rest.split(");").next());
+    let list = code.split("const FIELDS: ").skip(1);
+    let lists = calls.chain(list.filter_map(|rest| rest.split("];").next()));
+    let names = lists.flat_map(|list| list.split('"').skip(1).step_by(2));
+    names.map(str::to_string).collect()
+}
+
+#[test]
+fn the_page_of_settings_has_every_setting() {
+    let mut files = vec![PathBuf::from("src/config/check.rs")];
+    let checks = fs::read_dir("src/config/check").expect("the checks");
+    files.extend(checks.map(|file| file.expect("a file").path()));
+    let mut names = Vec::new();
+    for file in files {
+        names.extend(known_settings(&fs::read_to_string(file).expect("a check")));
+    }
+    assert!(names.len() > 50, "{names:?}");
+
+    // Nothing reads these two yet.
+    names.retain(|name| !["tidy", "tidy_topics"].contains(&name.as_str()));
+    for name in names {
+        let is_there = [format!("`{name}`"), format!("[{name}]")];
+        assert!(is_there.iter().any(|x| SETTINGS.contains(x)), "{name}");
+    }
 }
 
 #[test]
@@ -249,7 +287,7 @@ fn the_pages_have_no_notes_that_go_out_of_date() {
 }
 
 /// Pages that still have paragraphs which are too long. Take a page off this list once it has none.
-const LONG_PAGES: [&str; 18] = [
+const LONG_PAGES: [&str; 17] = [
     "agent-in-a-terminal.md",
     "agent-programs.md",
     "architecture.md",
@@ -259,7 +297,6 @@ const LONG_PAGES: [&str; 18] = [
     "keys.md",
     "pipelines.md",
     "pull-requests.md",
-    "reference.md",
     "reports.md",
     "repos.md",
     "setup.md",
