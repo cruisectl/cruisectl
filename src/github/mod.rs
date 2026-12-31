@@ -16,7 +16,7 @@ mod deeds;
 mod deployments;
 mod error;
 mod every_story;
-mod failed_tests;
+mod failed_names;
 mod failure;
 mod file;
 mod first_error;
