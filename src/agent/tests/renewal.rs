@@ -1,11 +1,11 @@
 //! What comes back when a program renews its login, or an agent changes it.
 
-use super::super::copy::StepCopy;
-use super::super::home::prepare;
-use super::super::keeper::Keeper;
-use super::super::verdict::Verdict;
 use super::*;
 use crate::agent::agents::Care;
+use crate::agent::copy::StepCopy;
+use crate::agent::home::prepare;
+use crate::agent::keeper::Keeper;
+use crate::agent::verdict::Verdict;
 use crate::ai::Program;
 use crate::pty::fake::wait_until;
 

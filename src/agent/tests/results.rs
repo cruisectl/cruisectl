@@ -1,20 +1,20 @@
 //! An agent that puts its login into what it makes.
 
-use super::super::had;
-use super::super::home::{Folders, open as open_home, prepare};
-use super::super::keeper::Keeper;
-use super::super::leak::LoginValues;
-use super::super::steps;
-use super::super::verdict::Verdict;
-use super::open_code::{BUILD, KEY, Open, open_job};
 use super::*;
 use crate::agent::agents::Care;
+use crate::agent::had;
+use crate::agent::home::{Folders, open as open_home, prepare};
+use crate::agent::keeper::Keeper;
+use crate::agent::leak::LoginValues;
+use crate::agent::steps;
+use crate::agent::tests::open_code::{BUILD, KEY, Open, open_job};
+use crate::agent::verdict::Verdict;
 use crate::ai::Program;
 
 const SAID: &str = "The total now has the discount.";
 
 /// What nobody may see is nowhere in it.
-pub(super) fn is_refused(end: &AgentEnd, value: &str) {
+pub(in crate::agent::tests) fn is_refused(end: &AgentEnd, value: &str) {
     let (why, again) = failure(end);
     assert!(why.contains("your login for agents") && !again, "{why}");
     assert_eq!(end.words, "");
@@ -62,7 +62,7 @@ async fn a_login_that_was_renewed_meanwhile_is_not_shown_either() {
 }
 
 /// As after a new start of the engine, which has forgotten all of them.
-pub(super) fn new_runner(stage: &Stage) -> Runner {
+pub(in crate::agent::tests) fn new_runner(stage: &Stage) -> Runner {
     Runner::new(&stage.data, stage.runner.env.clone())
 }
 
@@ -71,7 +71,7 @@ fn refresh_token(name: &str) -> String {
     a_token(name).replace("token", "fresh")
 }
 
-pub(super) fn knows(runner: &Runner, value: &str) -> bool {
+pub(in crate::agent::tests) fn knows(runner: &Runner, value: &str) -> bool {
     let logins = runner.logins_of(&WORK).expect("can be read");
     logins.are_in(format!("It is {value}!").as_bytes())
 }

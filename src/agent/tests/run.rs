@@ -171,9 +171,9 @@ async fn children_are_gone_after_the_end() {
         return;
     }
     // The last one keeps the output open.
-    let stage = Stage::playing(
-        "(trap '' HUP INT TERM; setsid sleep 1000 >/dev/null 2>&1 &) ; nohup sleep 1000 &",
-    );
+    let stage = Stage::playing(&format!(
+        "(trap '' HUP INT TERM; {DETACHED} >/dev/null 2>&1 &) ; nohup sleep 1000 &"
+    ));
     let begun = Instant::now();
     let end = stage.run(job()).await;
     assert!(is_done(&end), "{:?}: {}", end.end, end.words);
@@ -187,7 +187,7 @@ async fn a_stop_ends_everything() {
         return;
     }
     let stage = Stage::new();
-    stage.play_only("(setsid sleep 1000 &); echo half >made; exec sleep 1000");
+    stage.play_only(&format!("({DETACHED} &); echo half >made; exec sleep 1000"));
     let stop = CancellationToken::new();
     let place = stage.place();
     let running = stage
@@ -221,7 +221,7 @@ fn most_memory() -> u64 {
 
 #[tokio::test]
 async fn a_flood_of_output_stays_small() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let stage = Stage::playing(
@@ -379,7 +379,7 @@ async fn giving_up_ends_the_agent() {
 /// and the port only for tests and for one that tries the app.
 #[tokio::test]
 async fn an_agent_reaches_its_service_and_not_much_else() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let hosts = [

@@ -4,11 +4,11 @@ use std::num::NonZeroU64;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
-use super::super::disks::Space;
-use super::super::follow::{Cut, Followed};
-use super::super::watch::Limit;
 use super::*;
 use crate::agent::TestStop;
+use crate::agent::disks::Space;
+use crate::agent::follow::{Cut, Followed};
+use crate::agent::watch::Limit;
 use crate::ai::Program;
 use crate::domain::work::{LimitKind, OutOfMemory};
 use crate::pty::{Access, Limits, MemoryFull, Network, start_piped};
@@ -121,7 +121,7 @@ async fn a_nearly_full_disk_ends_everything_at_once() {
 /// Only the length of the file is set here, so nothing fills the disk.
 #[tokio::test]
 async fn a_single_file_has_a_limit() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let stage = Stage::new();
@@ -138,7 +138,7 @@ async fn a_single_file_has_a_limit() {
 
 #[tokio::test]
 async fn it_says_when_nothing_limits_the_memory() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     // Without the way to systemd in its environment.

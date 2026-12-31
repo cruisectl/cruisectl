@@ -60,13 +60,18 @@ pub fn check_terminal(program: ai::Program) -> Result<(), LiveError> {
     check_terminal_on(cfg!(target_os = "macos"), program)
 }
 
-/// The homes of the others need files on top of other files, which only Linux can show.
 pub(super) fn check_terminal_on(is_macos: bool, program: ai::Program) -> Result<(), LiveError> {
     let agent = agent_of(program)?;
+    check_system(is_macos, program)?;
+    agent.check_terminal()
+}
+
+/// The homes of the others need files on top of other files, which only Linux can show.
+pub(super) fn check_system(is_macos: bool, program: ai::Program) -> Result<(), LiveError> {
     if is_macos && program != ai::Program::Claude {
         return Err(LiveError::NotOnMacos(program));
     }
-    agent.check_terminal()
+    Ok(())
 }
 
 /// Whether an agent can use this model, or the usual one of the program.

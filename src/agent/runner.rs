@@ -125,8 +125,9 @@ pub trait StepRunner: Send + Sync {
         None
     }
 
-    /// Why no agent works by itself here, if there is a reason that holds for all of them.
-    fn works_alone(&self) -> Result<(), String> {
+    /// Why this program can't work by itself on this computer, as a sentence. Made-up ones know
+    /// no computer.
+    fn works_alone(&self, _program: Program) -> Result<(), String> {
         Ok(())
     }
 

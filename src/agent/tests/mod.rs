@@ -8,17 +8,24 @@ mod codex;
 mod company;
 mod copilot;
 mod home;
+#[cfg(not(target_os = "macos"))]
 mod leftover;
+#[cfg(not(target_os = "macos"))]
 mod limits;
 mod live;
 mod login;
 mod open_code;
+#[cfg(not(target_os = "macos"))]
 mod planted;
+#[cfg(not(target_os = "macos"))]
 mod renewal;
+#[cfg(not(target_os = "macos"))]
 mod results;
+#[cfg(not(target_os = "macos"))]
 mod run;
 #[cfg(target_os = "macos")]
 mod seatbelt;
+#[cfg(not(target_os = "macos"))]
 mod test_run;
 
 use std::fs;
@@ -29,12 +36,16 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+#[cfg(target_os = "macos")]
+use self::seatbelt::results;
 use super::made_up::{ACCOUNT, NOBODY, People, a_login, a_token, noted};
 use super::samples::{CONVERSATION, job};
 use super::*;
 use crate::domain::work::{StepEnd, WorkId};
 use crate::git::{AgentGit, LeftBehind};
-use crate::pty::fake::{Fake, has_sandbox, script, write};
+/// For what is only so on Linux.
+use crate::pty::fake::has_sandbox as has_bubblewrap;
+use crate::pty::fake::{Fake, script, write};
 use crate::pty::network_tests::{MadeUp, PUBLIC, echo};
 use crate::pty::{Network, start_piped_with};
 
@@ -42,6 +53,14 @@ const WORK: WorkId = WorkId(Uuid::from_u128(1));
 const OTHER: WorkId = WorkId(Uuid::from_u128(2));
 /// What Claude Code wrote in a run that worked.
 const GOOD: &str = include_str!("../claude/tests/lines/build.jsonl");
+
+/// Perl is there wherever Git is, and macOS has no `setsid`.
+const DETACHED: &str = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sleep 1000";
+
+/// Whether the steps can run. On macOS, `seatbelt` says it.
+fn has_sandbox() -> bool {
+    has_bubblewrap()
+}
 
 /// A repo, a runner with a login of its own, and a program to play the agent.
 struct Stage {
@@ -173,7 +192,15 @@ impl Stage {
         file.expect("a note of the agent")
     }
 
-    /// The numbers of what still runs of the agents of this stage.
+    /// How much still runs of the agents of this stage.
+    #[cfg(target_os = "macos")]
+    fn running(&self) -> usize {
+        let folder = self.fake.folder.canonicalize().expect("a path");
+        let left = crate::family::programs_in(&folder);
+        left.expect("should be listed").len()
+    }
+
+    #[cfg(not(target_os = "macos"))]
     fn running(&self) -> usize {
         let folder = format!("TMPDIR={}", self.fake.temp.display());
         crate::pty::fake::with_variable(&folder).len()

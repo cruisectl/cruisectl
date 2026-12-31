@@ -1,10 +1,30 @@
-//! The same agents in a terminal as in `live`, in the sandbox of macOS. Nothing here tries to get
-//! out.
+//! The same agents as on Linux, in the sandbox of macOS. They have names of their own, so that they
+//! can run where that sandbox works.
+
+#[path = "leftover.rs"]
+mod leftover;
+#[path = "limits.rs"]
+mod limits;
+#[path = "planted.rs"]
+mod planted;
+#[path = "renewal.rs"]
+mod renewal;
+#[path = "results.rs"]
+pub(super) mod results;
+#[path = "run.rs"]
+mod run;
+#[path = "test_run.rs"]
+mod test_run;
 
 use super::*;
 use crate::agent::agent_programs;
 use crate::agent::live::{LiveAgents, NotOpened};
 use crate::ai::Program;
+
+fn has_sandbox() -> bool {
+    crate::pty::played_helper::is_needed_from_now_on();
+    true
+}
 
 /// Not even to be asked for its version.
 #[tokio::test]
@@ -29,15 +49,19 @@ async fn no_other_program_starts_in_a_terminal() {
 }
 
 #[tokio::test]
-async fn no_agent_works_by_itself() {
-    let stage = Stage::new();
-    stage.play_only("touch \"$TMPDIR/asked\"");
-    let end = stage.run(job()).await;
-    let StepEnd::Failed { why, again: false } = end.end else {
-        panic!("{:?}", end.end);
-    };
-    assert!(why.contains("Start one in a terminal"), "{why}");
-    assert!(!stage.fake.temp.join("asked").exists());
+async fn no_other_program_works_by_itself() {
+    for program in agent_programs().filter(|program| *program != Program::Claude) {
+        let stage = Stage::new();
+        let played = stage.fake.root.join("bin").join(program.command());
+        script(&played, "#!/bin/sh\ntouch \"$TMPDIR/asked\"\n");
+        let mut job = job();
+        job.choice.program = program;
+        job.choice.allowed = vec![program];
+        let end = stage.run(job).await;
+        let (why, again) = failure(&end);
+        assert!(why.contains("only Claude Code") && !again, "{why}");
+        assert!(!stage.fake.temp.join("asked").exists());
+    }
 }
 
 #[tokio::test]
