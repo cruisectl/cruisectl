@@ -87,11 +87,8 @@ const FOR_ALL: &str = r#"(version 1)
   (subpath "/usr/local/etc") (subpath "/usr/local/var"))
 (allow file-read*
   (literal "/opt/homebrew/etc/ca-certificates/cert.pem")
-  (literal "/opt/homebrew/etc/openssl@3/cert.pem") (subpath "/opt/homebrew/etc/openssl@3/certs")
-  (literal "/opt/homebrew/etc/openssl@3/openssl.cnf")
   (literal "/usr/local/etc/ca-certificates/cert.pem")
-  (literal "/usr/local/etc/openssl@3/cert.pem") (subpath "/usr/local/etc/openssl@3/certs")
-  (literal "/usr/local/etc/openssl@3/openssl.cnf"))
+  (regex #"^/(opt/homebrew|usr/local)/etc/openssl@[0-9.]+/(cert\.pem|openssl\.cnf|certs|certs/.*)$"))
 (allow ipc-posix-shm-read-data (ipc-posix-name "apple.shm.notification_center"))
 (allow file-read-metadata
   (literal "/Library") (literal "/etc") (literal "/private/etc") (literal "/private/var")
