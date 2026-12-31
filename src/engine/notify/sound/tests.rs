@@ -92,7 +92,8 @@ async fn on_macos_our_sound_is_a_file_that_is_gone_afterwards() {
     assert_eq!(sound, wav(Tone::Failed));
     let calls = computer.read("calls");
     let calls: Vec<_> = calls.lines().collect();
-    assert!(calls[0].ends_with(".wav"), "{calls:?}");
+    let end = Path::new(calls[0]).extension();
+    assert_eq!(end, Some("wav".as_ref()), "{calls:?}");
     assert_eq!(calls[1..], ["afplay /a b.aiff"]);
     let left = fs::read_dir(files.path()).expect("read").count();
     assert_eq!(left, 0);
