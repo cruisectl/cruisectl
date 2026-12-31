@@ -257,13 +257,16 @@ fn has_scopes(token: &str) -> bool {
         .any(|start| token.starts_with(start))
 }
 
-/// Fields of the real GitHub that no recorded answer happens to have.
+/// Places in answers of the real GitHub that no recorded answer happens to have.
 const DOCUMENTED: &[&str] = &[
-    "closingIssuesReferences",
-    "configuration",
-    "errors",
-    "issueFieldValue",
-    "previous_filename",
+    "/*/previous_filename",
+    "/errors/*/extensions",
+    "/errors/*/path/*",
+    "estimate/issueFieldValue",
+    "nodes/*/closingIssuesReferences",
+    "nodes/*/configuration",
+    "pullRequest/closingIssuesReferences",
+    "status/issueFieldValue",
 ];
 
 fn unlike(seen: &Seen, reply: &Reply) -> Vec<String> {
@@ -331,6 +334,15 @@ impl Service for Data {
     }
 }
 
+/// The path of an error in GraphQL, which has numbers for the places in a list.
+fn parts(path: &str) -> Vec<Value> {
+    let part = |part: &str| match part.parse::<u64>() {
+        Ok(place) => json!(place),
+        Err(_) => json!(part),
+    };
+    path.split('.').map(part).collect()
+}
+
 impl Reply {
     /// GitHub's usual way to say what is wrong.
     pub fn says(status: u16, message: &str) -> Self {
@@ -354,7 +366,7 @@ impl Reply {
             return Self::json(200, &json!({"data": data}));
         }
         let error = |(kind, path): &(&str, &str)| {
-            let path: Vec<_> = path.split('.').collect();
+            let path = parts(path);
             json!({"type": kind, "path": path, "message": format!("Something is {kind}")})
         };
         let errors: Vec<_> = errors.iter().map(error).collect();
@@ -365,7 +377,7 @@ impl Reply {
     /// `null`, and the name of the file, which GitHub repeats.
     pub fn without_files(data: &Value, files: &[(&str, &str)]) -> Self {
         let error = |(place, file): &(&str, &str)| {
-            let place: Vec<_> = place.split('.').collect();
+            let place = parts(place);
             let message = format!("Could not resolve file for path '{file}'.");
             json!({"type": "NOT_FOUND", "path": place, "message": message})
         };

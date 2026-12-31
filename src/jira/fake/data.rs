@@ -556,18 +556,30 @@ impl Data {
     }
 }
 
-/// Fields of the real Jira that no recorded answer happens to have.
+/// Places in answers of the real Jira that no recorded answer happens to have.
 const DOCUMENTED: &[&str] = &[
-    "allowedValues",
-    "attrs",
-    "changelog",
-    "completeDate",
-    "defaultValue",
-    "max",
-    "min",
-    "nextPageToken",
-    "properties",
-    "visibility",
+    "/changelog",
+    "/completeDate",
+    "/nextPageToken",
+    "/permissions/DELETE_ISSUES",
+    "/permissions/EDIT_OWN_COMMENTS",
+    "/permissions/WORK_ON_ISSUES",
+    "/properties",
+    "/visibility",
+    "columns/*/max",
+    "columns/*/min",
+    "comments/*/properties",
+    "comments/*/visibility",
+    "content/*/attrs",
+    "fields/*/allowedValues",
+    "fields/*/defaultValue",
+    "fields/comment",
+    "fields/created",
+    "fields/duedate",
+    "fields/labels",
+    "fields/priority",
+    "fields/statuscategorychangedate",
+    "fields/worklog",
 ];
 
 /// What a usual answer has that the one of the real Jira doesn't.
