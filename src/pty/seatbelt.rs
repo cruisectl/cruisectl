@@ -34,6 +34,8 @@ const XCODE_LINK: &str = "/private/var/db/xcode_select_link";
 ///   `sysctl.name` and `sysctl.oidfmt` only tell how a value is called and printed.
 /// - What the second line closes stays open without it, also the paths and open files of
 ///   all programs, the serial number of the computer and the names of its devices.
+/// - Which numbers of programs are in use is no secret: a signal to one tells it too, even if
+///   it is refused.
 /// - The Git and the compiler of the system only start if somebody has agreed to the license
 ///   of Xcode, which is noted in its settings for all users.
 /// - Everything on the disk is a second time in `/System/Volumes/Data`.
@@ -46,6 +48,7 @@ const FOR_ALL: &str = r#"(version 1)
 (allow process-exec process-fork)
 (deny darwin-notification-post file-ioctl iokit-get-properties process-info* socket-ioctl)
 (deny mach-lookup (xpc-service-name-prefix ""))
+(allow process-info-listpids)
 (allow signal process-info* mach-priv-task-port (target same-sandbox))
 (allow sysctl-read
   (sysctl-name-prefix "hw.") (sysctl-name-prefix "machdep.cpu.")

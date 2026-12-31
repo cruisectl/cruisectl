@@ -23,7 +23,7 @@ use linux as system;
 #[cfg(target_os = "macos")]
 use macos as system;
 #[cfg(target_os = "macos")]
-pub use macos::{memory_of, programs_in};
+pub use macos::{all, look_at, memory_of, programs_in};
 
 /// In characters. The system allows 15 bytes for programs.
 const LONGEST_NAME: usize = 32;
