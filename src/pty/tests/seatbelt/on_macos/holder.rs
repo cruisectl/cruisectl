@@ -178,9 +178,10 @@ fn who_takes_too_much_memory_together_is_ended() {
 
 /// Only to look: how long it takes beside many others, and what is there if that is long.
 fn look_at_memory(name: &str) {
-    let takes = "perl -e '$a .= qq(x) x 1_000_000 for 1..200; sleep 100'";
+    let takes =
+        "perl -e '$a .= qq(x) x 1_000_000 for 1..200; sleep 5; $n = ($a =~ tr/x//); sleep 100'";
     let script = format!("({takes} &); {takes}");
-    for round in 0..12 {
+    for round in 0..30 {
         let before = Instant::now();
         let mut agent = Agent::with(Some(300_000_000), Site::new(), &script);
         let started = before.elapsed().as_millis();
@@ -192,7 +193,7 @@ fn look_at_memory(name: &str) {
             if begun.elapsed().as_secs() > told {
                 told = begun.elapsed().as_secs();
                 let ps = Command::new("/bin/ps")
-                    .args(["-axo", "pid,ppid,sess,stat,rss,time,etime,command"])
+                    .args(["-axo", "pid,ppid,rss,time,etime,ucomm,command"])
                     .output();
                 let ps = String::from_utf8_lossy(&ps.expect("ps").stdout).into_owned();
                 let ps: Vec<_> = ps
