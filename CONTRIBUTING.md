@@ -70,7 +70,7 @@ To send your change, [fork](https://github.com/cruisectl/cruisectl/fork) the rep
 | A text or the layout of a screen | Search for the words with `git grep`. Screens are in `src/ui/screens`, forms in `src/ui/forms`, messages, questions and hints in `src/ui/app`, and what the engine says in `src/engine` | The tests compare the screens with pictures made of text, most of them in `tests/ui/snapshots`. Look at each new one with `cargo insta review`, after `cargo install --locked cargo-insta` |
 | A color or a sign | `src/ui/theme.rs`, `src/ui/signs.rs` | A word near it has to say the same |
 | A setting | `src/config` | Describe it in `docs/`, on the page of what it changes. `src/problem/settings.rs` decides what a report about a problem says of it |
-| The reason that is shown for a failed job | `src/github/first_error.rs`, `src/github/failed_tests.rs` | If the reason isn't clear, show none |
+| The reason that is shown for a failed job | `src/github/first_error.rs`, `src/github/failed_names.rs` | If the reason isn't clear, show none |
 | The stories of the demo | `src/demo/data` | Only made-up names |
 | A key, or something new from Jira or GitHub | [Where to look first](docs/architecture.md#where-to-look-first) | |
 

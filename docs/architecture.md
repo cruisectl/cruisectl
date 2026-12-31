@@ -71,7 +71,14 @@ From the top to the bottom:
 | Screens of programs | `src/terminal` | `src/clean.rs` |
 | Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/pandoc.rs`, `src/paths.rs`, `src/service.rs` | Each other |
 
-Two parts of this are crates of their own, so that less has to be built at once: `crates/domain` has the rules and types with what they use, and `crates/services` has the rest of what the engine stands on. Their files are in `src`, `src/rules.rs` and `src/below_engine.rs` list them, and the other parts use what is `pub` in them by the same names, such as `crate::domain` and `crate::git`. What tests of both sides need is behind the feature `testing`, which only tests turn on. `src/domain` also uses `crates/weakened`, and tests may use more than this. A test compares the table with the rest of the code, so a new folder needs a place in it.
+Two parts of this are crates of their own, so that less has to be built at once:
+
+- `crates/domain` has the rules and types with what they use. `src/rules.rs` lists its files. `src/domain` also uses `crates/weakened`.
+- `crates/services` has the rest of what the engine stands on. `src/below_engine.rs` lists its files.
+
+Their files are in `src`, and the other parts use what is `pub` in them by the same names, such as `crate::domain` and `crate::git`. What tests of both sides need is behind the feature `testing`, which only tests turn on.
+
+A test compares the table with the rest of the code, so a new folder needs a place in it. Tests may use more than the table says.
 
 - `src/domain` does no I/O and reads no clock. Whoever calls it says what time it is.
 - The UI and the engine talk only with the messages in `src/protocol.rs`. The UI uses the engine's code in one place, `src/ui/client.rs`, to find and start it. It never uses Jira, GitHub, Git or the database.
@@ -116,7 +123,8 @@ The code uses short, plain words, and many types have the same name in different
 
 ## Where to look first
 
-- **Something new in the window:** a type of its own with its own fields, as `Sprints` in `src/ui/app/sprints.rs`. Its functions get what they need from `src/ui/app/front.rs`: `Front` to speak with the user and the engine, or `Around`, made with `around!`, if they need the board too. It can't reach the other parts. If it belongs to a screen, `App` lends it that too, as in `src/ui/app/reports.rs`. What only the whole window can do, such as opening another screen, it gives back as a wish. `App` in `src/ui/app.rs` only puts the parts together.
+- **Something new in the window:** a type of its own with its own fields, as `Sprints` in `src/ui/app/sprints.rs`. Its functions get what they need from `src/ui/app/front.rs`: `Front` to speak with the user and the engine, or `Around`, made with `around!`, if they need the board too. It can't reach the other parts. If it belongs to a screen, `App` lends it that too, as in `src/ui/app/reports.rs`.
+- **What only the whole window can do,** such as opening another screen: the new type gives it back as a wish. `App` in `src/ui/app.rs` only puts the parts together.
 - **A new page:** a `Screen` in `src/ui/screens`. It says itself what a key is called on it, with `name_of`, and why something isn't possible there, with `why_not`. What stands above a list is drawn by `src/ui/screens/above.rs`, and `wrapped` in `src/ui/text.rs` puts a text on several lines.
 - **A field in a form:** `Fields` in `src/ui/forms/fields.rs` has all kinds. A form that draws its own takes the name from `Theme::label` and a text of several lines from `Area::draw` in `src/ui/screens/post/area/draw.rs`.
 - **A new key:** the command in `src/ui/command.rs`, its key in `src/ui/actions.rs`, then the screen that uses it. What the last row says about it is a `Hint` from `src/ui/app/hints.rs`.

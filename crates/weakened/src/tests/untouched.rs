@@ -1,7 +1,7 @@
 //! Tests that stay as they are.
 
 use super::*;
-use crate::old_tests::changes_old_tests;
+use crate::untouched::changes_old_tests;
 
 fn changes(path: &str, was: &str, now: &str) -> bool {
     changes_old_tests(&[pair(path, was, now)]).is_some()
