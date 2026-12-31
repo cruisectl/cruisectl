@@ -71,7 +71,7 @@ async fn a_way_from_everywhere_is_none_for_a_story_that_is_already_there() {
 #[tokio::test(start_paused = true)]
 async fn a_way_back_as_the_documentation_calls_it_is_none_either() {
     let mut data = Data::scrum();
-    let back = json!({"id": "71", "name": "Again", "to": {"id": "1", "name": "To Do"},
+    let back = json!({"id": "71", "name": "Again", "to": {"id": "3", "name": "In Review"},
         "looped": true, "isAvailable": true});
     let found = Reply::json(200, &json!({"transitions": [back]}));
     data.broken.insert(WAYS.into(), found);
