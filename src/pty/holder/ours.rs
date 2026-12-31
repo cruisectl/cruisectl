@@ -8,12 +8,12 @@
 //! - Who comes from the agent, or is in a session that it began, is its own. No program can
 //!   change from whom it comes, or enter the session of a stranger.
 //! - Who comes from another program that still runs is a stranger. So is who shares the
-//!   session of the first program of the system, as all that the user opens in the Dock.
+//!   session of the first program of the system, as the apps that the user opens do.
 //!
-//! One case is left: a program with a session of its own whose parent has ended before anybody
-//! looked. That can be one of the agent, which wants to stay, or a service that the user has
-//! started since. Only there the sandbox decides, and only as long as it hasn't shown us any
-//! stranger.
+//! One case is left: a program with a session of its own that comes from the first program. That
+//! can be one of the agent, whose parent ended before anybody looked, or a service that an app
+//! has asked for since. Only there the sandbox decides, and only as long as it hasn't shown us
+//! any stranger. The holder also makes sure before each signal that it still refuses the engine.
 
 use std::collections::{BTreeMap, BTreeSet};
 
