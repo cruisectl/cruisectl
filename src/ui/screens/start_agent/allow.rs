@@ -11,11 +11,11 @@ use super::draw::{CHANGE, TOO_SMALL, Value, draw_alone, named};
 use super::notes::HOW;
 use super::{AgentSheet, AgentWish, Row};
 use crate::clean::clean_lines;
-use crate::domain::{AgentOffer, AgentToAllow, AgentYes, RepoToAllow};
+use crate::domain::{AgentOffer, AgentToAllow, AgentYes, RepoToAllow, listed};
 use crate::ui::app::{Hint, place};
 use crate::ui::forms::fields::beside_margin;
 use crate::ui::hits::{Hits, Target};
-use crate::ui::text::{clean, fit, listed, width, wrap};
+use crate::ui::text::{clean, fit, width, wrap};
 use crate::ui::theme::Theme;
 
 const NOT_CHOSEN: &str = "none may see this repo yet";

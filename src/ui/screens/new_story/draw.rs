@@ -106,15 +106,11 @@ impl Form {
         let room = usize::from(LABELS) - 3;
         let label = fit(&row.label(), room - mark.len()) + mark;
         // The list over the form has the cursor then.
-        let sign = if self.picker.is_some() { " " } else { CURSOR };
-        let (sign, style) = if is_here {
-            (sign, theme.selected())
-        } else {
-            (" ", theme.dim())
-        };
+        let has_cursor = is_here && self.picker.is_none();
+        let sign = if has_cursor { CURSOR } else { " " };
         let name_line = vec![
             Span::styled(sign, theme.here()),
-            Span::styled(pad(&label, room), style),
+            Span::styled(pad(&label, room), theme.label(is_here)),
         ];
         frame.render_widget(Line::from(name_line), name);
         if is_here {

@@ -6,7 +6,7 @@ use serde_json::json;
 use tokio::time::Instant;
 
 use super::{ASSIGNEE, Id, LABELS, NO_TYPE, Named, PROJECT, TYPE, ids, labels, person, unknown};
-use crate::domain::{Created, IssueId};
+use crate::domain::{Created, IssueId, listed};
 use crate::github::error::Failed;
 use crate::github::issues::list::{Nodes, names};
 use crate::github::issues::one::LIMIT;
@@ -200,11 +200,11 @@ pub(in crate::github::issues) async fn find(
 fn all_of(issues: &[Own]) -> String {
     let names = issues.iter().map(|one| one.named.key().0);
     let mut names: Vec<_> = names.take(MOST_NAMES).collect();
-    let last = match issues.len() - names.len() {
-        0 => names.pop().unwrap_or_default(),
-        more => format!("{more} more"),
-    };
-    format!("{} and {last}", names.join(", "))
+    let more = issues.len() - names.len();
+    if more > 0 {
+        names.push(format!("{more} more"));
+    }
+    listed(&names)
 }
 
 /// How much an issue has of what was sent.

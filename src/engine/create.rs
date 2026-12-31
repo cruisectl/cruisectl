@@ -33,7 +33,7 @@ use super::Engine;
 use super::core::CALL_LIMIT;
 use super::state::State;
 use super::sync::{Feed, fetch};
-use super::text::{ACCOUNT_CHANGED, STOPPING, not_opened, one_line, try_again};
+use super::text::{ACCOUNT_CHANGED, LOGIN_CHANGED, STOPPING, not_opened, one_line, try_again};
 use super::trouble::Source;
 use crate::domain::{
     Choice, FormKind, IssueGap, JiraAccount, KnownDraft, KnownText, StoryAnswer, StoryForm,
@@ -55,7 +55,6 @@ const IS_SENT: &str = "This story is on its way to Jira, so it can't be changed 
     it again in a moment.";
 const CHANGED_ELSEWHERE: &str = "This story was changed in another window meanwhile, so it was \
     not thrown away. Look at it again first.";
-const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 pub(super) type Account = Option<JiraAccount>;
 

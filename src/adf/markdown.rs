@@ -10,7 +10,6 @@ use super::placeholder::Shelf;
 use super::plain_table::{PlainTables, options, starts_block};
 use super::table::{TableReader, lines};
 use super::tree::{Block, Inline, Item, MAX_NESTING, Style};
-use crate::clean::clean_lines;
 
 /// What was read.
 pub(super) struct Page {
@@ -65,13 +64,6 @@ fn parse_with(markdown: &str, line: LineReader<'_>) -> Page {
         wide_rows,
         flat_tables: plain_tables.found,
     }
-}
-
-/// Without control characters and hidden marks. Tabs stay, for code.
-pub(super) fn tidy(text: &str) -> String {
-    let text = text.replace("\r\n", "\n");
-    let parts: Vec<_> = text.split('\t').map(clean_lines).collect();
-    parts.join("\t")
 }
 
 enum Frame {

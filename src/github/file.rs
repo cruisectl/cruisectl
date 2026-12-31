@@ -7,7 +7,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use tokio::time::Instant;
 
-use super::error::{Failed, unreadable};
+use super::error::{Failed, stopping, unreadable};
 use super::line::WHOLE_READ_OF_USER;
 use super::reader::Reader;
 use super::workflows::owner_and_name;
@@ -95,7 +95,6 @@ async fn decoded(mut content: String) -> Result<Vec<u8>, Failed> {
         content.retain(|c| !c.is_ascii_whitespace());
         STANDARD.decode(content)
     };
-    let stopping = || Failed::NoAnswer("cruisectl is stopping.".into());
     let bytes = aside(size, work).await.ok_or_else(stopping)?;
     bytes.map_err(|_| unreadable())
 }

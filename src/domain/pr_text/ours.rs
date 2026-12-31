@@ -5,6 +5,7 @@ use super::code::span;
 use super::confidential::without_tokens;
 use super::left_out::left_out;
 use super::quiet::quiet;
+use crate::domain::listed;
 use crate::domain::work::LeftOut;
 
 /// How many headings are named.
@@ -141,10 +142,10 @@ fn filled(empty: &[String]) -> String {
     if more > 0 {
         names.push(format!("{more} more"));
     }
-    let except = match names.split_last() {
-        None => String::new(),
-        Some((last, [])) => format!(", except for {last}"),
-        Some((last, names)) => format!(", except for {} and {last}", names.join(", ")),
+    let except = if names.is_empty() {
+        String::new()
+    } else {
+        format!(", except for {}", listed(&names))
     };
     format!("The agent has filled in the template of this repository{except}.")
 }

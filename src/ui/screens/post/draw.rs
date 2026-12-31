@@ -158,11 +158,7 @@ impl PostSheet {
             return;
         };
         let is_here = self.focus == at;
-        let (sign, style) = if is_here {
-            (CURSOR, theme.selected())
-        } else {
-            (" ", theme.dim())
-        };
+        let sign = if is_here { CURSOR } else { " " };
         let limit = usize::from(area.width).saturating_sub(LABELS + 1);
         let (before, after) = line.visible(limit);
         let shown = if is_here {
@@ -172,7 +168,7 @@ impl PostSheet {
         };
         let text = Line::from(vec![
             Span::styled(sign, theme.here()),
-            Span::styled(pad(label, LABELS - 2), style),
+            Span::styled(pad(label, LABELS - 2), theme.label(is_here)),
             Span::raw(" "),
             Span::raw(shown),
         ]);
@@ -188,13 +184,10 @@ impl PostSheet {
     }
 
     fn draw_label(&self, frame: &mut Frame, rows: Rect, theme: Theme) {
-        let (sign, style) = if self.focus == TEXT {
-            (CURSOR, theme.selected())
-        } else {
-            (" ", theme.dim())
-        };
+        let is_here = self.focus == TEXT;
+        let sign = if is_here { CURSOR } else { " " };
         if let Some(area) = rows.rows().nth(TEXT) {
-            let label = Span::styled("Comment, if you like", style);
+            let label = Span::styled("Comment, if you like", theme.label(is_here));
             frame.render_widget(
                 Line::from(vec![Span::styled(sign, theme.here()), label]),
                 area,
@@ -203,44 +196,23 @@ impl PostSheet {
     }
 
     fn draw_text(&self, frame: &mut Frame, area: Rect, theme: Theme, hits: &Hits) {
-        // The cursor behind the last letter needs a column too.
-        let columns = usize::from(area.width).saturating_sub(1);
-        let visible = self.text.view(columns, usize::from(area.height));
-        let rows = self.text.rows();
-        hits.add(
-            area,
-            Target::Field {
-                row: TEXT + rows.len() - 1,
-                limit: columns,
-            },
-        );
-        if self.text.text().is_empty() {
-            let hint = "Markdown. Type @ to mention somebody.";
-            frame.render_widget(Line::styled(fit(hint, columns), theme.dim()), area);
-        }
-        for (at, line) in visible.clone().zip(area.rows()) {
-            frame.render_widget(Line::raw(self.text.shown(&rows[at])), line);
-            let row = TEXT + at;
-            hits.add(
-                line,
-                Target::Field {
-                    row,
-                    limit: columns,
-                },
-            );
-        }
+        let empty = "Markdown. Type @ to mention somebody.";
+        let field = |row, limit| Target::Field {
+            row: TEXT + row,
+            limit,
+        };
+        let cursor = self
+            .text
+            .draw(frame, area, empty, (theme, hits), field)
+            .cursor;
         if self.focus != TEXT {
             return;
         }
-        let place = self.text.place();
-        let to_u16 = |number: usize| u16::try_from(number).unwrap_or(0);
-        let y = area.y + to_u16(place.row.saturating_sub(visible.start));
-        let x = (area.x + to_u16(place.column)).min(area.right().saturating_sub(1));
         // After an arrow, the user reads the names.
         if self.offered.is_none() || self.names().is_none() {
-            frame.set_cursor_position(Position::new(x, y));
+            frame.set_cursor_position(cursor);
         }
-        self.draw_names(frame, area, (x, y), theme, hits);
+        self.draw_names(frame, area, cursor, theme, hits);
     }
 
     /// Under the cursor, or above it at the end of the text.
@@ -248,7 +220,7 @@ impl PostSheet {
         &self,
         frame: &mut Frame,
         area: Rect,
-        (x, y): (u16, u16),
+        Position { x, y }: Position,
         theme: Theme,
         hits: &Hits,
     ) {

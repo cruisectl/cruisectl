@@ -5,7 +5,7 @@ use serde_json::json;
 use tokio::time::Instant;
 
 use super::changes;
-use super::error::Failed;
+use super::error::{Failed, stopping};
 use super::line::WHOLE_READ_OF_USER;
 use super::prs::{Account, person};
 use super::reader::Reader;
@@ -152,7 +152,6 @@ impl OwnersFile {
             return Ok(Owners::default());
         }
         let changes = changes?;
-        let stopping = || Failed::NoAnswer("cruisectl is stopping.".into());
         // Many short lines are much work too.
         let size = text.len().saturating_mul(changes.files.len());
         let work = move || owners(&text, &changes, self.author.as_deref());

@@ -13,7 +13,7 @@ use super::client::NotDone;
 use super::outline::Outline;
 use super::wire::{list, text};
 use super::writer::{Rounds, Writer};
-use crate::domain::{Choice, Status, StatusId};
+use crate::domain::{Choice, Status, StatusId, either};
 use crate::ports::{PortError, StatusMove};
 
 /// Of the statuses that a story can go to instead, so many are named.
@@ -218,11 +218,7 @@ fn one_of(all: impl Iterator<Item = String>) -> Option<String> {
         let left = names.split_off(MOST_NAMED).len();
         names.push(format!("{left} others"));
     }
-    let last = names.pop()?;
-    Some(match names.as_slice() {
-        [] => last,
-        names => format!("{} or {last}", names.join(", ")),
-    })
+    (!names.is_empty()).then(|| either(&names))
 }
 
 /// What the user gets to pick. The same way can start from several statuses, so

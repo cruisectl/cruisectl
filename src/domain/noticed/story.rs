@@ -6,7 +6,7 @@ use super::{Noticed, NoticedFile, NoticedId};
 use crate::clean::clean;
 use crate::domain::pr_text::{without_names_of_homes, without_secrets};
 use crate::domain::report::plain_in_markdown;
-use crate::domain::{FilePlace, StoryKey};
+use crate::domain::{FilePlace, StoryKey, listed};
 
 /// Jira takes only so much text, and nobody reads more.
 const MOST_NOTES: usize = 10;
@@ -82,14 +82,6 @@ pub fn named(stories: &[StoryKey]) -> String {
 
 fn name(story: &StoryKey) -> String {
     clean(&story.0)
-}
-
-fn listed(names: &[String]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => one.clone(),
-        [others @ .., last] => format!("{} and {last}", others.join(", ")),
-    }
 }
 
 /// An entry of a list, with what is known about the note below it.

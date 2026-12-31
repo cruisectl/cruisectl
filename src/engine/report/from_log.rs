@@ -373,7 +373,7 @@ fn deed(what: &str, entry: &LogEntry) -> Option<(Option<Done>, Missing)> {
     let target = entry.target.as_deref()?;
     let title = String::new();
     // The commit behind it says nothing new.
-    let pr = || read_pr(target.split_once(" at ").map_or(target, |(pr, _)| pr));
+    let pr = || PrId::read(target.split_once(" at ").map_or(target, |(pr, _)| pr));
     let review = |verdict| {
         let done = pr().map(|pr| Done::Reviewed {
             title: title.clone(),
@@ -396,7 +396,7 @@ fn deed(what: &str, entry: &LogEntry) -> Option<(Option<Done>, Missing)> {
         "review" => review(Verdict::Commented),
         "open a draft" | "open a pull request" => {
             let opened = entry.result.strip_prefix("Opened ");
-            let opened = opened.and_then(|pr| read_pr(pr.trim_end_matches('.')));
+            let opened = opened.and_then(|pr| PrId::read(pr.trim_end_matches('.')));
             let done = opened.map(|pr| Done::Opened { title, pr });
             Some((done, Missing::PullRequests))
         }
@@ -412,12 +412,4 @@ fn deed(what: &str, entry: &LogEntry) -> Option<(Option<Done>, Missing)> {
             Some((Some(done), Missing::Deployments))
         }
     }
-}
-
-fn read_pr(text: &str) -> Option<PrId> {
-    let (repo, number) = text.rsplit_once('#')?;
-    Some(PrId {
-        repo: repo.into(),
-        number: number.parse().ok()?,
-    })
 }

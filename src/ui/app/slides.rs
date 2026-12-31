@@ -11,7 +11,7 @@ use super::told::ToldWish;
 use super::{App, Around, Effect, Front, NewFile, around};
 use crate::domain::report::{Missing, ReportOf};
 use crate::domain::slides::{AgentsOnSlides, Deck};
-use crate::domain::{AiRequest, StoryKey, Subject};
+use crate::domain::{AiRequest, StoryKey, Subject, listed};
 use crate::ui::Cmd;
 use crate::ui::command::{DaysCommand, SlidesCmd};
 use crate::ui::hits::Target;
@@ -496,14 +496,9 @@ pub(super) fn named(mut names: Vec<String>) -> String {
     if others > 0 {
         // "1 other" is no shorter than its name.
         names.truncate(MOST_NAMED - 1);
-        return format!("{} and {} others", names.join(", "), others + 1);
+        names.push(format!("{} others", others + 1));
     }
-    let last = names.pop().unwrap_or_default();
-    if names.is_empty() {
-        last
-    } else {
-        format!("{} and {last}", names.join(", "))
-    }
+    listed(&names)
 }
 
 /// Without an ending. The title comes from Jira, so only letters and digits of it count.

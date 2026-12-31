@@ -1,6 +1,7 @@
 //! What the board may lack, for those who have to know whether a story exists.
 
 use super::{LastSync, State};
+use crate::domain::listed;
 use crate::ports::Part;
 
 impl State {
@@ -22,14 +23,11 @@ impl State {
         };
         let failed = self.lists_in(missing.iter().filter(|part| is_wanted(part)));
         let cut = self.lists_in(self.cut.iter().filter(|part| is_wanted(part)));
+        if !failed.is_empty() {
+            return Some(format!("{} couldn't be read", listed(&failed)));
+        }
         let is = if cut.len() == 1 { "is" } else { "are" };
-        let failed = in_a_row(&failed).map(|names| format!("{names} couldn't be read"));
-        failed.or_else(|| {
-            Some(format!(
-                "{} {is} too long to be read in full",
-                in_a_row(&cut)?
-            ))
-        })
+        (!cut.is_empty()).then(|| format!("{} {is} too long to be read in full", listed(&cut)))
     }
 
     /// Those that stories come from.
@@ -41,12 +39,4 @@ impl State {
         });
         names.collect()
     }
-}
-
-fn in_a_row(names: &[String]) -> Option<String> {
-    let (last, others) = names.split_last()?;
-    if others.is_empty() {
-        return Some(last.clone());
-    }
-    Some(format!("{} and {last}", others.join(", ")))
 }

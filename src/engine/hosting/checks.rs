@@ -25,7 +25,7 @@ use crate::domain::repo_check::{
 use crate::domain::{RepoHead, Sha};
 use crate::engine::Engine;
 use crate::engine::create::on_disk;
-use crate::engine::look::LOGIN_CHANGED;
+use crate::engine::text::LOGIN_CHANGED;
 use crate::engine::works::{Cut, TestRun, seen_now};
 use crate::protocol::ActionOutcome;
 use crate::store::SavedMainRun;

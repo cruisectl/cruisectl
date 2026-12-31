@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::Sha;
 use super::repo_check::RepoGuides;
+use super::{Sha, plain_json};
 
 /// In characters. The user has to see all of a command before they agree to it.
 const LONGEST: usize = 200;
@@ -138,7 +138,11 @@ fn of_container(container: &DevContainer) -> Option<SetupIdea> {
         })
     };
     let text = container.text.as_deref();
-    let settings = text.and_then(|text| serde_json::from_str::<Value>(&plain_json(text)).ok());
+    let settings = text.and_then(|text| {
+        // Some editors begin a file with this mark.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        serde_json::from_str::<Value>(&plain_json(text)).ok()
+    });
     let Some(Value::Object(settings)) = settings else {
         return unfit("can't be read");
     };
@@ -199,49 +203,6 @@ fn in_shell(words: Vec<&str>) -> String {
         }
     });
     quoted.collect::<Vec<_>>().join(" ")
-}
-
-/// The settings of containers may have comments, and a comma after the last entry.
-fn plain_json(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    // Where a comma stands that nothing but space has followed yet.
-    let mut comma = None;
-    let mut rest = text.strip_prefix('\u{feff}').unwrap_or(text);
-    while let Some(c) = rest.chars().next() {
-        let length = if rest.starts_with("//") {
-            rest.find('\n').unwrap_or(rest.len())
-        } else if let Some(comment) = rest.strip_prefix("/*") {
-            comment.find("*/").map_or(rest.len(), |end| end + 4)
-        } else {
-            let length = if c == '"' { string(rest) } else { c.len_utf8() };
-            if matches!(c, ']' | '}')
-                && let Some(at) = comma
-            {
-                out.remove(at);
-            }
-            if !c.is_whitespace() {
-                comma = (c == ',').then_some(out.len());
-            }
-            out.push_str(&rest[..length]);
-            length
-        };
-        rest = &rest[length..];
-    }
-    out
-}
-
-/// How long the string at the start of the text is, with its quotes.
-fn string(text: &str) -> usize {
-    let mut is_escaped = false;
-    for (at, c) in text.char_indices().skip(1) {
-        match c {
-            _ if is_escaped => is_escaped = false,
-            '\\' => is_escaped = true,
-            '"' => return at + 1,
-            _ => {}
-        }
-    }
-    text.len()
 }
 
 #[cfg(test)]

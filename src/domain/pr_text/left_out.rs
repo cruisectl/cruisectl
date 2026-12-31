@@ -1,5 +1,6 @@
 //! What a merge may lack of the main branch, because the user has agreed to that.
 
+use crate::domain::listed;
 use crate::domain::work::LeftOut;
 
 /// How many files are named.
@@ -20,12 +21,10 @@ pub fn left_out(files: &[LeftOut], named: impl Fn(&str) -> String) -> Option<Str
     if more > 0 {
         names.push(format!("{more} more"));
     }
-    let (last, first) = names.split_last()?;
-    let names = if first.is_empty() {
-        last.clone()
-    } else {
-        format!("{} and {last}", first.join(", "))
-    };
+    if names.is_empty() {
+        return None;
+    }
+    let names = listed(&names);
     let lines: usize = files.iter().filter_map(|file| file.lines).sum();
     let is_all = files.iter().all(|file| file.lines.is_some());
     let lines = match lines {

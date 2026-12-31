@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 
 use super::carry_out::{Task, since};
-use super::noticed::{LONGEST_LOOK, in_commit, in_repo};
+use super::noticed::{LONGEST_LOOK, in_commit, in_repo, without};
 use super::words::{Briefing, Words};
 use crate::agent::AgentEnd;
 use crate::domain::found_places::{FoundPlace, FoundPlaces, LONGEST_REASON, MOST_PLACES, shape};
@@ -49,13 +49,8 @@ pub(super) fn with_part(mut answer: Value, step: Step) -> Value {
     answer
 }
 
-/// The rest of an answer, for a reader that refuses what it doesn't know.
 pub(super) fn without_part(answer: &Value) -> Value {
-    let mut rest = answer.clone();
-    if let Some(rest) = rest.as_object_mut() {
-        rest.remove(PART);
-    }
-    rest
+    without(answer, PART)
 }
 
 impl Words {

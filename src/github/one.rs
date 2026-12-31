@@ -15,6 +15,7 @@ use super::prs::{
     is_same, person, reviewer, shown, without_and_with_teams,
 };
 use super::reader::Reader;
+use super::workflows::owner_and_name_or_never;
 use crate::domain::{
     AiRemark, Check, Gap, Person, PrId, RemarkHead, Repeat, Review, UNREAD_CHECKS, UNREAD_PR,
     UNREAD_REVIEWS,
@@ -271,9 +272,7 @@ pub(super) enum Read {
 }
 
 pub(super) async fn read(on: &Reader, id: &PrId, wish: &Wish<'_>) -> Result<Read, Failed> {
-    let Some((owner, name)) = id.repo.split_once('/') else {
-        return Err(Failed::Refused("This repo has no owner.".into()));
-    };
+    let (owner, name) = owner_and_name_or_never(&id.repo)?;
     let mut all = Gathered::default();
     let mut first = None;
     for page in 0..MOST_PAGES {

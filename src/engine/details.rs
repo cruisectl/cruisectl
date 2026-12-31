@@ -6,11 +6,11 @@ use std::time::Duration;
 use super::Engine;
 use super::core::CALL_LIMIT;
 use super::sync::{Feed, fetch};
+use super::text::LOGIN_CHANGED;
 use crate::domain::{JiraAccount, StoryDetails, StoryKey, Unread};
 use crate::ports::{Jira, LoginProblem, PortError};
 
 const NEEDS_SCOPE: &str = "Reading whole stories needs the scope read:jira-work.";
-pub(super) const LOGIN_CHANGED: &str = "The login changed meanwhile.";
 
 /// Why the story of a work can't be told.
 #[derive(Debug, PartialEq, Eq)]

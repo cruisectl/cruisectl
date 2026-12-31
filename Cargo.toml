@@ -2,16 +2,8 @@
 members = ["crates/*"]
 # Without these, `cargo test` and the like would silently leave the inner crates out.
 default-members = [".", "crates/*"]
-
-# What more than one crate uses.
-[workspace.dependencies]
-fastrand = "2"
-jiff = { version = "1.1", features = ["serde"] }
-saphyr-parser = "0.4"
-serde = { version = "1", features = ["derive"] }
-sha2 = "0.11.3"
-thiserror = "2"
-toml = "1"
+# Each crate has its own versions. With `[workspace.dependencies]` in a file that is also a
+# package, Dependabot fails or updates only Cargo.lock (dependabot-core issue 17352).
 
 [package]
 name = "cruisectl"
@@ -54,11 +46,11 @@ clap = { version = "4.6", features = ["derive"] }
 crossterm = { version = "0.29", features = ["use-dev-tty"] }
 cruisectl-weakened = { version = "0.1.0", path = "crates/weakened" }
 directories = "6"
-fastrand.workspace = true
+fastrand = "2"
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
-jiff.workspace = true
+jiff = { version = "1.1", features = ["serde"] }
 keyring-core = "1.1"
 landlock = "0.4.8"
 pulldown-cmark = { version = "0.13.6", default-features = false }
@@ -70,18 +62,18 @@ rpassword = "7"
 rusqlite = { version = "0.43", features = ["backup", "bundled"] }
 rusqlite_migration = "2.9"
 rustix = { version = "1", features = ["event", "fs", "net", "process", "pty", "stdio", "termios", "time"] }
-saphyr-parser.workspace = true
-serde.workspace = true
+saphyr-parser = "0.4"
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-sha2.workspace = true
+sha2 = "0.11.3"
 signal-hook = "0.4"
 similar = { version = "3.3", default-features = false, features = ["std", "text"] }
 strsim = "0.11"
 tempfile = "3"
-thiserror.workspace = true
+thiserror = "2"
 tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
 tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
-toml.workspace = true
+toml = "1"
 tracing = { version = "0.1", default-features = false }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 unicode-segmentation = "1.12"

@@ -8,7 +8,7 @@ use serde::Deserialize;
 use tokio::time::Instant;
 
 use super::answer::GitHubAnswer;
-use super::error::{Failed, read_failed};
+use super::error::{Failed, read_failed, stopping};
 use super::failed_tests::{MOST as MOST_TESTS, failed_tests};
 use super::first_error::{Annotation, Level, first_error, guess_from_end};
 use super::line::WHOLE_READ_OF_USER;
@@ -17,6 +17,7 @@ use super::pages::Page;
 use super::reader::Reader;
 use super::runs::raw::{RawJob, RawOrigin, state};
 use super::test_history::{FailedRun, TestHistory};
+use super::workflows::owner_and_name_or_never;
 use crate::domain::{
     FailedIn, FailedJob, FailedStep, Failure, Finding, Job, LineKind, Log, LogLine, NoJobs, NoLog,
     RunState,
@@ -254,9 +255,7 @@ struct Asking<'a> {
 
 impl<'a> Asking<'a> {
     fn new(on: &'a Reader, repo: &'a str) -> Result<Self, Failed> {
-        let owner_and_name = repo.split_once('/');
-        let refused = || Failed::Refused("This repo has no owner.".into());
-        let (owner, name) = owner_and_name.ok_or_else(refused)?;
+        let (owner, name) = owner_and_name_or_never(repo)?;
         Ok(Self { on, owner, name })
     }
 
@@ -599,10 +598,6 @@ fn or_end<T>(answer: Result<T, Failed>) -> Result<Result<T, Failed>, Failed> {
         Err(all @ (Failed::Login(_) | Failed::Limit { .. } | Failed::Offline)) => Err(all),
         answer => Ok(answer),
     }
-}
-
-fn stopping() -> Failed {
-    Failed::NoAnswer("cruisectl is stopping.".into())
 }
 
 fn value<T>(found: &GitHubAnswer<T>) -> &T {

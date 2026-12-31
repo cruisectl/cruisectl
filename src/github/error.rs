@@ -7,6 +7,7 @@ use reqwest::Url;
 use reqwest::header::HeaderMap;
 use serde_json::Value;
 
+use crate::http::aside::STOPPING;
 use crate::http::text::presentable;
 use crate::http::web::{Failure, Reply};
 use crate::ports::NOT_ALLOWED;
@@ -160,6 +161,15 @@ pub(super) fn write_failed(failure: Failure) -> Failed {
         }
     };
     Failed::Refused(text.into())
+}
+
+pub(super) fn stopping() -> Failed {
+    Failed::NoAnswer(STOPPING.into())
+}
+
+/// GitHub gave an answer to a change that says nothing.
+pub(super) fn unclear() -> Failed {
+    Failed::NoAnswer("GitHub didn't say what became of this.".into())
 }
 
 pub(super) fn unreadable() -> Failed {

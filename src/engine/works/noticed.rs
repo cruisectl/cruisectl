@@ -46,11 +46,15 @@ pub(super) fn with_part(mut shape: Value) -> Value {
     shape
 }
 
-/// The rest of an answer, for a reader that refuses what it doesn't know.
 pub(super) fn without_part(answer: &Value) -> Value {
+    without(answer, PART)
+}
+
+/// The rest of an answer, for a reader that refuses what it doesn't know.
+pub(super) fn without(answer: &Value, part: &str) -> Value {
     let mut rest = answer.clone();
     if let Some(rest) = rest.as_object_mut() {
-        rest.remove(PART);
+        rest.remove(part);
     }
     rest
 }

@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::rich::{Block, Span};
 use super::{Closed, StoryDetails, StoryKey};
-use crate::clean::{clean, clean_draft};
+use crate::clean::{clean_draft, one_line};
 
 #[cfg(test)]
 #[path = "own_task_tests.rs"]
@@ -129,11 +129,6 @@ impl OwnTask {
             updated: None,
         }
     }
-}
-
-fn one_line(text: &str) -> String {
-    let text = clean(text);
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn fitting(text: &str, most: usize) -> Option<String> {
