@@ -54,6 +54,9 @@ mod output;
 mod own_sockets;
 mod piped;
 mod places;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod played_helper;
 mod program;
 mod quiet;
 mod sandbox;
@@ -63,6 +66,10 @@ mod stop;
 mod systemd;
 mod tail;
 
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+#[path = "tests/fake.rs"]
+pub mod fake;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -72,17 +79,19 @@ use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 pub use child::{Running, WriteError, stop_all};
-pub(crate) use helper::watch_exit;
+pub use helper::watch_exit;
 pub use home::{AgentHome, HomeLock, HomeSecret};
 pub use leftovers::clear_leftovers;
 pub use memory::{kills::MemoryFull, most_memory};
+#[cfg(any(test, feature = "testing"))]
+pub use network::made_up as network_made_up;
 pub use network::{FIRST_LOCAL_PORT, LocalModel, Network, PROXY_PORT, is_host, open_network};
 #[cfg(test)]
 pub(crate) use network::{Internet, tests as network_tests};
-#[cfg(test)]
-pub(crate) use own_sockets::COMMAND as OWN_SOCKETS;
-#[cfg(test)]
-pub(crate) use own_sockets::are_possible as own_sockets_are_possible;
+#[cfg(any(test, feature = "testing"))]
+pub use own_sockets::COMMAND as OWN_SOCKETS;
+#[cfg(any(test, feature = "testing"))]
+pub use own_sockets::are_possible as own_sockets_are_possible;
 pub use own_sockets::with_own_sockets;
 #[cfg(test)]
 pub(crate) use piped::start_piped_with;

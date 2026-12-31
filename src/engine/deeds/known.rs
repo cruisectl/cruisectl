@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use jiff::{SignedDuration, Timestamp};
 
 use super::Order;
+use super::tries::Tries as _;
 use super::words::{End, label, result};
 use crate::domain::{
     Cancelled, Deed, DeedId, Doubt, Ended, Errand, LineRemark, Made, PrId, SentNote,

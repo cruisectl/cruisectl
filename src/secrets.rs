@@ -26,7 +26,7 @@ use zbus_secret_service_keyring_store::Store;
 use zeroize::Zeroizing;
 
 use crate::blocking;
-use crate::cli::Service;
+use crate::service::Service;
 use ending::{Ended, unless_it_ends};
 pub use hidden::Hidden;
 #[cfg(not(target_os = "linux"))]
@@ -386,5 +386,8 @@ fn marked(text: &str, hidden: &[bool], mark: &str) -> String {
     clean
 }
 
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod fake;
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;

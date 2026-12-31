@@ -87,7 +87,7 @@ impl Runner {
 }
 
 /// The end of a text that is about a work.
-pub(crate) const OR_DROP_IT: &str =
+pub const OR_DROP_IT: &str =
     ". If you can't put that right, drop this work, and hand the story over again";
 
 /// Also those of programs that can't be agents: they may have been, and nobody can forget a new

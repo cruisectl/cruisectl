@@ -50,7 +50,7 @@ struct Calls {
 }
 
 #[derive(Clone)]
-pub(crate) struct Gh {
+pub struct Gh {
     /// The program and what comes before its other words.
     command: Vec<OsString>,
     patience: Duration,
@@ -70,7 +70,8 @@ impl Gh {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
+    #[must_use]
     pub fn waiting(self, patience: Duration) -> Self {
         Self { patience, ..self }
     }

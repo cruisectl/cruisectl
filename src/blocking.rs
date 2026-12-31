@@ -113,20 +113,21 @@ impl<T: Send + 'static> Repeated<T> {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+/// Files that hang, for tests.
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod hanging {
     use std::fs::{self, File};
     use std::io::Write;
-    use std::panic::resume_unwind;
     use std::path::Path;
 
     use rustix::fs::{CWD, Mode, mkfifoat};
 
-    use super::*;
+    use super::{Duration, thread};
 
     /// Whoever reads this file from now on hangs, as with a disk that is gone. So that a
     /// test fails instead of hanging too, each read ends after a while.
-    pub(crate) fn hang(file: &Path) {
+    pub fn hang(file: &Path) {
         let _ = fs::remove_file(file);
         mkfifoat(CWD, file, Mode::RUSR | Mode::WUSR).expect("should make a pipe");
         let file = file.to_path_buf();
@@ -142,7 +143,7 @@ pub(crate) mod tests {
     }
 
     /// From now on, it takes this long to read the file, and then it has this text.
-    pub(crate) fn slow_down(file: &Path, by: Duration, text: &str) {
+    pub fn slow_down(file: &Path, by: Duration, text: &str) {
         let _ = fs::remove_file(file);
         mkfifoat(CWD, file, Mode::RUSR | Mode::WUSR).expect("should make a pipe");
         let (file, text) = (file.to_path_buf(), text.to_string());
@@ -158,7 +159,14 @@ pub(crate) mod tests {
         });
     }
 
-    pub(crate) const HANGS: Duration = Duration::from_secs(12);
+    pub const HANGS: Duration = Duration::from_secs(12);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::panic::resume_unwind;
+
+    use super::*;
 
     #[test]
     fn a_quick_call_returns_its_result() {

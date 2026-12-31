@@ -19,7 +19,7 @@ use crate::ai::Program;
 use crate::clean::clean;
 
 /// Where all of them have their folders.
-pub(crate) const PLACE: &str = "/etc";
+pub const PLACE: &str = "/etc";
 
 /// Where one of the programs has its settings of a company, and what of it is harmless.
 pub(crate) struct Company {

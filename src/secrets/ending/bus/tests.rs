@@ -21,7 +21,7 @@ use zbus::{Guid, OwnedObjectPath, OwnedVariant, Variant, connection, fdo, interf
 
 use super::super::LAST_WORDS;
 use super::*;
-use crate::cli::Service;
+use crate::service::Service;
 use crate::secrets::{Keyring, SecretError, SecretStore};
 
 const PATIENCE: Duration = Duration::from_secs(30);

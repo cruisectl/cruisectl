@@ -14,7 +14,7 @@ const FOR_THE_ANSWER: Duration = Duration::from_secs(5);
 const _: () = assert!(WHOLE.as_secs() < CHANGE_LIMIT.as_secs());
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Limit {
+pub struct Limit {
     end: Instant,
 }
 

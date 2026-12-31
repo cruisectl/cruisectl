@@ -82,7 +82,7 @@ pub(super) fn readable(text: &str) -> String {
 }
 
 /// As much of the start as fits, in bytes.
-pub(crate) fn start_of(text: &str, most: usize) -> &str {
+pub fn start_of(text: &str, most: usize) -> &str {
     let mut end = text.len().min(most);
     while !text.is_char_boundary(end) {
         end -= 1;

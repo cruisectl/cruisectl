@@ -5,39 +5,38 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
 
-use super::{Shop, World, node};
-use crate::github::GitHubCloud;
-use crate::github::deeds::fixture::changes;
-use crate::github::fake::{Fake, Reply};
-use crate::github::prs::tests::{ROLLUP, rollup, run};
+use super::GitHubCloud;
+use super::fake::{Fake, Reply, Seen};
+use super::made_up::node;
+use super::world::{ROLLUP, Shop, World, rollup, run};
 
-const REPO: &str = "shop/pay";
-const PULLS: &str = "/repos/shop/pay/pulls";
+pub const REPO: &str = "shop/pay";
+pub const PULLS: &str = "/repos/shop/pay/pulls";
 /// The next pull request.
-const NUMBER: u32 = 8;
+pub const NUMBER: u32 = 8;
 
 /// The private repo `shop/pay`, where every check passes at once.
-pub(crate) struct Living {
-    fake: Fake,
-    shop: Arc<Mutex<Shop>>,
-    commit_of: Arc<CommitOf>,
-    pub(crate) cloud: Arc<GitHubCloud>,
+pub struct Living {
+    pub fake: Fake,
+    pub shop: Arc<Mutex<Shop>>,
+    pub commit_of: Arc<CommitOf>,
+    pub cloud: Arc<GitHubCloud>,
 }
 
 /// The newest commit of a branch that was pushed.
-type CommitOf = dyn Fn(&str) -> String + Send + Sync;
+pub type CommitOf = dyn Fn(&str) -> String + Send + Sync;
 
 /// What somebody reads there.
 #[derive(Debug)]
-pub(crate) struct Shown {
-    pub(crate) title: String,
-    pub(crate) body: String,
-    pub(crate) is_draft: bool,
-    pub(crate) head: String,
+pub struct Shown {
+    pub title: String,
+    pub body: String,
+    pub is_draft: bool,
+    pub head: String,
 }
 
 impl Living {
-    pub(crate) async fn new(commit_of: Arc<CommitOf>) -> Self {
+    pub async fn new(commit_of: Arc<CommitOf>) -> Self {
         let World { fake, shop, cloud } = World::new(&[REPO], &[]).await;
         let (opens, lists, talks) = (shop.clone(), shop.clone(), shop.clone());
         let (reads, writes) = (shop.clone(), shop.clone());
@@ -101,7 +100,7 @@ impl Living {
     }
 
     /// Shows the commits that were pushed since, as GitHub does a moment later.
-    pub(crate) fn take_pushes(&self) {
+    pub fn take_pushes(&self) {
         in_shop(&self.shop, |prs| {
             for pr in prs {
                 let branch = pr["headRefName"].as_str().expect("a branch");
@@ -112,7 +111,7 @@ impl Living {
     }
 
     /// All pull requests that were opened, as they are now.
-    pub(crate) fn shown(&self) -> Vec<Shown> {
+    pub fn shown(&self) -> Vec<Shown> {
         let text = |value: &Value| value.as_str().expect("a text").to_string();
         let shown = |pr: &Value| Shown {
             title: text(&pr["title"]),
@@ -124,7 +123,7 @@ impl Living {
     }
 
     /// All that was sent to change something, by its path or its name.
-    pub(crate) fn changes(&self) -> Vec<String> {
+    pub fn changes(&self) -> Vec<String> {
         let changes = changes(&self.fake).into_iter();
         let name = |seen: crate::github::fake::Seen| match seen.url.path() {
             "/graphql" => seen.operation().expect("a name"),
@@ -134,16 +133,16 @@ impl Living {
     }
 }
 
-fn in_shop<T>(shop: &Mutex<Shop>, change: impl FnOnce(&mut Vec<Value>) -> T) -> T {
+pub fn in_shop<T>(shop: &Mutex<Shop>, change: impl FnOnce(&mut Vec<Value>) -> T) -> T {
     let mut shop = shop.lock().unwrap_or_else(PoisonError::into_inner);
     change(shop.prs.get_mut(REPO).expect("the repo"))
 }
 
-fn edits(pr: &Value) -> Value {
+pub fn edits(pr: &Value) -> Value {
     json!({"totalCount": pr["edits"].as_u64().unwrap_or(0), "nodes": []})
 }
 
-fn opened(new: &Value, commit: &str) -> Value {
+pub fn opened(new: &Value, commit: &str) -> Value {
     let mut pr = node(NUMBER);
     pr["title"] = new["title"].clone();
     pr["body"] = new["body"].clone();
@@ -157,12 +156,12 @@ fn opened(new: &Value, commit: &str) -> Value {
     pr
 }
 
-fn point_to(pr: &mut Value, commit: &str) {
+pub fn point_to(pr: &mut Value, commit: &str) {
     pr["headRefOid"] = json!(commit);
     pr["commits"]["nodes"][0]["commit"]["oid"] = json!(commit);
 }
 
-fn listed(pr: &Value) -> Value {
+pub fn listed(pr: &Value) -> Value {
     json!({
         "number": pr["number"],
         "state": "open",
@@ -171,4 +170,16 @@ fn listed(pr: &Value) -> Value {
         "head": {"ref": pr["headRefName"]},
         "base": {"ref": pr["baseRefName"]},
     })
+}
+
+/// All that was sent to change something.
+pub fn changes(fake: &Fake) -> Vec<Seen> {
+    let is_change = |seen: &Seen| match seen.url.path() {
+        "/graphql" => seen.json()["query"]
+            .as_str()
+            .is_some_and(|text| text.starts_with("mutation")),
+        _ => seen.method != "GET",
+    };
+    let seen = fake.seen().into_iter();
+    seen.filter(is_change).collect()
 }

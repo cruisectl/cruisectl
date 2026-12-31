@@ -108,7 +108,7 @@ pub(super) fn tidy(line: &str) -> String {
 
 /// The same for a line of code, which keeps its tabs. It is cut only after
 /// [`Row::MOST`] characters, so that the mark can be told from code.
-pub(crate) fn tidy_code(line: &str) -> String {
+pub fn tidy_code(line: &str) -> String {
     cut_code(clean_but_tabs(&without_codes(line)))
 }
 

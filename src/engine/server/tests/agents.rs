@@ -7,7 +7,7 @@ use tokio::net::UnixListener;
 
 use super::*;
 use crate::domain::{Consent, Deed, Deployments, RunState};
-use crate::pty::tests::fake::{Fake, PATIENCE, finish, has_sandbox, read_until};
+use crate::pty::fake::{Fake, PATIENCE, finish, has_sandbox, read_until};
 use crate::pty::{own_sockets_are_possible, start};
 
 /// Sends the messages in each file to a socket, and then reads what became of the deed

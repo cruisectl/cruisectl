@@ -89,7 +89,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::blocking::tests::slow_down;
+    use crate::blocking::hanging::slow_down;
 
     #[test]
     fn after_a_change_the_settings_of_before_do_not_count() {

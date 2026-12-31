@@ -39,8 +39,8 @@ mod template;
 mod texts;
 mod wait;
 
-#[cfg(test)]
-pub(crate) use ai::note_hash;
+#[cfg(any(test, feature = "testing"))]
+pub use ai::note_hash;
 pub use ai::{AiAnswer, AiPart, EPIC};
 pub use aside::Aside;
 pub use draft::{Draft, OnlyLinks, Saved};

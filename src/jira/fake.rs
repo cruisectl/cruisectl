@@ -14,26 +14,27 @@ use crate::http::fake::Service;
 use crate::http::web::Web;
 use crate::secrets::Secret;
 
-pub(crate) use crate::http::fake::{Reply, Seen};
+pub use crate::http::fake::{Reply, Seen};
 
-pub(crate) mod activity;
-pub(crate) mod create;
-pub(crate) mod data;
+pub mod activity;
+pub mod create;
+pub mod data;
 mod edit;
-pub(crate) mod posts;
+pub mod posts;
+pub mod reader;
 mod sprints;
 mod whole;
-pub(crate) mod writes;
+pub mod writes;
 
 use data::Data;
 
-pub(crate) const SITE: &str = "example.atlassian.net";
-pub(crate) const API: &str = "api.atlassian.com";
+pub const SITE: &str = "example.atlassian.net";
+pub const API: &str = "api.atlassian.com";
 
-pub(crate) type Fake = crate::http::fake::Fake<Data>;
+pub type Fake = crate::http::fake::Fake<Data>;
 
 /// A client of a Jira with this data, whose clock is that of the data.
-pub(crate) fn cloud(data: Data) -> (Fake, JiraCloud) {
+pub fn cloud(data: Data) -> (Fake, JiraCloud) {
     let fake = Fake::start();
     fake.hold(data);
     let jira = cloud_on(&fake);
@@ -41,7 +42,7 @@ pub(crate) fn cloud(data: Data) -> (Fake, JiraCloud) {
 }
 
 /// Another client of the same Jira, such as after a start of the engine.
-pub(crate) fn cloud_on(fake: &Fake) -> JiraCloud {
+pub fn cloud_on(fake: &Fake) -> JiraCloud {
     let time = fake.edit(|data| data.clock.clone());
     let web = Web::to_fake(fake);
     let base = web::site(&web, SITE).expect("a site");
@@ -67,14 +68,14 @@ impl Service for Data {
 
 impl Reply {
     /// Jira's usual way to say what is wrong.
-    pub(crate) fn error(status: u16, message: &str) -> Self {
+    pub fn error(status: u16, message: &str) -> Self {
         Self::json(status, &json!({"errorMessages": [message], "errors": {}}))
     }
 }
 
 impl Seen {
     /// Where the login went, and what it was, such as `host alex@example.com:token`.
-    pub(crate) fn login(&self) -> String {
+    pub fn login(&self) -> String {
         let header = self.headers.get("authorization").map_or("", |x| x);
         let login = header.strip_prefix("Basic ").unwrap_or_default();
         let login = BASE64_STANDARD.decode(login).expect("Base64");

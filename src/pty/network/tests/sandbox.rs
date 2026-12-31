@@ -3,19 +3,8 @@
 use std::path::Path;
 
 use super::*;
-use crate::pty::tests::fake::{Fake, finish, has_sandbox, wait_until, write};
+use crate::pty::fake::{Fake, finish, has_sandbox, wait_until, write};
 use crate::pty::{Ended, Launch, Limits, Piped, start, start_piped_with};
-
-/// Runs in the sandbox before the agent, in the place of the real program.
-#[test]
-#[ignore = "only for the sandbox"]
-fn plays_the_helper() {
-    let ports = std::env::args().filter_map(|word| word.parse().ok());
-    let ports: Vec<u16> = ports.collect();
-    if !ports.is_empty() {
-        open_network(&ports).expect("should open");
-    }
-}
 
 fn in_bash(fake: &Fake, script: &str, limits: Limits) -> Launch {
     let mut launch = fake.launch(script, limits);

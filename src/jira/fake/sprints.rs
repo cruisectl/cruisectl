@@ -9,7 +9,7 @@ use super::{Reply, Seen};
 
 impl Data {
     /// Answers what is about a sprint itself.
-    pub(super) fn answer_sprint(&mut self, seen: &Seen) -> Option<Reply> {
+    pub fn answer_sprint(&mut self, seen: &Seen) -> Option<Reply> {
         let path = seen.url.path().strip_prefix("/rest/agile/1.0/")?;
         let parts: Vec<&str> = path.split('/').collect();
         match (seen.method.as_str(), parts.as_slice()) {
@@ -95,7 +95,7 @@ impl Data {
     }
 
     /// The issues for a query about sprints or parents, `None` for any other one.
-    pub(super) fn searched(&self, body: &Value) -> Option<Vec<Issue>> {
+    pub fn searched(&self, body: &Value) -> Option<Vec<Issue>> {
         let jql = body["jql"].as_str()?;
         let named = body["reconcileIssues"].as_array().into_iter().flatten();
         let named: Vec<u64> = named.filter_map(Value::as_u64).collect();
@@ -128,13 +128,13 @@ impl Data {
     }
 
     /// Adds a story of a project that the board doesn't show, `OPS-1` for 1.
-    pub(crate) fn add_elsewhere(&mut self, number: u64, sprint: Option<u64>) {
+    pub fn add_elsewhere(&mut self, number: u64, sprint: Option<u64>) {
         self.add(number, sprint);
         self.issue(number).key = format!("OPS-{number}");
     }
 
     /// Adds a sub-task of a story, in the same sprint.
-    pub(crate) fn add_sub_task(&mut self, number: u64, of: u64) {
+    pub fn add_sub_task(&mut self, number: u64, of: u64) {
         let parent = self.issue(of).clone();
         self.add(number, parent.sprint);
         let issue = self.issue(number);
@@ -144,7 +144,7 @@ impl Data {
     }
 
     /// Puts a story into the last column.
-    pub(crate) fn finish(&mut self, number: u64) {
+    pub fn finish(&mut self, number: u64) {
         let category = json!({"key": "done"});
         let status = json!({"id": "4", "name": "Done", "statusCategory": category});
         self.set(number, "status", status);

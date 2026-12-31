@@ -5,71 +5,16 @@ use super::*;
 use crate::domain::{
     CheckState, Cleanliness, Flaw, Gap, MergeBlock, MergeState, Need, RemarkId, Verdict,
 };
-use crate::github::prs::tests::{ROLLUP, rollup, run, summary};
-
-const PAY: &str = "shop/pay";
-
-/// A finished check of the workflow `CI`.
-fn check(name: &str, conclusion: &str) -> Value {
-    run(name, "COMPLETED", Some(conclusion))
-}
-
-/// The usual pull request with these checks and nothing against it.
-fn with_checks(checks: &[Value]) -> Value {
-    let mut pr = node(7);
-    let listed = &checks[..checks.len().min(100)];
-    let mut listed = rollup(checks.len(), &json!(listed));
-    listed["state"] = json!(summary(&json!(checks)));
-    *pr.pointer_mut(ROLLUP).expect("a field") = listed;
-    pr["whole"] = json!({"checks": checks});
-    pr
-}
-
-fn fine() -> Value {
-    with_checks(&[check("Test", "SUCCESS")])
-}
-
-/// The same with these lists, which only the question about one pull request reads.
-fn with(lists: &Value) -> Value {
-    let mut pr = fine();
-    pr["whole"] = lists.clone();
-    pr["whole"]["checks"] = Value::Null;
-    pr
-}
-
-async fn world(pr: Value) -> World {
-    let world = World::new(&[PAY], &[]).await;
-    world.put(PAY, pr);
-    world
-}
-
-/// The only pull request of an answer.
-fn only(fetched: GitHubFetched) -> Pr {
-    let mut prs = fetched.data.expect("data").prs;
-    assert_eq!(prs.len(), 1);
-    prs.remove(0)
-}
+use crate::github::world::run;
 
 async fn read(pr: Value) -> Pr {
     only(world(pr).await.fetch(&whole()).await)
-}
-
-fn is_clean(pr: &Pr) -> bool {
-    pr.clean == Cleanliness::Clean(pr.head.clone())
 }
 
 fn flaws(pr: &Pr) -> &[Flaw] {
     match &pr.clean {
         Cleanliness::NotClean { flaws, .. } => flaws,
         _ => &[],
-    }
-}
-
-/// What nobody knows, if nothing is wrong.
-fn unproven(pr: &Pr) -> &[Gap] {
-    match &pr.clean {
-        Cleanliness::Unknown(gaps) => gaps,
-        other => panic!("{other:?}"),
     }
 }
 
@@ -82,7 +27,6 @@ fn robot() -> Value {
 }
 
 mod asked;
-mod away;
 mod issues;
 mod refused;
 mod said;

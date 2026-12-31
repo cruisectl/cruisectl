@@ -9,9 +9,10 @@ use crate::domain::{
     Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, PrId, PrState, RemarkId, cleanliness,
 };
 use crate::github::fake::{Reply, Seen, date};
-use crate::github::prs::tests::{ROLLUP, rollup, run};
-use crate::github::repos::tests::{World, node, whole};
+use crate::github::made_up::node;
 use crate::github::tests::pass;
+use crate::github::world::{ROLLUP, rollup, run};
+use crate::github::world::{World, whole};
 use crate::ports::{GitHub, GitHubAsk, LoginProblem, PortError};
 
 const PAY: &str = "shop/pay";

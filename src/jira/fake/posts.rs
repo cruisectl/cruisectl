@@ -11,22 +11,28 @@ use super::{Reply, Seen};
 const ME: &str = "alex-1";
 
 #[derive(Clone)]
-pub(crate) struct Posts {
+pub struct Posts {
     /// By the ID of the story.
-    pub(crate) work: HashMap<u64, Vec<Value>>,
-    pub(crate) configuration: Value,
+    pub work: HashMap<u64, Vec<Value>>,
+    pub configuration: Value,
     /// Whether the lists leave the properties out, even if they are asked for
     /// them. The documentation isn't clear about that.
-    pub(crate) hides_properties: bool,
+    pub hides_properties: bool,
     /// Who sees a comment after a change, instead of those who should.
-    pub(crate) limits_instead: Option<Value>,
+    pub limits_instead: Option<Value>,
     /// The people of the project.
-    pub(crate) people: Vec<Value>,
+    pub people: Vec<Value>,
     next: u64,
 }
 
+impl Default for Posts {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Posts {
-    pub(super) fn new() -> Self {
+    pub fn new() -> Self {
         let person = |id: &str, name: &str| json!({"accountId": id, "displayName": name, "active": true, "accountType": "atlassian"});
         Self {
             work: HashMap::new(),
@@ -46,7 +52,7 @@ impl Posts {
 }
 
 /// A comment as Jira tells it.
-pub(crate) fn comment(id: &str, author: &str, text: &str) -> Value {
+pub fn comment(id: &str, author: &str, text: &str) -> Value {
     json!({
         "id": id,
         "author": {"accountId": author, "displayName": author},
@@ -55,13 +61,13 @@ pub(crate) fn comment(id: &str, author: &str, text: &str) -> Value {
     })
 }
 
-pub(crate) fn doc(text: &str) -> Value {
+pub fn doc(text: &str) -> Value {
     json!({"type": "doc", "version": 1, "content": [
         {"type": "paragraph", "content": [{"type": "text", "text": text}]},
     ]})
 }
 
-pub(super) fn without_mark(entry: &Value, is_told: bool) -> Value {
+pub fn without_mark(entry: &Value, is_told: bool) -> Value {
     let mut entry = entry.clone();
     if !is_told && let Some(parts) = entry.as_object_mut() {
         parts.remove("properties");
@@ -71,7 +77,7 @@ pub(super) fn without_mark(entry: &Value, is_told: bool) -> Value {
 
 impl Data {
     /// Answers what is about writing comments and time.
-    pub(super) fn answer_post(&mut self, seen: &Seen) -> Option<Reply> {
+    pub fn answer_post(&mut self, seen: &Seen) -> Option<Reply> {
         let path = seen.url.path().strip_prefix("/rest/api/3/")?.to_string();
         let parts: Vec<&str> = path.split('/').collect();
         let method = seen.method.as_str();

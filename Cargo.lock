@@ -535,6 +535,69 @@ dependencies = [
 name = "cruisectl"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "base64 0.23.1",
+ "clap",
+ "crossterm",
+ "cruisectl-domain",
+ "cruisectl-services",
+ "fastrand",
+ "flate2",
+ "insta",
+ "jiff",
+ "landlock",
+ "portable-pty",
+ "proc-macro2",
+ "pulldown-cmark",
+ "ratatui",
+ "reqwest",
+ "rpassword",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook 0.4.6",
+ "similar 3.3.0",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-segmentation",
+ "unicode-width",
+ "uuid",
+ "vt100",
+ "zeroize",
+]
+
+[[package]]
+name = "cruisectl-domain"
+version = "0.1.0"
+dependencies = [
+ "cruisectl-weakened",
+ "fastrand",
+ "icu_normalizer",
+ "insta",
+ "jiff",
+ "pulldown-cmark",
+ "serde",
+ "serde_json",
+ "sha2",
+ "similar 3.3.0",
+ "strsim",
+ "thiserror 2.0.21",
+ "unicode-segmentation",
+ "unicode-width",
+ "uuid",
+]
+
+[[package]]
+name = "cruisectl-services"
+version = "0.1.0"
+dependencies = [
  "alacritty_terminal",
  "async-trait",
  "base64 0.23.1",
@@ -550,14 +613,10 @@ dependencies = [
  "jiff",
  "keyring-core",
  "landlock",
- "portable-pty",
- "proc-macro2",
  "process-wrap",
  "pty-process",
  "pulldown-cmark",
- "ratatui",
  "reqwest",
- "rpassword",
  "rusqlite",
  "rusqlite_migration",
  "rustix",
@@ -582,27 +641,6 @@ dependencies = [
  "zbus",
  "zbus-secret-service-keyring-store",
  "zeroize",
-]
-
-[[package]]
-name = "cruisectl-domain"
-version = "0.1.0"
-dependencies = [
- "cruisectl-weakened",
- "fastrand",
- "icu_normalizer",
- "insta",
- "jiff",
- "pulldown-cmark",
- "serde",
- "serde_json",
- "sha2",
- "similar 3.3.0",
- "strsim",
- "thiserror 2.0.21",
- "unicode-segmentation",
- "unicode-width",
- "uuid",
 ]
 
 [[package]]

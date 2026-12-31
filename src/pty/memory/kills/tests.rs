@@ -6,7 +6,7 @@ use tempfile::TempDir;
 use tokio::time::timeout;
 
 use super::*;
-use crate::pty::tests::fake::{temp_dir, write};
+use crate::pty::fake::{temp_dir, write};
 
 const MOST: u64 = 5_000_000;
 const NOTHING: &str = "low 0\nhigh 0\nmax 7\noom 0\noom_kill 0\noom_group_kill 0\n";

@@ -10,7 +10,6 @@ use super::super::allow::{Yes, within};
 use super::stage::*;
 use crate::ai::Program;
 use crate::ai::local::LocalError;
-use crate::ai::tests::fake::wait_until;
 use crate::config::edit::Allowed;
 use crate::config::{AgentEntry, Config};
 use crate::domain::fixtures::key;
@@ -23,6 +22,7 @@ use crate::engine::create::DISK_LIMIT;
 use crate::engine::hosting::Host;
 use crate::paths::{Folders, Paths, Profile};
 use crate::ports::AccountNow;
+use crate::pty::fake::wait_until;
 use crate::secrets::Hidden;
 use crate::terminal::Colors;
 

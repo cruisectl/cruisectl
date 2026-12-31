@@ -16,7 +16,7 @@ pub(crate) const REQUEST_LIMIT: Duration = Duration::from_secs(20);
 const LARGEST_ANSWER: usize = 32 * 1024 * 1024;
 
 #[derive(Clone)]
-pub(crate) struct Web {
+pub struct Web {
     http: reqwest::Client,
     scheme: &'static str,
 }
@@ -96,7 +96,8 @@ impl Web {
     }
 
     /// The real client, but with names and a proxy from the test.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
+    #[doc(hidden)]
     pub fn real(names: Lookup, proxy: Option<reqwest::Proxy>) -> Self {
         let http = only_https(names).no_proxy();
         let http = proxy.into_iter().fold(http, ClientBuilder::proxy);
@@ -107,7 +108,8 @@ impl Web {
     }
 
     /// The same as [`Web::to_strangers`], with names from the test.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
+    #[doc(hidden)]
     pub fn real_to_strangers(names: Lookup) -> Self {
         let http = for_strangers(names).no_proxy();
         Self {
@@ -117,7 +119,8 @@ impl Web {
     }
 
     /// The same as [`Web::to_this_computer`], although there is a proxy.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
+    #[doc(hidden)]
     pub fn real_to_this_computer(proxy: reqwest::Proxy) -> Self {
         let http = for_this_computer(limited(host_names::system).proxy(proxy));
         Self {
@@ -127,18 +130,18 @@ impl Web {
     }
 
     /// Sends everything to the fake server, whatever the host is.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn to_fake<S: super::fake::Service>(fake: &super::fake::Fake<S>) -> Self {
         Self::over_socket(limited(host_names::system), fake)
     }
 
     /// The same as [`Web::unpacking`].
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn unpacking_to_fake<S: super::fake::Service>(fake: &super::fake::Fake<S>) -> Self {
         Self::over_socket(limited(host_names::system).gzip(true), fake)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     fn over_socket<S: super::fake::Service>(
         http: ClientBuilder,
         fake: &super::fake::Fake<S>,
@@ -156,14 +159,17 @@ impl Web {
     }
 
     /// Sends a request without a login, even if it has one.
-    pub fn send(&self, mut request: Request) -> impl Future<Output = Result<Reply, Failure>> {
+    pub(crate) fn send(
+        &self,
+        mut request: Request,
+    ) -> impl Future<Output = Result<Reply, Failure>> {
         Login::put(None, &mut request);
         self.exchange(request)
     }
 
     /// Sends a request with this login. If the address belongs to another
     /// scheme, host or port than the login, it goes there without one.
-    pub fn send_as(
+    pub(crate) fn send_as(
         &self,
         login: &Login,
         mut request: Request,

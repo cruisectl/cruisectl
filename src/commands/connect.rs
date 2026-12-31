@@ -12,7 +12,6 @@ use tokio::runtime::Runtime;
 
 use super::background::{Told, runtime, tell_of_login};
 use super::{Context, Next, say};
-use crate::cli::Service;
 use crate::config::edit::complete;
 use crate::config::setup::{
     AboutQuestion, SetupError, SetupStep, StepEnd, Target, Wait, add_repos, ask_account, shorten,
@@ -26,6 +25,7 @@ use crate::jira::{Client, connect_over};
 use crate::ports::{LoginProblem, PortError};
 use crate::secrets::jira::{JiraToken, entry};
 use crate::secrets::{Secret, SecretError, or_variable, variable};
+use crate::service::Service;
 use board::{NoBoard, PickedBoard, pick_board};
 pub(super) use first::{Offered, offer};
 use issues::StoriesIn;

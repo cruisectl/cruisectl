@@ -11,14 +11,14 @@ use tokio::sync::oneshot;
 use super::*;
 use crate::cli::Cli;
 use crate::config::{JiraConfig, TokenFrom};
-use crate::github::tests::{no_gh, web as web_to};
+use crate::github::made_up::{no_gh, web as web_to};
 use crate::github::{Gh, connect_as, fake as github};
 use crate::jira::fake::data::Data;
 use crate::jira::fake::{Fake, Reply, SITE, Seen};
 use crate::paths::{Folders, Profile};
 use crate::secrets::Secret;
+use crate::secrets::fake::MemoryStore;
 use crate::secrets::jira::entry;
-use crate::secrets::tests::MemoryStore;
 
 pub(super) const MYSELF: &str = "/rest/api/3/myself";
 

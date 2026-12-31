@@ -9,7 +9,6 @@ use super::hints::{
     repo, runs_at,
 };
 use super::*;
-use crate::cli::Service;
 use crate::domain::replies::{Proposed, PutReplyAway, Replies, ReplyGap};
 use crate::domain::{
     Content, KnownReplies, Link, Person, PrId, PrState, Remark, RemarkId, RemarkKind, Subject,
@@ -18,6 +17,7 @@ use crate::domain::{
 use crate::engine::core::tests::github::{of_demo, tell};
 use crate::engine::state::State;
 use crate::ports::PortError;
+use crate::service::Service;
 
 const RUN: Uuid = Uuid::from_u128(12);
 const REPO: &str = "shop/billing-api";

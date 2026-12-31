@@ -230,7 +230,7 @@ fn as_word(path: &Path) -> String {
 }
 
 /// What [`GitError::Deleted`] is about, without what to do then.
-pub(crate) fn brought_back(branches: &[DroppedBranch]) -> String {
+pub fn brought_back(branches: &[DroppedBranch]) -> String {
     let count: usize = branches.iter().map(|branch| branch.commits.len()).sum();
     let names: Vec<&str> = branches.iter().map(|branch| branch.name.as_str()).collect();
     let commits = if count == 1 {

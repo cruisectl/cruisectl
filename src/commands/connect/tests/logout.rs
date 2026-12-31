@@ -16,8 +16,8 @@ use crate::domain::samples::{account, alex, log, stories};
 use crate::domain::{BoardKind, Story};
 use crate::engine::lock::Lock;
 use crate::protocol::{PROTOCOL, ToEngine, ToUi, read_frame, write_frame};
-use crate::secrets::tests::MemoryStore;
-use crate::store::wipe_tests::files_hold;
+use crate::secrets::fake::MemoryStore;
+use crate::store::left_over::files_hold;
 use crate::store::{Meta, Store, is_marked};
 
 /// The engine may know a token that the keyring has lost.

@@ -408,7 +408,7 @@ fn check_mount(folder: &OwnedFd, mount: u64, path: &Path) -> io::Result<()> {
 
 /// Deletes a folder, but nothing that its links lead to and nothing that is mounted in it.
 /// Then the rest stays, and this is an error.
-pub(crate) fn delete(folder: &Path) -> io::Result<()> {
+pub fn delete(folder: &Path) -> io::Result<()> {
     let name = folder.file_name().ok_or(io::ErrorKind::InvalidInput)?;
     let above = folder.parent().filter(|above| *above != Path::new(""));
     let flags = ON_THE_WAY | OFlags::DIRECTORY | OFlags::CLOEXEC;

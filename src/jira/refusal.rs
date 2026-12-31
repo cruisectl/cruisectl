@@ -3,7 +3,7 @@
 use crate::ports::{LoginProblem, PortError};
 
 /// The error for this problem, with Jira's own way out of it.
-pub(crate) fn refused(problem: LoginProblem) -> PortError {
+pub fn refused(problem: LoginProblem) -> PortError {
     let text = match problem {
         LoginProblem::Rejected => {
             "Jira didn't accept this login. The token may be wrong or expired. \

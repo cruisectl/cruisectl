@@ -197,7 +197,7 @@ async fn an_old_address_is_logged_once() {
     })
     .await;
 
-    let is_ours = |line: &&str| line.contains("cruisectl::jira");
+    let is_ours = |line: &&str| line.contains("cruisectl_services::jira");
     let lines: Vec<&str> = log.lines().filter(is_ours).collect();
     assert_eq!(lines.len(), 2, "{log}");
     assert!(lines[0].contains("GET /rest/agile/1.0/board/*"), "{log}");

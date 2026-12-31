@@ -5,7 +5,6 @@ use tokio::runtime::Runtime;
 
 use super::super::{MOST_TRIES, agents, token};
 use super::{connect, not_connected, wanted};
-use crate::cli::Service;
 use crate::commands::Context;
 use crate::config::edit::set_login;
 use crate::config::setup::{AboutQuestion, SetupError, StepEnd, Wait, wait_for};
@@ -15,6 +14,7 @@ use crate::github::{Connected, Failed, THEN_LOG_IN};
 use crate::ports::PortError;
 use crate::secrets::github::{GitHubToken, entry, token_for};
 use crate::secrets::{Reading, Secret, or_variable};
+use crate::service::Service;
 
 const WAYS: [(&str, TokenFrom); 2] = [
     ("With the login of gh", TokenFrom::Gh),

@@ -7,7 +7,7 @@ use super::super::super::tests::MYSELF;
 use super::*;
 use crate::protocol::{PROTOCOL, ToEngine};
 use crate::secrets::encoded_forms;
-use crate::secrets::tests::Locked;
+use crate::secrets::fake::Locked;
 
 #[test]
 fn an_old_token_stays_if_the_new_one_fails() {

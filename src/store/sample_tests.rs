@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use super::commented_prs::tests::commented_pr;
 use super::noticed::tests::{noticed, noticed_gaps};
-use super::numbers::tests::work_records;
 use super::rules::tests::kept_comments;
+use super::work_samples::work_records;
 use super::works::tests::{notes, saved_ready, saved_works, step_lines, work_id};
 use super::*;
 use crate::domain::replies::Replies;

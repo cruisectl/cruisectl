@@ -298,14 +298,14 @@ fn described_one(file: Listed, room: &mut RowRoom) -> FileChange {
 
 /// What the files so far take.
 #[derive(Default)]
-pub(crate) struct RowRoom {
+pub struct RowRoom {
     rows: usize,
     text: usize,
 }
 
 impl RowRoom {
     /// Whether these still fit. If not, a smaller file can.
-    pub(crate) fn takes(&mut self, hunks: &[Hunk]) -> bool {
+    pub fn takes(&mut self, hunks: &[Hunk]) -> bool {
         let rows = hunks.iter().map(|hunk| hunk.lines.len() + 1);
         let rows = self.rows + rows.sum::<usize>();
         let of_hunk = |hunk: &Hunk| {

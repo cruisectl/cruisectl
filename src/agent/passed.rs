@@ -148,7 +148,7 @@ pub fn surely_passed(tests: &[Written]) -> Vec<&Written> {
         .collect()
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn names_of_passed(tests: &[Written]) -> Vec<String> {
     let passed = surely_passed(tests).into_iter();
     passed.map(|test| test.short().into()).collect()

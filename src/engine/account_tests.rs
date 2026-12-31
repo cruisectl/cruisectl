@@ -8,8 +8,7 @@ use tempfile::TempDir;
 use tokio::time::Instant;
 
 use super::*;
-use crate::blocking::tests::{HANGS, hang, slow_down};
-use crate::cli::Service;
+use crate::blocking::hanging::{HANGS, hang, slow_down};
 use crate::domain::{IssueId, Spot, StatusId, StoryKey};
 use crate::engine::Engine;
 use crate::engine::settings_file::SOON;
@@ -17,9 +16,10 @@ use crate::jira::fake::data::Data;
 use crate::jira::fake::{Fake, Reply, SITE, Seen};
 use crate::jira::refused;
 use crate::ports::{LoginProblem, Place, Ports, not_connected};
+use crate::secrets::fake::{Locked, MemoryStore};
 use crate::secrets::jira::entry;
-use crate::secrets::tests::{Locked, MemoryStore};
 use crate::secrets::{Secret, SecretStore};
+use crate::service::Service;
 use crate::store::Store;
 
 #[path = "account_editing_tests.rs"]

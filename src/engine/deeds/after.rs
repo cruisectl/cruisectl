@@ -6,6 +6,7 @@ use jiff::Timestamp;
 use tokio::time::{Instant, sleep_until, timeout};
 
 use super::queue::run_item;
+use super::tries::Tries as _;
 use super::words::End;
 use super::{Order, is_over};
 use crate::domain::{Deed, Made};

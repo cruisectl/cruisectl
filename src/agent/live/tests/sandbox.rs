@@ -1,7 +1,7 @@
 //! With a made-up program in a real sandbox and a real terminal.
 
 use super::*;
-use crate::pty::tests::fake::{Fake, finish, has_sandbox, script};
+use crate::pty::fake::{Fake, finish, has_sandbox, script};
 use crate::pty::{self, Launch, Limits};
 
 /// The program is made up: it writes what it got, and then its task.

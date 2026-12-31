@@ -9,8 +9,8 @@ use super::github::{of_demo, tell};
 use super::login::{NOT_IN_A_PULL_REQUEST, Two, assert_empty};
 use super::*;
 use crate::ports::GitHubAsk;
+use crate::store::left_over::{TITLE, files_hold, open_next, save_without_account};
 use crate::store::mark_github;
-use crate::store::wipe_tests::{TITLE, files_hold, open_next, save_without_account};
 
 /// What a start shows, and what it leaves on the disk.
 async fn assert_all_goes_at_the_next_start(two: &Two, title: &str) {

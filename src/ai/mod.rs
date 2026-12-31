@@ -59,7 +59,8 @@ pub use hints::{BadHints, ToReviewWithHints, hints_job, read_hints};
 pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_improved};
 pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
-pub(crate) use prompt::{length, quote, start, with_texts};
+pub(crate) use prompt::start;
+pub use prompt::{length, quote, with_texts};
 pub use report::{
     BadReport, MOST_TO_TELL, for_each_text, read_report, report_job, whole_texts_of_report,
 };
@@ -73,14 +74,14 @@ pub use slides::{
     whole_texts_of_slides,
 };
 pub use split::{BadSplit, SplitFacts, ToSplit, read_split, split_job};
-pub(crate) use status::version_question;
+pub use status::version_question;
 pub use status::{Login, Status, status};
 pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_job};
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
 #[cfg(test)]
 pub(crate) use tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};
 pub(crate) use tidy::tidy_line;
-pub(crate) use version::Version;
+pub use version::Version;
 
 use about::About;
 use place::Wanted;

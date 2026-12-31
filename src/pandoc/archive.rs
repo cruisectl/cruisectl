@@ -8,9 +8,9 @@ use flate2::read::DeflateDecoder;
 /// How every one begins that has something in it.
 pub(super) const START: &[u8] = b"PK\x03\x04";
 /// This part lists the slides. A template has it too, but a Word file or a sheet doesn't.
-const MAIN: &str = "ppt/presentation.xml";
-const LIST_ENTRY: &[u8] = b"PK\x01\x02";
-const END: &[u8] = b"PK\x05\x06";
+pub(super) const MAIN: &str = "ppt/presentation.xml";
+pub(super) const LIST_ENTRY: &[u8] = b"PK\x01\x02";
+pub(super) const END: &[u8] = b"PK\x05\x06";
 const LENGTH_OF_END: usize = 22;
 const LONGEST_COMMENT: usize = 0xffff;
 /// In bytes. A real one has some thousand, and a small archive can hold a huge part.
@@ -121,80 +121,9 @@ fn long(bytes: &[u8], at: usize) -> Option<usize> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
-    use std::io::Write as _;
-
-    use flate2::Compression;
-    use flate2::write::DeflateEncoder;
-
+mod tests {
+    use super::super::fake::{archive, presentation, shows};
     use super::*;
-
-    /// An archive with these parts, packed or as they are.
-    pub(crate) fn archive(parts: &[(&str, &[u8])], is_packed: bool) -> Vec<u8> {
-        let two = |number: usize| u16::try_from(number).expect("small").to_le_bytes();
-        let four = |number: usize| u32::try_from(number).expect("small").to_le_bytes();
-        let (mut bytes, mut list) = (Vec::new(), Vec::new());
-        for (name, content) in parts {
-            let at = bytes.len();
-            let mut data = content.to_vec();
-            if is_packed {
-                let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
-                encoder.write_all(content).expect("pack");
-                data = encoder.finish().expect("pack");
-            }
-            let mut crc = flate2::Crc::new();
-            crc.update(content);
-            let head = [
-                &two(20)[..],
-                &two(0),
-                &two(if is_packed { 8 } else { 0 }),
-                &four(0),
-                &crc.sum().to_le_bytes(),
-                &four(data.len()),
-                &four(content.len()),
-                &two(name.len()),
-            ]
-            .concat();
-            // Behind each name can be more, and not the same at both places.
-            let (more, others, note) = (b"more", b"others", b"a note");
-            bytes.extend([START, &head, &two(more.len()), name.as_bytes(), more, &data].concat());
-            let lengths = [two(others.len()), two(note.len())].concat();
-            list.extend([LIST_ENTRY, &two(20), &head, &lengths, &two(0), &two(0)].concat());
-            list.extend([&four(0)[..], &four(at), name.as_bytes(), others, note].concat());
-        }
-        let count = two(parts.len());
-        let (length, at) = (four(list.len()), four(bytes.len()));
-        bytes.extend(list);
-        bytes.extend([END, &two(0), &two(0), &count, &count, &length, &at, &two(0)].concat());
-        bytes
-    }
-
-    /// A presentation with so many slides, of which only some are in its list.
-    pub(crate) fn presentation(slides: usize, listed: usize) -> Vec<u8> {
-        let entry = |at: usize| format!("<p:sldId id=\"{}\" r:id=\"rId{at}\"/>", 255 + at);
-        let entries: String = (1..=listed).map(entry).collect();
-        // Each presentation has a master, and `PowerPoint` writes its sections like that.
-        let main = format!(
-            "<p:presentation><p:sldMasterIdLst><p:sldMasterId id=\"1\" r:id=\"rId9\"/>\
-             </p:sldMasterIdLst><p:sldIdLst>{entries}</p:sldIdLst>\
-             <p14:sldIdLst><p14:sldId id=\"256\"/><p14:sldId id=\"257\"/></p14:sldIdLst>\
-             </p:presentation>"
-        );
-        let mut parts = vec![(MAIN.to_string(), main)];
-        for at in 1..=slides {
-            parts.push((format!("ppt/slides/slide{at}.xml"), "<p:sld/>".into()));
-            parts.push((
-                format!("ppt/slides/_rels/slide{at}.xml.rels"),
-                "<a/>".into(),
-            ));
-        }
-        let parts = parts.iter().map(|(name, text)| (&**name, text.as_bytes()));
-        archive(&parts.collect::<Vec<_>>(), true)
-    }
-
-    fn shows(bytes: &[u8]) -> Option<bool> {
-        Archive::open(bytes)?.shows_its_slides()
-    }
 
     #[test]
     fn a_slide_that_is_not_in_the_list_is_lost() {

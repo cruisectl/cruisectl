@@ -7,7 +7,8 @@ use crate::domain::{
     Person, Pr, PrState, Review, Sha, StoryKey, Verdict,
 };
 use crate::github::fake::Reply;
-use crate::github::repos::tests::{World, node, whole};
+use crate::github::made_up::node;
+pub(super) use crate::github::world::{ROLLUP, World, rollup, run, whole};
 
 const PAY: &str = "shop/pay";
 
@@ -42,50 +43,6 @@ fn gaps(pr: &Pr) -> &[Gap] {
 
 fn key(key: &str) -> StoryKey {
     StoryKey(key.into())
-}
-
-/// The checks as GitHub gives them.
-pub(crate) fn rollup(total: usize, nodes: &Value) -> Value {
-    let state = summary(nodes);
-    json!({"state": state, "contexts": {"totalCount": total, "nodes": nodes}})
-}
-
-/// How GitHub sums up all checks of a commit.
-pub(crate) fn summary(checks: &Value) -> &'static str {
-    let is = |field: &str, value: &str| {
-        let mut checks = checks.as_array().into_iter().flatten();
-        checks.any(|check| check[field] == value)
-    };
-    if is("conclusion", "FAILURE") || is("state", "FAILURE") {
-        "FAILURE"
-    } else if is("status", "IN_PROGRESS") || is("status", "QUEUED") || is("state", "PENDING") {
-        "PENDING"
-    } else {
-        "SUCCESS"
-    }
-}
-
-pub(crate) const ROLLUP: &str = "/commits/nodes/0/commit/statusCheckRollup";
-
-pub(crate) fn run(name: &str, status: &str, conclusion: Option<&str>) -> Value {
-    json!({
-        "__typename": "CheckRun",
-        "databaseId": 55,
-        "name": name,
-        "status": status,
-        "conclusion": conclusion,
-        "startedAt": "2026-12-23T10:00:00Z",
-        "detailsUrl": "https://github.com/shop/pay/actions/runs/9/job/55",
-        "checkSuite": {
-            "app": {"databaseId": 15368},
-            "workflowRun": {
-                "databaseId": 9,
-                "runAttempt": 1,
-                "event": "pull_request",
-                "workflow": {"databaseId": 3, "name": "CI"},
-            },
-        },
-    })
 }
 
 #[tokio::test(start_paused = true)]
