@@ -128,6 +128,7 @@ impl Way {
             proxy,
             local: None,
             model: Some(model),
+            held: None,
         };
         let (end, ended) = oneshot::channel();
         start(listeners, rules, ended).expect("a thread");

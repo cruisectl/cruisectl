@@ -1,11 +1,12 @@
 //! The proxy that other programs of the computer can reach too.
 
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::process::Command;
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 
-use super::super::direct::Direct;
+use super::super::direct::{Direct, take_both};
 use super::*;
 
 const REFUSED: &str = "HTTP/1.1 407 ";
@@ -121,4 +122,31 @@ async fn curl_finds_its_way_with_the_variables() {
 fn without_hosts_nobody_listens() {
     let outside = MadeUp::new(&[], ([127, 0, 0, 1], 9).into());
     assert!(Direct::new(Vec::new(), outside).expect("fine").is_none());
+}
+
+/// The sandbox opens the port for both addresses of the computer.
+#[tokio::test]
+async fn nobody_else_gets_the_same_port_at_the_other_address() {
+    let outside = MadeUp::new(&[&[PUBLIC]], echo().await);
+    let direct = direct(outside);
+    let other = std::net::TcpListener::bind((Ipv6Addr::LOCALHOST, direct.port));
+    assert!(other.is_err(), "{other:?}");
+}
+
+#[test]
+fn a_port_that_is_taken_at_the_other_address_is_not_used() {
+    let bind = |port| std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port));
+    let proxies = [bind(0), bind(0)].map(|proxy| proxy.expect("a port"));
+    let ports = proxies
+        .each_ref()
+        .map(|proxy| proxy.local_addr().expect("an address").port());
+    let Ok(_other) = std::net::TcpListener::bind((Ipv6Addr::LOCALHOST, ports[0])) else {
+        // This computer has no such address.
+        return;
+    };
+    let mut proxies = proxies.into_iter();
+    let taken = take_both(|| Ok(proxies.next().expect("two are enough")));
+    let (proxy, other) = taken.expect("should listen");
+    assert_eq!(proxy.local_addr().expect("an address").port(), ports[1]);
+    assert!(other.is_some());
 }

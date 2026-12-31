@@ -47,6 +47,7 @@ impl Proxy {
             proxy: listener,
             local: None,
             model: None,
+            held: None,
         };
         let (end, ended) = oneshot::channel();
         start(listeners, rules, ended).expect("a thread");

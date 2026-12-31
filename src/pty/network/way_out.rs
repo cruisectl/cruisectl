@@ -159,6 +159,7 @@ impl WayOut {
             proxy,
             local: local.transpose()?,
             model: model.transpose()?,
+            held: None,
         };
         if sockets.next().is_some() {
             return Err(missing());

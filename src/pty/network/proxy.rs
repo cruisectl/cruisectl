@@ -56,6 +56,8 @@ pub(super) struct Listeners {
     pub local: Option<TcpListener>,
     /// For the port of the local model.
     pub model: Option<TcpListener>,
+    /// Only taken as long as the proxy runs, so that nobody else listens there.
+    pub held: Option<TcpListener>,
 }
 
 /// Runs a proxy until the other side of `ended` is gone.
@@ -70,6 +72,7 @@ pub(super) fn start(
         proxy,
         local,
         model,
+        held,
     } = listeners;
     let context = runtime.enter();
     let proxy = listener(proxy)?;
@@ -77,6 +80,7 @@ pub(super) fn start(
     let model = model.map(listener).transpose()?;
     drop(context);
     thread::Builder::new().name(THREAD.into()).spawn(move || {
+        let _held = held;
         runtime.block_on(async {
             let places = Places::new(&rules.shared);
             if let (Some(local), Some(port)) = (local, rules.network.local_port) {
