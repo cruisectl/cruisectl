@@ -1,8 +1,8 @@
 //! What an AI prepared for the comments of colleagues, with every variant.
 
 use super::{at, pr_id, sha, talk};
+use crate::domain::KnownReplies;
 use crate::domain::replies::{AskedThread, Proposal, Proposed, Replies, ReplyGap, ThreadGap};
-use crate::domain::*;
 
 /// Fails to compile when a variant is added. Then add it below.
 const _: fn(Proposed, ReplyGap, ThreadGap) = |what, gap, of_thread| {

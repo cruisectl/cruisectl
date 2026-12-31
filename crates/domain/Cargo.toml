@@ -1,0 +1,37 @@
+[package]
+name = "cruisectl-domain"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "Apache-2.0"
+description = "The types and rules of cruisectl"
+repository = "https://github.com/cruisectl/cruisectl"
+publish = false
+
+[lib]
+path = "../../src/rules.rs"
+
+[features]
+testing = []
+
+[dependencies]
+cruisectl-weakened = { version = "0.1.0", path = "../weakened" }
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+jiff = { version = "1.1", features = ["serde"] }
+pulldown-cmark = { version = "0.13.6", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11.3"
+similar = { version = "3.3", default-features = false, features = ["std", "text"] }
+strsim = "0.11"
+thiserror = "2"
+unicode-segmentation = "1.12"
+unicode-width = "0.2"
+uuid = { version = "1.29", features = ["v4", "serde"] }
+
+[dev-dependencies]
+fastrand = "2"
+insta = { version = "1.49.0", default-features = false }
+
+[lints]
+workspace = true

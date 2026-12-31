@@ -9,7 +9,13 @@ use crate::domain::numbers::{
     Corrected, End, Ending, Filter, Model, NumbersPage, Ran, Stop, StopKind, WorkRecord,
 };
 use crate::domain::proof::CriterionId;
-use crate::domain::work::*;
+use crate::domain::work::{
+    Act, AgentNow, Change, Conversation, CopilotPart, CopilotView, Deed, FindingId, HandOver, Hold,
+    LeftOver, LeftWithout, LimitKind, LostFile, LostId, LostSeal, MessageIs, Need, Noted, Open,
+    OrderId, OutOfMemory, OwnWords, Part, PartOf, PartState, Phase, Picked, RefusedNote, RunNotes,
+    Running, Spent, Standstill, Step, UserWish, Waiting, WeakId, Why, WorkId, WorkRequest,
+    WorkView,
+};
 use crate::domain::{
     CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, SetupAnswer,
     StoryKey, SuggestedSetup,

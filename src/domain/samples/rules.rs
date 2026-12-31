@@ -8,7 +8,7 @@ use crate::domain::rule::{
     RulesPage, SuggestedRule, WhyRuleDropped,
 };
 use crate::domain::work::FindingId;
-use crate::domain::*;
+use crate::domain::{FilePlace, RemarkId};
 
 /// Fails to compile when a variant is added. Then add it below.
 const _: fn(&RuleSuggestion, &RuleWay, WhyRuleDropped, &CommentSourceId) =

@@ -46,7 +46,7 @@ fn without_places(text: &str, places: &Places) -> String {
 }
 
 /// With `~` for the home folder, which can have several names.
-pub(crate) fn without_home(text: &str, names: &[String]) -> String {
+pub fn without_home(text: &str, names: &[String]) -> String {
     without(text, names, false, "~")
 }
 
@@ -351,7 +351,7 @@ pub(super) fn shows_key(markdown: &str) -> bool {
 
 /// Words that stand in code, without what looks like a secret. If a reader could still see a
 /// private key in them, nobody gets them.
-pub(crate) fn safe_words(text: &str) -> String {
+pub fn safe_words(text: &str) -> String {
     let safe = without_secrets(text);
     if shows_key(&safe) {
         WITH_KEY.into()

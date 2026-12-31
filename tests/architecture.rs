@@ -98,12 +98,17 @@ fn the_first_test_of_the_way_in_is_there() {
 #[test]
 fn the_other_tests_of_the_way_in_are_found() {
     // A command that doesn't fit its folder runs no test, and Cargo calls that fine.
-    for (folder, kind) in [("src", "--lib"), ("tests/ui", "--test ui")] {
+    let package = env!("CARGO_PKG_NAME");
+    for (folder, kind, package) in [
+        ("src/domain", "--lib", "cruisectl-domain"),
+        ("src", "--lib", package),
+        ("tests/ui", "--test ui", package),
+    ] {
         let row = WAY_IN
             .lines()
             .find(|line| line.starts_with(&format!("| `{folder}`")) && line.contains("cargo test"))
             .unwrap_or_else(|| panic!("CONTRIBUTING.md has no command for the tests in {folder}"));
-        let command = format!("`cargo test {kind} -p {} <name>`", env!("CARGO_PKG_NAME"));
+        let command = format!("`cargo test {kind} -p {package} <name>`");
         assert!(row.contains(&command), "{row} should have {command}");
     }
     assert!(

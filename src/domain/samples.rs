@@ -4,14 +4,20 @@
 use jiff::civil::date;
 use uuid::Uuid;
 
-use super::*;
-use crate::store::{Program, SavedSession};
+use super::{
+    Actor, Attachment, Audience, AudienceKind, AuthorStanding, Block, BoardId, Closed, Column,
+    Comment, Holds, How, IssueAuthor, IssueId, IssueParts, JiraAccount, Limit, Limits, Linked,
+    LogEntry, Pause, Person, PrId, Readiness, ReadyAnswer, ReadyBy, RichComment, Session,
+    SessionState, Shell, Span, Sprint, SprintFacts, SprintState, Stage, Status, StatusId, Story,
+    StoryDetails, StoryKey, StoryMark, Wants, Why, account, to_review, to_team,
+};
 
 mod contents;
 mod deeds;
 mod every_variant;
 mod github;
 mod hints;
+pub mod own_task;
 mod pushing;
 mod replies;
 mod repo_check;
@@ -241,38 +247,6 @@ pub fn sessions() -> Vec<Session> {
     // about them.
     let rows = rows.chain([(account_on_github(), SessionState::Finished)]);
     rows.map(session).collect()
-}
-
-/// As they are saved.
-pub fn saved_sessions() -> Vec<SavedSession> {
-    let agent = Program::Agent {
-        agent: "claude".into(),
-        story: key(),
-        repo: "shop/pay".into(),
-    };
-    // A shell has no account, so it can't show that one of GitHub is saved.
-    let program = |index: usize, of: &Session| {
-        let is_shell = index % 2 == 1 && of.account == Some(account());
-        if is_shell {
-            Program::Shell
-        } else {
-            agent.clone()
-        }
-    };
-    let saved = |(program, session): (Program, Session)| SavedSession {
-        id: Uuid::from_u128(3),
-        account: session.account.filter(|_| program != Program::Shell),
-        conversation: (program != Program::Shell).then(|| "a1".into()),
-        program,
-        folder: "/home/alex/pay".into(),
-        state: session.state,
-        since: at(5),
-        notes: vec!["It got no login.".into()],
-        open_push: None,
-    };
-    let rows = sessions().into_iter().enumerate();
-    let rows = rows.map(|(index, session)| (program(index, &session), session));
-    rows.map(saved).collect()
 }
 
 pub fn shell() -> Shell {

@@ -40,10 +40,10 @@ mod title;
 
 pub use accepted::accepted;
 pub use code::{fits_as_reason, span};
-pub(crate) use confidential::{
+pub(crate) use confidential::lines_without_keys;
+pub use confidential::{
     Gaps, HIDDEN, all_code_without_secrets, all_without_secrets, code_without_secrets,
-    cut_before_hidden, is_changed, lines_without_keys, shows_secret, without_names_of_homes,
-    without_secrets,
+    cut_before_hidden, is_changed, shows_secret, without_names_of_homes, without_secrets,
 };
 pub use confidential::{Hiding, KnownLogins};
 pub use keyless::{names_key, text_without_keys, title_without_keys};
@@ -57,7 +57,7 @@ pub use part::{
 };
 pub use parts::has_parts;
 pub use private::{Places, Private, StoryNames, UntoldKey, is_two_short_words};
-pub(crate) use private::{safe_words, without_home};
+pub use private::{safe_words, without_home};
 pub use proven::{Criteria, Proven, proven};
 pub use reason::reason;
 pub use reviewed::{Reviewed, Shown, count_of, reviewed};
@@ -72,4 +72,4 @@ pub use template::{
 pub use title::{TitleStory, title};
 
 // Also for what an AI writes to colleagues.
-pub(crate) use quiet::calls_nobody;
+pub use quiet::calls_nobody;

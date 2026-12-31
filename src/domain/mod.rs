@@ -41,7 +41,7 @@ pub mod must_say;
 mod new_story;
 pub mod noticed;
 pub mod numbers;
-pub(crate) mod own_task;
+pub mod own_task;
 mod plain;
 mod post;
 mod pr;
@@ -85,17 +85,19 @@ mod waiting;
 pub mod work;
 mod work_time;
 
-#[cfg(test)]
-pub(crate) mod fixtures;
-#[cfg(test)]
-pub(crate) mod samples;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod fixtures;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod samples;
 
 pub use self::live::{PushOrder, ToPush};
 pub use cruisectl_weakened as weakened;
 
 pub use about_pr::{AboutPr, KnownHints, KnownReplies, KnownSplit};
 pub use account::{BoardId, IssueBoard, JiraAccount, StoryService};
-pub(crate) use account::{cloud_site, github_host, github_project, is_github_repo};
+pub use account::{cloud_site, github_host, github_project, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
 pub use ai_story::{
     AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ChecksUnderWay, LONGEST_NOTE,
@@ -118,8 +120,6 @@ pub use copilot_review::{
     CopilotReview, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, UNREAD_REVIEWS,
 };
 pub use criteria::{CriteriaReading, criteria, has_definition_of_done, pieces, read_criteria};
-#[cfg(test)]
-pub(crate) use deed::tests::known as snapshot_of_deeds;
 pub use deed::{
     Ask, Cancelled, Consent, Deed, DeedId, Doubt, Effort, Ended, Errand, KeptText, Made, MadeItem,
     PartHash, RerunWhat, StartNames, TextAround, TextRef, is_copilot, plain_login, push_first,
@@ -160,7 +160,8 @@ pub use post::{
 };
 pub use pr::{AiReview, Link, Pr, PrId, PrState, RemarkHead, Review, ThreadHead, Verdict};
 pub use pr_issues::{PrIssues, issues_in_branch, leading_number};
-pub(crate) use private_key::{has_others, is_long_line, key_edges, start_of_rest};
+pub(crate) use private_key::{has_others, start_of_rest};
+pub use private_key::{is_long_line, key_edges};
 pub use quote::{BAR, CHANGED, in_line, in_quotes, named, quoted};
 pub use ready::{
     AskedInJira, Fingerprint, Holds, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord, StoryMark,

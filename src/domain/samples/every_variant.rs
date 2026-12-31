@@ -1,7 +1,10 @@
 //! Fails to compile when GitHub gets a new variant. Then add it to the samples in
 //! `github.rs`.
 
-use crate::domain::*;
+use crate::domain::{
+    AuthorStanding, CheckState, Flaw, Gap, Link, MergeBlock, Need, PrState, RepoRight, RunState,
+    Verdict,
+};
 
 const _: fn(AuthorStanding) = |standing| match standing {
     AuthorStanding::You

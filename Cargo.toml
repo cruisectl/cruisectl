@@ -44,7 +44,7 @@ base64 = "0.23"
 clap = { version = "4.6", features = ["derive"] }
 # The other way to read misses what comes at once until the next key.
 crossterm = { version = "0.29", features = ["use-dev-tty"] }
-cruisectl-weakened = { version = "0.1.0", path = "crates/weakened" }
+cruisectl-domain = { version = "0.1.0", path = "crates/domain" }
 directories = "6"
 fastrand = "2"
 flate2 = "1"
@@ -85,6 +85,7 @@ zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] 
 zeroize = "1"
 
 [dev-dependencies]
+cruisectl-domain = { version = "0.1.0", path = "crates/domain", features = ["testing"] }
 insta = { version = "1.49.0", default-features = false }
 portable-pty = "0.9"
 proc-macro2 = { version = "1", default-features = false }
@@ -102,6 +103,11 @@ workspace = true
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# Finds what `cargo machete` misses: the files of `crates/domain` lie in `src`, so that
+# takes what the program uses for used there too.
+[workspace.lints.cargo]
+unused_dependencies = "deny"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

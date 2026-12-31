@@ -8,7 +8,7 @@ use super::super::login::{Two, other_site};
 use super::*;
 use crate::ai::Program;
 use crate::domain::fixtures::at;
-use crate::domain::own_task::tests::own_task;
+use crate::domain::samples::own_task::own_task;
 use crate::domain::work::{Need, Step, Work};
 use crate::domain::{BoardId, JiraAccount, OwnTaskKind, samples};
 use crate::engine::hosting::Now;

@@ -184,7 +184,7 @@ pub enum WhyRuleDropped {
 }
 
 /// A part of the guide as the AI gets it. What it copies is compared with this.
-pub(crate) fn as_sent(text: &str) -> String {
+pub fn as_sent(text: &str) -> String {
     // What nobody sees could stand in a secret, so it goes first.
     without_secrets(&clean_draft(text))
 }

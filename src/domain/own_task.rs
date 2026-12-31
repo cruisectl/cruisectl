@@ -12,7 +12,7 @@ use crate::clean::{clean_draft, one_line};
 
 #[cfg(test)]
 #[path = "own_task_tests.rs"]
-pub mod tests;
+mod tests;
 
 /// In characters.
 const LONGEST_TITLE: usize = 250;

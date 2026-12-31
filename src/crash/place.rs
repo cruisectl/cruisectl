@@ -59,7 +59,8 @@ fn short(file: &str) -> Option<&str> {
         rest.split_once('/').map(|(_, rest)| rest)
     };
     let short = if is_ours(file) {
-        file
+        // A crate of ours can have its files in `src`: `crates/part/../../src/a.rs`.
+        file.rsplit_once("/../").map_or(file, |(_, rest)| rest)
     } else {
         let library = after("/registry/src/").map(|file| in_our_package(file).unwrap_or(file));
         library.or_else(|| after("/rustc/"))?
@@ -120,6 +121,10 @@ mod tests {
             ("src/engine/sync.rs:81", "src/engine/sync.rs:81"),
             ("src/engine/sync.rs:81:9", "src/engine/sync.rs:81"),
             ("crates/part/src/scan.rs:7:5", "crates/part/src/scan.rs:7"),
+            (
+                "crates/part/../../src/part/scan.rs:7:5",
+                "src/part/scan.rs:7",
+            ),
             (
                 "/home/alex/.cargo/registry/src/index.crates.io-1949cf/reqwest-0.13.1/src/a_b.rs:5",
                 "reqwest-0.13.1/src/a_b.rs:5",

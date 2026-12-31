@@ -5,7 +5,10 @@ use jiff::tz::TimeZone;
 
 use super::{at, key, pr_id, sha};
 use crate::domain::Verdict;
-use crate::domain::report::*;
+use crate::domain::report::{
+    AgentTime, Day, Done, Facts, Hours, HoursSource, Item, Missing, Period, Place, PrNames, Report,
+    Source, StoryLine, To, Unread, Who,
+};
 use crate::domain::slides::{DemoMaterial, DemoStory, PrLine, StoryState};
 
 const REPO: &str = "shop/pay";

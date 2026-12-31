@@ -13,12 +13,13 @@ use super::super::super::{Leaving, sprints};
 use super::super::{Answer, Question, Running, SecretsIn, ToShow, Unsaved};
 use crate::domain::fixtures::lena;
 use crate::domain::half_merge::{MergeAt, MergeEnd};
-use crate::domain::samples::{self, deeds, doubt, errand, sprint_facts, work_requests};
+use crate::domain::samples::{
+    self, deeds, doubt, errand, snapshot_of_deeds, sprint_facts, work_requests,
+};
 use crate::domain::work::{UserWish, WorkRequest};
 use crate::domain::{
     Action, Ask, Deed, NotesOf, PostKind, PostNotice, PostRequest, SprintContents, SprintReport,
     SprintRequest, StatusId, StoryForm, StoryInput, StoryKey, StoryPage, StoryRequest, question,
-    snapshot_of_deeds,
 };
 use crate::ui::app::deeds::Asked;
 use crate::ui::app::pasted::Texts;

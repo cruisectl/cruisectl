@@ -17,6 +17,7 @@ use crate::domain::rule::RepoRules;
 use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
+use crate::store::session_samples::saved_sessions;
 
 const SAMPLES: [&str; 19] = [
     include_str!("sample_v1.json"),

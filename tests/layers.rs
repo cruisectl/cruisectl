@@ -6,6 +6,12 @@ use std::path::Path;
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
+/// Where the crates begin whose files are in `src`.
+const TOPS: [&str; 2] = ["src/lib.rs", "src/rules.rs"];
+
+/// The crate of `src/rules.rs`. Its parts also have a path that begins with this.
+const RULES: &str = "cruisectl_domain";
+
 const PAGE: &str = include_str!("../docs/architecture.md");
 
 /// Steps in the wrong direction that are still there, each in one file. The page explains
@@ -125,7 +131,7 @@ impl Named {
                     }
                     rest = behind;
                 }
-                (TokenTree::Ident(word), _) if word == "crate" => {
+                (TokenTree::Ident(word), _) if word == "crate" || word == RULES => {
                     rest = self.follow(behind, &[]);
                 }
                 (TokenTree::Ident(word), _) if word == "super" => {
@@ -235,10 +241,20 @@ fn needs_test(condition: TokenStream) -> bool {
     parts.any(|part| match part {
         [TokenTree::Ident(word)] => word == "test",
         [TokenTree::Ident(word), TokenTree::Group(group)] => {
-            word == "all" && needs_test(group.stream())
+            let is_offered_to_tests = word == "any" && is_test_or_testing(group.stream());
+            is_offered_to_tests || word == "all" && needs_test(group.stream())
         }
         _ => false,
     })
+}
+
+/// The feature `testing` hands sample data to the tests of other crates.
+fn is_test_or_testing(condition: TokenStream) -> bool {
+    let condition: String = condition
+        .into_iter()
+        .map(|token| token.to_string())
+        .collect();
+    condition == r#"test,feature="testing""#
 }
 
 /// What is behind the item, the statement or the field that begins here. If its end
@@ -290,16 +306,17 @@ fn read(code: &str, module: &[&str]) -> Named {
 /// Each file of the program without its tests, with its module and the parts that it uses.
 fn files() -> Vec<(String, Module, Named)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut left = vec![Module::new()];
     let mut files = Vec::new();
+    let mut left = Vec::new();
+    for top in TOPS {
+        let code = fs::read_to_string(root.join(top)).expect("the code");
+        let named = read(&code, &[]);
+        left.extend(named.modules.iter().cloned());
+        files.push((top.to_string(), Module::new(), named));
+    }
     while let Some(module) = left.pop() {
         let path = module.join("/");
         let places = [format!("src/{path}.rs"), format!("src/{path}/mod.rs")];
-        let places = if module.is_empty() {
-            ["src/lib.rs".into(), String::new()]
-        } else {
-            places
-        };
         let file = places.iter().find(|file| root.join(file).is_file());
         let file = file.unwrap_or_else(|| panic!("neither {} nor {}", places[0], places[1]));
         let code = fs::read_to_string(root.join(file)).expect("the code");
@@ -332,7 +349,7 @@ fn a_folder_only_uses_what_the_page_allows() {
 
     let mut wrong = Vec::new();
     for (file, module, named) in &files {
-        // src/lib.rs puts the parts together.
+        // These put the parts together.
         let Some(part) = module.first() else { continue };
         for used in &named.parts {
             let used = used.as_str();
@@ -369,8 +386,13 @@ fn parts_in(code: &str) -> Vec<String> {
 
 #[test]
 fn a_part_is_found_wherever_it_is_named() {
-    let cases: [(&str, &[&str]); 18] = [
+    let cases: [(&str, &[&str]); 20] = [
         ("use crate::ports::Jira;", &["ports"]),
+        ("use cruisectl_domain::domain::Pr;", &["domain"]),
+        (
+            "fn a() { ::cruisectl_domain::{clean::b(), columns::c()} }",
+            &["clean", "columns"],
+        ),
         ("pub(crate) use crate::clean;", &["clean"]),
         (
             "fn a() { crate::engine::x(crate::git::y()) }",
@@ -434,7 +456,12 @@ fn what_is_only_for_tests_does_not_count() {
         "/// For tests.\nfn a<B, C>() { crate::ui::b() }",
         "#[must_use]\n#[inline]\nfn a() -> B<C, D> { crate::ui::b() }",
     ] {
-        for condition in ["test", "all(test, unix)", "all(\nunix,\ntest\n)"] {
+        for condition in [
+            "test",
+            "all(test, unix)",
+            "all(\nunix,\ntest\n)",
+            "any(test, feature = \"testing\")",
+        ] {
             let code = format!("#[cfg({condition})]\n{only_for_tests}\nuse crate::git;");
             assert_eq!(parts_in(&code), ["git"], "{code}");
             assert!(read(&code, &[]).modules.is_empty(), "{code}");
@@ -456,7 +483,13 @@ fn what_is_only_for_tests_does_not_count() {
 
 #[test]
 fn what_is_also_for_the_program_counts() {
-    for condition in ["not(test)", "any(test, unix)", "all(unix, not(test))"] {
+    for condition in [
+        "not(test)",
+        "any(test, unix)",
+        "all(unix, not(test))",
+        "feature = \"testing\"",
+        "any(test, feature = \"other\")",
+    ] {
         let code = format!("#[cfg({condition})] use crate::ui;");
         assert_eq!(parts_in(&code), ["ui"], "{code}");
     }

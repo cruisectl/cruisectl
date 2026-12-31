@@ -27,7 +27,14 @@ use crate::domain::work::{
     SeenCriterion, SeenNote, SeenPlan, SeenTests, SeenTrial, SeenTrialFinding, Step, TestsEnd,
     ToSettle, Tried, WorkId, WorkPage,
 };
-use crate::domain::*;
+use crate::domain::{
+    Answered, ChangeBody, ChangeKind, Changes, Cleanliness, Content, Deployment, Deployments,
+    FailedIn, FailedJob, FailedStep, FailedTest, FailedTests, Failure, FileChange, Finding, Given,
+    Hunk, Input, InputKind, Inputs, Job, LineKind, Log, LogLine, MergeMethod, MergePlan,
+    MergeState, MergeWay, NewCommit, NewPr, NewThere, NoJobs, NoLog, Remark, RemarkId, RemarkKind,
+    Row, RowKind, RunState, Sha, Shipped, Since, Source, Subject, Talk, Thread, ThreadId,
+    ThreadKind, ThreadRights, Unsure, Workflow, Workflows,
+};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use uuid::Uuid;

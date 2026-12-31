@@ -30,6 +30,8 @@ mod go_back_tests;
 #[cfg(test)]
 mod sample_tests;
 #[cfg(test)]
+pub(crate) mod session_samples;
+#[cfg(test)]
 mod stage_tests;
 #[cfg(test)]
 mod tests;

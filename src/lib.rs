@@ -1,16 +1,16 @@
+use cruisectl_domain::columns;
+pub use cruisectl_domain::{clean, domain};
+
 pub mod adf;
 pub mod agent;
 pub mod ai;
 mod blocking;
-pub mod clean;
 pub mod cli;
 mod clock;
-mod columns;
 pub mod commands;
 pub mod config;
 mod crash;
 pub mod demo;
-pub mod domain;
 pub mod engine;
 mod family;
 mod files;

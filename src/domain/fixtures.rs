@@ -4,7 +4,11 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::work::{AgentNow, MessageIs, Phase, Running, Spent, Step, WorkId, WorkView};
-use super::*;
+use super::{
+    BoardKind, Cleanliness, Comment, Gap, IssueId, Link, MergeState, Mute, Person, Pr, PrId,
+    PrIssues, PrState, Readiness, RemarkHead, RemarkId, RemarkKind, Review, Run, RunState, Session,
+    SessionState, Sha, Snapshot, Story, StoryKey, StoryService, Verdict,
+};
 use crate::domain::samples::{columns, status};
 
 pub fn at(second: i64) -> Timestamp {

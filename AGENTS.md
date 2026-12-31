@@ -20,6 +20,7 @@ One program, two processes. The engine in the background owns all state and talk
 | Part | What it does |
 |---|---|
 | `src/domain` | Types and rules. No I/O, no clock |
+| `src/rules.rs` | Makes `src/domain`, `src/clean.rs` and `src/columns.rs` a crate of its own, `crates/domain` |
 | `crates/weakened` | Notices when a change weakens the tests or checks. A crate of its own, used as `domain::weakened` |
 | `src/engine` | Syncs, applies actions and undoes them |
 | `src/protocol` | Messages between the UI and the engine |
@@ -62,6 +63,7 @@ One program, two processes. The engine in the background owns all state and talk
 
 - The engine keeps running after the UI closes. Stop it before you try a new build.
 - If a message between the UI and the engine changes, a test shows the new `src/protocol/sample.json`. `PROTOCOL` comes from that file, so there is no number to raise. If a message keeps its shape but means something else, no test notices: add a line to `new_meanings` in the test and in the sample.
+- `src/domain`, `src/clean.rs` and `src/columns.rs` are a crate of their own. What other parts use of them has to be `pub`, and sample data for the tests of other parts needs `#[cfg(any(test, feature = "testing"))]`.
 - Never change an existing migration, add a new one. Old entries of the action log must stay readable.
 - Keys are in `src/ui/actions.rs`, and a test compares `docs/keys.md` and `docs/terminals.md` with them.
 - The README stays short. Details for users go into `docs/`, without notes that go out of date, such as "this is new" or "only tried on". The rules are in [CONTRIBUTING.md](CONTRIBUTING.md#documentation).

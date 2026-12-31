@@ -3,7 +3,7 @@ use serde_json::json;
 
 use super::*;
 use crate::domain::noticed::StepNoticed;
-use crate::domain::own_task::tests::own_task;
+use crate::domain::samples::own_task::own_task;
 use crate::domain::samples::*;
 use crate::domain::weakened::{
     Agreed, ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakKind,

@@ -1,5 +1,6 @@
 //! Git and our tests in the made-up world.
 
+use super::world::Folder;
 use super::world::*;
 use super::*;
 use crate::agent::{LoginValues, tests_in};

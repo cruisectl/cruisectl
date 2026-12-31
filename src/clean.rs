@@ -137,7 +137,7 @@ pub fn clean_but_tabs(text: &str) -> String {
 /// The text without what [`clean`] leaves of codes for colors, such as `[31m`, and of those
 /// that programs write beside them. Only for a look at what stands around them: `[main]`
 /// loses two letters here.
-pub(crate) fn without_colors(cleaned: &str) -> String {
+pub fn without_colors(cleaned: &str) -> String {
     let mut parts = cleaned.split('[');
     let mut plain = parts.next().unwrap_or_default().to_string();
     for part in parts {
@@ -157,7 +157,7 @@ pub(crate) fn without_colors(cleaned: &str) -> String {
 
 /// What `hide` leaves of a cleaned text, also where the rest of a code for a color parts what
 /// it looks for: programs color a part of a word. All such rests are gone then.
-pub(crate) fn hidden_behind_colors(cleaned: &str, hide: impl Fn(&str) -> String) -> String {
+pub fn hidden_behind_colors(cleaned: &str, hide: impl Fn(&str) -> String) -> String {
     let safe = hide(cleaned);
     let plain = without_colors(&safe);
     if plain == safe {

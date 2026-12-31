@@ -80,13 +80,13 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::samples;
+    use crate::store::session_samples;
     use crate::store::tests::temp_store;
 
     #[test]
     fn the_last_save_replaces_all_and_keeps_the_order() {
         let (_dir, mut store) = temp_store();
-        let mut sessions = samples::saved_sessions();
+        let mut sessions = session_samples::saved_sessions();
         store.save_sessions(&sessions).expect("save");
         assert_eq!(store.load_sessions().expect("load").items, sessions);
 
