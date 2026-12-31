@@ -96,7 +96,7 @@ fn trying(body: &str) -> (Stage, StepJob) {
 /// What programs write there would otherwise get into the pull request.
 #[tokio::test]
 async fn what_it_writes_never_reaches_the_work_folder() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let (mut stage, job) = trying("echo built >made && echo fine >\"$TMPDIR/note\"");
@@ -118,7 +118,7 @@ async fn what_it_writes_never_reaches_the_work_folder() {
 
 #[tokio::test]
 async fn it_cannot_change_what_git_has() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let (stage, job) = trying(

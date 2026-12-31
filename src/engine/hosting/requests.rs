@@ -140,7 +140,7 @@ impl Engine {
         let model = model_for(&config, repo, Some(&order.story), &agent)?;
         // It comes only after the push, which is too late to hear that it can't work.
         let reviewer = review_after(&config, repo, &order.story, &agent)?;
-        work_alone(&*host.runner, [&agent, &reviewer.id])?;
+        work_alone(&*host.runner, [&agent, &reviewer.id], repo.app.is_some())?;
         let name = name_of(&config, &order.repo).to_owned();
         let untold = host.untold(&config, &name, self.hides_story(&config, &name).await);
         let words = order.words.as_ref().map_or("", OwnWords::as_str);

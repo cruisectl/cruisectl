@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::about::About;
 use super::agents::{Step, agent_of, check_system};
+use super::app;
 use super::company;
 use super::disks::{Room, room};
 use super::follow::{Cut, Followed, follow};
@@ -177,7 +178,7 @@ impl Runner {
     }
 
     fn step_for(&self, job: &StepJob, place: &AgentPlace) -> Result<Box<dyn Step>, String> {
-        let why = self.works_alone(job.choice.program);
+        let why = self.works_alone(job.choice.program, job.rights == Rights::Try);
         why.map_err(|why| why.trim_end_matches('.').to_string())?;
         step_for(job, place)
     }
@@ -193,9 +194,10 @@ impl StepRunner for Runner {
         Self::why_company_stops(self, program).await
     }
 
-    fn works_alone(&self, program: ai::Program) -> Result<(), String> {
+    fn works_alone(&self, program: ai::Program, tries_app: bool) -> Result<(), String> {
         let is_macos = cfg!(target_os = "macos");
-        check_system(is_macos, program).map_err(|error| error.to_string())
+        check_system(is_macos, program).map_err(|error| error.to_string())?;
+        app::check_system(is_macos, tries_app)
     }
 
     async fn run(

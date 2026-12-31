@@ -20,6 +20,7 @@ use super::*;
 use crate::agent::agent_programs;
 use crate::agent::live::{LiveAgents, NotOpened};
 use crate::ai::Program;
+use crate::domain::work::CLOSED_LOCALHOST;
 
 fn has_sandbox() -> bool {
     crate::pty::played_helper::is_needed_from_now_on();
@@ -62,6 +63,54 @@ async fn no_other_program_works_by_itself() {
         assert!(why.contains("only Claude Code") && !again, "{why}");
         assert!(!stage.fake.temp.join("asked").exists());
     }
+}
+
+/// Otherwise an agent would look for the reason in the code.
+#[tokio::test]
+async fn a_test_hears_why_its_server_at_localhost_was_refused() {
+    let mut stage = Stage::new();
+    let server = "perl -MIO::Socket::INET -e '
+        IO::Socket::INET->new(Listen => 1, LocalAddr => q(127.0.0.1)) or die $!'";
+    for (is_open, script, named) in [
+        (false, server, &[CLOSED_LOCALHOST][..]),
+        (false, "echo another reason; exit 1", &[]),
+        (true, server, &[]),
+    ] {
+        stage.network.open_localhost = is_open;
+        let stop = CancellationToken::new();
+        let place = stage.place();
+        let run = stage
+            .runner
+            .run_test(&place, script, Duration::from_secs(60), stop);
+        let end = run.await.expect("should run");
+        assert_eq!(end.blocked, named, "{}", end.output);
+        assert_eq!(end.code == Some(0), is_open, "{}", end.output);
+    }
+}
+
+/// The script for it needs what only Linux tells.
+#[tokio::test]
+async fn no_app_is_tried_yet() {
+    let mut stage = Stage::new();
+    stage.play_only("touch \"$TMPDIR/asked\"");
+    stage.is_copy = true;
+    let mut job = job();
+    job.rights = Rights::Try;
+    let end = stage.run(job).await;
+    let (why, again) = failure(&end);
+    assert!(why.contains("can't start an app") && !again, "{why}");
+    assert!(!stage.fake.temp.join("asked").exists());
+
+    let app = crate::config::AppSettings {
+        start: "touch \"$TMPDIR/asked\"".into(),
+        ready: None,
+        limit: Duration::from_secs(60),
+    };
+    let stop = CancellationToken::new();
+    let why = stage.runner.try_start(&stage.place(), &app, stop).await;
+    let why = why.err().expect("should be refused");
+    assert!(why.contains("can't start an app"), "{why}");
+    assert!(!stage.fake.temp.join("asked").exists());
 }
 
 #[tokio::test]

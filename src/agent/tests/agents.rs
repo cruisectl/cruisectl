@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::agent::agents::{Agent, agent_of, check_terminal_on};
+use crate::agent::agents::{Agent, agent_of, check_system, check_terminal_on};
 use crate::agent::home::{Folders, needs};
 use crate::agent::live::LiveError;
 use crate::agent::{
@@ -47,7 +47,7 @@ fn only_copilot_can_not_work_in_a_terminal() {
 }
 
 #[test]
-fn only_claude_code_works_in_a_terminal_on_macos() {
+fn only_claude_code_is_an_agent_on_macos() {
     for program in agent_programs() {
         let expected = if program == Program::Claude {
             Ok(())
@@ -55,6 +55,8 @@ fn only_claude_code_works_in_a_terminal_on_macos() {
             Err(LiveError::NotOnMacos(program))
         };
         assert_eq!(check_terminal_on(true, program), expected);
+        assert_eq!(check_system(true, program), expected);
+        assert_eq!(check_system(false, program), Ok(()));
     }
 }
 
