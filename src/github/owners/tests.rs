@@ -257,7 +257,7 @@ async fn the_size_of_the_change_comes_with_the_owners() {
     assert_eq!(team(files(), 3).await.size, known(false));
     assert_eq!(team(files(), 4).await.size, known(true));
 
-    let bare = json!({"sha": 7});
+    let bare = json!({"sha": "c7"});
     let team = team(vec![bare], 1).await;
     assert_eq!(
         (team.owners, team.size),
@@ -315,7 +315,7 @@ async fn the_size_is_there_without_the_owners() {
 #[tokio::test(start_paused = true)]
 async fn without_both_there_is_no_answer() {
     let gone = Reply::graph(&json!({"repository": {"pullRequest": null}}), &[]);
-    let (_fake, client) = github(gone, vec![json!({"sha": 7})], 1).await;
+    let (_fake, client) = github(gone, vec![json!({"sha": "c7"})], 1).await;
     let on = Reader::new(client).for_user();
     assert_eq!(for_team(&on, &seven()).await.err(), Some(Failed::NotFound));
 }

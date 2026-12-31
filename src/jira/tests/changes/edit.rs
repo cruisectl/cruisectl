@@ -232,6 +232,7 @@ async fn a_sub_task_keeps_its_story() {
 #[tokio::test(start_paused = true)]
 async fn a_description_that_would_be_damaged_locks_only_itself() {
     let mut data = filled();
+    data.is_strange = true;
     let odd = json!({"type": "doc", "version": 1, "content": "One"});
     data.set(1, TEXT, odd);
     let (reader, story) = reader(data).await;

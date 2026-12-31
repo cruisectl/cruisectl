@@ -99,7 +99,10 @@ async fn a_story_that_jira_doesnt_show_in_full_stays() {
     for name in ["comment", "worklog", "attachment", "subtasks", "issuelinks"] {
         for value in [Value::Null, json!({}), json!("?")] {
             let reader = created().await;
-            reader.fake.edit(|data| data.set(5, name, value.clone()));
+            reader.fake.edit(|data| {
+                data.is_strange = true;
+                data.set(5, name, value.clone());
+            });
             let answer = reader.jira.take_back(&key(5), MARK, true).await;
             assert_eq!(answer, refused(CHANGED), "{name}: {value}");
             assert_eq!(deletions(&reader), 0);

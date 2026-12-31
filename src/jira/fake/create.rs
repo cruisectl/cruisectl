@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use jiff::SignedDuration;
 use serde_json::{Value, json};
 
-use super::data::{Data, Issue, param};
+use super::data::{Data, Issue, found_as, param};
 use super::writes::body;
 use super::{Reply, Seen};
 
@@ -234,7 +234,8 @@ impl Data {
         let start = start.map_or(0, |x| x.parse::<usize>().expect("a token"));
         let shown = |x: &&Issue| {
             let id = x.id.to_string();
-            json!({"id": id, "key": x.key, "properties": x.properties})
+            let issue = json!({"id": id, "key": x.key, "properties": x.properties});
+            found_as(issue, body)
         };
         let issues: Vec<Value> = found
             .iter()

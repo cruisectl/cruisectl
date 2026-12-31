@@ -853,6 +853,7 @@ async fn a_move_of_an_issue_that_got_lost_names_github() {
     assert!(why.contains("Look for it on GitHub."), "{why}");
 
     profile.both.world.fake.edit(|data| {
+        data.is_strange = true;
         data.change("Close", |body| *body = json!({"data": {"made": {}}}));
         data.change("Issues", |body| *body = Value::Null);
     });

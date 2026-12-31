@@ -69,7 +69,11 @@ impl Shop {
             |pr: &&&Value| Some(&pr["number"]) == self.left_out.map(Value::from).as_ref();
         let nodes: Vec<_> = open[start..end]
             .iter()
-            .map(|pr| Some(pr).filter(|pr| !is_left_out(pr)))
+            .map(|pr| {
+                Some(pr)
+                    .filter(|pr| !is_left_out(pr))
+                    .map(|pr| in_short(pr))
+            })
             .collect();
         let errors = if nodes.iter().all(Option::is_some) {
             &[][..]
@@ -95,6 +99,7 @@ impl Shop {
         }
         let mut prs = self.prs.get(&Self::repo(variables)).into_iter().flatten();
         let pr = prs.find(|pr| pr["number"] == variables["number"]);
+        let pr = pr.map(in_short);
         let error = [("NOT_FOUND", "repository.pullRequest")];
         Reply::graph(
             &json!({"repository": {
@@ -117,11 +122,28 @@ impl Shop {
         }
     }
 
-    /// What was said about one, which the same field has.
+    /// What was said about one, which the same field has. Whatever else that has, nobody
+    /// asked for here.
     pub fn talk(&self, variables: &Value) -> Reply {
         let mut asked = variables.clone();
         asked["isFirst"] = json!(true);
-        self.whole(&asked)
+        let asked_for = [
+            "headRefOid",
+            "author",
+            "reviewRequests",
+            "threads",
+            "comments",
+            "reviews",
+        ];
+        self.whole(&asked).changed(|answer| {
+            let repo = &mut answer["data"]["repository"];
+            if let Some(repo) = repo.as_object_mut() {
+                repo.retain(|name, _| name == "pullRequest");
+            }
+            if let Some(pr) = repo["pullRequest"].as_object_mut() {
+                pr.retain(|name, _| asked_for.contains(&&**name));
+            }
+        })
     }
 
     /// A page of each list that is asked for. The field `whole` of a pull request
@@ -210,6 +232,15 @@ impl Shop {
             &[],
         )
     }
+}
+
+/// A pull request without what only the question for all of it reads.
+fn in_short(pr: &Value) -> Value {
+    let mut pr = pr.clone();
+    if let Some(pr) = pr.as_object_mut() {
+        pr.remove("whole");
+    }
+    pr
 }
 
 /// The page of a list that the variables ask for, or `None` if they don't. The list

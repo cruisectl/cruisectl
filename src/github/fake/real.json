@@ -1,0 +1,1537 @@
+{
+ "GET /repos/*/*": {
+  "404": {
+   "message": "text",
+   "status": "text"
+  }
+ },
+ "GET /repos/*/*/actions/jobs/*/logs": {
+  "302": "null"
+ },
+ "GET /repos/*/*/actions/runs": {
+  "200": {
+   "total_count": "number",
+   "workflow_runs": [
+    {
+     "actor": {
+      "gravatar_id": "text",
+      "html_url": "text",
+      "id": "number",
+      "login": "text",
+      "node_id": "text",
+      "site_admin": "bool",
+      "type": "text",
+      "url": "text",
+      "user_view_type": "text"
+     },
+     "check_suite_id": "number",
+     "check_suite_node_id": "text",
+     "conclusion": "text",
+     "created_at": "text",
+     "display_title": "text",
+     "event": "text",
+     "head_branch": "text",
+     "head_commit": {
+      "author": {
+       "email": "text",
+       "name": "text"
+      },
+      "committer": {
+       "email": "text",
+       "name": "text"
+      },
+      "id": "text",
+      "message": "text",
+      "timestamp": "text",
+      "tree_id": "text"
+     },
+     "head_repository": {
+      "description": "text",
+      "fork": "bool",
+      "full_name": "text",
+      "html_url": "text",
+      "id": "number",
+      "name": "text",
+      "node_id": "text",
+      "owner": {
+       "gravatar_id": "text",
+       "html_url": "text",
+       "id": "number",
+       "login": "text",
+       "node_id": "text",
+       "site_admin": "bool",
+       "type": "text",
+       "url": "text",
+       "user_view_type": "text"
+      },
+      "private": "bool",
+      "url": "text"
+     },
+     "head_sha": "text",
+     "html_url": "text",
+     "id": "number",
+     "name": "text",
+     "node_id": "text",
+     "path": "text",
+     "pull_requests": "list",
+     "referenced_workflows": "list",
+     "repository": {
+      "description": "text",
+      "fork": "bool",
+      "full_name": "text",
+      "html_url": "text",
+      "id": "number",
+      "name": "text",
+      "node_id": "text",
+      "owner": {
+       "gravatar_id": "text",
+       "html_url": "text",
+       "id": "number",
+       "login": "text",
+       "node_id": "text",
+       "site_admin": "bool",
+       "type": "text",
+       "url": "text",
+       "user_view_type": "text"
+      },
+      "private": "bool",
+      "url": "text"
+     },
+     "run_attempt": "number",
+     "run_number": "number",
+     "run_started_at": "text",
+     "status": "text",
+     "triggering_actor": {
+      "gravatar_id": "text",
+      "html_url": "text",
+      "id": "number",
+      "login": "text",
+      "node_id": "text",
+      "site_admin": "bool",
+      "type": "text",
+      "url": "text",
+      "user_view_type": "text"
+     },
+     "updated_at": "text",
+     "url": "text",
+     "workflow_id": "number"
+    }
+   ]
+  }
+ },
+ "GET /repos/*/*/actions/runs/*/attempts/*": {
+  "200": {
+   "actor": {
+    "gravatar_id": "text",
+    "html_url": "text",
+    "id": "number",
+    "login": "text",
+    "node_id": "text",
+    "site_admin": "bool",
+    "type": "text",
+    "url": "text",
+    "user_view_type": "text"
+   },
+   "check_suite_id": "number",
+   "check_suite_node_id": "text",
+   "conclusion": "text",
+   "created_at": "text",
+   "display_title": "text",
+   "event": "text",
+   "head_branch": "text",
+   "head_commit": {
+    "author": {
+     "email": "text",
+     "name": "text"
+    },
+    "committer": {
+     "email": "text",
+     "name": "text"
+    },
+    "id": "text",
+    "message": "text",
+    "timestamp": "text",
+    "tree_id": "text"
+   },
+   "head_repository": {
+    "description": "text",
+    "fork": "bool",
+    "full_name": "text",
+    "html_url": "text",
+    "id": "number",
+    "name": "text",
+    "node_id": "text",
+    "owner": {
+     "gravatar_id": "text",
+     "html_url": "text",
+     "id": "number",
+     "login": "text",
+     "node_id": "text",
+     "site_admin": "bool",
+     "type": "text",
+     "url": "text",
+     "user_view_type": "text"
+    },
+    "private": "bool",
+    "url": "text"
+   },
+   "head_sha": "text",
+   "html_url": "text",
+   "id": "number",
+   "name": "text",
+   "node_id": "text",
+   "path": "text",
+   "pull_requests": "list",
+   "referenced_workflows": "list",
+   "repository": {
+    "description": "text",
+    "fork": "bool",
+    "full_name": "text",
+    "html_url": "text",
+    "id": "number",
+    "name": "text",
+    "node_id": "text",
+    "owner": {
+     "gravatar_id": "text",
+     "html_url": "text",
+     "id": "number",
+     "login": "text",
+     "node_id": "text",
+     "site_admin": "bool",
+     "type": "text",
+     "url": "text",
+     "user_view_type": "text"
+    },
+    "private": "bool",
+    "url": "text"
+   },
+   "run_attempt": "number",
+   "run_number": "number",
+   "run_started_at": "text",
+   "status": "text",
+   "triggering_actor": {
+    "gravatar_id": "text",
+    "html_url": "text",
+    "id": "number",
+    "login": "text",
+    "node_id": "text",
+    "site_admin": "bool",
+    "type": "text",
+    "url": "text",
+    "user_view_type": "text"
+   },
+   "updated_at": "text",
+   "url": "text",
+   "workflow_id": "number"
+  }
+ },
+ "GET /repos/*/*/actions/runs/*/attempts/*/jobs": {
+  "200": {
+   "jobs": [
+    {
+     "completed_at": "text",
+     "conclusion": "text",
+     "created_at": "text",
+     "head_branch": "text",
+     "head_sha": "text",
+     "html_url": "text",
+     "id": "number",
+     "labels": [
+      "text"
+     ],
+     "name": "text",
+     "node_id": "text",
+     "run_attempt": "number",
+     "run_id": "number",
+     "runner_group_id": "number",
+     "runner_group_name": "text",
+     "runner_id": "number",
+     "runner_name": "text",
+     "started_at": "text",
+     "status": "text",
+     "steps": [
+      {
+       "completed_at": "text",
+       "conclusion": "text",
+       "name": "text",
+       "number": "number",
+       "started_at": "text",
+       "status": "text"
+      }
+     ],
+     "url": "text",
+     "workflow_name": "text"
+    }
+   ],
+   "total_count": "number"
+  }
+ },
+ "GET /repos/*/*/actions/workflows": {
+  "200": {
+   "total_count": "number",
+   "workflows": [
+    {
+     "created_at": "text",
+     "html_url": "text",
+     "id": "number",
+     "name": "text",
+     "node_id": "text",
+     "path": "text",
+     "state": "text",
+     "updated_at": "text",
+     "url": "text"
+    }
+   ]
+  }
+ },
+ "GET /repos/*/*/branches/*": {
+  "200": {
+   "_links": {
+    "html": "text",
+    "self": "text"
+   },
+   "commit": {
+    "author": {
+     "gravatar_id": "text",
+     "html_url": "text",
+     "id": "number",
+     "login": "text",
+     "node_id": "text",
+     "site_admin": "bool",
+     "type": "text",
+     "url": "text",
+     "user_view_type": "text"
+    },
+    "commit": {
+     "author": {
+      "date": "text",
+      "email": "text",
+      "name": "text"
+     },
+     "comment_count": "number",
+     "committer": {
+      "date": "text",
+      "email": "text",
+      "name": "text"
+     },
+     "message": "text",
+     "tree": {
+      "sha": "text",
+      "url": "text"
+     },
+     "url": "text",
+     "verification": {
+      "payload": "null",
+      "reason": "text",
+      "signature": "null"
+     }
+    },
+    "committer": {
+     "gravatar_id": "text",
+     "html_url": "text",
+     "id": "number",
+     "login": "text",
+     "node_id": "text",
+     "site_admin": "bool",
+     "type": "text",
+     "url": "text",
+     "user_view_type": "text"
+    },
+    "html_url": "text",
+    "node_id": "text",
+    "parents": [
+     {
+      "html_url": "text",
+      "sha": "text",
+      "url": "text"
+     }
+    ],
+    "sha": "text",
+    "url": "text"
+   },
+   "name": "text",
+   "protected": "bool",
+   "protection": {
+    "enabled": "bool",
+    "required_status_checks": {
+     "checks": "list",
+     "contexts": "list",
+     "enforcement_level": "text"
+    }
+   }
+  }
+ },
+ "GET /repos/*/*/check-runs/*/annotations": {
+  "200": [
+   {
+    "annotation_level": "text",
+    "blob_href": "text",
+    "end_column": "null",
+    "end_line": "number",
+    "message": "text",
+    "path": "text",
+    "raw_details": "text",
+    "start_column": "null",
+    "start_line": "number",
+    "title": "text"
+   }
+  ]
+ },
+ "GET /repos/*/*/contents/*": {
+  "404": {
+   "message": "text",
+   "status": "text"
+  }
+ },
+ "GET /repos/*/*/pulls/*": {
+  "200": {
+   "_links": {
+    "comments": {
+     "href": "text"
+    },
+    "commits": {
+     "href": "text"
+    },
+    "html": {
+     "href": "text"
+    },
+    "issue": {
+     "href": "text"
+    },
+    "review_comment": {
+     "href": "text"
+    },
+    "review_comments": {
+     "href": "text"
+    },
+    "self": {
+     "href": "text"
+    },
+    "statuses": {
+     "href": "text"
+    }
+   },
+   "active_lock_reason": "null",
+   "additions": "number",
+   "assignees": "list",
+   "author_association": "text",
+   "auto_merge": "null",
+   "base": {
+    "label": "text",
+    "ref": "text",
+    "repo": {
+     "allow_forking": "bool",
+     "archived": "bool",
+     "created_at": "text",
+     "default_branch": "text",
+     "description": "text",
+     "disabled": "bool",
+     "fork": "bool",
+     "forks": "number",
+     "forks_count": "number",
+     "full_name": "text",
+     "has_discussions": "bool",
+     "has_issues": "bool",
+     "has_pages": "bool",
+     "has_projects": "bool",
+     "has_pull_requests": "bool",
+     "has_wiki": "bool",
+     "homepage": "null",
+     "html_url": "text",
+     "id": "number",
+     "is_template": "bool",
+     "language": "text",
+     "license": {
+      "key": "text",
+      "name": "text",
+      "node_id": "text",
+      "spdx_id": "text",
+      "url": "text"
+     },
+     "name": "text",
+     "node_id": "text",
+     "open_issues": "number",
+     "open_issues_count": "number",
+     "owner": {
+      "gravatar_id": "text",
+      "html_url": "text",
+      "id": "number",
+      "login": "text",
+      "node_id": "text",
+      "site_admin": "bool",
+      "type": "text",
+      "url": "text",
+      "user_view_type": "text"
+     },
+     "private": "bool",
+     "pull_request_creation_policy": "text",
+     "pushed_at": "text",
+     "size": "number",
+     "stargazers_count": "number",
+     "topics": "list",
+     "updated_at": "text",
+     "url": "text",
+     "visibility": "text",
+     "watchers": "number",
+     "watchers_count": "number",
+     "web_commit_signoff_required": "bool"
+    },
+    "sha": "text",
+    "user": {
+     "gravatar_id": "text",
+     "html_url": "text",
+     "id": "number",
+     "login": "text",
+     "node_id": "text",
+     "site_admin": "bool",
+     "type": "text",
+     "url": "text",
+     "user_view_type": "text"
+    }
+   },
+   "body": "text",
+   "changed_files": "number",
+   "closed_at": "null",
+   "comments": "number",
+   "commits": "number",
+   "created_at": "text",
+   "deletions": "number",
+   "draft": "bool",
+   "head": {
+    "label": "text",
+    "ref": "text",
+    "repo": {
+     "allow_forking": "bool",
+     "archived": "bool",
+     "created_at": "text",
+     "default_branch": "text",
+     "description": "text",
+     "disabled": "bool",
+     "fork": "bool",
+     "forks": "number",
+     "forks_count": "number",
+     "full_name": "text",
+     "has_discussions": "bool",
+     "has_issues": "bool",
+     "has_pages": "bool",
+     "has_projects": "bool",
+     "has_pull_requests": "bool",
+     "has_wiki": "bool",
+     "homepage": "null",
+     "html_url": "text",
+     "id": "number",
+     "is_template": "bool",
+     "language": "text",
+     "license": {
+      "key": "text",
+      "name": "text",
+      "node_id": "text",
+      "spdx_id": "text",
+      "url": "text"
+     },
+     "name": "text",
+     "node_id": "text",
+     "open_issues": "number",
+     "open_issues_count": "number",
+     "owner": {
+      "gravatar_id": "text",
+      "html_url": "text",
+      "id": "number",
+      "login": "text",
+      "node_id": "text",
+      "site_admin": "bool",
+      "type": "text",
+      "url": "text",
+      "user_view_type": "text"
+     },
+     "private": "bool",
+     "pull_request_creation_policy": "text",
+     "pushed_at": "text",
+     "size": "number",
+     "stargazers_count": "number",
+     "topics": "list",
+     "updated_at": "text",
+     "url": "text",
+     "visibility": "text",
+     "watchers": "number",
+     "watchers_count": "number",
+     "web_commit_signoff_required": "bool"
+    },
+    "sha": "text",
+    "user": {
+     "gravatar_id": "text",
+     "html_url": "text",
+     "id": "number",
+     "login": "text",
+     "node_id": "text",
+     "site_admin": "bool",
+     "type": "text",
+     "url": "text",
+     "user_view_type": "text"
+    }
+   },
+   "html_url": "text",
+   "id": "number",
+   "labels": "list",
+   "locked": "bool",
+   "maintainer_can_modify": "bool",
+   "mergeable": "bool",
+   "mergeable_state": "text",
+   "merged": "bool",
+   "merged_at": "null",
+   "merged_by": "null",
+   "milestone": "null",
+   "node_id": "text",
+   "number": "number",
+   "rebaseable": "bool",
+   "requested_reviewers": "list",
+   "requested_teams": "list",
+   "review_comments": "number",
+   "state": "text",
+   "title": "text",
+   "updated_at": "text",
+   "url": "text",
+   "user": {
+    "gravatar_id": "text",
+    "html_url": "text",
+    "id": "number",
+    "login": "text",
+    "node_id": "text",
+    "site_admin": "bool",
+    "type": "text",
+    "url": "text",
+    "user_view_type": "text"
+   }
+  },
+  "304": "null"
+ },
+ "GET /repos/*/*/pulls/*/commits": {
+  "200": [
+   {
+    "author": {
+     "gravatar_id": "text",
+     "html_url": "text",
+     "id": "number",
+     "login": "text",
+     "node_id": "text",
+     "site_admin": "bool",
+     "type": "text",
+     "url": "text",
+     "user_view_type": "text"
+    },
+    "commit": {
+     "author": {
+      "date": "text",
+      "email": "text",
+      "name": "text"
+     },
+     "comment_count": "number",
+     "committer": {
+      "date": "text",
+      "email": "text",
+      "name": "text"
+     },
+     "message": "text",
+     "tree": {
+      "sha": "text",
+      "url": "text"
+     },
+     "url": "text",
+     "verification": {
+      "payload": "null",
+      "reason": "text",
+      "signature": "null"
+     }
+    },
+    "committer": {
+     "gravatar_id": "text",
+     "html_url": "text",
+     "id": "number",
+     "login": "text",
+     "node_id": "text",
+     "site_admin": "bool",
+     "type": "text",
+     "url": "text",
+     "user_view_type": "text"
+    },
+    "html_url": "text",
+    "node_id": "text",
+    "parents": [
+     {
+      "html_url": "text",
+      "sha": "text",
+      "url": "text"
+     }
+    ],
+    "sha": "text",
+    "url": "text"
+   }
+  ]
+ },
+ "GET /repos/*/*/pulls/*/files": {
+  "200": [
+   {
+    "additions": "number",
+    "changes": "number",
+    "deletions": "number",
+    "filename": "text",
+    "patch": "text",
+    "sha": "text",
+    "status": "text"
+   }
+  ]
+ },
+ "GET /repos/*/*/rules/branches/*": {
+  "403": {
+   "message": "text",
+   "status": "text"
+  }
+ },
+ "GET /user": {
+  "200": {
+   "bio": "null",
+   "blog": "text",
+   "company": "text",
+   "created_at": "text",
+   "email": "null",
+   "followers": "number",
+   "following": "number",
+   "gravatar_id": "text",
+   "hireable": "null",
+   "html_url": "text",
+   "id": "number",
+   "location": "text",
+   "login": "text",
+   "name": "text",
+   "node_id": "text",
+   "notification_email": "null",
+   "public_gists": "number",
+   "public_repos": "number",
+   "site_admin": "bool",
+   "twitter_username": "null",
+   "type": "text",
+   "updated_at": "text",
+   "url": "text",
+   "user_view_type": "text"
+  },
+  "401": {
+   "message": "text",
+   "status": "text"
+  }
+ },
+ "PUT /repos/*/*/pulls/*/merge-async": {
+  "400": {
+   "details": {
+    "message": "text"
+   },
+   "status": "text"
+  }
+ },
+ "graphql AboutRepo": {
+  "200": {
+   "data": {
+    "repository": {
+     "defaultBranchRef": {
+      "name": "text"
+     },
+     "pullRequestTemplates": [
+      {
+       "body": "text",
+       "filename": "text"
+      }
+     ],
+     "pullRequests": {
+      "nodes": "list"
+     },
+     "visibility": "text"
+    }
+   }
+  }
+ },
+ "graphql CodeOwners": {
+  "200": {
+   "data": {
+    "repository": {
+     "pullRequest": {
+      "author": {
+       "__typename": "text",
+       "login": "text"
+      },
+      "baseRef": {
+       "target": {
+        "docs": "null",
+        "github": {
+         "mode": "number",
+         "object": {
+          "isTruncated": "bool",
+          "text": "text"
+         }
+        },
+        "root": "null"
+       }
+      }
+     }
+    }
+   },
+   "errors": [
+    {
+     "locations": [
+      {
+       "column": "number",
+       "line": "number"
+      }
+     ],
+     "message": "text",
+     "path": [
+      "text"
+     ],
+     "type": "text"
+    }
+   ]
+  }
+ },
+ "graphql Issues": {
+  "200": {
+   "data": {
+    "repository": {
+     "hasIssuesEnabled": "bool",
+     "issues": {
+      "nodes": [
+       {
+        "assignedActors": {
+         "nodes": "list"
+        },
+        "closedAt": "null",
+        "createdAt": "text",
+        "id": "text",
+        "issueType": "null",
+        "labels": {
+         "nodes": "list"
+        },
+        "milestone": "null",
+        "number": "number",
+        "parent": "null",
+        "state": "text",
+        "stateReason": "null",
+        "status": {
+         "category": {
+          "key": "text",
+          "state": "text"
+         },
+         "id": "text",
+         "name": "text"
+        },
+        "title": "text",
+        "updatedAt": "text"
+       }
+      ],
+      "pageInfo": {
+       "endCursor": "null or text",
+       "hasNextPage": "bool"
+      }
+     },
+     "nameWithOwner": "text",
+     "planningStatuses": {
+      "nodes": [
+       {
+        "category": {
+         "key": "text",
+         "state": "text"
+        },
+        "id": "text",
+        "name": "text"
+       }
+      ]
+     }
+    }
+   }
+  }
+ },
+ "graphql MergePlan": {
+  "200": {
+   "data": {
+    "repository": {
+     "deleteBranchOnMerge": "bool",
+     "mergeCommitAllowed": "bool",
+     "pullRequest": {
+      "baseRefName": "text",
+      "headRefOid": "text",
+      "isMergeQueueEnabled": "bool",
+      "mergeBody": "text",
+      "mergeTitle": "text",
+      "squashBody": "text",
+      "squashTitle": "text",
+      "stack": "null"
+     },
+     "rebaseMergeAllowed": "bool",
+     "squashMergeAllowed": "bool",
+     "viewerDefaultMergeMethod": "text"
+    }
+   }
+  }
+ },
+ "graphql OpenPrs": {
+  "200": {
+   "data": {
+    "repository": {
+     "defaultBranchRef": {
+      "name": "text"
+     },
+     "pullRequests": {
+      "nodes": [
+       {
+        "author": {
+         "__typename": "text",
+         "databaseId": "number",
+         "login": "text"
+        },
+        "baseRefName": "text",
+        "body": "text",
+        "closedAt": "null",
+        "commits": {
+         "nodes": [
+          {
+           "commit": {
+            "oid": "text",
+            "statusCheckRollup": "null"
+           }
+          }
+         ]
+        },
+        "headRefName": "text",
+        "headRefOid": "text",
+        "headRepositoryOwner": {
+         "login": "text"
+        },
+        "isCrossRepository": "bool",
+        "isDraft": "bool",
+        "isInMergeQueue": "bool",
+        "isMergeQueueEnabled": "bool",
+        "latestOpinionatedReviews": {
+         "nodes": "list",
+         "totalCount": "number"
+        },
+        "mergeStateStatus": "text",
+        "mergeable": "text",
+        "mergedAt": "null",
+        "number": "number",
+        "reviewDecision": "null",
+        "reviewRequests": {
+         "nodes": "list",
+         "totalCount": "number"
+        },
+        "reviewThreads": {
+         "nodes": [
+          {
+           "isResolved": "bool"
+          }
+         ],
+         "totalCount": "number"
+        },
+        "state": "text",
+        "title": "text",
+        "updatedAt": "text",
+        "url": "text"
+       }
+      ],
+      "pageInfo": {
+       "endCursor": "text",
+       "hasNextPage": "bool"
+      }
+     },
+     "viewerPermission": "text"
+    }
+   }
+  }
+ },
+ "graphql PrTexts": {
+  "200": {
+   "data": {
+    "repository": {
+     "or": [
+      "null"
+     ],
+     "this": {
+      "pullRequest": {
+       "or": [
+        "null"
+       ],
+       "this": {
+        "body": "text",
+        "title": "text"
+       }
+      }
+     }
+    }
+   },
+   "errors": [
+    {
+     "locations": [
+      {
+       "column": "number",
+       "line": "number"
+      }
+     ],
+     "message": "text",
+     "path": [
+      "text"
+     ],
+     "type": "text"
+    }
+   ]
+  }
+ },
+ "graphql ProjectFields": {
+  "200": {
+   "data": {
+    "repositoryOwner": {
+     "__typename": "text",
+     "planningStatuses": {
+      "nodes": [
+       {
+        "category": {
+         "key": "text",
+         "state": "text"
+        },
+        "id": "text",
+        "name": "text"
+       }
+      ]
+     },
+     "projectV2": {
+      "fields": {
+       "nodes": [
+        {
+         "dataType": "text",
+         "id": "text",
+         "name": "text",
+         "options": [
+          {
+           "id": "text",
+           "name": "text"
+          }
+         ]
+        }
+       ]
+      },
+      "id": "text",
+      "viewerCanUpdate": "bool"
+     }
+    }
+   }
+  }
+ },
+ "graphql ProjectItems": {
+  "200": {
+   "data": {
+    "repositoryOwner": {
+     "projectV2": {
+      "estimate": {
+       "id": "text"
+      },
+      "items": {
+       "nodes": [
+        {
+         "content": {
+          "__typename": "text",
+          "assignedActors": {
+           "nodes": [
+            {
+             "__typename": "text",
+             "databaseId": "number",
+             "login": "text"
+            }
+           ]
+          },
+          "closedAt": "null or text",
+          "createdAt": "text",
+          "id": "text",
+          "issueType": "null",
+          "labels": {
+           "nodes": [
+            {
+             "name": "text"
+            }
+           ]
+          },
+          "milestone": "null",
+          "number": "number",
+          "parent": "null",
+          "repository": {
+           "nameWithOwner": "text"
+          },
+          "state": "text",
+          "stateReason": "null or text",
+          "status": {
+           "category": {
+            "key": "text",
+            "state": "text"
+           },
+           "id": "text",
+           "name": "text"
+          },
+          "title": "text",
+          "updatedAt": "text"
+         },
+         "estimate": {
+          "or": [
+           "null"
+          ],
+          "this": {
+           "number": "number"
+          }
+         },
+         "id": "text",
+         "sprint": {
+          "or": [
+           "null"
+          ],
+          "this": {
+           "duration": "number",
+           "iterationId": "text",
+           "startDate": "text",
+           "title": "text"
+          }
+         },
+         "status": {
+          "name": "text",
+          "optionId": "text"
+         },
+         "type": "text"
+        }
+       ],
+       "pageInfo": {
+        "endCursor": "text",
+        "hasNextPage": "bool"
+       },
+       "totalCount": "number"
+      },
+      "sprint": {
+       "id": "text"
+      },
+      "status": {
+       "id": "text"
+      }
+     }
+    }
+   }
+  }
+ },
+ "graphql Protection": {
+  "200": {
+   "data": {
+    "repository": {
+     "ref": {
+      "refUpdateRule": "null"
+     }
+    }
+   }
+  }
+ },
+ "graphql RepoRoot": {
+  "200": {
+   "data": {
+    "repository": {
+     "agents": {
+      "isTruncated": "bool",
+      "text": "text"
+     },
+     "claude": {
+      "isTruncated": "bool",
+      "text": "text"
+     },
+     "defaultBranchRef": {
+      "name": "text",
+      "target": {
+       "oid": "text"
+      }
+     },
+     "gemini": "null",
+     "inFolder": "null",
+     "inRoot": "null",
+     "root": {
+      "entries": [
+       {
+        "name": "text",
+        "type": "text"
+       }
+      ]
+     }
+    }
+   }
+  }
+ },
+ "graphql Talk": {
+  "200": {
+   "data": {
+    "repository": {
+     "pullRequest": {
+      "author": {
+       "__typename": "text",
+       "databaseId": "number",
+       "login": "text"
+      },
+      "comments": {
+       "nodes": "list",
+       "pageInfo": {
+        "endCursor": "null",
+        "hasNextPage": "bool"
+       },
+       "totalCount": "number"
+      },
+      "headRefOid": "text",
+      "reviewRequests": {
+       "nodes": "list",
+       "totalCount": "number"
+      },
+      "reviews": {
+       "nodes": [
+        {
+         "author": {
+          "__typename": "text",
+          "databaseId": "number",
+          "login": "text"
+         },
+         "body": "text",
+         "commit": {
+          "oid": "text"
+         },
+         "copilotCodeReviewEffort": "null",
+         "createdAt": "text",
+         "editor": "null",
+         "id": "text",
+         "isCopilotCodeReview": "bool",
+         "lastEditedAt": "null",
+         "state": "text",
+         "submittedAt": "text"
+        }
+       ],
+       "pageInfo": {
+        "endCursor": "null or text",
+        "hasNextPage": "bool"
+       },
+       "totalCount": "number"
+      },
+      "threads": {
+       "nodes": [
+        {
+         "comments": {
+          "nodes": [
+           {
+            "author": {
+             "__typename": "text",
+             "databaseId": "number",
+             "login": "text"
+            },
+            "body": "text",
+            "createdAt": "text",
+            "diffHunk": "text",
+            "editor": "null",
+            "id": "text",
+            "isCopilotCodeReview": "bool",
+            "lastEditedAt": "null",
+            "publishedAt": "text",
+            "state": "text"
+           }
+          ],
+          "totalCount": "number"
+         },
+         "diffSide": "text",
+         "id": "text",
+         "isOutdated": "bool",
+         "isResolved": "bool",
+         "line": "number",
+         "originalLine": "number",
+         "originalStartLine": "null",
+         "path": "text",
+         "startDiffSide": "null",
+         "subjectType": "text",
+         "viewerCanReply": "bool",
+         "viewerCanResolve": "bool",
+         "viewerCanUnresolve": "bool"
+        }
+       ],
+       "pageInfo": {
+        "endCursor": "null or text",
+        "hasNextPage": "bool"
+       },
+       "totalCount": "number"
+      }
+     }
+    }
+   }
+  }
+ },
+ "graphql WholeIssue": {
+  "200": {
+   "data": {
+    "repository": {
+     "isArchived": "bool",
+     "issue": {
+      "author": {
+       "__typename": "text",
+       "databaseId": "number",
+       "login": "text"
+      },
+      "authorAssociation": "text",
+      "blockedBy": {
+       "nodes": "list",
+       "totalCount": "number"
+      },
+      "blocking": {
+       "nodes": "list",
+       "totalCount": "number"
+      },
+      "body": "text",
+      "comments": {
+       "nodes": "list",
+       "pageInfo": {
+        "hasPreviousPage": "bool",
+        "startCursor": "null"
+       },
+       "totalCount": "number"
+      },
+      "duplicateOf": "null",
+      "lastEditedAt": "null",
+      "locked": "bool",
+      "number": "number",
+      "relatesTo": {
+       "nodes": "list",
+       "totalCount": "number"
+      },
+      "repository": {
+       "nameWithOwner": "text"
+      },
+      "subIssues": {
+       "nodes": "list",
+       "totalCount": "number"
+      },
+      "timelineItems": {
+       "nodes": "list",
+       "pageInfo": {
+        "hasNextPage": "bool"
+       }
+      },
+      "title": "text",
+      "updatedAt": "text",
+      "url": "text",
+      "userContentEdits": {
+       "nodes": "list",
+       "pageInfo": {
+        "hasNextPage": "bool"
+       }
+      },
+      "viewerDidAuthor": "bool"
+     },
+     "viewerPermission": "text"
+    }
+   }
+  }
+ },
+ "graphql WholePr": {
+  "200": {
+   "data": {
+    "repository": {
+     "defaultBranchRef": {
+      "name": "text"
+     },
+     "pullRequest": {
+      "asked": {
+       "nodes": "list"
+      },
+      "at": "text",
+      "author": {
+       "__typename": "text",
+       "databaseId": "number",
+       "login": "text"
+      },
+      "baseRefName": "text",
+      "body": "text",
+      "closedAt": "null",
+      "comments": {
+       "nodes": "list",
+       "pageInfo": {
+        "endCursor": "null",
+        "hasNextPage": "bool"
+       },
+       "totalCount": "number"
+      },
+      "files": {
+       "nodes": [
+        {
+         "changeType": "text",
+         "path": "text"
+        }
+       ],
+       "pageInfo": {
+        "endCursor": "text",
+        "hasNextPage": "bool"
+       },
+       "totalCount": "number"
+      },
+      "headRef": {
+       "associatedPullRequests": {
+        "totalCount": "number"
+       }
+      },
+      "headRefName": "text",
+      "headRefOid": "text",
+      "headRepositoryOwner": {
+       "login": "text"
+      },
+      "isCrossRepository": "bool",
+      "isDraft": "bool",
+      "isInMergeQueue": "bool",
+      "isMergeQueueEnabled": "bool",
+      "latestOpinionatedReviews": {
+       "nodes": "list",
+       "totalCount": "number"
+      },
+      "mergeStateStatus": "text",
+      "mergeable": "text",
+      "mergedAt": "null",
+      "newest": {
+       "nodes": [
+        {
+         "commit": {
+          "checkSuites": {
+           "nodes": "list",
+           "pageInfo": {
+            "endCursor": "null",
+            "hasNextPage": "bool"
+           },
+           "totalCount": "number"
+          },
+          "oid": "text",
+          "statusCheckRollup": "null"
+         }
+        }
+       ]
+      },
+      "number": "number",
+      "reviewDecision": "null",
+      "reviewRequests": {
+       "nodes": "list",
+       "totalCount": "number"
+      },
+      "reviewThreads": {
+       "nodes": [
+        {
+         "isResolved": "bool"
+        }
+       ],
+       "totalCount": "number"
+      },
+      "reviews": {
+       "nodes": [
+        {
+         "author": {
+          "__typename": "text",
+          "databaseId": "number",
+          "login": "text"
+         },
+         "body": "text",
+         "commit": {
+          "oid": "text"
+         },
+         "copilotCodeReviewEffort": "null",
+         "createdAt": "text",
+         "editor": "null",
+         "id": "text",
+         "isCopilotCodeReview": "bool",
+         "lastEditedAt": "null",
+         "state": "text",
+         "submittedAt": "text"
+        }
+       ],
+       "pageInfo": {
+        "endCursor": "null or text",
+        "hasNextPage": "bool"
+       },
+       "totalCount": "number"
+      },
+      "signatures": {
+       "nodes": [
+        {
+         "commit": {
+          "signature": "null"
+         }
+        }
+       ],
+       "totalCount": "number"
+      },
+      "state": "text",
+      "threads": {
+       "nodes": [
+        {
+         "comments": {
+          "nodes": [
+           {
+            "author": {
+             "__typename": "text",
+             "databaseId": "number",
+             "login": "text"
+            },
+            "body": "text",
+            "createdAt": "text",
+            "diffHunk": "text",
+            "editor": "null",
+            "id": "text",
+            "isCopilotCodeReview": "bool",
+            "lastEditedAt": "null",
+            "publishedAt": "text",
+            "state": "text"
+           }
+          ],
+          "totalCount": "number"
+         },
+         "diffSide": "text",
+         "id": "text",
+         "isOutdated": "bool",
+         "isResolved": "bool",
+         "line": "number",
+         "originalLine": "number",
+         "originalStartLine": "null",
+         "path": "text",
+         "startDiffSide": "null",
+         "subjectType": "text",
+         "viewerCanReply": "bool",
+         "viewerCanResolve": "bool",
+         "viewerCanUnresolve": "bool"
+        }
+       ],
+       "pageInfo": {
+        "endCursor": "null or text",
+        "hasNextPage": "bool"
+       },
+       "totalCount": "number"
+      },
+      "title": "text",
+      "updatedAt": "text",
+      "url": "text"
+     },
+     "viewerPermission": "text"
+    }
+   }
+  }
+ },
+ "graphql WorkflowFiles": {
+  "200": {
+   "data": {
+    "repository": {
+     "object": {
+      "entries": [
+       {
+        "object": {
+         "isTruncated": "bool",
+         "text": "text"
+        },
+        "path": "text"
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

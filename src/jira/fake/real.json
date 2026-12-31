@@ -1,0 +1,894 @@
+{
+ "GET /rest/agile/1.0/board/*/configuration": {
+  "200": {
+   "columnConfig": {
+    "columns": [
+     {
+      "name": "text",
+      "statuses": [
+       {
+        "id": "text",
+        "self": "text"
+       }
+      ]
+     }
+    ],
+    "constraintType": "text"
+   },
+   "estimation": {
+    "field": {
+     "displayName": "text",
+     "fieldId": "text"
+    },
+    "type": "text"
+   },
+   "filter": {
+    "id": "text",
+    "self": "text"
+   },
+   "id": "number",
+   "location": {
+    "id": "text",
+    "key": "text",
+    "name": "text",
+    "self": "text",
+    "type": "text"
+   },
+   "name": "text",
+   "ranking": {
+    "rankCustomFieldId": "number"
+   },
+   "self": "text",
+   "type": "text"
+  }
+ },
+ "GET /rest/agile/1.0/board/*/features": {
+  "200": {
+   "features": [
+    {
+     "boardId": "number",
+     "feature": "text",
+     "featureCategory": "text",
+     "imageUri": "text",
+     "isToggleLocked": "bool",
+     "learnMoreLink": "text",
+     "localisedDescription": "text",
+     "localisedName": "text",
+     "permissibleEstimationTypes": "list",
+     "prerequisites": [
+      "text"
+     ],
+     "state": "text",
+     "toggleLocked": "bool"
+    }
+   ]
+  }
+ },
+ "GET /rest/agile/1.0/board/*/sprint": {
+  "200": {
+   "isLast": "bool",
+   "maxResults": "number",
+   "startAt": "number",
+   "total": "number",
+   "values": [
+    {
+     "createdDate": "text",
+     "endDate": "text",
+     "goal": "text",
+     "id": "number",
+     "name": "text",
+     "originBoardId": "number",
+     "self": "text",
+     "startDate": "text",
+     "state": "text"
+    }
+   ]
+  }
+ },
+ "GET /rest/agile/1.0/sprint/*": {
+  "200": {
+   "autoManaged": "text",
+   "createdDate": "text",
+   "endDate": "text",
+   "goal": "text",
+   "id": "number",
+   "name": "text",
+   "originBoardId": "number",
+   "self": "text",
+   "startDate": "text",
+   "state": "text"
+  }
+ },
+ "GET /rest/api/3/configuration": {
+  "200": {
+   "attachmentsEnabled": "bool",
+   "issueLinkingEnabled": "bool",
+   "subTasksEnabled": "bool",
+   "timeTrackingConfiguration": {
+    "defaultUnit": "text",
+    "timeFormat": "text",
+    "workingDaysPerWeek": "number",
+    "workingHoursPerDay": "number"
+   },
+   "timeTrackingEnabled": "bool",
+   "unassignedIssuesAllowed": "bool",
+   "votingEnabled": "bool",
+   "watchingEnabled": "bool"
+  }
+ },
+ "GET /rest/api/3/issue/*": {
+  "200": {
+   "expand": "text",
+   "fields": {
+    "attachment": "list",
+    "description": {
+     "content": [
+      {
+       "content": [
+        {
+         "content": [
+          {
+           "content": [
+            {
+             "marks": [
+              {
+               "type": "text"
+              }
+             ],
+             "text": "text",
+             "type": "text"
+            }
+           ],
+           "type": "text"
+          }
+         ],
+         "marks": [
+          {
+           "type": "text"
+          }
+         ],
+         "text": "text",
+         "type": "text"
+        }
+       ],
+       "type": "text"
+      }
+     ],
+     "type": "text",
+     "version": "number"
+    },
+    "issuelinks": "list",
+    "issuetype": {
+     "avatarId": "number",
+     "description": "text",
+     "entityId": "text",
+     "hierarchyLevel": "number",
+     "iconUrl": "text",
+     "id": "text",
+     "name": "text",
+     "self": "text",
+     "subtask": "bool"
+    },
+    "project": {
+     "avatarUrls": {
+      "NxN": "text"
+     },
+     "id": "text",
+     "key": "text",
+     "name": "text",
+     "projectTypeKey": "text",
+     "self": "text",
+     "simplified": "bool"
+    },
+    "status": {
+     "description": "text",
+     "iconUrl": "text",
+     "id": "text",
+     "name": "text",
+     "self": "text",
+     "statusCategory": {
+      "colorName": "text",
+      "id": "number",
+      "key": "text",
+      "name": "text",
+      "self": "text"
+     }
+    },
+    "subtasks": "list",
+    "summary": "text",
+    "updated": "text"
+   },
+   "id": "text",
+   "key": "text",
+   "self": "text"
+  },
+  "404": {
+   "errorMessages": [
+    "text"
+   ],
+   "errors": {}
+  }
+ },
+ "GET /rest/api/3/issue/*/comment": {
+  "200": {
+   "comments": [
+    {
+     "author": {
+      "accountId": "text",
+      "accountType": "text",
+      "active": "bool",
+      "avatarUrls": {
+       "NxN": "text"
+      },
+      "displayName": "text",
+      "emailAddress": "text",
+      "self": "text",
+      "timeZone": "text"
+     },
+     "body": {
+      "content": [
+       {
+        "content": [
+         {
+          "marks": [
+           {
+            "type": "text"
+           }
+          ],
+          "text": "text",
+          "type": "text"
+         }
+        ],
+        "type": "text"
+       }
+      ],
+      "type": "text",
+      "version": "number"
+     },
+     "created": "text",
+     "id": "text",
+     "jsdPublic": "bool",
+     "self": "text",
+     "updateAuthor": {
+      "accountId": "text",
+      "accountType": "text",
+      "active": "bool",
+      "avatarUrls": {
+       "NxN": "text"
+      },
+      "displayName": "text",
+      "emailAddress": "text",
+      "self": "text",
+      "timeZone": "text"
+     },
+     "updated": "text"
+    }
+   ],
+   "maxResults": "number",
+   "startAt": "number",
+   "total": "number"
+  },
+  "404": {
+   "errorMessages": [
+    "text"
+   ],
+   "errors": {}
+  }
+ },
+ "GET /rest/api/3/issue/*/transitions": {
+  "200": {
+   "expand": "text",
+   "transitions": [
+    {
+     "fields": {},
+     "hasScreen": "bool",
+     "id": "text",
+     "isAvailable": "bool",
+     "isConditional": "bool",
+     "isGlobal": "bool",
+     "isInitial": "bool",
+     "isLooped": "bool",
+     "name": "text",
+     "to": {
+      "description": "text",
+      "iconUrl": "text",
+      "id": "text",
+      "name": "text",
+      "self": "text",
+      "statusCategory": {
+       "colorName": "text",
+       "id": "number",
+       "key": "text",
+       "name": "text",
+       "self": "text"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "GET /rest/api/3/issue/createmeta/*/issuetypes": {
+  "200": {
+   "issueTypes": [
+    {
+     "description": "text",
+     "hierarchyLevel": "number",
+     "iconUrl": "text",
+     "id": "text",
+     "name": "text",
+     "scope": {
+      "project": {
+       "id": "text"
+      },
+      "type": "text"
+     },
+     "self": "text",
+     "subtask": "bool",
+     "untranslatedName": "text"
+    }
+   ],
+   "maxResults": "number",
+   "startAt": "number",
+   "total": "number"
+  }
+ },
+ "GET /rest/api/3/issue/createmeta/*/issuetypes/*": {
+  "200": {
+   "fields": [
+    {
+     "autoCompleteUrl": "text",
+     "fieldId": "text",
+     "hasDefaultValue": "bool",
+     "key": "text",
+     "name": "text",
+     "operations": [
+      "text"
+     ],
+     "required": "bool",
+     "schema": {
+      "configuration": {},
+      "custom": "text",
+      "customId": "number",
+      "items": "text",
+      "system": "text",
+      "type": "text"
+     }
+    }
+   ],
+   "maxResults": "number",
+   "startAt": "number",
+   "total": "number"
+  }
+ },
+ "GET /rest/api/3/mypermissions": {
+  "200": {
+   "permissions": {
+    "ADD_COMMENTS": {
+     "description": "text",
+     "havePermission": "bool",
+     "id": "text",
+     "key": "text",
+     "name": "text",
+     "type": "text"
+    },
+    "BROWSE_PROJECTS": {
+     "description": "text",
+     "havePermission": "bool",
+     "id": "text",
+     "key": "text",
+     "name": "text",
+     "type": "text"
+    },
+    "EDIT_ISSUES": {
+     "description": "text",
+     "havePermission": "bool",
+     "id": "text",
+     "key": "text",
+     "name": "text",
+     "type": "text"
+    },
+    "MANAGE_SPRINTS_PERMISSION": {
+     "description": "text",
+     "havePermission": "bool",
+     "id": "text",
+     "key": "text",
+     "name": "text",
+     "type": "text"
+    },
+    "SCHEDULE_ISSUES": {
+     "description": "text",
+     "havePermission": "bool",
+     "id": "text",
+     "key": "text",
+     "name": "text",
+     "type": "text"
+    },
+    "TRANSITION_ISSUES": {
+     "description": "text",
+     "havePermission": "bool",
+     "id": "text",
+     "key": "text",
+     "name": "text",
+     "type": "text"
+    }
+   }
+  }
+ },
+ "GET /rest/api/3/myself": {
+  "200": {
+   "accountId": "text",
+   "accountType": "text",
+   "active": "bool",
+   "avatarUrls": {
+    "NxN": "text"
+   },
+   "displayName": "text",
+   "emailAddress": "text",
+   "expand": "text",
+   "groups": {
+    "items": "list",
+    "size": "number"
+   },
+   "locale": "text",
+   "self": "text",
+   "timeZone": "text"
+  },
+  "401": "null"
+ },
+ "GET /rest/api/3/project/*/statuses": {
+  "200": [
+   {
+    "id": "text",
+    "name": "text",
+    "self": "text",
+    "statuses": [
+     {
+      "description": "text",
+      "iconUrl": "text",
+      "id": "text",
+      "name": "text",
+      "scope": {
+       "project": {
+        "id": "text"
+       },
+       "type": "text"
+      },
+      "self": "text",
+      "statusCategory": {
+       "colorName": "text",
+       "id": "number",
+       "key": "text",
+       "name": "text",
+       "self": "text"
+      },
+      "untranslatedName": "text"
+     }
+    ],
+    "subtask": "bool"
+   }
+  ]
+ },
+ "GET /rest/api/3/user/assignable/search": {
+  "200": [
+   {
+    "accountId": "text",
+    "accountType": "text",
+    "active": "bool",
+    "appType": "text",
+    "avatarUrls": {
+     "NxN": "text"
+    },
+    "displayName": "text",
+    "emailAddress": "text",
+    "guest": "bool",
+    "locale": "text",
+    "self": "text",
+    "timeZone": "text"
+   }
+  ]
+ },
+ "GET /rest/software/1.0/board/*/backlog": {
+  "200": {
+   "expand": "text",
+   "isLast": "bool",
+   "issues": [
+    {
+     "expand": "text",
+     "fields": {
+      "assignee": "null",
+      "customfield_*": "null or number",
+      "issuetype": {
+       "avatarId": "number",
+       "description": "text",
+       "entityId": "text",
+       "hierarchyLevel": "number",
+       "iconUrl": "text",
+       "id": "text",
+       "name": "text",
+       "self": "text",
+       "subtask": "bool"
+      },
+      "parent": {
+       "fields": {
+        "issuetype": {
+         "avatarId": "number",
+         "description": "text",
+         "entityId": "text",
+         "hierarchyLevel": "number",
+         "iconUrl": "text",
+         "id": "text",
+         "name": "text",
+         "self": "text",
+         "subtask": "bool"
+        },
+        "priority": {
+         "iconUrl": "text",
+         "id": "text",
+         "name": "text",
+         "self": "text"
+        },
+        "status": {
+         "description": "text",
+         "iconUrl": "text",
+         "id": "text",
+         "name": "text",
+         "self": "text",
+         "statusCategory": {
+          "colorName": "text",
+          "id": "number",
+          "key": "text",
+          "name": "text",
+          "self": "text"
+         }
+        },
+        "summary": "text"
+       },
+       "id": "text",
+       "key": "text",
+       "self": "text"
+      },
+      "status": {
+       "description": "text",
+       "iconUrl": "text",
+       "id": "text",
+       "name": "text",
+       "self": "text",
+       "statusCategory": {
+        "colorName": "text",
+        "id": "number",
+        "key": "text",
+        "name": "text",
+        "self": "text"
+       }
+      },
+      "summary": "text",
+      "updated": "text"
+     },
+     "id": "text",
+     "key": "text",
+     "self": "text"
+    }
+   ]
+  }
+ },
+ "GET /rest/software/1.0/board/*/sprint/*/issue": {
+  "200": {
+   "expand": "text",
+   "isLast": "bool",
+   "issues": [
+    {
+     "expand": "text",
+     "fields": {
+      "assignee": {
+       "or": [
+        "null"
+       ],
+       "this": {
+        "accountId": "text",
+        "accountType": "text",
+        "active": "bool",
+        "avatarUrls": {
+         "NxN": "text"
+        },
+        "displayName": "text",
+        "emailAddress": "text",
+        "self": "text",
+        "timeZone": "text"
+       }
+      },
+      "customfield_*": "null or number",
+      "issuetype": {
+       "avatarId": "number",
+       "description": "text",
+       "entityId": "text",
+       "hierarchyLevel": "number",
+       "iconUrl": "text",
+       "id": "text",
+       "name": "text",
+       "self": "text",
+       "subtask": "bool"
+      },
+      "parent": {
+       "fields": {
+        "issuetype": {
+         "avatarId": "number",
+         "description": "text",
+         "entityId": "text",
+         "hierarchyLevel": "number",
+         "iconUrl": "text",
+         "id": "text",
+         "name": "text",
+         "self": "text",
+         "subtask": "bool"
+        },
+        "priority": {
+         "iconUrl": "text",
+         "id": "text",
+         "name": "text",
+         "self": "text"
+        },
+        "status": {
+         "description": "text",
+         "iconUrl": "text",
+         "id": "text",
+         "name": "text",
+         "self": "text",
+         "statusCategory": {
+          "colorName": "text",
+          "id": "number",
+          "key": "text",
+          "name": "text",
+          "self": "text"
+         }
+        },
+        "summary": "text"
+       },
+       "id": "text",
+       "key": "text",
+       "self": "text"
+      },
+      "status": {
+       "description": "text",
+       "iconUrl": "text",
+       "id": "text",
+       "name": "text",
+       "self": "text",
+       "statusCategory": {
+        "colorName": "text",
+        "id": "number",
+        "key": "text",
+        "name": "text",
+        "self": "text"
+       }
+      },
+      "summary": "text",
+      "updated": "text"
+     },
+     "id": "text",
+     "key": "text",
+     "self": "text"
+    }
+   ]
+  }
+ },
+ "POST /rest/api/3/issue": {
+  "201": {
+   "id": "text",
+   "key": "text",
+   "self": "text"
+  },
+  "400": {
+   "errorMessages": [
+    "text"
+   ],
+   "errors": {}
+  }
+ },
+ "POST /rest/api/3/issue/*/comment": {
+  "201": {
+   "author": {
+    "accountId": "text",
+    "accountType": "text",
+    "active": "bool",
+    "avatarUrls": {
+     "NxN": "text"
+    },
+    "displayName": "text",
+    "emailAddress": "text",
+    "self": "text",
+    "timeZone": "text"
+   },
+   "body": {
+    "content": [
+     {
+      "content": [
+       {
+        "marks": [
+         {
+          "type": "text"
+         }
+        ],
+        "text": "text",
+        "type": "text"
+       }
+      ],
+      "type": "text"
+     }
+    ],
+    "type": "text",
+    "version": "number"
+   },
+   "created": "text",
+   "id": "text",
+   "jsdPublic": "bool",
+   "self": "text",
+   "updateAuthor": {
+    "accountId": "text",
+    "accountType": "text",
+    "active": "bool",
+    "avatarUrls": {
+     "NxN": "text"
+    },
+    "displayName": "text",
+    "emailAddress": "text",
+    "self": "text",
+    "timeZone": "text"
+   },
+   "updated": "text"
+  }
+ },
+ "POST /rest/api/3/issue/*/transitions": {
+  "204": "null",
+  "400": {
+   "errorMessages": [
+    "text"
+   ],
+   "errors": {}
+  }
+ },
+ "POST /rest/api/3/issue/*/worklog": {
+  "201": {
+   "author": {
+    "accountId": "text",
+    "accountType": "text",
+    "active": "bool",
+    "avatarUrls": {
+     "NxN": "text"
+    },
+    "displayName": "text",
+    "emailAddress": "text",
+    "self": "text",
+    "timeZone": "text"
+   },
+   "comment": {
+    "content": [
+     {
+      "content": [
+       {
+        "text": "text",
+        "type": "text"
+       }
+      ],
+      "type": "text"
+     }
+    ],
+    "type": "text",
+    "version": "number"
+   },
+   "created": "text",
+   "id": "text",
+   "issueId": "text",
+   "self": "text",
+   "started": "text",
+   "timeSpent": "text",
+   "timeSpentSeconds": "number",
+   "updateAuthor": {
+    "accountId": "text",
+    "accountType": "text",
+    "active": "bool",
+    "avatarUrls": {
+     "NxN": "text"
+    },
+    "displayName": "text",
+    "emailAddress": "text",
+    "self": "text",
+    "timeZone": "text"
+   },
+   "updated": "text"
+  }
+ },
+ "POST /rest/api/3/issue/bulkfetch": {
+  "200": {
+   "expand": "text",
+   "issueErrors": "list",
+   "issues": [
+    {
+     "expand": "text",
+     "fields": {
+      "issuetype": {
+       "avatarId": "number",
+       "description": "text",
+       "entityId": "text",
+       "hierarchyLevel": "number",
+       "iconUrl": "text",
+       "id": "text",
+       "name": "text",
+       "self": "text",
+       "subtask": "bool"
+      },
+      "parent": {
+       "fields": {
+        "issuetype": {
+         "avatarId": "number",
+         "description": "text",
+         "entityId": "text",
+         "hierarchyLevel": "number",
+         "iconUrl": "text",
+         "id": "text",
+         "name": "text",
+         "self": "text",
+         "subtask": "bool"
+        },
+        "priority": {
+         "iconUrl": "text",
+         "id": "text",
+         "name": "text",
+         "self": "text"
+        },
+        "status": {
+         "description": "text",
+         "iconUrl": "text",
+         "id": "text",
+         "name": "text",
+         "self": "text",
+         "statusCategory": {
+          "colorName": "text",
+          "id": "number",
+          "key": "text",
+          "name": "text",
+          "self": "text"
+         }
+        },
+        "summary": "text"
+       },
+       "id": "text",
+       "key": "text",
+       "self": "text"
+      },
+      "status": {
+       "description": "text",
+       "iconUrl": "text",
+       "id": "text",
+       "name": "text",
+       "self": "text",
+       "statusCategory": {
+        "colorName": "text",
+        "id": "number",
+        "key": "text",
+        "name": "text",
+        "self": "text"
+       }
+      },
+      "summary": "text"
+     },
+     "id": "text",
+     "key": "text",
+     "self": "text"
+    }
+   ]
+  }
+ },
+ "POST /rest/api/3/search/jql": {
+  "200": {
+   "isLast": "bool",
+   "issues": [
+    {
+     "id": "text"
+    }
+   ]
+  }
+ },
+ "PUT /rest/agile/1.0/issue/rank": {
+  "204": "null"
+ }
+}

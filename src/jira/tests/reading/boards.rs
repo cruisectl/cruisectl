@@ -208,6 +208,7 @@ async fn an_unknown_field_type_does_not_lose_the_story() {
         json!({"a": {}}),
     ] {
         let mut data = Data::scrum();
+        data.is_strange = true;
         for field in ["issuetype", "status", "assignee", "parent", "summary"] {
             data.set(1, field, odd.clone());
         }
