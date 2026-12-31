@@ -28,6 +28,7 @@ use rustix::process::{
 use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP};
 
 use super::hand_over::{receive, send};
+use super::own_git::OwnGit;
 #[cfg(target_os = "macos")]
 use crate::family::memory_of;
 
@@ -160,6 +161,7 @@ pub(super) struct Hold {
     writer: Option<OwnedFd>,
     most: Option<u64>,
     is_full: Arc<AtomicBool>,
+    git: Option<OwnGit>,
 }
 
 impl Hold {
@@ -176,7 +178,13 @@ impl Hold {
             writer: writer.map(OwnedFd::from),
             most,
             is_full: Arc::default(),
+            git: None,
         })
+    }
+
+    /// Leaves this there until all have ended.
+    pub fn keep(&mut self, git: OwnGit) {
+        self.git = Some(git);
     }
 
     /// The input of the holder. It is there only once.
@@ -214,6 +222,7 @@ impl Hold {
             nobody_is_left: false,
             is_gone: false,
             is_full: self.is_full,
+            _git: self.git,
         })
     }
 }
@@ -225,6 +234,7 @@ pub(super) struct Held {
     nobody_is_left: bool,
     is_gone: bool,
     is_full: Arc<AtomicBool>,
+    _git: Option<OwnGit>,
 }
 
 impl Held {

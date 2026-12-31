@@ -184,16 +184,40 @@ fn only_the_port_of_the_proxy_can_be_reached() {
     assert_eq!(ways(Some(4000)), [way]);
 }
 
-/// Parts of it lie on top of others, and nothing can do that here.
 #[test]
-fn an_agent_with_a_home_is_refused() {
+fn the_home_of_an_agent_can_be_changed_but_for_what_is_ours() {
     let site = Site::new();
+    for name in ["home/hooks", "own"] {
+        fs::create_dir_all(site.path(name)).expect("create");
+    }
+    fs::write(site.path("home/settings"), "").expect("write");
     let mut places = site.places();
-    places.agent_home = Some(AgentHome::new(site.path("outside")));
+    places.agent_home = Some(AgentHome {
+        own: vec![("projects", site.path("own"))],
+        empty: vec!["hooks"],
+        fixed: vec![("settings", site.path("outside/secret"))],
+        ..AgentHome::new(site.path("home"))
+    });
 
     let rules = Rules::new(&places, Access::Write, &[Path::new("/bin/sh")], None);
 
-    assert!(rules.is_err());
+    let rules = rules.expect("rules");
+    for open in ["home", "own"] {
+        let all = about(&rules, &site.path(open));
+        assert!(
+            all.iter()
+                .any(|rule| rule.starts_with("(allow file-write*")),
+            "{all:?}"
+        );
+    }
+    for ours in ["home/hooks", "home/settings"] {
+        let last = about(&rules, &site.path(ours)).pop().expect("a rule");
+        assert!(last.starts_with("(deny file-write*"), "{last}");
+    }
+    // Its text was copied into the home.
+    let (_, paths) = parts(&rules);
+    let shown = |path: &OsString| path.to_string_lossy().contains("outside");
+    assert!(!paths.iter().any(shown), "{paths:?}");
 }
 
 /// macOS prefers a rule for the exact thing that a program does, wherever it stands.

@@ -18,6 +18,7 @@ use std::ffi::OsString;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
+use super::home::AgentHome;
 use super::places::Places;
 use super::sandbox::Access;
 
@@ -140,17 +141,13 @@ pub(super) struct Rules {
 
 impl Rules {
     /// `programs` are the real paths of what is started, and `proxy` is the only port that can
-    /// be reached. An agent with a home isn't possible yet: parts of that lie on top of
-    /// others.
+    /// be reached. The home of an agent has to be laid out already.
     pub fn new(
         places: &Places,
         access: Access,
         programs: &[&Path],
         proxy: Option<u16>,
     ) -> Result<Self, String> {
-        if places.agent_home.is_some() {
-            return Err("the home of an agent can't be shown in the sandbox of macOS yet.".into());
-        }
         let mut rules = Self {
             text: FOR_ALL.into(),
             shown: Vec::new(),
@@ -173,6 +170,9 @@ impl Rules {
         if let Some(temp) = &places.temp {
             rules.open(temp, true);
             rules.own_sockets(temp);
+        }
+        if let Some(home) = &places.agent_home {
+            rules.open_home(home)?;
         }
         if let Some(port) = proxy {
             let rule = format!("(allow network-outbound (remote tcp \"localhost:{port}\"))");
@@ -256,6 +256,32 @@ impl Rules {
         if can_write {
             self.about(path, "(allow file-write* (subpath {}))");
         }
+    }
+
+    /// What this agent has for itself lies elsewhere, and links in the home lead there.
+    fn open_home(&mut self, home: &AgentHome) -> Result<(), String> {
+        for path in &home.reads {
+            // The sandbox compares the path that a link leads to.
+            let real = path.canonicalize();
+            let real = real.map_err(|error| format!("a file can't be read: {}.", error.kind()))?;
+            self.read(&real, "subpath");
+        }
+        for path in home.written() {
+            self.open(path, true);
+            self.keep_in_place(path);
+        }
+        let fixed = home.fixed.iter().map(|(name, _)| name);
+        for name in home.empty.iter().chain(fixed) {
+            let path = home.folder.join(name);
+            keep_real(&path)?;
+            self.about(&path, "(deny file-write* file-write-unlink (subpath {}))");
+        }
+        Ok(())
+    }
+
+    /// Lets the program read this folder.
+    pub fn show(&mut self, folder: &Path) {
+        self.read(folder, "subpath");
     }
 
     fn own_sockets(&mut self, path: &Path) {

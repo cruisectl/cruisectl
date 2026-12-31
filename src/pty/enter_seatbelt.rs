@@ -9,7 +9,9 @@ use super::StartError;
 use super::holder::Hold;
 use super::leftovers::{self, VARIABLE};
 use super::network::{Direct, Network, Outside};
+use super::own_git::OwnGit;
 use super::places::Places;
+use super::program::find;
 use super::sandbox::Access;
 use super::seatbelt::{Rules, SANDBOX_EXEC};
 use super::start::Plan;
@@ -40,6 +42,10 @@ impl Plan {
             let why = "no server of this computer can be reached from it on macOS yet.";
             return Err(StartError::NoSandbox(why.into()));
         }
+        if let Some(home) = &places.agent_home {
+            home.lay_out().map_err(StartError::NoSandbox)?;
+        }
+        let git = self.own_git(places)?;
         let direct = Direct::new(hosts, outside)?;
         // Rules are about real paths, and a program is often a link to its newest version.
         self.program = self.program.canonicalize()?;
@@ -50,6 +56,9 @@ impl Plan {
         let mut rules = rules.map_err(StartError::NoSandbox)?;
         if wanted.has_terminal {
             rules.open_own_terminal();
+        }
+        if let Some(git) = &git {
+            rules.show(git.folder());
         }
         self.check(&|file| rules.sees(file), true)?;
         if let Some(direct) = direct {
@@ -72,11 +81,30 @@ impl Plan {
         } else {
             Some(most_memory(wanted.most_memory)?)
         };
-        self.hold = Some(Hold::new(wanted.has_terminal, most)?);
+        let mut hold = Hold::new(wanted.has_terminal, most)?;
+        if let Some(git) = git {
+            hold.keep(git);
+        }
+        self.hold = Some(hold);
         let value = leftovers::mark();
         self.mark = Some([VARIABLE, "=", &value].concat().into());
         self.variables.push((VARIABLE.into(), value));
         Ok(())
+    }
+
+    /// Puts a `git` that knows the Git folder of the agent before the one of the system.
+    fn own_git(&mut self, places: &Places) -> io::Result<Option<OwnGit>> {
+        let path = self.variables.iter_mut().find(|(name, _)| name == "PATH");
+        let Some((own, (_, path))) = places.git.as_ref().zip(path) else {
+            return Ok(None);
+        };
+        // Without one, the agent can't use Git either way.
+        let Ok(real) = find("git".as_ref(), Some(path), &places.folder) else {
+            return Ok(None);
+        };
+        let git = OwnGit::new(&real, own, &places.folder)?;
+        *path = format!("{}:{path}", git.folder().display());
+        Ok(Some(git))
     }
 }
 

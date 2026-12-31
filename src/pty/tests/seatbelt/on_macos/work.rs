@@ -12,8 +12,8 @@ use super::super::super::super::network::{Internet, Outside, made_up::HOST};
 use super::super::super::super::piped::start_piped_with;
 use super::super::super::super::played_helper;
 use super::super::super::super::start::{Walls, start_with};
-use super::super::super::super::{Ended, Limits, Piped, Running, StartError, Stopped};
-use super::super::super::fake::{Fake, PATIENCE, finish, read_until, wait_until};
+use super::super::super::super::{AgentHome, Ended, Limits, Piped, Running, StartError, Stopped};
+use super::super::super::fake::{Fake, PATIENCE, finish, read_until, wait_until, write};
 use super::is_there;
 
 /// Leaves its parents and its terminal, and ignores all that asks it to end.
@@ -21,14 +21,6 @@ const STUBBORN: &str = "perl -MPOSIX -e 'exit if fork; setsid; \
      $SIG{$_} = q(IGNORE) for qw(INT TERM HUP); \
      open F, q(>), q(left.new); print F $$; close F; rename q(left.new), q(left); \
      sleep 1000' >/dev/null 2>&1 & until [ -e left ]; do sleep 0.1; done; ";
-
-/// Parts of its home can't lie on top of others here yet.
-fn homeless(mut limits: Limits) -> Limits {
-    if let Limits::Agent { home, .. } = &mut limits {
-        *home = None;
-    }
-    limits
-}
 
 fn try_begin(fake: &Fake, script: &str, limits: Limits) -> Result<Piped, StartError> {
     begin_with(fake, script, limits, Vec::new(), Arc::new(Internet))
@@ -42,7 +34,7 @@ fn begin_with(
     outside: Arc<dyn Outside>,
 ) -> Result<Piped, StartError> {
     played_helper::is_needed_from_now_on();
-    let launch = fake.launch(script, homeless(limits));
+    let launch = fake.launch(script, limits);
     start_piped_with(launch, input, Walls::Seatbelt, outside)
 }
 
@@ -52,7 +44,7 @@ fn begin(fake: &Fake, script: &str) -> Piped {
 
 fn in_terminal(fake: &Fake, script: &str) -> Running {
     played_helper::is_needed_from_now_on();
-    let launch = fake.launch(script, homeless(fake.agent()));
+    let launch = fake.launch(script, fake.agent());
     start_with(launch, Walls::Seatbelt).expect("should start")
 }
 
@@ -240,4 +232,69 @@ async fn too_much_memory_is_told() {
         all_of(&piped).await;
         assert_eq!(piped.memory_full().await, expected);
     }
+}
+
+#[tokio::test]
+async fn its_commits_get_into_its_own_git_folder() {
+    let fake = Fake::new();
+    let script = "mkdir deep && cd deep && echo two >new && git add new && git commit -qm two && \
+         git log --format=%s && git status --short";
+    let (text, errors, ended) = all_of(&begin(&fake, script)).await;
+    assert_eq!(
+        (text.as_str(), ended),
+        ("two\none\n", Ended::Code(0)),
+        "{errors}"
+    );
+    let commits = |git| fake.git(git, &["log", "--format=%s", "main"]);
+    assert_eq!(commits(&fake.git), "two\none\n");
+    assert_eq!(commits(&fake.data()), "one\n");
+}
+
+#[tokio::test]
+async fn its_home_holds_what_belongs_to_it() {
+    let fake = Fake::new();
+    let [own, fixed] = ["own", "fixed"].map(|name| fake.root.join(name));
+    for folder in [&own.join("projects"), &fixed] {
+        std::fs::create_dir_all(folder).expect("create");
+    }
+    for name in ["projects", "hooks"] {
+        std::fs::create_dir(fake.login.join(name)).expect("create");
+    }
+    write(&own.join("history"), "before\n");
+    write(&fixed.join("settings"), "ours\n");
+    for name in ["history", "settings"] {
+        write(&fake.login.join(name), "");
+    }
+    let mut limits = fake.agent();
+    if let Limits::Agent { home, .. } = &mut limits {
+        *home = Some(Box::new(AgentHome {
+            own: vec![
+                ("projects", own.join("projects")),
+                ("history", own.join("history")),
+            ],
+            fixed: vec![("settings", fixed.join("settings"))],
+            empty: vec!["hooks"],
+            ..AgentHome::new(fake.login.clone())
+        }));
+    }
+    let script = format!(
+        "cd '{}' && cat login && echo && cat settings history && ls hooks && \
+         echo renewed >login && echo after >>history && echo one >projects/one && echo x >other || exit 1; \
+         for change in 'echo x >settings' 'rm settings' 'mv settings a' 'echo x >hooks/x' 'rmdir hooks' \
+         'mv hooks a'; do (eval \"$change\") 2>/dev/null && echo \"$change\"; done; exit 0",
+        fake.login.display()
+    );
+    let piped = try_begin(&fake, &script, limits).expect("should start");
+    let (text, errors, ended) = all_of(&piped).await;
+    let expected = "the agent's own login\nours\nbefore\n";
+    assert_eq!(
+        (text.as_str(), ended),
+        (expected, Ended::Code(0)),
+        "{errors}"
+    );
+    let read = |file| std::fs::read_to_string(file).expect("read");
+    assert_eq!(read(own.join("history")), "before\nafter\n");
+    assert_eq!(read(own.join("projects/one")), "one\n");
+    assert_eq!(read(fake.login.join("login")), "renewed\n");
+    assert_eq!(read(fixed.join("settings")), "ours\n");
 }
