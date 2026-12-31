@@ -16,7 +16,7 @@ fn one(id: i32, parent: i32, session: i32) -> Process {
 }
 
 fn ours() -> Ours {
-    Ours::new(ME, true, [1, 40, 41, ME])
+    Ours::new(ME, [1, 40, 41, ME])
 }
 
 /// All that aren't in the list are refused.
@@ -138,11 +138,4 @@ fn a_number_that_somebody_else_got_is_no_longer_ours() {
         ..one(501, 40, 40)
     };
     assert!(among(&mut ours, &[other], &[]).is_empty());
-}
-
-#[test]
-fn without_a_session_of_its_own_only_the_descent_counts() {
-    let mut ours = Ours::new(ME, false, [1, 40, 41, ME]);
-    let all = [one(501, ME, 40), one(600, 40, 40)];
-    assert_eq!(among(&mut ours, &all, &[]), [501]);
 }

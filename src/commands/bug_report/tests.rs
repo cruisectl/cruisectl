@@ -19,6 +19,7 @@ use super::form::{EMPTY_FORM, form_with};
 use super::{known_size, unless_stopped};
 use crate::secrets::Secret;
 use crate::ui::editor::Edited;
+use crate::ui::terminal::Clipboard;
 
 const REPORT: &str = "# Bug report\n\nHead.\n\n## cruisectl\n\n- Version: 1.2.3\n\n## System\n\n\
                       - System: Arch Linux\n- WSL: no\n\n## Terminal\n\n- TERM: xterm\n\n\
@@ -87,6 +88,7 @@ impl Person {
                 self.edited.borrow_mut().push(text.into());
                 self.edits.borrow_mut().remove(0)
             },
+            clipboard: Clipboard::default(),
             open: &|page| {
                 self.opened.borrow_mut().push(page.into());
                 self.has_browser

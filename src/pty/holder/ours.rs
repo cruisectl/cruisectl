@@ -27,7 +27,7 @@ const FIRST: i32 = 1;
 /// What the system says if we ask for a program.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(
-    not(target_os = "macos"),
+    not(any(test, target_os = "macos")),
     expect(dead_code, reason = "only macOS answers")
 )]
 pub enum Answer {
@@ -64,14 +64,14 @@ pub struct Ours {
 }
 
 impl Ours {
-    /// `there` are the numbers of all programs before the agent starts. This one has to lead a
-    /// session, or its own is that of others too.
-    pub fn new(me: i32, leads: bool, there: impl IntoIterator<Item = i32>) -> Self {
+    /// `there` are the numbers of all programs before the agent starts. This one has to lead its
+    /// session.
+    pub fn new(me: i32, there: impl IntoIterator<Item = i32>) -> Self {
         Self {
             me,
             strangers: there.into_iter().filter(|id| *id != me).collect(),
             known: BTreeMap::new(),
-            sessions: leads.then_some(me).into_iter().collect(),
+            sessions: BTreeSet::from([me]),
             is_open: false,
         }
     }
