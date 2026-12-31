@@ -274,6 +274,8 @@ fn places_of(
             if let Some((temp, home)) = places.temp.as_ref().zip(own) {
                 variables.push(("HOME".into(), home.display().to_string()));
                 variables.push(("TMPDIR".into(), temp.display().to_string()));
+                // zsh doesn't look there, and needs a file for each text after `<<`.
+                variables.push(("TMPPREFIX".into(), temp.join("zsh").display().to_string()));
             }
             Vec::new()
         }

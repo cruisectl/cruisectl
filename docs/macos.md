@@ -17,6 +17,7 @@ The agent runs in the sandbox of macOS. As on Linux, it changes only its work fo
 - **Servers on your Mac:** they are closed to the agent and to what it runs, because the sandbox can't tell its own servers from yours. So tests that start a server on `localhost` fail there. With a `local_port` and a `setup`, no agent starts, because the setup gets that port. `localhost_on_macos = true` in the settings of the repo opens `localhost`. **The agent then reaches all servers on your Mac**, such as a database or a proxy that leads to the internet. So use it only if nothing important runs there without a password.
 - **Git:** the agent gets a `git` that finds its Git folder. `/usr/bin/git` by its full path and programs that read `.git` themselves, such as some prompts and editors, find none. Submodules don't work. Neither does the path of the work folder as the name of a repo, as in `git clone . copy`.
 - **Other programs:** the agent can find out which process numbers are in use, but not what runs there.
+- **Shells:** in `/bin/sh` and `/bin/bash`, a text after `<<` fails with "cannot create temp file for here document" if the agent can't change the folder it is in. These old versions need a file for the text. zsh and a bash from Homebrew work.
 - **Homebrew:** the agent can read and run what is in `/opt/homebrew`.
 
 Claude Code keeps your own login in the keychain, and the agent can't reach that. So it needs a login of its own, for which cruisectl shows you the command. That login is in a file which only your user can read, as on Linux.
