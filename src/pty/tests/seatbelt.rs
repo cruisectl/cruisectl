@@ -464,4 +464,49 @@ mod on_macos {
         // `script` makes a terminal of its own.
         site.works("script -q /dev/null /bin/sh -c 'tty && echo fine' </dev/null");
     }
+
+    /// One that has left its parents, its group and its terminal. It says its number when
+    /// it is there.
+    const LEFT: &str = "perl -MPOSIX -e 'exit if fork; setsid; exit if fork; \
+         open F, q(>), q(left.new); print F $$; close F; rename q(left.new), q(left); \
+         sleep 100' &&
+         until [ -e left ]; do sleep 0.1; done";
+
+    fn is_there(id: &str) -> bool {
+        let mut kill = Command::new("/bin/kill");
+        let kill = kill.args(["-0", id]).output().expect("should run");
+        kill.status.success()
+    }
+
+    /// Without the first check this would end everything of the user, if the rules didn't
+    /// hold.
+    #[test]
+    #[ignore = "tries to break out, see above"]
+    fn a_program_can_end_all_others_in_its_sandbox_and_nobody_else() {
+        let site = Site::new();
+        let mut outside = Command::new("/bin/sleep").arg("100").spawn();
+        let outside = outside.as_mut().expect("should start");
+        let other = Site::new();
+        other.works(LEFT);
+        let of_other = fs::read_to_string(other.path("work/left")).expect("a number");
+        let me = std::process::id();
+        let script = format!(
+            "{LEFT} && perl -e 'kill(0, {me}, {}, {of_other}) and die qq(it can reach others);
+             kill 9, -1; sleep 1; print kill(0, `cat left`)'",
+            outside.id()
+        );
+        let mut command = site.command(Access::Write, None);
+        let output = command.args(["/bin/sh", "-c", &script]).output();
+        let output = output.expect("should run");
+        let left = fs::read_to_string(site.path("work/left")).expect("a number");
+        let (is_left, is_other) = (is_there(&left), is_there(&of_other));
+        let is_outside = outside.try_wait().expect("a state").is_none();
+        for id in [&left, &of_other] {
+            let _ = Command::new("/bin/kill").args(["-9", id]).status();
+        }
+        let _ = outside.kill();
+        let _ = outside.wait();
+        assert!(!is_left, "one is left: {output:?}");
+        assert!(is_other && is_outside, "others ended too: {output:?}");
+    }
 }
