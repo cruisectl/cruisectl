@@ -483,7 +483,7 @@ async fn nothing_of_a_former_agent_goes_while_one_runs() {
     assert!(work.join(CONVERSATION.to_string()).exists());
     assert!(all.join("login/.credentials.json").exists());
 
-    drop(lock);
+    lock.let_go().expect("unlock");
     runner.settle_all_logins().await;
     assert!(!work.join(CONVERSATION.to_string()).exists());
     assert!(!all.join("login").exists());
