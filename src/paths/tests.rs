@@ -182,6 +182,7 @@ fn an_open_folder_is_closed_again() {
 fn a_linked_runtime_folder_is_refused() {
     let temp = TempDir::new().expect("temp dir");
     let paths = temp_paths(&temp);
+    refuse_shared(&paths.runtime_dir);
     let parent = paths.runtime_dir.parent().expect("has a parent");
     let above = parent.parent().expect("has a parent");
     fs::create_dir_all(above).expect("create");

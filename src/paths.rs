@@ -235,9 +235,9 @@ fn create_unlinked_dir(path: &Path) -> io::Result<()> {
 }
 
 /// The last folder for a socket belongs to all cruisectls of the user, also to the
-/// real one.
+/// real one. A test that puts something there itself has to ask this first.
 #[cfg(any(test, feature = "testing"))]
-fn refuse_shared(folder: &Path) {
+pub fn refuse_shared(folder: &Path) {
     let above = folder.ancestors().nth(2);
     assert!(
         above != Some(Path::new("/tmp")),
