@@ -30,6 +30,7 @@ use crate::domain::{Action, ItemRef, Snapshot, Subject, work_time};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, RowId, Spot};
+use crate::ui::notices::{HAS_GAPS, NOTHING_LATER, WHY_NOTHING_LATER};
 use crate::ui::saving::Format;
 use crate::ui::signs::LOOK;
 use crate::ui::text::{fit, width, wrapped};
@@ -40,7 +41,6 @@ use text::ReportTexts;
 const COMING: &str = "Putting the report together. This can take half a minute.";
 /// Nobody has asked for it yet, such as without the engine.
 pub const NOT_HERE: &str = "The report isn't here yet.";
-const HAS_GAPS: &str = "Not everything could be read.";
 const FOR_CLIENT: &str = "For a client: without agents, commit IDs and names of repos. Type \
     :report full for all of it.";
 const COLUMNS: [Column; 3] = [Column::Left, Column::Title, Column::Left];
@@ -478,7 +478,7 @@ impl Screen for ReportScreen {
             }
             Cmd::MoveRight => {
                 if !self.go(Seen::later) {
-                    self.notice = Some("There is nothing later.".into());
+                    self.notice = Some(NOTHING_LATER.into());
                 }
             }
             Cmd::OnlyNew => {
@@ -622,7 +622,7 @@ impl Screen for ReportScreen {
                 "the report isn't here yet"
             }
             Cmd::MoveLeft => "this is the first day",
-            Cmd::MoveRight => "there is nothing later",
+            Cmd::MoveRight => WHY_NOTHING_LATER,
             Cmd::OnlyNew => "this is the only day",
             Cmd::Browser => "this row has no page",
             _ => return None,

@@ -14,6 +14,7 @@ use crate::domain::report::{Report, StoryLine};
 use crate::domain::{PostAnswer, PostInput, PostKind, PostPage, Subject, work_minutes, work_start};
 use crate::ui::app::kept::{Rest, all_of, rest_of_post};
 use crate::ui::app::slides::named;
+use crate::ui::notices::GOES_TO_JIRA;
 use crate::ui::screens::Page;
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::report::hours::{
@@ -25,7 +26,6 @@ use crate::ui::text::clean;
 const NO_STORY: &str = "Go to a story first, and then enter its hours.";
 const EMPTY_PAGE: &str = "There is no story on this page. Go to one on another day, press \
     {log_time} there, and change the day in the form.";
-const ON_THE_WAY: &str = "This is on its way to Jira.";
 const FROM_BEFORE: &str = "You began this before, so check the day and the time.";
 const LOGIN_CHANGED: &str = "The login changed, so your hours in the report are gone.";
 
@@ -293,7 +293,7 @@ impl Posts {
         };
         if let Some(entered) = entered {
             if report.hours.is_on_the_way(entered.id) {
-                return Err(around.says(ON_THE_WAY));
+                return Err(around.says(GOES_TO_JIRA));
             }
             if let EnteredState::Sent { post, gone, .. } = entered.state {
                 if gone.is_some() {

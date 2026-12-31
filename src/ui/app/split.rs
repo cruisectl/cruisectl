@@ -6,6 +6,7 @@ use super::panes::{LIST, Panes};
 use super::{App, Effect};
 use crate::ui::hits::{NewPane, Target};
 use crate::ui::layout::{Direction, Flow, Shows, Tab, Tabs};
+use crate::ui::notices::NO_PANE_THERE;
 use crate::ui::pane::Pane;
 use crate::ui::{Cmd, PaneCmd, ScreenId};
 
@@ -14,7 +15,6 @@ const COLUMNS: i16 = 4;
 const ROWS: i16 = 2;
 
 const ELSEWHERE: &str = "Panes are in :agents.";
-const NOT_THERE: &str = "There is no pane there.";
 const ONLY_PANE: &str = "There is only one pane here.";
 const ONLY_TAB: &str = "There is only one tab.";
 const LAST_PANE: &str = "This is the last pane.";
@@ -115,7 +115,7 @@ impl App {
         let space = self.panes.space();
         let tabs = self.panes.tabs.change(|tab| tab.focus(space, to));
         if tabs == self.panes.tabs {
-            self.front.messages.inform(NOT_THERE);
+            self.front.messages.inform(NO_PANE_THERE);
         } else {
             self.arrange(tabs);
         }

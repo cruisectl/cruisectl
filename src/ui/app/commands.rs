@@ -11,12 +11,12 @@ use crate::ui::command::vim::{self, VimWord};
 use crate::ui::command::{self, Cmd, ScreenId};
 use crate::ui::hits::Target;
 use crate::ui::layout::Direction;
+use crate::ui::notices::CLOSE_FIRST;
 use crate::ui::screens::detail::Detail;
 use crate::ui::screens::help::Help;
 use crate::ui::screens::prompt::{Kind, Prompt};
 use crate::ui::unsaved::{behind, off_the_board};
 
-const NOT_HERE: &str = "Close this first.";
 const FOR_PANES: &str = "Use :sp for panes. :split is about a pull request that you open first.";
 
 impl App {
@@ -41,7 +41,7 @@ impl App {
             Ok(
                 Cmd::Pane(_) | Cmd::Edit | Cmd::Undo | Cmd::NewStory | Cmd::LogTime | Cmd::Sprints,
             ) if self.help.is_some() => {
-                self.front.messages.inform(NOT_HERE);
+                self.front.messages.inform(CLOSE_FIRST);
                 Vec::new()
             }
             Ok(Cmd::ProposeSplit) if self.is_among_panes() => {
@@ -144,7 +144,7 @@ impl App {
             | Cmd::PrepareAnswers
                 if self.shows_no_item() =>
             {
-                self.front.messages.inform(NOT_HERE);
+                self.front.messages.inform(CLOSE_FIRST);
             }
             Cmd::Help => self.open_or_close_help(),
             Cmd::Back if self.help.is_some() => self.help = None,

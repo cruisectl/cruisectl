@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 
 use super::super::View;
 use super::super::looks::{failure_of, missing_jobs, reasons};
-use super::super::words::{age, duration, run_event, run_mark, run_word, step_text};
+use super::super::words::{JOBS_NOT_READ, age, duration, run_event, run_mark, run_word, step_text};
 use super::Row;
 use crate::domain::{Job, Run, RunState};
 use crate::ui::text::{clean, fit, pad, width, wrap};
@@ -42,7 +42,7 @@ pub fn lines(row: &Row, view: &View, area: Rect) -> Vec<Line<'static>> {
     let room = height.saturating_sub(lines.len() + extra);
     let jobs = row.run.known_jobs();
     lines.extend(if row.run.jobs.is_none() {
-        vec![Line::styled("  Jobs not read yet.", theme.dim())]
+        vec![Line::styled(JOBS_NOT_READ, theme.dim())]
     } else if jobs.is_empty() || jobs.len() + log.len() <= room {
         all_jobs(row.run, columns, theme)
     } else {

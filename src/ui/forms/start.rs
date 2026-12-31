@@ -4,6 +4,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use super::Opened;
 use crate::domain::{Deed, PrId, Run, Snapshot};
+use crate::ui::forms::notices::NO_RUN;
 
 mod again;
 pub(in crate::ui) mod list;
@@ -40,7 +41,7 @@ pub fn open(wish: &Wish, s: &Snapshot) -> Result<Opened, String> {
 
 fn find(id: u64, s: &Snapshot) -> Result<&Run, String> {
     let run = s.runs.iter().find(|run| run.id == id);
-    run.ok_or_else(|| "This run isn't in the list any more.".into())
+    run.ok_or_else(|| NO_RUN.into())
 }
 
 /// What is known here. GitHub is asked once more right before the run starts.

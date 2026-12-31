@@ -14,14 +14,13 @@ use crate::domain::{Content, Subject};
 use crate::protocol::ToEngine;
 use crate::ui::Cmd;
 use crate::ui::hits::{Pane, RowId, Target};
+use crate::ui::notices::{ALL_IN_VIEW, NOTHING_TO_OPEN, WHY_NO_SEARCH, WHY_NOTHING_TO_OPEN};
 use crate::ui::screens::View;
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::prompt::{Kind, Prompt};
 use crate::ui::screens::top_page::{OwnCmd, TopPage, TopStep};
-use crate::ui::screens::words::ALL_IN_VIEW;
 use crate::ui::text::fit;
 
-const NOTHING_TO_OPEN: &str = "There is nothing to open here.";
 const NOTHING_TO_SEARCH: &str = "There is nothing to search yet.";
 const SEARCH_FIRST: &str = "Search for something first.";
 const UP_AND_DOWN: &str = "This page only goes up and down.";
@@ -89,9 +88,9 @@ impl OnTop {
                 None
             }
             Cmd::MoveLeft | Cmd::MoveRight => Some("it only goes up and down"),
-            Cmd::NextMatch | Cmd::PreviousMatch => Some("search for something first"),
+            Cmd::NextMatch | Cmd::PreviousMatch => Some(WHY_NO_SEARCH),
             Cmd::Filter => Some("there is nothing to search"),
-            Cmd::Open => Some("there is nothing to open"),
+            Cmd::Open => Some(WHY_NOTHING_TO_OPEN),
             _ => Some("close this page first"),
         }
     }

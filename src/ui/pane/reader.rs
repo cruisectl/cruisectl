@@ -10,6 +10,7 @@ use crate::protocol::HISTORY_PAGE;
 use crate::terminal::{Page, Size, View};
 use crate::ui::Cmd;
 use crate::ui::blocks::{paragraph_end, paragraph_start};
+use crate::ui::notices::{ALL_IN_VIEW, NO_SEARCH};
 
 /// A place in the text. Its order is that of the text.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -94,10 +95,8 @@ pub enum Did {
 const MOST_WRAPS: usize = 100;
 const NO_OLDER: &str = "There is no older match.";
 const NO_NEWER: &str = "There is no newer match.";
-const ALL_IN_VIEW: &str = "Everything is in view.";
 const AT_THE_END: &str = "This is the end.";
 const NOT_FURTHER: &str = "The view can't move further.";
-const NO_SEARCH: &str = "No search is on.";
 
 impl Reader {
     /// The cursor begins where the one of the program is.

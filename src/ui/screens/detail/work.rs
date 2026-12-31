@@ -12,7 +12,7 @@ use super::overview::draw_page_steps;
 use super::past::{draw_steps, draw_tries};
 use super::shorten::Long;
 use super::test_output;
-use super::words::{NO_MEMORY_LIMIT, POINT, age, count, duration, price, work_mark};
+use super::words::{NO_MEMORY_LIMIT, POINT, age, ago, count, duration, price, work_mark};
 use super::{Context, PageStep};
 use crate::clean::in_one_line;
 use crate::domain::half_merge::MergeAt;
@@ -90,7 +90,7 @@ pub fn draw(
     let trial = page.and_then(|page| page.trial.as_ref());
     let draw_trial = |doc: &mut Doc, trial: &SeenTrial| {
         doc.part(format!("{name} trial"));
-        let when = trial.at.map(|at| ago(at, context));
+        let when = trial.at.map(|at| ago(context.now, at));
         super::trial::draw(doc, work.id, trial, when.as_deref());
     };
     if let Some(trial) = trial.filter(|_| is_about_trial) {
@@ -114,7 +114,7 @@ pub fn draw(
     }
     let unread = page.into_iter().flat_map(|page| &page.unread);
     for text in unread {
-        warn(doc, text);
+        doc.warn(text);
     }
     if let Some(page) = page {
         draw_steps(doc, page, work, context);
@@ -296,7 +296,7 @@ fn draw_left(doc: &mut Doc, work: &WorkView) {
         return;
     };
     doc.gap();
-    warn(doc, &left.to_string());
+    doc.warn(&left.to_string());
     draw_whole(doc, &left.details(), &left.unsaid());
 }
 
@@ -309,7 +309,7 @@ fn draw_now(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: &C
     if let Some(changed) = page.and_then(|page| page.story_changed) {
         let text = format!(
             "Somebody changed it {}, after an agent had read it.",
-            ago(changed, context)
+            ago(context.now, changed)
         );
         doc.long_field("", &text, theme.warning());
     }
@@ -421,8 +421,8 @@ fn running(work: &WorkView, context: &Context) -> Option<RunningRows> {
     };
     let agent = match (running.heard, running.agent.act) {
         (None, _) => "hasn't told anything yet".into(),
-        (Some(heard), None) => format!("last sign {}", ago(heard, context)),
-        (Some(heard), Some(act)) => format!("{act}, last sign {}", ago(heard, context)),
+        (Some(heard), None) => format!("last sign {}", ago(context.now, heard)),
+        (Some(heard), Some(act)) => format!("{act}, last sign {}", ago(context.now, heard)),
     };
     Some(RunningRows {
         time: format!("{time}, at most {}", minutes(limit.div_ceil(60))),
@@ -499,13 +499,6 @@ fn time(spent: &Spent) -> String {
     duration(u32::try_from(spent.seconds).unwrap_or(u32::MAX))
 }
 
-pub fn ago(since: Timestamp, context: &Context) -> String {
-    match age(context.now, since).as_str() {
-        "now" => "just now".into(),
-        age => format!("{age} ago"),
-    }
-}
-
 /// What the program did besides its work, or wanted to do.
 fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
     let RunNotes {
@@ -539,10 +532,10 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
     }
     let warning = doc.theme.warning();
     for text in refused {
-        warn(doc, &format!("It wasn't allowed to do this: {text}"));
+        doc.warn(&format!("It wasn't allowed to do this: {text}"));
     }
     for text in blocked {
-        warn(doc, text);
+        doc.warn(text);
     }
     if !left_out.is_empty() {
         let names = left_out.join(", ");
@@ -553,32 +546,20 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
         doc.wrapped(Span::raw(""), text, warning);
     }
     if *is_memory_open {
-        warn(doc, NO_MEMORY_LIMIT);
+        doc.warn(NO_MEMORY_LIMIT);
     }
     if let Some(full) = out_of_memory {
         let advice = full.advice("The agent with all that it starts");
-        warn(
-            doc,
-            &format!("The memory ran out while it worked. {advice}."),
-        );
+        doc.warn(&format!("The memory ran out while it worked. {advice}."));
     }
 }
 
 const COPILOT_ASKS: &str = "asked to review each pushed commit, which can cost money";
 const COPILOT_IS_OFF: &str = "not asked any more, as you wanted";
 
-fn warn(doc: &mut Doc, text: &str) {
-    let style = doc.theme.warning();
-    doc.wrapped(
-        Span::styled(format!("{} ", signs::LOOK), style),
-        text,
-        style,
-    );
-}
-
 fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
     let command = tests.command.as_deref();
-    draw_title(doc, "Last tests", &ago(tests.at, context), command);
+    draw_title(doc, "Last tests", &ago(context.now, tests.at), command);
     if command.is_none() {
         doc.prose_note(
             "Your settings name no test command for this repo, so nobody has tested it.",
@@ -602,7 +583,7 @@ fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
 fn draw_setup(doc: &mut Doc, setup: &SeenTests, context: &Context) {
     let command = setup.command.as_deref();
     let title = "Setup of the work folder";
-    draw_title(doc, title, &ago(setup.at, context), command);
+    draw_title(doc, title, &ago(context.now, setup.at), command);
     draw_result(doc, setup);
     draw_output(doc, setup);
 }
@@ -645,10 +626,10 @@ fn draw_result(doc: &mut Doc, tests: &SeenTests) {
 /// What the sandbox kept from them, and what they wrote.
 fn draw_output(doc: &mut Doc, tests: &SeenTests) {
     for text in &tests.blocked {
-        warn(doc, text);
+        doc.warn(text);
     }
     if tests.is_memory_open {
-        warn(doc, NO_MEMORY_LIMIT);
+        doc.warn(NO_MEMORY_LIMIT);
     }
     if tests.output.trim().is_empty() {
         doc.note(if tests.is_setup {
@@ -664,9 +645,9 @@ fn draw_output(doc: &mut Doc, tests: &SeenTests) {
 
 fn draw_plan(doc: &mut Doc, plan: &SeenPlan, context: &Context) {
     doc.gap();
-    doc.heading("Plan", &ago(plan.at, context));
+    doc.heading("Plan", &ago(context.now, plan.at));
     if plan.is_old {
-        warn(doc, "The story has changed since.");
+        doc.warn("The story has changed since.");
     }
     doc.quoted(0, &plan.text);
 }

@@ -5,8 +5,8 @@ use super::since::Shown;
 use super::subject::Subject;
 use super::{Detail, Tab};
 use crate::domain::{ChangeBody, ChangeKind, FileChange, FileWish, PrId, Row, RowKind, Snapshot};
+use crate::ui::notices::CHANGES_NOT_HERE;
 
-const NOT_READ: &str = "The changes aren't here yet. Try again in a moment.";
 const IN_FOLDER: &str = "Only files of a pull request open here. Open this one in its folder.";
 const NO_FOLDER: &str = "There is no work folder, so there is no file to open.";
 const NO_FILE: &str = "Go to a file or a line first.";
@@ -33,7 +33,7 @@ impl Detail {
         };
         let shown = self.shown_changes();
         let Some(changes) = shown.as_ref().and_then(Shown::changes) else {
-            return Some(Err(NOT_READ));
+            return Some(Err(CHANGES_NOT_HERE));
         };
         let Some((about, file)) = self
             .about_cursor(&subject)

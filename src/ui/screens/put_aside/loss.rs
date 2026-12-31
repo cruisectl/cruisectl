@@ -1,6 +1,6 @@
 //! What a question names before one of them is deleted.
 
-use super::rows::{GOING_BY, nobody_looked};
+use super::rows::{GOING_BY, nobody_looked, nothing_lost};
 use crate::domain::put_aside::{AsideCommit, FirstOf, OnlyAside};
 use crate::ui::screens::words::count;
 use crate::ui::text::clean;
@@ -14,7 +14,7 @@ const SIGN: &str = "- ";
 pub fn what_is_only_there(only: &OnlyAside) -> Vec<String> {
     let mut lines = nobody_looked(only);
     if only.is_empty() {
-        lines.push(format!("Nothing would be lost with it, {GOING_BY}."));
+        lines.push(nothing_lost());
         return lines;
     }
     let title = |commit: &AsideCommit| {

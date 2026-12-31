@@ -10,6 +10,7 @@ use crate::ui::forms::Wanted;
 use crate::ui::forms::review::Wish;
 use crate::ui::forms::text::Step;
 use crate::ui::hits::Target;
+use crate::ui::notices::{WHY_NO_PR, WHY_NO_SEARCH, WHY_NOTHING_TO_OPEN, WHY_ONLY_IN_CHANGES};
 use crate::ui::screens::Screen;
 use crate::ui::screens::detail::Tab;
 use crate::ui::screens::report::ReportScreen;
@@ -433,15 +434,13 @@ impl App {
                 IN_BACKLOG
             }
             Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab if is_open => "there is no such tab",
-            Cmd::NextMatch | Cmd::PreviousMatch => "search for something first",
-            Cmd::NextChange | Cmd::PreviousChange | Cmd::OnlyNew if !is_open => {
-                "open a pull request first"
-            }
+            Cmd::NextMatch | Cmd::PreviousMatch => WHY_NO_SEARCH,
+            Cmd::NextChange | Cmd::PreviousChange | Cmd::OnlyNew if !is_open => WHY_NO_PR,
             Cmd::NextChange | Cmd::PreviousChange | Cmd::OnlyNew if !self.is_in_changes() => {
-                "only in the Changes tab"
+                WHY_ONLY_IN_CHANGES
             }
             Cmd::Open | Cmd::Type if is_in_pane => "this program has ended",
-            Cmd::Open => "there is nothing to open",
+            Cmd::Open => WHY_NOTHING_TO_OPEN,
             Cmd::Back => "there is nothing to close",
             Cmd::OpenNews => "there is no news",
             Cmd::Why => match self.why_item() {

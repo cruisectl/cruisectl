@@ -19,6 +19,7 @@ use super::{Form, FormStep};
 use crate::domain::work::{ToSettle, Unsettled, UserWish, WorkId, WorkPage, WorkRequest, WorkView};
 use crate::domain::{Content, Subject};
 use crate::ui::app::hints::Hint;
+use crate::ui::forms::notices::WAITS_FOR_ENGINE;
 use crate::ui::screens::View;
 
 /// For the title, the problem, the row that sends it, the keys and an empty one.
@@ -226,6 +227,6 @@ impl Form for LeaveForm {
     }
 
     fn waits_for(&self) -> &'static str {
-        "Waiting for the engine."
+        WAITS_FOR_ENGINE
     }
 }

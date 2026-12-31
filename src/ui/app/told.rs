@@ -13,6 +13,7 @@ use crate::domain::slides::SlidesByAi;
 use crate::domain::{AiRequest, Person};
 use crate::ui::command::{DaysCommand, ReportCmd, SlidesCmd};
 use crate::ui::hits::Target;
+use crate::ui::notices::OPENS_PAGE;
 use crate::ui::saving::{FileAbout, SavedGaps};
 use crate::ui::{Cmd, ScreenId, browser};
 
@@ -113,9 +114,7 @@ impl App {
             return Vec::new();
         }
         if let Some(page) = browser::page_on_github(&link) {
-            self.front
-                .messages
-                .inform("Opening the page in the browser.");
+            self.front.messages.inform(OPENS_PAGE);
             return vec![Effect::Browse(page)];
         }
         self.browse("this row", |site| browser::address(&link, site))

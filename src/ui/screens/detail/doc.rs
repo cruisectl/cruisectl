@@ -14,6 +14,7 @@ use crate::domain::{BAR, StoryKey, ThreadId, quoted};
 use crate::ui::Cmd;
 use crate::ui::blocks::{next_start, paragraph_end, paragraph_start, previous_start};
 use crate::ui::hits::RowId;
+use crate::ui::signs;
 use crate::ui::text::{clean, pad, width, wrap, wrap_quoted, wrap_quoted_list};
 use crate::ui::theme::{Theme, Tone};
 
@@ -297,6 +298,16 @@ impl Doc {
                 self.push(Line::from(line), bytes, join);
             }
         }
+    }
+
+    /// Something to look at, behind its sign.
+    pub fn warn(&mut self, text: &str) {
+        let style = self.theme.warning();
+        self.wrapped(
+            Span::styled(format!("{} ", signs::LOOK), style),
+            text,
+            style,
+        );
     }
 
     /// One paragraph that starts behind `lead`.

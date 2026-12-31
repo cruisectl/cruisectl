@@ -23,6 +23,7 @@ use crate::domain::{Action, ItemRef, Right, Snapshot, StoryKey};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
+use crate::ui::notices::nothing_matches;
 use crate::ui::text::{clean, fit};
 use columns::{Board, column_of};
 use cursor::Cursor;
@@ -262,7 +263,7 @@ impl BoardScreen {
         if self.filter.is_empty() {
             return empty_sprint(s);
         }
-        Some(format!("Nothing matches \"{}\".", self.filter))
+        Some(nothing_matches(&self.filter))
     }
 }
 

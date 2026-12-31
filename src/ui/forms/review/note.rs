@@ -19,7 +19,6 @@ use crate::ui::forms::{Form, FormStep, Opened};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
 
-pub const NO_CODE: &str = "Go to a line of code in Changes first.";
 const TEXT: &str = "Text";
 const VERB: &str = "Save";
 const STAYS_HERE: &str = "It stays on this computer until you send your review.";

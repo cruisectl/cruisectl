@@ -6,8 +6,7 @@ use ratatui::text::Span;
 use super::Context;
 use super::doc::{Doc, GAP};
 use super::shorten::Long;
-use super::words::{count, duration, price};
-use super::work::ago;
+use super::words::{ago, count, duration, price};
 use crate::domain::listed;
 use crate::domain::work::{Hold, HowEnded, PastStep, Tried, WorkPage, WorkView};
 use crate::ui::signs;
@@ -94,7 +93,7 @@ impl<'a> Row<'a> {
             facts: [
                 took.unwrap_or_default(),
                 price.unwrap_or_default(),
-                ago(past.began, context),
+                ago(context.now, past.began),
             ],
         }
     }

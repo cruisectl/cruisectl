@@ -13,7 +13,7 @@ use super::doc::{Doc, GAP};
 use super::hints;
 use super::own_review::OwnReviews;
 use super::shorten::{Long, fit_path, name};
-use super::words::{age, count, verdict_mark};
+use super::words::{WITHOUT_TEXT, age, count, verdict_mark};
 use crate::domain::{
     Answered, Person, Pr, Remark, RemarkId, RemarkKind, Row, RowKind, Subject, Talk, Thread,
     ThreadId, ThreadKind, suggestions,
@@ -30,7 +30,6 @@ const MOST_LINES: usize = 30;
 const NOT_SENT: &str = "You began a review on GitHub and didn't send it. Until you send or delete \
     it there, you can't answer in a conversation.";
 const LACKS_LINES: &str = "GitHub didn't send the lines that this is about.";
-const NO_TEXT: &str = "Without a text.";
 const TOO_MANY: &str = "There are more comments than cruisectl reads.";
 const REFUSED: &str = "GitHub didn't give all comments. Look at them in the browser.";
 const GOES_ON: &str = "This goes on. Read the rest in the browser.";
@@ -221,7 +220,7 @@ fn draw_folded(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
     let mut lines = first.to_judge().lines().map(clean);
     row.push(match lines.find(|line| !line.trim().is_empty()) {
         Some(line) => Span::raw(format!("{GAP}{}", line.trim())),
-        None => doc.dim(format!("{GAP}{NO_TEXT}")),
+        None => doc.dim(format!("{GAP}{WITHOUT_TEXT}")),
     });
     doc.line(row);
     for remark in &thread.remarks {
@@ -334,7 +333,7 @@ fn draw_code(doc: &mut Doc, thread: &Thread) {
 
 fn draw_text(doc: &mut Doc, thread: &Thread, remark: &Remark) {
     if clean(remark.to_judge()).trim().is_empty() {
-        doc.note(&format!("{}{NO_TEXT}", " ".repeat(INDENT)));
+        doc.note(&format!("{}{WITHOUT_TEXT}", " ".repeat(INDENT)));
         return;
     }
     let pieces = match thread.kind {

@@ -11,6 +11,7 @@ use crate::domain::put_aside::FirstOf;
 use crate::domain::work::{LostChange, LostWhat};
 use crate::domain::{Sha, Subject};
 use crate::protocol::ToEngine;
+use crate::ui::notices::is_about;
 use crate::ui::screens::detail::Detail;
 use crate::ui::screens::half_merge::{MergeWish, name};
 use crate::ui::screens::put_aside::some;
@@ -137,7 +138,7 @@ fn name_rescued(wish: &MergeWish, rescued: &FirstOf<String>, front: &mut Front) 
     let mut lines = vec![
         format!("Somebody wrote to files in {} meanwhile.", name(&wish.at)),
         String::new(),
-        which(wish),
+        is_about(&wish.path),
         "What they wrote is beside those files. Take over what you need, because cruisectl \
          doesn't name them again."
             .into(),
@@ -164,15 +165,11 @@ fn says(how: &MergeEnd) -> &'static str {
     }
 }
 
-fn which(wish: &MergeWish) -> String {
-    format!("This is about {}.", clean(&wish.path))
-}
-
 fn ask_to_undo(wish: &MergeWish) -> Vec<String> {
     let mut lines = vec![
         format!("Undo the merge in {}?", name(&wish.at)),
         String::new(),
-        which(wish),
+        is_about(&wish.path),
     ];
     lines.push("All files go back to how they were before the merge.".into());
     if wish.commits > 0 {
@@ -199,7 +196,7 @@ fn ask_to_forget(wish: &MergeWish, open: &OpenInMerge, is_again: bool) -> Vec<St
     lines.extend([
         format!("Count the merge in {} as sorted out?", name(&wish.at)),
         String::new(),
-        which(wish),
+        is_about(&wish.path),
     ]);
     let file = |name: &String| format!("- {}", clean(name));
     let is_long = |change: &&LostChange| change.what == LostWhat::TooLong;

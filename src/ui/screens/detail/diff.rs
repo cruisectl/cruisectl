@@ -9,6 +9,7 @@ use super::said::{self, Said};
 use crate::domain::{
     ChangeBody, ChangeKind, FileChange, Hunk, LineRemark, Row, RowKind, with_names,
 };
+use crate::ui::screens::words::EMPTY_FILE;
 use crate::ui::text::width;
 
 /// The least columns of a line number, so that most files look alike.
@@ -124,7 +125,7 @@ fn is_code(row: &Row) -> bool {
 /// Never that there is no change, since GitHub says that there is one.
 fn why_no_lines(kind: ChangeKind, body: &ChangeBody) -> &'static str {
     match body {
-        ChangeBody::Rows(_) => "The file is empty.",
+        ChangeBody::Rows(_) => EMPTY_FILE,
         ChangeBody::OnlyRenamed if kind == ChangeKind::Copied => {
             "It is a copy, and no line of text is different."
         }
@@ -154,7 +155,7 @@ fn why_no_lines(kind: ChangeKind, body: &ChangeBody) -> &'static str {
 /// The same for a file of a work folder.
 fn why_no_lines_there(body: &ChangeBody) -> &'static str {
     match body {
-        ChangeBody::Rows(_) => "The file is empty.",
+        ChangeBody::Rows(_) => EMPTY_FILE,
         ChangeBody::OnlyRenamed => "The name changed, but no line of text.",
         ChangeBody::TooLarge => {
             "No preview. The change is too large. Look at it in the work folder."

@@ -10,6 +10,7 @@ use super::page::{LEAST_INSIDE, Page, draw_long_trouble};
 use super::values::Values;
 use crate::domain::{Content, Deed, Errand, PrId, Repo, Snapshot, StartNames, Subject, Workflows};
 use crate::ui::app::hints::Hint;
+use crate::ui::forms::notices::NO_BRANCH;
 use crate::ui::forms::{Form, FormStep, NO_REPO, Opened};
 use crate::ui::screens::View;
 use crate::ui::screens::prompt::input::Input;
@@ -191,7 +192,7 @@ impl NewForm {
         };
         let (workflow, branch) = place.clone();
         if branch.is_empty() {
-            self.problem = Some("Type the name of a branch first.".into());
+            self.problem = Some(NO_BRANCH.into());
             return FormStep::Stay;
         }
         match &self.known {

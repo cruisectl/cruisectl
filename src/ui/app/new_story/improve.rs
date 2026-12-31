@@ -8,14 +8,13 @@ use super::{App, Dialog, Effect, Engine, Question, Writing, Yes};
 use crate::domain::{AiRequest, JiraAccount, StoryKey, StoryPage};
 use crate::ui::command::Cmd;
 use crate::ui::hits::Target;
+use crate::ui::notices::{CLOSE_FIRST, STORY_FIRST};
 use crate::ui::screens::prompt::{Kind, Prompt};
 
-const NO_STORY: &str = "Open a story first, or go to one in a list.";
 const ONE_AT_A_TIME: &str = "Only one story at a time can be improved. Press {back} to end the \
                              selection, and go to the story.";
 const ANOTHER: &str = "so nothing was sent. Go to the story, and press {command} and then Up for \
                        your note.";
-const NOT_HERE: &str = "Close this first.";
 const KEPT: &str = "Not saved in Jira. The change is kept: edit the story to go on with it or to \
                     throw it away.";
 
@@ -80,7 +79,7 @@ impl App {
             return None;
         }
         let why = if self.shows_no_item() {
-            NOT_HERE
+            CLOSE_FIRST
         } else if self.detail.is_none() && self.subject().is_several() {
             ONE_AT_A_TIME
         } else if self.fell_back.get() {
@@ -88,7 +87,7 @@ impl App {
         } else {
             match self.story_to_comment() {
                 Some(key) => return Some(key),
-                None => NO_STORY,
+                None => STORY_FIRST,
             }
         };
         self.inform_with_keys(why);

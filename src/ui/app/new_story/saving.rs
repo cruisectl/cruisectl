@@ -1,19 +1,18 @@
 //! What of a new story is on its way to the engine, and what is still in the
 //! user's editor.
 
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::{App, Effect, Engine, What, Writing, Yes};
 use crate::domain::{FoundText, KnownText, StoryRequest, Typing, start_of};
 use crate::story_draft::{EditedText, EditorFile};
+use crate::ui::app::kept;
 use crate::ui::app::posts::on_edited_post;
 use crate::ui::app::questions::Question;
 use crate::ui::editor::Edited;
 use crate::ui::screens::new_story::Wish;
 
-/// So often at most, a text that is being typed goes to the engine.
-const PAUSE: SignedDuration = SignedDuration::from_millis(500);
 const FOUND: &str = "A text for this story was still in your editor when its window was closed:";
 const WAITS: &str = "The other text waits. Open this story again to use it.";
 
@@ -91,9 +90,7 @@ impl App {
     /// enough ago.
     pub(in crate::ui::app) fn keep_story(&mut self, now: Timestamp) -> Option<Effect> {
         let writing = self.writing()?;
-        let is_soon = writing
-            .kept_at
-            .is_some_and(|at| (SignedDuration::ZERO..PAUSE).contains(&now.duration_since(at)));
+        let is_soon = writing.kept_at.is_some_and(|at| kept::is_soon(at, now));
         if writing.keeping.is_some() || writing.waits_for.is_some() || is_soon {
             return None;
         }
@@ -213,9 +210,7 @@ impl App {
         writing.offer = Some(offer);
         match why {
             None => self.use_offer(),
-            Some(why) => self.ask_about_offer(&format!(
-                "{why}\nIt saved this:\n{start}\nUse what it saved?"
-            )),
+            Some(why) => self.ask_about_offer(&kept::use_saved(&why, &start)),
         }
     }
 
@@ -235,7 +230,7 @@ impl App {
                 text: found.text,
                 guard: None,
             });
-            let text = format!("{FOUND}\n{start}\nUse it instead of the one in the draft?");
+            let text = kept::use_found(FOUND, &start);
             self.ask_about_offer(&text);
         }
     }

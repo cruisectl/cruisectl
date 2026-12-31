@@ -6,11 +6,10 @@ use std::collections::HashSet;
 use ratatui::text::Span;
 
 use super::Context;
-use super::changes::ago;
 use super::doc::Doc;
 use super::hints::{FILES, draw_gaps};
 use super::shorten::Long;
-use super::words::count;
+use super::words::{IN_OTHER_PART, ago, count};
 use crate::clean::one_line;
 use crate::domain::{HintGap, PrId, ProposedPart, ProposedSplit, SplitFile};
 use crate::ui::screens::looks::Looks;
@@ -98,11 +97,7 @@ fn draw_part(
     }
     let files = part.files.iter().filter_map(|place| {
         let is_shared = known.uses.get(*place).is_some_and(|uses| *uses > 1);
-        let shared = if is_shared {
-            ", also in another part"
-        } else {
-            ""
-        };
+        let shared = if is_shared { IN_OTHER_PART } else { "" };
         let file = split.files.get(*place)?;
         Some((file, format!("{}{shared}", known.lines_of(file))))
     });

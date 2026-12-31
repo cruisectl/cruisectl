@@ -1,6 +1,7 @@
 //! What a closed form says about its text. That it's kept is only said once the
 //! disk has it.
 
+use jiff::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
 use super::messages::Messages;
@@ -8,6 +9,8 @@ use super::new_story::Asked;
 use super::{App, posts};
 use crate::domain::{EditStage, JiraAccount, PostStage, Snapshot, StoryKey, UnsavedStage};
 
+/// So often at most, a text that is being typed goes to the engine.
+const PAUSE: SignedDuration = SignedDuration::from_millis(500);
 const SAVING: &str = "Saving...";
 /// Here, neither `:unsent` nor the board show it.
 const ELSEWHERE: &str = "Kept as a draft, in its own account.";
@@ -42,6 +45,21 @@ impl Rest {
     pub fn needs_save(self) -> bool {
         matches!(self, Self::InMemory | Self::Unknown)
     }
+}
+
+/// Whether a text was saved so short ago that the next time can wait.
+pub(super) fn is_soon(saved: Timestamp, now: Timestamp) -> bool {
+    (SignedDuration::ZERO..PAUSE).contains(&now.duration_since(saved))
+}
+
+/// The question about what an editor saved, though it ended with a fault.
+pub(super) fn use_saved(why: &str, start: &str) -> String {
+    format!("{why}\nIt saved this:\n{start}\nUse what it saved?")
+}
+
+/// The question about a text that a closed window left in the editor.
+pub(super) fn use_found(found: &str, start: &str) -> String {
+    format!("{found}\n{start}\nUse it instead of the one in the draft?")
 }
 
 /// The snapshot, if it shows all that this account has.

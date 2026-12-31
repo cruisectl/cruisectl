@@ -15,6 +15,7 @@ use crate::domain::agreed::{Left, NoWay, Point, Way};
 use crate::domain::proof::{CriterionId, SeenCheck, SeenWay};
 use crate::domain::work::{Hold, Need, Step, UserWish, WorkId, WorkRequest, WorkView};
 use crate::ui::app::hints::Hint;
+use crate::ui::forms::notices::WAITS_FOR_ENGINE;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::screens::proof::Proven;
@@ -256,6 +257,6 @@ impl Form for CheckForm {
     }
 
     fn waits_for(&self) -> &'static str {
-        "Waiting for the engine."
+        WAITS_FOR_ENGINE
     }
 }

@@ -19,6 +19,7 @@ pub mod key;
 pub mod keymap;
 pub mod layout;
 pub mod link;
+mod notices;
 pub mod pane;
 pub mod saving;
 pub mod screens;

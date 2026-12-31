@@ -10,7 +10,7 @@ use super::Context;
 use super::doc::{Doc, GAP};
 use super::shorten::Long;
 use super::subject::{NoChecks, Subject};
-use super::words::{NOT_READ, age, count, duration, run_event, run_mark, step_text};
+use super::words::{JOBS_NOT_READ, NOT_READ, age, count, duration, run_event, run_mark, step_text};
 use crate::domain::{Check, Gap, Job, MergeBlock, Pr, Run, RunState};
 use crate::ui::screens::looks::{Looks, Reason, deployments_of, failure_of, missing_jobs, reasons};
 use crate::ui::screens::new_there;
@@ -143,7 +143,7 @@ pub fn draw_run(doc: &mut Doc, run: &Run, looks: Option<&Looks>, context: &Conte
     }
 
     if run.jobs.is_none() {
-        doc.line(vec![doc.dim("  Jobs not read yet.")]);
+        doc.line(vec![doc.dim(JOBS_NOT_READ)]);
     }
     let mut jobs: Vec<&Job> = run.known_jobs().iter().collect();
     jobs.sort_by_key(|job| urgency(job.state));

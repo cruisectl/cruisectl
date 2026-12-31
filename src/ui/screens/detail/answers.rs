@@ -4,9 +4,8 @@
 use ratatui::text::Span;
 
 use super::Context;
-use super::changes::ago;
 use super::doc::Doc;
-use super::words::count;
+use super::words::{ago, count};
 use crate::domain::replies::{Proposal, Proposed, ReplyGap, ThreadGap};
 use crate::domain::{KnownReplies, Pr, Thread, ThreadId};
 use crate::ui::forms::posting::{OLDER, Posted};

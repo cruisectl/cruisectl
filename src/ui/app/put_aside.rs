@@ -8,11 +8,11 @@ use crate::domain::put_aside::{
     AsideDeletion, AsideEntry, AsideKind, AsideMark, OnlyAside, PutBack, RescuedWork,
 };
 use crate::protocol::ToEngine;
+use crate::ui::notices::{GONE_FOR_GOOD, is_about};
 use crate::ui::screens::Screen;
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::put_aside::{name, page, what_is_only_there};
 use crate::ui::screens::words::count;
-use crate::ui::text::clean;
 use crate::ui::{Cmd, ScreenId};
 
 const PUTS_BACK: &str = "Putting it back...";
@@ -204,11 +204,6 @@ impl App {
     }
 }
 
-/// The same branch can be there more than once.
-fn which(entry: &AsideEntry) -> String {
-    format!("This is about {}.", clean(&entry.path))
-}
-
 /// What happens after a yes, for each kind.
 fn ask_to_put_back(entry: &AsideEntry) -> Vec<String> {
     let texts: &[&str] = match entry.id.kind {
@@ -233,7 +228,7 @@ fn ask_to_put_back(entry: &AsideEntry) -> Vec<String> {
     let head = [
         format!("Put back {}?", name(entry)),
         String::new(),
-        which(entry),
+        is_about(&entry.path),
     ];
     let texts = texts.iter().map(|text| (*text).to_owned());
     head.into_iter().chain(texts).collect()
@@ -248,9 +243,9 @@ fn ask_to_delete(entry: &AsideEntry, only: &OnlyAside, is_again: bool) -> Vec<St
         lines.extend([text.into(), String::new()]);
     }
     lines.extend([format!("Delete {} for good?", name(entry)), String::new()]);
-    lines.extend([which(entry), String::new()]);
+    lines.extend([is_about(&entry.path), String::new()]);
     lines.extend(what_is_only_there(only));
-    lines.extend([String::new(), "Nothing can bring it back.".into()]);
+    lines.extend([String::new(), GONE_FOR_GOOD.into()]);
     lines
 }
 

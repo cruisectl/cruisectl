@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use super::super::View;
 use super::super::list::Entry;
 use super::super::table::Group;
-use super::super::words::{age, count, repo_name};
+use super::super::words::{age, ago, count, repo_name};
 use crate::domain::Subject;
 use crate::domain::put_aside::{
     AsideEntry, AsideFiles, AsideKind, AsideList, OnlyAside, UnreadAside,
@@ -17,6 +17,10 @@ use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width, wrap, wrapped};
 
 pub(super) const GOING_BY: &str = "going by what was last loaded from GitHub";
+
+pub(super) fn nothing_lost() -> String {
+    format!("Nothing would be lost with it, {GOING_BY}.")
+}
 const LOOKING: &str = "Looking at what is nowhere else...";
 /// Rows that the list leaves for what is nowhere else, so that it doesn't jump.
 const ROOM_FOR_ONLY: usize = 3;
@@ -241,10 +245,7 @@ pub fn name(entry: &AsideEntry) -> String {
 
 /// What stands below its name.
 pub(super) fn about(entry: &AsideEntry, view: &View) -> Vec<(String, Style)> {
-    let ago = match age(view.now, entry.since).as_str() {
-        "now" => "just now".into(),
-        age => format!("{age} ago"),
-    };
+    let ago = ago(view.now, entry.since);
     let kind = match entry.id.kind {
         AsideKind::WorkFolder => format!("A whole work folder, put aside {ago}."),
         AsideKind::AgentGit => format!("What an agent has committed, put aside {ago}."),
@@ -323,7 +324,7 @@ fn only_there(only: &OnlyAside) -> String {
     if !counts.is_empty() {
         texts.push(format!("Nowhere else, {GOING_BY}: {}.", counts.join(", ")));
     } else if only.is_empty() {
-        texts.push(format!("Nothing would be lost with it, {GOING_BY}."));
+        texts.push(nothing_lost());
     }
     texts.join(" ")
 }

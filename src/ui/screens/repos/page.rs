@@ -15,6 +15,7 @@ use crate::domain::repo_check::{
 };
 use crate::domain::work::TestsEnd;
 use crate::domain::{BAR, Subject};
+use crate::ui::notices::LARGER_WINDOW;
 use crate::ui::screens::View;
 use crate::ui::screens::above::draw_texts_above;
 use crate::ui::screens::list::ListState;
@@ -26,7 +27,6 @@ use crate::ui::theme::{Theme, Tone};
 
 const COLUMNS: [Column; 3] = [Column::Sign, Column::Name, Column::Left];
 const NO_SANDBOX: &str = "No agent starts here without the sandbox.";
-const MORE: &str = "A larger window shows more.";
 /// The names of the texts below the list.
 const LABELS: usize = 10;
 /// So much stays for them, however small the window is.
@@ -82,7 +82,7 @@ pub fn draw(
         return;
     };
     let (width, height) = (usize::from(below.width), usize::from(below.height));
-    let more = Line::styled(MORE, theme.dim());
+    let more = Line::styled(LARGER_WINDOW, theme.dim());
     let mut lines = about(point, page, (width, view.now, theme));
     if point.what == RepoNeed::MainRun {
         let written = output(page, width, theme);

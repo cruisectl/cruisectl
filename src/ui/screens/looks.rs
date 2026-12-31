@@ -7,7 +7,7 @@ use std::slice;
 use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
-use super::words::{LOADING, age};
+use super::words::{LOADING, ago};
 use crate::domain::folder_changes::{FolderChanges, FolderOwner};
 use crate::domain::half_merge::{MergeAt, MergeFolder};
 use crate::domain::noticed::NoticedPage;
@@ -475,11 +475,8 @@ impl Looks {
             (None, None) => Some((LOADING.into(), theme.dim())),
             (None, Some(why)) => Some((format!("{LOOK} {why}"), theme.warning())),
             (Some((_, from)), Some(why)) => {
-                let age = match age(now, *from).as_str() {
-                    "now" => "just now".into(),
-                    age => format!("{age} ago"),
-                };
-                Some((format!("{LOOK} This is from {age}. {why}"), theme.warning()))
+                let ago = ago(now, *from);
+                Some((format!("{LOOK} This is from {ago}. {why}"), theme.warning()))
             }
         }
     }

@@ -17,6 +17,7 @@ use crate::domain::work::{MessageIs, Noted, UserWish, WorkId, WorkRequest, WorkV
 use crate::domain::{BAR, Content, NotedBranch, NotesOf, ReviewDraft, Snapshot, Subject, quoted};
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
+use crate::ui::forms::notices::WAITS_FOR_ENGINE;
 use crate::ui::screens::View;
 use crate::ui::screens::words::POINT;
 use crate::ui::text::{clean, wrap_quoted};
@@ -420,6 +421,6 @@ impl Form for AnswerForm {
     }
 
     fn waits_for(&self) -> &'static str {
-        "Waiting for the engine."
+        WAITS_FOR_ENGINE
     }
 }

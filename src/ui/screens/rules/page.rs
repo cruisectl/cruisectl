@@ -17,11 +17,12 @@ use crate::domain::rule::{
 };
 use crate::domain::{BAR, Subject};
 use crate::ui::hits::RuleRow;
+use crate::ui::notices::LARGER_WINDOW;
 use crate::ui::screens::View;
 use crate::ui::screens::above::draw_texts_above;
 use crate::ui::screens::looks::place;
 use crate::ui::screens::table::{Column, Table};
-use crate::ui::screens::words::{age, count};
+use crate::ui::screens::words::{ago, count};
 use crate::ui::signs::LOOK;
 use crate::ui::text::{chop, clean, width, wrap, wrapped};
 use crate::ui::theme::Theme;
@@ -29,7 +30,6 @@ use crate::ui::theme::Theme;
 const COLUMNS: [Column; 4] = [Column::Sign, Column::Left, Column::Title, Column::Right];
 const NOT_ALL: &str = "Not all of it is here. The end of the list says what is missing.";
 const UNREAD: &str = "What an AI suggested for it, and what you declined, can't be read.";
-const MORE: &str = "A larger window shows more.";
 const MORE_BEHIND: &str = "The rows behind it show more, and so does a larger window.";
 /// So many rows of the list stay, however long the text below is.
 const LEAST_ROWS: u16 = 4;
@@ -107,18 +107,11 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &View, open: &OpenRules) {
         let more = if rows::has_more(&row) {
             MORE_BEHIND
         } else {
-            MORE
+            LARGER_WINDOW
         };
         lines.push(Line::styled(more, theme.dim()));
     }
     frame.render_widget(Paragraph::new(lines), below);
-}
-
-fn ago(now: Timestamp, at: Timestamp) -> String {
-    match age(now, at).as_str() {
-        "now" => "just now".into(),
-        age => format!("{age} ago"),
-    }
 }
 
 fn who_looked(page: &RulesPage, now: Timestamp) -> String {

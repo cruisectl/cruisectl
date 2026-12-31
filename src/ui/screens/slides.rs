@@ -30,6 +30,7 @@ use crate::domain::{Action, ItemRef, Snapshot, StoryKey, Subject, is_done};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, RowId, Spot};
+use crate::ui::notices::HAS_GAPS;
 use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width, wrapped};
 use rows::{Part, Row};
@@ -37,7 +38,6 @@ use rows::{Part, Row};
 const COMING: &str = "Reading the stories. This can take half a minute.";
 /// Nobody has asked for them yet, such as without the engine.
 pub const NOT_HERE: &str = "The slides aren't here yet.";
-const HAS_GAPS: &str = "Not everything could be read.";
 const FINISHED_SINCE: &str =
     "Some stories were finished since this was read. Read it again to see them here.";
 const ENDED_SINCE: &str = "The sprint has ended since this was read. Read it again to see what \
