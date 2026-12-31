@@ -28,6 +28,12 @@ impl Checks {
         let is_same = has_all && self.summary == whole.summary;
         is_same && self.all.iter().all(|check| whole.all.contains(check))
     }
+
+    /// Whether GitHub sums them up as failed. Of several runs of a check, it only counts the
+    /// newest one.
+    pub fn have_failed(&self) -> bool {
+        matches!(self.summary.as_deref(), Some("FAILURE" | "ERROR"))
+    }
 }
 
 /// Whether another look at them can bring something new.

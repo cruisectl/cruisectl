@@ -13,6 +13,7 @@ use crate::agent::company::{Company, Stop};
 
 pub(crate) const COMPANY: Company = Company {
     folder: "codex",
+    on_macos: None,
     files: &["requirements.toml", "managed_config.toml", "config.toml"],
     more_files: None,
     harmless_files: &[],

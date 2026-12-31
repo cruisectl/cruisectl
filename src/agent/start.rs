@@ -150,13 +150,13 @@ impl Runner {
     ) -> Result<(AgentHome, StepCopy), Refusal> {
         let (folders, _) = self.settle_left(program).await?;
         let work = *work;
-        let company = self.company_folder(program);
+        let company = self.company_reads(program);
         let seen = self.seen.clone();
         let opening = spawn_blocking(move || {
             let (mut home, copy, logins) = home::open(&folders, &work, conversation)?;
             // What a company has set counts for an agent as well. It can read all of it,
             // like each user of the computer, so a key in there is no secret.
-            home.reads = vec![company];
+            home.reads = company;
             let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
             seen.add(logins);
             drop(seen);

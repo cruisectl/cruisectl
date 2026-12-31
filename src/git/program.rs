@@ -13,7 +13,7 @@ use tokio::time::sleep;
 use super::call::{Call, Settings};
 use super::error::GitError;
 use super::files::read_small;
-use super::inside::{Bubblewrap, Inside, View};
+use super::inside::{Bubblewrap, Inside, Seatbelt, View};
 use super::run::{Limits, Output, Talk, run, talk};
 
 const OLDEST: (u32, u32) = (2, 34);
@@ -186,19 +186,42 @@ impl Git {
 
     /// Tries it, since it can be installed and still not work.
     async fn find_sandbox(&self) -> Result<Option<Arc<dyn Inside>>, GitError> {
-        let programs = self
-            .ask(&Call::new(Settings::Ours, ["--exec-path"]))
-            .await?;
-        let programs = String::from_utf8_lossy(&programs).trim_end().to_string();
+        let programs = self.programs().await?;
         let program = self.program.canonicalize().ok();
-        let parts = program
-            .into_iter()
-            .chain([self.program.clone(), programs.into()]);
-        let Some(sandbox) = Bubblewrap::find(parts.collect()) else {
-            return Ok(None);
+        let parts = program.into_iter().chain([self.program.clone(), programs]);
+        match Bubblewrap::find(parts.collect()) {
+            Some(sandbox) => self.try_sandbox(Arc::new(sandbox)).await,
+            None => Ok(None),
+        }
+    }
+
+    /// The same Git with the sandbox of macOS. No agent of a user works in that yet, so
+    /// [`Self::look_for_sandbox`] doesn't find it.
+    #[cfg_attr(
+        not(all(test, target_os = "macos")),
+        expect(dead_code, reason = "a part of it is still missing")
+    )]
+    pub(super) async fn look_for_seatbelt(mut self) -> Result<Self, GitError> {
+        self.inside = match Seatbelt::find(&self.programs().await?) {
+            Some(sandbox) => self.try_sandbox(Arc::new(sandbox)).await?,
+            None => None,
         };
+        Ok(self)
+    }
+
+    /// The folder with the programs that Git consists of.
+    async fn programs(&self) -> Result<PathBuf, GitError> {
+        let call = Call::new(Settings::Ours, ["--exec-path"]);
+        let answer = self.ask(&call).await?;
+        Ok(String::from_utf8_lossy(&answer).trim_end().into())
+    }
+
+    async fn try_sandbox(
+        &self,
+        sandbox: Arc<dyn Inside>,
+    ) -> Result<Option<Arc<dyn Inside>>, GitError> {
         let mut git = self.clone();
-        git.inside = Some(Arc::new(sandbox));
+        git.inside = Some(sandbox);
         let view = View {
             folder: PathBuf::from("/usr"),
             others: Vec::new(),
@@ -292,7 +315,8 @@ impl Git {
                 Err(GitError::TooMuchOutput) if call.is_wide => Err(GitError::TooManyFiles),
                 answer => answer,
             }?;
-            if answer.code != Some(0) && answer.errors.contains("bwrap: ") {
+            let mut sandboxes = ["bwrap: ", "sandbox-exec: "].into_iter();
+            if answer.code != Some(0) && sandboxes.any(|name| answer.errors.contains(name)) {
                 return Err(failure(&answer));
             }
             if answer.code == Some(0) {

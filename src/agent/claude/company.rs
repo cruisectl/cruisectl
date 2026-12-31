@@ -6,10 +6,14 @@
 
 use serde_json::{Map, Value};
 
-use crate::agent::company::{Company, Stop};
+use crate::agent::company::{Company, OnMacos, Stop};
 
 pub(in crate::agent) const COMPANY: Company = Company {
     folder: "claude-code",
+    on_macos: Some(OnMacos {
+        folder: "ClaudeCode",
+        profile: "com.anthropic.claudecode.plist",
+    }),
     files: &["managed-settings.json"],
     more_files: Some("managed-settings.d"),
     // Only words for the agent.

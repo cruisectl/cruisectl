@@ -535,11 +535,28 @@ impl World {
     }
 }
 
-/// How GitHub sums up all checks of a commit.
+/// How GitHub sums up all checks of a commit. Of several runs of a check, only the newest
+/// one counts for it.
 pub fn summary(checks: &Value) -> &'static str {
+    let all = || checks.as_array().into_iter().flatten();
+    let source = |check: &Value| {
+        let run = &check["checkSuite"]["workflowRun"];
+        (
+            check["name"].clone(),
+            run["workflow"].clone(),
+            run["event"].clone(),
+        )
+    };
+    let is_replaced = |old: &Value| {
+        let is_newer = |new: &Value| {
+            let times = new["startedAt"].as_str().zip(old["completedAt"].as_str());
+            times.is_some_and(|(start, end)| start >= end) && source(new) == source(old)
+        };
+        all().any(is_newer)
+    };
     let is = |field: &str, value: &str| {
-        let mut checks = checks.as_array().into_iter().flatten();
-        checks.any(|check| check[field] == value)
+        let mut counted = all().filter(|check| !is_replaced(check));
+        counted.any(|check| check[field] == value)
     };
     if is("conclusion", "FAILURE") || is("state", "FAILURE") {
         "FAILURE"
