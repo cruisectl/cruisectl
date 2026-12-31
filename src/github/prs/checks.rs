@@ -28,6 +28,15 @@ impl Checks {
         let is_same = has_all && self.summary == whole.summary;
         is_same && self.all.iter().all(|check| whole.all.contains(check))
     }
+
+    /// Whether GitHub sums them up as failed although none of them did. One that a newer
+    /// one has replaced explains it, too: GitHub may still count it.
+    pub fn hides_failure(&self) -> bool {
+        use CheckState::{Neutral, Passed, Running, Skipped, Waiting};
+        let harmless = [Neutral, Passed, Running, Skipped, Waiting];
+        let has_failed = matches!(self.summary.as_deref(), Some("FAILURE" | "ERROR"));
+        has_failed && self.all.iter().all(|check| harmless.contains(&check.state))
+    }
 }
 
 /// Whether another look at them can bring something new.

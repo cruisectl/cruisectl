@@ -14,9 +14,9 @@ use super::one::Full;
 use super::rules::Rules;
 use crate::clean::clean;
 use crate::domain::{
-    AiReview, Check, Cleanliness, Evidence, Gap, Link, MergeBlock, MergeFacts, MergeQueue,
-    MergeState, MergeStatus, Need, Person, Pr, PrId, PrIssues, PrState, RepoRight, Review,
-    ReviewDecision, Sha, StoryKey, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, Verdict,
+    AiReview, Check, Cleanliness, Evidence, Gap, Link, MORE_CHECKS, MergeBlock, MergeFacts,
+    MergeQueue, MergeState, MergeStatus, Need, Person, Pr, PrId, PrIssues, PrState, RepoRight,
+    Review, ReviewDecision, Sha, StoryKey, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, Verdict,
     cleanliness, is_copilot, merge_state, plain_login,
 };
 use checks::{Checks, Commits};
@@ -582,7 +582,8 @@ pub(super) fn with_evidence(listed: Listed, around: &Around) -> (Pr, Evidence) {
         ..merge_facts(&node, right, &checks, around)
     };
     let merge = merge_state(&facts);
-    let evidence = evidence(&head, &facts, &merge, gaps, is_proven, around);
+    let doubts = (is_proven, known.hides_failure());
+    let evidence = evidence(&head, &facts, &merge, gaps, doubts, around);
     let named = around.issues.then(|| issues_of(&id.repo, &node));
     let pr = Pr {
         id,
@@ -642,13 +643,14 @@ fn merge_facts(node: &Node, right: RepoRight, checks: &[Check], around: &Around)
     }
 }
 
-/// `is_proven` says whether somebody has looked at these very checks in full.
+/// `is_proven` says whether somebody has looked at these very checks in full, and
+/// `hides_failure` whether one failed that isn't among them.
 fn evidence(
     head: &Sha,
     facts: &MergeFacts,
     merge: &MergeState,
     mut gaps: Vec<Gap>,
-    is_proven: bool,
+    (is_proven, hides_failure): (bool, bool),
     around: &Around,
 ) -> Evidence {
     // GitHub weighs all that a branch asks for, but doesn't say what is missing.
@@ -710,12 +712,17 @@ fn evidence(
         gaps: gaps.cloned().collect(),
         ..evidence.clone()
     };
-    if is_doubtful && matches!(cleanliness(&without_these), Cleanliness::Clean(_)) {
-        evidence.gaps.push(if is_proven {
-            Gap::JustChanged
-        } else {
-            Gap::NotReadYet
-        });
+    if matches!(cleanliness(&without_these), Cleanliness::Clean(_)) {
+        if is_doubtful {
+            evidence.gaps.push(if is_proven {
+                Gap::JustChanged
+            } else {
+                Gap::NotReadYet
+            });
+        }
+        if hides_failure {
+            evidence.gaps.push(Gap::MoreThanWeRead(MORE_CHECKS.into()));
+        }
     }
     evidence
 }

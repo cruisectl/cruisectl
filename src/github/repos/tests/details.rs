@@ -109,6 +109,27 @@ async fn an_unstable_one_without_an_open_check_is_not_clean() {
     assert_eq!(unproven(&pr), [Gap::MergeStateUnclear]);
 }
 
+/// Then there is a check that GitHub neither gives nor counts.
+#[tokio::test(start_paused = true)]
+async fn a_failure_that_only_the_summary_knows_is_not_clean() {
+    for (state, is_fine) in [("FAILURE", false), ("ERROR", false), ("SUCCESS", true)] {
+        let mut pr = fine();
+        pr.pointer_mut(ROLLUP).expect("a field")["state"] = json!(state);
+        let world = world(pr).await;
+        let mut answer = world.edit(|shop| shop.answer_in_full(7));
+        let commit = answer.pointer_mut("/repository/pullRequest/newest/nodes/0/commit");
+        commit.expect("a commit")["statusCheckRollup"]["state"] = json!(state);
+        world.edit(|shop| shop.whole = Some(Reply::graph(&answer, &[])));
+
+        let pr = only(world.fetch(&whole()).await);
+
+        assert_eq!(is_clean(&pr), is_fine, "{state}: {:?}", pr.clean);
+        if !is_fine {
+            assert_eq!(unproven(&pr), [Gap::MoreThanWeRead("checks".into())]);
+        }
+    }
+}
+
 /// GitHub leaves them out for a token that may not read them.
 #[tokio::test(start_paused = true)]
 async fn without_check_rights_nothing_is_clean() {
