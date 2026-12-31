@@ -58,6 +58,8 @@ You can also [work with an agent in a terminal](docs/agent-in-a-terminal.md). Th
 - **Coding agents:** Antigravity CLI, Claude Code, Codex, GitHub Copilot CLI, OpenCode, and local models through OpenCode
 - **Systems:** Linux, [Windows with WSL 2](docs/windows.md), and [macOS](docs/macos.md) without agents
 
+What the first release needs is in the milestone [First release](https://github.com/cruisectl/cruisectl/milestone/1).
+
 ## Install
 
 You need Linux, macOS or [Windows with WSL 2](docs/windows.md), Rust 1.89 or newer and a C compiler. Agents need Linux or WSL 2, and the package `bubblewrap` in version 0.8 or newer. [On macOS](docs/macos.md), everything else works.
@@ -86,18 +88,6 @@ nix run github:cruisectl/cruisectl -- --demo
 - [Agents that work by themselves](docs/agents.md)
 - [Data and access](docs/data-and-access.md): what is stored, what agents can reach and what is sent
 - [All pages](docs/README.md)
-
-## Roadmap
-
-The first release comes when these five are done:
-
-1. [Agents on macOS](https://github.com/cruisectl/cruisectl/issues/535), in a sandbox as on Linux
-2. [Agents for GitHub Issues](https://github.com/cruisectl/cruisectl/issues/536), from the issue to the pull request
-3. [Installing with one command](https://github.com/cruisectl/cruisectl/issues/537), without Rust
-4. [GitLab](https://github.com/cruisectl/cruisectl/issues/538), for issues, merge requests and pipelines
-5. [Linear](https://github.com/cruisectl/cruisectl/issues/539), for issues
-
-This is a plan without dates, not a promise.
 
 ## Contributing
 
