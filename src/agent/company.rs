@@ -85,16 +85,36 @@ impl Runner {
         self.company.join(folder.unwrap_or_default())
     }
 
-    /// All that an agent may read of what a company has set for this program.
-    pub(super) fn company_reads(&self, program: Program) -> Vec<PathBuf> {
-        let company = agent_of(program).map(Agent::company);
-        let on_macos = company.ok().and_then(|company| company.on_macos.as_ref());
-        let profiles = self.profiles.as_ref().zip(on_macos);
-        // The look before the start has already stopped at a place that can't be read.
-        let profiles = profiles.map(|(place, on_macos)| profiles_in(place, on_macos.profile));
-        let mut reads = vec![self.company_folder(program)];
-        reads.extend(profiles.and_then(Result::ok).unwrap_or_default());
-        reads
+    /// All that an agent may read of what a company has set for this program, or why nobody
+    /// knows it. The look at the disk is left to the caller.
+    pub(super) fn company_reads(
+        &self,
+        program: Program,
+    ) -> impl FnOnce() -> Result<Vec<PathBuf>, String> + Send + use<> {
+        let folder = self.company_folder(program);
+        let profiles = self.company_profiles(program);
+        move || {
+            let mut reads = vec![folder];
+            // Without one of them, the agent wouldn't keep to what the company forbids.
+            if let Some((place, name)) = profiles? {
+                reads.extend(profiles_in(&place, name).map_err(|path| unread(program, &path))?);
+            }
+            Ok(reads)
+        }
+    }
+
+    /// Where the profiles are, and the name of those for this program. The error says that
+    /// nobody knows it.
+    fn company_profiles(
+        &self,
+        program: Program,
+    ) -> Result<Option<(PathBuf, &'static str)>, String> {
+        let company = agent_of(program).ok().map(Agent::company);
+        let (Some(place), Some(company)) = (&self.profiles, company) else {
+            return Ok(None);
+        };
+        let on_macos = company.on_macos.as_ref().ok_or_else(|| unknown(program))?;
+        Ok(Some((place.clone(), on_macos.profile)))
     }
 
     /// Why no agent may start with what a company has set for this program.
@@ -102,10 +122,9 @@ impl Runner {
         let company = agent_of(program).ok()?.company();
         let folder = self.company_folder(program);
         let looked = folder.clone();
-        let profiles = match (&self.profiles, &company.on_macos) {
-            (Some(_), None) => return Some(unknown(program)),
-            (Some(place), Some(on_macos)) => Some((place.clone(), on_macos.profile)),
-            (None, _) => None,
+        let profiles = match self.company_profiles(program) {
+            Ok(profiles) => profiles,
+            Err(why) => return Some(why),
         };
         let looking = spawn_blocking(move || {
             let of_profiles = || {
@@ -132,9 +151,13 @@ impl Runner {
         };
         let folder = self.company_folder(program);
         let looked = folder.clone();
+        let profiles = self.company_profiles(program)?;
         let read = move || {
-            let paths = company.files.iter().map(|name| looked.join(name));
-            let all = paths.filter_map(|path| match plain::read(&path) {
+            let mut paths: Vec<_> = company.files.iter().map(|name| looked.join(name)).collect();
+            if let Some((place, name)) = profiles {
+                paths.extend(profiles_in(&place, name).map_err(|path| unread(program, &path))?);
+            }
+            let all = paths.into_iter().filter_map(|path| match text_of(&path) {
                 Err(error) if error.kind() == ErrorKind::NotFound => None,
                 text => {
                     let text = text.ok().and_then(|text| String::from_utf8(text).ok());
@@ -240,12 +263,7 @@ fn names(folder: &Path) -> io::Result<Vec<OsString>> {
 
 fn look_into(company: &Company, path: &Path) -> Option<Found> {
     let unread = || Some(Found::Unread(path.into()));
-    let text = if path.extension().is_some_and(|kind| kind == "plist") {
-        profile(path)
-    } else {
-        plain::read(path)
-    };
-    let Some(Ok(text)) = text.ok().map(String::from_utf8) else {
+    let Some(Ok(text)) = text_of(path).ok().map(String::from_utf8) else {
         return unread();
     };
     let mut placeholders = company.placeholders.iter();
@@ -259,6 +277,15 @@ fn look_into(company: &Company, path: &Path) -> Option<Found> {
     match settings.find_map(|(key, value)| (company.stop)(key, value))? {
         Stop::More(name) => Some(Found::More(Some(name), path.into())),
         Stop::Unfit(name) => Some(Found::Unfit(Some(name), path.into())),
+    }
+}
+
+/// A profile is given back as JSON.
+fn text_of(path: &Path) -> io::Result<Vec<u8>> {
+    if path.extension().is_some_and(|kind| kind == "plist") {
+        profile(path)
+    } else {
+        plain::read(path)
     }
 }
 

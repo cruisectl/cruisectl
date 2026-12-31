@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::agent::company::places;
+use crate::agent::refusal::Refusal;
 use crate::ai::Program;
 use crate::clean::clean;
 
@@ -129,6 +130,32 @@ async fn a_profile_that_nobody_can_read_stops_an_agent() {
     assert!(why.contains("profiles is a link"), "{why}");
 }
 
+/// Nothing that nobody knows may look like "nothing is set".
+#[tokio::test]
+async fn whoever_asks_what_a_company_has_set_hears_what_nobody_knows() {
+    let (stage, place) = Stage::with_profiles();
+    for program in agent_programs() {
+        let settings = stage.runner.settings_of_company(program).await;
+        assert_eq!(settings.err(), stage.why(program).await);
+    }
+    write(&place.join(PROFILE), "odd");
+    let settings = stage.runner.settings_of_company(Program::Claude).await;
+    assert_eq!(settings.err(), stage.why(Program::Claude).await);
+}
+
+/// It would work without what the company forbids.
+#[tokio::test]
+async fn no_agent_gets_a_home_while_the_profiles_can_not_be_read() {
+    let (stage, place) = Stage::with_profiles();
+    symlink("nowhere", &place).expect("link");
+
+    let opened = stage.runner.open_home(&WORK, Program::Claude, CONVERSATION);
+
+    let refused = opened.await.err();
+    assert!(matches!(&refused, Some(Refusal::Company(why)) if why.contains("profiles is a link")));
+    assert_eq!(stage.copies(), 0);
+}
+
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn a_profile_counts_like_the_files() {
@@ -142,6 +169,9 @@ async fn a_profile_counts_like_the_files() {
     let words = "<key>companyAnnouncements</key><array><string>Be kind.</string></array>";
     write(&file, &plist(words));
     assert_eq!(stage.why(Program::Claude).await, None);
+    let settings = stage.runner.settings_of_company(Program::Claude).await;
+    let settings = settings.expect("readable");
+    assert_eq!(settings[0]["companyAnnouncements"], json!(["Be kind."]));
     let opened = stage.runner.open_home(&WORK, Program::Claude, CONVERSATION);
     let (home, _) = opened.await.ok().expect("a home");
     assert!(home.reads.contains(&file));
