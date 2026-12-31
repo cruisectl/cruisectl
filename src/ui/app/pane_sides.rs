@@ -64,7 +64,7 @@ impl App {
     fn alt_key_for(&self, cmd: Cmd) -> Option<String> {
         let mut bindings = self.keymap.bindings().iter();
         let binding = bindings.find(|binding| binding.action.cmd == cmd)?;
-        if self.panes.outer.takes_alt && !binding.is_own {
+        if self.panes.outer.hides_alt && !binding.is_own {
             return None;
         }
         let mut keys = binding.keys.iter();
