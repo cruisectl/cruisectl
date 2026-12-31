@@ -9,7 +9,7 @@ use tokio::time::timeout;
 
 use super::super::super::super::memory::kills::MemoryFull;
 use super::super::super::super::network::tests::{MadeUp, echo};
-use super::super::super::super::network::{Internet, Outside, made_up::HOST};
+use super::super::super::super::network::{Internet, LocalModel, Outside, made_up::HOST};
 use super::super::super::super::piped::{start_piped, start_piped_with};
 use super::super::super::super::played_helper;
 use super::super::super::super::sandbox::sandbox_works;
@@ -252,11 +252,18 @@ async fn nothing_leads_past_the_proxy() {
     assert!(outside.connected().is_empty());
 }
 
-/// All servers of the user are at the same address there.
+/// A rule about its port would open all models of the server, also those that run elsewhere.
 #[tokio::test]
-async fn one_that_needs_a_server_of_this_computer_is_refused() {
+async fn one_that_needs_a_model_of_this_computer_is_refused() {
     let fake = Fake::new();
-    let result = try_begin(&fake, "true", fake.agent_with(&[], Some(5432)));
+    let mut limits = fake.agent();
+    if let Limits::Agent { network, .. } = &mut limits {
+        network.model = Some(LocalModel {
+            port: 11434,
+            name: "qwen3:8b".into(),
+        });
+    }
+    let result = try_begin(&fake, "true", limits);
     assert!(matches!(result.err(), Some(StartError::NoSandbox(_))));
 }
 
