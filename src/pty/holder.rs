@@ -1,13 +1,16 @@
 //! Ends all that an agent has started, also if it takes too much memory, where the system has
 //! nothing for that, as macOS.
 //!
-//! This program starts first in the sandbox, and the agent is its child. Its signals
-//! reach only those in the same sandbox, also one that has left its parents and its
-//! terminal. **Outside of a sandbox, it would end all programs of the user.** So the
-//! holder first makes sure that it can't even reach the engine, which has started it.
+//! This program starts first in the sandbox, and the agent is its child. **A mistake here
+//! could end other programs of the user.** Two things keep it from that, and neither needs the
+//! other: [`Ours`] only picks programs of the agent, and the sandbox refuses signals to all
+//! outside. The holder makes sure of the second one by asking for the engine, which has started
+//! it.
 //!
 //! Its input is a socket, and the engine has the other end. When that closes, also because
 //! the engine has crashed, everything ends.
+
+pub(super) mod ours;
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read, Write, pipe, stderr, stdin};
@@ -15,21 +18,18 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use rustix::io::Errno;
 use rustix::net::RecvFlags;
-use rustix::process::{
-    Pid, Signal, getpgid, getpid, getppid, kill_process, setsid, test_kill_process,
-};
+use rustix::process::{Signal, getpid, getppid, getsid, kill_process, setsid, test_kill_process};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP};
 
+use self::ours::{Found, Ours};
 use super::hand_over::{receive, send};
-#[cfg(target_os = "macos")]
-use crate::family::memory_of;
 
 /// What the engine says first.
 const HELLO: u8 = b'h';
@@ -44,8 +44,6 @@ const MOST_TIME: Duration = Duration::from_secs(5);
 const PAUSE: Duration = Duration::from_millis(10);
 /// How often the memory is counted. That takes some 10 ms.
 const COUNTS_EACH: Duration = Duration::from_secs(1);
-/// macOS gives no program a higher number.
-const LAST_ID: i32 = 99_999;
 
 /// Runs the command until it ends or the engine is gone, ends all others in the sandbox, and
 /// gives the code with which this program should end.
@@ -72,30 +70,31 @@ pub fn hold(command: &[OsString]) -> io::Result<i32> {
         // The rest is the terminal.
         None => stderr().as_fd().try_clone_to_owned()?,
     };
+    let others = Others::before()?;
     engine.write_all(&[READY])?;
     let mut agent = Command::new(program)
         .args(arguments)
         .stdin(Stdio::from(input))
         .spawn()?;
     let mut end = engine.try_clone()?;
+    let at_the_end = others.clone();
     thread::spawn(move || {
         // Whatever comes, it is the end.
         let _ = end.read(&mut [0]);
-        end_all()
+        at_the_end.end()
     });
-    let most = u64::from_le_bytes(most);
-    if most < u64::MAX {
-        let mut tell = engine.try_clone()?;
-        thread::spawn(move || {
-            while memory() <= most {
-                thread::sleep(COUNTS_EACH);
-            }
-            let _ = tell.write_all(&[FULL]);
-            end_all()
-        });
-    }
+    let mut tell = engine.try_clone()?;
+    let watched = others.clone();
+    thread::spawn(move || {
+        // This also tells `Ours` in time who comes from whom, so it goes on without a limit.
+        while watched.memory() <= u64::from_le_bytes(most) {
+            thread::sleep(COUNTS_EACH);
+        }
+        let _ = tell.write_all(&[FULL]);
+        watched.end()
+    });
     let status = agent.wait()?;
-    if end_all() {
+    if others.end() {
         // Nobody listens any more if the engine has crashed.
         let _ = engine.write_all(&[ENDED]);
     }
@@ -108,47 +107,100 @@ pub(super) fn is_closed_off() -> bool {
     getppid().is_some_and(|parent| test_kill_process(parent) == Err(Errno::PERM))
 }
 
-/// Ends everybody but this program. Whether nobody is left.
-///
-/// One signal to all of them would also end this program on macOS, before it can say so.
-fn end_all() -> bool {
-    let begun = Instant::now();
-    while begun.elapsed() < MOST_TIME {
-        // First all stop, since who still runs can start others behind our back.
-        if signal_all(Signal::STOP) + signal_all(Signal::KILL) == 0 {
-            return true;
-        }
-        thread::sleep(PAUSE);
+/// All that the agent has started, and how to end them.
+#[derive(Clone)]
+struct Others(Arc<Mutex<Ours>>);
+
+impl Others {
+    /// Before the agent starts, since all that are there now are none of its programs.
+    fn before() -> io::Result<Self> {
+        let me = getpid();
+        let leads = getsid(None).is_ok_and(|session| session == me);
+        let ours = Ours::new(me.as_raw_nonzero().get(), leads, system::ids()?);
+        Ok(Self(Arc::new(Mutex::new(ours))))
     }
-    false
+
+    /// Those that are there now.
+    fn now(&self) -> io::Result<Found> {
+        let mut ours = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(ours.among(&system::ids()?, system::ask))
+    }
+
+    /// Ends them. Whether nobody is left.
+    ///
+    /// One signal to all in the sandbox would also end this program on macOS, before it can say
+    /// so.
+    fn end(&self) -> bool {
+        let begun = Instant::now();
+        while begun.elapsed() < MOST_TIME {
+            // First all stop, since who still runs can start others behind our back.
+            let was_nobody = self.signal(Signal::STOP);
+            if let (Ok(true), Ok(true)) = (was_nobody, self.signal(Signal::KILL)) {
+                return true;
+            }
+            thread::sleep(PAUSE);
+        }
+        false
+    }
+
+    /// Whether there was nobody for sure who could get it.
+    fn signal(&self, signal: Signal) -> io::Result<bool> {
+        // The sandbox can't change any more, but this costs nothing.
+        if !is_closed_off() {
+            return Err(io::Error::other("this isn't a sandbox"));
+        }
+        let now = self.now()?;
+        for id in now.ids() {
+            // It may have ended by now.
+            let _ = kill_process(id, signal);
+        }
+        Ok(now.are_all && now.ours.is_empty())
+    }
+
+    /// What they take together, in bytes.
+    fn memory(&self) -> u64 {
+        let now = self.now().unwrap_or_default();
+        now.ids().filter_map(system::memory_of).sum()
+    }
 }
 
-/// To how many the signal went.
-fn signal_all(signal: Signal) -> usize {
-    others(|other| kill_process(other, signal)).count()
-}
+#[cfg(target_os = "macos")]
+mod system {
+    use std::io::ErrorKind;
 
-/// What all others take together, in bytes.
-fn memory() -> u64 {
-    others(test_kill_process).filter_map(memory_of).sum()
+    use super::ours::Answer;
+    use crate::family::look_at;
+    pub use crate::family::{all as ids, memory_of};
+
+    pub fn ask(id: i32) -> Answer {
+        match look_at(id) {
+            Ok(Some(one)) => Answer::One(one),
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => Answer::Refused,
+            Ok(None) | Err(_) => Answer::Nobody,
+        }
+    }
 }
 
 /// Only macOS has a holder, but all of it is built everywhere.
 #[cfg(not(target_os = "macos"))]
-fn memory_of(_: Pid) -> Option<u64> {
-    None
-}
+mod system {
+    use std::io::{self, ErrorKind};
 
-/// All in the sandbox for whom this works. The system refuses signals to those outside.
-fn others(signal: impl Fn(Pid) -> rustix::io::Result<()>) -> impl Iterator<Item = Pid> {
-    let me = getpid();
-    let others = (2..=LAST_ID).filter_map(Pid::from_raw);
-    let others = others.filter(move |other| *other != me);
-    // One that has ended, but whose parent hasn't asked for its result, takes every signal.
-    // It has no group any more.
-    let took =
-        move |other: &Pid| signal(*other).is_ok() && getpgid(Some(*other)) != Err(Errno::SRCH);
-    others.filter(took)
+    use rustix::process::Pid;
+
+    use super::ours::Answer;
+
+    pub fn ids() -> io::Result<Vec<i32>> {
+        Err(ErrorKind::Unsupported.into())
+    }
+
+    pub fn ask(_: i32) -> Answer {
+        Answer::Nobody
+    }
+
+    pub fn memory_of(_: Pid) -> Option<u64> {
+        None
+    }
 }
 
 /// The engine's side of the holder of one agent, before that starts.

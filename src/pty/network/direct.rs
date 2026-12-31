@@ -14,10 +14,9 @@ use tokio::sync::oneshot;
 use uuid::Uuid;
 
 use super::outside::Outside;
-use super::proxy::{self, Listeners, Rules};
+use super::proxy::{self, Listeners, ProxySecret, Rules};
 use super::way_out::Open;
 use super::{Network, Refusals, places, variables};
-use crate::secrets::Secret;
 
 /// Programs want a name beside the password.
 const NAME: &str = "cruisectl";
@@ -28,7 +27,7 @@ pub(in crate::pty) struct Direct {
     /// The only port that the sandbox may let through.
     pub port: u16,
     pub open: Open,
-    password: Secret,
+    password: ProxySecret,
 }
 
 impl Direct {
@@ -39,8 +38,8 @@ impl Direct {
         }
         let (proxy, held) = take_both(|| TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))?;
         let port = proxy.local_addr()?.port();
-        let password = Secret::from(Uuid::new_v4().simple().to_string());
-        let login = format!("{NAME}:{}", password.expose());
+        let password = ProxySecret(Uuid::new_v4().simple().to_string().into());
+        let login = format!("{NAME}:{}", password.text());
         let login = format!("Basic {}", BASE64_STANDARD.encode(login));
         let refusals = Refusals::default();
         let rules = Rules {
@@ -53,7 +52,7 @@ impl Direct {
             patience: proxy::PATIENCE,
             quiet: proxy::QUIET,
             shared: places::shared(),
-            login: Some(login.into()),
+            login: Some(ProxySecret(login.into())),
         };
         let listeners = Listeners {
             proxy,
@@ -76,7 +75,7 @@ impl Direct {
 
     /// The variables that show programs the way to the proxy, with the password.
     pub fn variables(&self) -> Vec<(String, String)> {
-        let password = self.password.expose();
+        let password = self.password.text();
         variables(&format!("http://{NAME}:{password}@127.0.0.1:{}", self.port))
     }
 }

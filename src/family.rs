@@ -23,7 +23,7 @@ use linux as system;
 #[cfg(target_os = "macos")]
 use macos as system;
 #[cfg(target_os = "macos")]
-pub use macos::{memory_of, programs_in};
+pub use macos::{all, look_at, memory_of, programs_in};
 
 /// In characters. The system allows 15 bytes for programs.
 const LONGEST_NAME: usize = 32;
@@ -404,6 +404,24 @@ mod tests {
             assert!(all.iter().all(|one| one.session == number));
         }
         assert_eq!(name.as_deref(), Some("sleep"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_look_from_a_sandbox_tells_the_same() {
+        let (mut child, id) = sleeper();
+        let number = id.as_raw_nonzero().get();
+        let there = all().expect("should be told");
+        let (seen, read) = (look_at(number), Process::of(id));
+        let of_others = look_at(1);
+        child.kill().expect("should kill");
+        child.wait().expect("should end");
+
+        assert!(there.contains(&number));
+        assert_eq!(seen.expect("should be told"), read);
+        let refused = of_others.expect_err("belongs to somebody else");
+        assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(look_at(number).expect("should be told"), None);
     }
 
     #[test]
