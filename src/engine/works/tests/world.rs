@@ -214,6 +214,8 @@ pub struct Plan {
     /// How each look at the repo ends, while the rest arrives.
     pub bad_repo: Option<PortError>,
     pub hides_places: bool,
+    /// An agent that writes finds something else to change each time.
+    pub agents_try_more: bool,
     /// Agents put their login into a file.
     pub agents_leak: bool,
     /// The login that agents of all works had.

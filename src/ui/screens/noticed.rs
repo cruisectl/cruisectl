@@ -293,6 +293,10 @@ impl Screen for NoticedScreen {
         }
     }
 
+    fn why_not(&self, cmd: Cmd) -> Option<&'static str> {
+        (cmd == Cmd::Stop).then_some("there is nothing to put away")
+    }
+
     fn take_notice(&mut self) -> Option<String> {
         self.notice.take()
     }

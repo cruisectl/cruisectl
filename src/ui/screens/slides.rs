@@ -243,20 +243,6 @@ impl SlidesScreen {
         self.at_cursor()?.story?.link
     }
 
-    /// What a key does here, if that isn't what it does elsewhere.
-    pub fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
-        Some(match cmd {
-            Cmd::Select if self.part_at_cursor() != Some(Part::Also) => "No slide",
-            Cmd::Select => "Give it a slide",
-            Cmd::RankDown => "Move down",
-            Cmd::RankUp => "Move up",
-            Cmd::Edit => "Edit slide",
-            Cmd::Copy => "Copy slides",
-            Cmd::Reload => "Read it again",
-            _ => return None,
-        })
-    }
-
     /// The text of the slide under the cursor for the editor, or why there is none.
     pub fn edit(&mut self) -> Result<String, String> {
         let row = self.at_cursor();
@@ -691,6 +677,34 @@ impl Screen for SlidesScreen {
 
     fn slides_mut(&mut self) -> Option<&mut SlidesScreen> {
         Some(self)
+    }
+
+    fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
+        Some(match cmd {
+            Cmd::Select if self.part_at_cursor() != Some(Part::Also) => "No slide",
+            Cmd::Select => "Give it a slide",
+            Cmd::RankDown => "Move down",
+            Cmd::RankUp => "Move up",
+            Cmd::Edit => "Edit slide",
+            Cmd::Copy => "Copy slides",
+            Cmd::Reload => "Read it again",
+            _ => return None,
+        })
+    }
+
+    fn why_not(&self, cmd: Cmd) -> Option<&'static str> {
+        Some(match cmd {
+            Cmd::Slides(_) | Cmd::Copy | Cmd::Select | Cmd::RankDown | Cmd::RankUp | Cmd::Edit
+                if !self.is_here() =>
+            {
+                "the slides aren't here yet"
+            }
+            Cmd::Slides(_) | Cmd::Copy => "no story has a slide",
+            Cmd::Select => "only for a finished story",
+            Cmd::RankDown | Cmd::RankUp | Cmd::Edit => "go to a slide first",
+            Cmd::Browser => "this row has no page",
+            _ => return None,
+        })
     }
 
     fn take_notice(&mut self) -> Option<String> {

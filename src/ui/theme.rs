@@ -244,9 +244,19 @@ impl Theme {
         self.color(|palette| Some(palette.bad)).bold()
     }
 
+    /// A few words that nobody may miss, such as `ENDED`.
+    pub fn badge(self) -> Style {
+        self.warning().bold().reversed()
+    }
+
+    /// The sign of a pane that the user has chosen for typing into several at once.
+    pub fn together(self) -> Style {
+        self.typing()
+    }
+
     /// The sign that keys go to a program and not to us.
     pub fn typing(self) -> Style {
-        self.color(|palette| Some(palette.here)).bold().reversed()
+        self.here().reversed()
     }
 
     /// The cursor of the user in the text of a program, which can have any color.
@@ -264,6 +274,17 @@ impl Theme {
             Some(_) => Style::new().underlined().reversed(),
             None => Style::new().bold().underlined(),
         }
+    }
+
+    /// Rows that the user has selected. Their text keeps its colors.
+    pub fn marked(self) -> Style {
+        Style::new().reversed()
+    }
+
+    /// A text that stands in a line. The line can be pale, and a sign such as `NEEDS YOU` must
+    /// not become that too.
+    pub fn in_line(self, style: Style) -> Style {
+        Style::new().fg(Color::Reset).not_dim().patch(style)
     }
 
     /// How a program wants its text to look.

@@ -5,7 +5,9 @@ use jiff::SignedDuration;
 use super::*;
 use crate::domain::agreed::Way;
 use crate::domain::proof::CriterionId;
-use crate::domain::work::{Change, FindingId, LostFile, LostId, Need, Open, Picked, Step};
+use crate::domain::work::{
+    Change, FindingId, LostFile, LostId, Need, Open, Picked, Standstill, Step,
+};
 use crate::domain::{Content, RemarkId, Subject};
 use crate::secrets::{Hidden, Secret};
 use crate::store::{NoteKind, StepPart};
@@ -292,13 +294,48 @@ async fn an_answer_to_a_question_that_was_settled_changes_nothing() {
 async fn a_work_with_red_tests_says_that_nothing_is_committed() {
     let plan = Plan {
         tests_want: Some("+never".into()),
+        agents_try_more: true,
         ..Plan::default()
     };
     let office = Office::open(plan).await;
     office.begin().await;
-    let held = office.until_work("held", |work| work.hold.is_some()).await;
+    let held = office.until_held().await;
     assert_eq!(held.hold, Some(Hold::Needs(Need::TestsRed)));
     assert_eq!(held.left.map(|left| left.change), Some(Change::Yes));
+}
+
+/// The user may have installed what the tests lacked, and an agent would only cost more.
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_leaves_red_tests_asks_the_user_who_can_run_them_again() {
+    let plan = Plan {
+        tests_want: Some("+never".into()),
+        ..Plan::default()
+    };
+    let office = Office::open(plan).await;
+    let id = office.begin().await;
+    let held = office.until_held().await;
+    let nothing = Need::NoProgress {
+        sign: Standstill::NothingChanged,
+        open: Vec::new(),
+    };
+    assert_eq!(held.hold, Some(Hold::Needs(nothing)));
+    assert_eq!(held.left.map(|left| left.change), Some(Change::Yes));
+    let builds = |office: &Office| {
+        let truth = office.world.truth();
+        truth
+            .runs
+            .iter()
+            .filter(|(_, step)| step == "Build")
+            .count()
+    };
+    // The first one, the repair, and the same once more.
+    assert_eq!(builds(&office), 3);
+
+    office.world.truth().plan.tests_want = None;
+    assert_eq!(office.tell(id, UserWish::Go).await, done(""));
+
+    office.until_phase(Phase::Clean).await;
+    assert_eq!(builds(&office), 3);
 }
 
 /// Its pull request waits for a login that nobody has any more.

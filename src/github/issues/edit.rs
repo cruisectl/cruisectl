@@ -28,6 +28,7 @@ use crate::domain::{
 use crate::github::cloud::of_change;
 use crate::github::error::{Failed, unreadable};
 use crate::github::reader::{Hands, Reader};
+use crate::http::labels::{list, with_labels};
 use crate::ports::PortError;
 
 const LABELS: &str = "labels";
@@ -398,7 +399,7 @@ pub(super) async fn find(
         landed.now.insert(id.clone(), there.clone());
         let (is_there, is_possible) = if id == LABELS {
             (
-                is_same(id, &with_labels(&before, after, there), there),
+                is_same(id, &with_labels([&before, after, there], has), there),
                 true,
             )
         } else {
@@ -520,17 +521,6 @@ fn everybody(value: &Value) -> BTreeSet<&str> {
     let first = value["accountId"].as_str();
     let others = list(&value["others"]).filter_map(Value::as_str);
     first.into_iter().chain(others).collect()
-}
-
-/// The labels of now with what the user added and without what the user removed.
-fn with_labels(before: &Value, after: &Value, now: &Value) -> Value {
-    let kept = list(now).filter(|label| !has(before, label) || has(after, label));
-    let added = list(after).filter(|label| !has(before, label) && !has(now, label));
-    json!(kept.chain(added).collect::<Vec<_>>())
-}
-
-fn list(value: &Value) -> impl Iterator<Item = &Value> {
-    value.as_array().into_iter().flatten()
 }
 
 /// GitHub doesn't tell capital letters apart in the names of labels.

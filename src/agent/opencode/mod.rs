@@ -30,6 +30,7 @@ use super::agents::Known;
 use super::answer;
 use super::ending::{NO_ANSWER, micro_dollars, wrong_form};
 use super::program::Program;
+use super::reasons::{CUT_OFF, IDLE, failed, failed_after_result, model_refused, no_result};
 use super::used::UsedTokens;
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
@@ -161,29 +162,17 @@ impl OpenCode {
         if let Some(fault) = &self.fault {
             return fault.end(&self.service);
         }
-        let with_code = code
-            .map(|code| format!(" (exit code {code})"))
-            .unwrap_or_default();
         match self.reason.as_deref() {
             Some("stop") => {}
-            Some("content-filter") => return failed("The model refused this task", false),
-            Some(_) => return failed(format!("{NAME} stopped before the agent was done"), true),
-            None if self.is_unreadable => {
-                let why = format!(
-                    "{NAME} wrote a line that cruisectl can't read, and then no result{with_code}"
-                );
-                return failed(why, true);
-            }
-            None => {
-                return failed(format!("{NAME} stopped without a result{with_code}"), true);
-            }
+            Some("content-filter") => return model_refused(),
+            Some(_) => return CUT_OFF.end(NAME),
+            None => return no_result(NAME, self.is_unreadable, code),
         }
         if !self.has_answered {
-            return failed(format!("{NAME} ended without doing anything"), true);
+            return IDLE.end(NAME);
         }
         if code != Some(0) {
-            let why = format!("{NAME} gave a result, but then failed{with_code}");
-            return failed(why, true);
+            return failed_after_result(NAME, code);
         }
         if self.shape.is_some() && self.last_text.is_none() {
             return failed("A part of the agent's answer could not be read", true);
@@ -291,11 +280,6 @@ impl Program for OpenCode {
     fn has_lost(&self, _errors: &str) -> bool {
         false
     }
-}
-
-fn failed(why: impl Into<String>, again: bool) -> StepEnd {
-    let why = why.into();
-    StepEnd::Failed { why, again }
 }
 
 /// The answer in this last message, for the tests of those who make the forms.

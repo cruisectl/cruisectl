@@ -9,6 +9,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 
 use super::fields::{EDIT, Fields};
 use super::noted::NoteList;
+use super::notices::{NO_TEXT, NOTES_NOT_READ, OTHER_NOTES};
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
 use crate::domain::folder_changes::FolderOwner;
@@ -21,12 +22,9 @@ use crate::ui::screens::words::POINT;
 use crate::ui::text::{clean, wrap_quoted};
 
 const MOST: usize = 10_000;
-const NOT_READ: &str = "Wait until your notes are here.";
-const OTHER_NOTES: &str = "Your notes have changed meanwhile. Look at them again.";
 const OTHER_TEXT: &str = "Your text has changed meanwhile. Send it again.";
 const OTHER_BOTH: &str =
     "The question and your notes have changed. Look at both, then send it again.";
-const EMPTY: &str = "Write something first.";
 const OTHER: &str = "The question is another one now. Read it, then send your answer again.";
 const NO_QUESTION: &str = "It asks nothing now. Send this only if something should still change.";
 const NOT_NOW: &str = "It takes no answer now. Ctrl+e opens your text in an editor, to copy it.";
@@ -224,7 +222,7 @@ impl AnswerForm {
             return FormStep::Stay;
         }
         if self.notes.is_awaited() {
-            self.problem = Some(NOT_READ);
+            self.problem = Some(NOTES_NOT_READ);
             return FormStep::Stay;
         }
         let request = match self.request() {
@@ -254,7 +252,7 @@ impl AnswerForm {
         let text = self.text.text(TEXT).trim();
         let notes = self.notes.chosen();
         if text.is_empty() && notes.is_empty() {
-            return Err(EMPTY);
+            return Err(NO_TEXT);
         } else if text.chars().count() > MOST {
             return Err(TOO_LONG);
         }

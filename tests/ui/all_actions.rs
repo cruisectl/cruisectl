@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
 use cruisectl::domain::proof::SeenCheck;
+use cruisectl::domain::slides::StoryState;
 use cruisectl::domain::work::{Hold, Phase};
 use cruisectl::domain::{
     Actor, AiRequest, AiResult, AiStory, DeedId, Denied, Doubt, How, Mute, PostStage, Right,
@@ -19,7 +20,6 @@ use ratatui::backend::{Backend, TestBackend};
 use ratatui::layout::Position;
 use uuid::Uuid;
 
-use super::accounts;
 use super::changing_checks::at_criterion;
 use super::clicks::{offers, split};
 use super::detail_support::{detail, open_tab, pr, show, story, tab, two_prs, with};
@@ -31,6 +31,7 @@ use super::split_support::Split;
 use super::support::*;
 use super::terminal_support::{ID as SHELL, Running, with_shell};
 use super::works_support::{id, one, open_work, queue, red_page, works_in};
+use super::{accounts, report, slides};
 
 const SPACE: KeyCode = KeyCode::Char(' ');
 /// Room for every entry at once, and for those that others will add. The menu only takes three
@@ -755,6 +756,106 @@ fn each_impossible_entry_says_why_for_works() {
     );
     check_reasons(&[
         none, doing, queued, clean, over, paused, taken, noticed, numbers, months, story,
+    ]);
+}
+
+#[test]
+fn each_page_says_itself_why_something_is_impossible() {
+    const NO_SLIDES: Option<&str> = Some("the slides aren't here yet");
+    let only_day: Reasons = (
+        "a report about one day",
+        || {
+            let mut ui = open(":report 2026-03-10", real_snapshot());
+            let mut one_day = report::report(report::facts());
+            one_day.period = report::days("2026-03-10", "2026-03-10");
+            report::answer(&mut ui, Ok(one_day));
+            ui
+        },
+        &[
+            ("h", Some("this is the first day")),
+            ("l", Some("there is nothing later")),
+            ("d", Some("this is the only day")),
+            ("y", None),
+            (":demo save", Some("open the slides first")),
+        ],
+    );
+    let nothing_finished: Reasons = (
+        "slides without a finished story",
+        || {
+            let mut material = slides::material();
+            for story in &mut material.stories {
+                story.state = StoryState::Open;
+            }
+            slides::showing(material)
+        },
+        &[
+            (":demo save", Some("no story has a slide")),
+            ("y", Some("no story has a slide")),
+            ("v", Some("only for a finished story")),
+            ("J", Some("go to a slide first")),
+            ("e", Some("go to a slide first")),
+            (":report save", Some("open the report first")),
+        ],
+    );
+    let slides: Reasons = (
+        "slides that aren't here yet",
+        || at(":demo", data()),
+        &[
+            (":demo save", NO_SLIDES),
+            ("y", NO_SLIDES),
+            ("v", NO_SLIDES),
+            ("K", NO_SLIDES),
+            ("e", NO_SLIDES),
+            ("o", Some("this row has no page")),
+        ],
+    );
+    let repos: Reasons = (
+        "no repo",
+        || at(":repos", data()),
+        &[
+            ("r", Some("its tests can't run now")),
+            ("x", Some("none of its tests run")),
+            ("y", Some("nothing here is to copy")),
+            ("o", Some("go to a repo first")),
+            ("R", Some("go to a repo first")),
+        ],
+    );
+    let rules: Reasons = (
+        "no rule",
+        || at(":rules", data()),
+        &[
+            ("r", Some("go to a repo first")),
+            ("R", Some("go to a repo first")),
+            ("x", Some("go to a suggestion first")),
+            ("y", Some("nothing here is to copy")),
+            ("o", Some("go to a comment first")),
+        ],
+    );
+    let saved: Reasons = (
+        "no saved work",
+        || at(":saved", data()),
+        &[
+            ("r", Some("no saved work is chosen")),
+            ("x", Some("no saved work is chosen")),
+        ],
+    );
+    let first_month: Reasons = (
+        "the first month",
+        || {
+            let mut ui = super::numbers::showing(&super::numbers::team());
+            ui.keys("hhhhhh");
+            ui
+        },
+        &[("h", Some("this is the first month")), ("l", None)],
+    );
+    check_reasons(&[
+        only_day,
+        nothing_finished,
+        slides,
+        repos,
+        rules,
+        saved,
+        first_month,
     ]);
 }
 

@@ -128,7 +128,7 @@ impl Screen for Backlog {
                 *self.sent.get_mut() = self.sent(action, snapshot);
             }
             Some(_) => {}
-            None => self.notice = self.why_not(cmd, snapshot),
+            None => self.notice = self.why_nothing_sent(cmd, snapshot),
         }
         action.map(Effect::act).into_iter().collect()
     }
@@ -331,7 +331,7 @@ impl Backlog {
     }
 
     /// What to say about a command that sends nothing.
-    fn why_not(&self, cmd: Cmd, s: &Snapshot) -> Option<String> {
+    fn why_nothing_sent(&self, cmd: Cmd, s: &Snapshot) -> Option<String> {
         let has_target = match cmd {
             Cmd::ToggleSprint | Cmd::ToSprint => self.has_target(),
             Cmd::Select | Cmd::RankDown | Cmd::RankUp => self.list.current().is_some(),

@@ -48,7 +48,10 @@ fn going_on_settles_a_wish_that_needed_no_change() {
     let tree = last_files(&work);
     let work = wish(&work, Wish::SendBack("Use the old form".into())).work;
     let work = until(work, Step::Fix);
-    let work = send(&work, &ends(&work, StepEnd::Done(files(tree)))).work;
+    let unchanged = StepEnd::Done(files(tree));
+    let work = send(&work, &ends(&work, unchanged.clone())).work;
+    let work = until(work, Step::Fix);
+    let work = send(&work, &ends(&work, unchanged)).work;
     assert!(matches!(need(&work), Need::NoProgress { .. }));
 
     let work = commits_nothing(wish(&work, Wish::Go).work).work;

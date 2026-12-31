@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::fields::Fields;
 use super::noted::NoteList;
+use super::notices::{NOTES_NOT_READ, TOO_MANY_NOTES};
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
 use crate::domain::folder_changes::FolderOwner;
@@ -20,10 +21,8 @@ use crate::ui::app::hints::Hint;
 use crate::ui::screens::View;
 use crate::ui::text::clean;
 
-const NOT_READ: &str = "Wait until your notes are here.";
 const NOTHING: &str = "Take at least one note along.";
 const TOO_MANY: &str = "An agent gets at most 30 notes at once. Leave some out.";
-const TOO_LONG: &str = "These notes are too long for one message. Leave some out.";
 const HOW: &str = "They go into its terminal as one message. You see it first, and send it there \
     with Enter.";
 
@@ -137,13 +136,13 @@ impl SessionForm {
         let problem = if self.is_gone {
             Some(NO_FOLDER)
         } else if self.notes.is_awaited() {
-            Some(NOT_READ)
+            Some(NOTES_NOT_READ)
         } else if notes.is_empty() {
             Some(NOTHING)
         } else if notes.len() > MOST_NOTED {
             Some(TOO_MANY)
         } else if notes.iter().map(length).sum::<usize>() > LONGEST_NOTED {
-            Some(TOO_LONG)
+            Some(TOO_MANY_NOTES)
         } else {
             None
         };

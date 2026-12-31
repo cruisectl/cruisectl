@@ -256,12 +256,20 @@ async fn an_agent_hears_nothing_of_words_that_nobody_wrote() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn no_change_is_never_done() {
-    let (stage, id) = office(plan(), [Turn::plans(), Turn::builds("")]).await;
+async fn an_unchanged_build_is_sent_on_once() {
+    let turns = [Turn::plans(), Turn::builds(""), Turn::builds("")];
+    let (stage, id) = office(plan(), turns).await;
 
     let hold = stage.until_held(id).await;
 
     assert_eq!(hold, Hold::Needs(Need::NoChange));
+    let jobs = jobs(&stage);
+    assert_eq!(jobs.len(), 3);
+    assert_eq!(jobs[1].conversation.id, jobs[2].conversation.id);
+    assert!(jobs[2].conversation.is_started);
+    let hears = |nth: usize| jobs[nth].instructions.contains("has changed no file");
+    assert_eq!([hears(1), hears(2)], [false, true]);
+
     assert_nothing_is_out(&stage);
     assert_eq!(commits(&stage), 1);
 }
@@ -1366,4 +1374,24 @@ async fn an_agent_does_not_start_with_a_title_that_is_forbidden_meanwhile() {
             assert_eq!(job.beside.len(), usize::from(!forbids));
         }
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_whose_conversation_is_gone_is_sent_on_in_a_new_one() {
+    let lost = Turn {
+        is_lost: true,
+        has_no_start: true,
+        ..Turn::ends(StepEnd::Failed {
+            why: "The conversation is gone".into(),
+            again: true,
+        })
+    };
+    let turns = [Turn::plans(), Turn::builds(""), lost, Turn::builds("+form")];
+    let (stage, id) = office(plan(), turns).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
+
+    let jobs = jobs(&stage);
+    let started = |nth: usize| jobs[nth].conversation.is_started;
+    assert_eq!([started(2), started(3)], [true, false]);
+    assert!(jobs[3].instructions.contains("has changed no file"));
 }

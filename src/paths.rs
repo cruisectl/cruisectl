@@ -11,6 +11,8 @@ use directories::ProjectDirs;
 /// A socket path may not be much longer than this on Linux and macOS.
 const SOCKET_LIMIT: usize = 100;
 const DEMO: &str = "demo";
+/// Where `bwrap` may be. A `PATH` could lead to another program.
+const BWRAP: [&str; 3] = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"];
 
 /// Keeps the settings, logins and data of one company apart from another's.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,6 +199,13 @@ fn socket_name(data_dir: &Path) -> String {
     let mut hasher = DefaultHasher::new();
     data_dir.hash(&mut hasher);
     format!("engine-{:016x}.sock", hasher.finish())
+}
+
+/// The program that makes a sandbox, for agents and for Git in their folders.
+pub fn find_bwrap() -> Option<PathBuf> {
+    let is_linux = cfg!(target_os = "linux");
+    let mut paths = BWRAP.iter().map(PathBuf::from).filter(|_| is_linux);
+    paths.find(|path| path.is_file())
 }
 
 /// Creates a folder with mode `0700`, or closes it to others if it exists.

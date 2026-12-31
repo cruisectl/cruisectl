@@ -21,6 +21,7 @@ mod suggest;
 pub mod support;
 mod take_back;
 mod waiting;
+mod waiting_notes;
 
 use self::support::*;
 use super::*;

@@ -160,31 +160,6 @@ impl ReportScreen {
         self.detail == Detail::ForClient
     }
 
-    /// What a key does here, if that isn't what it does elsewhere.
-    pub fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
-        match cmd {
-            Cmd::Edit if self.shows_text() => return Some("Edit the text"),
-            Cmd::Copy if self.shows_text() => return Some("Copy the text"),
-            Cmd::Reload if self.shows_text() => return Some("Write it anew"),
-            _ => {}
-        }
-        let is_all = self.with_page(|_, page| matches!(page.span, Span::Whole { .. }));
-        let is_all = is_all.unwrap_or(false);
-        Some(match cmd {
-            Cmd::MoveLeft if is_all => "To the newest day",
-            Cmd::MoveLeft => "Earlier day",
-            // Behind the newest day come all of them.
-            Cmd::MoveRight if self.is_newest() => "On to all days",
-            Cmd::MoveRight => "Later day",
-            Cmd::OnlyNew if is_all => "Only one day",
-            Cmd::OnlyNew => "All days",
-            Cmd::Copy => "Copy the page",
-            Cmd::Reload => "Read it again",
-            Cmd::LogTime => "Enter hours",
-            _ => return None,
-        })
-    }
-
     fn is_newest(&self) -> bool {
         // Behind it can be days to come.
         let is_last = |seen: &Seen, _: &Page| seen.index(self.chosen, self.today.get()) == 1;
@@ -220,6 +195,11 @@ impl ReportScreen {
             Some((stories.find(|story| story.key == key)?, day))
         })??;
         Some((story, of_page.or(row.day), entered))
+    }
+
+    /// Whether the row with the cursor has a story, also one that isn't on the board.
+    pub fn can_enter_hours(&self) -> bool {
+        self.form_for_hours().is_some()
     }
 
     /// Whether the page has a story whose hours could be entered. `None` as long as there is
@@ -618,6 +598,45 @@ impl Screen for ReportScreen {
 
     fn report_mut(&mut self) -> Option<&mut ReportScreen> {
         Some(self)
+    }
+
+    fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
+        match cmd {
+            Cmd::Edit if self.shows_text() => return Some("Edit the text"),
+            Cmd::Copy if self.shows_text() => return Some("Copy the text"),
+            Cmd::Reload if self.shows_text() => return Some("Write it anew"),
+            _ => {}
+        }
+        let is_all = self.with_page(|_, page| matches!(page.span, Span::Whole { .. }));
+        let is_all = is_all.unwrap_or(false);
+        Some(match cmd {
+            Cmd::MoveLeft if is_all => "To the newest day",
+            Cmd::MoveLeft => "Earlier day",
+            // Behind the newest day come all of them.
+            Cmd::MoveRight if self.is_newest() => "On to all days",
+            Cmd::MoveRight => "Later day",
+            Cmd::OnlyNew if is_all => "Only one day",
+            Cmd::OnlyNew => "All days",
+            Cmd::Copy => "Copy the page",
+            Cmd::Reload => "Read it again",
+            Cmd::LogTime => "Enter hours",
+            _ => return None,
+        })
+    }
+
+    fn why_not(&self, cmd: Cmd) -> Option<&'static str> {
+        let is_here = self.name_of_file().is_some();
+        Some(match cmd {
+            Cmd::Report(_) | Cmd::Copy => "the report isn't here yet",
+            Cmd::MoveLeft | Cmd::MoveRight | Cmd::OnlyNew if !is_here => {
+                "the report isn't here yet"
+            }
+            Cmd::MoveLeft => "this is the first day",
+            Cmd::MoveRight => "there is nothing later",
+            Cmd::OnlyNew => "this is the only day",
+            Cmd::Browser => "this row has no page",
+            _ => return None,
+        })
     }
 
     fn take_notice(&mut self) -> Option<String> {

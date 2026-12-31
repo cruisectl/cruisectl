@@ -10,6 +10,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
 use super::fields::{EDIT, Fields, beside_margin, one_row};
+use super::notices::{NEW_COMMITS, NO_PR, NOTES_NOT_READ, OTHER_NOTES};
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::folder_changes::FolderOwner;
@@ -36,15 +37,9 @@ const MOST_NOTES: usize = 5;
 const TAKE: KeyEvent = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
 pub(super) const NOT_OPEN: &str = "Notes on lines are for open pull requests.";
 const NO_CHANGES: &str = "The changes aren't here yet, so this can't be a note on a line.";
-const NO_PR: &str = "This pull request isn't in the list any more.";
-pub(super) const NEW_COMMITS: &str =
-    "New commits came since you looked. Close this and look at them first.";
-/// Whether it is still on its way, gone or can't be read, which the page says.
-const NOT_READ: &str = "Wait until your notes are here.";
 const NOT_PLACED: &str = "Wait until the changes are here, to see where your notes belong.";
 const NO_WORDS: &str = "GitHub wants a text for this. Write one first.";
 const LOST: &str = "Some notes have no line any more. Put them into the text first.";
-const CHANGED: &str = "Your notes have changed meanwhile. Look at them again.";
 const NO_VERDICT: &str = "Not chosen yet";
 const CHOOSE: &str = "Choose your verdict first.";
 const FROM_AI: &str = "An AI wrote this. Change it until it says what you mean.";
@@ -389,7 +384,7 @@ impl ReviewForm {
         let problem = if self.is_old {
             NEW_COMMITS
         } else if matches!(self.notes, Notes::Asked) {
-            NOT_READ
+            NOTES_NOT_READ
         } else if matches!(self.notes, Notes::Older(_)) {
             NOT_PLACED
         } else if !self.lost().is_empty() {
@@ -591,7 +586,7 @@ impl Form for ReviewForm {
                 if parts_of(old.draft()) == parts_of(draft) {
                     return self.send();
                 }
-                self.problem = Some(CHANGED);
+                self.problem = Some(OTHER_NOTES);
                 next
             }
             // The app says why. Notes that are only kept in memory still count.

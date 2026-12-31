@@ -1,16 +1,18 @@
 //! From a note to a story: the note is saved, the AI writes, and Jira gets the
 //! story if nothing speaks against it.
 
+use std::slice;
+
 use uuid::Uuid;
 
 use super::compare::Compared;
-use super::consent::{Chosen, Purpose};
+use super::consent::{Chosen, Purpose, target};
 use super::notes::{Writing, check, title_of, until_stopped};
 use super::outcome::{Outcome, answer};
 use super::rules::Rules;
 use super::secrets::ShownSecrets;
 use super::verdict::{Reason, Verdict};
-use super::{Account, AiDesk, Engine, GONE, NO_AI, STOPPED, in_background};
+use super::{Account, AiDesk, Engine, GONE, NO_AI, in_background};
 use crate::ai::{Answer, Choice, StoryAsk, read_raw, read_story, story_job};
 use crate::domain::{AiNote, AiTarget, StoryAnswer, StoryForm};
 use crate::engine::create::send::{COPIED, nameless};
@@ -28,7 +30,10 @@ pub(super) struct Plan {
     /// Whether a finished story goes to Jira without a question.
     pub creates: bool,
     template: Template,
+    /// As the user agreed to it. It is looked at again before each note.
     choice: Choice,
+    /// In the notes and the template. The user has agreed that this program gets them.
+    secrets: ShownSecrets,
 }
 
 /// What Jira and the user's settings say about a new story here.
@@ -39,6 +44,8 @@ struct Ground {
     remarks: Vec<String>,
 }
 
+const OTHER_LOGIN: &str = "The login changed meanwhile, so no AI got this note. Ask again.";
+const OTHER_SETTINGS: &str = "Your settings changed meanwhile, so no AI got this note. Ask again.";
 const UNFINISHED: &str = "A sentence of the story stops where something is still open. Finish it or \
                           take it out.";
 
@@ -93,10 +100,13 @@ impl Engine {
             Ok(ground) => self.place_all(account, &writings, ground).await,
             failed => failed,
         };
+        let secrets = match &ground {
+            Ok(ground) => secrets_in(&writings, &ground.template),
+            Err(_) => ShownSecrets::default(),
+        };
         let chosen = match &ground {
             Ok(ground) => {
                 let project = &ground.form.project;
-                let secrets = secrets_in(&writings, &ground.template);
                 let purpose = (&**project, Purpose::Write);
                 let choosing = ai.choose(account, purpose, &ground.rules, agreed, &secrets);
                 until_stopped(&writings, choosing).await
@@ -125,6 +135,7 @@ impl Engine {
             form: ground.form,
             template: ground.template,
             choice,
+            secrets,
         };
         self.show_program(&plan, &writings);
         for writing in writings {
@@ -174,7 +185,7 @@ impl Engine {
     }
 
     async fn write_one(&self, plan: &Plan, ai: &AiDesk, writing: Writing) -> Outcome {
-        let written = ask_for_story(plan, ai, &writing).await;
+        let written = self.ask_for_story(plan, ai, &writing).await;
         let title = written.as_ref().map(|written| written.title.clone());
         let compared = match title {
             Ok(title) => {
@@ -340,6 +351,85 @@ impl Engine {
         let result = kind.map_or("ok, a draft".into(), |kind| format!("a draft: {kind}"));
         self.change(|state| state.log_action(&label, &result));
     }
+
+    /// Only this gives a text to a program. The program sees the note, the template
+    /// and the work type.
+    async fn ask_for_story(
+        &self,
+        plan: &Plan,
+        ai: &AiDesk,
+        writing: &Writing,
+    ) -> Result<Written, Reason> {
+        let nothing = |why: String| Reason::new("the AI wrote nothing", why);
+        // The stories before this one can take many minutes.
+        let turn = async {
+            let turn = ai.turn.lock().await;
+            Ok((turn, self.choose_again(plan, ai).await?))
+        };
+        let turn = until_stopped(slice::from_ref(writing), turn).await;
+        let (_turn, choice) = turn.map_err(|why| Reason::new("no AI was asked", why))?;
+        let job = story_job(&StoryAsk {
+            note: &writing.note,
+            kind: &plan.form.kind,
+            template: &plan.template,
+        });
+        let reply = ai.programs.run(&choice, &job, &writing.cancel).await;
+        let reply = reply.map_err(|error| nothing(error.to_string()))?;
+        match reply.answer {
+            Answer::Checked(value) => {
+                let note = writing.note.clone();
+                let story = in_background(move || read_story(&value, &note)).await;
+                let story = story.map_err(nothing)?;
+                let story = story.map_err(|error| nothing(error.to_string()))?;
+                Ok(Written {
+                    title: plan.template.with_prefix(&story.title),
+                    text: story.with_open_points(),
+                    answer: AiAnswer::Story,
+                    problem: story
+                        .is_unfinished
+                        .then(|| Reason::new("a sentence isn't finished", UNFINISHED)),
+                })
+            }
+            Answer::Raw(text) => {
+                let name = choice.program.name();
+                let note = writing.note.clone();
+                let raw = in_background(move || read_raw(&note, &text)).await;
+                let why =
+                    format!("{name} didn't answer as asked. What it said is below your note.");
+                Ok(Written {
+                    title: plan.template.with_prefix(&title_of(&writing.note)),
+                    text: raw.map_err(nothing)?,
+                    answer: AiAnswer::Raw,
+                    problem: Some(Reason::new("the answer had no form", why)),
+                })
+            }
+        }
+    }
+
+    /// The same program, if it may still get the note and goes to a place that the user has agreed
+    /// to. The cards name it already, so no other one takes over.
+    async fn choose_again(&self, plan: &Plan, ai: &AiDesk) -> Result<Choice, String> {
+        let desk = self.desk().ok_or(NO_AI)?;
+        let project = &*plan.form.project;
+        let rules = desk.rules(project).await?;
+        let program = plan.choice.program;
+        let mut allowed = rules.programs.iter();
+        if !rules.programs.is_empty() && !allowed.any(|(one, _)| *one == program) {
+            return Err(OTHER_SETTINGS.into());
+        }
+        let agreed = AiTarget {
+            secrets: plan.secrets.hashes(),
+            ..target(&plan.choice)
+        };
+        let (purpose, secrets) = ((project, Purpose::Write), &plan.secrets);
+        let choosing = ai.choose(&plan.account, purpose, &rules, Some(&agreed), secrets);
+        let Chosen::Go { choice, .. } = choosing.await? else {
+            return Err(OTHER_SETTINGS.into());
+        };
+        self.check_same_login(&plan.account)
+            .map_err(|_| OTHER_LOGIN)?;
+        Ok(choice)
+    }
 }
 
 /// The note becomes a part of the draft if the AI fails, and the template is what it fills in.
@@ -370,55 +460,5 @@ fn decided(plan: &Plan, draft: &Draft, verdict: Verdict) -> Decision {
         is_answered: false,
         goes_to_jira,
         close: verdict.close,
-    }
-}
-
-/// Only this gives a text to a program. The program sees the note, the template
-/// and the work type.
-async fn ask_for_story(plan: &Plan, ai: &AiDesk, writing: &Writing) -> Result<Written, Reason> {
-    let stopped = || Reason::new("the AI was stopped", STOPPED);
-    let nothing = |why: String| Reason::new("the AI wrote nothing", why);
-    let _turn = tokio::select! {
-        biased;
-        () = writing.cancel.cancelled() => return Err(stopped()),
-        turn = ai.turn.lock() => turn,
-    };
-    if writing.cancel.is_cancelled() {
-        return Err(stopped());
-    }
-    let job = story_job(&StoryAsk {
-        note: &writing.note,
-        kind: &plan.form.kind,
-        template: &plan.template,
-    });
-    let reply = ai.programs.run(&plan.choice, &job, &writing.cancel).await;
-    let reply = reply.map_err(|error| nothing(error.to_string()))?;
-    let name = plan.choice.program.name();
-    match reply.answer {
-        Answer::Checked(value) => {
-            let note = writing.note.clone();
-            let story = in_background(move || read_story(&value, &note)).await;
-            let story = story.map_err(nothing)?;
-            let story = story.map_err(|error| nothing(error.to_string()))?;
-            Ok(Written {
-                title: plan.template.with_prefix(&story.title),
-                text: story.with_open_points(),
-                answer: AiAnswer::Story,
-                problem: story
-                    .is_unfinished
-                    .then(|| Reason::new("a sentence isn't finished", UNFINISHED)),
-            })
-        }
-        Answer::Raw(text) => {
-            let note = writing.note.clone();
-            let raw = in_background(move || read_raw(&note, &text)).await;
-            let why = format!("{name} didn't answer as asked. What it said is below your note.");
-            Ok(Written {
-                title: plan.template.with_prefix(&title_of(&writing.note)),
-                text: raw.map_err(nothing)?,
-                answer: AiAnswer::Raw,
-                problem: Some(Reason::new("the answer had no form", why)),
-            })
-        }
     }
 }

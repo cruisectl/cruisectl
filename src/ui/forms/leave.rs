@@ -1,8 +1,6 @@
 //! Where the user says that what the agents have found is good enough as it is. It shows all
 //! of that at once, since the answer is about all of it.
 
-use std::cell::Cell;
-
 use crossterm::event::{KeyCode, KeyEvent};
 use jiff::Timestamp;
 use ratatui::Frame;
@@ -10,34 +8,26 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
 use super::fields::{EDIT, Fields};
+use super::reader::Reader;
+use super::reason::{
+    CHANGED, NOT_HERE, NOT_READ, PUBLIC, REASON, ROWS_OF_REASON, SETTLED, reason_field,
+    why_not_public,
+};
 use super::settle::words::{Text, of_left};
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
-use crate::domain::pr_text::fits_as_reason;
 use crate::domain::work::{ToSettle, Unsettled, UserWish, WorkId, WorkPage, WorkRequest, WorkView};
 use crate::domain::{Content, Subject};
 use crate::ui::app::hints::Hint;
 use crate::ui::screens::View;
-use crate::ui::text::clean;
 
-/// For the reason, with a row above it that says who reads it, and an empty one.
-const ROWS_OF_REASON: u16 = 4;
 /// For the title, the problem, the row that sends it, the keys and an empty one.
 const FIXED_ROWS: u16 = 5;
-/// The name of the only field.
-const REASON: &str = "Reason";
 const SEND: &str = "Send";
 /// Most findings that are left after some rounds need no words of their own.
 const USUAL: &str = "Good enough for now";
-const PUBLIC: &str = "Others can read your reason in the pull request.";
 
-const NOT_HERE: &str = "Wait until all of it is here.";
-const NOT_READ: &str = "Read it to the end first.";
-const EMPTY: &str = "Write why this is fine.";
-const TOO_LONG: &str = "The pull request shows at most 300 characters of it. Make it shorter.";
 const OTHER: &str = "The question is another one now. Read it before you send your reason.";
-const CHANGED: &str = "Something else is shown now. Read it before you send your reason.";
-const SETTLED: &str = "This isn't asked any more, so there is nothing left to answer.";
 
 #[derive(Debug)]
 struct LeaveForm {
@@ -49,13 +39,7 @@ struct LeaveForm {
     seen: Timestamp,
     asked: Option<ToSettle>,
     texts: Vec<Text>,
-    /// The first visible row of them, and the last one that can be the first.
-    top: Cell<usize>,
-    last_top: Cell<usize>,
-    /// How many rows of them are visible.
-    room: Cell<usize>,
-    /// Whether their end was on the screen.
-    is_read: Cell<bool>,
+    reader: Reader,
     /// The user has to see it before their next key counts.
     is_new: bool,
     /// Only the reason, and the row that sends it.
@@ -74,14 +58,9 @@ pub fn open(work: &WorkView, story: &str) -> Box<dyn Form> {
         seen: work.since,
         asked: None,
         texts: Vec::new(),
-        top: Cell::default(),
-        last_top: Cell::default(),
-        room: Cell::new(1),
-        is_read: Cell::default(),
+        reader: Reader::default(),
         is_new: false,
-        reason: Fields::default()
-            .long_or(REASON, USUAL, "Say why this is fine.")
-            .and_send(),
+        reason: reason_field(USUAL),
         problem: None,
         is_over: false,
     })
@@ -104,8 +83,7 @@ impl LeaveForm {
             self.problem = Some(CHANGED);
         }
         self.texts = texts;
-        self.top.set(0);
-        self.is_read.set(false);
+        self.reader.start_anew();
         self.is_new = true;
     }
 
@@ -115,12 +93,10 @@ impl LeaveForm {
             Some(SETTLED)
         } else if self.texts.is_empty() {
             Some(NOT_HERE)
-        } else if !self.is_read.get() {
+        } else if !self.reader.is_read() {
             Some(NOT_READ)
-        } else if !clean(&reason).contains(char::is_alphanumeric) {
-            Some(EMPTY)
-        } else if !fits_as_reason(&reason) {
-            Some(TOO_LONG)
+        } else if let Some(why) = why_not_public(&reason) {
+            Some(why)
         } else {
             return FormStep::Tell(Box::new(WorkRequest::Tell {
                 work: self.work,
@@ -131,28 +107,9 @@ impl LeaveForm {
         FormStep::Stay
     }
 
-    /// The visible rows of what there is to read.
-    fn visible(&self, area: Rect) -> Vec<String> {
-        let columns = usize::from(area.width);
-        let rows = self.texts.iter().flat_map(|text| text.rows(columns));
-        let rows: Vec<String> = rows.collect();
-        let room = usize::from(area.height).max(1);
-        self.room.set(room);
-        self.last_top.set(rows.len().saturating_sub(room));
-        self.top.set(self.top.get().min(self.last_top.get()));
-        if !rows.is_empty() && self.top.get() == self.last_top.get() {
-            self.is_read.set(true);
-        }
-        rows.into_iter().skip(self.top.get()).take(room).collect()
-    }
-
     fn hints(&self) -> Vec<Hint> {
-        let top = self.top.get();
-        let first = [
-            self.reason.send_hint(SEND),
-            (top < self.last_top.get()).then(|| hint("PgDn", "Read on", KeyCode::PageDown)),
-            (top > 0).then(|| hint("PgUp", "Up", KeyCode::PageUp)),
-        ];
+        let [below, above] = self.reader.hints();
+        let first = [self.reason.send_hint(SEND), below, above];
         let first = first.into_iter().flatten();
         let last = hint("Esc", "Close", KeyCode::Esc);
         first.chain(self.reason.hints()).chain([last]).collect()
@@ -163,10 +120,11 @@ impl Form for LeaveForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         // The hints name what can be scrolled, so the rows have to be known before.
         let for_reason = ROWS_OF_REASON + 1;
-        let visible = self.visible(Rect {
+        let room = Rect {
             height: area.height.saturating_sub(FIXED_ROWS + for_reason),
             ..area
-        });
+        };
+        let visible = self.reader.visible(&self.texts, room);
         let page = Page {
             title: &self.title,
             about: &[],
@@ -198,13 +156,9 @@ impl Form for LeaveForm {
         if key == EDIT {
             return FormStep::Edit(self.reason.text(REASON).into());
         }
-        // A row stays, so that nobody loses the place.
-        let page = self.room.get().saturating_sub(1).max(1);
-        let top = self.top.get();
         match key.code {
             KeyCode::Esc => return FormStep::Close,
-            KeyCode::PageDown => self.top.set((top + page).min(self.last_top.get())),
-            KeyCode::PageUp => self.top.set(top.saturating_sub(page)),
+            KeyCode::PageDown | KeyCode::PageUp => self.reader.scroll(key),
             _ => {
                 let before = self.reason.text(REASON).len();
                 self.reason.on_key(key);

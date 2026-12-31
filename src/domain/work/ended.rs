@@ -51,7 +51,9 @@ impl Turn<'_> {
         };
         let closed = |work: Work| Work { step: None, ..work };
         match end {
-            StepEnd::Done(result) => self.done(work, &record, result),
+            StepEnd::Done(result) => self
+                .send_on(&work, &record, result, spent)
+                .unwrap_or_else(|| self.done(work, &record, result)),
             // It stays open, because only a look can tell how far it came.
             StepEnd::Stopped => Next::rest(self.wait(work, Why::StepUnclear)),
             StepEnd::Failed { .. } | StepEnd::WrongForm { .. } | StepEnd::Stalled
@@ -251,6 +253,56 @@ impl Turn<'_> {
         }
     }
 
+    /// Once more the same step for an agent that has changed nothing, where the user would be
+    /// asked otherwise. `None` if it has done something or says why not, if there was none, or
+    /// if this one was sent on already.
+    fn send_on(
+        self,
+        work: &Work,
+        record: &StepRecord,
+        result: &Yield,
+        spent: Spent,
+    ) -> Option<Next> {
+        let Yield::Files {
+            answers, not_told, ..
+        } = result
+        else {
+            return None;
+        };
+        let step = record.step;
+        let has_reason = |one: &Answer| matches!(one.how, Settled::Rejected(_));
+        if spent == Spent::NO_AGENT
+            || work.sent_on == Some(step)
+            || answers.iter().any(has_reason)
+            || step == Step::Fix && was_told_nothing(record, not_told)
+        {
+            return None;
+        }
+        let (work, seen) = see_result(work.clone(), result);
+        let is_begun =
+            |open: &Open| (open.order()).is_some_and(|order| work.begun.contains(&order));
+        let is_left = |open: &&Open| {
+            record.before.told.contains(open) && !not_told.contains(open) && !is_begun(open)
+        };
+        let left: Vec<Open> = work.open.iter().filter(is_left).cloned().collect();
+        let stands_still = Self::standstill(&work, seen, &left) == Some(Standstill::NothingChanged);
+        let has_built_nothing = seen == Seen::Same && work.is_unbuilt();
+        if !stands_still && !has_built_nothing {
+            return None;
+        }
+        let counts = Counts {
+            failed: 0,
+            ..work.counts
+        };
+        let work = Work {
+            step: None,
+            counts,
+            sent_on: Some(step),
+            ..work
+        };
+        Some(self.go_to(work, step))
+    }
+
     fn done(self, work: Work, record: &StepRecord, result: &Yield) -> Next {
         let step = record.step;
         let Some(known) = learn(work.clone(), record, result) else {
@@ -282,19 +334,23 @@ impl Turn<'_> {
             },
             ..known.counts
         };
+        // Whatever a try has left behind, it did change something.
+        let is_same = known.files.trees.last() == work.files.trees.last();
         let work = Work {
             step: None,
             wait: None,
+            sent_on: known.sent_on.filter(|_| is_same),
             counts,
             ..known
         };
-        let was_told_nothing = !told.is_empty() && told.iter().all(|open| not_told.contains(open));
         // Those of the newest commit are never too old.
         let is_old = matches!(seen, Seen::Old | Seen::MaybeOld) && work.files.is_uncommitted();
         match (step, result) {
             // Nobody expects a change: there was no agent, or it only had to put the files in
             // order that a try before has left.
-            (Step::Fix, _) if was_told_nothing && !is_old => self.go_to(work, Step::Test),
+            (Step::Fix, _) if was_told_nothing(record, not_told) && !is_old => {
+                self.go_to(work, Step::Test)
+            }
             (_, Yield::OnlyWords { points, says, .. }) => {
                 self.ask_for_words(work, points, says.as_deref())
             }
@@ -416,8 +472,18 @@ impl Turn<'_> {
                 let work = self.enter(work, Phase::Doing(Step::Test));
                 self.stands_still(work, sign, later)
             }
+            // The tests would only say how the main branch is. Whatever the user has said
+            // meanwhile comes first.
+            _ if work.is_unbuilt() && later.iter().any(|open| open.order().is_some()) => {
+                self.go_to(work, Step::Build)
+            }
+            _ if work.is_unbuilt() => self.nothing_built(work),
             _ => self.go_to(work, Step::Test),
         }
+    }
+
+    fn nothing_built(self, work: Work) -> Next {
+        self.ask(self.enter(work, Phase::Doing(Step::Build)), Need::NoChange)
     }
 
     /// Asks about the points that are open now, but not about the later ones.
@@ -440,7 +506,12 @@ impl Turn<'_> {
             is_merged,
             ..work.counts
         };
-        let work = Work { counts, ..work };
+        let red_files = work.tree().filter(|_| !passed).cloned();
+        let work = Work {
+            red_files,
+            counts,
+            ..work
+        };
         if passed {
             self.go_to(work, Step::Commit)
         } else if red >= RED_TESTS {
@@ -454,14 +525,13 @@ impl Turn<'_> {
     }
 
     fn committed(self, work: Work, is_new: bool) -> Next {
-        let is_ours = work.head.is_some() && work.head != work.base;
-        if is_new || is_ours && work.head != work.pushed {
+        if is_new || work.has_commit() && work.head != work.pushed {
             return self.go_to(work, Step::Inspect);
         }
         // Nothing here is new, so no order has been carried out after all.
         let work = with_all_open(work);
         if work.pushed.is_none() {
-            self.ask(self.enter(work, Phase::Doing(Step::Build)), Need::NoChange)
+            self.nothing_built(work)
         } else if work.pr.is_none() {
             self.go_to(work, Step::Open)
         } else {
@@ -533,6 +603,12 @@ fn without_doubt(work: Work) -> Work {
 fn over(work: Work, kind: WaitKind) -> Work {
     let waited = forget(work.waited, kind);
     Work { waited, ..work }
+}
+
+/// Whether nothing was left of what the agent had to hear when it began.
+fn was_told_nothing(record: &StepRecord, not_told: &[Open]) -> bool {
+    let told = &record.before.told;
+    !told.is_empty() && told.iter().all(|open| not_told.contains(open))
 }
 
 /// Whether the agent was given points that it can reject, and rejected every one.

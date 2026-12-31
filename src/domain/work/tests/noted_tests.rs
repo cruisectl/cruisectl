@@ -527,16 +527,16 @@ fn a_note_that_the_agent_says_nothing_about_is_a_question_too() {
 fn an_agent_that_refuses_all_notes_needs_no_change() {
     let sent = wish(&clean_work(), send("", [7])).work;
     let sent = until(sent, Step::Fix);
-    let ends_with = |how: Settled| {
+    let end = |how: Settled| {
         let tree = last_files(&sent);
         let point = point(1, 7);
-        let end = StepEnd::Done(with_answers(tree, vec![Answer { point, how }]));
-        super::support::send(&sent, &ends(&sent, end)).work
+        StepEnd::Done(with_answers(tree, vec![Answer { point, how }]))
     };
-    let work = checking(ends_with(Settled::Rejected(WHY.into())));
+    let refuses = ends(&sent, end(Settled::Rejected(WHY.into())));
+    let work = checking(super::support::send(&sent, &refuses).work);
     assert_eq!(need(&work), &Need::NotesRefused(vec![point(1, 7)]));
 
-    let work = ends_with(Settled::Changed("Renamed it.".into()));
+    let work = ends_twice(&sent, &end(Settled::Changed("Renamed it.".into())));
     assert!(
         matches!(need(&work), Need::NoProgress { sign: Standstill::NothingChanged, open } if *open == [point(1, 7)]),
         "{:?}",
@@ -734,7 +734,8 @@ fn a_refused_note_answers_nothing_about_red_tests() {
         work = super::support::send(&work, &event).work;
         assert!(repairs < 5, "{work:?}");
     }
-    assert_eq!(repairs, 1);
+    // It was sent on once.
+    assert_eq!(repairs, 2);
     let sign = Standstill::NothingChanged;
     assert!(
         matches!(need(&work), Need::NoProgress { sign: seen, .. } if *seen == sign),

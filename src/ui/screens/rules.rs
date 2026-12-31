@@ -156,27 +156,6 @@ impl RulesScreen {
         self.at_cursor(|_, row| rows::has_more(row).then(|| row.clone()))
     }
 
-    /// What a key does here, if that isn't what it does elsewhere.
-    pub fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
-        let open = self.open.as_ref()?;
-        Some(match cmd {
-            Cmd::Stop => match self.wish()? {
-                RuleWish::Decline(_) => "Decline",
-                RuleWish::TakeBack { .. } => "Take back",
-            },
-            Cmd::Open => {
-                let row = self.unfolds()?;
-                if open.unfolded.contains(&row) {
-                    "Show less"
-                } else {
-                    rows::name_of_more(&row)
-                }
-            }
-            Cmd::Browser => "Open pull request",
-            _ => return None,
-        })
-    }
-
     fn draw_list(&self, frame: &mut Frame, area: Rect, view: &View) {
         let state = view.looks.state(&Subject::Repos, view.now, view.theme);
         let area = draw_above(frame, area, state.into_iter().collect());
@@ -373,6 +352,36 @@ impl Screen for RulesScreen {
 
     fn rules(&self) -> Option<&RulesScreen> {
         Some(self)
+    }
+
+    fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
+        let open = self.open.as_ref()?;
+        Some(match cmd {
+            Cmd::Stop => match self.wish()? {
+                RuleWish::Decline(_) => "Decline",
+                RuleWish::TakeBack { .. } => "Take back",
+            },
+            Cmd::Open => {
+                let row = self.unfolds()?;
+                if open.unfolded.contains(&row) {
+                    "Show less"
+                } else {
+                    rows::name_of_more(&row)
+                }
+            }
+            Cmd::Browser => "Open pull request",
+            _ => return None,
+        })
+    }
+
+    fn why_not(&self, cmd: Cmd) -> Option<&'static str> {
+        Some(match cmd {
+            Cmd::Rerun | Cmd::Reload => "go to a repo first",
+            Cmd::Stop => "go to a suggestion first",
+            Cmd::Copy => "nothing here is to copy",
+            Cmd::Browser => "go to a comment first",
+            _ => return None,
+        })
     }
 
     fn take_notice(&mut self) -> Option<String> {

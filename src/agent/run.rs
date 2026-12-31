@@ -13,7 +13,6 @@ use super::about::About;
 use super::agents::{Step, agent_of};
 use super::company;
 use super::disks::{Room, room};
-use super::ending::NO_SUCH_LEVEL;
 use super::follow::{Cut, Followed, follow};
 use super::home::{HomeError, is_conversation_gone, login_command};
 use super::leak::Seen;
@@ -22,6 +21,7 @@ use super::memory::out_of_memory;
 use super::owner::{self, Registry};
 use super::passed::without_codes;
 use super::program::Program;
+use super::reasons::BAD_LEVEL;
 use super::refusal::Refusal;
 use super::watch::{Limit, Watch};
 use super::words::Words;
@@ -344,10 +344,9 @@ impl Runner {
                 StepEnd::Login(self.login_command(job))
             });
         }
-        program.has_bad_level(errors).then(|| {
-            let why = format!("{} {NO_SUCH_LEVEL}", job.choice.program.name());
-            StepEnd::Failed { why, again: false }
-        })
+        program
+            .has_bad_level(errors)
+            .then(|| BAD_LEVEL.end(job.choice.program.name()))
     }
 
     /// Whether the conversation of this job has no file any more. The program and

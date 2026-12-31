@@ -5,6 +5,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::fields::{EDIT, Fields};
+use super::notices::{NEW_COMMITS, NO_PR, NO_TITLE};
 use super::start::page::{Page, draw_long_trouble, hint, that_fit};
 use super::{After, Form, FormStep, Opened};
 use crate::domain::{
@@ -22,18 +23,16 @@ const TEXT: &str = "Text";
 pub(super) const MOST_REASONS: usize = 3;
 /// If it can't be merged, there is nothing else to show.
 const MORE_REASONS: usize = 8;
-const NEW_COMMITS: &str = "New commits came since you looked. Close this and look at them first.";
 const OTHER_BASE: &str = "It goes into another branch now. Close this and look at it again.";
 const STACK: &str = "This is part of a stack. Merge it in the browser.";
 const NO_WAY: &str = "The rules of this repo allow no way of merging. Ask an administrator.";
 const BLOCKED: &str = "GitHub doesn't let this be merged yet. The reasons are above.";
 const NOT_READ: &str = "Wait until GitHub has answered.";
-const NO_TITLE: &str = "Write a title first.";
 
 /// `seen` is the commit that the user has in front of them.
 pub fn open(id: &PrId, seen: Option<&Sha>, s: &Snapshot) -> Result<Opened, String> {
     let pr = s.prs.iter().find(|pr| pr.id == *id);
-    let pr = pr.ok_or("This pull request isn't in the list any more.")?;
+    let pr = pr.ok_or(NO_PR)?;
     if pr.is_merged() {
         return Err("This is merged already.".into());
     }

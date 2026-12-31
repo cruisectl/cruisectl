@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::answer;
 use super::ending::{NO_ANSWER, wrong_form};
+use super::reasons::{IDLE, failed, no_result, with_code};
 use crate::domain::work::{LimitKind, StepEnd, Yield};
 
 /// How far the output of a program is.
@@ -59,8 +60,7 @@ impl SeenStep<'_> {
     /// The first that is true counts, since it says best what helps.
     fn failure(&self) -> Option<StepEnd> {
         if let Some(why) = self.strange {
-            let why = why.into();
-            return Some(StepEnd::Failed { why, again: false });
+            return Some(failed(why, false));
         }
         if let Some(limit) = self.limit {
             return Some(StepEnd::Limit(limit));
@@ -68,19 +68,19 @@ impl SeenStep<'_> {
         if self.fault.is_some() {
             return self.fault.clone();
         }
-        let with_code = self.code.map(|code| format!(" (exit code {code})"));
-        let with_code = with_code.unwrap_or_default();
-        let why = match self.output {
-            StepOutput::Unreadable => {
-                format!("wrote a line that cruisectl can't read, and then no result{with_code}")
+        match self.output {
+            StepOutput::Unreadable => Some(no_result(self.name, true, self.code)),
+            StepOutput::Open => Some(no_result(self.name, false, self.code)),
+            StepOutput::Complete if self.is_idle => Some(IDLE.end(self.name)),
+            StepOutput::Complete if self.code != Some(0) => {
+                let code = with_code(self.code);
+                Some(failed(
+                    format!("{} {}{code}", self.name, self.bad_code),
+                    true,
+                ))
             }
-            StepOutput::Open => format!("stopped without a result{with_code}"),
-            StepOutput::Complete if self.is_idle => "ended without doing anything".into(),
-            StepOutput::Complete if self.code != Some(0) => format!("{}{with_code}", self.bad_code),
-            StepOutput::Complete => return None,
-        };
-        let why = format!("{} {why}", self.name);
-        Some(StepEnd::Failed { why, again: true })
+            StepOutput::Complete => None,
+        }
     }
 }
 

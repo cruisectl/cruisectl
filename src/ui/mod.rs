@@ -23,6 +23,8 @@ pub mod pane;
 pub mod saving;
 pub mod screens;
 pub mod signs;
+#[cfg(test)]
+mod sources;
 mod suggest;
 pub mod terminal;
 pub mod text;

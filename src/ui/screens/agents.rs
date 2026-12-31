@@ -230,6 +230,10 @@ impl Screen for Agents {
         self.list.current()
     }
 
+    fn why_not(&self, cmd: Cmd) -> Option<&'static str> {
+        (cmd == Cmd::Story).then_some("it belongs to no story")
+    }
+
     fn take_notice(&mut self) -> Option<String> {
         self.notice.take()
     }
