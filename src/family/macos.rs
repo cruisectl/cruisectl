@@ -20,7 +20,7 @@ const ENDED: i8 = 5;
 const SPARE: usize = 16;
 
 /// In bytes, as the system shows it to the user. What it has compressed or moved to the disk
-/// counts too.
+/// counts too. What a program has copied but not touched since can be missing.
 pub fn memory_of(id: Pid) -> Option<u64> {
     let used = pidrusage::<RUsageInfoV0>(id.as_raw_nonzero().get()).ok()?;
     Some(used.ri_phys_footprint)
