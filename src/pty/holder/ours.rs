@@ -100,8 +100,10 @@ impl Ours {
             let now = seen.get(id);
             now.is_some_and(|now| now.start == one.start)
         });
-        // The number of a session can go to a stranger once nobody is in it any more.
-        let is_in_use = |id: &i32| *id == self.me || seen.values().any(|one| one.session == *id);
+        // The number of a session can go to a stranger once nobody is in it any more, also
+        // between two looks. So only somebody who is still known speaks for it.
+        let known: Vec<_> = self.known.keys().filter_map(|id| seen.get(id)).collect();
+        let is_in_use = |id: &i32| *id == self.me || known.iter().any(|one| one.session == *id);
         self.sessions.retain(is_in_use);
         while self.learn(&seen) {}
         let readable = seen.len();
@@ -128,10 +130,11 @@ impl Ours {
     fn learn(&mut self, seen: &BTreeMap<i32, Process>) -> bool {
         let before = self.known.len();
         for (id, one) in seen {
+            let is_strangers = one.parent != FIRST && self.strangers.contains(&one.parent);
             let is_ours = one.parent == self.me
                 || self.known.contains_key(&one.parent)
                 || self.sessions.contains(&one.session);
-            if is_ours && !self.known.contains_key(id) {
+            if is_ours && !is_strangers && !self.known.contains_key(id) {
                 self.known.insert(*id, *one);
                 // Else it is in the session of somebody else.
                 if one.session == *id {

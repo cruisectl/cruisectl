@@ -25,7 +25,9 @@ use std::time::{Duration, Instant};
 
 use rustix::io::Errno;
 use rustix::net::RecvFlags;
-use rustix::process::{Signal, getpid, getppid, getsid, kill_process, setsid, test_kill_process};
+use rustix::process::{
+    Pid, Signal, getpid, getppid, getsid, kill_process, setsid, test_kill_process,
+};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP};
 
 use self::ours::{Found, Ours};
@@ -36,6 +38,9 @@ use super::own_git::OwnGit;
 const HELLO: u8 = b'h';
 /// What the holder says before it starts the agent.
 const READY: u8 = b'r';
+/// What the engine answers. Without that, no agent starts, so an engine that has given up can
+/// end the holder and nobody is left.
+const GO: u8 = b'g';
 /// What it says when nobody is left.
 const ENDED: u8 = b'e';
 /// What it says when it ends them because of their memory.
@@ -52,8 +57,7 @@ pub fn hold(command: &[OsString]) -> io::Result<i32> {
     let (program, arguments) = command.split_first().ok_or(ErrorKind::InvalidInput)?;
     let mut engine = UnixStream::from(stdin().as_fd().try_clone_to_owned()?);
     let hello = receive(&engine, RecvFlags::empty())?;
-    // After the hello, the engine is there for sure, so its number is nobody else's.
-    let Some((HELLO, files)) = hello.filter(|_| cfg!(target_os = "macos") && is_closed_off())
+    let Some((HELLO, files)) = hello.filter(|_| cfg!(target_os = "macos") && is_in_sandbox())
     else {
         return Err(io::Error::other("this isn't a sandbox of the engine"));
     };
@@ -73,6 +77,13 @@ pub fn hold(command: &[OsString]) -> io::Result<i32> {
     };
     let others = Others::before()?;
     engine.write_all(&[READY])?;
+    let mut answer = [0];
+    engine.read_exact(&mut answer)?;
+    if answer != [GO] {
+        return Err(io::Error::other(
+            "the engine doesn't want the agent any more",
+        ));
+    }
     let mut agent = Command::new(program)
         .args(arguments)
         .stdin(Stdio::from(input))
@@ -103,8 +114,16 @@ pub fn hold(command: &[OsString]) -> io::Result<i32> {
     Ok(status.code().or(signal).unwrap_or(1))
 }
 
-/// Whether the system refuses a signal to the parent, which belongs to the same user.
-pub(super) fn is_closed_off() -> bool {
+/// Whether the system refuses a signal to the engine, which belongs to the same user.
+pub(super) fn is_in_sandbox() -> bool {
+    let engine = getppid();
+    // Without the engine, the first program is the parent, and that one never gets a signal.
+    engine.is_some_and(|engine| engine != Pid::INIT) && is_closed_off() && getppid() == engine
+}
+
+/// Whether the system refuses a signal to the parent. Once the engine is gone, that says
+/// nothing any more.
+fn is_closed_off() -> bool {
     getppid().is_some_and(|parent| test_kill_process(parent) == Err(Errno::PERM))
 }
 
@@ -190,8 +209,7 @@ mod system {
 mod system {
     use std::io::{self, ErrorKind};
 
-    use rustix::process::Pid;
-
+    use super::Pid;
     use super::ours::Answer;
 
     pub fn ids() -> io::Result<Vec<i32>> {
@@ -272,6 +290,8 @@ impl Hold {
             return Err(io::Error::other("the sandbox of macOS couldn't be set up"));
         }
         engine.set_nonblocking(true)?;
+        // The last thing that can fail, since the agent starts with it.
+        engine.write_all(&[GO])?;
         Ok(Held {
             engine,
             nobody_is_left: false,
@@ -293,6 +313,17 @@ pub(super) struct Held {
 }
 
 impl Held {
+    /// With this instead of a holder.
+    #[cfg(test)]
+    pub fn played(engine: UnixStream) -> Self {
+        Self {
+            engine,
+            nobody_is_left: false,
+            is_gone: false,
+            is_full: Arc::default(),
+        }
+    }
+
     /// Ends all, if they haven't ended yet. This doesn't wait.
     pub fn end(&self) {
         let _ = self.engine.shutdown(std::net::Shutdown::Write);

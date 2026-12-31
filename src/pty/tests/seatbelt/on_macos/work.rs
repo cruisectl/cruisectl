@@ -144,6 +144,30 @@ async fn nothing_that_it_started_is_left() {
     wait_until(|| !is_there(&left)).await;
 }
 
+/// The holder can't end them while it stands still, so the engine has to.
+#[tokio::test]
+#[ignore = "tries to break out, see above"]
+async fn an_agent_that_makes_its_holder_stand_still_is_ended() {
+    let fake = Fake::new();
+    let script = "holder=$PPID; for i in 1 2 3 4; do \
+         perl -e '$SIG{$_} = q(IGNORE) for qw(INT TERM HUP); \
+             kill q(STOP), $ARGV[0] while 1' $holder >/dev/null 2>&1 & echo $!; \
+         done; echo ready; sleep 1000";
+    let piped = begin(&fake, script);
+    let mut said = String::new();
+    while !said.contains("ready") {
+        let piece = timeout(PATIENCE, piped.read()).await.expect("should come");
+        said.push_str(&String::from_utf8_lossy(&piece.expect("more")));
+    }
+
+    piped.end_now();
+    let _ = timeout(PATIENCE, piped.wait()).await.expect("should end");
+
+    for id in said.lines().filter(|line| *line != "ready") {
+        wait_until(|| !is_there(id)).await;
+    }
+}
+
 #[tokio::test]
 async fn it_works_in_a_terminal() {
     let fake = Fake::new();
