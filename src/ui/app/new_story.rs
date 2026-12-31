@@ -20,7 +20,7 @@ pub(super) use self::edit::NOT_HERE;
 use self::saving::{Carried, Keeping, Offer};
 use super::dialogs::Dialog;
 use super::hints::{Hint, place};
-use super::kept::{GONE, Rest};
+use super::kept::{GONE, Rest, wait_for_save};
 use super::questions::Question;
 use super::shown::Shown;
 use super::{App, Effect, Engine};
@@ -370,7 +370,7 @@ impl App {
         let mut asked = self.asked.iter_mut();
         let asked = asked.find(|asked| last.is_some_and(|last| last.ask == asked.ask));
         let text = match (asked, rest) {
-            (Some(asked), _) => Self::wait_for_save(kept, &mut asked.kept),
+            (Some(asked), _) => wait_for_save(kept, &mut asked.kept),
             (None, _) => self.where_it_is(rest, key.as_deref(), &kept),
         };
         self.front.messages.inform(&text);

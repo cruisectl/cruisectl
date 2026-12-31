@@ -269,3 +269,20 @@ async fn repaired_tests_are_not_named_in_the_next_round() {
     let last = about(&["a finding of our review"], 1, 0);
     assert_eq!((tries.len(), tries.last()), (3, Some(&last)));
 }
+
+#[test]
+fn the_list_of_steps_says_that_the_agent_was_sent_on() {
+    let task = Task {
+        is_sent_on: true,
+        had_failed_tests: true,
+        ..Task::default()
+    };
+    let attempt = tried(&task, None).expect("a continuation");
+    assert_eq!(
+        attempt.about,
+        [
+            "the tests that failed",
+            "another try by cruisectl, because the agent had changed nothing"
+        ]
+    );
+}

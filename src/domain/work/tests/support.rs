@@ -73,9 +73,11 @@ pub fn order(number: u64, text: &str) -> Open {
     Open::Wish { id, text }
 }
 
-/// It is known to cost nothing.
-fn free() -> Spent {
+/// It is known to cost nothing. An agent that writes needs time for it, or it would look as if
+/// there was none.
+fn free(step: Step) -> Spent {
     Spent {
+        seconds: matches!(step, Step::Build | Step::Fix).into(),
         micro_dollars: Some(0),
         ..Spent::default()
     }
@@ -86,13 +88,21 @@ pub fn ends(work: &Work, end: StepEnd) -> Event {
     Event::Ended {
         step: record.id,
         end,
-        spent: free(),
+        spent: free(record.step),
     }
 }
 
+/// The agent ends like this, is sent on and ends in the same way.
+pub fn ends_twice(work: &Work, end: &StepEnd) -> Work {
+    let first = send(work, &ends(work, end.clone())).work;
+    let step = first.sent_on.expect("an agent that goes on");
+    let again = until(first, step);
+    send(&again, &ends(&again, end.clone())).work
+}
+
 pub fn finds(work: &Work, found: Found) -> Event {
-    let step = work.step.as_ref().expect("a step is open").id;
-    let spent = Some(free());
+    let record = work.step.as_ref().expect("a step is open");
+    let (step, spent) = (record.id, Some(free(record.step)));
     Event::Found { step, found, spent }
 }
 

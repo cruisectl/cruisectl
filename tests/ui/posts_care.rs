@@ -245,6 +245,18 @@ fn a_lost_engine_leaves_the_text_in_the_form() {
 }
 
 #[test]
+fn a_form_stops_warning_once_the_engine_is_back() {
+    const WARNING: &str = "the last words aren't saved";
+    let mut ui = form();
+    ui.keys("It works.");
+    ui.app.on_disconnect();
+    assert_eq!(ui.ctrl('s'), []);
+    assert!(ui.shows(WARNING), "{}", ui.text());
+    ui.app.on_message(same_version());
+    assert!(!ui.shows(WARNING), "{}", ui.text());
+}
+
+#[test]
 fn the_text_can_be_written_in_the_users_editor() {
     let mut ui = form();
     ui.keys("Draft");
@@ -291,6 +303,20 @@ fn a_text_that_a_closed_window_left_is_offered() {
     let sent = typed(&ui.ctrl('s'));
     assert_eq!(sent.input.text, "From before");
     assert_eq!(sent.typing.edited, [KnownText::of(file, "From before")]);
+}
+
+#[test]
+fn a_text_that_a_closed_window_left_waits_after_a_no() {
+    let mut page = page(PostKind::Comment);
+    page.found = Some(FoundText {
+        file: Uuid::from_u128(9),
+        field: None,
+        text: "From before".into(),
+    });
+    let mut ui = form_with(page);
+    assert_eq!(ui.keys("n"), []);
+    let says = "The other text waits. Open this again to use it.";
+    assert!(ui.bottom().contains(says), "{}", ui.bottom());
 }
 
 #[test]

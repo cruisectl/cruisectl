@@ -1,6 +1,7 @@
 //! What a command does, whether it comes from a key, the prompt or the mouse.
 
 use super::panes::LIST;
+use super::posts::show_unsent;
 use super::questions::Question;
 use super::review_hints::Advice;
 use super::way::not_here_yet;
@@ -101,7 +102,8 @@ impl App {
             Cmd::NewStory if self.help.is_none() => return self.write_story(),
             Cmd::Unsent => {
                 self.help = None;
-                self.show_unsent();
+                let subject = self.subject();
+                show_unsent(&mut around!(self), subject);
             }
             Cmd::Why => self.open_why(),
             Cmd::Sprints if self.help.is_none() => {
@@ -213,7 +215,7 @@ impl App {
     pub(super) fn enter_screen(&mut self, index: usize) {
         self.leave_stories();
         self.open = index;
-        self.settle_report();
+        self.settle_told();
         let page = self.pages.get(index);
         self.panes.is_shown = page.is_some_and(|page| page.id == ScreenId::Agents);
         self.take_story_out();
@@ -274,7 +276,7 @@ impl App {
         }
         let unsent = self.unsent_at_cursor().filter(|_| cmd == Cmd::Open);
         if let Some(id) = unsent {
-            return self.open_unsent(id);
+            return self.posts.open_unsent(id, &mut around!(self));
         }
         if cmd == Cmd::Open && self.has_link_at_cursor() {
             return self.open_links();
@@ -437,8 +439,12 @@ impl App {
     }
 
     pub(super) fn inform_with_keys(&mut self, notice: &str) {
+        self.inform_with_keys_and(notice, None);
+    }
+
+    pub(super) fn inform_with_keys_and(&mut self, notice: &str, offer: Option<Target>) {
         let text = self.with_keys(notice.into());
-        self.front.messages.inform(&text);
+        self.front.messages.inform_with(&text, offer);
     }
 
     /// What a notice tells the user to use: the action that it names as

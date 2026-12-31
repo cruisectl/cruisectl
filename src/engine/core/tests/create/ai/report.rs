@@ -658,6 +658,28 @@ async fn the_promise_for_a_task_of_our_own_holds_for_its_page() {
     }
 }
 
+/// Another one may still read the page, so the settings don't turn all of them off.
+#[tokio::test(start_paused = true)]
+async fn a_yes_for_a_program_that_is_not_allowed_any_more_leads_to_a_new_question() {
+    let a = author_with(&settings(&[])).await;
+    runs_at(&a, here());
+    let (question, agreed) = consent(a.ask(asking(page())).await);
+    assert!(question.contains("May Claude Code turn"), "{question}");
+    let file = a.w.t.dir.path().join("settings.toml");
+    std::fs::write(file, settings(&[("PAY", LOCAL)])).expect("write");
+
+    let request = AiRequest::Report {
+        id: RUN,
+        page: Box::new(page()),
+        agreed: Some(agreed),
+    };
+    let (question, asked) = consent(a.ask(request).await);
+
+    assert!(question.contains("May OpenCode turn"), "{question}");
+    assert_eq!(asked.program, "opencode");
+    assert!(a.sent().is_empty());
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_user_can_stop_it() {
     let a = reporter_with("").await;

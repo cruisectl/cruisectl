@@ -115,7 +115,8 @@ pub struct Words {
 pub(super) const CANNOT: &str = "`cannot`: usually `null`. If it can't be done honestly, for \
     example because only the user can decide something that the story leaves open, don't guess \
     and don't do something else instead. Then say here what is in the way or what you need to \
-    know, in a few short sentences to the user.";
+    know, in a few short sentences to the user. That you haven't finished is no reason: then \
+    go on, or leave it `null`.";
 
 pub(super) const FACTS: &str = "You work on one story of a software team. The current folder is a copy of \
     their repo, for this story alone. In `data` you find:\n\

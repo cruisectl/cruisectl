@@ -258,6 +258,16 @@ impl Work {
         self.files.now()
     }
 
+    /// Whether the branch has a commit that the main branch didn't have at the start.
+    pub(super) fn has_commit(&self) -> bool {
+        self.head.is_some() && self.head != self.base
+    }
+
+    /// Whether nothing of the story is there yet, neither in a commit nor in the folder.
+    pub(super) fn is_unbuilt(&self) -> bool {
+        !self.has_commit() && !self.files.is_uncommitted()
+    }
+
     /// Whether no agent has written anything yet. Whatever a setup or the user has undone by
     /// then is no loss, so nobody asks about older files.
     fn is_before_agents(&self) -> bool {

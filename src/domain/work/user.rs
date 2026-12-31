@@ -372,7 +372,11 @@ impl Turn<'_> {
             | Hold::Needs(Need::Disputed(_) | Need::NotesRefused(_)) => Next::rest(work),
             Hold::AskPush if needs_a_word(&work) => self.ask_to_finish(work),
             Hold::AskPush => self.go_at_once(start_afresh(work), Step::Push),
-            Hold::Paused => self.resume(Work { hold: None, ..work }),
+            Hold::Paused => self.resume(Work {
+                hold: None,
+                sent_on: None,
+                ..work
+            }),
             // The commit is the same, so only another review can tell whether the words are
             // right now.
             Hold::Needs(_) if work.asks_for_words() => self.check(Work {
@@ -578,6 +582,7 @@ pub(super) fn start_afresh(work: Work) -> Work {
         wait: None,
         waited: Vec::new(),
         described: None,
+        sent_on: None,
         files,
         counts,
         open,

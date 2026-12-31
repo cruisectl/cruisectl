@@ -222,7 +222,7 @@ async fn the_work_goes_on_once_the_user_has_undone_the_changes() {
 
 /// The user has told an agent to add the files, which changes nothing, and hears that.
 async fn until_asked_again(then: impl IntoIterator<Item = Turn>) -> (Stage, WorkId) {
-    let turns = [Turn::builds("")].into_iter().chain(then);
+    let turns = [Turn::builds(""), Turn::builds("")].into_iter().chain(then);
     let (stage, id) = with_files_of_the_user(turns).await;
     stage.wish(id, Wish::SendBack("Add them".into())).await;
     let is_again = |hold: &Hold| matches!(hold, Hold::Needs(Need::NoProgress { .. }));

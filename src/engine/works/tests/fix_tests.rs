@@ -719,7 +719,7 @@ async fn what_the_writer_calls_fixed_is_a_claim_for_the_next_reviewer() {
 
 #[tokio::test(start_paused = true)]
 async fn fixed_without_a_change_is_not_fixed() {
-    let (stage, id) = office([finds_one(), Turn::fixes("")]).await;
+    let (stage, id) = office([finds_one(), Turn::fixes(""), Turn::fixes("")]).await;
     let hold = stage.until_held(id).await;
     let open = vec![point(&stage, id)];
     let sign = Standstill::NothingChanged;
@@ -729,7 +729,7 @@ async fn fixed_without_a_change_is_not_fixed() {
 #[tokio::test(start_paused = true)]
 async fn an_unanswered_comment_stays_open() {
     let silent = Turn::answers(json!({ "cannot": null, "answers": [] }));
-    let (stage, id) = office([finds_one(), silent]).await;
+    let (stage, id) = office([finds_one(), silent.clone(), silent]).await;
     let hold = stage.until_held(id).await;
     let open = vec![point(&stage, id)];
     let sign = Standstill::NothingChanged;
@@ -1471,15 +1471,12 @@ async fn a_non_form_failure_keeps_the_next_message_as_a_code_order() {
         } else {
             Turn::fixes("")
         };
-        let (stage, id) = office([
-            finds_nothing(),
-            failed(),
-            failed(),
-            failed(),
-            end,
-            finds_nothing(),
-        ])
-        .await;
+        let mut turns = vec![finds_nothing(), failed(), failed(), failed(), end];
+        if !change_files {
+            turns.push(Turn::fixes(""));
+        }
+        turns.push(finds_nothing());
+        let (stage, id) = office(turns).await;
         stage.until_phase(id, Phase::Clean).await;
         stage.wish(id, Wish::SendBack("Use a list".into())).await;
         stage.until_held(id).await;

@@ -73,6 +73,7 @@ impl Engine {
             account,
             cancel,
             about: ("these slides", Purpose::Slides),
+            agreed,
             other_login: OTHER_LOGIN,
             is_costly: true,
         };
@@ -82,18 +83,11 @@ impl Engine {
             let texts = self.read_for_slides(account, &keys).await?;
             let About { places, keys } = About::new(&keys, &texts, goal.as_deref());
             let rules = desk.rules_for_slides(places).await?;
-            // The yes was for a program that may not read all of them any more. Another one
-            // may, after a yes of its own.
-            let agreed = agreed.filter(|agreed| {
-                let mut programs = rules.programs.iter();
-                programs.any(|(program, _)| program.command() == agreed.program)
-            });
             Ok(JustRead {
                 texts,
                 rules,
                 prs: Vec::new(),
                 keys,
-                agreed,
             })
         };
         let (allowed, texts) = match self.wait_for_ai(ai, &question, read).await? {

@@ -2,6 +2,7 @@
 
 use super::App;
 use super::news::News;
+use super::posts::ReportHours;
 use crate::domain::{JiraAccount, StoryService};
 
 const STORY_CLOSED: &str = "The Jira account changed, so the open story is closed.";
@@ -24,8 +25,8 @@ impl App {
         self.close_agent_form();
         self.front.dialogs.retain(|dialog| !dialog.is_about_story());
         self.forget_reports();
-        self.forget_slides();
-        self.forget_hours();
+        self.slides().forget();
+        ReportHours::of(&mut self.pages, &self.looks).forget(&mut self.front);
         self.offers.retain(|offer| !offer.is_about_story());
         self.way.forget_stories();
         if let Some(detail) = &mut self.detail {

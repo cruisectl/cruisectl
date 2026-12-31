@@ -106,7 +106,7 @@ fn a_claim_that_all_is_fixed_changes_nothing() {
         not_told: Vec::new(),
         to_know: None,
     };
-    let stopped = send(&work, &ends(&work, StepEnd::Done(files))).work;
+    let stopped = ends_twice(&work, &StepEnd::Done(files));
     assert!(matches!(need(&stopped), Need::NoProgress { .. }));
 }
 
@@ -368,7 +368,13 @@ fn what_an_agent_was_not_told_stays_open_beside_a_fix() {
     assert_eq!((work.hold, work.open), (None, vec![other]));
 
     let work = commented();
-    let still = left_out(&work, last_files(&work), &points()[1..]);
+    let files = Yield::Files {
+        tree: last_files(&work),
+        answers: Vec::new(),
+        not_told: points()[1..].to_vec(),
+        to_know: None,
+    };
+    let still = ends_twice(&work, &StepEnd::Done(files));
     let sign = Standstill::NothingChanged;
     let open = vec![told];
     assert_eq!(need(&still), &Need::NoProgress { sign, open });

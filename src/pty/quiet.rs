@@ -19,15 +19,13 @@ use tokio::time::timeout_at;
 use super::crew::Crew;
 use super::helper::id_of;
 use super::places::{Places, Wanted};
-use super::program::find;
+use super::program::{PATH, find};
 use super::sandbox::{self, Access, Sandbox};
 use super::start::Plan;
 use super::starter::on_lasting_thread;
 use super::stop::{Session, State, Wish};
 use super::{Ended, StartError};
-
-/// Where the system has its programs.
-const PATH: &str = "/usr/local/bin:/usr/bin:/bin";
+use crate::paths::find_bwrap;
 
 /// What to run. It has no `Debug`, since the input can be confidential.
 pub struct Question {
@@ -81,7 +79,7 @@ impl From<io::Error> for QuestionError {
 /// Runs a program and waits until all of it is gone. If this is given up, the
 /// program is stopped.
 pub async fn ask(question: Question) -> Result<Reply, QuestionError> {
-    ask_with(question, sandbox::find()).await
+    ask_with(question, find_bwrap()).await
 }
 
 pub(super) async fn ask_with(

@@ -2,11 +2,16 @@
 
 use uuid::Uuid;
 
+use super::prefilled::with_whole_text;
+use super::saving::offer_left;
 use super::{
-    App, Asked, Engine, KEPT, PostSheet, PostYes, Question, Rest, TRY_AGAIN, What, where_it_is,
+    App, Around, Asked, Engine, Front, KEPT, PostSheet, PostYes, Posts, Question, ReportHours,
+    Rest, TRY_AGAIN, What, around, close_form, open_form_mut, where_it_is,
 };
 use crate::domain::{PostAnswer, PostKind, PostNotice, PostPage};
 use crate::ui::app::dialogs::Dialog;
+use crate::ui::app::kept::{end_saving, rest_of_post, say_kept, say_unknown_save};
+use crate::ui::app::new_story;
 use crate::ui::app::questions::ToShow;
 
 const UNKNOWN: &str = "It's unclear whether Jira has your comment. cruisectl looks for it once \
@@ -18,27 +23,45 @@ const NOT_DROPPED: &str = "Not thrown away: see :unsent in its own account.";
 
 impl App {
     pub(in crate::ui::app) fn on_post_answer(&mut self, ask: u64, answer: PostAnswer) {
-        let mut asked = self.posts.asked.iter();
-        let Some(at) = asked.position(|asked| asked.ask == ask) else {
+        let asked = self.posts.asked.iter().find(|asked| asked.ask == ask);
+        if let Some(What::Send(key)) = asked.map(|asked| asked.what.clone()) {
+            // Also after a failure: Jira can have it.
+            self.read_changed(Some(&key));
+        }
+        let is_saving_story = self.asked.iter().any(new_story::Asked::is_saving);
+        let mut hours = ReportHours::of(&mut self.pages, &self.looks);
+        let mut around = around!(self);
+        self.posts
+            .on_answer(ask, answer, is_saving_story, &mut hours, &mut around);
+    }
+}
+
+impl Posts {
+    /// `is_saving_story` is whether the engine still saves the text of a closed new story.
+    /// It has the same message as a comment.
+    fn on_answer(
+        &mut self,
+        ask: u64,
+        answer: PostAnswer,
+        is_saving_story: bool,
+        hours: &mut ReportHours,
+        around: &mut Around,
+    ) {
+        let Some(at) = self.asked.iter().position(|asked| asked.ask == ask) else {
             return;
         };
-        let asked = self.posts.asked.remove(at);
-        let Asked { account, what, .. } = &asked;
-        let is_foreign = *account != self.account();
-        let is_awaited = self
-            .posting()
+        let asked = self.asked.remove(at);
+        let is_saving = is_saving_story || self.is_saving();
+        let is_foreign = asked.account != around.account();
+        let is_awaited = open_form_mut(around.front)
             .is_some_and(|posting| posting.waits_for.take_if(|x| *x == ask).is_some());
-        if let What::Send(key) = what {
-            // Also after a failure: Jira can have it.
-            self.read_changed(Some(key));
-        }
-        self.follow_hours(&asked, Some(&answer));
+        hours.follow(&asked, Some(&answer), around);
         match answer {
-            PostAnswer::Page(page) if is_awaited => self.show_post(*page),
+            PostAnswer::Page(page) if is_awaited => show(*page, hours, around.front),
             // The user has closed the form meanwhile.
             PostAnswer::Page(_) => {}
             PostAnswer::Kept { id, version, moved } => {
-                self.on_kept_post(&asked, (id, version), moved);
+                on_kept(&asked, (id, version), moved, is_saving, around);
             }
             PostAnswer::Ask {
                 question,
@@ -46,108 +69,43 @@ impl App {
                 audience,
                 ..
             } if is_awaited => {
-                let posting = self.posting();
+                let posting = open_form_mut(around.front);
                 let mut kind = PostKind::Comment;
                 if let Some(sheet) = posting.and_then(|posting| posting.sheet.as_mut()) {
                     sheet.now_seen_by(audience);
                     kind = sheet.page().kind.clone();
                 }
-                let question = self.with_whole_text(question);
+                let question = with_whole_text(question, around.front);
                 let question = Question::post(&question, PostYes::Send(agree, kind));
-                self.ask_about_post(question);
+                ask_user(question, around.front);
             }
-            PostAnswer::WouldLose { .. } if is_foreign => self.front.messages.fail(NOT_DROPPED),
+            PostAnswer::WouldLose { .. } if is_foreign => around.front.messages.fail(NOT_DROPPED),
             PostAnswer::WouldLose { question, yes } => {
                 let question = Question::post(&question, PostYes::Drop(yes));
-                self.front.ask_later(question);
+                around.front.ask_later(question);
             }
-            PostAnswer::Ask { .. } => self.front.messages.inform(KEPT),
-            PostAnswer::NotSent { id, why } => self.on_unsent(&asked, id, &why, is_awaited),
+            PostAnswer::Ask { .. } => around.front.messages.inform(KEPT),
+            PostAnswer::NotSent { id, why } => {
+                self.on_unsent(&asked, id, &why, is_awaited, is_saving, around);
+            }
             PostAnswer::Done(text) => {
                 // An older try that Jira has is what the user wanted too.
-                self.end_post(is_awaited);
-                self.front.messages.inform(&text);
+                end(is_awaited, around.front);
+                around.front.messages.inform(&text);
             }
             PostAnswer::Careful(notice) => {
-                self.end_post(is_awaited);
-                self.front.messages.forget_news();
+                end(is_awaited, around.front);
+                around.front.messages.forget_news();
                 if is_foreign {
-                    self.front.messages.fail(NOT_HERE);
+                    around.front.messages.fail(NOT_HERE);
                 } else {
-                    self.tell_who_sees(*notice);
+                    tell_who_sees(*notice, around.front);
                 }
             }
             PostAnswer::Failed(why) => {
-                self.end_post(is_awaited);
-                self.front.messages.forget_news();
-                self.front.messages.fail(&why);
-            }
-        }
-    }
-
-    /// Nothing is left to do in the form that waits for this answer.
-    fn end_post(&mut self, is_awaited: bool) {
-        if is_awaited {
-            self.close_posting();
-        }
-    }
-
-    pub(super) fn ask_about_post(&mut self, question: Question) {
-        self.front
-            .ask_before(question, |dialog| matches!(dialog, Dialog::Post(_)));
-    }
-
-    /// Asks, so that nothing hides it. The engine keeps it until the user answers.
-    fn tell_who_sees(&mut self, notice: PostNotice) {
-        let text = format!("{}\nOpen the story in your browser?", notice.text);
-        let to_show = ToShow::Readers(notice.id);
-        let question = Question::post(&text, PostYes::Look(Box::new(notice)));
-        let question = question.with_notice(to_show);
-        self.front.ask_later(question);
-    }
-
-    fn show_post(&mut self, mut page: PostPage) {
-        let found = page.found.take();
-        let hours = self.hours_of_page(&mut page);
-        if let Some(posting) = self.posting() {
-            posting.saves.begin(page.version);
-            posting.is_typed = page.is_kept;
-            posting.prefill(&mut page);
-            let mut sheet = PostSheet::new(page);
-            sheet.has_report = hours.as_ref().is_some_and(|hours| hours.can_stay_here);
-            posting.hours = hours;
-            posting.sheet = Some(sheet);
-        }
-        if let Some(found) = found {
-            self.offer_left(found);
-        }
-    }
-
-    /// The draft has this ID and this version now.
-    fn on_kept_post(&mut self, asked: &Asked, (id, version): (Uuid, Uuid), moved: Option<String>) {
-        let is_foreign = asked.account != self.account();
-        let posting = self.posting();
-        let posting = posting.and_then(|posting| {
-            posting
-                .saves
-                .note_kept(asked.ask, version)
-                .then_some(posting)
-        });
-        match posting.and_then(|posting| posting.sheet.as_mut()) {
-            Some(sheet) => {
-                sheet.id = id;
-                sheet.note_saved(moved.is_none());
-                sheet.tell(moved);
-            }
-            // The form was closed meanwhile.
-            None => {
-                let rest = self.rest_of_post(asked.account.as_ref(), id);
-                let kept = asked.kept.as_ref().map(|kept| match rest {
-                    // Another window was faster with the same text.
-                    Rest::OnItsWay | Rest::InJira => where_it_is(rest, self.service()),
-                    _ => kept.clone(),
-                });
-                self.say_kept(kept.as_deref(), moved.as_deref(), is_foreign);
+                end(is_awaited, around.front);
+                around.front.messages.forget_news();
+                around.front.messages.fail(&why);
             }
         }
     }
@@ -155,31 +113,39 @@ impl App {
     /// Whether a later question has all words of this one. Then only its answer
     /// counts. `id` is the draft in the answer to this one, which can be a copy that
     /// no other question is about.
-    fn is_post_asked_again(&self, asked: &Asked, id: Uuid) -> bool {
+    fn is_asked_again(&self, asked: &Asked, id: Uuid) -> bool {
         let is_later = |x: &Asked| x.draft == Some(id) && x.ask > asked.ask;
-        self.posts.asked.iter().any(is_later)
+        self.asked.iter().any(is_later)
     }
 
     /// The text is still there: in the form, or as a draft.
-    fn on_unsent(&mut self, asked: &Asked, id: Uuid, why: &str, is_awaited: bool) {
-        let posting = self.posting();
-        let posting = posting.and_then(|posting| {
+    fn on_unsent(
+        &self,
+        asked: &Asked,
+        id: Uuid,
+        why: &str,
+        is_awaited: bool,
+        is_saving: bool,
+        around: &mut Around,
+    ) {
+        let posting = open_form_mut(around.front).and_then(|posting| {
             let has_failed = posting.saves.has_failed(asked.ask);
             (has_failed || is_awaited).then_some(posting)
         });
         let Some(posting) = posting else {
-            if asked.what == What::Keep && self.is_post_asked_again(asked, id) {
+            if asked.what == What::Keep && self.is_asked_again(asked, id) {
                 return;
             }
             let is_kept = asked.kept.is_some();
-            let rest = self.rest_of_post(asked.account.as_ref(), id);
+            let rest = rest_of_post(around.snapshot, asked.account.as_ref(), id);
             let what = match asked.what {
                 What::Keep if is_kept && rest == Rest::InMemory => TRY_AGAIN,
                 What::Keep => "Not saved",
                 _ => "Not sent",
             };
-            self.end_saving();
-            self.front.messages.fail(&format!("{what}: {why}"));
+            let messages = &mut around.front.messages;
+            end_saving(is_saving, messages);
+            messages.fail(&format!("{what}: {why}"));
             return;
         };
         // The next save may work.
@@ -191,28 +157,108 @@ impl App {
         }
     }
 
-    pub(in crate::ui::app) fn lose_post_answers(&mut self) {
-        let mut asked = self.posts.asked.iter();
+    pub(in crate::ui::app) fn lose_answers(
+        &mut self,
+        hours: &mut ReportHours,
+        around: &mut Around,
+    ) {
+        let mut asked = self.asked.iter();
         let is_unknown = asked.any(|asked| matches!(asked.what, What::Send(_)));
-        let is_unsaved = self.posts.is_saving();
-        for asked in std::mem::take(&mut self.posts.asked) {
-            self.follow_hours(&asked, None);
+        let is_unsaved = self.is_saving();
+        for asked in std::mem::take(&mut self.asked) {
+            hours.follow(&asked, None, around);
         }
         if is_unsaved {
-            self.say_unknown_save();
+            say_unknown_save(&mut around.front.messages);
         }
         if is_unknown {
-            self.front.messages.fail(&self.says(UNKNOWN));
+            let text = around.says(UNKNOWN);
+            around.front.messages.fail(&text);
         }
     }
+}
 
-    pub(in crate::ui::app) fn find_engine_for_post(&mut self) {
-        let is_connected = self.front.engine == Engine::Connected;
-        if let Some(sheet) = self.posting().and_then(|posting| posting.sheet.as_mut()) {
-            sheet.is_alone = !is_connected;
-            if is_connected {
-                sheet.problem = None;
-            }
+/// Nothing is left to do in the form that waits for this answer.
+fn end(is_awaited: bool, front: &mut Front) {
+    if is_awaited {
+        close_form(front);
+    }
+}
+
+pub(super) fn ask_user(question: Question, front: &mut Front) {
+    front.ask_before(question, |dialog| matches!(dialog, Dialog::Post(_)));
+}
+
+/// Asks, so that nothing hides it. The engine keeps it until the user answers.
+fn tell_who_sees(notice: PostNotice, front: &mut Front) {
+    let text = format!("{}\nOpen the story in your browser?", notice.text);
+    let to_show = ToShow::Readers(notice.id);
+    let question = Question::post(&text, PostYes::Look(Box::new(notice)));
+    let question = question.with_notice(to_show);
+    front.ask_later(question);
+}
+
+fn show(mut page: PostPage, hours: &ReportHours, front: &mut Front) {
+    let found = page.found.take();
+    let form = open_form_mut(front).and_then(|posting| posting.hours.take());
+    let form = hours.of_page(form, &mut page);
+    if let Some(posting) = open_form_mut(front) {
+        posting.saves.begin(page.version);
+        posting.is_typed = page.is_kept;
+        posting.prefill(&mut page);
+        let mut sheet = PostSheet::new(page);
+        sheet.has_report = form.as_ref().is_some_and(|form| form.can_stay_here);
+        posting.hours = form;
+        posting.sheet = Some(sheet);
+    }
+    if let Some(found) = found {
+        offer_left(found, front);
+    }
+}
+
+/// The draft has this ID and this version now.
+fn on_kept(
+    asked: &Asked,
+    (id, version): (Uuid, Uuid),
+    moved: Option<String>,
+    is_saving: bool,
+    around: &mut Around,
+) {
+    let is_foreign = asked.account != around.account();
+    let posting = open_form_mut(around.front).and_then(|posting| {
+        posting
+            .saves
+            .note_kept(asked.ask, version)
+            .then_some(posting)
+    });
+    match posting.and_then(|posting| posting.sheet.as_mut()) {
+        Some(sheet) => {
+            sheet.id = id;
+            sheet.note_saved(moved.is_none());
+            sheet.tell(moved);
+        }
+        // The form was closed meanwhile.
+        None => {
+            let rest = rest_of_post(around.snapshot, asked.account.as_ref(), id);
+            let kept = asked.kept.as_ref().map(|kept| match rest {
+                // Another window was faster with the same text.
+                Rest::OnItsWay | Rest::InJira => where_it_is(rest, around.service()),
+                _ => kept.clone(),
+            });
+            let messages = &mut around.front.messages;
+            let (kept, moved) = (kept.as_deref(), moved.as_deref());
+            say_kept(kept, moved, is_foreign, is_saving, messages);
+        }
+    }
+}
+
+pub(in crate::ui::app) fn find_engine(front: &mut Front) {
+    let is_connected = front.engine == Engine::Connected;
+    let posting = open_form_mut(front);
+    if let Some(sheet) = posting.and_then(|posting| posting.sheet.as_mut()) {
+        sheet.is_alone = !is_connected;
+        if is_connected {
+            sheet.problem = None;
         }
     }
 }

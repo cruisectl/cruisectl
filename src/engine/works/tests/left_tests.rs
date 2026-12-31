@@ -395,7 +395,7 @@ async fn what_is_fixed_is_not_named() {
 async fn an_open_comment_is_not_named_twice() {
     let silent = Turn::answers(json!({ "cannot": null, "answers": [] }));
     let tried = [finds_nothing(), Turn::fixes("+up"), says("still_there")];
-    let turns = tried.into_iter().chain([silent]);
+    let turns = tried.into_iter().chain([silent.clone(), silent]);
     let (stage, id) = office_in(remarked("Rounds down."), turns).await;
     stage.until_held(id).await;
     let left = left(&stage, id).await.expect("a work");

@@ -159,15 +159,8 @@ fn version() -> Launch {
 }
 
 fn check_version(version: &Output) -> Result<(), AiError> {
-    let version = Version::find(&version.text);
-    if version.is_some_and(|version| version >= FIRST && version < AFTER) {
-        return Ok(());
-    }
-    Err(AiError::WrongVersion {
-        program: PROGRAM,
-        version: version.map(|version| version.to_string()),
-        advice: "Stories need Codex 0.180.0 or newer, but not 1.0 yet.",
-    })
+    let advice = "Stories need Codex 0.180.0 or newer, but not 1.0 yet.";
+    Version::check(&version.text, &(FIRST..AFTER), PROGRAM, advice)
 }
 
 /// An organization can switch tools on again, also from its account at `OpenAI`, and then our

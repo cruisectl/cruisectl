@@ -40,8 +40,9 @@ pub(super) const SWITCHED_OFF: [&str; 3] = [
     "cc-plugin-telemetry",
 ];
 
-/// Where Claude Code finds its service, and where it renews its login.
-const HOSTS: [&str; 2] = ["api.anthropic.com", "platform.claude.com"];
+/// Where Claude Code finds its service, and where it renews its login. A step and a terminal
+/// reach the same.
+pub(super) const HOSTS: [&str; 2] = ["api.anthropic.com", "platform.claude.com"];
 
 /// The tools that exist in a step. All of them may be used without a question.
 pub(super) fn tools(rights: Rights) -> &'static [&'static str] {

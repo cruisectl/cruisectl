@@ -197,6 +197,11 @@ impl ReportScreen {
         Some((story, of_page.or(row.day), entered))
     }
 
+    /// Whether the row with the cursor has a story, also one that isn't on the board.
+    pub fn can_enter_hours(&self) -> bool {
+        self.form_for_hours().is_some()
+    }
+
     /// Whether the page has a story whose hours could be entered. `None` as long as there is
     /// no report.
     pub fn has_story(&self) -> Option<bool> {

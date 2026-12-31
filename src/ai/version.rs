@@ -1,6 +1,9 @@
 //! Finds the version in what a program prints about itself.
 
 use std::fmt;
+use std::ops::Range;
+
+use super::{AiError, Program};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Version(pub u32, pub u32, pub u32);
@@ -27,6 +30,25 @@ impl Version {
             Some(Self(next()?, next()?, next()?))
         })
     }
+
+    /// Refuses a version that nobody has looked at, since it may not keep to our settings.
+    /// `text` is what the program prints about itself.
+    pub fn check(
+        text: &str,
+        known: &Range<Self>,
+        program: Program,
+        advice: &'static str,
+    ) -> Result<(), AiError> {
+        let version = Self::find(text);
+        if version.is_some_and(|version| known.contains(&version)) {
+            return Ok(());
+        }
+        Err(AiError::WrongVersion {
+            program,
+            version: version.map(|version| version.to_string()),
+            advice,
+        })
+    }
 }
 
 impl fmt::Display for Version {
@@ -48,6 +70,28 @@ mod tests {
         ];
         for (text, version) in cases {
             assert_eq!(Version::find_exact(text), version, "{text}");
+        }
+    }
+
+    #[test]
+    fn only_a_version_that_somebody_looked_at_is_taken() {
+        let known = Version(1, 2, 3)..Version(2, 0, 0);
+        let check = |text| Version::check(text, &known, Program::Codex, "Get a newer one.");
+        for good in ["1.2.3", "codex 1.2.4", "1.19.0 (abc)"] {
+            assert_eq!(check(good), Ok(()), "{good}");
+        }
+        for (bad, found) in [
+            ("1.2.2", Some("1.2.2")),
+            ("codex 2.0.0", Some("2.0.0")),
+            ("no number", None),
+            ("", None),
+        ] {
+            let refused = AiError::WrongVersion {
+                program: Program::Codex,
+                version: found.map(Into::into),
+                advice: "Get a newer one.",
+            };
+            assert_eq!(check(bad), Err(refused), "{bad}");
         }
     }
 

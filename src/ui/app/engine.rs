@@ -1,7 +1,8 @@
 //! The connection to the engine: its loss, a restart and its end.
 
+use super::posts::{self, ReportHours};
 use super::questions::{Question, Running};
-use super::{App, Effect, Note};
+use super::{App, Effect, Note, around};
 use crate::domain::Snapshot;
 use crate::protocol::{PROTOCOL, ToEngine};
 use crate::ui::screens::detail::Detail;
@@ -128,7 +129,7 @@ impl App {
             Engine::OtherVersion
         };
         self.find_engine();
-        self.find_engine_for_post();
+        posts::find_engine(&mut self.front);
         self.undo = None;
         self.on_screen = None;
         self.busy = Some(busy);
@@ -196,7 +197,8 @@ impl App {
     fn lose_engine(&mut self, engine: Engine) {
         self.front.engine = engine;
         self.lose_story_answers();
-        self.lose_post_answers();
+        let mut hours = ReportHours::of(&mut self.pages, &self.looks);
+        self.posts.lose_answers(&mut hours, &mut around!(self));
         self.sprints.lose_answers(&mut self.front);
         self.lose_agent_answers();
         self.lose_push_answers();
