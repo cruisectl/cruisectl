@@ -282,6 +282,23 @@ async fn it_sees_nothing_else_of_the_computer() {
 }
 
 #[tokio::test]
+async fn in_wsl_it_sees_nothing_of_windows() {
+    if !Path::new(OF_WINDOWS).exists() || !has_sandbox() {
+        eprintln!("SKIPPED, because this isn't WSL");
+        return;
+    }
+    let fake = Fake::new();
+
+    let look = format!(
+        "ls -A {OF_WINDOWS}; for path in {OF_WINDOWS}/drivers {OF_WINDOWS}/lib /lib/wsl/drivers \
+         /mnt /init /run/WSL; do [ -e $path ] && echo \"sees $path\"; done; echo done"
+    );
+    let (text, _) = fake.as_agent(&look).await;
+
+    assert_eq!(text.trim(), "done");
+}
+
+#[tokio::test]
 async fn it_gets_no_way_to_the_desktop_or_to_logins() {
     if !has_sandbox() {
         return;
