@@ -53,7 +53,7 @@ You can also [work with an agent in a terminal](docs/agent-in-a-terminal.md). Th
 
 ## Supported
 
-- **Issues:** Jira Cloud, and [GitHub Issues](docs/github-issues.md) without agents
+- **Issues:** Jira Cloud, and [GitHub Issues in part](docs/github-issues.md), without agents
 - **Pull requests and pipelines:** GitHub
 - **Coding agents:** Antigravity CLI, Claude Code, Codex, GitHub Copilot CLI, OpenCode, and local models through OpenCode
 - **Systems:** Linux, [Windows with WSL 2](docs/windows.md), and [macOS](docs/macos.md) without agents
@@ -94,8 +94,8 @@ The first release comes when these five are done:
 1. [Agents on macOS](https://github.com/cruisectl/cruisectl/issues/535), in a sandbox as on Linux
 2. [Agents for GitHub Issues](https://github.com/cruisectl/cruisectl/issues/536), from the issue to the pull request
 3. [Installing with one command](https://github.com/cruisectl/cruisectl/issues/537), without Rust
-4. [GitLab](https://github.com/cruisectl/cruisectl/issues/538)
-5. [Linear](https://github.com/cruisectl/cruisectl/issues/539)
+4. [GitLab](https://github.com/cruisectl/cruisectl/issues/538), for issues, merge requests and pipelines
+5. [Linear](https://github.com/cruisectl/cruisectl/issues/539), for issues
 
 This is a plan without dates, not a promise.
 
