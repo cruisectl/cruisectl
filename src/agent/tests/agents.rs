@@ -5,12 +5,11 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::agent::agents::{Agent, agent_of};
+use crate::agent::agents::{Agent, agent_of, check_terminal_on};
 use crate::agent::home::{Folders, needs};
 use crate::agent::live::LiveError;
 use crate::agent::{
-    agent_programs, check_model, check_program, check_terminal, goes_on_in_terminal, price_of,
-    receiver_of,
+    agent_programs, check_model, check_program, goes_on_in_terminal, price_of, receiver_of,
 };
 use crate::ai::Program;
 use crate::domain::Price;
@@ -42,9 +41,21 @@ fn only_copilot_can_not_work_in_a_terminal() {
         } else {
             Ok(())
         };
-        assert_eq!(check_terminal(program), expected);
+        assert_eq!(check_terminal_on(false, program), expected);
     }
     assert_eq!(check_model(Program::Copilot, Some("gpt-5")), Ok(()));
+}
+
+#[test]
+fn only_claude_code_works_in_a_terminal_on_macos() {
+    for program in agent_programs() {
+        let expected = if program == Program::Claude {
+            Ok(())
+        } else {
+            Err(LiveError::NotOnMacos(program))
+        };
+        assert_eq!(check_terminal_on(true, program), expected);
+    }
 }
 
 /// The service of Claude Code is asked whose login a renewed one is. No key of another

@@ -3,7 +3,8 @@
 //! All of them run in a sandbox that shows them the folder at its own place, and the
 //! system tells for each program what it was shown. That finds them also if the engine
 //! that started them is gone. macOS shows all programs the same places. No step runs there
-//! yet, and an agent in a terminal ends with its engine.
+//! yet, and an agent in a terminal ends with its engine, unless it has ended or held up what
+//! would do that. Then nobody notices here what is left of it.
 
 use std::fs;
 use std::io::{self, ErrorKind};
