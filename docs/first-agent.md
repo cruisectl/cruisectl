@@ -23,7 +23,7 @@ It asks for your site, your email and a token of Jira, finds your repos, connect
 
 ## 3. Say how the repo is tested
 
-Add two lines to the repo in `~/.config/cruisectl/default.toml`:
+Your repo has an entry in `~/.config/cruisectl/default.toml` now. Add the last three lines to it, with the commands of your repo:
 
 ```toml
 [[repos]]
@@ -54,7 +54,7 @@ If the agent isn't logged in, cruisectl shows the command for that. Agents have 
 
 `:queue` lists the stories that agents build. `Enter` opens one on its Agent tab, with each step, its time and its price. You can close cruisectl meanwhile: the work goes on.
 
-If the agent needs you, the question stands there with your answers below it. The first question is often whether the story is clear enough.
+If the agent needs you, the question stands there with your answers below it. If the story isn't clear enough, that comes first.
 
 ## 6. Look at the result
 
