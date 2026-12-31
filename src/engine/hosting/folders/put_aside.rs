@@ -162,7 +162,7 @@ impl GitFolders {
         }
         let path = shown(folder.path());
         Err(Failure {
-            why: format!("A program from earlier still runs in the work folder {path}"),
+            why: quiet::still_runs(path),
             again: true,
         })
     }

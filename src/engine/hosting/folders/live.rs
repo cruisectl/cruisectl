@@ -12,7 +12,7 @@ use super::beside::Beside;
 use super::failure::without_work;
 use super::prepare::variables;
 use super::push::{NotPushed, SayPushStep};
-use super::{GitFolders, failed, main_of, question, sha, without_stop};
+use super::{GitFolders, failed, main_of, question, quiet, sha, without_stop};
 use crate::agent::AgentPlace;
 use crate::clean::{clean, cut_after};
 use crate::config::{Prepare, RepoConfig};
@@ -371,10 +371,7 @@ impl GitFolders {
         };
         if !self.is_folder_quiet(&folder).await? {
             return Err(Failure {
-                why: format!(
-                    "A program from earlier still runs in the work folder {}",
-                    folder.path().display()
-                ),
+                why: quiet::still_runs(folder.path().display()),
                 again: true,
             }
             .into());

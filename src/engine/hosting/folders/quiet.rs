@@ -35,6 +35,17 @@ pub(super) fn is_quiet_within(folder: &Path, temps: &Path) -> io::Result<bool> {
     Ok(!is_shown && !may_run(temps, |used| used.starts_with(real(folder)))?)
 }
 
+/// Why nothing can be done in a work folder that isn't quiet.
+pub(super) fn still_runs(folder: impl std::fmt::Display) -> String {
+    // Nobody could find it there, so only this ends it for sure.
+    let way_out = if cfg!(target_os = "macos") {
+        ". If this doesn't change, restart your Mac"
+    } else {
+        ""
+    };
+    format!("A program from earlier still runs in the work folder {folder}{way_out}")
+}
+
 /// Notes have real paths. A folder that is gone has none, and then its name has to do.
 fn real(folder: &Path) -> PathBuf {
     folder.canonicalize().unwrap_or_else(|_| folder.into())
@@ -158,6 +169,23 @@ mod tests {
     fn a_path_is_written_as_linux_does_it() {
         let written = as_written(Path::new("/a b\\c\td"));
         assert_eq!(written, b"/a\\040b\\134c\\011d");
+    }
+
+    #[test]
+    fn a_folder_with_a_note_about_an_agent_is_not_quiet() {
+        let root = tempfile::tempdir().expect("a folder");
+        let [temps, work, other] = ["temps", "work", "other"].map(|name| root.path().join(name));
+        for folder in [&temps.join("one"), &work.join("inside"), &other] {
+            fs::create_dir_all(folder).expect("a folder");
+        }
+        assert!(is_quiet(&work, &temps).expect("a look"));
+
+        crate::pty::note_agent(&temps.join("one"), &work.join("inside")).expect("a note");
+
+        assert!(!is_quiet(&work.join("inside"), &temps).expect("a look"));
+        assert!(!is_quiet_within(&work, &temps).expect("a look"));
+        assert!(is_quiet(&work, &temps).expect("a look"));
+        assert!(is_quiet_within(&other, &temps).expect("a look"));
     }
 
     #[test]

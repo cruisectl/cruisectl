@@ -124,6 +124,15 @@ struct Agent {
     folders: Vec<PathBuf>,
 }
 
+/// Leaves the note of an agent in this folder whose engine is gone. `temp` is its folder for
+/// temporary files.
+#[cfg(any(test, feature = "testing"))]
+pub fn note_agent(temp: &Path, folder: &Path) -> io::Result<()> {
+    let note = ToNote::new(temp, &[folder])?;
+    let note = note.write(rustix::process::getpid())?;
+    State::from(note.as_fd().try_clone_to_owned()?).is_started()
+}
+
 /// Whether something of an agent may still run that was given such a folder, by its real path.
 /// `temps` is where the temporary folders of all agents are.
 pub fn may_run(temps: &Path, is_meant: impl Fn(&Path) -> bool) -> io::Result<bool> {

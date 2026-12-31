@@ -95,6 +95,8 @@ pub use network::made_up as network_made_up;
 pub use network::{FIRST_LOCAL_PORT, LocalModel, Network, PROXY_PORT, is_host, open_network};
 #[cfg(test)]
 pub(crate) use network::{Internet, tests as network_tests};
+#[cfg(any(test, feature = "testing"))]
+pub use noted::note_agent;
 pub use noted::{may_run, wake_left};
 #[cfg(any(test, feature = "testing"))]
 pub use own_sockets::COMMAND as OWN_SOCKETS;
