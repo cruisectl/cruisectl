@@ -114,6 +114,16 @@ fn nothing_set_is_said_too() {
     }
 }
 
+/// An empty line would look as if something was missing.
+#[test]
+fn without_repos_for_the_ai_no_line_is_about_them() {
+    let lines = lines("");
+    let is_there = lines
+        .iter()
+        .any(|line| line.starts_with("Stories that AI writes"));
+    assert!(!is_there, "{lines:?}");
+}
+
 #[test]
 fn a_choice_of_notifications_is_shown() {
     let of = |text: &str| {

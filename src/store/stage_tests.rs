@@ -97,6 +97,18 @@ fn a_result_from_before_the_line_is_complete_does_not_add_a_line() {
     assert_eq!(log, [result(1, "ok")]);
 }
 
+/// The true result can be on the disk before the line of its action.
+#[test]
+fn a_result_that_came_before_its_action_counts() {
+    let (_dir, mut store) = temp_store();
+    store.append_log(&result(1, "ok")).expect("append");
+    store.append_log(&part(1, Stage::Sent)).expect("append");
+
+    let log = store.recent_log(9).expect("log").items;
+
+    assert_eq!(log, [result(1, "ok")]);
+}
+
 #[test]
 fn open_entries_are_found_however_old() {
     let (_dir, mut store) = temp_store();

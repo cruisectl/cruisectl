@@ -118,3 +118,22 @@ fn a_new_neighbor_asks_nothing() {
         assert!(!asks(&[pair(path, &was, &now)], &[]), "{path}");
     }
 }
+
+/// It can say more about itself than its version. Only that one may rise.
+#[test]
+fn a_dependency_with_features_may_only_get_newer() {
+    let was = "[dependencies]\na = { version = '1', features = ['b'] }\n";
+    for (now, expected) in [
+        ("{ version = '2', features = ['b'] }", false),
+        ("{ version = '2', features = ['c'] }", true),
+        ("{ version = '2', path = 'b' }", true),
+        ("{ version = '0.9', features = ['b'] }", true),
+    ] {
+        let now = format!("[dependencies]\na = {now}\n");
+        assert_eq!(
+            asks(&[pair("Cargo.toml", was, &now)], &[]),
+            expected,
+            "{now}"
+        );
+    }
+}

@@ -294,6 +294,17 @@ fn without_a_line_a_comment_is_for_the_whole_pull_request() {
 }
 
 #[test]
+fn a_comment_without_a_text_says_so_until_somebody_types() {
+    let why = "Write something first.";
+    let mut ui = tab(snapshot(), pr(HERS), "4");
+    ui.keys("c");
+    assert_eq!(ui.ctrl('s'), []);
+    assert!(ui.shows(why), "{}", ui.text());
+    ui.keys("W");
+    assert!(!ui.shows(why), "{}", ui.text());
+}
+
+#[test]
 fn a_note_is_about_one_part_of_a_file() {
     let mut ui = tab(snapshot(), pr(85), "4");
     ui.keys("]cVG");

@@ -299,4 +299,17 @@ mod tests {
         let answer = "Last answer of GitHub about the issues: 2 minutes ago";
         assert!(text.contains(answer) && !text.contains("Jira"), "{text}");
     }
+
+    #[test]
+    fn it_says_whose_accounts_are_known() {
+        let mut snapshot = fixtures::snapshot();
+        for (me, known) in [(Some(fixtures::jonas()), "known"), (None, "not known")] {
+            snapshot.github_me = me;
+            let mut part = Part::new(TITLE);
+            tell(&mut part, &snapshot, fixtures::at(0));
+            let line = format!("Account at GitHub: {known}");
+            let mut lines = part.lines.iter().map(ToString::to_string);
+            assert!(lines.any(|its| its == line), "{line}: {part}");
+        }
+    }
 }

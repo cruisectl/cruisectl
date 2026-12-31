@@ -100,6 +100,24 @@ fn the_branch_of_the_story_is_found() {
     assert!(!ui.shows("Branch   PAY-133"), "{}", ui.text());
 }
 
+/// GitHub would refuse it after everything is written.
+#[test]
+fn a_branch_in_a_repo_without_the_right_to_write_is_not_proposed() {
+    let mut s = with_run();
+    for repo in &mut s.repos {
+        if repo.id == REPO {
+            repo.right = RepoRight::Read;
+        }
+    }
+    assert!(s.repos.len() > 1);
+    let ui = form(s, story(151));
+    assert!(
+        !ui.shows(PUSHED) && !ui.shows(&format!("In {REPO}.")),
+        "{}",
+        ui.text()
+    );
+}
+
 /// The branch says nothing about its commits, so the title comes from the story.
 #[test]
 fn a_key_that_is_left_out_is_not_proposed_as_a_part_of_the_title() {

@@ -286,4 +286,23 @@ mod tests {
         fs::create_dir(&demands).expect("create");
         assert!(with_questions(&demands).is_err());
     }
+
+    /// The key is in there already, and nobody else would delete it before the next start.
+    #[test]
+    fn a_start_that_fails_leaves_no_key_behind() {
+        let folder = tempfile::TempDir::new().expect("temp dir");
+        let company = folder.path().join("company");
+        fs::create_dir(&company).expect("create");
+        fs::write(company.join(DEMANDS), "rules = [").expect("write");
+        let folders = prepare(folder.path(), Program::Codex).expect("folders");
+        let login = key::file_with("made-up-value-0123456789");
+        fs::write(folders.login.join(LOGIN), login).expect("write");
+
+        let how = Use::Terminal { level: None };
+        let opened = open(folder.path(), "/work", how, &company);
+
+        assert!(matches!(opened, Err(HomeError::Unusable(_))));
+        let left = fs::read_dir(&folders.steps).expect("read").count();
+        assert_eq!(left, 0);
+    }
 }
