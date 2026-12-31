@@ -27,7 +27,7 @@ const FIRST: i32 = 1;
 /// What the system says if we ask for a program.
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(
-    not(target_os = "macos"),
+    not(any(test, target_os = "macos")),
     expect(dead_code, reason = "only macOS answers")
 )]
 pub enum Answer {
