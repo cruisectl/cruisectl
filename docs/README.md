@@ -6,8 +6,14 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 
 - [Setup](setup.md): connect Jira and GitHub
 - [Windows](windows.md): install it in WSL, and what is different there
+- [Your first issue with an agent](first-agent.md): from the install to a pull request
 - [First steps](first-steps.md): the demo, the first and the last line, and the mouse
 - [Keys and commands](keys.md): the most important keys, all commands, and keys of your own
+
+## If something is unclear
+
+- [Settings](settings.md): all of them, with what counts without them
+- [Problems](problems.md): what you see, why, and what to do
 
 ## Stories
 
@@ -31,7 +37,7 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 - [Let an agent try the app](try-the-app.md): start the app and try each criterion in it
 - [An agent in a terminal](agent-in-a-terminal.md): work on a story together with an agent
 - [Agents and their models](agent-programs.md): what each program needs, and models on your computer
-- [Repos for agents](repos.md): the settings of a repo, its setup, and what agents can reach
+- [Repos for agents](repos.md): its setup, what it lacks, and what agents can reach
 - [Memory for agents](memory.md): how much they may take, and what happens when it runs out
 - [Work folders](work-folders.md): when they go away, and what is saved
 
@@ -40,6 +46,6 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 - [Terminals](terminals.md): shells, panes and tabs
 - [Notifications](notifications.md): when you hear from cruisectl
 - [macOS](macos.md): what is different there
-- [Reference](reference.md): colors and signs, the engine, problems, updates and files
+- [Reference](reference.md): colors and signs, the engine, updates and files
 - [Data and access](data-and-access.md): what is stored, what agents can reach and what is sent
 - [How the code fits together](architecture.md): for contributors
