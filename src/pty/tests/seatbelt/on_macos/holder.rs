@@ -176,31 +176,43 @@ fn who_takes_too_much_memory_together_is_ended() {
     }
 }
 
-/// Only to look: many short programs, while the holder asks all the time.
-fn look_at_starts(name: &str) {
+/// Only to look: how long it takes beside many others, and what is there if that is long.
+fn look_at_memory(name: &str) {
     let takes = "perl -e '$a .= qq(x) x 1_000_000 for 1..200; sleep 100'";
-    for round in 0..8 {
-        let script = "(for i in 1 2 3 4 5 6 7 8 9 10; do for j in 1 2 3 4 5 6 7 8 9 10; do /bin/sh -c '/usr/bin/true; /usr/bin/perl -e 1' & done; wait; done; echo done >done); sleep 100";
-        let mut agent = Agent::with(Some(3_000_000_000), Site::new(), script);
-        let begun = Instant::now();
-        while !agent.site.path("work/done").exists() && begun.elapsed().as_secs() < 30 {
-            std::thread::sleep(PAUSE);
-        }
-        eprintln!(
-            "LOOK {name} {round} starts by {} done after {} ms",
-            agent.child.id(),
-            begun.elapsed().as_millis()
-        );
-        agent.end();
-        let script = format!("({takes} &); {takes}");
+    let script = format!("({takes} &); {takes}");
+    for round in 0..12 {
+        let before = Instant::now();
         let mut agent = Agent::with(Some(300_000_000), Site::new(), &script);
+        let started = before.elapsed().as_millis();
         let begun = Instant::now();
-        while agent.child.try_wait().expect("told").is_none() && begun.elapsed().as_secs() < 15 {
+        let mut told = 2;
+        while agent.child.try_wait().expect("told").is_none() && begun.elapsed().as_secs() < 25 {
             std::thread::sleep(PAUSE);
+            agent.held.look();
+            if begun.elapsed().as_secs() > told {
+                told = begun.elapsed().as_secs();
+                let ps = Command::new("/bin/ps")
+                    .args(["-axo", "pid,ppid,sess,stat,rss,time,etime,command"])
+                    .output();
+                let ps = String::from_utf8_lossy(&ps.expect("ps").stdout).into_owned();
+                let ps: Vec<_> = ps
+                    .lines()
+                    .filter(|line| line.contains("x 1_000_000"))
+                    .collect();
+                let full = agent
+                    .is_full
+                    .as_ref()
+                    .map(|one| one.load(Ordering::Acquire));
+                eprintln!(
+                    "LOOK {name} {round} left {} holder {} full {full:?} at {told}: {}",
+                    agent.left.trim(),
+                    agent.child.id(),
+                    ps.join(" | ")
+                );
+            }
         }
         eprintln!(
-            "LOOK {name} {round} memory by {} ended after {} ms",
-            agent.child.id(),
+            "LOOK {name} {round} started in {started}, ended after {} ms",
             begun.elapsed().as_millis()
         );
         agent.end();
@@ -211,11 +223,47 @@ fn look_at_starts(name: &str) {
 #[test]
 #[ignore = "only to look"]
 fn look_1() {
-    look_at_starts("a");
+    look_at_memory("1");
 }
 
 #[test]
 #[ignore = "only to look"]
 fn look_2() {
-    look_at_starts("b");
+    look_at_memory("2");
+}
+
+#[test]
+#[ignore = "only to look"]
+fn look_3() {
+    look_at_memory("3");
+}
+
+#[test]
+#[ignore = "only to look"]
+fn look_4() {
+    look_at_memory("4");
+}
+
+#[test]
+#[ignore = "only to look"]
+fn look_5() {
+    look_at_memory("5");
+}
+
+#[test]
+#[ignore = "only to look"]
+fn look_6() {
+    look_at_memory("6");
+}
+
+#[test]
+#[ignore = "only to look"]
+fn look_7() {
+    look_at_memory("7");
+}
+
+#[test]
+#[ignore = "only to look"]
+fn look_8() {
+    look_at_memory("8");
 }
