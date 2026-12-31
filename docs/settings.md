@@ -122,7 +122,13 @@ For `{type}`, bugs get `fix`, and most others `feat`. Write `{key:lower}` in `br
 
 ### A repo in several folders
 
-Some settings come from one folder: the one with the project of the story in `jira_projects`, or else the first one. If that folder is missing, for example because its disk isn't connected, nothing goes on with the settings of another one, and cruisectl names it. For that, give each folder `github`: without it, a missing one doesn't count.
+These settings come from one folder: the one with the project of the story in `jira_projects`, or else the first one.
+
+- `setup`, `setup_minutes`, `copy_files`, `test`, `tools`, `package_servers`, `local_port` and `memory_gb`
+- `start`, `ready` and `try_minutes`
+- `branch`, `pr_title` and `pr_template`
+
+If that folder is missing, for example because its disk isn't connected, nothing goes on with the settings of another one, and cruisectl names it. For that, give each folder `github`: without it, a missing one doesn't count.
 
 For these, all folders count:
 
@@ -133,6 +139,10 @@ For these, all folders count:
 | `plan_checks = false` | all of them have to say so |
 | `most_lines` | the smallest number, and `0` only if no folder has another one |
 | `agent` | counts for all. If they name different ones, none is preferred |
+| `reviewer` | all that name one have to name the same |
+| `review_column` | all that name one have to name the same |
+| `rules_after` | all of them have to set it, and the highest number counts |
+| `ai_stories = "draft"` | one is enough, for all repos of the Jira project |
 | `quick_environments` | add the environment to each folder |
 
 The branches and work folders of all stories belong to the first folder.
