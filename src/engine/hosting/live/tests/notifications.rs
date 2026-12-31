@@ -260,10 +260,12 @@ async fn a_desktop_that_is_slow_gets_no_old_message() {
 async fn a_need_gets_to_the_program_of_the_desktop_until_the_engine_stops() {
     let stage = Stage::new().await;
     let folder = tempfile::tempdir().expect("temp dir");
-    let (program, shown) = (
-        folder.path().join("notify-send"),
-        folder.path().join("shown"),
-    );
+    let name = if cfg!(target_os = "macos") {
+        "osascript"
+    } else {
+        "notify-send"
+    };
+    let (program, shown) = (folder.path().join(name), folder.path().join("shown"));
     let script = format!("#!/bin/sh\nprintf '%s\\n' \"$@\" >>'{}'\n", shown.display());
     fs::write(&program, script).expect("write");
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("chmod");

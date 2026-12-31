@@ -235,6 +235,19 @@ fn with_argument(text: &str) -> usize {
     ids.filter(|id| command_line(*id).contains(text)).count()
 }
 
+/// On macOS, a program can't end as long as its last words wait for a reader.
+#[tokio::test]
+async fn a_shell_can_be_stopped_while_nobody_reads() {
+    let shell = Shell::new();
+    let script = "echo >ready; while :; do echo some more words; done";
+    let running = shell.start(script);
+    while !shell.path("ready").exists() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    assert_eq!(running.stop().await, Stopped::Gone);
+}
+
 #[tokio::test]
 async fn a_shell_may_end_by_itself() {
     let shell = Shell::new();

@@ -66,6 +66,7 @@ async fn a_missing_interpreter_is_an_error() {
 }
 
 #[tokio::test]
+#[cfg_attr(target_os = "macos", ignore = "it needs a program for Linux")]
 async fn a_missing_loader_is_an_error() {
     let program = std::fs::read("/usr/bin/env").expect("read");
     let is_64_bit = program.starts_with(b"\x7fELF\x02\x01");
@@ -90,7 +91,7 @@ async fn a_program_is_found_in_the_path_and_through_links() {
     launch.args.clear();
     launch.program = "link".into();
     let folder = shell.folder.path().display();
-    launch.env = vec![("PATH".into(), format!("relative:{folder}:/usr/bin"))];
+    launch.env = vec![("PATH".into(), format!("relative:{folder}:/usr/bin:/bin"))];
     let running = start(launch).expect("should start");
     assert_eq!(finish(&running).await.0, "it runs\r\n");
 }
@@ -112,6 +113,11 @@ async fn an_agent_never_starts_without_a_working_sandbox() {
         let launch = fake.launch("touch started", fake.agent());
         let error = start_with(launch, bwrap.as_deref()).err();
         let error = error.expect("should be refused");
+        let reason = if cfg!(target_os = "linux") {
+            reason
+        } else {
+            "only on Linux"
+        };
         assert!(matches!(error, StartError::NoSandbox(_)), "{error:?}");
         assert!(error.to_string().contains(reason), "{error}");
         assert!(!error.to_string().contains('\x1b'));

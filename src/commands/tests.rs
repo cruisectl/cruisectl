@@ -482,3 +482,15 @@ fn hints_keep_the_profile() {
     // The engine always gets its profile as an option.
     assert_eq!(Profile::default().flags(), "");
 }
+
+/// The one of the user is found however a program was started.
+#[cfg(target_os = "macos")]
+#[test]
+fn tests_never_reach_a_real_keychain() {
+    use crate::secrets::{Keyring, SecretError, SecretStore};
+    use crate::service::Service;
+
+    let found = Keyring::new("tests").get(Service::Jira);
+
+    assert!(matches!(found, Err(SecretError::Unreachable)));
+}
