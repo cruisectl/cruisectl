@@ -7,7 +7,7 @@ use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use super::super::own_sockets::are_possible;
-use super::super::sandbox::SYSTEM;
+use super::super::sandbox::{OF_WINDOWS, SYSTEM};
 use super::super::*;
 use super::fake::{Fake, SECRET, Shell, finish, has_sandbox, script, write};
 use super::outside::{not_its_own, picture};
@@ -279,6 +279,21 @@ async fn it_sees_nothing_else_of_the_computer() {
     for root in roots.split_whitespace() {
         assert!(known.contains(&root.to_string()), "{root}");
     }
+}
+
+#[tokio::test]
+async fn in_wsl_it_sees_nothing_of_windows() {
+    if !Path::new(OF_WINDOWS).exists() || !has_sandbox() {
+        eprintln!("SKIPPED, because this isn't WSL");
+        return;
+    }
+    let fake = Fake::new();
+
+    let look =
+        format!("ls -A {OF_WINDOWS} /mnt /init /run/WSL 2>/dev/null; grep -c 9p /proc/mounts");
+    let (text, _) = fake.as_agent(&look).await;
+
+    assert_eq!(text.trim(), "/usr/lib/wsl:\r\n0", "{text}");
 }
 
 #[tokio::test]

@@ -24,6 +24,8 @@ pub(super) const MOST_TIME: Duration = Duration::from_secs(10);
 const MEMORY: &str = "2147483648";
 /// The programs of the system. Most of these are links into the first one.
 pub(super) const SYSTEM: [&str; 6] = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64"];
+/// WSL shows the drivers of Windows there, with programs that Linux would hand to Windows.
+pub(super) const OF_WINDOWS: &str = "/usr/lib/wsl";
 /// What programs need to know to start, to find servers and to trust them.
 const SETTINGS: [&str; 27] = [
     "/etc/alternatives",
@@ -62,11 +64,13 @@ pub(super) struct Sandbox {
     /// What the program sees, besides the system.
     shown: Vec<PathBuf>,
     sockets: UnixSockets,
+    /// Stays empty, although it lies in a folder of the system.
+    hidden: PathBuf,
 }
 
 /// Whether every sandbox shows this path, which has to be one without links.
 pub fn is_of_system(path: &Path) -> bool {
-    SYSTEM.iter().any(|folder| path.starts_with(folder))
+    SYSTEM.iter().any(|folder| path.starts_with(folder)) && !path.starts_with(OF_WINDOWS)
 }
 
 /// Why there is no sandbox if none is found.
@@ -199,6 +203,7 @@ impl Sandbox {
             } else {
                 UnixSockets::Closed
             },
+            hidden: OF_WINDOWS.into(),
         };
         sandbox.add(["--unshare-user", "--unshare-pid", "--unshare-ipc"]);
         sandbox.add(["--unshare-uts", "--unshare-cgroup-try", "--unshare-net"]);
@@ -285,9 +290,8 @@ impl Sandbox {
     }
 
     fn holds(&self, file: &Path) -> bool {
-        let system = SYSTEM.iter().map(Path::new);
-        let mut all = system.chain(self.shown.iter().map(PathBuf::as_path));
-        all.any(|path| file.starts_with(path))
+        let is_shown = || self.shown.iter().any(|path| file.starts_with(path));
+        !file.starts_with(&self.hidden) && (is_of_system(file) || is_shown())
     }
 
     /// Whether programs can have Unix sockets of their own.
@@ -317,6 +321,12 @@ impl Sandbox {
         all.push(way_out.map(WayOut::input).unwrap_or_default().into());
         all.push(self.bwrap.clone().into());
         all.extend(self.arguments.iter().cloned());
+        // On top of all that is shown, since a folder of the user's choice can be around it.
+        if self.hidden.is_dir() {
+            all.extend(["--size", MEMORY, "--tmpfs"].map(OsString::from));
+            all.extend([self.hidden.clone().into(), "--remount-ro".into()]);
+            all.push(self.hidden.clone().into());
+        }
         // Now that everything has its place. The devices still work.
         let last = ["--remount-ro", "/dev", "--remount-ro", "/", "--"];
         all.extend(last.map(OsString::from));
@@ -347,13 +357,7 @@ impl Sandbox {
     }
 
     fn start_nothing(&self, deadline: Instant) -> Result<(), String> {
-        let failed = |error: io::Error| format!("{}.", error.kind());
-        let go_ahead = GoAhead::new(None).map_err(failed)?;
-        let (file, arguments) = self.command(&go_ahead)?;
-        go_ahead.give_to_harmless(deadline).map_err(failed)?;
-        let mut command = bare(&file);
-        command.args(arguments).args(["/bin/sh", "-c", ":"]);
-        let said = run(command, deadline)?;
+        let said = self.run_script(":", deadline)?;
         if said.status.success() {
             return Ok(());
         }
@@ -361,6 +365,17 @@ impl Sandbox {
         let line = line.unwrap_or("bwrap failed without a reason");
         let line = line.chars().filter(|c| !c.is_control()).take(300);
         Err(line.collect())
+    }
+
+    /// Only for scripts of ours, since nothing limits what they do.
+    fn run_script(&self, script: &str, deadline: Instant) -> Result<helper::Said, String> {
+        let failed = |error: io::Error| format!("{}.", error.kind());
+        let go_ahead = GoAhead::new(None).map_err(failed)?;
+        let (file, arguments) = self.command(&go_ahead)?;
+        go_ahead.give_to_harmless(deadline).map_err(failed)?;
+        let mut command = bare(&file);
+        command.args(arguments).args(["/bin/sh", "-c", script]);
+        run(command, deadline)
     }
 
     /// One that doesn't say its version is only tried out.
@@ -397,4 +412,41 @@ fn version(text: &str) -> Option<(u32, u32)> {
     let mut numbers = text.split_whitespace().last()?.split('.');
     let mut next = || numbers.next()?.parse().ok();
     Some((next()?, next()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::fake::has_sandbox;
+    use super::*;
+
+    /// Another folder stands in for that of Windows, which only WSL has.
+    #[test]
+    fn the_drivers_of_windows_are_hidden() {
+        if !has_sandbox() {
+            return;
+        }
+        let bwrap = find_bwrap().expect("bwrap");
+        let mut sandbox = Sandbox::empty(&bwrap);
+        assert_eq!(sandbox.hidden, Path::new("/usr/lib/wsl"));
+        assert!(!is_of_system(&sandbox.hidden.join("drivers/one.exe")));
+        // The user can name a folder around it for the agents.
+        sandbox.show("--ro-bind", Path::new("/usr"), Path::new("/usr"));
+        sandbox.hidden = "/usr/share".into();
+        assert!(!sandbox.sees(Path::new("/usr/share")));
+
+        let script = "ls -A /usr/share; echo x >/usr/share/new && echo changed; ls -d /usr/bin";
+        let said = sandbox.run_script(script, Instant::now() + MOST_TIME);
+
+        assert_eq!(said.expect("should run").text[0], "/usr/bin\n");
+    }
+
+    #[test]
+    fn a_computer_without_windows_has_nothing_to_hide() {
+        let mut sandbox = Sandbox::empty(Path::new("/usr/bin/bwrap"));
+        sandbox.hidden = "/usr/made-up".into();
+        let (_, arguments) = sandbox
+            .command(&GoAhead::new(None).expect("files"))
+            .expect("words");
+        assert!(!arguments.contains(&"/usr/made-up".into()), "{arguments:?}");
+    }
 }
