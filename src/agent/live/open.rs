@@ -19,12 +19,12 @@ use crate::agent::home::{
 use crate::agent::question::Answer;
 use crate::agent::refusal::Refusal;
 use crate::agent::run::with_left;
-use crate::agent::start::{add_variables, crashed};
-use crate::agent::{AgentPlace, Runner};
+use crate::agent::start::{add_variables, crashed, network_for};
+use crate::agent::{AgentPlace, Rights, Runner};
 use crate::ai::local::{LocalError, LocalModel, look_for_agent};
 use crate::ai::{Environment, Installed, Program};
 use crate::domain::work::{Conversation, WorkId};
-use crate::pty::{Access, AgentHome, Launch};
+use crate::pty::{Access, AgentHome, Launch, Network};
 
 const NO_TASK: &str = "The task for the agent can't be saved";
 const LOST: &str = "Its conversation is gone, or never began. Start an agent for the story \
@@ -178,7 +178,7 @@ impl Runner {
             program,
             arguments,
             environment,
-            mut network,
+            network,
             task,
         } = describe(
             &job,
@@ -195,10 +195,9 @@ impl Runner {
                 Refusal::Home(HomeError::Unusable(format!("{NO_TASK}: {}.", error.kind())))
             })?;
         }
-        // The port of this computer is only for tests, as with an agent that works by
-        // itself.
-        network.hosts.extend_from_slice(&place.network.hosts);
-        network.open_localhost = place.network.open_localhost;
+        let Network { hosts, model, .. } = network;
+        // It writes, as one that works by itself does.
+        let network = network_for(Rights::Write, &place.network, hosts, model);
         let limits = place.limits(Some(home), Access::Write, network);
         let arguments = arguments.into_iter().map(OsString::from).collect();
         Ok(self.launch(program, arguments, place, limits))

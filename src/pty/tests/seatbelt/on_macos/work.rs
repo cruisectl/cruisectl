@@ -99,6 +99,8 @@ async fn the_usual_tools_work() {
          git -c user.name=Sam -c user.email=sam@example.com commit -qm x && git status",
         "echo 'int main(void) { return 0; }' >a.c && cc a.c && ./a.out",
         "perl -e 'print 1' && sed -n 1p file && grep one file",
+        "cd / && /bin/zsh -c 'test \"$(cat <<END\nword\nEND\n)\" = word'",
+        "/bin/sh -c 'test \"$(cat <<END\nword\nEND\n)\" = word'",
         // Not everybody has it.
         "PATH=$PATH:/opt/homebrew/bin:/usr/local/bin; command -v node || exit 0; \
          node -e 'require(\"child_process\").execSync(\"true\")'",
@@ -266,7 +268,7 @@ async fn it_can_test_a_server_of_its_own_if_localhost_is_open() {
         my $guest = IO::Socket::INET->new(PeerAddr => q(127.0.0.1), PeerPort => $port)
             or die qq(no way: $!);
         print <$guest>; wait'";
-    for (is_open, port) in [(false, None), (true, None), (true, Some(5432))] {
+    for (is_open, port) in [(false, None), (false, Some(5432)), (true, None)] {
         let fake = Fake::new();
         let mut limits = fake.agent_with(&[], port);
         if let Limits::Agent { network, .. } = &mut limits {
@@ -276,6 +278,24 @@ async fn it_can_test_a_server_of_its_own_if_localhost_is_open() {
         let all = all_of(&piped).await;
         assert_eq!(all.0 == "hello\n", is_open, "{all:?}");
     }
+}
+
+#[tokio::test]
+async fn it_reaches_the_server_at_its_port_and_no_other() {
+    let servers = [(); 2].map(|()| std::net::TcpListener::bind("127.0.0.1:0").expect("a server"));
+    let [its, other] = servers.each_ref().map(|server| {
+        let address = server.local_addr().expect("an address");
+        address.port()
+    });
+    let script = format!(
+        "for port in {its} {other}; do perl -MIO::Socket::INET -e '
+            print IO::Socket::INET->new(PeerAddr => q(127.0.0.1), PeerPort => shift) ? 1 : 0
+         ' $port; done"
+    );
+    let fake = Fake::new();
+    let piped = try_begin(&fake, &script, fake.agent_with(&[], Some(its)));
+    let all = all_of(&piped.expect("should start")).await;
+    assert_eq!(all.0, "10", "{all:?}");
 }
 
 #[tokio::test]

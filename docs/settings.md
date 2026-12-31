@@ -98,7 +98,7 @@ One such table for each folder of a repo. Only `path` is needed.
 | `tools` | Folders with programs in your home folder that [agents and tests need](agents.md#programs-in-your-home-folder) | none |
 | `package_servers` | Servers that [agents and tests can reach](repos.md#what-agents-and-tests-can-reach). **They can also receive data** | none |
 | `local_port` | A port of this computer that tests can reach | none |
-| `localhost_on_macos` | `true` [opens all servers on your Mac](macos.md#agents) to agents and tests | `false` |
+| `localhost_on_macos` | `true` [opens all servers on your Mac](macos.md#agents) to agents and tests, and theirs to your network | `false` |
 | `start` | Starts the app, so that an agent [tries it](try-the-app.md) | nobody tries it |
 | `ready` | The address that answers once the app is ready | a few seconds after the start |
 | `try_minutes` | How long setting up, starting and trying the app may take together, from 5 to 120 | `20` |

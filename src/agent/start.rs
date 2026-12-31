@@ -19,7 +19,7 @@ use super::refusal::Refusal;
 use super::{AgentPlace, Rights, Runner, StepJob, steps};
 use crate::ai;
 use crate::domain::work::WorkId;
-use crate::pty::{Access, AgentHome, Network, Piped};
+use crate::pty::{Access, AgentHome, LocalModel, Network, Piped};
 
 /// What a program takes on its standard input, in bytes.
 const MOST_INPUT: usize = 10_000_000;
@@ -203,27 +203,35 @@ impl Runner {
             Rights::Try => Access::WriteFiles,
             Rights::Write => Access::Write,
         };
-        let mut hosts: Vec<_> = hosts.iter().copied().map(String::from).collect();
-        if job.rights != Rights::Read {
-            hosts.extend_from_slice(&place.network.hosts);
-        }
-        // The app that it tries can need it, such as for a database. If it is the one of the
-        // agent's own model, only that model is there. All of the server would be too much,
-        // because it can also run models elsewhere.
-        let of_model = model.as_ref().map(|model| model.port);
-        let local_port = place
-            .network
-            .local_port
-            .filter(|port| Some(*port) != of_model);
-        let network = Network {
-            hosts,
-            local_port: local_port.filter(|_| job.rights == Rights::Try),
-            model,
-            open_localhost: place.network.open_localhost && job.rights != Rights::Read,
-        };
+        let hosts = hosts.iter().copied().map(String::from).collect();
+        let network = network_for(job.rights, &place.network, hosts, model);
         let limits = place.limits(Some(home), access, network);
         let launch = self.launch(program, args, place, limits);
         self.start(move || Ok((launch, input.into_bytes()))).await
+    }
+}
+
+/// What an agent with these rights reaches: the `hosts` and the `model` of its own service, and
+/// what it may have of the repo's.
+pub(super) fn network_for(
+    rights: Rights,
+    repo: &Network,
+    mut hosts: Vec<String>,
+    model: Option<LocalModel>,
+) -> Network {
+    if rights != Rights::Read {
+        hosts.extend_from_slice(&repo.hosts);
+    }
+    // The app that it tries can need it, such as for a database. If it is the one of the
+    // agent's own model, only that model is there. All of the server would be too much,
+    // because it can also run models elsewhere.
+    let of_model = model.as_ref().map(|model| model.port);
+    let local_port = repo.local_port.filter(|port| Some(*port) != of_model);
+    Network {
+        hosts,
+        local_port: local_port.filter(|_| rights == Rights::Try),
+        model,
+        open_localhost: repo.open_localhost && rights != Rights::Read,
     }
 }
 
@@ -244,4 +252,33 @@ pub(super) fn add_variables(
 
 pub(super) fn crashed(error: JoinError) -> Refusal {
     Refusal::Start(io::Error::other(error).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn who_only_reads_reaches_nothing_of_the_repo() {
+        let repo = Network {
+            hosts: vec!["packages.example".into()],
+            local_port: Some(5432),
+            model: None,
+            open_localhost: true,
+        };
+        let own = || vec!["ai.example".to_owned()];
+        let only_own = Network {
+            hosts: own(),
+            ..Network::default()
+        };
+        assert_eq!(network_for(Rights::Read, &repo, own(), None), only_own);
+        for (rights, local_port) in [(Rights::Write, None), (Rights::Try, Some(5432))] {
+            let expected = Network {
+                hosts: vec!["ai.example".into(), "packages.example".into()],
+                local_port,
+                ..repo.clone()
+            };
+            assert_eq!(network_for(rights, &repo, own(), None), expected);
+        }
+    }
 }
