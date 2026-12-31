@@ -7,9 +7,9 @@
 use std::collections::HashSet;
 
 use super::code::Compared;
-use super::doc_tests::{Example, Level};
+use super::doc_examples::{Example, Level};
 use super::names::{is_folder_of_tests, is_of_tests};
-use super::other_tests::OtherTests;
+use super::other_languages::OtherTests;
 use super::reading::{Place, extension, file_name, folders};
 use super::rust_attribute::Attribute;
 use super::rust_item::{Item, What};

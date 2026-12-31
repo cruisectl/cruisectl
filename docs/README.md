@@ -20,13 +20,15 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 - [Stories](stories.md): write, edit and plan them, comment on them and log time
 - [Issues on GitHub](github-issues.md): what works with them instead of Jira
 - [Stories with an AI](stories-with-ai.md): let an AI write or improve a story, or check whether it is ready
-- [Reports and slides](reports.md): what was done in a sprint
+- [Reports](reports.md): what was done on each day of a sprint
+- [Slides for a demo](slides.md): what was finished in it
 
 ## Pull requests and pipelines
 
-- [Pull requests](pull-requests.md): read, review, send and merge them, and see what holds them up
+- [Pull requests](pull-requests.md): open, send and merge them, and see what holds them up
+- [Review a pull request](review.md): its changes, your notes and the comments
 - [Pull requests with an AI](pull-requests-with-ai.md): hints for a review, smaller pull requests, answers to comments, and rules for a repo
-- [Pipelines](pipelines.md): follow, repeat, cancel and approve runs
+- [Pipelines](pipelines.md): follow and repeat runs, see why one failed, and approve deployments
 
 ## Agents
 

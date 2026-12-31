@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const PAGE: &str = include_str!("../docs/architecture.md");
 const GUIDE: &str = include_str!("../AGENTS.md");
@@ -179,5 +179,105 @@ fn all_crates_have_the_version_of_the_program() {
         let file = its_crate.expect("a crate").path().join("Cargo.toml");
         let manifest = fs::read_to_string(&file).expect("a manifest");
         assert!(manifest.contains(&version), "{}", file.display());
+    }
+}
+
+/// Whether a module or a part of the path of a file is named like tests.
+fn is_name_of_tests(name: &str) -> bool {
+    let mut parts = name.split('/').map(|part| part.trim_end_matches(".rs"));
+    parts.any(|part| part == "tests" || part.ends_with("_tests"))
+}
+
+/// Whether users never get what stands below this line.
+fn is_only_for_tests(line: &str) -> bool {
+    line.starts_with("#[cfg(test)]")
+        || line.starts_with("#[cfg(all(test,")
+        || line.starts_with("#[cfg(any(test, feature = \"testing\"))]")
+}
+
+/// The Rust files in a folder that aren't named like tests, with what is in them.
+fn read_program(folder: &Path, files: &mut Vec<(PathBuf, String)>) {
+    for entry in fs::read_dir(folder).expect("a folder") {
+        let path = entry.expect("an entry").path();
+        let name = path.file_stem().expect("a name").to_string_lossy();
+        if is_name_of_tests(&name) {
+            continue;
+        }
+        if path.is_dir() {
+            read_program(&path, files);
+        } else if path.extension().is_some_and(|ending| ending == "rs") {
+            let code = fs::read_to_string(&path).expect("code");
+            files.push((path, code));
+        }
+    }
+}
+
+/// The modules and files that are named like tests, although the program has them too.
+fn misnamed(code: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut is_for_tests = false;
+    let mut file = None;
+    for line in code.lines().map(str::trim) {
+        if line.starts_with("#[") {
+            is_for_tests |= is_only_for_tests(line);
+            let path = line.split_once("path = \"");
+            file = path.and_then(|(_, rest)| rest.split('"').next()).or(file);
+        } else if !line.starts_with("//") {
+            let words: Vec<_> = line.split([' ', ';', '{']).collect();
+            let module = words.iter().position(|word| *word == "mod");
+            let module = module.and_then(|at| words.get(at + 1)).copied();
+            let names = module.into_iter().chain(file.take());
+            found.extend(names.filter(|name| !is_for_tests && is_name_of_tests(name)));
+            is_for_tests = false;
+        }
+    }
+    found
+}
+
+/// The package that users get leaves out what is named like tests.
+#[test]
+fn only_tests_are_named_like_tests() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    for folder in ["src", "crates"] {
+        read_program(&root.join(folder), &mut files);
+    }
+    assert!(files.len() > 1000, "{}", files.len());
+    let wrong = files.iter().flat_map(|(path, code)| {
+        let names = misnamed(code).into_iter();
+        names.map(|name| format!("{} in {}", name, path.display()))
+    });
+    let wrong: Vec<_> = wrong.collect();
+    assert!(wrong.is_empty(), "give these another name: {wrong:#?}");
+}
+
+#[test]
+fn a_part_of_the_program_that_is_named_like_tests_is_found() {
+    for code in [
+        "mod old_tests;",
+        "#[cfg(test)]\nmod tests;\npub(crate) mod old_tests;",
+        "/// Their names.\n#[cfg(unix)]\npub mod old_tests;",
+        "mod old_tests {",
+        "#[cfg(not(test))]\nmod old_tests;",
+        "#[cfg(any(test, unix))]\nmod old_tests;",
+        "#[cfg(feature = \"latest\")]\nmod old_tests;",
+    ] {
+        assert_eq!(misnamed(code), ["old_tests"], "{code}");
+    }
+    for file in ["old_tests.rs", "tests/old.rs", "../old/tests.rs"] {
+        let code = format!("#[path = \"{file}\"]\n#[cfg(unix)]\nmod old;");
+        assert_eq!(misnamed(&code), [file], "{code}");
+    }
+    for code in [
+        "#[cfg(test)]\nmod tests {",
+        "#[cfg(all(test, unix))]\nmod old_tests;",
+        "#[cfg(test)]\n#[path = \"tests/old.rs\"]\nmod old;",
+        "#[path = \"latest.rs\"]\nmod old;",
+        "#[cfg(any(test, feature = \"testing\"))]\n#[doc(hidden)]\npub mod old_tests;",
+        "#[cfg(test)]\n#[path = \"old_tests.rs\"]\n// Why.\nmod old_tests;",
+        "mod latest;",
+        "use tests::a;",
+    ] {
+        assert!(misnamed(code).is_empty(), "{code}");
     }
 }

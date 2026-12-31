@@ -1,5 +1,6 @@
 //! What comes back when a program renews its login, or an agent changes it.
 
+use super::leftover::crash;
 use super::*;
 use crate::agent::agents::Care;
 use crate::agent::copy::StepCopy;
@@ -154,7 +155,7 @@ async fn waiting_before_the_start_is_no_time_of_the_step() {
     let folders = prepare(&stage.data, Program::Claude).expect("folders");
     let copy = StepCopy::new(&folders, WORK).expect("a copy");
     write(&copy.home().join(".credentials.json"), &a_login("renewed"));
-    drop(copy);
+    crash(copy);
     stage.people.is_slow();
     let begun = std::time::Instant::now();
     let look = async {
