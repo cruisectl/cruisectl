@@ -214,7 +214,9 @@ mod tests {
     #[test]
     fn outside_of_every_repo_it_is_the_usual_git() {
         let setting = Setting::new("work");
-        for folder in [Path::new("/"), &setting.fake.temp] {
+        // The folders of the setting can be in the repo of cruisectl itself.
+        let elsewhere = tempfile::tempdir().expect("a folder");
+        for folder in [Path::new("/"), elsewhere.path()] {
             let output = setting.run(folder, "git status");
             let said = String::from_utf8_lossy(&output.stderr);
             assert!(said.contains("not a git repository"), "{output:?}");
