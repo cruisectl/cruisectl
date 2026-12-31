@@ -146,6 +146,7 @@ impl Program {
     }
 
     /// Whether it can write and check stories. Others are only there for agents.
+    #[cfg(test)]
     pub fn writes_stories(self) -> bool {
         self.about().writer.is_some()
     }

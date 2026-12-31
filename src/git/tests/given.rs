@@ -11,7 +11,7 @@ use super::story::{Story, key_file};
 use super::world::{BRANCH, has_sandbox};
 use crate::git::originals::copy_all;
 use crate::git::stops::watch;
-use crate::git::{GitError, Given, NotGiven, WhyNot};
+use crate::git::{GitError, Given, Harmless, NotGiven, WhyNot};
 
 pub const FILE: &str = "config/.env.test";
 const SECRET: &str = "VALUE=made up 4711\n";
@@ -32,7 +32,8 @@ pub async fn give(story: &Story, names: &[&str]) -> Result<Given, GitError> {
     let names: Vec<String> = names.iter().map(ToString::to_string).collect();
     let from = story.world.path("repo");
     let folders = &story.world.folders;
-    folders.give(&story.folder, &from, &names).await
+    let nothing = Harmless::Named(Vec::new());
+    folders.give(&story.folder, &from, &names, &nothing).await
 }
 
 /// Why each file wasn't copied. Nothing may be there then.

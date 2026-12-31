@@ -339,7 +339,7 @@ pub(super) async fn give(
     if has_any && !folders.store().has_sandbox() {
         return Err(GitError::NoSandbox);
     }
-    let given = folders.give_known(folder, &repo.path, files, harmless);
+    let given = folders.give(folder, &repo.path, files, harmless);
     given.await
 }
 
