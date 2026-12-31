@@ -60,6 +60,8 @@ mod rescue;
 mod rewritten;
 mod run;
 mod search;
+#[cfg(target_os = "macos")]
+mod seatbelt;
 mod sent;
 mod setup;
 mod sign;

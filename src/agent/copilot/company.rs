@@ -8,6 +8,7 @@ use crate::agent::company::{Company, Stop};
 /// The folder can also have one with rules, which is not named here, so it stops an agent.
 pub(super) const COMPANY: Company = Company {
     folder: "github-copilot",
+    on_macos: None,
     files: &["managed-settings.json"],
     more_files: None,
     harmless_files: &[],

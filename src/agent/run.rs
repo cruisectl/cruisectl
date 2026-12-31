@@ -70,6 +70,8 @@ pub struct Runner {
     pub(super) most_memory: MostMemory,
     /// Where a company has the folders with its settings.
     pub(super) company: PathBuf,
+    /// Where it has its profiles. Only macOS has them, and other places for the folders.
+    pub(super) profiles: Option<PathBuf>,
     /// The port of Ollama on this computer.
     pub(super) ollama: u16,
     /// How long a step waits for an Ollama that doesn't answer.
@@ -80,6 +82,7 @@ impl Runner {
     /// The logins and conversations of agents are kept in `data_dir`. `env` has
     /// the variables of the user, from which an agent gets only harmless ones.
     pub fn new(data_dir: &Path, env: Vec<(String, String)>) -> Self {
+        let (company, profiles) = company::places(cfg!(target_os = "macos"));
         Self {
             data_dir: data_dir.into(),
             seen: Arc::default(),
@@ -90,7 +93,8 @@ impl Runner {
             about_left: Arc::default(),
             room,
             most_memory: Arc::new(pty::most_memory),
-            company: company::PLACE.into(),
+            company,
+            profiles,
             ollama: OLLAMA_PORT,
             ollama_wait: Duration::from_secs(30),
         }
