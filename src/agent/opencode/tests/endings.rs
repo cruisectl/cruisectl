@@ -186,6 +186,27 @@ fn an_error_says_whether_to_try_again() {
     }
 }
 
+/// `OpenCode` 2.6.7 wrote these lines itself. Only the errors of the service were made up.
+#[test]
+fn a_fault_of_the_service_is_named_as_it_was() {
+    let no_credit = end(include_str!("lines/faults/no_credit.jsonl"), 1);
+    assert_eq!(no_credit.end, StepEnd::UsageLimit { until: None });
+    assert!(no_credit.words.contains("credit balance is too low"));
+
+    for (lines, why) in [
+        (
+            include_str!("lines/faults/unknown_model.jsonl"),
+            "OpenCode doesn't know the model in your settings",
+        ),
+        (
+            include_str!("lines/faults/too_long.jsonl"),
+            "OpenCode stopped, because the conversation got too long for the model",
+        ),
+    ] {
+        assert_eq!(failure(&end(lines, 1)), (false, why));
+    }
+}
+
 #[test]
 fn an_error_cannot_control_the_terminal() {
     let end = end(&error("unknown", "Bad \u{1b}[31m\u{202e}"), 1);
