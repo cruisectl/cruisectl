@@ -10,7 +10,7 @@ use tempfile::TempDir;
 use super::super::places::{Places, Wanted};
 use super::super::sandbox::Access;
 use super::super::seatbelt::Rules;
-use super::super::{AgentHome, seatbelt};
+use super::super::{AgentHome, holder, seatbelt};
 
 /// A work folder of the user, with things in and beside it that no agent may see.
 struct Site {
@@ -237,10 +237,18 @@ fn the_program_of_the_system_is_named_in_full() {
     assert_eq!(seatbelt::SANDBOX_EXEC, "/usr/bin/sandbox-exec");
 }
 
+/// There, it would end all programs of the user.
+#[test]
+fn a_holder_notices_that_it_is_in_no_sandbox() {
+    assert!(!holder::is_closed_off());
+}
+
 /// Real attempts to get out, which only macOS can answer. Programs that watch over a computer
 /// may take them for an attack. So they only run if somebody asks for ignored tests.
 #[cfg(target_os = "macos")]
 mod on_macos {
+    mod holder;
+
     use std::io::Read;
     use std::net::TcpListener;
     use std::os::unix::fs::symlink;
@@ -251,7 +259,11 @@ mod on_macos {
 
     impl Site {
         fn command(&self, access: Access, port: Option<u16>) -> Command {
-            let rules = Rules::new(&self.places(), access, Path::new("/bin/sh"), port);
+            self.command_of(Path::new("/bin/sh"), access, port)
+        }
+
+        fn command_of(&self, program: &Path, access: Access, port: Option<u16>) -> Command {
+            let rules = Rules::new(&self.places(), access, program, port);
             let mut command = Command::new(seatbelt::SANDBOX_EXEC);
             command
                 .args(rules.expect("rules").arguments())

@@ -46,6 +46,8 @@ mod environment;
 mod filter;
 mod go_ahead;
 mod helper;
+#[cfg(test)]
+mod holder;
 mod home;
 mod leftovers;
 mod memory;
