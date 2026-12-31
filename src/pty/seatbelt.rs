@@ -144,7 +144,7 @@ impl Rules {
             rules.own_sockets(temp);
         }
         if let Some(port) = proxy {
-            let rule = format!("(allow network-outbound (remote ip \"localhost:{port}\"))");
+            let rule = format!("(allow network-outbound (remote tcp \"localhost:{port}\"))");
             rules.line(&rule);
         }
         // A rule is about a path. So whoever could move a folder with a closed one in it
