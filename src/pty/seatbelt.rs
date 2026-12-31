@@ -32,18 +32,20 @@ const XCODE_LINK: &str = "/private/var/db/xcode_select_link";
 /// - `sysctl-read` names single values. Others tell the arguments and variables of all
 ///   programs of the user, which can hold tokens (`kern.procargs2`), or which ones run.
 ///   `sysctl.name` and `sysctl.oidfmt` only tell how a value is called and printed.
-/// - `process-info` has to be closed by a rule of its own. Else the paths and the open
-///   files of all programs can be seen.
+/// - What the second line closes stays open without it, also the paths and open files of
+///   all programs, the serial number of the computer and the names of its devices.
 /// - The Git and the compiler of the system only start if somebody has agreed to the license
 ///   of Xcode, which is noted in its settings for all users.
 /// - Everything on the disk is a second time in `/System/Volumes/Data`.
-/// - Homebrew keeps settings and databases in `etc` and `var`.
+/// - Homebrew keeps settings and databases in `etc` and `var`, and OpenSSL a folder for
+///   private keys beside its certificates.
 /// - Without the condition for terminals, those in the other windows of the user could be
 ///   read and written.
 const FOR_ALL: &str = r#"(version 1)
 (deny default)
 (allow process-exec process-fork)
-(deny process-info*)
+(deny darwin-notification-post file-ioctl iokit-get-properties process-info* socket-ioctl)
+(deny mach-lookup (xpc-service-name-prefix ""))
 (allow signal process-info* mach-priv-task-port (target same-sandbox))
 (allow sysctl-read
   (sysctl-name-prefix "hw.") (sysctl-name-prefix "machdep.cpu.")
@@ -69,7 +71,9 @@ const FOR_ALL: &str = r#"(version 1)
   (subpath "/Library/Apple") (subpath "/Library/Developer")
   (subpath "/opt/homebrew")
   (literal "/private/etc/hosts") (literal "/private/etc/localtime")
-  (literal "/private/etc/passwd") (literal "/private/etc/shells") (subpath "/private/etc/ssl")
+  (literal "/private/etc/passwd") (literal "/private/etc/shells")
+  (literal "/private/etc/ssl/cert.pem") (subpath "/private/etc/ssl/certs")
+  (literal "/private/etc/ssl/openssl.cnf")
   (subpath "/private/var/db/dyld") (subpath "/private/var/db/timezone")
   (literal "/private/var/db/xcode_select_link")
   (literal "/Library/Preferences/com.apple.dt.Xcode.plist")
@@ -81,8 +85,12 @@ const FOR_ALL: &str = r#"(version 1)
   (subpath "/opt/homebrew/etc") (subpath "/opt/homebrew/var")
   (subpath "/usr/local/etc") (subpath "/usr/local/var"))
 (allow file-read*
-  (subpath "/opt/homebrew/etc/ca-certificates") (subpath "/opt/homebrew/etc/openssl@3")
-  (subpath "/usr/local/etc/ca-certificates") (subpath "/usr/local/etc/openssl@3"))
+  (literal "/opt/homebrew/etc/ca-certificates/cert.pem")
+  (literal "/opt/homebrew/etc/openssl@3/cert.pem") (subpath "/opt/homebrew/etc/openssl@3/certs")
+  (literal "/opt/homebrew/etc/openssl@3/openssl.cnf")
+  (literal "/usr/local/etc/ca-certificates/cert.pem")
+  (literal "/usr/local/etc/openssl@3/cert.pem") (subpath "/usr/local/etc/openssl@3/certs")
+  (literal "/usr/local/etc/openssl@3/openssl.cnf"))
 (allow ipc-posix-shm-read-data (ipc-posix-name "apple.shm.notification_center"))
 (allow file-read-metadata
   (literal "/Library") (literal "/etc") (literal "/private/etc") (literal "/private/var")
@@ -111,9 +119,9 @@ impl Rules {
         access: Access,
         program: &Path,
         proxy: Option<u16>,
-    ) -> Result<Self, &'static str> {
+    ) -> Result<Self, String> {
         if places.agent_home.is_some() {
-            return Err("the home of an agent can't be shown in the sandbox of macOS yet.");
+            return Err("the home of an agent can't be shown in the sandbox of macOS yet.".into());
         }
         let mut rules = Self {
             text: FOR_ALL.into(),
@@ -149,8 +157,13 @@ impl Rules {
             rules.keep_in_place(path);
         }
         // The Git folder of the user, with their settings and hooks.
-        rules.close(&folder.join(".git"));
+        let git = folder.join(".git");
+        if places.git.is_some() {
+            keep_real(&git)?;
+        }
+        rules.close(&git);
         for path in &places.covered {
+            keep_real(path)?;
             rules.close(path);
         }
         Ok(rules)
@@ -221,6 +234,17 @@ impl Rules {
             "(deny file* file-ioctl file-read* file-read-metadata file-write* file-write-data \
              (subpath {}))",
         );
+    }
+}
+
+/// Whether the path is what the disk calls it. Most disks of a Mac take `Lib` for `lib`, but
+/// a rule with the wrong one closes nothing.
+fn keep_real(path: &Path) -> Result<(), String> {
+    let shown = path.display();
+    match path.canonicalize() {
+        Ok(real) if real == path => Ok(()),
+        Ok(real) => Err(format!("{shown} is really {}.", real.display())),
+        Err(error) => Err(format!("{shown} can't be closed: {}.", error.kind())),
     }
 }
 
