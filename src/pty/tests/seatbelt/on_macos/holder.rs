@@ -74,6 +74,24 @@ fn all_end_when_the_engine_says_so_or_is_gone() {
     }
 }
 
+/// Each one starts the next and is gone.
+#[test]
+#[ignore = "tries to break out, see above"]
+fn who_always_starts_again_is_ended_too() {
+    let site = Site::new();
+    fs::write(site.path("work/again"), "echo $$ >now; /bin/sh again &\n").expect("write");
+    let (mut child, held, _) = agent(&site, "/bin/sh again & sleep 100");
+    let now = || fs::read_to_string(site.path("work/now")).unwrap_or_default();
+    let first = now();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_ne!(now(), first, "it proves nothing");
+    assert!(held.end());
+    child.wait().expect("should end");
+    let last = now();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(now(), last);
+}
+
 /// What is left stays in the sandbox, but the engine has to know.
 #[test]
 #[ignore = "tries to break out, see above"]

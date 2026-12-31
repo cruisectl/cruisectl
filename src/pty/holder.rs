@@ -1,8 +1,8 @@
 //! Ends all that an agent has started, where the system has nothing for that, as macOS.
 //!
-//! This program starts first in the sandbox, and the agent is its child. A signal to
-//! everybody reaches only those in the same sandbox, also one that has left its parents and
-//! its terminal. **Outside of a sandbox, that would end all programs of the user.** So the
+//! This program starts first in the sandbox, and the agent is its child. Its signals
+//! reach only those in the same sandbox, also one that has left its parents and its
+//! terminal. **Outside of a sandbox, it would end all programs of the user.** So the
 //! holder first makes sure that it can't even reach the engine, which has started it.
 //!
 //! The engine holds the other end of a socket. When that closes, also because the engine
@@ -20,7 +20,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rustix::io::Errno;
-use rustix::process::{Pid, Signal, getppid, kill_process_group, test_kill_process};
+use rustix::process::{Pid, Signal, getpgid, getpid, getppid, kill_process, test_kill_process};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP};
 
 /// What the engine says first, and what the holder says when nobody is left.
@@ -29,6 +29,8 @@ const ENDED: u8 = b'e';
 /// New programs can start while the others end.
 const MOST_TIME: Duration = Duration::from_secs(5);
 const PAUSE: Duration = Duration::from_millis(10);
+/// macOS gives no program a higher number.
+const LAST_ID: i32 = 99_999;
 
 /// Runs the command until it ends or the engine is gone, ends all others in the sandbox, and
 /// gives the code with which this program should end.
@@ -67,16 +69,31 @@ pub(super) fn is_closed_off() -> bool {
 }
 
 /// Ends everybody but this program. Whether nobody is left.
+///
+/// One signal to all of them would also end this program on macOS, before it can say so.
 fn end_all() -> bool {
     let begun = Instant::now();
     while begun.elapsed() < MOST_TIME {
-        // The group 1 stands for all that can be reached.
-        if kill_process_group(Pid::INIT, Signal::KILL).is_err() {
+        // First all stop, since who still runs can start others behind our back.
+        if signal_all(Signal::STOP) + signal_all(Signal::KILL) == 0 {
             return true;
         }
         thread::sleep(PAUSE);
     }
     false
+}
+
+/// To how many the signal went. The system refuses it for all outside of the sandbox.
+fn signal_all(signal: Signal) -> usize {
+    let me = getpid();
+    let others = (2..=LAST_ID).filter_map(Pid::from_raw);
+    let others = others.filter(|other| *other != me);
+    // One that has ended, but whose parent hasn't asked for its result, takes every signal.
+    // It has no group any more.
+    let took = |other: &Pid| {
+        kill_process(*other, signal).is_ok() && getpgid(Some(*other)) != Err(Errno::SRCH)
+    };
+    others.filter(took).count()
 }
 
 /// Waits for the holder of one agent.
