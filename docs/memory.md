@@ -10,7 +10,7 @@ These limits need systemd for your user. Without it, nothing limits the memory, 
 |---|---|
 | An agent that works by itself, a setup or a run of the tests | half of your computer's |
 | An agent that writes or tries the app, a setup or a run of the tests, if more is free when it starts | up to five eighths, and an eighth stays free |
-| An agent with a model of Ollama | half at most, since the model needs memory too |
+| An agent with a model of Ollama | half, also if more is free, since the model needs memory too |
 | One run with a higher `memory_gb` | up to three quarters |
 | All of them together | three quarters at most, whatever you set |
 

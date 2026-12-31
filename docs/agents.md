@@ -52,6 +52,8 @@ All tokens that go through a model count, also those that it reads again from a 
 
 An agent gets no more time and money than what is left for the story. If one breaks off without telling what it has cost, `dollars` can't count that, so cruisectl asks you before it tries again. It doesn't ask if the engine was stopped or has crashed meanwhile.
 
+How much memory agents may take is on [a page of its own](memory.md). Without systemd, nothing limits it.
+
 ## Is the story ready?
 
 A story is ready if it is clear enough, has criteria that can be tested, and is small enough for one pull request. cruisectl first looks for what it can tell by itself, such as missing criteria, which costs nothing. Then an agent reads the story with its comments, the names of its files and its linked stories, and looks at the code. It can't change anything, and it doesn't get what you told the agent.
@@ -78,7 +80,7 @@ What the agent gets:
 - the files `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` from the main branch of the repo
 - what you told it when you handed the story over, for the plan, the build and each repair. It counts more than the story where the two differ.
 
-The second agent, which reviews the change, doesn't get what you told the first one. It judges by the story.
+The second agent, which reviews the change, gets neither the comments and attachments nor what you told the first one. It judges by the story.
 
 Before each step, cruisectl reads the story again and looks whether your settings still allow the agent. If the story has changed, the agent hears that, and also that its plan is older.
 
@@ -115,7 +117,7 @@ The tests run in a copy with only what a commit would have:
 
 The agent gets their output and repairs the code. After the third failed run in a row, cruisectl asks you.
 
-If the reason isn't in the code, such as a program that is missing or a server that isn't allowed, the agent changes nothing and says what is missing. Install or allow it and go on: the tests run again before another agent gets to work.
+If the reason isn't in the code, such as a program that is missing or a server that isn't allowed, the agent is told to change nothing and to say what is missing, and cruisectl asks you. Install or allow it and go on: the tests run again before another agent gets to work.
 
 ### Programs in your home folder
 

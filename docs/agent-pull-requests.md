@@ -11,7 +11,7 @@ What cruisectl writes into a pull request of an agent that [works by itself](age
 - Criteria have only their numbers. A test, a line or a check is only named if it shows that the criterion is met.
 - Of the review, only the places of the findings and what became of them are shown, without any words or reasons.
 
-A few usual words can be missing in the text, because cruisectl also looks for parts of the story. Titles of subtasks and linked stories with two short words, such as "Unit tests", stay. If somebody could still read six words of the story in a row, the words of the agent are left out.
+A few usual words can be missing in the text, because cruisectl also looks for parts of the story. Titles of subtasks and linked stories with two short words, such as "Unit tests", stay. If somebody could still read one of the texts there, such as the title, or six words of the story in a row, the words of the agent are left out.
 
 **cruisectl can't notice if the agent tells the story in other words.**
 
