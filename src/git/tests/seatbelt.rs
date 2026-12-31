@@ -9,11 +9,8 @@ use crate::git::inside::{Inside, Seatbelt, View};
 use crate::git::{AgentGit, Commit, Imported};
 
 async fn world() -> World {
-    let mut world = World::new().await;
-    let git = world.git.clone().look_for_seatbelt().await;
-    world.git = git.expect("should look");
+    let world = World::new().await;
     assert!(world.git.has_sandbox(), "the sandbox of macOS doesn't work");
-    world.link().await;
     world
 }
 

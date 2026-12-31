@@ -17,6 +17,8 @@ mod planted;
 mod renewal;
 mod results;
 mod run;
+#[cfg(target_os = "macos")]
+mod seatbelt;
 mod test_run;
 
 use std::fs;

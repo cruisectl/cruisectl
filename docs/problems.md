@@ -6,7 +6,8 @@ What you see, why, and what to do. If your problem isn't here, `cruisectl bug-re
 
 | What you see | What to do |
 |---|---|
-| Agents only run in a sandbox, and it doesn't work here | Install the package `bubblewrap` in version 0.8 or newer. [macOS](macos.md#agents) has no sandbox for agents |
+| Agents only run in a sandbox, and it doesn't work here | Install the package `bubblewrap` in version 0.8 or newer. [On macOS](macos.md#agents), agents use the sandbox of the system |
+| On macOS, only Claude Code can work in a terminal | Choose Claude Code in the form. [macOS](macos.md#agents) says what else is different there |
 | The program of the agent isn't installed | Install it. If it is in an unusual place in your home folder, name that folder [in `tools`](agents.md#programs-in-your-home-folder) |
 | The form asks whether an agent may see the code | The repo has no `agents` in your [settings](settings.md#agents). Choose one there and press `Ctrl+s` |
 | The agent isn't logged in | Agents have a login of their own. cruisectl shows the command, and `Ctrl+y` copies it |

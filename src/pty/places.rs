@@ -12,6 +12,16 @@ use super::AgentHome;
 /// Unix socket: that may have about 100 characters with it.
 pub(crate) const SHORT_TEMP: &str = "/tmp/own";
 
+/// Where an agent finds this temporary folder. The sandbox of macOS can't show anything at
+/// another place.
+pub(crate) fn shown_temp(temp: &str) -> &str {
+    if cfg!(target_os = "macos") {
+        temp
+    } else {
+        SHORT_TEMP
+    }
+}
+
 /// A path as the caller named it, and where it really is.
 struct Place {
     named: PathBuf,

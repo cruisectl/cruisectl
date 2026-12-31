@@ -134,6 +134,7 @@ impl Engine {
 
     async fn hand_over(&self, host: &Host, order: HandOver) -> Result<String, String> {
         self.starts_agents()?;
+        host.runner.works_alone().map_err(|why| why + ".")?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;

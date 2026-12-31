@@ -237,6 +237,10 @@ async fn demo_has_the_whole_cast() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Claude Code works in a terminal there"
+)]
 async fn every_session_is_of_a_program_that_works_in_a_terminal() {
     let snapshot = snapshot(&ports(now())).await;
     assert!(!snapshot.sessions.is_empty());

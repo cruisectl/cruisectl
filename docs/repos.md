@@ -160,7 +160,7 @@ The rest of `/tmp`, and `/var/tmp`, are empty at first and in memory, with at mo
 
 ### Settings of a company
 
-The settings that a company has put on this computer for all users count for agents too. They are in `/etc/claude-code`, `/etc/opencode`, `/etc/codex`, `/etc/antigravity` or `/etc/github-copilot`.
+The settings that a company has put on this computer for all users count for agents too. They are in `/etc/claude-code`, `/etc/opencode`, `/etc/codex`, `/etc/antigravity` or `/etc/github-copilot`. On macOS, those for Claude Code are in `/Library/Application Support/ClaudeCode` or in a configuration profile.
 
 - **If they can allow or start more than cruisectl does,** such as a hook, a server or a plugin, no agent starts with that program. The message names the setting and the file.
 - **If they only forbid more,** they stop nothing, apart from a few that agents can't work with, such as Claude Code's own sandbox: it can't start inside the one of cruisectl.

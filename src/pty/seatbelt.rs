@@ -12,11 +12,12 @@
 //! and nothing here ends what it leaves behind or limits its memory.
 //!
 //! Apple doesn't describe these rules, and a new macOS can change what they mean. So the
-//! tests that try to break out count for more than the text. No agent uses this yet.
+//! tests that try to break out count for more than the text.
 
 use std::ffi::OsString;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use super::home::AgentHome;
 use super::places::Places;
@@ -129,6 +130,31 @@ const NOT_SYSTEM: [&str; 5] = [
     "/usr/local/etc",
     "/usr/local/var",
 ];
+
+/// Whether macOS takes our rules. If not, it says why.
+pub(super) fn works() -> Result<(), String> {
+    let mut command = Command::new(SANDBOX_EXEC);
+    command.args(["-p", FOR_ALL, "/usr/bin/true"]).env_clear();
+    let output = command.stdin(Stdio::null()).output();
+    let output = output.map_err(|error| format!("{SANDBOX_EXEC}: {}.", error.kind()))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(&output.stderr);
+    let line = said.lines().rfind(|line| !line.trim().is_empty());
+    let line = line.unwrap_or("sandbox-exec failed without a reason");
+    Err(line.chars().filter(|c| !c.is_control()).take(300).collect())
+}
+
+/// This command for a shell of the user, but the keychain refuses it. A program that would keep
+/// a login there can then put it into a file instead, which its agents can have a copy of.
+pub fn without_keychain(command: &str) -> String {
+    format!(
+        "{SANDBOX_EXEC} -p '(version 1)(allow default)(deny mach-lookup \
+         (global-name \"com.apple.SecurityServer\") \
+         (global-name-prefix \"com.apple.securityd\"))' {command}"
+    )
+}
 
 /// The rules for one program. Paths are never part of the text, where a sign in a name
 /// could end a word and add a rule.

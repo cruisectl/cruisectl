@@ -8,7 +8,19 @@ You need Rust and Apple's command line tools, which `xcode-select --install` get
 
 ## Agents
 
-No agent starts, neither [by itself](agents.md) nor [in a terminal](agent-in-a-terminal.md). cruisectl only starts agents in a sandbox, and the one it uses needs Linux. The form in which you would hand over a story says so too.
+[In a terminal](agent-in-a-terminal.md), you can work with Claude Code. The other programs don't start, and no agent works [by itself](agents.md). The form in which you start one says so too.
+
+The agent runs in the sandbox of macOS. As on Linux, it changes only its work folder, sees neither the rest of your home folder nor your keychain, and reaches only the service of its AI and the servers you allow. [What agents can read, change and reach](data-and-access.md#what-agents-can-read-change-and-reach) has the details. These things are weaker or different:
+
+- **Memory:** macOS has no fixed limit for it. cruisectl looks once a second and ends a setup that takes too much. Before that, a fast one can slow down your Mac. It goes by what macOS counts, and that can miss memory which a program has copied but not used yet. As on Linux, nothing limits an agent in a terminal, since you sit beside it. Unlike there, nothing limits the Git that reads the commits of an agent either, until its time is over.
+- **The end of an agent:** on Linux, nothing in the sandbox can outlive the agent. On macOS, a small part of cruisectl in the sandbox ends the rest. An agent can end that part if it wants to, or keep it from working. Then some of its programs may go on running. They stay in the sandbox and lose their way to the internet, but can still change the work folder. If cruisectl knows of such programs, it says so. If the engine itself crashes at such a moment, nothing ends them, also not the next engine.
+- **Servers on your Mac:** they are closed to the agent and to what it runs, because the sandbox can't tell its own servers from yours. So tests that start a server on `localhost` fail in there. In a repo with a `local_port` and a `setup`, no agent starts, because the setup gets that port.
+- **Git:** the agent gets a `git` that finds its Git folder. `/usr/bin/git` by its full path and programs that read `.git` themselves, such as some prompts and editors, find none. Submodules don't work. Neither does the path of the work folder as the name of a repo, as in `git clone . copy`.
+- **Other programs:** the agent can find out which process numbers are in use, but not what runs there.
+- **Shells:** in `/bin/sh` and `/bin/bash`, a text after `<<` fails with "cannot create temp file for here document" if the agent can't change the folder it is in. These old versions need a file for the text. zsh and a bash from Homebrew work.
+- **Homebrew:** the agent can read and run what is in `/opt/homebrew`.
+
+Claude Code keeps your own login in the keychain, and the agent can't reach that. So it needs a login of its own, for which cruisectl shows you the command. That login is in a file which only your user can read, as on Linux.
 
 ## Tokens
 

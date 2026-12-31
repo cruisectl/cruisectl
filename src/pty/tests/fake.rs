@@ -28,7 +28,13 @@ pub const SECRET: &str = "made-up-secret";
 /// Whether the sandbox works, so that a test can run. In CI it has to. Everywhere,
 /// it has to if `bwrap` alone works: otherwise a mistake of ours would look like a
 /// computer without it, and all these tests would pass.
+///
+/// That of macOS has its own tests, since most of these count on what `bwrap` does.
 pub fn has_sandbox() -> bool {
+    if cfg!(target_os = "macos") {
+        eprintln!("SKIPPED, because this test is about bubblewrap");
+        return false;
+    }
     played_helper::is_needed_from_now_on();
     let Err(reason) = sandbox_works() else {
         return true;

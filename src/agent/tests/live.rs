@@ -10,7 +10,7 @@ use crate::pty::fake::{finish, wait_until};
 use crate::pty::{self, Launch, Limits, Running};
 use serde_json::{Value, json};
 
-fn live_job() -> LiveJob {
+pub(super) fn live_job() -> LiveJob {
     let choice = Choice {
         program: Program::Claude,
         model: Some("opus".into()),
@@ -83,9 +83,12 @@ async fn the_program_is_asked_for_its_version_if_it_should_go_on_after_a_limit()
 
 #[tokio::test]
 async fn an_agent_in_a_terminal_gets_its_task_its_login_and_no_secret() {
-    if !has_sandbox() {
-        return;
+    if has_sandbox() {
+        gets_its_task_its_login_and_no_secret().await;
     }
+}
+
+pub(super) async fn gets_its_task_its_login_and_no_secret() {
     let mut stage = Stage::new();
     stage.network.hosts = vec!["packages.example".into()];
     stage.play_only(
@@ -138,9 +141,12 @@ async fn an_agent_in_a_terminal_gets_its_task_its_login_and_no_secret() {
 /// time.
 #[tokio::test]
 async fn a_program_in_a_terminal_has_no_first_run() {
-    if !has_sandbox() {
-        return;
+    if has_sandbox() {
+        has_no_first_run().await;
     }
+}
+
+pub(super) async fn has_no_first_run() {
     let stage = Stage::new();
     stage.play_only("cat \"$CLAUDE_CONFIG_DIR/.claude.json\" >\"$TMPDIR/state\"");
 
@@ -161,9 +167,12 @@ async fn a_program_in_a_terminal_has_no_first_run() {
 /// The service may not take the old one any more, so the next agent needs the new one.
 #[tokio::test]
 async fn a_login_that_a_live_agent_renews_is_kept_while_it_still_runs() {
-    if !has_sandbox() {
-        return;
+    if has_sandbox() {
+        renews_its_login().await;
     }
+}
+
+pub(super) async fn renews_its_login() {
     let stage = Stage::new();
     stage.people.belongs("the second login", "sam");
     stage.play_only(&format!(
@@ -190,9 +199,12 @@ async fn a_login_that_a_live_agent_renews_is_kept_while_it_still_runs() {
 
 #[tokio::test]
 async fn the_login_of_somebody_else_ends_the_watch_with_the_reason() {
-    if !has_sandbox() {
-        return;
+    if has_sandbox() {
+        gets_the_login_of_somebody_else().await;
     }
+}
+
+pub(super) async fn gets_the_login_of_somebody_else() {
     let stage = Stage::new();
     stage.people.belongs("a foreign login", "kim");
     stage.play_only(&renew(&a_login("a foreign login")));

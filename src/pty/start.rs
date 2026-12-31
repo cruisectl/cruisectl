@@ -55,12 +55,18 @@ pub(super) struct Plan {
 pub(crate) enum Walls<'a> {
     /// The path of `bwrap`, if there is one.
     Bwrap(Option<&'a Path>),
-    /// The sandbox of macOS. No agent of a user starts in it yet.
-    #[cfg_attr(
-        not(all(test, target_os = "macos")),
-        expect(dead_code, reason = "a part of it is still missing")
-    )]
+    /// The sandbox of macOS.
     Seatbelt,
+}
+
+impl<'a> Walls<'a> {
+    pub fn of_system(bwrap: Option<&'a Path>) -> Self {
+        if cfg!(target_os = "macos") {
+            Self::Seatbelt
+        } else {
+            Self::Bwrap(bwrap)
+        }
+    }
 }
 
 impl<'a> From<Option<&'a Path>> for Walls<'a> {
@@ -268,6 +274,8 @@ fn places_of(
                 std::fs::create_dir_all(&home)?;
                 variables.push(("HOME".into(), home.display().to_string()));
                 variables.push(("TMPDIR".into(), temp.display().to_string()));
+                // zsh doesn't look there, and needs a file for each text after `<<`.
+                variables.push(("TMPPREFIX".into(), temp.join("zsh").display().to_string()));
             }
             Vec::new()
         }

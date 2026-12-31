@@ -17,6 +17,12 @@ pub enum LiveError {
         .0.name()
     )]
     OnlyByItself(Program),
+    #[error(
+        "On macOS, only Claude Code can work in a terminal of cruisectl so far. Choose it instead \
+         of {}.",
+        .0.name()
+    )]
+    NotOnMacos(Program),
     /// It has this name.
     #[error("{0} can't work in a terminal of cruisectl yet. Choose another AI program.")]
     NotYet(String),

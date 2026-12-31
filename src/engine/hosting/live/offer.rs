@@ -118,6 +118,11 @@ impl Engine {
         for repo in &mut repos {
             // Also one whose folder is missing.
             repo.asks_copilot &= !stays_here(&config, key);
+            if let Err(why) = host.runner.works_alone() {
+                for agent in &mut repo.agents {
+                    agent.by_itself = Err(format!("{why}."));
+                }
+            }
         }
         let limits = config.of_loop;
         let by_itself = ByItself {
@@ -487,6 +492,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "only Claude Code works in a terminal there"
+    )]
     fn the_form_says_which_agents_may_not_have_the_issue() {
         let both = "agents = [\"claude\", \"codex\"]";
         let form = for_an_issue("agents = [\"codex\"]", both);

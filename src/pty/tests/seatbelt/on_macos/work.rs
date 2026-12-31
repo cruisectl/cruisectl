@@ -9,8 +9,9 @@ use tokio::time::timeout;
 use super::super::super::super::memory::kills::MemoryFull;
 use super::super::super::super::network::tests::{MadeUp, echo};
 use super::super::super::super::network::{Internet, Outside, made_up::HOST};
-use super::super::super::super::piped::start_piped_with;
+use super::super::super::super::piped::{start_piped, start_piped_with};
 use super::super::super::super::played_helper;
+use super::super::super::super::sandbox::sandbox_works;
 use super::super::super::super::start::{Walls, start_with};
 use super::super::super::super::{AgentHome, Ended, Limits, Piped, Running, StartError, Stopped};
 use super::super::super::fake::{Fake, PATIENCE, finish, read_until, wait_until, write};
@@ -98,6 +99,8 @@ async fn the_usual_tools_work() {
          git -c user.name=Sam -c user.email=sam@example.com commit -qm x && git status",
         "echo 'int main(void) { return 0; }' >a.c && cc a.c && ./a.out",
         "perl -e 'print 1' && sed -n 1p file && grep one file",
+        "cd / && /bin/zsh -c 'test \"$(cat <<END\nword\nEND\n)\" = word'",
+        "/bin/sh -c 'test \"$(cat <<END\nword\nEND\n)\" = word'",
         // Not everybody has it.
         "PATH=$PATH:/opt/homebrew/bin:/usr/local/bin; command -v node || exit 0; \
          node -e 'require(\"child_process\").execSync(\"true\")'",
@@ -220,6 +223,16 @@ async fn it_reaches_its_hosts_and_no_others() {
         blocked.iter().any(|one| one.contains("other.example.com")),
         "{blocked:?}"
     );
+}
+
+#[tokio::test]
+async fn the_program_says_that_agents_can_run() {
+    assert_eq!(sandbox_works(), Ok(()));
+    let fake = Fake::new();
+    played_helper::is_needed_from_now_on();
+    let launch = fake.launch("echo started", fake.agent());
+    let piped = start_piped(launch, Vec::new()).expect("should start");
+    assert_eq!(all_of(&piped).await.0, "started\n");
 }
 
 /// The same address without the proxy leads nowhere.

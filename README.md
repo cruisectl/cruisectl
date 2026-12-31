@@ -56,13 +56,13 @@ You can also [work with an agent in a terminal](docs/agent-in-a-terminal.md). Th
 - **Issues:** Jira Cloud, and [GitHub Issues in part](docs/github-issues.md), without agents
 - **Pull requests and pipelines:** GitHub
 - **Coding agents:** Antigravity CLI, Claude Code, Codex, GitHub Copilot CLI, OpenCode, and local models through OpenCode
-- **Systems:** Linux, [Windows with WSL 2](docs/windows.md), and [macOS](docs/macos.md) without agents
+- **Systems:** Linux, [Windows with WSL 2](docs/windows.md), and [macOS](docs/macos.md) with [some of the agents](docs/macos.md#agents)
 
 What the first release needs is in the milestone [First release](https://github.com/cruisectl/cruisectl/milestone/1).
 
 ## Install
 
-You need Linux, macOS or [Windows with WSL 2](docs/windows.md), Rust 1.89 or newer and a C compiler. Agents need Linux or WSL 2, and the package `bubblewrap` in version 0.8 or newer. [On macOS](docs/macos.md), everything else works.
+You need Linux, macOS or [Windows with WSL 2](docs/windows.md), Rust 1.89 or newer and a C compiler. On Linux and WSL 2, agents need the package `bubblewrap` in version 0.8 or newer. On macOS, [some of what agents do](docs/macos.md#agents) is missing.
 
 ```
 cargo install --locked --git https://github.com/cruisectl/cruisectl

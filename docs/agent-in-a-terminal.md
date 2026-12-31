@@ -6,7 +6,7 @@ An agent can also [build a story by itself](agents.md). None of this works for [
 
 ## Start one
 
-You need Linux, the package `bubblewrap` in version 0.8 or newer, and Claude Code, OpenCode, Codex or Antigravity CLI. [Agents and their models](agent-programs.md) says which versions and logins they need. GitHub Copilot CLI only works by itself.
+On Linux, you need the package `bubblewrap` in version 0.8 or newer, and Claude Code, OpenCode, Codex or Antigravity CLI. [On macOS](macos.md#agents), only Claude Code works. [Agents and their models](agent-programs.md) says which versions and logins they need. GitHub Copilot CLI only works by itself.
 
 1. Allow the agent for the repo in your settings:
 

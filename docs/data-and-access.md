@@ -91,7 +91,7 @@ If you open one, the program that your system uses for pictures gets it. They ar
 
 ## What agents can read, change and reach
 
-Every agent runs in a sandbox, which needs Linux and bubblewrap. Without a working sandbox, no agent starts.
+Every agent runs in a sandbox. On Linux, that needs bubblewrap, and [on macOS](macos.md#agents), some of it is weaker. Without a working sandbox, no agent starts.
 
 | | |
 |---|---|
