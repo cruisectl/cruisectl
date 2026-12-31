@@ -173,12 +173,12 @@ fn only_the_port_of_the_proxy_can_be_reached() {
     let new = |port| Rules::new(&site.places(), Access::Read, Path::new("/bin/sh"), port);
     let ways = |port| {
         let (text, _) = parts(&new(port).expect("rules"));
-        let lines = text.lines().filter(|line| line.contains("remote ip"));
+        let lines = text.lines().filter(|line| line.contains("(remote "));
         lines.map(str::to_owned).collect::<Vec<_>>()
     };
 
     assert_eq!(ways(None), [""; 0]);
-    let way = "(allow network-outbound (remote ip \"localhost:4000\"))";
+    let way = "(allow network-outbound (remote tcp \"localhost:4000\"))";
     assert_eq!(ways(Some(4000)), [way]);
 }
 
@@ -567,8 +567,9 @@ mod on_macos {
         assert!(!tcp("1.1.1.1", 443).status.success());
         let server = connect("IO::Socket::INET->new(LocalAddr => '127.0.0.1', Listen => 1)");
         assert!(!server.status.success(), "{server:?}");
-        let answers = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
-        let port = answers.local_addr().expect("an address").port();
+        // Not even to the number of the proxy, which can be somebody else's there.
+        let port = port(&proxy);
+        let _answers = std::net::UdpSocket::bind(("127.0.0.1", port)).expect("a port");
         let sent = connect(&format!(
             "(my $to = IO::Socket::INET->new(PeerAddr => '127.0.0.1', PeerPort => {port}, \
              Proto => 'udp')) && $to->send('x')"
