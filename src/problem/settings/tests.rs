@@ -114,7 +114,7 @@ fn nothing_set_is_said_too() {
     }
 }
 
-/// An empty line would look as if something was missing.
+/// It would only count zeros.
 #[test]
 fn without_repos_for_the_ai_no_line_is_about_them() {
     let lines = lines("");
