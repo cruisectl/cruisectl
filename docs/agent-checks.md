@@ -172,7 +172,7 @@ After each push, cruisectl gives GitHub 10 minutes to start the checks. If a com
 
 ## Comments on GitHub
 
-The agent has to fix or reject open comments of AIs, such as Copilot. The reviewer then looks at what it says about each. Once the reviewer agrees, cruisectl notes that at the comment, on your computer only. Nobody gets an answer on GitHub unless you send one, and [`c` offers a text for that](pull-requests.md#comments-on-a-pull-request).
+The agent has to fix or reject open comments of AIs, such as Copilot. The reviewer then looks at what it says about each. Once the reviewer agrees, cruisectl notes that at the comment, on your computer only. Nobody gets an answer on GitHub unless you send one, and [`c` offers a text for that](review.md#comments-on-a-pull-request).
 
 This holds for the text that the reviewer has read. If the AI changes its comment, it's open again. After each new commit, the reviewer looks whether the fix is still there. You can take the decision back too: a fixed comment is open again then, and for a rejected one cruisectl asks you what to do.
 

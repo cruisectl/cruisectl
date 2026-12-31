@@ -115,9 +115,9 @@ Some keys do what fits the page:
 | Pull request | `a`, `x`, `p` | Approves the code, asks for changes, sends it to the team |
 | Changes | `c` | Writes a note on the selected lines |
 | Changes | `d` | Shows only what is new since you last looked |
-| Changes | `e` | Opens the file in your own [editor](pull-requests.md#the-changes-of-a-pull-request) |
+| Changes | `e` | Opens the file in your own [editor](review.md#the-changes-of-a-pull-request) |
 | Changes, on a [hint](pull-requests-with-ai.md#hints-for-a-review) of an AI | `c`, `x` | Turns it into a note, puts it away or brings it back |
-| Review | `c` | Answers [the comment](pull-requests.md#comments-on-a-pull-request) under the cursor |
+| Review | `c` | Answers [the comment](review.md#comments-on-a-pull-request) under the cursor |
 | Review | `a` | Resolves its conversation or opens it again |
 | Review | `x` | Rejects a comment of an AI with a reason |
 | Review, on [what an AI prepared](pull-requests-with-ai.md#answers-prepared-by-an-ai) | `c`, `x` | Opens the form with its draft, puts it away or brings it back |
@@ -167,7 +167,7 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:report text` | Let an AI [turn the open page into sentences](reports.md#a-report-as-text), show them, or stop that |
 | `:demo` | Slides about what was finished in the sprint. `:demo 2026-12-01 2026-12-14` takes other days |
 | `:demo save` | Save the slides in a file. `:demo save demo.pptx` makes a PowerPoint file, `:demo save demo.md` a text |
-| `:demo text` | Let an AI [write what is on the slides](reports.md#slides-for-a-demo), or stop that |
+| `:demo text` | Let an AI [write what is on the slides](slides.md#let-an-ai-write-the-text), or stop that |
 | `:connect` | Close cruisectl and open [the setup](setup.md) of Jira, repos, GitHub and agents; the engine keeps running |
 | `:sync` | Get new data now |
 | `:mute` | Get no notifications and sounds until you type it again |

@@ -33,7 +33,7 @@ dollars = 10
 | `leave_terminal` | The key that ends typing in [a terminal](terminals.md), such as `"f9"` | `Ctrl+q`, or `F12` in Zellij |
 | `notifications` | `false` turns all [notifications](notifications.md) off. To choose, use the table `[notifications]` instead | on |
 | `continue_after_limit` | `true` lets Claude Code in a terminal go on by itself [after a usage limit](agent-in-a-terminal.md#usage-limits) | `false` |
-| `demo_template` | A PowerPoint file with the look of your [slides](reports.md) | the look of Pandoc |
+| `demo_template` | A PowerPoint file with the look of your [slides](slides.md) | the look of Pandoc |
 
 ## `[jira]` or `[issues]`
 
