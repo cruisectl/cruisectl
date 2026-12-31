@@ -10,7 +10,7 @@ use tempfile::TempDir;
 use super::super::places::{Places, Wanted};
 use super::super::sandbox::Access;
 use super::super::seatbelt::Rules;
-use super::super::{AgentHome, seatbelt};
+use super::super::{AgentHome, holder, seatbelt};
 
 /// A work folder of the user, with things in and beside it that no agent may see.
 struct Site {
@@ -70,7 +70,7 @@ impl Site {
     }
 
     fn rules(&self, access: Access) -> Rules {
-        let rules = Rules::new(&self.places(), access, Path::new("/bin/sh"), Some(4000));
+        let rules = Rules::new(&self.places(), access, &[Path::new("/bin/sh")], Some(4000));
         rules.expect("rules")
     }
 }
@@ -170,7 +170,7 @@ fn what_is_closed_in_the_work_folder_comes_last() {
 #[test]
 fn only_the_port_of_the_proxy_can_be_reached() {
     let site = Site::new();
-    let new = |port| Rules::new(&site.places(), Access::Read, Path::new("/bin/sh"), port);
+    let new = |port| Rules::new(&site.places(), Access::Read, &[Path::new("/bin/sh")], port);
     let ways = |port| {
         let (text, _) = parts(&new(port).expect("rules"));
         let lines = text
@@ -191,7 +191,7 @@ fn an_agent_with_a_home_is_refused() {
     let mut places = site.places();
     places.agent_home = Some(AgentHome::new(site.path("outside")));
 
-    let rules = Rules::new(&places, Access::Write, Path::new("/bin/sh"), None);
+    let rules = Rules::new(&places, Access::Write, &[Path::new("/bin/sh")], None);
 
     assert!(rules.is_err());
 }
@@ -221,7 +221,7 @@ fn what_is_closed_is_closed_for_all_that_others_allow() {
 #[test]
 fn what_is_closed_has_to_be_there_under_its_own_name() {
     let refused = |site: &Site, places: &Places| {
-        let rules = Rules::new(places, Access::Write, Path::new("/bin/sh"), None);
+        let rules = Rules::new(places, Access::Write, &[Path::new("/bin/sh")], None);
         let error = rules.err().expect("should be refused");
         assert!(error.contains("covered"), "{error}");
         fs::create_dir_all(site.path("work/deep")).expect("create");
@@ -255,10 +255,19 @@ fn the_program_of_the_system_is_named_in_full() {
     assert_eq!(seatbelt::SANDBOX_EXEC, "/usr/bin/sandbox-exec");
 }
 
+/// There, only one of its two safeguards would be left.
+#[test]
+fn a_holder_notices_that_it_is_in_no_sandbox() {
+    assert!(!holder::is_in_sandbox());
+}
+
 /// Real attempts to get out, which only macOS can answer. Programs that watch over a computer
 /// may take them for an attack. So they only run if somebody asks for ignored tests.
 #[cfg(target_os = "macos")]
 mod on_macos {
+    mod holder;
+    mod work;
+
     use std::io::Read;
     use std::net::TcpListener;
     use std::os::unix::fs::{MetadataExt, symlink};
@@ -271,7 +280,11 @@ mod on_macos {
 
     impl Site {
         fn command(&self, access: Access, port: Option<u16>) -> Command {
-            let rules = Rules::new(&self.places(), access, Path::new("/bin/sh"), port);
+            self.command_of(Path::new("/bin/sh"), access, port)
+        }
+
+        fn command_of(&self, program: &Path, access: Access, port: Option<u16>) -> Command {
+            let rules = Rules::new(&self.places(), access, &[program], port);
             let mut command = Command::new(seatbelt::SANDBOX_EXEC);
             command
                 .args(rules.expect("rules").arguments())
@@ -420,7 +433,7 @@ mod on_macos {
             let site = Site::new();
             fs::rename(site.path(name), site.path(real)).expect("move");
             assert!(site.path(name).exists(), "it proves nothing");
-            let rules = Rules::new(&site.places(), Access::Write, Path::new("/bin/sh"), None);
+            let rules = Rules::new(&site.places(), Access::Write, &[Path::new("/bin/sh")], None);
             assert!(rules.is_err(), "{name}");
         }
     }

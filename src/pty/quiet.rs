@@ -21,7 +21,7 @@ use super::helper::id_of;
 use super::places::{Places, Wanted};
 use super::program::{PATH, find};
 use super::sandbox::{self, Access, Sandbox};
-use super::start::Plan;
+use super::start::{Plan, begin};
 use super::starter::on_lasting_thread;
 use super::stop::{Session, State, Wish};
 use super::{Ended, StartError};
@@ -143,7 +143,7 @@ async fn start(
         let plan = plan(question, bwrap.as_deref(), deadline)?;
         let started = on_lasting_thread(move || {
             let _runtime = runtime.enter();
-            open(plan, Crew::in_sandbox)
+            open(plan, true)
         });
         started?.map_err(StartError::from)
     });
@@ -179,16 +179,19 @@ fn plan(question: Question, bwrap: Option<&Path>, deadline: Instant) -> Result<P
         go_ahead: None,
         open: None,
         has_sockets: true,
+        hold: None,
     };
     plan.enter(sandbox, None, deadline)?;
     Ok(plan)
 }
 
-/// Needs a runtime, and a thread that lives as long as the program.
-pub(super) fn open(mut plan: Plan, crew: fn(Pid, OsString) -> Crew) -> io::Result<Started> {
+/// Needs a runtime, and a thread that lives as long as the program. One that `is_short` has
+/// less time to end.
+pub(super) fn open(mut plan: Plan, is_short: bool) -> io::Result<Started> {
     let mut command = Command::new(plan.program);
     command.args(plan.arguments).current_dir(plan.folder);
-    command.env_clear().envs(plan.variables).kill_on_drop(true);
+    command.env_clear().envs(plan.variables);
+    command.kill_on_drop(plan.hold.is_none());
     command.stdin(Stdio::piped());
     let way_out = plan.go_ahead.as_mut().and_then(|all| all.way_out.as_mut());
     let mut input = None;
@@ -196,14 +199,24 @@ pub(super) fn open(mut plan: Plan, crew: fn(Pid, OsString) -> Crew) -> io::Resul
         command.stdin(way_out.socket()?);
         input = way_out.writer().map(OwnedFd::from);
     }
+    if let Some(hold) = &mut plan.hold {
+        command.stdin(hold.socket()?);
+        input = hold.writer();
+    }
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = command.spawn()?;
+    let held = begin(plan.hold, &mut child)?;
     let id = id_of(child.id().unwrap_or_default())?;
     if let Some(go_ahead) = plan.go_ahead {
         go_ahead.give(id)?;
     }
     let input = input.map(|input| ChildStdin::from_std(input.into()));
-    let crew = crew(id, plan.mark.unwrap_or_default());
+    let mark = plan.mark.unwrap_or_default();
+    let crew = match held {
+        Some(held) => Crew::held(id, held, mark, is_short),
+        None if is_short => Crew::in_sandbox(id, mark),
+        None => Crew::with_pipes(id, mark),
+    };
     Ok(Started {
         id,
         stdin: input.transpose()?.or(child.stdin.take()),

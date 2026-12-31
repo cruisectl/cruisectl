@@ -151,6 +151,12 @@ pub fn run(cli: Cli) -> ExitCode {
         let error = crate::pty::with_own_sockets(command);
         return only_for_the_engine(&error);
     }
+    if let Some(Command::HoldSandbox { command }) = &cli.command {
+        return match crate::pty::hold(command) {
+            Ok(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+            Err(error) => only_for_the_engine(&error),
+        };
+    }
     // It has to work without a home folder.
     if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(&cli)) {
         return end(bug_report::run(&profile));
@@ -323,6 +329,7 @@ fn dispatch(cli: &Cli, context: &mut Context) -> Result<Next, String> {
         Some(
             Command::OpenNetwork { .. }
             | Command::OwnSockets { .. }
+            | Command::HoldSandbox { .. }
             | Command::BugReport
             | Command::Models,
         ) => Ok(()),

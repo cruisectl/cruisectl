@@ -23,7 +23,7 @@ use linux as system;
 #[cfg(target_os = "macos")]
 use macos as system;
 #[cfg(target_os = "macos")]
-pub use macos::programs_in;
+pub use macos::{all, look_at, memory_of, programs_in};
 
 /// In characters. The system allows 15 bytes for programs.
 const LONGEST_NAME: usize = 32;
@@ -41,6 +41,8 @@ pub struct Process {
 pub(crate) struct Family {
     /// `None` if it has ended before anybody could look.
     leader: Option<Process>,
+    /// The number of a session whose members all count.
+    session: Option<i32>,
     mark: Vec<u8>,
     known: HashSet<Process>,
 }
@@ -51,8 +53,18 @@ impl Family {
     pub fn new(leader: Pid, mark: OsString) -> Self {
         Self {
             leader: Process::of(leader),
+            session: None,
             mark: mark.into_vec(),
             known: HashSet::new(),
+        }
+    }
+
+    /// The same with all in the session of this program. Nobody may look any more once
+    /// somebody has waited for it, since others can have the number then.
+    pub fn with_session(leader: Pid, mark: OsString) -> Self {
+        Self {
+            session: Some(leader.as_raw_nonzero().get()),
+            ..Self::new(leader, mark)
         }
     }
 
@@ -75,7 +87,10 @@ impl Family {
         let known = self.known.iter().chain(&self.leader);
         let known = known.filter(|process| process.is_there());
         let mut ids: HashSet<i32> = known.map(|process| process.id).collect();
-        ids.extend(all.iter().map(|one| one.id).filter(|id| self.has_mark(*id)));
+        let is_marked = |one: &&Process| {
+            self.session.is_some_and(|session| one.session == session) || self.has_mark(one.id)
+        };
+        ids.extend(all.iter().filter(is_marked).map(|one| one.id));
         // Each round finds one more generation.
         loop {
             let before = ids.len();
@@ -404,6 +419,24 @@ mod tests {
             assert!(all.iter().all(|one| one.session == number));
         }
         assert_eq!(name.as_deref(), Some("sleep"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_look_from_a_sandbox_tells_the_same() {
+        let (mut child, id) = sleeper();
+        let number = id.as_raw_nonzero().get();
+        let there = all().expect("should be told");
+        let (seen, read) = (look_at(number), Process::of(id));
+        let of_others = look_at(1);
+        child.kill().expect("should kill");
+        child.wait().expect("should end");
+
+        assert!(there.contains(&number));
+        assert_eq!(seen.expect("should be told"), read);
+        let refused = of_others.expect_err("belongs to somebody else");
+        assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(look_at(number).expect("should be told"), None);
     }
 
     #[test]

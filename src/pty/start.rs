@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::io;
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -14,15 +15,18 @@ use tokio::runtime::Handle;
 
 use super::child::Running;
 use super::crew::{Crew, Send};
-use super::environment::{CAREFUL_GIT, Variables, get, keep_path_out_of, passed, proxies};
+use super::enter_seatbelt::WantedInside;
+use super::environment::{CAREFUL_GIT, OF_HOME, Variables, get, keep_path_out_of, passed, proxies};
 use super::go_ahead::{GoAhead, NO_LOGIN};
 use super::helper::id_of;
+use super::holder::{Held, Hold};
 use super::leftovers::{self, VARIABLE};
 use super::memory::{Group, kills::Counted};
-use super::network::{Internet, Network, Open, Outside, WayOut};
+use super::network::{Internet, Open, Outside, WayOut};
 use super::places::{Places, SHORT_TEMP, Wanted};
 use super::program::{check_interpreter, find};
 use super::sandbox::{self, MOST_TIME, Sandbox};
+use super::seatbelt::own_terminal;
 use super::starter::on_lasting_thread;
 use super::stop::Session;
 use super::{AgentHome, Launch, Limits, Size, StartError};
@@ -42,17 +46,40 @@ pub(super) struct Plan {
     pub open: Option<Open>,
     /// Whether it can have Unix sockets of its own.
     pub has_sockets: bool,
+    /// Ends all in a sandbox of macOS.
+    pub hold: Option<Hold>,
 }
 
-/// `bwrap` is its path, if there is one.
-pub(super) fn start_with(launch: Launch, bwrap: Option<&Path>) -> Result<Running, StartError> {
-    start_sending(launch, bwrap, Process::send)
+/// What an agent is locked in.
+#[derive(Clone, Copy)]
+pub(crate) enum Walls<'a> {
+    /// The path of `bwrap`, if there is one.
+    Bwrap(Option<&'a Path>),
+    /// The sandbox of macOS. No agent of a user starts in it yet.
+    #[cfg_attr(
+        not(all(test, target_os = "macos")),
+        expect(dead_code, reason = "a part of it is still missing")
+    )]
+    Seatbelt,
+}
+
+impl<'a> From<Option<&'a Path>> for Walls<'a> {
+    fn from(bwrap: Option<&'a Path>) -> Self {
+        Self::Bwrap(bwrap)
+    }
+}
+
+pub(super) fn start_with<'a>(
+    launch: Launch,
+    walls: impl Into<Walls<'a>>,
+) -> Result<Running, StartError> {
+    start_sending(launch, walls, Process::send)
 }
 
 /// `send` ends the programs of a shell. A test can pretend that it may not.
-pub(super) fn start_sending(
+pub(super) fn start_sending<'a>(
     launch: Launch,
-    bwrap: Option<&Path>,
+    walls: impl Into<Walls<'a>>,
     send: Send,
 ) -> Result<Running, StartError> {
     let runtime = Handle::try_current().map_err(io::Error::other)?;
@@ -66,7 +93,7 @@ pub(super) fn start_sending(
     } else {
         Vec::new()
     };
-    let plan = plan(launch, bwrap, &left_out, true, Arc::new(Internet))?;
+    let plan = plan(launch, walls.into(), &left_out, true, Arc::new(Internet))?;
     // For a moment, our side of the terminal has no mark against being
     // inherited: the library sets it after opening, and takes over a handle of
     // our own only in unsafe code. On this thread no other program starts
@@ -82,7 +109,7 @@ pub(super) fn start_sending(
 /// Everything that is `left_out` doesn't reach the program.
 pub(super) fn plan(
     launch: Launch,
-    bwrap: Option<&Path>,
+    walls: Walls<'_>,
     left_out: &[String],
     has_terminal: bool,
     outside: Arc<dyn Outside>,
@@ -120,11 +147,21 @@ pub(super) fn plan(
         keep_path_out_of(&written, &mut variables);
     }
     let program = find(&program, get(&variables, "PATH"), &folder)?;
-    let network = match &limits {
-        Limits::Agent { network, .. } => network.clone(),
-        Limits::CleanUpOnly { .. } => Network::default(),
+    let inside = match &limits {
+        Limits::Agent {
+            access,
+            network,
+            most_memory,
+            ..
+        } => Some(WantedInside {
+            access: *access,
+            network: network.clone(),
+            has_terminal,
+            most_memory: most_memory.map(NonZeroU64::get),
+        }),
+        Limits::CleanUpOnly { .. } => None,
     };
-    let sandbox = match limits {
+    let places = match limits {
         Limits::CleanUpOnly { in_work_folder } => {
             let careful = CAREFUL_GIT.iter().filter(|_| in_work_folder);
             let careful = careful.map(|(name, value)| ((*name).into(), (*value).into()));
@@ -132,11 +169,10 @@ pub(super) fn plan(
             None
         }
         Limits::Agent { .. } => {
-            let mut sandbox = for_agent(&limits, &folder, bwrap, &mut variables)?;
-            if !has_terminal {
-                sandbox.without_terminal();
+            if matches!(walls, Walls::Bwrap(None)) {
+                return Err(StartError::NoSandbox(sandbox::missing()));
             }
-            Some(sandbox)
+            Some(places_of(&limits, &folder, walls, &mut variables)?)
         }
     };
     for (name, value) in more {
@@ -153,27 +189,41 @@ pub(super) fn plan(
         go_ahead: None,
         open: None,
         has_sockets: true,
+        hold: None,
     };
-    match sandbox {
-        Some(sandbox) => {
-            let way = WayOut::new(network, outside, has_terminal)?;
+    match (places.zip(inside), walls) {
+        (Some(((places, real_folder), inside)), Walls::Bwrap(Some(bwrap))) => {
+            let mut sandbox = Sandbox::for_agent(bwrap, &places, inside.access);
+            let home = places.agent_home.as_ref();
+            let empty = home.and_then(|home| home.starts_in.as_ref());
+            sandbox.go_to(empty.unwrap_or(&real_folder));
+            if !has_terminal {
+                sandbox.without_terminal();
+            }
+            let way = WayOut::new(inside.network, outside, has_terminal)?;
             plan.enter(sandbox, way, Instant::now() + MOST_TIME)?;
         }
-        None => plan.check(&|_| true, false)?,
+        (Some(((places, _), inside)), Walls::Seatbelt) => {
+            plan.enter_seatbelt(&places, inside, outside)?;
+        }
+        (Some(_), Walls::Bwrap(None)) => return Err(StartError::NoSandbox(sandbox::missing())),
+        (None, _) => plan.check(&|_| true, false)?,
     }
     Ok(plan)
 }
 
-fn for_agent(
+/// Checks the places of an agent, and tells it about them in its variables. The second one is
+/// where it starts, without links, since the sandbox doesn't show those.
+fn places_of(
     limits: &Limits,
     folder: &Path,
-    bwrap: Option<&Path>,
+    walls: Walls<'_>,
     variables: &mut Variables,
-) -> Result<Sandbox, StartError> {
+) -> Result<(Places, PathBuf), StartError> {
     let Limits::Agent {
         folder: work_folder,
         git,
-        access,
+        access: _,
         covered,
         reads,
         home: agent_home,
@@ -184,7 +234,6 @@ fn for_agent(
     else {
         return Err(StartError::Unsafe("there are none.".into()));
     };
-    let bwrap = bwrap.ok_or_else(|| StartError::NoSandbox(sandbox::missing()))?;
     let home = get(variables, "HOME");
     let home = home.ok_or_else(|| StartError::Unsafe("the variable HOME is missing.".into()))?;
     let places = Places::check(Wanted {
@@ -199,26 +248,39 @@ fn for_agent(
     let places = places.map_err(StartError::Unsafe)?;
     places.make_covered()?;
     let folder = folder.canonicalize()?;
-    let mut open = [Some(&places.folder), places.temp.as_ref()]
-        .into_iter()
-        .flatten();
-    if !open.any(|open| folder.starts_with(open)) {
+    let is_in = |open: &PathBuf| folder.starts_with(open);
+    if !is_in(&places.folder) && !places.temp.as_ref().is_some_and(is_in) {
         let text = format!("{} is outside of its work folder.", folder.display());
         return Err(StartError::Unsafe(text));
     }
-    variables.push(("TMPDIR".into(), SHORT_TEMP.into()));
+    let shown_network = match walls {
+        Walls::Bwrap(_) => {
+            variables.push(("TMPDIR".into(), SHORT_TEMP.into()));
+            network.variables()
+        }
+        // Nothing has another place there, and the way out comes later.
+        Walls::Seatbelt => {
+            // Elsewhere, that of the user looks empty. Programs take an error there as a reason
+            // to stop.
+            variables.retain(|(name, _)| !OF_HOME.contains(&name.as_str()));
+            if let Some(temp) = &places.temp {
+                let home = temp.join("home");
+                std::fs::create_dir_all(&home)?;
+                variables.push(("HOME".into(), home.display().to_string()));
+                variables.push(("TMPDIR".into(), temp.display().to_string()));
+            }
+            Vec::new()
+        }
+    };
     // The user may have set the same ones, for their own programs.
     let ours = agent_home.iter().flat_map(|home| home.variables.clone());
     let secrets = agent_home.iter().flat_map(|home| &home.secrets);
     let secrets = secrets.map(|secret| (secret.name.into(), secret.value.as_str().into()));
-    for (name, value) in ours.chain(secrets).chain(network.variables()) {
+    for (name, value) in ours.chain(secrets).chain(shown_network) {
         variables.retain(|(other, _)| *other != name);
         variables.push((name, value));
     }
-    let mut sandbox = Sandbox::for_agent(bwrap, &places, *access);
-    let empty = agent_home.as_ref().and_then(|home| home.starts_in.as_ref());
-    sandbox.go_to(empty.unwrap_or(&folder));
-    Ok(sandbox)
+    Ok((places, folder))
 }
 
 impl Plan {
@@ -262,7 +324,7 @@ impl Plan {
         Ok(())
     }
 
-    fn check(&self, sees: &dyn Fn(&Path) -> bool, in_sandbox: bool) -> Result<(), StartError> {
+    pub fn check(&self, sees: &dyn Fn(&Path) -> bool, in_sandbox: bool) -> Result<(), StartError> {
         let path = get(&self.variables, "PATH");
         let checked = check_interpreter(&self.program, path, sees);
         checked.map_err(|interpreter| StartError::NoInterpreter {
@@ -288,30 +350,46 @@ fn open(
         size.columns.max(1),
     ))
     .map_err(plain)?;
+    if plan.hold.is_some() {
+        plan.arguments.splice(0..0, own_terminal(&name));
+    }
     let mut command = Command::new(plan.program)
         .args(plan.arguments)
         .current_dir(plan.folder)
         .env_clear()
         .envs(plan.variables)
         // A shell is not killed but hung up, see `Session`.
-        .kill_on_drop(plan.mark.is_some());
+        .kill_on_drop(plan.mark.is_some() && plan.hold.is_none());
     let way_out = plan.go_ahead.as_mut().and_then(|all| all.way_out.as_mut());
     if let Some(way_out) = way_out {
         command = command.stdin(way_out.socket()?);
     }
-    let child: Child = command.spawn(pts).map_err(plain)?;
+    if let Some(hold) = &mut plan.hold {
+        command = command.stdin(hold.socket()?);
+    }
+    let mut child: Child = command.spawn(pts).map_err(plain)?;
+    let held = begin(plan.hold, &mut child)?;
     let id = id_of(child.id().unwrap_or_default())?;
     if let Some(go_ahead) = plan.go_ahead {
         go_ahead.give(id)?;
     }
     let is_shell = plan.mark.is_none();
-    let crew = match plan.mark {
-        Some(mark) => Crew::in_sandbox(id, mark),
-        None => Crew::in_terminal(id, name.into(), send),
+    let crew = match (held, plan.mark) {
+        (Some(held), mark) => Crew::held(id, held, mark.unwrap_or_default(), true),
+        (None, Some(mark)) => Crew::in_sandbox(id, mark),
+        (None, None) => Crew::in_terminal(id, name.into(), send),
     };
     let refusals = plan.open.as_ref().map(Open::refusals).unwrap_or_default();
     let session = Session::new(child, crew)?.keep(home, plan.open);
     Running::new(pty, session, is_shell, left_out, refusals)
+}
+
+/// The agent only starts once this has succeeded, so its holder is all there is to end.
+pub(super) fn begin(hold: Option<Hold>, holder: &mut Child) -> io::Result<Option<Held>> {
+    let begun = hold.map(|hold| hold.begin(Instant::now() + MOST_TIME));
+    begun.transpose().inspect_err(|_| {
+        let _ = holder.start_kill();
+    })
 }
 
 fn plain(error: pty_process::Error) -> io::Error {

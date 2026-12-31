@@ -38,6 +38,26 @@ async fn it_can_work_and_commit() {
     assert!(!fake.home.join("x").exists());
 }
 
+/// In the sandbox, the link isn't there.
+#[tokio::test]
+async fn it_starts_in_a_folder_that_is_named_through_a_link() {
+    if !has_sandbox() {
+        return;
+    }
+    let fake = Fake::new();
+    let deep = fake.folder.join("a folder");
+    fs::create_dir(&deep).expect("create");
+    symlink(&fake.folder, fake.root.join("way")).expect("link");
+    let mut launch = fake.launch("pwd -P; exit 3", fake.agent());
+    launch.folder = fake.root.join("way/a folder");
+
+    let running = start(launch).expect("should start");
+    let (text, ended) = finish(&running).await;
+
+    assert_eq!(text.trim(), deep.display().to_string());
+    assert_eq!(ended, Ended::Code(3));
+}
+
 /// The path of a Unix socket may have about 100 characters, and the data folder of a user can
 /// lie deep.
 #[tokio::test]

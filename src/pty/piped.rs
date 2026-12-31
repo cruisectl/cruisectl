@@ -3,8 +3,8 @@
 use std::future::pending;
 use std::io;
 use std::num::NonZeroU64;
-use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use tokio::io::AsyncWriteExt;
 use tokio::process::{ChildStdin, ChildStdout};
@@ -12,13 +12,13 @@ use tokio::runtime::Handle;
 use tokio::sync::{Mutex, watch};
 use tokio::task::AbortHandle;
 
-use super::crew::Crew;
 use super::environment::proxies;
+use super::holder::Hold;
 use super::memory::{self, kills::MemoryFull};
 use super::network::{Internet, Open, Outside, Refusals};
 use super::output::Output;
 use super::quiet::{self, Started};
-use super::start::plan;
+use super::start::{Walls, plan};
 use super::starter::on_lasting_thread;
 use super::stop::{State, Wish};
 use super::{Ended, Launch, Limits, StartError, Stopped, Tail};
@@ -54,11 +54,10 @@ pub fn start_piped(launch: Launch, input: Vec<u8>) -> Result<Piped, StartError> 
     start_piped_with(launch, input, bwrap.as_deref(), Arc::new(Internet))
 }
 
-/// `bwrap` is its path, if there is one.
-pub(crate) fn start_piped_with(
+pub(crate) fn start_piped_with<'a>(
     launch: Launch,
     input: Vec<u8>,
-    bwrap: Option<&Path>,
+    walls: impl Into<Walls<'a>>,
     outside: Arc<dyn Outside>,
 ) -> Result<Piped, StartError> {
     let runtime = Handle::try_current().map_err(io::Error::other)?;
@@ -72,9 +71,14 @@ pub(crate) fn start_piped_with(
     let (home, most_memory) = (home.clone(), most_memory.map(NonZeroU64::get));
     let left_out = proxies(&launch.env);
     let bus = memory::bus(&launch.env);
-    let mut plan = plan(launch, bwrap, &left_out, false, outside)?;
-    let group = memory::group(&bus, most_memory);
+    let walls = walls.into();
+    let mut plan = plan(launch, walls, &left_out, false, outside)?;
+    let group = match walls {
+        Walls::Bwrap(_) => memory::group(&bus, most_memory),
+        Walls::Seatbelt => None,
+    };
     let counted = group.map(|group| plan.enter_group(group));
+    let watched = plan.hold.as_ref().and_then(Hold::watched);
     let open = plan.open.take();
     let has_sockets = plan.has_sockets;
     let refusals = open.as_ref().map(Open::refusals).unwrap_or_default();
@@ -82,7 +86,7 @@ pub(crate) fn start_piped_with(
         let runtime = runtime.clone();
         move || {
             let _runtime = runtime.enter();
-            quiet::open(plan, Crew::with_pipes)
+            quiet::open(plan, false)
         }
     });
     let mut started = started?.map_err(StartError::from)?;
@@ -91,7 +95,20 @@ pub(crate) fn start_piped_with(
     let id = started.id;
     let mut piped = Piped::new(started, input, left_out);
     piped.has_sockets = has_sockets;
-    piped.has_memory_limit = counted.is_some();
+    piped.has_memory_limit = counted.is_some() || watched.is_some();
+    if let Some((most, is_full)) = watched {
+        let (tell, memory) = watch::channel(None);
+        let mut state = piped.state.clone();
+        tokio::spawn(async move {
+            let _ = State::done(&mut state).await;
+            let full = is_full.load(Ordering::Acquire);
+            tell.send_replace(full.then_some(MemoryFull::Own {
+                most,
+                can_grow: false,
+            }));
+        });
+        piped.memory = memory;
+    }
     if let Some(counted) = counted {
         let (tell, memory) = watch::channel(None);
         let state = piped.state.clone();

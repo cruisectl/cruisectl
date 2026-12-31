@@ -18,7 +18,6 @@
 //! A model on this computer is reached at a port of its own, and there the proxy reads
 //! all that is asked. See `model.rs`.
 
-#[cfg(test)]
 mod direct;
 mod hello;
 mod model;
@@ -31,6 +30,7 @@ mod way_out;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+pub(super) use direct::Direct;
 pub(crate) use outside::{Internet, Outside};
 pub use way_out::open_network;
 pub(super) use way_out::{Open, WayOut};

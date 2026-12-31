@@ -20,7 +20,7 @@ const LAST_WAIT: Duration = Duration::from_secs(2);
 const PAUSE: Duration = Duration::from_millis(10);
 /// How many pauses to wait before the next search for processes.
 const PAUSES: usize = 10;
-/// `bwrap` and shells add this to the number of the signal.
+/// `bwrap`, our holder and shells add this to the number of the signal.
 const BY_SIGNAL: i32 = 128;
 const LAST_SIGNAL: i32 = 64;
 
@@ -182,6 +182,9 @@ impl Session {
             if self.crew.left().is_empty() {
                 break;
             }
+            if self.is_ending {
+                self.crew.wake();
+            }
             sleep(PAUSE).await;
         }
     }
@@ -235,7 +238,9 @@ impl Session {
 
     fn kill(&mut self) {
         // Does nothing once we have waited for it.
-        let _ = self.child.start_kill();
+        if !self.crew.is_held() {
+            let _ = self.child.start_kill();
+        }
         self.crew.kill();
     }
 }
