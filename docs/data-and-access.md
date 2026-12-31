@@ -7,7 +7,7 @@ What cruisectl stores, what agents can reach, and what is sent to whom.
 ## In short
 
 - cruisectl runs on your computer. It has no server of its own and sends no usage data.
-- Your Jira token is in the keyring of your system. The rest is in files that only your user can open, but they aren't encrypted. That includes [the logins of agents](#logins-and-conversations-of-agents).
+- The tokens that you give cruisectl are in the keyring of your system. The rest is in files that only your user can open, but they aren't encrypted. That includes [the logins of agents](#logins-and-conversations-of-agents).
 - No agent starts before you say so. Each one runs in [a sandbox](#what-agents-can-read-change-and-reach) and doesn't see your home folder, your tokens or your local network.
 - What an agent reads goes to the service of its AI, and cruisectl can't take it back. You can use [only models on your computer](#only-models-on-your-computer) instead.
 - cruisectl also uses an AI for [some commands](#what-an-ai-gets), such as `:ai`. Before the first time, it asks you and names the service.
@@ -67,7 +67,7 @@ An AI can [suggest rules for a repo](pull-requests-with-ai.md#rules-that-an-ai-s
 - for which pull requests cruisectl said that your code goes to no AI service, and which others have named such a story. With it, it keeps the key of the story and the address of its Jira, since a story can get another key
 - the last suggestions for each repo, those that you didn't want, and when cruisectl last looked by itself
 
-The comments and findings are deleted after about a year. What is kept of a pull request goes once it has no comment or finding any more and cruisectl hasn't read it for about a year. The key of a story goes after about a year too, once nothing of any pull request is kept.
+The comments and findings are deleted after about a year. What is kept of a pull request goes once it has no comment or finding any more and cruisectl hasn't read it for about a year. The key of a story goes after about a year too, once nothing of any pull request is kept. An older copy of the database can still have all of this until you run `cruisectl logout github`.
 
 `cruisectl logout github` deletes all of this at once, with two exceptions. The findings stay with an agent's work as long as it is on your list. They also stay in older copies of the database until you run `cruisectl logout jira`. The suggestions also go when somebody else logs in.
 
@@ -108,7 +108,7 @@ A shell that you open with `:shell` is your normal shell, without a sandbox. It 
 
 They ask before they change files or run commands, with [some exceptions](agent-in-a-terminal.md#what-it-asks-you). Don't rely on these questions to protect your data: they help you to follow along. What limits an agent is the sandbox.
 
-No agent gets your logins for Git. Its commits stay on your computer until you push them, with your own Git or with `p` in `:agents`. After your yes, `p` looks whether a login that any of your agents had is in there, or a picture of [your app](#pictures-of-your-app) that it still has. It stops if it finds one or can't tell.
+No agent gets your logins for Git. Its commits stay on your computer until you push them, with your own Git or with `p` in `:agents`. `p` fetches the branch and pushes it after your yes. Before that, it looks whether a login that any of your agents had is in there, or a picture of [your app](#pictures-of-your-app) that it still has. It stops if it finds one or can't tell.
 
 ### Agents that work by themselves
 
@@ -135,7 +135,7 @@ When agents work by themselves, more than one sees the code: one plans, builds a
 | Checking whether the story is ready | The comments of the story |
 | Planning and building | What you wrote to the agent, your notes on lines that you give it, the command for the tests and what a failed run has printed |
 | Finding the way in the repo | A list of files that matter for the story, if an agent before it has made one. It can say why each file matters, with words of yours. Whoever reviews the plan gets it too |
-| Repairing a pull request | The comments of AIs there with the answers of people, the comments of colleagues that you hand to the agent, what the reviewer and a trial of the app have found, with its pictures, and parts of the logs of failed checks |
+| Repairing a pull request | The same as for building, and the comments of AIs there with the answers of people, the comments of colleagues that you hand to the agent, what the reviewer and a trial of the app have found, with its pictures, and parts of the logs of failed checks |
 | Reviewing the plan | The story, the plan and the planned checks, before anything is built. That happens if the story has several criteria, unless the form said that no checks are planned |
 | Reviewing the pull request | Its title, text and changes, the result of the tests, what earlier reviews and AIs have found, and why the agent or you rejected some of it. Also the planned checks, with what was said against an earlier one. They can have words of yours |
 | Trying the app | The story, its criteria, and what earlier trials have shown, with why the agent or you rejected some of it. The app runs beside this agent with your `copy_files`, so the agent can read them and all that the app shows |
@@ -166,8 +166,8 @@ A password in an ordinary sentence isn't found. Nothing is hidden in the files o
 | `api.github.com`, or the API of your company's `ghe.com` address | The token of `gh` or your own, what cruisectl asks for, and your changes | The same, if a repo is on GitHub or your issues are there |
 | The file server to which GitHub sends cruisectl for the log of a run | The request for the log, without a login | When a log is read |
 | The remote of your repo | What Git needs to [fetch or push](#when-cruisectl-uses-git), with the login that your Git has | When an agent or an AI needs the repo |
-| The service of an agent | Whatever the agent reads, and your notes on lines that you give it | While it works |
-| The service of another AI, through its own program | [What each command needs](#what-an-ai-gets) | When you use the command. For rules also by itself, if you have set [`rules_after`](pull-requests-with-ai.md#look-for-rules-by-itself) |
+| The service of an agent | Whatever the agent reads, and your notes on lines that you give it. With a [model on your computer](#only-models-on-your-computer), this stays there | While it works |
+| The service of another AI, through its own program | [What each command needs](#what-an-ai-gets). With a [model on your computer](#only-models-on-your-computer), this stays there | When you use the command. For rules also by itself, if you have set [`rules_after`](pull-requests-with-ai.md#look-for-rules-by-itself) |
 | `models.dev` or `models.opencode.ai` | OpenCode's own request for a list of AI models, without any of your texts | When OpenCode answers one of [these commands](#what-an-ai-gets), unless it uses a model of Ollama on your computer |
 | `api.anthropic.com` | The access token of the agents' login for Claude Code | When this login has changed while an agent ran |
 | `github.com`, through your browser | [A report about a problem](problems.md#report-a-problem) | When you choose in `cruisectl bug-report` to open the form for a new issue. GitHub gets the report with the address, even if you don't submit the form. It only becomes public when you submit it |
@@ -225,7 +225,7 @@ They don't run in the sandbox, so cruisectl can't limit what else they contact. 
 
 ### What cruisectl asks you first
 
-Before an AI gets something for the first time, cruisectl asks you and names the service. It remembers your yes for each command separately. It asks again each time:
+Before an AI gets something for the first time, cruisectl asks you and names the service. It remembers your yes for each command separately. **For pull requests and rules, a yes counts for all repos that let this program see their code.** cruisectl asks again each time:
 
 - if Ollama doesn't say where a model runs
 - before it uses another program than the first one in your settings, because that one doesn't work
@@ -352,7 +352,8 @@ In your [settings](settings.md#repos):
 cruisectl copies the files in `copy_files` to these places:
 
 - into the work folder, before an agent starts in a terminal or begins to build by itself
-- to where the tests of the second agent run, and to where you run the tests of a repo from `:repos`
+- to where the tests run for an agent that works by itself
+- to where you run the tests of a repo from `:repos`
 - to where an agent [tries the app](try-the-app.md), if your settings have a `start`. That agent can be of another service
 
 cruisectl never commits or pushes them, but an agent in a terminal could commit one. Once it has ended, its entry in `:agents` warns you, so look there before you push. Both only work [as far as cruisectl can recognize the files](repos.md#prepare-a-repo).
