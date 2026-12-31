@@ -9,21 +9,33 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use serde_json::{Map, Value};
 use tokio::task::spawn_blocking;
 
 use super::agents::{Agent, agent_of};
 use super::{Runner, plain};
-use crate::ai::Program;
+use crate::ai::{PROFILES, Program};
 use crate::clean::clean;
 
-/// Where all of them have their folders.
+/// Where all of them have their folders, apart from those that have another place on macOS.
 pub const PLACE: &str = "/etc";
+
+/// Where the folders are, and on macOS the profiles of a company.
+pub(super) fn places(is_macos: bool) -> (PathBuf, Option<PathBuf>) {
+    if is_macos {
+        ("/Library/Application Support".into(), Some(PROFILES.into()))
+    } else {
+        (PLACE.into(), None)
+    }
+}
 
 /// Where one of the programs has its settings of a company, and what of it is harmless.
 pub(crate) struct Company {
     pub folder: &'static str,
+    /// `None` if we don't know its places there, so no agent starts with it.
+    pub on_macos: Option<OnMacos>,
     /// The files with settings.
     pub files: &'static [&'static str],
     /// A folder with more files of settings.
@@ -36,6 +48,13 @@ pub(crate) struct Company {
     pub placeholders: &'static [&'static str],
     /// Why this setting stops an agent, if it does.
     pub stop: fn(&str, &Value) -> Option<Stop>,
+}
+
+/// Where a program looks on macOS.
+pub(crate) struct OnMacos {
+    pub folder: &'static str,
+    /// The profile with the same settings as the files.
+    pub profile: &'static str,
 }
 
 /// A setting that stops an agent, with its whole name.
@@ -59,8 +78,23 @@ pub(crate) enum Found {
 impl Runner {
     pub(super) fn company_folder(&self, program: Program) -> PathBuf {
         let company = agent_of(program).map(Agent::company);
-        self.company
-            .join(company.map_or("", |company| company.folder))
+        let folder = company.map(|company| match &company.on_macos {
+            Some(on_macos) if self.profiles.is_some() => on_macos.folder,
+            _ => company.folder,
+        });
+        self.company.join(folder.unwrap_or_default())
+    }
+
+    /// All that an agent may read of what a company has set for this program.
+    pub(super) fn company_reads(&self, program: Program) -> Vec<PathBuf> {
+        let company = agent_of(program).map(Agent::company);
+        let on_macos = company.ok().and_then(|company| company.on_macos.as_ref());
+        let profiles = self.profiles.as_ref().zip(on_macos);
+        // The look before the start has already stopped at a place that can't be read.
+        let profiles = profiles.map(|(place, on_macos)| profiles_in(place, on_macos.profile));
+        let mut reads = vec![self.company_folder(program)];
+        reads.extend(profiles.and_then(Result::ok).unwrap_or_default());
+        reads
     }
 
     /// Why no agent may start with what a company has set for this program.
@@ -68,9 +102,19 @@ impl Runner {
         let company = agent_of(program).ok()?.company();
         let folder = self.company_folder(program);
         let looked = folder.clone();
+        let profiles = match (&self.profiles, &company.on_macos) {
+            (Some(_), None) => return Some(unknown(program)),
+            (Some(place), Some(on_macos)) => Some((place.clone(), on_macos.profile)),
+            (None, _) => None,
+        };
         let looking = spawn_blocking(move || {
+            let of_profiles = || {
+                let (place, name) = profiles.as_ref()?;
+                look_into_profiles(company, place, name)
+            };
             // A link can change, so the words about it belong to the look.
-            Some(words(program, &look(company, &looked)?))
+            let found = look(company, &looked).or_else(of_profiles)?;
+            Some(words(program, &found))
         });
         looking
             .await
@@ -153,6 +197,39 @@ fn look_into_all(company: &Company, folder: &Path) -> Option<Found> {
     paths.find_map(|name| look_into(company, &folder.join(name)))
 }
 
+fn look_into_profiles(company: &Company, place: &Path, name: &str) -> Option<Found> {
+    match profiles_in(place, name) {
+        Ok(files) => files.iter().find_map(|file| look_into(company, file)),
+        Err(path) => Some(Found::Unread(path)),
+    }
+}
+
+/// The profiles with this name, for all users and for each one. The error is the path that
+/// can't be read.
+fn profiles_in(place: &Path, name: &str) -> Result<Vec<PathBuf>, PathBuf> {
+    let users = match names(place) {
+        Ok(names) => names,
+        Err(error) if error.kind() == ErrorKind::NotFound && !place.is_symlink() => {
+            return Ok(Vec::new());
+        }
+        Err(_) => return Err(place.into()),
+    };
+    let users = users.iter().map(|user| place.join(user));
+    let folders = [place.to_path_buf()]
+        .into_iter()
+        .chain(users.filter(|user| user.is_dir()));
+    let mut files = Vec::new();
+    for folder in folders {
+        let file = folder.join(name);
+        match file.symlink_metadata() {
+            Ok(_) => files.push(file),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(_) => return Err(file),
+        }
+    }
+    Ok(files)
+}
+
 fn names(folder: &Path) -> io::Result<Vec<OsString>> {
     let entries = fs::read_dir(folder)?;
     let names = entries.map(|entry| entry.map(|entry| entry.file_name()));
@@ -163,8 +240,12 @@ fn names(folder: &Path) -> io::Result<Vec<OsString>> {
 
 fn look_into(company: &Company, path: &Path) -> Option<Found> {
     let unread = || Some(Found::Unread(path.into()));
-    let text = plain::read(path).ok().map(String::from_utf8);
-    let Some(Ok(text)) = text else {
+    let text = if path.extension().is_some_and(|kind| kind == "plist") {
+        profile(path)
+    } else {
+        plain::read(path)
+    };
+    let Some(Ok(text)) = text.ok().map(String::from_utf8) else {
         return unread();
     };
     let mut placeholders = company.placeholders.iter();
@@ -178,6 +259,21 @@ fn look_into(company: &Company, path: &Path) -> Option<Found> {
     match settings.find_map(|(key, value)| (company.stop)(key, value))? {
         Stop::More(name) => Some(Found::More(Some(name), path.into())),
         Stop::Unfit(name) => Some(Found::Unfit(Some(name), path.into())),
+    }
+}
+
+/// A profile as JSON. macOS keeps them in a format of its own.
+fn profile(path: &Path) -> io::Result<Vec<u8>> {
+    let mut command = Command::new("/usr/bin/plutil");
+    command
+        .args(["-convert", "json", "-o", "-", "-"])
+        .env_clear();
+    command.stdin(plain::open(path)?).stderr(Stdio::null());
+    let output = command.output()?;
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err(ErrorKind::InvalidData.into())
     }
 }
 
@@ -206,6 +302,14 @@ fn unfit(program: Program, setting: Option<&str>, path: &Path) -> String {
     format!(
         "Your company has settings for {program} on this computer, and agents of cruisectl can't \
          work with {what}. So none starts. {ADVICE}"
+    )
+}
+
+fn unknown(program: Program) -> String {
+    let program = program.name();
+    format!(
+        "cruisectl can't look yet at what a company has set for {program} on macOS, so no agent \
+         starts with it. Choose another AI program."
     )
 }
 

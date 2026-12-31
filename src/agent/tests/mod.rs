@@ -64,7 +64,7 @@ impl Stage {
         let people = Arc::<People>::default();
         let mut runner = Runner::new(&data, env);
         // Not the one of this computer.
-        runner.company = fake.root.join("company");
+        (runner.company, runner.profiles) = (fake.root.join("company"), None);
         runner.ollama = NOBODY;
         runner.ollama_wait = Duration::ZERO;
         runner.registry = Arc::clone(&people) as _;

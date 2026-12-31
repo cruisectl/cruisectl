@@ -11,6 +11,7 @@ use crate::ai::Program;
 
 pub(in crate::agent) const COMPANY: Company = Company {
     folder: "opencode",
+    on_macos: None,
     files: &["opencode.json", "opencode.jsonc"],
     more_files: None,
     harmless_files: &[],
