@@ -4,17 +4,12 @@
 //! means something to Markdown or to a spreadsheet.
 
 use super::{AgentTime, Detail, Done, Item, Missing, Page, Place, StoryPart, To, Unread, Who};
-use crate::clean::clean;
+use crate::clean::one_line;
 use crate::domain::pr_text::is_harmless;
 use crate::domain::{PrId, Sha, Verdict, work_time};
 
 /// As many as GitHub shows.
 const SHORT_SHA: usize = 7;
-
-pub fn one_line(text: &str) -> String {
-    let text = clean(text);
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 
 /// What was done, and the title of what it was done to.
 pub fn deed(done: &Done, detail: Detail) -> (String, Option<String>) {

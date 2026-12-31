@@ -6,7 +6,7 @@
 
 use super::confidential::without_secrets;
 use super::quiet::{calls_nobody, quiet};
-use crate::clean::clean;
+use crate::clean::one_line;
 
 /// GitHub takes no longer one.
 const MOST: usize = 256;
@@ -153,11 +153,6 @@ fn type_of(kind: &str) -> &'static str {
     let mut words = kind.split(|c: char| !c.is_alphanumeric());
     let found = words.find_map(|word| KINDS.iter().find(|(name, _)| *name == word));
     found.map_or("feat", |(_, kind)| kind)
-}
-
-fn one_line(text: &str) -> String {
-    let text = clean(text);
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 struct Parts<'a> {

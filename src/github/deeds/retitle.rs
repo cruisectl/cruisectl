@@ -7,9 +7,9 @@ use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::now::{Answer, WithPr, check_open, gone, latest, unclear, whole};
+use super::now::{Answer, WithPr, check_open, gone, latest, whole};
 use crate::domain::{Deed, Made, PrId};
-use crate::github::error::Failed;
+use crate::github::error::{Failed, unclear};
 use crate::github::reader::{Hands, Reader};
 use crate::github::workflows::owner_and_name;
 use crate::ports::{Found, Sent};

@@ -9,7 +9,7 @@ use ratatui::text::Span as Words;
 use super::super::list::Entry;
 use super::super::table::Group;
 use crate::domain::report::{
-    AgentTime, Day, Detail, Done, Hours, HoursSource, Item, Page, Place, Span, StoryPart, Who,
+    AgentTime, Day, Detail, Hours, HoursSource, Item, Page, Span, StoryPart, Who,
 };
 use crate::domain::{PrId, StoryKey, work_time};
 use crate::ui::hits::{RowId, Spot};
@@ -207,7 +207,7 @@ impl Writer<'_> {
         };
         Row {
             who,
-            pr: pr_of(&item.done),
+            pr: item.done.pr().cloned(),
             link,
             day: item.day(self.zone),
             ..Row::new(self.when(item.at), text)
@@ -263,17 +263,4 @@ impl Writer<'_> {
 
 fn short(day: Date) -> String {
     day.strftime("%-d %b").to_string()
-}
-
-fn pr_of(done: &Done) -> Option<PrId> {
-    match done {
-        Done::Opened { pr, .. }
-        | Done::Merged { pr, .. }
-        | Done::Reviewed { pr, .. }
-        | Done::Answered(Place::Pr(pr)) => Some(pr.clone()),
-        Done::Moved(_)
-        | Done::Committed { .. }
-        | Done::Answered(Place::Story)
-        | Done::Deployed { .. } => None,
-    }
 }

@@ -9,7 +9,7 @@ use thiserror::Error;
 
 use super::build::with;
 use super::ids::Ids;
-use super::markdown::{Page, parse, tidy};
+use super::markdown::{Page, parse};
 use super::matching::Matches;
 use super::node::kind;
 use super::outline::{Outline, Task};
@@ -18,6 +18,7 @@ use super::problem::EditProblem;
 use super::render::{render, trimmed};
 use super::tree::{Block, Inline};
 use super::write::Writer;
+use crate::clean::clean_but_tabs;
 
 /// More than any parser lets through.
 const MAX_DEPTH: usize = 128;
@@ -120,7 +121,7 @@ impl Editable {
         edited: &str,
         dropped: &[Placeholder],
     ) -> Result<Value, EditProblem> {
-        let page = parse(&tidy(edited), Some(&self.shelf));
+        let page = parse(&clean_but_tabs(edited), Some(&self.shelf));
         let edited = with_blanks(&page);
         let matches = self.matches(&edited);
         let problem = EditProblem {

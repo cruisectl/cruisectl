@@ -34,7 +34,6 @@ pub use markdown::markdown;
 pub(in crate::domain) use markdown::only_text as plain_in_markdown;
 pub use pages::{Page, Span, StoryPart};
 pub use told::{PageToTell, StoryToTell, ToldPage, ToldSentence};
-pub(super) use words::one_line;
 
 /// A quarter of a year.
 pub const MOST_DAYS: i64 = 92;

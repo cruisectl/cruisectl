@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use rustix::fs::{Mode, OFlags};
 use thiserror::Error;
 
-use crate::clean::{clean, clean_lines};
+use crate::clean::{clean, clean_but_tabs};
 use crate::config::{Config, RepoConfig, work_type_key};
 
 /// In bytes. Jira takes even less for a description.
@@ -169,15 +169,7 @@ fn read_text(file: File) -> Result<String, FileError> {
         return Err(FileError::TooLarge);
     }
     let text = String::from_utf8(bytes).map_err(|_| FileError::NotText)?;
-    Ok(tidy(&text))
-}
-
-/// Text from outside with the line ends of Unix and without hidden characters.
-/// Tabs stay, for code.
-pub(super) fn tidy(text: &str) -> String {
-    let text = text.replace("\r\n", "\n");
-    let parts: Vec<_> = text.split('\t').map(clean_lines).collect();
-    parts.join("\t")
+    Ok(clean_but_tabs(&text))
 }
 
 #[cfg(test)]

@@ -4,8 +4,9 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
 use super::pages::{day_of, sum};
-use super::words::{address, deed, gaps, one_line, running_time};
+use super::words::{address, deed, gaps, running_time};
 use super::{Detail, HoursSource, Item, Page, Span, StoryPart, Who};
+use crate::clean::one_line;
 use crate::domain::{closes_nothing, work_time};
 
 /// All that is missing in the report is named, whoever gets it.

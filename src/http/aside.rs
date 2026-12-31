@@ -7,8 +7,11 @@ use tokio::task::spawn_blocking;
 /// In bytes. The engine has one thread, which larger answers would hold up.
 const LARGE: usize = 1024 * 1024;
 
+/// Why there is no answer then.
+pub(crate) const STOPPING: &str = "cruisectl is stopping.";
+
 /// Does this work on an answer of this size, on another thread if it is large. A
-/// panic goes on here. `None` if the program is stopping.
+/// panic goes on here. `None` if the program is [`STOPPING`].
 pub(crate) async fn aside<T: Send + 'static>(
     size: usize,
     work: impl FnOnce() -> T + Send + 'static,

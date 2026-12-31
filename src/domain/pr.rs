@@ -24,6 +24,17 @@ impl fmt::Display for PrId {
     }
 }
 
+impl PrId {
+    /// From the way it is written here, such as `shop/pay#7`.
+    pub fn read(text: &str) -> Option<Self> {
+        let (repo, number) = text.rsplit_once('#')?;
+        Some(Self {
+            repo: repo.into(),
+            number: number.parse().ok()?,
+        })
+    }
+}
+
 /// What the lists and marks need. The changes and the texts of the remarks can
 /// be long, so they are a [`Subject`](super::Subject) of their own.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

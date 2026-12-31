@@ -3,7 +3,7 @@
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use crate::clean::clean;
+use crate::clean::one_line;
 
 /// A name or a title in so many columns leaves room for what stands around it.
 const LONGEST: usize = 60;
@@ -61,8 +61,7 @@ pub fn in_quotes(name: &str) -> String {
 
 /// The text on one line, with nothing in it that could pass for the end of a quotation.
 pub(super) fn without_quotes(text: &str) -> String {
-    let text = clean(text).replace(is_like_a_quote, "'");
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    one_line(text).replace(is_like_a_quote, "'")
 }
 
 /// Whether a reader could take it for the sign that ends a quotation.

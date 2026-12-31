@@ -5,13 +5,13 @@ use reqwest::Method;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::now::{Answer, latest, unclear, whole};
+use super::now::{Answer, latest, whole};
 use crate::clean::clean_draft;
 use crate::domain::pr_text::{TemplateAt, choose_template};
 use crate::domain::{Deed, Made, NewPr, PrId, Sha};
 use crate::github::answer::GitHubAnswer;
 use crate::github::cloud::not_yet;
-use crate::github::error::Failed;
+use crate::github::error::{Failed, unclear};
 use crate::github::log_text::tidy;
 use crate::github::reader::{Hands, Reader};
 use crate::github::workflows::{check_ref, owner_and_name};

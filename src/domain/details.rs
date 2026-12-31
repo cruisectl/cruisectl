@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::clean::clean;
 
 use super::{
-    Audience, Block, Closed, Entries, Person, StoryKey, criteria, pieces, valid_line, valid_row,
+    Audience, Block, Closed, Entries, Person, StoryKey, criteria, listed, pieces, valid_line,
+    valid_row,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,12 +193,7 @@ fn names(people: &[Person]) -> String {
         1 => names.push("1 other".into()),
         more => names.push(format!("{more} others")),
     }
-    let last = names.pop().unwrap_or_default();
-    if names.is_empty() {
-        last
-    } else {
-        format!("{} and {last}", names.join(", "))
-    }
+    listed(&names)
 }
 
 /// Why a story could not be read.

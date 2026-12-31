@@ -7,9 +7,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::report::{for_each_text, has_address, has_only_claims_of};
-use super::tidy::{one_line, tidy_line};
+use super::tidy::tidy_line;
 use super::{Field, Job, Shape, start};
-use crate::clean::cut_with;
+use crate::clean::{cut_with, one_line};
 use crate::domain::StoryKey;
 use crate::domain::pr_text::without_secrets;
 use crate::domain::slides::SlideText;

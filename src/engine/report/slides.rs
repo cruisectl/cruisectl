@@ -21,8 +21,8 @@ use crate::domain::{
     Story, StoryKey, StoryService, is_done,
 };
 use crate::engine::Engine;
-use crate::engine::details::LOGIN_CHANGED;
 use crate::engine::linking::{LinkStories, Links};
+use crate::engine::text::LOGIN_CHANGED;
 use crate::ports::{ActivePr, GitHubActivity, Jira, LOOK_LIMIT, MergedPrs};
 
 /// How many keys a gap names.

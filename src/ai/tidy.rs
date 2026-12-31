@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthChar;
 
 use super::kept::{Kept, MARKS};
 use crate::adf::without_definitions;
-use crate::clean::{clean, clean_draft};
+use crate::clean::{clean_draft, one_line};
 
 /// Without a picture, something else can turn into a link.
 const PASSES: usize = 5;
@@ -75,11 +75,6 @@ pub(super) fn tidy_line_beside(text: &str, kept: &Kept) -> String {
         text = rest;
     }
     text.into()
-}
-
-pub(super) fn one_line(text: &str) -> String {
-    let text = clean(text);
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// What comes after the signs with which a block of code would begin.

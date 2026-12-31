@@ -7,6 +7,7 @@ use super::Context;
 use super::changes::ago;
 use super::doc::{About, Doc};
 use super::shorten::Long;
+use crate::clean::one_line;
 use crate::domain::pr_text::span;
 use crate::domain::{
     ChangeBody, Changes, CriterionHint, FileChange, HintGap, HintLine, HintPlace, IsThere,
@@ -167,7 +168,7 @@ impl<'a> Hints<'a> {
         changes: &Changes,
     ) -> Option<(Result<LineRemark, &'static str>, SeenHint)> {
         let place = self.known.said.places.get(index)?;
-        let words = one_line(&clean(&place.words));
+        let words = one_line(&place.words);
         let (path, line) = match &place.at {
             HintPlace::Texts => (None, None),
             HintPlace::File(path) | HintPlace::UnknownLine(path) => (Some(path), None),
@@ -323,8 +324,4 @@ fn draw_file_gap(doc: &mut Doc, gap: &HintGap) {
     let path = Long::path(doc.dim(clean(path)));
     let after = doc.dim(after);
     doc.line_with(vec![before], path, vec![after]);
-}
-
-pub fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }

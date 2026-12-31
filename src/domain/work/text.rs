@@ -11,7 +11,7 @@ use super::{
 };
 use crate::domain::Gap;
 use crate::domain::checks::quoted;
-use crate::domain::{Readiness, ReadyAnswer};
+use crate::domain::{Readiness, ReadyAnswer, listed};
 
 impl fmt::Display for Step {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -308,7 +308,7 @@ fn lines_lost(left: &[LeftWithout]) -> String {
     let named: Vec<String> = files.iter().map(|(name, _)| quoted(name)).collect();
     let more = files.len().saturating_sub(3);
     let named = match more {
-        0 => joined(&named),
+        0 => listed(&named),
         // There can be even more, see `LOST_FILES`.
         _ if left.len() >= LOST_FILES => format!("{} and many more files", named[..3].join(", ")),
         1 => format!("{} and 1 more file", named[..3].join(", ")),
@@ -489,14 +489,7 @@ fn names(all: &[String]) -> String {
     let more = all.len().saturating_sub(3);
     let more = (more > 0).then(|| format!("{more} more"));
     let shown: Vec<String> = all.iter().take(3).cloned().chain(more).collect();
-    joined(&shown)
-}
-
-fn joined(all: &[String]) -> String {
-    match all.split_last() {
-        Some((last, first)) if !first.is_empty() => format!("{} and {last}", first.join(", ")),
-        _ => all.concat(),
-    }
+    listed(&shown)
 }
 
 pub(super) fn limit(kind: LimitKind) -> &'static str {
@@ -579,7 +572,7 @@ fn standstill(sign: Standstill, open: &[Open]) -> String {
 fn without_orders(sign: Standstill, open: &[Open], orders: &[Open]) -> String {
     let what = what_happened(sign);
     let named: Vec<String> = orders.iter().map(name).collect();
-    let (named, is_one) = (joined(&named), orders.len() == 1);
+    let (named, is_one) = (listed(&named), orders.len() == 1);
     let counts = if is_one {
         "still counts"
     } else {

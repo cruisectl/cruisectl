@@ -1,9 +1,10 @@
 //! The text that a new story starts with.
 
-use super::file::{TemplateFile, TemplateProblem, tidy};
+use super::file::{TemplateFile, TemplateProblem};
 use super::head::split;
 use super::hints::{TextProblem, plain};
 use super::sections::{Section, sections};
+use crate::clean::clean_but_tabs;
 use crate::domain::StoryKey;
 
 /// Safe to show.
@@ -69,7 +70,9 @@ impl Template {
     }
 
     fn without_file(kind: &str, jira: Option<&str>) -> Self {
-        let jira = jira.map(tidy).filter(|text| !text.trim().is_empty());
+        let jira = jira
+            .map(clean_but_tabs)
+            .filter(|text| !text.trim().is_empty());
         Self::from_text(jira.as_deref().unwrap_or_else(|| included(kind)))
     }
 

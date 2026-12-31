@@ -7,9 +7,10 @@ use std::fmt::Write as _;
 
 use super::room::{FittingList, SlideRoom, shortened};
 use super::{Deck, PrLine, Slide, lacks_stories};
+use crate::clean::one_line;
 use crate::columns::width;
 use crate::domain::pr_text::is_harmless;
-use crate::domain::report::{Detail, Missing, StoryLine, Unread, one_line};
+use crate::domain::report::{Detail, Missing, StoryLine, Unread};
 
 /// How many stories of a list fit on the last slide. Its notes have all of them.
 const MOST_IN_LIST: usize = 6;
