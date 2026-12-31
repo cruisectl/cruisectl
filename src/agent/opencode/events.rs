@@ -20,6 +20,15 @@ const MOST_REFUSED: usize = 50;
 const MOST_NAME: usize = 40;
 /// How the error of a tool begins if our rules don't allow the call.
 const REFUSED: &str = "Permission denied:";
+
+/// How it says that it didn't even begin with a tool. Models also make up names of tools.
+const NOT_RUN: [&str; 5] = [
+    REFUSED,
+    "No tool named \"",
+    "The tool input could not be parsed",
+    "The tool call was not executed",
+    "Tool call arguments were not completed",
+];
 /// Which field of a tool's input says best what it was about.
 const TARGETS: [&str; 5] = ["command", "filePath", "path", "pattern", "url"];
 
@@ -161,7 +170,7 @@ fn use_tool(program: &mut OpenCode, part: &Value) -> Vec<Sign> {
         "bash" | "Bash" => "shell",
         _ => tool,
     };
-    if state["status"] != "error" && !tools(program.rights).contains(&own) {
+    if has_run(state) && !tools(program.rights).contains(&own) {
         let why = format!("{NAME} used the tool \"{}\"", shown(tool));
         signs.push(Sign::Strange(advice(&why)));
         program.strange.get_or_insert(why);
@@ -177,6 +186,12 @@ fn use_tool(program: &mut OpenCode, part: &Value) -> Vec<Sign> {
         }
     }
     signs
+}
+
+/// Also if it failed, because it can have done a part of its work.
+fn has_run(state: &Value) -> bool {
+    let error = state["error"].as_str().unwrap_or_default();
+    state["status"] != "error" || !NOT_RUN.iter().any(|start| error.starts_with(start))
 }
 
 /// A name that a repo may have chosen, so it can't become a sentence.

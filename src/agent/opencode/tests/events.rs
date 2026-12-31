@@ -85,11 +85,32 @@ fn an_unknown_tool_ends_it() {
         assert!(!again && why.starts_with("OpenCode used the tool"), "{why}");
         assert!(!why.contains('\u{1b}') && end.words.contains("Update cruisectl"));
     }
-    // It wasn't run then.
-    assert!(matches!(
-        end(&used("webfetch", "error"), 0).end,
-        StepEnd::Done(_)
-    ));
+
+    // `OpenCode` 2.6.7 says these if it doesn't run a tool. The model may have made up its name.
+    let failed = |error: Value| {
+        with(&used("made_up", "error"), "tool_use", |event| {
+            event["part"]["state"]["error"] = error.clone();
+        })
+    };
+    for error in [
+        "No tool named \"made_up\" is currently available. Please use a tool from the available \
+         tool list.",
+        "Permission denied: made_up",
+        "The tool input could not be parsed as JSON, so the call was not executed. Reissue the \
+         call with valid JSON arguments.",
+        "The tool call was not executed because the output token limit (stop reason: length) was \
+         reached before you could complete the arguments.",
+        "Tool call arguments were not completed and were not executed.",
+    ] {
+        let end = end(&failed(json!(error)), 0);
+        assert!(matches!(end.end, StepEnd::Done(_)), "{error}");
+    }
+    // But this one has tried it, and nobody knows how far it came.
+    let tried = "Unable to remove /work: it is not a worktree of this project.";
+    for error in [json!(tried), json!(""), json!(null)] {
+        let end = end(&failed(error.clone()), 0);
+        assert!(!failure(&end).0, "{error}");
+    }
 
     // What only a writer may use.
     let output = used("shell", "completed");

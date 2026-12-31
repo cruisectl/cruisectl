@@ -97,7 +97,11 @@ impl Source {
             Self::Local(local) => {
                 // By itself it would ask Ollama for all models and take those in place of
                 // the one that we describe, with their usual names.
-                settings["plugins"] = json!([format!("-opencode.provider.{OLLAMA}")]);
+                let without = format!("-opencode.provider.{OLLAMA}");
+                match settings["plugins"].as_array_mut() {
+                    Some(plugins) => plugins.push(without.into()),
+                    None => settings["plugins"] = json!([without]),
+                }
                 local.provider()
             }
         };
