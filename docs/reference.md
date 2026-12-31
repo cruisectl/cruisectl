@@ -38,7 +38,11 @@ The engine of the demo also ends on its own, 10 minutes after you close the UI, 
 
 Stop the engine before you update cruisectl, with `cruisectl stop`. The new version starts its own.
 
-If you forget it, the engine of the version before goes on. The new version offers to restart it as soon as nothing runs in it: no session, no shell, no agent, no AI and no change on its way. If it can't see that, it says how to stop the engine yourself. If the two versions can't talk to each other, it can't see what agents do there, so it asks at once: `Enter` keeps the engine and quits, `y` restarts it. Agents that work by themselves go on after the restart, sessions and shells end.
+### If you forget it
+
+The engine of the version before goes on. The new version offers to restart it as soon as nothing runs in it: no session, no shell, no agent, no AI and no change on its way. If it can't see that, it says how to stop the engine yourself. If the two versions can't talk to each other, it can't see what agents do there, so it asks at once: `Enter` keeps the engine and quits, `y` restarts it. Agents that work by themselves go on after the restart, sessions and shells end.
+
+### Go back to an older version
 
 If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v19`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
 
@@ -59,14 +63,16 @@ An older cruisectl doesn't open a newer database. It says so and, if there is a 
    The files with `-wal` and `-shm` belong to the newer database and must not stay beside the copy. If they aren't there, leave out their lines. With `--profile`, the folder has the name of your profile instead of `default`.
 4. Start cruisectl.
 
-What you should know before you go back:
+### Before you go back
 
 - What cruisectl saved after the date of the copy isn't in it, such as the log of your actions, your sessions, and links between pull requests and stories. What is in Jira and GitHub already stays there.
 - Work of agents that wasn't over at that time goes on from where it was then, even if the newer version has done the next steps already. This can cost money again.
 - The copy has only the database. Drafts of stories, changes, comments and logged time are files of their own. If you changed one with the newer version, the older one may not open it. Then it says so and leaves the draft alone.
 - The copies can hold stories of your company. They stay until you log out of Jira, or of GitHub if your stories are issues there, or connect another account. cruisectl never deletes the newer database that you put aside, also not when you log out, so delete it and the files beside it yourself when you no longer need them.
 
-To use the newer data again, stop the engine and install the newer version. Then do the same the other way round: put `cruisectl.db` and the files beside it aside under a new name, and give the three files with `.newer` their old names back. What you did with the older version isn't in them. If you don't do this, the newer version goes on with the older data.
+### Use the newer data again
+
+Stop the engine and install the newer version. Then do the same the other way round: put `cruisectl.db` and the files beside it aside under a new name, and give the three files with `.newer` their old names back. What you did with the older version isn't in them. If you don't do this, the newer version goes on with the older data.
 
 ## Files
 

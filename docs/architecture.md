@@ -71,7 +71,14 @@ From the top to the bottom:
 | Screens of programs | `src/terminal` | `src/clean.rs` |
 | Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/pandoc.rs`, `src/paths.rs`, `src/service.rs` | Each other |
 
-Two parts of this are crates of their own, so that less has to be built at once: `crates/domain` has the rules and types with what they use, and `crates/services` has the rest of what the engine stands on. Their files are in `src`, `src/rules.rs` and `src/below_engine.rs` list them, and the other parts use what is `pub` in them by the same names, such as `crate::domain` and `crate::git`. What tests of both sides need is behind the feature `testing`, which only tests turn on. `src/domain` also uses `crates/weakened`, and tests may use more than this. A test compares the table with the rest of the code, so a new folder needs a place in it.
+Two parts of this are crates of their own, so that less has to be built at once:
+
+- `crates/domain` has the rules and types with what they use. `src/rules.rs` lists its files. `src/domain` also uses `crates/weakened`.
+- `crates/services` has the rest of what the engine stands on. `src/below_engine.rs` lists its files.
+
+Their files are in `src`, and the other parts use what is `pub` in them by the same names, such as `crate::domain` and `crate::git`. What tests of both sides need is behind the feature `testing`, which only tests turn on.
+
+A test compares the table with the rest of the code, so a new folder needs a place in it. Tests may use more than the table says.
 
 - `src/domain` does no I/O and reads no clock. Whoever calls it says what time it is.
 - The UI and the engine talk only with the messages in `src/protocol.rs`. The UI uses the engine's code in one place, `src/ui/client.rs`, to find and start it. It never uses Jira, GitHub, Git or the database.

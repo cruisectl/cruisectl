@@ -15,6 +15,8 @@ const README: &str = include_str!("../README.md");
 const SETUP: &str = include_str!("../docs/setup.md");
 const KEYS: &str = include_str!("../docs/keys.md");
 const FIRST_AGENT: &str = include_str!("../docs/first-agent.md");
+const NOTIFICATIONS: &str = include_str!("../docs/notifications.md");
+const TRY_THE_APP: &str = include_str!("../docs/try-the-app.md");
 const REPOS: &str = include_str!("../docs/repos.md");
 const SETTINGS: &str = include_str!("../docs/settings.md");
 const STORIES: &str = include_str!("../docs/stories.md");
@@ -215,6 +217,31 @@ fn the_page_of_settings_has_every_setting() {
 }
 
 #[test]
+fn the_examples_for_agents_work() {
+    let home = tempfile::tempdir().expect("temp dir");
+    fs::create_dir_all(home.path().join("work/web")).expect("create");
+    let repo = |page: &str, heading: &str| {
+        let config = Config::parse(&example(page, heading), Some(home.path()));
+        config.expect("valid settings").repos.remove(0)
+    };
+
+    let app = repo(TRY_THE_APP, "## Set it up");
+    let prepared = repo(REPOS, "## Prepare a repo");
+
+    let ready = app.app.expect("a command").ready.expect("an address");
+    assert_eq!(ready.port, None, "the port of the story");
+    assert_eq!(prepared.prepare.setup.as_deref(), Some("npm ci"));
+    assert!(!prepared.network.hosts.is_empty());
+}
+
+#[test]
+fn the_example_for_notifications_works() {
+    let text = example(NOTIFICATIONS, "## Choose what you want");
+    let config = Config::parse(&text, None).expect("valid settings");
+    assert!(config.notifications.needs_me && !config.notifications.comments);
+}
+
+#[test]
 fn the_example_for_issues_works() {
     let text = example(SETUP, "## Issues on GitHub instead of Jira");
     let config = Config::parse(&text, None).expect("valid settings");
@@ -286,17 +313,6 @@ fn the_pages_have_no_notes_that_go_out_of_date() {
     }
 }
 
-/// Pages that still have paragraphs which are too long. Take a page off this list once it has none.
-const LONG_PAGES: [&str; 7] = [
-    "agent-in-a-terminal.md",
-    "agent-programs.md",
-    "architecture.md",
-    "repos.md",
-    "terminals.md",
-    "try-the-app.md",
-    "work-folders.md",
-];
-
 /// The lines of a page with their numbers, without code.
 fn text_lines(page: &str) -> impl Iterator<Item = (usize, &str)> {
     let mut is_code = false;
@@ -314,13 +330,11 @@ fn no_paragraph_is_too_long() {
         let text = fs::read_to_string(&page).expect("a page");
         let mut lines = text_lines(&text).filter(|(_, line)| !line.starts_with('|'));
         let long = lines.find(|(_, line)| line.split_whitespace().count() > 100);
-        let name = page.file_name().expect("a name").to_string_lossy();
-        if LONG_PAGES.contains(&name.as_ref()) {
-            assert!(long.is_some(), "take {name} off LONG_PAGES");
-        } else if let Some((number, _)) = long {
+        if let Some((number, _)) = long {
             panic!(
-                "docs/{name}, line {number}, has more than 100 words. Make it shorter or a list. \
-                 See \"Documentation\" in CONTRIBUTING.md."
+                "{}, line {number}, has more than 100 words. Make it shorter or a list. \
+                 See \"Documentation\" in CONTRIBUTING.md.",
+                page.display()
             );
         }
     }
