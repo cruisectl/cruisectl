@@ -41,6 +41,8 @@ mod leftovers;
 mod live;
 mod logins;
 mod main_tests;
+// Such an agent works by itself, and that needs the sandbox of Linux.
+#[cfg(target_os = "linux")]
 mod make_fix;
 mod part;
 mod prepare;

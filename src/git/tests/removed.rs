@@ -61,7 +61,8 @@ async fn rebase(world: &World, folder: &crate::git::WorkFolder, message: &str, d
     assert_eq!(commands.len(), 2, "{message}");
     // Two commits are only different if they are from different seconds.
     tokio::time::sleep(Duration::from_millis(1100)).await;
-    let editor = format!("sequence.editor=sed -i '/{deletes}/d'");
+    // Without an end for the old file, `sed` of macOS takes the next word as one.
+    let editor = format!("sequence.editor=sed -i.old '/{deletes}/d'");
     for command in commands {
         let words = command.split(' ').skip(1);
         let words: Vec<&str> = ["-c", editor.as_str()].into_iter().chain(words).collect();

@@ -201,6 +201,7 @@ fn each_repo_is_saved_before_the_next_question() {
 
 /// The settings are text, so they would name another folder.
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "macOS has no such names")]
 fn a_repo_whose_path_is_no_text_is_left_out() {
     use std::os::unix::ffi::OsStringExt;
     let home = Home::new();

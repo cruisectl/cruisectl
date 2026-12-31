@@ -54,8 +54,13 @@ impl Desk {
 
     /// With a browser that writes the address into the file `page`, at once as a whole.
     fn browser(&self) -> &Self {
+        let opener = if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
         self.program(
-            "xdg-open",
+            opener,
             "printf %s \"$1\" >\"$HOME/page.new\" && mv \"$HOME/page.new\" \"$HOME/page\"",
         )
     }

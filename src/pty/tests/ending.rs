@@ -177,7 +177,13 @@ async fn what_can_not_be_ended_is_named() {
         panic!("it still runs");
     };
     let names: Vec<_> = processes.iter().map(|one| one.name.as_str()).collect();
-    assert_eq!(names, ["sh"]);
+    // The one of macOS becomes another program.
+    let own = if cfg!(target_os = "macos") {
+        "bash"
+    } else {
+        "sh"
+    };
+    assert_eq!(names, [own]);
     assert!(shell.all().contains(&processes[0].id));
     // That the terminal was closed, it heard from the system.
     assert!(shell.path("closed").exists());

@@ -180,15 +180,18 @@ async fn hostile_names_and_links_do_no_harm() {
     fs::remove_dir_all(story.path("src")).expect("delete");
     symlink(story.world.path("outside"), story.path("src")).expect("link");
     symlink("/dev/zero", story.path("endless")).expect("link");
-    let names = [
+    let mut names = vec![
         &b"line\nbreak"[..],
         b"-rf",
         b":(top)x",
-        b"\xff\xfe",
         b" \"'$(id)",
         b"a\\b",
     ];
-    for name in names {
+    // macOS has no names that aren't text.
+    if cfg!(target_os = "linux") {
+        names.push(b"\xff\xfe");
+    }
+    for name in &names {
         story.write(OsStr::from_bytes(name), "text\n");
     }
 

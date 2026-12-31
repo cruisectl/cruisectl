@@ -331,6 +331,7 @@ async fn nothing_is_pushed_if_nobody_can_look_at_the_pictures() {
 }
 
 #[tokio::test]
+#[cfg_attr(target_os = "macos", ignore = "the setup needs the sandbox of Linux")]
 async fn copied_files_are_not_pushed() {
     let site = Site::with("copy_files = [\"values.log\"]").await;
     site.main_moves(".gitignore", "*.log\n");

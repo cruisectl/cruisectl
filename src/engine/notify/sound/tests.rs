@@ -61,6 +61,10 @@ const PULSE: &str = "paplay --client-name=cruisectl --property=media.role=event 
 const PIPE: &str = "pw-play --media-role=Notification --";
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Linux opens /dev/stdin from its beginning"
+)]
 async fn our_sound_gets_to_the_program_without_a_file_of_ours() {
     let computer = Computer::with(&[("paplay", "cat \"$4\" > \"${0%/*}/sound\"")]);
 

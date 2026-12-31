@@ -5,11 +5,18 @@
 home=${0%/*/*}
 name=${0##*/}
 
+rights() {
+    case $(uname) in
+    Darwin) stat -f %Lp "$@" ;;
+    *) stat -c %a "$@" ;;
+    esac
+}
+
 # The rights of its folder for settings, and how much is there and in its home.
 if [ -n "$OPENCODE_TEST_HOME" ]; then
     settings="$XDG_CONFIG_HOME/opencode"
     count=$(find "$settings" "$OPENCODE_TEST_HOME" -mindepth 1 | wc -l)
-    echo "$(stat -c %a "$settings") $count" >>"$home/places-for-packages"
+    echo "$(rights "$settings") $((count))" >>"$home/places-for-packages"
 fi
 
 # A question about the program itself, if it has an answer.
@@ -34,14 +41,18 @@ printf '%s\n' "$@" >"$home/args-$number"
 env >"$home/env-$number"
 pwd >"$home/folder-$number"
 ls -A >"$home/files-$number"
-# Its own id, its session and its terminal.
-awk '{ print $1, $6, $7 }' "/proc/$$/stat" >"$home/session-$number"
-stat -c %a . >"$home/mode-$number"
+# Its own id, its session and its terminal. macOS only tells the group.
+if [ -e "/proc/$$/stat" ]; then
+    awk '{ print $1, $6, $7 }' "/proc/$$/stat"
+else
+    ps -o pid=,pgid=,tty= -p $$ | sed 's/??/0/'
+fi >"$home/session-$number"
+rights . >"$home/mode-$number"
 
 # Where it would send the text.
 if [ -n "$COPILOT_PROVIDERS_CONFIG" ]; then
     cat "$COPILOT_PROVIDERS_CONFIG" >"$home/providers-$number"
-    stat -c %a "$COPILOT_PROVIDERS_CONFIG" >"$home/providers-mode-$number"
+    rights "$COPILOT_PROVIDERS_CONFIG" >"$home/providers-mode-$number"
 fi
 if [ -n "$OPENCODE_CONFIG_DIR" ]; then
     ls -A "$OPENCODE_CONFIG_DIR" >"$home/settings-files-$number"
@@ -53,7 +64,7 @@ fi
 
 # Keys that are not in the environment.
 cat ../key-* >"$home/keys-$number" 2>/dev/null
-stat -c %a ../key-* >"$home/key-modes-$number" 2>/dev/null
+rights ../key-* >"$home/key-modes-$number" 2>/dev/null
 
 # Copilot keeps what was said in its home.
 if [ -n "$COPILOT_HOME" ]; then
@@ -86,7 +97,11 @@ endless)
     ;;
 runaway)
     # Leaves the group, as a server in the background does.
-    setsid sleep 1000 >/dev/null 2>&1 &
+    if command -v setsid >/dev/null; then
+        exec setsid sleep 1000
+    else
+        exec perl -MPOSIX -e 'setsid; exec @ARGV' sleep 1000
+    fi >/dev/null 2>&1 &
     echo "$!" >"$home/pids"
     [ -f "$home/stay" ] && while :; do sleep 0.05; done
     cat >"$home/input-$number"

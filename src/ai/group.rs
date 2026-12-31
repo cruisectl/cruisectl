@@ -293,6 +293,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(target_os = "macos", ignore = "only Linux shows the mark")]
     fn the_guard_only_ends_a_group_with_our_mark() {
         let folder = tempfile::tempdir().expect("temp dir");
         let mark = mark(folder.path()).into_string().expect("text");
@@ -327,6 +328,15 @@ mod tests {
             assert!(!log.is_empty() && log.iter().all(is_single), "{log:?}");
         }
         assert!(right.contains(&group), "{right:?}");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn on_macos_the_guard_only_takes_the_number_of_one_group() {
+        assert_eq!(killed("4711", "not there"), ["-s KILL -- -4711"]);
+        for number in ["1", "0", "-1", "01", "x", "1 1", ""] {
+            assert_eq!(killed(number, "not there"), [""; 0], "{number}");
+        }
     }
 
     /// Starts this script, which writes the ids of all that it starts into the
@@ -387,6 +397,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(target_os = "macos", ignore = "only Linux shows the mark")]
     fn the_guard_ends_what_was_not_found_in_time() {
         let parent = tempfile::tempdir().expect("temp dir");
         let (folder, is_empty) = folder(&parent);
@@ -412,6 +423,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(target_os = "macos", ignore = "only Linux shows the mark")]
     fn what_is_started_during_a_search_is_ended_too() {
         let parent = tempfile::tempdir().expect("temp dir");
         let (folder, _) = folder(&parent);
@@ -465,6 +477,7 @@ mod tests {
 
     /// Here it isn't, but nobody could tell. The sleeper stands for others.
     #[tokio::test]
+    #[cfg_attr(target_os = "macos", ignore = "only Linux shows the mark")]
     async fn a_group_whose_number_may_belong_to_others_gets_no_signal() {
         let parent = tempfile::tempdir().expect("temp dir");
         let (folder, is_empty) = folder(&parent);

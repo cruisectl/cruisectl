@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use rustix::process::{Pid, test_kill_process};
 use tokio::time::timeout;
 use uuid::Uuid;
 
@@ -210,8 +211,8 @@ async fn stopping_ends_the_program_and_its_children() {
     assert_eq!(told.state, SessionState::Ended(How::Stopped));
     looker.until_ended().await;
     let child = fs::read_to_string(world.folder.path().join("child")).expect("a child");
-    let process = format!("/proc/{}", child.trim());
-    assert!(!fs::exists(process).expect("Linux"));
+    let process = child.trim().parse().ok().and_then(Pid::from_raw);
+    assert!(test_kill_process(process.expect("a number")).is_err());
     assert_eq!(
         world.terminals.stop(session.id),
         Err("This session has ended.")
