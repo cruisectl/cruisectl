@@ -30,9 +30,22 @@ struct Group {
 
 pub struct Row {
     /// Keys or commands.
-    pub keys: String,
-    pub what: String,
-    pub target: Target,
+    keys: String,
+    what: String,
+    /// Of both texts. To find the best columns, every row is looked at many times.
+    widths: (usize, usize),
+    target: Target,
+}
+
+impl Row {
+    pub fn new(keys: String, what: String, target: Target) -> Self {
+        Self {
+            widths: (width(&keys), width(&what)),
+            keys,
+            what,
+            target,
+        }
+    }
 }
 
 impl Group {
@@ -174,12 +187,10 @@ fn groups(keymap: &KeyMap, board: BoardKind, service: StoryService, here: Vec<Ro
 fn command_row(entry: &Entry, service: StoryService) -> Option<Row> {
     let names = entry.command?.names;
     let typed: Vec<_> = names.iter().map(|name| format!(":{name}")).collect();
-    Some(Row {
-        keys: typed.join(", "),
-        what: service.says(entry.command_text()?),
-        // Several names are the same command.
-        target: Target::Typed(names.first()?),
-    })
+    // Several names are the same command.
+    let target = Target::Typed(names.first()?);
+    let what = service.says(entry.command_text()?);
+    Some(Row::new(typed.join(", "), what, target))
 }
 
 /// Mostly one. Each has as many of the keys as there is room for.
@@ -198,11 +209,8 @@ fn key_rows(binding: &Binding, what: &str) -> Vec<Row> {
     if rows.is_empty() {
         rows.push("no key".into());
     }
-    let row = |keys| Row {
-        keys,
-        what: what.to_string(),
-        target: Target::Cmd(binding.action.cmd),
-    };
+    let target = Target::Cmd(binding.action.cmd);
+    let row = |keys| Row::new(keys, what.to_string(), target.clone());
     rows.into_iter().map(row).collect()
 }
 
@@ -221,23 +229,21 @@ impl<'a> Column<'a> {
             keys_width: 0,
         };
         let widest = column.width();
-        let rooms = column
-            .rows()
-            .map(|row| widest - GAP_IN_ROW - width(&row.what));
+        let rooms = column.rows().map(|row| widest - GAP_IN_ROW - row.widths.1);
         let room = rooms.min().unwrap_or(0);
         column.keys_width = room.min(column.widest_keys());
         column
     }
 
     fn widest_keys(&self) -> usize {
-        let keys = self.rows().map(|row| width(&row.keys));
+        let keys = self.rows().map(|row| row.widths.0);
         keys.max().unwrap_or(0)
     }
 
     fn width(&self) -> usize {
         let rows = self.rows().map(|row| {
-            let keys = width(&row.keys).max(self.keys_width);
-            keys + GAP_IN_ROW + width(&row.what)
+            let (keys, what) = row.widths;
+            keys.max(self.keys_width) + GAP_IN_ROW + what
         });
         rows.max().unwrap_or(0)
     }
@@ -255,7 +261,7 @@ impl<'a> Column<'a> {
             }
             lines.push((Line::styled(group.name, theme.title()), None));
             for row in &group.rows {
-                let room = self.keys_width.max(width(&row.keys));
+                let room = self.keys_width.max(row.widths.0);
                 let keys = Span::styled(pad(&row.keys, room), theme.key());
                 let gap = " ".repeat(GAP_IN_ROW);
                 let line = Line::from(vec![keys, Span::raw(format!("{gap}{}", row.what))]);
@@ -359,10 +365,8 @@ mod tests {
     }
 
     fn group(rows: &[(&str, &str)]) -> Group {
-        let row = |(keys, what): &(&str, &str)| Row {
-            keys: (*keys).into(),
-            what: (*what).into(),
-            target: Target::Cmd(Cmd::Help),
+        let row = |(keys, what): &(&str, &str)| {
+            Row::new((*keys).into(), (*what).into(), Target::Cmd(Cmd::Help))
         };
         Group {
             name: "Keys",

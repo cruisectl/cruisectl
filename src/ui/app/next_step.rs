@@ -1,6 +1,10 @@
 //! What the user most likely does next with what is chosen, in the order of the signs on
 //! the board: what waits for the user comes before what they could begin.
 
+use std::cell::LazyCell;
+use std::ops::Deref;
+
+use super::possible::Offers;
 use super::{App, Engine};
 use crate::domain::work::{Hold, Need, Phase, WorkView};
 use crate::domain::{
@@ -79,8 +83,10 @@ impl App {
         let is_free =
             !self.shows_no_item() && !self.panes.awaits_story() && !self.subject().is_several();
         let snapshot = self.snapshot.as_ref().filter(|_| is_free)?;
+        // They take long to find, and often nobody asks for them.
+        let offers = LazyCell::new(|| self.offers());
         if let Some(id) = self.current_session() {
-            return self.first_possible(&for_session(self.agent(id)?, snapshot));
+            return self.first_possible(&for_session(self.agent(id)?, snapshot), &offers);
         }
         let place = self.form_place();
         let item = place.item?;
@@ -92,21 +98,21 @@ impl App {
                 UnsavedStage::AiWrites(_) | UnsavedStage::Saving | UnsavedStage::Created(_)
             );
             let open = [(Cmd::Open, "Go on with it")];
-            return self.first_possible(if goes_on { &[] } else { &open });
+            return self.first_possible(if goes_on { &[] } else { &open }, &offers);
         }
         let matter = match &item {
             ItemRef::Run(id) => for_run(*id, snapshot),
             _ => About::new(&item, place.pr.as_ref(), snapshot).matter(),
         }?;
         let has_seen = matter.tab.is_none() || matter.tab == place.tab;
-        let direct = has_seen.then(|| self.first_possible(&matter.then));
+        let direct = has_seen.then(|| self.first_possible(&matter.then, &offers));
         direct.flatten().or_else(|| {
             let cmd = match (matter.tab, &self.detail) {
                 (_, None) => Cmd::Open,
                 (Some(tab), Some(_)) if !has_seen => Cmd::Tab(u8::try_from(tab.index() + 1).ok()?),
                 _ => return None,
             };
-            self.first_possible(&[(cmd, matter.look?)])
+            self.first_possible(&[(cmd, matter.look?)], &offers)
         })
     }
 
@@ -159,8 +165,9 @@ impl App {
         if !asks || self.front.engine != Engine::Connected {
             return Vec::new();
         }
+        let offers = self.offers();
         let answers = answers(work).into_iter();
-        let answers = answers.filter_map(|answer| self.first_possible(&[answer]));
+        let answers = answers.filter_map(|answer| self.first_possible(&[answer], &&offers));
         let mut steps: Vec<_> = answers.collect();
         // The same comes first in the last line.
         if let Some(next) = self.next_step() {
@@ -171,15 +178,18 @@ impl App {
         steps
     }
 
-    fn first_possible(&self, steps: &[(Cmd, &'static str)]) -> Option<Suggestion> {
-        let offers = self.offers();
+    fn first_possible(
+        &self,
+        steps: &[(Cmd, &'static str)],
+        offers: &impl Deref<Target = Offers>,
+    ) -> Option<Suggestion> {
         let is_possible = |cmd| match cmd {
             // The cursor may be on something else that opens.
             Cmd::Open if self.detail.is_some() => {
                 let both = self.detail.as_ref().zip(self.snapshot.as_ref());
                 both.is_some_and(|(detail, s)| detail.name_of_open(s) == Some("Reason"))
             }
-            _ => self.why_not(cmd, &offers).is_none(),
+            _ => self.why_not(cmd, offers).is_none(),
         };
         let (cmd, what) = *steps.iter().find(|(cmd, _)| is_possible(*cmd))?;
         Some(Suggestion { cmd, what })
