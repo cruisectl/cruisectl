@@ -8,6 +8,7 @@ use super::*;
 use crate::agent::made_up::noted;
 use crate::domain::ToPush;
 use crate::engine::hosting::folders::push::{may_have_arrived, refused};
+use crate::engine::hosting::folders::quiet::with_way_out;
 use crate::engine::hosting::folders::{LiveFolders, LiveStart, NotPushed, PushStep};
 
 const VALUE: &str = "made-up-value-0123456789";
@@ -140,7 +141,8 @@ async fn nothing_is_pushed_while_a_program_of_the_agent_runs() {
     site.commit_by_hand("feat: add it").await;
     let _program = in_sandbox(&site.folder().await);
     let why = why(site.look_at_push().await);
-    assert_eq!(why, "One of the programs of the agent still runs");
+    let expected = with_way_out("One of the programs of the agent still runs");
+    assert_eq!(why, expected);
 }
 
 /// A session has nothing that could go on afterwards.

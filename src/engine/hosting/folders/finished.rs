@@ -7,7 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use super::beside::Beside;
 use super::failure::{failed, question, without_work};
-use super::put_aside::{check_folder, shown};
+use super::put_aside::shown;
 use super::{GitFolders, commit_of, folder_on, look_at_programs, quiet, without_stop};
 use crate::domain::Sha;
 use crate::engine::works::Failure;
@@ -75,7 +75,7 @@ impl FinishedFolders for GitFolders {
         // Others can have added something to the pull request that isn't here yet.
         folders.store().fetch().await.map_err(failed)?;
         check_all_merged(&folders, &folder, &head).await?;
-        check_folder(&folder).await?;
+        self.check_folder(&folder).await?;
         // They hear it before the next agent starts there, and nobody looks for it in the trash.
         if folders.may_have_lost(&folder).await.map_err(failed)? {
             return Err(question(
