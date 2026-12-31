@@ -191,8 +191,11 @@ impl OpenCode {
             Count::All(total) => (Some(total), true),
         };
         let all = total.and_then(|total| micro_dollars(total.dollars));
-        // It says zero if it doesn't know the price of the model.
-        let all = all.filter(|all| *all > 0 || self.micro_dollars.is_some());
+        // The service refused all that was asked, which costs nothing.
+        let is_free = self.fault.as_ref().is_some_and(Fault::is_limit)
+            && total.is_some_and(|total| total.tokens.all == 0);
+        // Otherwise it says zero if it doesn't know the price of the model.
+        let all = all.filter(|all| *all > 0 || self.micro_dollars.is_some() || is_free);
         // Each turn was rounded.
         let has_all = |all: u64| all.saturating_add(self.turns) >= self.micro_dollars.unwrap_or(0);
         let is_complete = !self.is_price_open

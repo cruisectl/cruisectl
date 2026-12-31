@@ -341,6 +341,30 @@ fn a_conversation_without_a_price_says_nothing_about_it() {
     assert!(!spent.is_price_complete);
 }
 
+/// Without a price, the user would be asked instead of a pause until the limit is over.
+#[test]
+fn a_limit_before_the_first_answer_has_cost_nothing() {
+    let refused = |kind: &str| {
+        let error = json!({"type": kind, "message": "Slow down"});
+        json!({"type": "error", "error": error}).to_string()
+    };
+    let price = |output: &str, count| {
+        let spent = with_count(output, count);
+        (spent.micro_dollars, spent.is_price_complete)
+    };
+    let limit = refused("provider.rate-limit");
+    assert_eq!(price(&limit, Count::All(total(0.0, 0))), (Some(0), true));
+    // We ended it ourselves.
+    let count = Count::AtLeast(total(0.0, 0));
+    assert_eq!(price(&limit, count), (Some(0), false));
+
+    // The model has worked, or may have, and nobody knows for how much.
+    assert_eq!(price(&limit, Count::All(total(0.0, 100))).0, None);
+    assert_eq!(price(&limit, Count::Unknown).0, None);
+    let broken = refused("provider.transport");
+    assert_eq!(price(&broken, Count::All(total(0.0, 0))).0, None);
+}
+
 const DRAFT: &str = "{\"steps\": [\"draft\"], \"cannot\": null}";
 const FINAL: &str = "{\"steps\": [], \"cannot\": \"The story contradicts itself\"}";
 
