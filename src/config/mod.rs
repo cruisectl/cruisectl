@@ -87,6 +87,9 @@ pub struct Config {
     pub key_lines: BTreeMap<String, usize>,
     /// What is wrong but stops nothing, one line each.
     pub warnings: Vec<String>,
+    /// The AI programs that can't work by themselves on this computer, and why. The file doesn't
+    /// say it, but whoever reads it for agents.
+    pub not_alone: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -301,6 +304,7 @@ impl Default for Config {
             keys: BTreeMap::new(),
             key_lines: BTreeMap::new(),
             warnings: Vec::new(),
+            not_alone: BTreeMap::new(),
         }
     }
 }

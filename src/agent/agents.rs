@@ -1,6 +1,8 @@
 //! The programs that can be agents, and what has to be known about each of them. A program
 //! says it in a constant in its own folder, and [`known`] names that.
 
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -72,6 +74,16 @@ pub(super) fn check_system(is_macos: bool, program: ai::Program) -> Result<(), L
         return Err(LiveError::NotOnMacos(program));
     }
     Ok(())
+}
+
+/// The programs that can't work by themselves on this computer, and why.
+pub fn not_alone(is_macos: bool) -> BTreeMap<String, String> {
+    let all = ai::Program::ALL.into_iter();
+    all.filter_map(|program| {
+        let why = check_system(is_macos, program).err()?;
+        Some((program.command().into(), why.to_string()))
+    })
+    .collect()
 }
 
 /// Whether an agent can use this model, or the usual one of the program.
