@@ -100,6 +100,16 @@ fn a_module_that_nothing_names_any_more_is_seen() {
 }
 
 #[test]
+fn a_module_that_nothing_names_any_more_is_told_by_its_name() {
+    let notes = weakened(&[pair("src/lib.rs", "mod pay;\nmod buy;\n", "mod buy;\n")]).notes;
+    let words: Vec<_> = notes.iter().map(|note| note.words.as_str()).collect();
+    assert!(
+        matches!(&words[..], [words] if words.contains("pay")),
+        "{words:?}"
+    );
+}
+
+#[test]
 fn a_test_that_grew_under_another_name_is_a_note() {
     let line = |i: usize| format!("  const sum{i} = pay({i}, 'Ada');\n  log(sum{i});\n");
     let test = |name: &str, code: &str| {

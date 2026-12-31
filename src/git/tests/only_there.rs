@@ -186,6 +186,18 @@ async fn files_beside_another_repo_are_not_called_fine() {
     assert!(!found.is_empty());
 }
 
+/// They can have commits that nobody else has, and Git keeps them beside its own data.
+#[tokio::test]
+async fn submodules_in_a_removed_work_folder_are_named() {
+    let world = World::new().await;
+    let trashed = removed(&world).await;
+    fs::create_dir_all(trashed.path.join(".git/modules/lib")).expect("folder");
+
+    let found = look(&world, &trashed).await;
+
+    assert_eq!(found.repos, [Path::new(".git/modules/lib")]);
+}
+
 const NOWHERE: &str = "2222222222222222222222222222222222222222\n";
 
 /// Git says nothing about most of these, and then looks at the rest.

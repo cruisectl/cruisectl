@@ -144,7 +144,7 @@ mod tests {
 
     use super::super::tests::paths;
     use super::*;
-    use crate::domain::fixtures;
+    use crate::domain::{fixtures, samples};
     use crate::protocol::{ToEngine, read_frame, write_frame};
 
     fn lines(paths: &Paths) -> Vec<String> {
@@ -298,5 +298,23 @@ mod tests {
         let text = part.to_string();
         let answer = "Last answer of GitHub about the issues: 2 minutes ago";
         assert!(text.contains(answer) && !text.contains("Jira"), "{text}");
+    }
+
+    #[test]
+    fn it_says_whose_accounts_are_known() {
+        let mut snapshot = fixtures::snapshot();
+        let (jira, github) = (Some(samples::account()), Some(fixtures::jonas()));
+        for (account, me, expected) in [
+            (jira, None, ["Jira: known", "GitHub: not known"]),
+            (None, github, ["Jira: not known", "GitHub: known"]),
+        ] {
+            (snapshot.account, snapshot.github_me) = (account, me);
+            let mut part = Part::new(TITLE);
+            tell(&mut part, &snapshot, fixtures::at(0));
+            let lines: Vec<_> = part.lines.iter().map(ToString::to_string).collect();
+            for line in expected.map(|line| format!("Account at {line}")) {
+                assert!(lines.contains(&line), "{line}: {part}");
+            }
+        }
     }
 }

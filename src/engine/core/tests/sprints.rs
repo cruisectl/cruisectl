@@ -416,6 +416,28 @@ async fn after_a_lost_answer_the_board_says_whether_the_sprint_is_there() {
     }
 }
 
+/// A colleague makes one with this name while Jira is thinking.
+#[tokio::test(start_paused = true)]
+async fn a_sprint_that_jira_refused_is_not_called_created() {
+    let t = synced_engine().await;
+    t.fake.on_sprint(Reply {
+        delay: Duration::from_secs(5),
+        ..failing(PortError::Refused("No.".into()))
+    });
+    let theirs = async {
+        wait_ms(1000).await;
+        let new = NewSprint {
+            name: "Sprint 44".into(),
+            goal: String::new(),
+        };
+        t.fake.world.jira.create_sprint(&new).await.expect("made");
+    };
+
+    let (answer, ()) = tokio::join!(create(&t, "Sprint 44"), theirs);
+
+    assert_eq!(failure(answer), "No.");
+}
+
 #[tokio::test(start_paused = true)]
 async fn without_the_right_nothing_is_moved() {
     let t = synced_engine().await;

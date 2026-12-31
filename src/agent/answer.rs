@@ -435,6 +435,15 @@ mod tests {
     }
 
     #[test]
+    fn a_no_in_an_answer_is_not_read_as_a_yes() {
+        let shape = json!({ "properties": { "is_done": {} } });
+        for (is_done, said) in [(true, "is done: yes"), (false, "is done: no")] {
+            let answer = json!({ "is_done": is_done }).to_string();
+            assert_eq!(in_words(&answer, &shape).as_deref(), Some(said));
+        }
+    }
+
+    #[test]
     fn whoever_reads_an_answer_gets_a_list_of_its_parts() {
         let answer = json!({
             "criteria": [{
