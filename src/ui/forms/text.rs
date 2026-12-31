@@ -8,14 +8,13 @@ use ratatui::layout::Rect;
 use super::fields::Fields;
 use super::notices::NO_TEXT;
 use super::posting::{OLDER, Source, ToPost, names_another};
-use super::start::page::{LEAST_INSIDE, Page, hint};
+use super::start::page::{LEAST_INSIDE, Page};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
     Answered, Deed, FilePlace, PrId, Remark, RemarkId, RemarkKind, SeenRemark, ThreadId,
     ThreadKind, ThreadRights,
 };
 use crate::ui::app::hints::Hint;
-use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::screens::looks::place;
 use crate::ui::text::clean;
@@ -406,13 +405,12 @@ impl TextForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let back = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
-        let back = Hint::new("Ctrl+x", "Take it back", Target::Key(back));
+        let back = Hint::ctrl('x', "Take it back");
         let send = self.text.send_hint(self.verb());
         send.into_iter()
             .chain(self.text.hints())
             .chain(self.has_answer.then_some(back))
-            .chain([hint("Esc", "Cancel", KeyCode::Esc)])
+            .chain([Hint::key("Esc", "Cancel", KeyCode::Esc)])
             .collect()
     }
 }

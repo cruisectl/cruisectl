@@ -7,7 +7,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::draw::{CHANGE, TOO_SMALL, Value, draw_alone, named, with_ctrl};
+use super::draw::{CHANGE, TOO_SMALL, Value, draw_alone, named};
 use super::notes::HOW;
 use super::{AgentSheet, AgentWish, Row};
 use crate::clean::clean_lines;
@@ -190,7 +190,7 @@ impl AgentSheet {
         if let Some(doing) = doing {
             // Until there is an answer, a click on the form does nothing.
             hits.add(inside, Target::Nothing);
-            hints.push(Hint::new("Esc", "Close", Target::key(KeyCode::Esc)));
+            hints.push(Hint::key("Esc", "Close", KeyCode::Esc));
             let text = fit(doing, usize::from(keys.width).saturating_sub(12)) + "   ";
             let used = u16::try_from(width(&text)).unwrap_or(0).min(keys.width);
             frame.render_widget(Line::raw(text), keys);
@@ -198,13 +198,13 @@ impl AgentSheet {
             at.width -= used;
         } else {
             hints.extend(
-                (self.can_allow() && !self.is_cut.get()).then(|| with_ctrl('s', "Allow it")),
+                (self.can_allow() && !self.is_cut.get()).then(|| Hint::ctrl('s', "Allow it")),
             );
-            hints.push(Hint::new("\u{2192}", CHANGE, Target::key(KeyCode::Right)));
+            hints.push(Hint::key("\u{2192}", CHANGE, KeyCode::Right));
             if self.repos() > 1 {
-                hints.push(Hint::new("Tab", "Next", Target::key(KeyCode::Tab)));
+                hints.push(Hint::key("Tab", "Next", KeyCode::Tab));
             }
-            hints.push(Hint::new("Esc", "Cancel", Target::key(KeyCode::Esc)));
+            hints.push(Hint::key("Esc", "Cancel", KeyCode::Esc));
         }
         let line: Line = hints.iter().flat_map(|hint| hint.draw(theme)).collect();
         frame.render_widget(line, at);

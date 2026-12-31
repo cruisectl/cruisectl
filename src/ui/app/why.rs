@@ -499,7 +499,7 @@ impl WhyBox {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let key = Hint::key;
         let has_more = self.rows().len() > 1;
         let has_cause = self.cursor < self.why.reasons.len();
         let hints = [

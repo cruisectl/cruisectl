@@ -14,7 +14,7 @@ use super::reason::{
     why_not_public,
 };
 use super::settle::words::{Text, of_left};
-use super::start::page::{LEAST_INSIDE, Page, hint};
+use super::start::page::{LEAST_INSIDE, Page};
 use super::{Form, FormStep};
 use crate::domain::work::{ToSettle, Unsettled, UserWish, WorkId, WorkPage, WorkRequest, WorkView};
 use crate::domain::{Content, Subject};
@@ -111,7 +111,7 @@ impl LeaveForm {
         let [below, above] = self.reader.hints();
         let first = [self.reason.send_hint(SEND), below, above];
         let first = first.into_iter().flatten();
-        let last = hint("Esc", "Close", KeyCode::Esc);
+        let last = Hint::key("Esc", "Close", KeyCode::Esc);
         first.chain(self.reason.hints()).chain([last]).collect()
     }
 }

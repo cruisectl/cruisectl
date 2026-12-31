@@ -1,6 +1,6 @@
 //! How the form before the start of an agent looks.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::KeyCode;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::style::Style;
@@ -686,7 +686,7 @@ impl AgentSheet {
     }
 
     fn hints(&self, is_waiting: bool) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let key = Hint::key;
         if is_waiting {
             return vec![key("Esc", "Close", KeyCode::Esc)];
         }
@@ -711,13 +711,13 @@ impl AgentSheet {
         let has_command = problem.is_some_and(|problem| problem.command.is_some());
         let is_asked = self.is_asked();
         let others = [
-            is_asked.then(|| with_ctrl('f', "Start fresh")),
-            has_command.then(|| with_ctrl('y', "Copy command")),
+            is_asked.then(|| Hint::ctrl('f', "Start fresh")),
+            has_command.then(|| Hint::ctrl('y', "Copy command")),
             Some(key("Tab", "Next", KeyCode::Tab)),
             // Together they would be too wide for a small window.
             (is_choice && !is_asked).then(|| key("\u{2192}", CHANGE, KeyCode::Right)),
             fold.filter(|_| !is_asked),
-            Some(with_ctrl('e', "Editor")),
+            Some(Hint::ctrl('e', "Editor")),
             Some(key("Esc", "Cancel", KeyCode::Esc)),
         ];
         start
@@ -831,11 +831,6 @@ pub(in crate::ui) fn draw_waiting(
     draw_alone(frame, inside, hits, (text, Style::new()), theme);
 }
 
-pub(super) fn with_ctrl(letter: char, what: &'static str) -> Hint {
-    let event = KeyEvent::new(KeyCode::Char(letter), KeyModifiers::CONTROL);
-    Hint::new(format!("Ctrl+{letter}"), what, Target::Key(event))
-}
-
 /// Only a text and the way out.
 pub(super) fn draw_alone(
     frame: &mut Frame,
@@ -845,7 +840,7 @@ pub(super) fn draw_alone(
     theme: Theme,
 ) {
     frame.render_widget(Line::styled(text.to_string(), style), inside);
-    let close = [Hint::new("Esc", "Close", Target::key(KeyCode::Esc))];
+    let close = [Hint::key("Esc", "Close", KeyCode::Esc)];
     if let Some(row) = inside.rows().next_back() {
         let line: Line = close.iter().flat_map(|hint| hint.draw(theme)).collect();
         frame.render_widget(line, row);

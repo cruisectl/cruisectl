@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::fields::Fields;
 use super::noted::NoteList;
 use super::notices::{NOTES_NOT_READ, TOO_MANY_NOTES};
-use super::start::page::{LEAST_INSIDE, Page, hint};
+use super::start::page::{LEAST_INSIDE, Page};
 use super::{Form, FormStep};
 use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::{LONGEST_NOTED, MOST_NOTED, Noted};
@@ -120,10 +120,11 @@ impl SessionForm {
         let is_given = is_in_notes && self.notes.given_at_cursor().is_some();
         [
             self.last.send_hint(SEND).filter(|_| self.can_send()),
-            self.can_send().then(|| hint("Tab", "Next", KeyCode::Tab)),
-            is_in_notes.then(|| hint("Space", self.notes.verb(), KeyCode::Char(' '))),
-            is_given.then(|| hint("x", "Delete", KeyCode::Char('x'))),
-            Some(hint("Esc", "Cancel", KeyCode::Esc)),
+            self.can_send()
+                .then(|| Hint::key("Tab", "Next", KeyCode::Tab)),
+            is_in_notes.then(|| Hint::key("Space", self.notes.verb(), KeyCode::Char(' '))),
+            is_given.then(|| Hint::key("x", "Delete", KeyCode::Char('x'))),
+            Some(Hint::key("Esc", "Cancel", KeyCode::Esc)),
         ]
         .into_iter()
         .flatten()

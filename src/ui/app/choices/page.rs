@@ -409,15 +409,14 @@ impl Entry {
 
     /// The keys that work now.
     pub fn hints(&self, is_undo: bool) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let key = Hint::key;
         let (keys, skip) = match self {
             Self::List(list) => {
                 let skip = key("u", "Skip", KeyCode::Char(SKIP));
                 (list.hints(), Some(skip))
             }
             Self::Text { input, .. } => {
-                let event = KeyEvent::new(KeyCode::Char(SKIP), KeyModifiers::CONTROL);
-                let skip = Hint::new("Ctrl+u", "Skip", Target::Key(event));
+                let skip = Hint::ctrl(SKIP, "Skip");
                 let skip = input.text().is_empty().then_some(skip);
                 (vec![key("Enter", "Go on", KeyCode::Enter)], skip)
             }

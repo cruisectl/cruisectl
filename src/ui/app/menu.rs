@@ -114,7 +114,7 @@ impl Menu {
             lines.push(Line::default());
         }
         let mut hints = self.list.hints();
-        hints.push(Hint::new("Esc", "Close", Target::key(KeyCode::Esc)));
+        hints.push(Hint::key("Esc", "Close", KeyCode::Esc));
         lines.push(self.list.keys(&hints, columns, theme));
         let last = lines.len() - 1;
         // It asks nothing, so it doesn't look like a question.

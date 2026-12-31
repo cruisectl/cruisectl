@@ -2,7 +2,7 @@
 //! should know, and the keys.
 
 use crate::ui::signs::CURSOR;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::KeyCode;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::text::{Line, Span};
@@ -198,11 +198,7 @@ impl Form {
 
     /// The keys that work now.
     fn hints(&self) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
-        let ctrl = |keys: &str, what, c| {
-            let event = KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
-            Hint::new(keys, what, Target::Key(event))
-        };
+        let key = Hint::key;
         let row = &self.rows[self.focus];
         let enter = match &row.entry {
             _ if row.is_closed() => "Browser",
@@ -212,17 +208,17 @@ impl Form {
             Entry::Long(_) => "Write",
         };
         let main = if self.is_alone {
-            ctrl("Ctrl+r", "Restart", 'r')
+            Hint::ctrl('r', "Restart")
         } else {
             let what = if self.is_edit() { "Save" } else { "Create" };
-            ctrl("Ctrl+s", what, 's')
+            Hint::ctrl('s', what)
         };
         vec![
             key("Tab", "Next", KeyCode::Tab),
             key("Enter", enter, KeyCode::Enter),
             main,
             key("Esc", "Close", KeyCode::Esc),
-            ctrl("Ctrl+x", "Throw away", 'x'),
+            Hint::ctrl('x', "Throw away"),
         ]
     }
 
@@ -232,7 +228,7 @@ impl Form {
             return;
         };
         let mut hints = list.hints();
-        hints.push(Hint::new("Esc", "Cancel", Target::key(KeyCode::Esc)));
+        hints.push(Hint::key("Esc", "Cancel", KeyCode::Esc));
         // A blank row and the keys.
         let height = below::height(list.len() + 2);
         let area = below::lowest(body, height);

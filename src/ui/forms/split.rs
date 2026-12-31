@@ -7,7 +7,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::start::list::{columns_of_row, draw_input, row_line, scrolled};
-use super::start::page::{LEAST_INSIDE, Page, hint};
+use super::start::page::{LEAST_INSIDE, Page};
 use super::{Form, FormStep};
 use crate::domain::{
     KnownSplit, ProposedPart, ProposedSplit, SplitChange, Toward, has_enough_files,
@@ -301,14 +301,15 @@ impl SplitForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let letter = |letter: char, what| hint(&letter.to_string(), what, KeyCode::Char(letter));
+        let letter =
+            |letter: char, what| Hint::key(&letter.to_string(), what, KeyCode::Char(letter));
         if self.title.is_some() {
             return vec![
-                hint("Enter", "Take it", KeyCode::Enter),
-                hint("Esc", "Leave it", KeyCode::Esc),
+                Hint::key("Enter", "Take it", KeyCode::Enter),
+                Hint::key("Esc", "Leave it", KeyCode::Esc),
             ];
         }
-        let mut hints = vec![hint("Enter", "Keep", KeyCode::Enter)];
+        let mut hints = vec![Hint::key("Enter", "Keep", KeyCode::Enter)];
         match self.at {
             Row::Part(_) => hints.extend([
                 letter('r', "Rename"),
@@ -322,7 +323,7 @@ impl SplitForm {
         if self.split.parts != self.split.proposed() {
             hints.push(letter('o', "Reset"));
         }
-        hints.push(hint("Esc", "Cancel", KeyCode::Esc));
+        hints.push(Hint::key("Esc", "Cancel", KeyCode::Esc));
         hints
     }
 }

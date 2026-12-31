@@ -98,7 +98,7 @@ impl List {
     /// The keys that work now. The first one is such as `1-3` until `Enter` has
     /// something to choose.
     pub fn hints(&self) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let key = Hint::key;
         let choose = match (self.cursor, self.options.len()) {
             (Some(_), _) => key("Enter", "Choose", KeyCode::Enter),
             (None, 1) => key("1", "Choose", KeyCode::Char('1')),

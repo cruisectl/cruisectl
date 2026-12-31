@@ -101,7 +101,7 @@ impl OpenForm {
             ..*view
         };
         let (text, style, key) = if self.waits_for.is_some() {
-            let close = Hint::new("Esc", "Close", Target::key(KeyCode::Esc));
+            let close = Hint::key("Esc", "Close", KeyCode::Esc);
             (self.form.waits_for().into(), Style::new(), Some(close))
         } else if let Some((text, style)) = self.state(&view) {
             let again = Hint::new("Ctrl+r", "Try again", Target::Key(TRY_AGAIN));
