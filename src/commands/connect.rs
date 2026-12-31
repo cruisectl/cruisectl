@@ -19,7 +19,7 @@ use crate::config::setup::{
     wait_for,
 };
 use crate::config::{Config, JiraConfig, TokenFrom, explain};
-use crate::domain::Person;
+use crate::domain::{Person, listed};
 use crate::engine::github_account::repos_on_github;
 use crate::files::is_missing;
 use crate::jira::{Client, connect_over};
@@ -641,19 +641,16 @@ fn name_repos_without_projects(context: &mut Context) -> Result<(), String> {
         let more = folders.split_off(MOST).len();
         folders.push(format!("{more} more"));
     }
-    let Some(last) = folders.pop() else {
+    if folders.is_empty() {
         return Ok(());
-    };
-    let folders = match folders.join(", ") {
-        first if first.is_empty() => last,
-        first => format!("{first} and {last}"),
-    };
+    }
     say(
         context,
         &format!(
-            "Your settings name no Jira project for {folders}, so cruisectl doesn't know \
+            "Your settings name no Jira project for {}, so cruisectl doesn't know \
              which stories belong there. To change that, name the projects in \
-             jira_projects below its path, like this: jira_projects = [\"PAY\"]"
+             jira_projects below its path, like this: jira_projects = [\"PAY\"]",
+            listed(&folders)
         ),
     )
 }
