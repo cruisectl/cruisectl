@@ -7,6 +7,7 @@ use std::path::Path;
 
 use libproc::bsd_info::BSDInfo;
 use libproc::file_info::{ListFDs, PIDFDInfo, PIDFDInfoFlavor, ProcFDInfo, ProcFDType, pidfdinfo};
+use libproc::pid_rusage::{RUsageInfoV0, pidrusage};
 use libproc::proc_pid::{PIDInfo, PidInfoFlavor, kproc_info_raw, listpidinfo, pidinfo};
 use libproc::processes::{ProcFilter, pids_by_type};
 use rustix::process::{Pid, getsid};
@@ -17,6 +18,13 @@ use super::Process;
 const ENDED: i8 = 5;
 /// Files that a process may open while we ask how many it has.
 const SPARE: usize = 16;
+
+/// In bytes, as the system shows it to the user. What it has compressed or moved to the disk
+/// counts too.
+pub fn memory_of(id: Pid) -> Option<u64> {
+    let used = pidrusage::<RUsageInfoV0>(id.as_raw_nonzero().get()).ok()?;
+    Some(used.ri_phys_footprint)
+}
 
 /// `None` for one that has ended.
 pub(super) fn read(id: i32) -> Option<Process> {
@@ -167,6 +175,13 @@ mod tests {
         let own = own.canonicalize().expect("a path");
         let programs = programs_in(&own).expect("should list them");
         assert!(programs.contains(&getpid().as_raw_nonzero().get()));
+    }
+
+    #[test]
+    fn the_memory_of_a_program_is_found() {
+        let much = std::hint::black_box(vec![1_u8; 50 << 20]);
+        let used = memory_of(getpid()).expect("should be told");
+        assert!(used > 50 << 20 && used < 1 << 40, "{used}, {}", much.len());
     }
 
     /// Its shape is written down here by hand, so the system has to agree.
