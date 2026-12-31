@@ -1,5 +1,6 @@
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::world::{BRANCH, World, environment};
@@ -75,6 +76,87 @@ async fn a_lock_that_stays_is_named_and_not_deleted() {
     );
     assert!(start.elapsed() >= Duration::from_secs(4));
     assert!(lock.exists());
+}
+
+/// Git 2.53 only says this about a branch that is locked, or that somebody else has
+/// made at the same moment.
+const EXISTS: &str = "error: fetching ref refs/heads/main failed: reference already exists";
+
+/// Any Git says it like Git 2.53.
+async fn say_only_that_it_exists(world: &mut World) {
+    let script = format!(
+        "case \" $* \" in *' fetch '*) ;; *) exec \"$git\" \"$@\";; esac\n\
+         said=$(\"$git\" \"$@\" 2>&1) && exit\n\
+         case $said in *main.lock*) said='{EXISTS}';; esac\n\
+         echo \"$said\" >&2; exit 1"
+    );
+    world.run_before_git(&script).await;
+}
+
+#[tokio::test]
+async fn a_lock_that_git_does_not_name_is_waited_for() {
+    let mut world = World::new().await;
+    say_only_that_it_exists(&mut world).await;
+    world.colleague_pushes("main");
+    let lock = world.path("data/git/stores/shop/pay/refs/heads/main.lock");
+    fs::write(&lock, "").expect("lock");
+    let unlock = async {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        fs::remove_file(&lock).expect("unlock");
+    };
+
+    let (fetched, ()) = tokio::join!(world.folders.store().fetch(), unlock);
+
+    fetched.expect("should fetch");
+}
+
+#[tokio::test]
+async fn a_lock_that_git_does_not_name_is_named_if_it_stays() {
+    let mut world = World::new().await;
+    say_only_that_it_exists(&mut world).await;
+    world.colleague_pushes("main");
+    let lock = world.path("data/git/stores/shop/pay/refs/heads/main.lock");
+    fs::write(&lock, "").expect("lock");
+
+    let error = world.folders.store().fetch().await;
+
+    assert!(
+        matches!(&error, Err(GitError::InUse(file)) if Path::new(file) == lock),
+        "{error:?}"
+    );
+    assert!(lock.exists());
+}
+
+/// Then there is no lock to wait for, and a second try knows that it is there.
+#[tokio::test]
+async fn a_branch_that_exists_already_is_fetched_once_more_and_no_more() {
+    let mut world = World::new().await;
+    let [calls, failures] = ["calls", "failures"].map(|name| world.path(name));
+    fs::write(&failures, "0").expect("write");
+    let script = format!(
+        "case \" $* \" in *' fetch '*) echo call >>'{0}'\n\
+         [ $(wc -l <'{0}') -gt $(cat '{1}') ] || {{ echo '{EXISTS}' >&2; exit 1; }};; esac\n\
+         exec \"$git\" \"$@\"",
+        calls.display(),
+        failures.display()
+    );
+    world.run_before_git(&script).await;
+    for (failing, works) in [("1", true), ("9", false)] {
+        fs::write(&failures, failing).expect("write");
+        fs::write(&calls, "").expect("write");
+
+        let fetched = world.folders.store().fetch().await;
+
+        match fetched {
+            Ok(()) => assert!(works),
+            Err(GitError::Failed(why)) => {
+                assert!(!works && why.ends_with("reference already exists"), "{why}");
+            }
+            Err(error) => panic!("{error:?}"),
+        }
+        let calls = fs::read_to_string(&calls).expect("calls").lines().count();
+        assert_eq!(calls, 2);
+    }
 }
 
 #[tokio::test]

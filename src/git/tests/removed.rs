@@ -8,7 +8,6 @@ use super::rewritten::{REMOVED, based_on_another, clean_main, with_unwanted};
 use super::world::{BRANCH, World, has_sandbox};
 use crate::git::GitError;
 use crate::git::memory::with_end;
-use crate::git::program::Times;
 
 /// A new `main` says nothing about the one that was deleted.
 #[tokio::test]
@@ -126,22 +125,9 @@ async fn many_rewritten_branches_do_not_need_a_command_each() {
     set(&world, commit.as_str());
     world.folders.store().fetch().await.expect("fetch");
     set(&world, start.as_str());
-    let real = std::process::Command::new("sh")
-        .args(["-c", "command -v git"])
-        .output();
-    let real = String::from_utf8(real.expect("sh").stdout).expect("text");
     let log = world.path("calls");
-    let script = format!(
-        "echo call >>'{}'\nexec {} \"$@\"",
-        log.display(),
-        real.trim()
-    );
-    world.script("bin/git", &script);
-    let path = std::env::var("PATH").expect("PATH");
-    let path = format!("{}:{path}", world.path("bin").display());
-    world
-        .link_with(&[("PATH", path.as_ref())], Times::default())
-        .await;
+    let script = format!("echo call >>'{}'\nexec \"$git\" \"$@\"", log.display());
+    world.run_before_git(&script).await;
     fs::write(&log, "").expect("write");
 
     world.folders.store().fetch().await.expect("fetch");

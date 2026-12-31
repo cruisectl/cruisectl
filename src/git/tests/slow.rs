@@ -114,22 +114,12 @@ async fn the_time_of_others_does_not_count() {
 
 /// Git waits for a long time if it is called with the word in this file.
 async fn slow_git(world: &mut World) -> PathBuf {
-    let real = std::process::Command::new("sh")
-        .args(["-c", "command -v git"])
-        .output();
-    let real = String::from_utf8(real.expect("sh").stdout).expect("text");
     let slow = world.path("slow");
     let script = format!(
-        "case \" $* \" in *\" $(cat '{}' 2>/dev/null || echo none) \"*) sleep 60;; esac\nexec {} \"$@\"",
-        slow.display(),
-        real.trim()
+        "case \" $* \" in *\" $(cat '{}' 2>/dev/null || echo none) \"*) sleep 60;; esac\nexec \"$git\" \"$@\"",
+        slow.display()
     );
-    world.script("bin/git", &script);
-    let path = std::env::var("PATH").expect("PATH");
-    let path = format!("{}:{path}", world.path("bin").display());
-    world
-        .link_with(&[("PATH", path.as_ref())], Times::default())
-        .await;
+    world.run_before_git(&script).await;
     slow
 }
 

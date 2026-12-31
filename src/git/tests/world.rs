@@ -103,6 +103,19 @@ impl World {
         self.try_git(folder, &words).status.success()
     }
 
+    /// From now on, this shell script runs in place of Git. In it, `$git` is the
+    /// real one.
+    #[cfg(test)]
+    pub(crate) async fn run_before_git(&mut self, script: &str) {
+        let real = Command::new("sh").args(["-c", "command -v git"]).output();
+        let real = String::from_utf8(real.expect("sh").stdout).expect("text");
+        self.script("bin/git", &format!("git='{}'\n{script}", real.trim()));
+        let path = std::env::var("PATH").expect("PATH");
+        let path = format!("{}:{path}", self.path("bin").display());
+        self.link_with(&[("PATH", path.as_ref())], Times::default())
+            .await;
+    }
+
     /// Links the repo as it is now, for a user with more variables or less
     /// patience.
     #[cfg(test)]

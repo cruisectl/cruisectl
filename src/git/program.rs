@@ -269,6 +269,7 @@ impl Git {
     /// Waits a while for a lock of another Git command.
     pub(super) async fn answer(&self, call: &Call) -> Result<Output, GitError> {
         let start = Instant::now();
+        let mut was_there = false;
         loop {
             #[cfg(any(test, feature = "testing"))]
             super::stops::here().await;
@@ -294,8 +295,19 @@ impl Git {
             if answer.code != Some(0) && answer.errors.contains("bwrap: ") {
                 return Err(failure(&answer));
             }
-            let lock = lock_in(&answer.errors).filter(|_| answer.code != Some(0));
-            let Some(lock) = lock else { return Ok(answer) };
+            if answer.code == Some(0) {
+                return Ok(answer);
+            }
+            let lock = lock_in(&answer.errors).or_else(|| lock_of_ref(call, &answer.errors));
+            let Some(lock) = lock else {
+                // The lock is gone by now, or somebody else has just made the branch. Both
+                // are no trouble for a second try.
+                if was_there || there_already(&answer.errors).next().is_none() {
+                    return Ok(answer);
+                }
+                was_there = true;
+                continue;
+            };
             if call.is_hasty || start.elapsed() + LOCK_PAUSE > LOCK_TIME {
                 return Err(GitError::InUse(lock));
             }
@@ -396,6 +408,25 @@ fn lock_in(errors: &str) -> Option<String> {
         .find(|line| line.contains(".lock': File exists") || line.contains("data is locked"))?;
     let name = line.split('\'').find(|part| part.contains(".lock"));
     Some(name.unwrap_or("its list of branches").to_string())
+}
+
+/// The branches and tags that a fetch left as they are, because they are there already.
+/// Git 2.53 says no more than that about one that is locked. Later ones name the lock.
+fn there_already(errors: &str) -> impl Iterator<Item = &str> {
+    errors.lines().filter_map(|line| {
+        let line = line.strip_prefix("error: fetching ref ")?;
+        line.strip_suffix(" failed: reference already exists")
+    })
+}
+
+/// The lock file of one of these, if it is still there.
+fn lock_of_ref(call: &Call, errors: &str) -> Option<String> {
+    let mut variables = call.environment.iter();
+    let (_, folder) = variables.find(|(name, _)| name == "GIT_DIR")?;
+    let mut locks =
+        there_already(errors).map(|name| Path::new(folder).join(format!("{name}.lock")));
+    let lock = locks.find(|lock| lock.exists())?;
+    Some(lock.display().to_string())
 }
 
 /// Without folders such as `.`, where a repo could put its own `git`.
