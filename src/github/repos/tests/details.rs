@@ -109,11 +109,23 @@ async fn an_unstable_one_without_an_open_check_is_not_clean() {
     assert_eq!(unproven(&pr), [Gap::MergeStateUnclear]);
 }
 
-/// Then there is a check that GitHub neither gives nor counts.
+/// Then there is a check that GitHub neither gives nor counts. One that a newer run has
+/// replaced doesn't explain it, since GitHub leaves that out of its summary.
 #[tokio::test(start_paused = true)]
 async fn a_failure_that_only_the_summary_knows_is_not_clean() {
-    for (state, is_fine) in [("FAILURE", false), ("ERROR", false), ("SUCCESS", true)] {
-        let mut pr = fine();
+    let replaced = || {
+        with_checks(&[
+            of_run(1, 9, 1, "FAILURE", (0, 5)),
+            of_run(2, 10, 1, "SUCCESS", (7, 9)),
+        ])
+    };
+    for (mut pr, state, is_fine) in [
+        (fine(), "FAILURE", false),
+        (fine(), "ERROR", false),
+        (fine(), "SUCCESS", true),
+        (replaced(), "FAILURE", false),
+        (replaced(), "SUCCESS", true),
+    ] {
         pr.pointer_mut(ROLLUP).expect("a field")["state"] = json!(state);
         let world = world(pr).await;
         let mut answer = world.edit(|shop| shop.answer_in_full(7));

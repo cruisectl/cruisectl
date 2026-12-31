@@ -582,7 +582,7 @@ pub(super) fn with_evidence(listed: Listed, around: &Around) -> (Pr, Evidence) {
         ..merge_facts(&node, right, &checks, around)
     };
     let merge = merge_state(&facts);
-    let doubts = (is_proven, known.hides_failure());
+    let doubts = (is_proven, known.have_failed());
     let evidence = evidence(&head, &facts, &merge, gaps, doubts, around);
     let named = around.issues.then(|| issues_of(&id.repo, &node));
     let pr = Pr {
@@ -644,13 +644,13 @@ fn merge_facts(node: &Node, right: RepoRight, checks: &[Check], around: &Around)
 }
 
 /// `is_proven` says whether somebody has looked at these very checks in full, and
-/// `hides_failure` whether one failed that isn't among them.
+/// `have_failed` whether GitHub sums them up as failed.
 fn evidence(
     head: &Sha,
     facts: &MergeFacts,
     merge: &MergeState,
     mut gaps: Vec<Gap>,
-    (is_proven, hides_failure): (bool, bool),
+    (is_proven, have_failed): (bool, bool),
     around: &Around,
 ) -> Evidence {
     // GitHub weighs all that a branch asks for, but doesn't say what is missing.
@@ -720,7 +720,8 @@ fn evidence(
                 Gap::NotReadYet
             });
         }
-        if hides_failure {
+        // Then one failed that isn't among them.
+        if have_failed {
             evidence.gaps.push(Gap::MoreThanWeRead(MORE_CHECKS.into()));
         }
     }

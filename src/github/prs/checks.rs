@@ -29,13 +29,10 @@ impl Checks {
         is_same && self.all.iter().all(|check| whole.all.contains(check))
     }
 
-    /// Whether GitHub sums them up as failed although none of them did. One that a newer
-    /// one has replaced explains it, too: GitHub may still count it.
-    pub fn hides_failure(&self) -> bool {
-        use CheckState::{Neutral, Passed, Running, Skipped, Waiting};
-        let harmless = [Neutral, Passed, Running, Skipped, Waiting];
-        let has_failed = matches!(self.summary.as_deref(), Some("FAILURE" | "ERROR"));
-        has_failed && self.all.iter().all(|check| harmless.contains(&check.state))
+    /// Whether GitHub sums them up as failed. Of several runs of a check, it only counts the
+    /// newest one.
+    pub fn have_failed(&self) -> bool {
+        matches!(self.summary.as_deref(), Some("FAILURE" | "ERROR"))
     }
 }
 
