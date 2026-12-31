@@ -383,3 +383,18 @@ async fn its_home_holds_what_belongs_to_it() {
     assert_eq!(read(fake.login.join("login")), "renewed\n");
     assert_eq!(read(fixed.join("settings")), "ours\n");
 }
+
+#[test]
+fn a_look_at_localhost() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../look/look.py");
+    let output = std::process::Command::new("python3")
+        .arg(folder)
+        .env("RULES", crate::pty::seatbelt::FOR_ALL)
+        .output()
+        .expect("python");
+    panic!(
+        "TABLE\n{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

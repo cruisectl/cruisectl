@@ -45,7 +45,7 @@ const XCODE_LINK: &str = "/private/var/db/xcode_select_link";
 ///   private keys beside its certificates.
 /// - Without the condition for terminals, those in the other windows of the user could be
 ///   read and written.
-const FOR_ALL: &str = r#"(version 1)
+pub(super) const FOR_ALL: &str = r#"(version 1)
 (deny default)
 (allow process-exec process-fork)
 (deny darwin-notification-post file-ioctl iokit-get-properties process-info* socket-ioctl)
