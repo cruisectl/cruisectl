@@ -1,3 +1,4 @@
+mod direct;
 mod kept_port;
 mod model;
 mod proxy;
