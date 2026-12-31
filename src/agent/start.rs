@@ -150,19 +150,21 @@ impl Runner {
     ) -> Result<(AgentHome, StepCopy), Refusal> {
         let (folders, _) = self.settle_left(program).await?;
         let work = *work;
-        let company = self.company_folder(program);
+        let reads_of_company = self.company_reads(program);
         let seen = self.seen.clone();
         let opening = spawn_blocking(move || {
-            let (mut home, copy, logins) = home::open(&folders, &work, conversation)?;
             // What a company has set counts for an agent as well. It can read all of it,
             // like each user of the computer, so a key in there is no secret.
-            home.reads = vec![company];
+            let reads = reads_of_company().map_err(Refusal::Company)?;
+            let opened = home::open(&folders, &work, conversation);
+            let (mut home, copy, logins) = opened.map_err(Refusal::Home)?;
+            home.reads = reads;
             let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
             seen.add(logins);
             drop(seen);
-            Ok::<_, HomeError>((home, copy))
+            Ok::<_, Refusal>((home, copy))
         });
-        let (home, copy) = opening.await.map_err(crashed)?.map_err(Refusal::Home)?;
+        let (home, copy) = opening.await.map_err(crashed)??;
         if copy.is_new {
             // What was to be told is about the login before.
             let about = &self.about_left;

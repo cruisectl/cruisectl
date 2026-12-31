@@ -85,7 +85,7 @@ impl Registry for People {
 pub fn with_login(data: &Path, env: Vec<(String, String)>) -> Runner {
     let mut runner = Runner::new(data, env);
     // Not the one of this computer.
-    runner.company = data.join("company");
+    (runner.company, runner.profiles) = (data.join("company"), None);
     runner.ollama = NOBODY;
     runner.ollama_wait = Duration::ZERO;
     let people = People::default();

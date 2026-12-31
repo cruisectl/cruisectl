@@ -212,7 +212,7 @@ impl Data {
             let (id, name) = way.to;
             let mut shown = json!({
                 "id": way.id, "name": way.name, "to": {"id": id, "name": name},
-                "looped": way.looped, "isAvailable": true,
+                "isLooped": way.looped, "isAvailable": true,
             });
             if has_fields {
                 shown["fields"] = way.fields.clone();
