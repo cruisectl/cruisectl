@@ -37,6 +37,9 @@ async fn an_answer_with_the_login_is_never_shown() {
     claude.play_only(&format!("cat >/dev/null; echo 'bad: {value}' >&2; exit 1"));
     is_refused(&claude.run(job()).await, &value);
 
+    if !has_bubblewrap() {
+        return;
+    }
     let open = Open::new();
     let lines = BUILD.replace(SAID, KEY);
     open.play_only(&format!("cat <<'LINES'\n{lines}\nLINES"));
@@ -78,7 +81,7 @@ pub(in crate::agent::tests) fn knows(runner: &Runner, value: &str) -> bool {
 
 #[tokio::test]
 async fn a_new_engine_still_knows_the_logins_that_a_work_had() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let claude = Stage::playing(&renew(&a_login("renewed")));
@@ -285,7 +288,7 @@ async fn many_more_values_hide_no_login_of_a_step_that_was_cut_off() {
 /// Otherwise the user could do nothing: only the start of an agent takes a new login over.
 #[tokio::test]
 async fn a_work_can_be_searched_without_the_login_of_now() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let claude = Stage::playing("");
@@ -309,7 +312,7 @@ async fn a_work_can_be_searched_without_the_login_of_now() {
 /// Nobody may take silence for a no.
 #[tokio::test]
 async fn a_work_whose_notes_are_gone_can_not_be_searched() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let claude = Stage::playing("");

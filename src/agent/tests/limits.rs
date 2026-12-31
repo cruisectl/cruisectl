@@ -71,7 +71,12 @@ async fn a_step_that_we_cut_has_no_answer() {
     job.shape = Some(serde_json::json!({"type": "object"}));
     stage.play_only(&format!("cat >/dev/null; cat <<'LINES'\n{plan}\nLINES"));
     let end = stage.run(job.clone()).await;
-    assert!(is_done(&end) && end.answer.is_some(), "{end:?}");
+    assert!(
+        is_done(&end) && end.answer.is_some(),
+        "{:?}: {}",
+        end.end,
+        end.words
+    );
 
     stage.play_only(&format!(
         "trap 'exit 0' INT; cat >/dev/null; cat <<'LINES'\n{plan}\nLINES

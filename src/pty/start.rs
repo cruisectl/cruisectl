@@ -23,6 +23,7 @@ use super::holder::{Held, Hold};
 use super::leftovers::{self, VARIABLE};
 use super::memory::{Group, kills::Counted};
 use super::network::{Internet, Open, Outside, WayOut};
+use super::own_home;
 use super::places::{Places, SHORT_TEMP, Wanted};
 use super::program::{check_interpreter, find};
 use super::sandbox::{self, MOST_TIME, Sandbox};
@@ -266,12 +267,11 @@ fn places_of(
         }
         // Nothing has another place there, and the way out comes later.
         Walls::Seatbelt => {
-            // Elsewhere, that of the user looks empty. Programs take an error there as a reason
-            // to stop.
+            let own = places.temp.as_ref();
+            let own = own.map(|temp| own_home::make(temp, Path::new(home), &places.reads));
+            let own = own.transpose()?;
             variables.retain(|(name, _)| !OF_HOME.contains(&name.as_str()));
-            if let Some(temp) = &places.temp {
-                let home = temp.join("home");
-                std::fs::create_dir_all(&home)?;
+            if let Some((temp, home)) = places.temp.as_ref().zip(own) {
                 variables.push(("HOME".into(), home.display().to_string()));
                 variables.push(("TMPDIR".into(), temp.display().to_string()));
             }
