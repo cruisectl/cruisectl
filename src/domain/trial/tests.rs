@@ -517,19 +517,21 @@ fn a_finding_about_a_criterion_that_the_story_has_lost_can_be_gone() {
 /// It is no refusal: some stories show nothing in an app, and those would wait for ever.
 #[test]
 fn a_trial_says_whether_any_criterion_was_tried() {
+    let is_all_untried =
+        |trial: &TrialAnswer| none_was_tried(trial.criteria.iter().map(|one| one.outcome));
     let mut answer = with("/criteria/1/outcome", json!("not_tried"));
     answer["criteria"][1]["words"] = json!("The page didn't load.");
-    assert!(!Case::new().trial(&answer).is_all_untried());
+    assert!(!is_all_untried(&Case::new().trial(&answer)));
 
     answer["criteria"][0]["outcome"] = json!("not_tried");
-    assert!(Case::new().trial(&answer).is_all_untried());
+    assert!(is_all_untried(&Case::new().trial(&answer)));
 
     let without = Case {
         criteria: Vec::new(),
         ..Case::new()
     };
     let trial = without.trial(&with("/criteria", json!([])));
-    assert!(!trial.is_all_untried(), "there was none to try");
+    assert!(!is_all_untried(&trial), "there was none to try");
 }
 
 #[test]

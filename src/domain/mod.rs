@@ -123,7 +123,7 @@ pub use criteria::{CriteriaReading, criteria, has_definition_of_done, pieces, re
 pub use deed::{
     Ask, Cancelled, Consent, Deed, DeedId, Doubt, Effort, Ended, Errand, KeptText, Made, MadeItem,
     PartHash, RerunWhat, StartNames, TextAround, TextRef, is_copilot, plain_login, push_first,
-    question, question_about, told_to,
+    question_about, told_to,
 };
 pub use details::{
     Attachment, AuthorStanding, IssueAuthor, Linked, RichComment, StoryDetails, Unread,

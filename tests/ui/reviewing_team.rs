@@ -244,7 +244,7 @@ fn what_is_not_clean_is_named_before_others_are_asked() {
         };
     });
     for deed in [ask(READY, &["mia"]), copilot(READY, Effort::Lite)] {
-        let Some(Ask::Yes(question)) = question(&deed, &data) else {
+        let Some(Ask::Yes(question)) = question_about(&deed.into(), &data) else {
             panic!("no question");
         };
         for name in ["one", "two", "three", "four"] {

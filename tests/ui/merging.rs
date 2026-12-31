@@ -646,7 +646,7 @@ fn a_form_never_merges_into_another_branch_than_it_showed() {
     // The question names the one that the user saw, whatever the list has.
     let deed = merge(Some(MergeMethod::Squash), "Title", "");
     let s = with(|s| pr_in(s, 83).base = "release/production".into());
-    let Some(Ask::Yes(question)) = question(&deed, &s) else {
+    let Some(Ask::Yes(question)) = question_about(&deed.into(), &s) else {
         panic!("no question");
     };
     assert!(question.contains("into \"main\""), "{question}");

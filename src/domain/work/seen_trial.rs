@@ -86,7 +86,9 @@ pub enum FindingNow {
 }
 
 impl SeenTrial {
-    /// Whether nobody could try any of the criteria.
+    /// Whether nobody could try any of the criteria. It is a trial all the same, since a story can
+    /// have none that an app shows. So whoever tells the user what was tried has to say this, or
+    /// it looks like a good one.
     pub fn is_all_untried(&self) -> bool {
         none_was_tried(self.criteria.iter().map(|one| one.outcome))
     }
