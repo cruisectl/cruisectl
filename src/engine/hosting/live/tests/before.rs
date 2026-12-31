@@ -39,6 +39,10 @@ pub fn other_account() -> JiraAccount {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Claude Code works in a terminal there"
+)]
 async fn an_offer_has_the_repos_of_the_project_first_and_all_that_the_agent_is_told() {
     let stage = Stage::new().await;
     *stage.settings.lock().expect("no panic") = "
@@ -125,6 +129,20 @@ async fn the_form_says_if_a_branch_from_earlier_lacks_something_or_nobody_knows(
 const TWO: &str = "agents = [\"opencode: anthropic/claude-x\", \"claude\"]\n";
 
 #[tokio::test]
+#[cfg(target_os = "macos")]
+async fn the_form_begins_with_the_only_agent_that_can_start_on_macos() {
+    let repo = offered(TWO).await;
+    assert_eq!(ids(&repo), ["claude", "opencode"]);
+    assert_eq!(repo.agents[0].why_not, None);
+    let why = repo.agents[1].why_not.as_deref().expect("a reason");
+    assert!(why.contains("only Claude Code can work"), "{why}");
+}
+
+#[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Claude Code works in a terminal there"
+)]
 async fn the_form_begins_with_the_agent_that_the_settings_name() {
     let repo = offered(TWO).await;
     assert_eq!(ids(&repo), ["opencode", "claude"], "they name none");
@@ -165,6 +183,10 @@ async fn if_no_agent_can_start_the_form_says_why_the_named_one_can_not() {
 }
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Claude Code works in a terminal there"
+)]
 async fn folders_of_a_repo_that_name_different_agents_change_nothing_and_the_form_says_so() {
     let more = "[[repos]]\npath = \"~/api\"\ngithub = \"shop/billing-api\"\n";
     let both = format!("{TWO}agent = \"claude\"\n\n{more}{TWO}agent = \"opencode\"");
@@ -183,6 +205,10 @@ async fn folders_of_a_repo_that_name_different_agents_change_nothing_and_the_for
 }
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Claude Code works in a terminal there"
+)]
 async fn open_code_starts_with_the_model_of_the_settings() {
     let stage = Stage::new().await;
     let with = |model: &str| of_repo("").replace("claude", &format!("opencode: {model}"));
@@ -727,6 +753,10 @@ reviewer = \"opencode\"
 }
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Claude Code works in a terminal there"
+)]
 async fn codex_can_start_in_a_terminal_and_by_itself() {
     let stage = Stage::new().await;
     *stage.settings.lock().expect("no panic") = "
@@ -746,6 +776,10 @@ agents = [\"codex: gpt-6-sol\", \"claude\"]
 }
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Claude Code works in a terminal there"
+)]
 async fn antigravity_can_start_in_a_terminal_and_by_itself() {
     let stage = Stage::new().await;
     *stage.settings.lock().expect("no panic") = "
@@ -881,6 +915,10 @@ agents = [\"opencode: ollama/away\", \"claude\"]
 
 /// Before each start, Ollama is asked again. So this only informs.
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Claude Code works in a terminal there"
+)]
 async fn an_offer_says_what_is_known_about_models_on_this_computer() {
     let stage = Stage::new().await;
     *stage.settings.lock().expect("no panic") = LOCAL.into();
@@ -958,6 +996,10 @@ reviewer = \"claude\"
 ";
 
 #[tokio::test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "only Claude Code works in a terminal there"
+)]
 async fn what_an_agent_can_not_do_is_said_before_the_start() {
     let stage = Stage::new().await;
     *stage.settings.lock().expect("no panic") = DIFFERENT.into();
