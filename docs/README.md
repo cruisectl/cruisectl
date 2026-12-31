@@ -5,6 +5,7 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 ## Start
 
 - [Setup](setup.md): connect Jira and GitHub
+- [Windows](windows.md): install it in WSL, and what is different there
 - [First steps](first-steps.md): the demo, the first and the last line, and the mouse
 - [Keys and commands](keys.md): the most important keys, all commands, and keys of your own
 

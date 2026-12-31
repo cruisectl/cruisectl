@@ -94,6 +94,17 @@ Without `read:org`, cruisectl can't name a team that has to review. If you add a
 
 `cruisectl logout github` removes the token, and the saved pull requests and issues with it. A login of gh ends only with `gh auth logout`.
 
+### A login for Git
+
+To fetch and push, cruisectl uses the login that Git itself has, never your token. If `git push` works in a repo without asking for a password, there is nothing to do. If not, and the address of the repo begins with `https://`, let Git use the login of gh:
+
+```
+gh auth login
+gh auth setup-git
+```
+
+For an address that begins with `git@`, you need an [SSH key](https://docs.github.com/authentication/connecting-to-github-with-ssh).
+
 ## Issues on GitHub instead of Jira
 
 The stories can also come from issues on GitHub. Run `cruisectl setup` and choose "In issues on GitHub". It asks nothing about Jira. After your repos and [the login for GitHub](#connect-github), it asks for two things:
