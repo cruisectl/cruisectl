@@ -31,7 +31,7 @@ The data folder is open only to your user, but nothing in it is encrypted. It co
 - `read-only`: copies of files of pull requests that you opened in your editor. While the engine runs, it deletes them after about a day. All of them go when you run `cruisectl logout github`.
 - `trials`: pictures that an agent took while it [tried the app](try-the-app.md). They can show what your `copy_files` let the app show, so cruisectl doesn't send them to GitHub or Jira, and refuses a commit or a push with one of these files. It can't recognize one that an agent has changed first. If you open one, the program that your system uses for pictures gets it. They are deleted together with the work, and from then on cruisectl doesn't recognize a copy that is still on a branch.
 - `agent-temp` and `ai`: temporary files. If you use Copilot to write issues, its login can be in `ai/copilot`, or in your keyring.
-- `last-crash.json`: when and where in its code the window of cruisectl crashed the last time, and its version. It has no text from Jira, GitHub or an agent, and is only for [`cruisectl bug-report`](reference.md#report-a-problem).
+- `last-crash.json`: when and where in its code the window of cruisectl crashed the last time, and its version. It has no text from Jira, GitHub or an agent, and is only for [`cruisectl bug-report`](problems.md#report-a-problem).
 - `panes.json`: which panes you have open.
 - `ai-consents.json`: which AI may get your texts.
 - `ai-rejected.json`: titles that an AI suggested and you didn't want.
@@ -116,7 +116,7 @@ These are the services that agents reach:
 
 cruisectl adds a hidden mark with a random number to the issues, comments and logged time that it creates in Jira, and to comments that it edits. With it, cruisectl can find them again if the answer of Jira gets lost. Issues on GitHub and comments on them get no mark. If GitHub's answer gets lost, cruisectl looks for a new comment of yours with the same text, or for a new issue of yours with the same title and text.
 
-`cruisectl bug-report` shows you a [report about a problem](reference.md#report-a-problem) and sends nothing by itself. If you open the form with it, GitHub gets the report as part of the address, even if you don't submit the form. It only becomes public when you submit it.
+`cruisectl bug-report` shows you a [report about a problem](problems.md#report-a-problem) and sends nothing by itself. If you open the form with it, GitHub gets the report as part of the address, even if you don't submit the form. It only becomes public when you submit it.
 
 ## What each login can do
 

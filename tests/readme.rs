@@ -14,7 +14,9 @@ use cruisectl::ui::pane::way_out::WayOut;
 const README: &str = include_str!("../README.md");
 const SETUP: &str = include_str!("../docs/setup.md");
 const KEYS: &str = include_str!("../docs/keys.md");
+const FIRST_AGENT: &str = include_str!("../docs/first-agent.md");
 const REPOS: &str = include_str!("../docs/repos.md");
+const SETTINGS: &str = include_str!("../docs/settings.md");
 const STORIES: &str = include_str!("../docs/stories.md");
 const TERMINALS: &str = include_str!("../docs/terminals.md");
 
@@ -167,13 +169,49 @@ fn the_example_for_templates_works() {
 }
 
 #[test]
-fn the_example_for_agents_has_the_usual_branch_and_names_an_agent() {
+fn the_example_of_all_settings_works() {
     let home = tempfile::tempdir().expect("temp dir");
     fs::create_dir_all(home.path().join("work/web")).expect("create");
-    let text = block_with(REPOS, "branch =");
+    let config =
+        Config::parse(&example(SETTINGS, "# Settings"), Some(home.path())).expect("valid settings");
+    assert_eq!(config.repos[0].agents[0].name, "claude");
+    assert_eq!(config.of_loop.dollars, 10);
+
+    let text = example(FIRST_AGENT, "## 3. Say how the repo is tested");
     let config = Config::parse(&text, Some(home.path())).expect("valid settings");
-    assert_eq!(config.repos[0].branch, DEFAULT_BRANCH);
-    assert_eq!(config.repos[0].agent.as_deref(), Some("claude"));
+    assert_eq!(config.repos[0].test.as_deref(), Some("npm test"));
+
+    let branch = format!("| `branch` | The names of new branches | `\"{DEFAULT_BRANCH}\"` |");
+    assert!(SETTINGS.contains(&branch));
+}
+
+/// The names in the lists of settings that a check knows.
+fn known_settings(code: &str) -> Vec<String> {
+    let calls = code.split("self.unknown_fields(").skip(1);
+    let calls = calls.filter_map(|rest| rest.split(");").next());
+    let list = code.split("const FIELDS: ").skip(1);
+    let lists = calls.chain(list.filter_map(|rest| rest.split("];").next()));
+    let names = lists.flat_map(|list| list.split('"').skip(1).step_by(2));
+    names.map(str::to_string).collect()
+}
+
+#[test]
+fn the_page_of_settings_has_every_setting() {
+    let mut files = vec![PathBuf::from("src/config/check.rs")];
+    let checks = fs::read_dir("src/config/check").expect("the checks");
+    files.extend(checks.map(|file| file.expect("a file").path()));
+    let mut names = Vec::new();
+    for file in files {
+        names.extend(known_settings(&fs::read_to_string(file).expect("a check")));
+    }
+    assert!(names.len() > 50, "{names:?}");
+
+    // Nothing reads these two yet.
+    names.retain(|name| !["tidy", "tidy_topics"].contains(&name.as_str()));
+    for name in names {
+        let is_there = [format!("`{name}`"), format!("[{name}]")];
+        assert!(is_there.iter().any(|x| SETTINGS.contains(x)), "{name}");
+    }
 }
 
 #[test]
@@ -243,6 +281,93 @@ fn the_pages_have_no_notes_that_go_out_of_date() {
                     "{page}, line {number}, has \"{note}\", which is soon out of date. \
                      See \"Documentation\" in CONTRIBUTING.md."
                 );
+            }
+        }
+    }
+}
+
+/// Pages that still have paragraphs which are too long. Take a page off this list once it has none.
+const LONG_PAGES: [&str; 17] = [
+    "agent-in-a-terminal.md",
+    "agent-programs.md",
+    "architecture.md",
+    "data-and-access.md",
+    "first-steps.md",
+    "github-issues.md",
+    "keys.md",
+    "pipelines.md",
+    "pull-requests.md",
+    "reports.md",
+    "repos.md",
+    "setup.md",
+    "stories-with-ai.md",
+    "stories.md",
+    "terminals.md",
+    "try-the-app.md",
+    "work-folders.md",
+];
+
+/// The lines of a page with their numbers, without code.
+fn text_lines(page: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut is_code = false;
+    (1..).zip(page.lines()).filter(move |(_, line)| {
+        let is_fence = line.trim_start().starts_with("```");
+        is_code ^= is_fence;
+        !is_code && !is_fence
+    })
+}
+
+/// Nobody finds the usual way in a wall of text.
+#[test]
+fn no_paragraph_is_too_long() {
+    for page in pages() {
+        let text = fs::read_to_string(&page).expect("a page");
+        let mut lines = text_lines(&text).filter(|(_, line)| !line.starts_with('|'));
+        let long = lines.find(|(_, line)| line.split_whitespace().count() > 100);
+        let name = page.file_name().expect("a name").to_string_lossy();
+        if LONG_PAGES.contains(&name.as_ref()) {
+            assert!(long.is_some(), "take {name} off LONG_PAGES");
+        } else if let Some((number, _)) = long {
+            panic!(
+                "docs/{name}, line {number}, has more than 100 words. Make it shorter or a list. \
+                 See \"Documentation\" in CONTRIBUTING.md."
+            );
+        }
+    }
+}
+
+/// The end of a link to a heading, as GitHub makes it.
+fn anchor(heading: &str) -> String {
+    let name = heading.trim_start_matches('#').trim().to_lowercase();
+    let kept = name
+        .chars()
+        .filter(|x| x.is_alphanumeric() || " -_".contains(*x));
+    kept.map(|x| if x == ' ' { '-' } else { x }).collect()
+}
+
+#[test]
+fn links_to_headings_lead_to_one() {
+    let mut all = pages();
+    all.extend(["README.md", "CONTRIBUTING.md", "SECURITY.md"].map(PathBuf::from));
+    for page in all {
+        let text = fs::read_to_string(&page).expect("a page");
+        for (number, line) in text_lines(&text) {
+            for link in line.split("](").skip(1) {
+                let link = link.split(')').next().expect("a link");
+                let Some((file, end)) = link.split_once('#') else {
+                    continue;
+                };
+                if file.starts_with("http") {
+                    continue;
+                }
+                let target = match file {
+                    "" => page.clone(),
+                    file => page.with_file_name(file),
+                };
+                let target = fs::read_to_string(&target).expect("the linked page");
+                let mut headings = text_lines(&target).filter(|(_, line)| line.starts_with('#'));
+                let is_there = headings.any(|(_, heading)| anchor(heading) == end);
+                assert!(is_there, "{}, line {number}: {link}", page.display());
             }
         }
     }

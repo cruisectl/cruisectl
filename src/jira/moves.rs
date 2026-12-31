@@ -160,11 +160,16 @@ fn way(way: &Value, change: &StatusMove) -> Option<Way> {
     usable(way).filter(|way| change.to.contains(&way.to.id))
 }
 
-/// A looped way leads back to where the story is.
+/// Whether it leads anywhere now. A looped way leads back to where the story is. Jira
+/// sends that as `isLooped`, and its documentation calls it `looped`.
+pub(super) fn is_usable(way: &Value) -> bool {
+    let is_looped = way["isLooped"] == true || way["looped"] == true;
+    !is_looped && way["isAvailable"] != false
+}
+
 fn usable(way: &Value) -> Option<Way> {
     let to = status(&way["to"])?;
-    let is_usable = way["looped"] != true && way["isAvailable"] != false;
-    let id = text(&way["id"]).filter(|_| is_usable)?;
+    let id = text(&way["id"]).filter(|_| is_usable(way))?;
     Some(Way {
         name: text(&way["name"]).unwrap_or_else(|| format!("Way {id}")),
         id,
