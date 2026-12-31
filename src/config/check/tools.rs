@@ -6,6 +6,7 @@ use toml::de::DeTable;
 
 use super::Checker;
 use crate::config::expand_home;
+use crate::pty::OF_WINDOWS;
 
 /// Where programs keep logins and other secrets, below the home folder. It can't be
 /// complete. It is there for those who name a folder that is one too high.
@@ -101,6 +102,13 @@ impl Checker<'_> {
         }
         if self.home.is_some_and(|home| holds_logins(&path, home)) {
             return Err(HOLDS_LOGINS);
+        }
+        // Nothing of it would be there for them. On most systems, `/lib` leads to `/usr/lib`.
+        if [OF_WINDOWS, "/lib/wsl"]
+            .iter()
+            .any(|folder| path.starts_with(folder))
+        {
+            return Err(OF_THE_SYSTEM);
         }
         let is_in_home = homes.iter().any(|home| path.starts_with(home));
         if !is_in_home

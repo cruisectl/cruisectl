@@ -7,7 +7,7 @@ use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use super::super::own_sockets::are_possible;
-use super::super::sandbox::{OF_WINDOWS, SYSTEM};
+use super::super::sandbox::SYSTEM;
 use super::super::*;
 use super::fake::{Fake, SECRET, Shell, finish, has_sandbox, script, write};
 use super::outside::{not_its_own, picture};

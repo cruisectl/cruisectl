@@ -25,7 +25,7 @@ const MEMORY: &str = "2147483648";
 /// The programs of the system. Most of these are links into the first one.
 pub(super) const SYSTEM: [&str; 6] = ["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64"];
 /// WSL shows the drivers of Windows there, with programs that Linux would hand to Windows.
-pub(super) const OF_WINDOWS: &str = "/usr/lib/wsl";
+pub const OF_WINDOWS: &str = "/usr/lib/wsl";
 /// What programs need to know to start, to find servers and to trust them.
 const SETTINGS: [&str; 27] = [
     "/etc/alternatives",
