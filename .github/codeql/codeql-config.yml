@@ -1,0 +1,8 @@
+# Our tests are more than half of the code and never reach a user. Without them, the scan
+# takes a third less time. A part of the program with such a name would be left out too, so
+# a test in tests/architecture.rs finds it.
+paths-ignore:
+  - "tests"
+  - "**/tests/**"
+  - "**/tests.rs"
+  - "**/*_tests.rs"
