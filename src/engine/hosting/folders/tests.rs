@@ -40,7 +40,7 @@ mod half_merge;
 mod leftovers;
 mod live;
 mod logins;
-mod main_tests;
+mod on_main;
 // Such an agent works by itself, and that needs the sandbox of Linux.
 #[cfg(target_os = "linux")]
 mod make_fix;

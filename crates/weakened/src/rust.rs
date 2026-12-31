@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use super::collector::{Collector, WHOLE, first_and_last};
-use super::doc_tests::examples;
+use super::doc_examples::examples;
 use super::modules::Module;
 use super::names::is_of_tests;
 use super::reading::{About, Language, Mark, Place, Reading, Start, extension};
