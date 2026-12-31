@@ -5,7 +5,7 @@ use super::Live;
 use super::order::{Listed, RepoOrder};
 use super::prepare::preparing;
 use crate::agent::live::{Brief, INSTRUCTIONS, LiveError};
-use crate::agent::{check_model, check_terminal};
+use crate::agent::{StepRunner, check_model, check_terminal};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, MissingFolder, RepoConfig};
@@ -118,9 +118,15 @@ impl Engine {
         for repo in &mut repos {
             // Also one whose folder is missing.
             repo.asks_copilot &= !stays_here(&config, key);
-            if let Err(why) = host.runner.works_alone() {
-                for agent in &mut repo.agents {
-                    agent.by_itself = Err(format!("{why}."));
+            for agent in &mut repo.agents {
+                if let Ok(alone) = &agent.by_itself
+                    && let Err(why) = work_alone(
+                        &*host.runner,
+                        [&agent.id, &alone.reviewer.id],
+                        repo.prepare.tries_app,
+                    )
+                {
+                    agent.by_itself = Err(why);
                 }
             }
         }
@@ -444,6 +450,17 @@ fn alone(config: &Config, repo: &RepoConfig, story: &StoryKey, id: &str) -> Resu
         model: model_for(config, repo, Some(story), id)?,
         reviewer: review_after(config, repo, story, id)?,
     })
+}
+
+/// Why these agents can't work by themselves on this computer. `tries_app` is whether the repo has
+/// an app for them.
+pub(crate) fn work_alone(
+    runner: &dyn StepRunner,
+    ids: [&str; 2],
+    tries_app: bool,
+) -> Result<(), String> {
+    let mut programs = ids.into_iter().filter_map(program);
+    programs.try_for_each(|program| runner.works_alone(program, tries_app))
 }
 
 pub(super) fn program(id: &str) -> Option<Program> {

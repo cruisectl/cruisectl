@@ -2,7 +2,7 @@
 
 How much memory of your computer an agent, a setup and the tests may take, and what happens when it isn't enough.
 
-These limits need systemd for your user. Without it, nothing limits the memory, and the Agent tab says so.
+On Linux, these limits need systemd for your user. Without it, nothing limits the memory, and the Agent tab says so. [On macOS](macos.md#agents), cruisectl only looks once a second whether one run takes too much, and nothing limits all of them together.
 
 ## How much they get
 

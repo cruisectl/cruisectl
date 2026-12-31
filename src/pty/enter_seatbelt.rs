@@ -8,6 +8,7 @@ use std::sync::Arc;
 use super::StartError;
 use super::holder::Hold;
 use super::leftovers::{self, VARIABLE};
+use super::memory::most_on_macos;
 use super::network::{Direct, Network, Outside};
 use super::noted::ToNote;
 use super::own_git::OwnGit;
@@ -82,7 +83,7 @@ impl Plan {
         let most = if wanted.has_terminal {
             None
         } else {
-            Some(most_memory(wanted.most_memory)?)
+            Some(most_on_macos(wanted.most_memory)?)
         };
         let temp = places
             .temp
@@ -127,17 +128,4 @@ fn words_for(me: &Path) -> Vec<OsString> {
     [me.as_os_str(), "hold-sandbox".as_ref(), "--".as_ref()]
         .map(OsString::from)
         .into()
-}
-
-/// Half of the memory of this computer, unless the user wants something else.
-fn most_memory(wanted: Option<u64>) -> io::Result<u64> {
-    if let Some(wanted) = wanted {
-        return Ok(wanted);
-    }
-    let said = std::process::Command::new("/usr/sbin/sysctl")
-        .args(["-n", "hw.memsize"])
-        .env_clear()
-        .output()?;
-    let all = String::from_utf8_lossy(&said.stdout).trim().parse::<u64>();
-    all.map(|all| all / 2).map_err(io::Error::other)
 }

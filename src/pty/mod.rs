@@ -56,6 +56,7 @@ mod network;
 mod noted;
 mod output;
 mod own_git;
+mod own_home;
 mod own_sockets;
 mod piped;
 mod places;

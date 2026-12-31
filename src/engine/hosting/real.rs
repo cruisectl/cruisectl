@@ -11,7 +11,7 @@ use super::folders::{Beside, GitFolders};
 use super::live::{Live, NewSetup, SaveSetup, SaveYes, Yes};
 use super::sources::Now;
 use super::{Host, ReadSettings};
-use crate::agent::Runner;
+use crate::agent::{Runner, not_alone};
 use crate::config::edit::{allow_agent, save_setup};
 use crate::config::{Config, explain};
 use crate::engine::Engine;
@@ -123,7 +123,10 @@ pub(in crate::engine) fn settings_in(file: PathBuf, flags: String) -> ReadSettin
     Arc::new(move |are_there| match Config::load_if_there(&file) {
         Ok(Some(config)) => {
             were_there.store(true, Ordering::Relaxed);
-            Ok(config)
+            Ok(Config {
+                not_alone: not_alone(cfg!(target_os = "macos")),
+                ..config
+            })
         }
         Ok(None) if are_there || were_there.load(Ordering::Relaxed) => {
             let file = file.display();

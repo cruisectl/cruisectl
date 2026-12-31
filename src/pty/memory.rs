@@ -4,6 +4,7 @@
 
 use std::ffi::OsString;
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -111,11 +112,27 @@ pub(super) fn bus(env: &[(String, String)]) -> Variables {
 /// what [`Most`] gives, with what is free only if it `may_grow`. `None` if nothing limits it.
 /// This asks systemd, so it takes a moment.
 pub fn most_memory(env: &[(String, String)], wanted: Option<u64>, may_grow: bool) -> Option<u64> {
+    if cfg!(target_os = "macos") {
+        return most_on_macos(wanted).ok();
+    }
     let mut most = most_now(wanted)?;
     if !may_grow {
         most.free = 0;
     }
     find(&bus(env), most).map(|group| group.counted.most)
+}
+
+/// Half of the memory of this computer, unless the user wants something else.
+pub(super) fn most_on_macos(wanted: Option<u64>) -> io::Result<u64> {
+    if let Some(wanted) = wanted {
+        return Ok(wanted);
+    }
+    let said = std::process::Command::new("/usr/sbin/sysctl")
+        .args(["-n", "hw.memsize"])
+        .env_clear()
+        .output()?;
+    let all = String::from_utf8_lossy(&said.stdout).trim().parse::<u64>();
+    all.map(|all| all / 2).map_err(io::Error::other)
 }
 
 /// A group that may take only a part of the computer's memory, `wanted` in bytes or what

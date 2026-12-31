@@ -2,7 +2,7 @@
 
 An agent takes a story, plans and builds it, and opens a draft pull request. A second agent reviews the change. You decide whether it goes to your team: agents never merge.
 
-You can also [work with an agent in a terminal](agent-in-a-terminal.md). On macOS, that is [the only way](macos.md#agents) so far.
+You can also [work with an agent in a terminal](agent-in-a-terminal.md). On macOS, [only Claude Code](macos.md#agents) can be an agent so far.
 
 ## Hand over a story
 

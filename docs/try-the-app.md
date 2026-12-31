@@ -4,6 +4,8 @@ If a repo has a `start` in your settings, an agent also starts the app and tries
 
 That is the last look at a pull request of an agent [that works by itself](agents.md), after the checks, the reviews and your answers, because it takes the longest. Each new commit is tried again. After three trials, cruisectl asks you before the next one.
 
+This doesn't work on macOS yet. A `start` in the settings of a repo also keeps agents from [working by themselves there](macos.md#agents), so leave it out on a Mac.
+
 ## Set it up
 
 ```toml

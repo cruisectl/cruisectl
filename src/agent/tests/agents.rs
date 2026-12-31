@@ -5,11 +5,12 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::agent::agents::{Agent, agent_of, check_terminal_on};
+use crate::agent::agents::{Agent, agent_of, check_system, check_terminal_on};
 use crate::agent::home::{Folders, needs};
 use crate::agent::live::LiveError;
 use crate::agent::{
-    agent_programs, check_model, check_program, goes_on_in_terminal, price_of, receiver_of,
+    agent_programs, check_model, check_program, goes_on_in_terminal, not_alone, price_of,
+    receiver_of,
 };
 use crate::ai::Program;
 use crate::domain::Price;
@@ -47,7 +48,7 @@ fn only_copilot_can_not_work_in_a_terminal() {
 }
 
 #[test]
-fn only_claude_code_works_in_a_terminal_on_macos() {
+fn only_claude_code_is_an_agent_on_macos() {
     for program in agent_programs() {
         let expected = if program == Program::Claude {
             Ok(())
@@ -55,7 +56,12 @@ fn only_claude_code_works_in_a_terminal_on_macos() {
             Err(LiveError::NotOnMacos(program))
         };
         assert_eq!(check_terminal_on(true, program), expected);
+        assert_eq!(check_system(true, program), expected);
+        assert_eq!(check_system(false, program), Ok(()));
+        let is_out = not_alone(true).contains_key(program.command());
+        assert_eq!(is_out, program != Program::Claude);
     }
+    assert!(not_alone(false).is_empty());
 }
 
 /// The service of Claude Code is asked whose login a renewed one is. No key of another
