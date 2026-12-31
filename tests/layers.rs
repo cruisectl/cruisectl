@@ -9,6 +9,9 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 /// Where the crates begin whose files are in `src`.
 const TOPS: [&str; 2] = ["src/lib.rs", "src/rules.rs"];
 
+/// The crate of `src/rules.rs`. Its parts also have a path that begins with this.
+const RULES: &str = "cruisectl_domain";
+
 const PAGE: &str = include_str!("../docs/architecture.md");
 
 /// Steps in the wrong direction that are still there, each in one file. The page explains
@@ -128,7 +131,7 @@ impl Named {
                     }
                     rest = behind;
                 }
-                (TokenTree::Ident(word), _) if word == "crate" => {
+                (TokenTree::Ident(word), _) if word == "crate" || word == RULES => {
                     rest = self.follow(behind, &[]);
                 }
                 (TokenTree::Ident(word), _) if word == "super" => {
@@ -383,8 +386,13 @@ fn parts_in(code: &str) -> Vec<String> {
 
 #[test]
 fn a_part_is_found_wherever_it_is_named() {
-    let cases: [(&str, &[&str]); 18] = [
+    let cases: [(&str, &[&str]); 20] = [
         ("use crate::ports::Jira;", &["ports"]),
+        ("use cruisectl_domain::domain::Pr;", &["domain"]),
+        (
+            "fn a() { ::cruisectl_domain::{clean::b(), columns::c()} }",
+            &["clean", "columns"],
+        ),
         ("pub(crate) use crate::clean;", &["clean"]),
         (
             "fn a() { crate::engine::x(crate::git::y()) }",
@@ -448,7 +456,12 @@ fn what_is_only_for_tests_does_not_count() {
         "/// For tests.\nfn a<B, C>() { crate::ui::b() }",
         "#[must_use]\n#[inline]\nfn a() -> B<C, D> { crate::ui::b() }",
     ] {
-        for condition in ["test", "all(test, unix)", "all(\nunix,\ntest\n)"] {
+        for condition in [
+            "test",
+            "all(test, unix)",
+            "all(\nunix,\ntest\n)",
+            "any(test, feature = \"testing\")",
+        ] {
             let code = format!("#[cfg({condition})]\n{only_for_tests}\nuse crate::git;");
             assert_eq!(parts_in(&code), ["git"], "{code}");
             assert!(read(&code, &[]).modules.is_empty(), "{code}");
@@ -470,7 +483,13 @@ fn what_is_only_for_tests_does_not_count() {
 
 #[test]
 fn what_is_also_for_the_program_counts() {
-    for condition in ["not(test)", "any(test, unix)", "all(unix, not(test))"] {
+    for condition in [
+        "not(test)",
+        "any(test, unix)",
+        "all(unix, not(test))",
+        "feature = \"testing\"",
+        "any(test, feature = \"other\")",
+    ] {
         let code = format!("#[cfg({condition})] use crate::ui;");
         assert_eq!(parts_in(&code), ["ui"], "{code}");
     }

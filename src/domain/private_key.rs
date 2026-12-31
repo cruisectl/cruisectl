@@ -76,7 +76,7 @@ fn is_name(name: &str) -> bool {
 }
 
 /// Where the lines of a key begin that this text ends with. What follows is its last line.
-pub fn start_of_rest(text: &str) -> usize {
+pub(crate) fn start_of_rest(text: &str) -> usize {
     // The last line can stand in quotes, with some of the key before it.
     let mut start = text.trim_end_matches(is_key_sign).len();
     let line = text[..start].rfind('\n').map_or(0, |at| at + 1);
@@ -102,7 +102,7 @@ pub fn start_of_rest(text: &str) -> usize {
 
 /// Whether there is more than a key between its first and its last line. In a single line,
 /// that is a key without line breaks, or the middle of a sentence about these two.
-pub fn has_others(between: &str) -> bool {
+pub(crate) fn has_others(between: &str) -> bool {
     between.contains('\n') && !between.lines().all(can_be_of_key)
 }
 

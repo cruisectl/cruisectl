@@ -15,7 +15,7 @@ pub fn width(text: &str) -> usize {
 
 /// Most texts are. Each of these characters takes one column and depends on none around it,
 /// so nobody has to look at them one by one, which is slow.
-pub fn is_printable_ascii(text: &str) -> bool {
+pub(crate) fn is_printable_ascii(text: &str) -> bool {
     text.bytes().all(|byte| matches!(byte, b' '..=b'~'))
 }
 

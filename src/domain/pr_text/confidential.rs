@@ -241,7 +241,7 @@ pub fn all_code_without_secrets(texts: &[String]) -> (Vec<String>, bool) {
 
 /// Only without the private keys that go through several of these texts. Each still needs
 /// [`code_without_secrets`], which takes long for a whole log.
-pub fn lines_without_keys<'a>(texts: impl Iterator<Item = &'a str>) -> (Vec<String>, bool) {
+pub(crate) fn lines_without_keys<'a>(texts: impl Iterator<Item = &'a str>) -> (Vec<String>, bool) {
     let texts = texts.map(clean_but_tabs).collect();
     let (safe, has_more) = without_shared_keys(texts);
     // As for a single text.

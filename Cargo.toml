@@ -104,6 +104,11 @@ workspace = true
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
+# Finds what `cargo machete` misses: the files of `crates/domain` lie in `src`, so that
+# takes what the program uses for used there too.
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
