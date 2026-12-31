@@ -10,7 +10,7 @@
 //! the engine has crashed, everything ends.
 
 use std::ffi::OsString;
-use std::io::{self, ErrorKind, Read, Write, pipe, stdin, stdout};
+use std::io::{self, ErrorKind, Read, Write, pipe, stderr, stdin};
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt;
@@ -69,8 +69,8 @@ pub fn hold(command: &[OsString]) -> io::Result<i32> {
     }
     let input = match files.into_iter().next() {
         Some(file) => file,
-        // All of it is the terminal.
-        None => stdout().as_fd().try_clone_to_owned()?,
+        // The rest is the terminal.
+        None => stderr().as_fd().try_clone_to_owned()?,
     };
     engine.write_all(&[READY])?;
     let mut agent = Command::new(program)

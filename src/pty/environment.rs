@@ -98,6 +98,15 @@ pub(super) const CAREFUL_GIT: [(&str, &str); 5] = [
     ("GIT_CONFIG_VALUE_1", "false"),
 ];
 
+/// Where programs look for what the user has set.
+pub(super) const OF_HOME: [&str; 5] = [
+    "HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+];
+
 pub(super) type Variables = Vec<(String, String)>;
 
 /// What of these a program gets. An agent doesn't get those that say who commits, such as

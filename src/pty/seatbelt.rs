@@ -103,6 +103,14 @@ const FOR_ALL: &str = r#"(version 1)
   (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))
 "#;
 
+/// The name of the terminal of a program in its rules.
+const TERMINAL: &str = "TERMINAL";
+
+/// What comes before the other arguments, once the path of the terminal is known.
+pub(super) fn own_terminal(path: &str) -> [OsString; 2] {
+    ["-D".into(), format!("{TERMINAL}={path}").into()]
+}
+
 /// Where [`FOR_ALL`] lets programs be read, and where not.
 const SYSTEM: [&str; 7] = [
     "/usr",
@@ -190,6 +198,13 @@ impl Rules {
             rules.close(path);
         }
         Ok(rules)
+    }
+
+    /// Lets the program use the terminal that it runs in, which [`own_terminal`] names later.
+    pub fn open_own_terminal(&mut self) {
+        let rule =
+            format!("(allow file-read* file-write* file-ioctl (literal (param \"{TERMINAL}\")))");
+        self.line(&rule);
     }
 
     /// Whether this file can be read, which counts for where links lead to.

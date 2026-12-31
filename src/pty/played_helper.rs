@@ -2,6 +2,7 @@
 //! tests, one of its tests plays it.
 
 use std::ffi::OsString;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{hold, open_network, own_sockets};
@@ -45,12 +46,17 @@ pub(super) fn sockets() -> Vec<OsString> {
         .into()
 }
 
-/// The words that start the one that holds an agent on macOS.
-pub(super) fn holder() -> Vec<OsString> {
-    let test = format!("{PLAYERS}::plays_the_holder");
-    ["--ignored", "--exact", &test, "--"]
-        .map(OsString::from)
-        .into()
+/// The words that start `me` as the one that holds an agent on macOS. What a program with tests
+/// writes is kept away as above.
+pub(super) fn holder(me: &Path) -> Vec<OsString> {
+    let script = format!(
+        "exec 8>&1 >/dev/null
+         exec \"$0\" --ignored --exact {PLAYERS}::plays_the_holder -- /bin/bash -c \
+         'exec >&8 8>&-; exec \"$@\"' bash \"$@\""
+    );
+    let mut words = ["/bin/bash", "-c", &script].map(OsString::from).to_vec();
+    words.push(me.into());
+    words
 }
 
 static HAS_TESTS: AtomicBool = AtomicBool::new(cfg!(test));

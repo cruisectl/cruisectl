@@ -1,7 +1,8 @@
 //! Puts the sandbox of macOS around a program, with a way out and a holder.
 
+use std::ffi::OsString;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::StartError;
@@ -46,7 +47,10 @@ impl Plan {
         let port = direct.as_ref().map(|direct| direct.port);
         let programs = [self.program.as_path(), &holder];
         let rules = Rules::new(places, wanted.access, &programs, port);
-        let rules = rules.map_err(StartError::NoSandbox)?;
+        let mut rules = rules.map_err(StartError::NoSandbox)?;
+        if wanted.has_terminal {
+            rules.open_own_terminal();
+        }
         self.check(&|file| rules.sees(file), true)?;
         if let Some(direct) = direct {
             for (name, value) in direct.variables() {
@@ -57,8 +61,7 @@ impl Plan {
         }
 
         let mut arguments = rules.arguments();
-        arguments.push(holder.into());
-        arguments.extend(words_for_holder());
+        arguments.extend(words_for(&holder));
         arguments.push(self.program.clone().into());
         arguments.append(&mut self.arguments);
         self.arguments = arguments;
@@ -77,13 +80,15 @@ impl Plan {
     }
 }
 
-/// How this program is started as the holder. The command follows.
-fn words_for_holder() -> Vec<std::ffi::OsString> {
+/// How this program, `me`, is started as the holder. The command follows.
+fn words_for(me: &Path) -> Vec<OsString> {
     #[cfg(any(test, feature = "testing"))]
     if super::played_helper::is_needed() {
-        return super::played_helper::holder();
+        return super::played_helper::holder(me);
     }
-    ["hold-sandbox", "--"].map(Into::into).into()
+    [me.as_os_str(), "hold-sandbox".as_ref(), "--".as_ref()]
+        .map(OsString::from)
+        .into()
 }
 
 /// Half of the memory of this computer, unless the user wants something else.

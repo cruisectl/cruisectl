@@ -13,6 +13,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 const PAUSE: Duration = Duration::from_millis(20);
 
 struct Agent {
+    site: Site,
     child: Child,
     held: Held,
     /// The number of the program that it has left behind.
@@ -22,16 +23,16 @@ struct Agent {
 
 impl Agent {
     /// Starts this script, and waits until it has left a program behind.
-    fn new(site: &Site, script: &str) -> Self {
+    fn new(site: Site, script: &str) -> Self {
         Self::with(None, site, script)
     }
 
-    fn with(most: Option<u64>, site: &Site, script: &str) -> Self {
+    fn with(most: Option<u64>, site: Site, script: &str) -> Self {
         let mut hold = Hold::new(false, most).expect("a socket");
         let me = std::env::current_exe().expect("a path");
         let me = me.canonicalize().expect("a path");
         let mut command = site.command_of(&me, Access::Write, None);
-        command.arg(&me).args(played_helper::holder());
+        command.args(played_helper::holder(&me));
         command.args(["/bin/sh", "-c", &format!("{LEFT} && {script}")]);
         command.stdin(hold.socket().expect("the only one"));
         command.stdout(Stdio::null());
@@ -45,6 +46,7 @@ impl Agent {
             std::thread::sleep(PAUSE);
         }
         Self {
+            site,
             child,
             held,
             left: fs::read_to_string(left).expect("a number"),
@@ -81,7 +83,7 @@ fn ends_soon(id: &str) -> bool {
 #[test]
 #[ignore = "tries to break out, see above"]
 fn all_end_with_the_agent_and_its_result_stays() {
-    let mut agent = Agent::new(&Site::new(), "exit 3");
+    let mut agent = Agent::new(Site::new(), "exit 3");
     assert_eq!(agent.wait(), (true, Some(3)));
     assert!(!is_there(&agent.left));
 }
@@ -90,7 +92,7 @@ fn all_end_with_the_agent_and_its_result_stays() {
 #[ignore = "tries to break out, see above"]
 fn all_end_when_the_engine_says_so_or_is_gone() {
     let stubborn = "trap '' TERM HUP; sleep 100";
-    let mut agent = Agent::new(&Site::new(), stubborn);
+    let mut agent = Agent::new(Site::new(), stubborn);
     assert!(agent.end().0);
     assert!(!is_there(&agent.left));
 
@@ -99,7 +101,7 @@ fn all_end_when_the_engine_says_so_or_is_gone() {
         held,
         left,
         ..
-    } = Agent::new(&Site::new(), stubborn);
+    } = Agent::new(Site::new(), stubborn);
     drop(held);
     assert!(ends_soon(&left));
     child.wait().expect("should end");
@@ -111,8 +113,9 @@ fn all_end_when_the_engine_says_so_or_is_gone() {
 fn who_always_starts_again_is_ended_too() {
     let site = Site::new();
     fs::write(site.path("work/again"), "echo $$ >now; /bin/sh again &\n").expect("write");
-    let mut agent = Agent::new(&site, "/bin/sh again & sleep 100");
-    let now = || fs::read_to_string(site.path("work/now")).unwrap_or_default();
+    let mut agent = Agent::new(site, "/bin/sh again & sleep 100");
+    let now = agent.site.path("work/now");
+    let now = || fs::read_to_string(&now).unwrap_or_default();
     let first = now();
     std::thread::sleep(Duration::from_millis(300));
     assert_ne!(now(), first, "it proves nothing");
@@ -126,7 +129,7 @@ fn who_always_starts_again_is_ended_too() {
 #[test]
 #[ignore = "tries to break out, see above"]
 fn an_agent_that_ends_its_holder_is_noticed() {
-    let mut agent = Agent::new(&Site::new(), "kill -9 $PPID; sleep 100");
+    let mut agent = Agent::new(Site::new(), "kill -9 $PPID; sleep 100");
     assert_eq!(agent.wait(), (false, None));
     assert!(is_there(&agent.left));
     let _ = Command::new("/usr/bin/pkill")
@@ -141,7 +144,7 @@ fn who_takes_too_much_memory_together_is_ended() {
     let takes = "perl -e '$a .= qq(x) x 1_000_000 for 1..200; sleep 100'";
     let script = format!("({takes} &); {takes}");
     for (most, is_too_much) in [(100, true), (300, true), (2_000, false)] {
-        let mut agent = Agent::with(Some(most * 1_000_000), &Site::new(), &script);
+        let mut agent = Agent::with(Some(most * 1_000_000), Site::new(), &script);
         std::thread::sleep(Duration::from_secs(5));
         let has_ended = agent.child.try_wait().expect("should be told").is_some();
         assert_eq!(has_ended, is_too_much, "{most}");

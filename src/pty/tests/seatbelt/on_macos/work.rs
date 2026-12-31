@@ -87,13 +87,15 @@ async fn input_output_and_errors_are_kept_apart() {
 #[tokio::test]
 async fn it_has_its_folders_and_no_terminal() {
     let fake = Fake::new();
-    let script = "pwd -P; echo \"$TMPDIR\"; echo x >\"$TMPDIR/new\" && echo y >new; \
+    let script = "pwd -P; echo \"$TMPDIR\"; echo x >\"$TMPDIR/new\" && echo y >new && echo z >~/new; \
          [ -t 0 ] || [ -t 1 ] || [ -t 2 ] && echo terminal; \
          (true </dev/tty) 2>/dev/null && echo terminal; exit 0";
     let (text, errors, ended) = all_of(&begin(&fake, script)).await;
     let folders = format!("{}\n{}\n", fake.folder.display(), fake.temp.display());
     assert_eq!((text, ended), (folders, Ended::Code(0)), "{errors}");
-    assert!(fake.temp.join("new").exists() && fake.folder.join("new").exists());
+    for folder in [&fake.temp, &fake.folder, &fake.temp.join("home")] {
+        assert!(folder.join("new").exists(), "{}", folder.display());
+    }
 }
 
 #[tokio::test]

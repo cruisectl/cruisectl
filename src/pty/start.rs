@@ -16,7 +16,7 @@ use tokio::runtime::Handle;
 use super::child::Running;
 use super::crew::{Crew, Send};
 use super::enter_seatbelt::WantedInside;
-use super::environment::{CAREFUL_GIT, Variables, get, keep_path_out_of, passed, proxies};
+use super::environment::{CAREFUL_GIT, OF_HOME, Variables, get, keep_path_out_of, passed, proxies};
 use super::go_ahead::{GoAhead, NO_LOGIN};
 use super::helper::id_of;
 use super::holder::{Held, Hold};
@@ -26,6 +26,7 @@ use super::network::{Internet, Open, Outside, WayOut};
 use super::places::{Places, SHORT_TEMP, Wanted};
 use super::program::{check_interpreter, find};
 use super::sandbox::{self, MOST_TIME, Sandbox};
+use super::seatbelt::own_terminal;
 use super::starter::on_lasting_thread;
 use super::stop::Session;
 use super::{AgentHome, Launch, Limits, Size, StartError};
@@ -258,8 +259,15 @@ fn places_of(
         }
         // Nothing has another place there, and the way out comes later.
         Walls::Seatbelt => {
-            let temp = places.temp.iter().map(|temp| temp.display().to_string());
-            variables.extend(temp.map(|temp| ("TMPDIR".into(), temp)));
+            // Elsewhere, that of the user looks empty. Programs take an error there as a reason
+            // to stop.
+            variables.retain(|(name, _)| !OF_HOME.contains(&name.as_str()));
+            if let Some(temp) = &places.temp {
+                let home = temp.join("home");
+                std::fs::create_dir_all(&home)?;
+                variables.push(("HOME".into(), home.display().to_string()));
+                variables.push(("TMPDIR".into(), temp.display().to_string()));
+            }
             Vec::new()
         }
     };
@@ -341,6 +349,9 @@ fn open(
         size.columns.max(1),
     ))
     .map_err(plain)?;
+    if plan.hold.is_some() {
+        plan.arguments.splice(0..0, own_terminal(&name));
+    }
     let mut command = Command::new(plan.program)
         .args(plan.arguments)
         .current_dir(plan.folder)
