@@ -28,9 +28,11 @@ impl Stage {
         let copy = self.copy();
         write(&copy.home().join(".credentials.json"), &a_login("renewed"));
         let registry = Arc::clone(&self.people) as _;
+        let lock = copy.lock();
         let mut keeper = Keeper::new(copy, registry, Arc::default(), Duration::ZERO);
         keeper.look(false).await;
         assert_eq!(self.counts(), half_renewed("renewed"));
+        lock.let_go().expect("unlock");
     }
 
     fn user_logs_in(&self, name: &str) {
@@ -41,8 +43,16 @@ impl Stage {
     }
 
     fn crashed_with(&self, login: &str) {
-        write(&self.copy().home().join(".credentials.json"), login);
+        let copy = self.copy();
+        write(&copy.home().join(".credentials.json"), login);
+        crash(copy);
     }
+}
+
+/// The engine ended without ending this step.
+pub(super) fn crash(copy: StepCopy) {
+    copy.lock().let_go().expect("unlock");
+    drop(copy);
 }
 
 /// As after a crash of the engine.
@@ -61,7 +71,8 @@ async fn copies_that_nobody_ended_are_settled_at_the_next_start() {
         &a_login("renewed"),
     );
     let kept = running.home();
-    drop((old, renewed));
+    crash(old);
+    crash(renewed);
     write(&folders.steps.join("no folder"), "x");
 
     assert!(is_done(&stage.run(job()).await));
@@ -134,9 +145,11 @@ async fn a_renewal_is_told_also_if_the_engine_ends_after_it() {
         let login = copy.home().join(".credentials.json");
         write(&login, &a_login("renewed"));
         let registry = Arc::clone(&stage.people) as _;
+        let lock = copy.lock();
         let mut keeper = Keeper::new(copy, registry, Arc::default(), Duration::ZERO);
         keeper.look(false).await;
         write(&login, &later);
+        lock.let_go().expect("unlock");
         drop(keeper);
 
         stage.runner.settle_logins(Program::Claude).await;
@@ -161,7 +174,7 @@ async fn a_renewal_is_told_also_if_the_engine_ends_during_it() {
         if is_in_place {
             write(&stage.login(), &half_renewed("renewed"));
         }
-        drop(copy);
+        crash(copy);
 
         stage.runner.settle_logins(Program::Claude).await;
 
@@ -204,7 +217,7 @@ async fn nothing_is_told_about_a_login_that_no_longer_counts() {
     let left = StepCopy::left(&folders).expect("copies");
     assert_eq!(left.len(), 1);
     stage.user_logs_in("new");
-    drop(stage.copy());
+    crash(stage.copy());
 
     let registry = Arc::clone(&stage.people) as _;
     let settled = settle(left, &registry, &Arc::default()).await;
@@ -262,7 +275,7 @@ async fn what_can_not_be_looked_at_is_not_deleted() {
         }
         fs::create_dir(folder.join(name)).expect("create");
         if name != "lock" {
-            drop(copy);
+            crash(copy);
         }
         stage.runner.settle_logins(Program::Claude).await;
         assert!(folder.join("home").exists(), "{name}");
@@ -424,7 +437,7 @@ async fn a_copy_stays_until_it_is_noted_what_became_of_it() {
 #[tokio::test]
 async fn a_note_that_can_not_be_read_is_not_taken_for_a_good_login() {
     let stage = Stage::new();
-    drop(stage.copy());
+    crash(stage.copy());
     let note = stage.data.join("agent-homes/claude/about-login");
     write(&note, "something else");
     let logins = stage.runner.settle_logins(Program::Claude).await;
