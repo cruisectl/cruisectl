@@ -255,7 +255,7 @@ fn the_program_of_the_system_is_named_in_full() {
     assert_eq!(seatbelt::SANDBOX_EXEC, "/usr/bin/sandbox-exec");
 }
 
-/// There, it would end all programs of the user.
+/// There, only one of its two safeguards would be left.
 #[test]
 fn a_holder_notices_that_it_is_in_no_sandbox() {
     assert!(!holder::is_closed_off());
