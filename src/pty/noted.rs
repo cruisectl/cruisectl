@@ -196,7 +196,10 @@ fn entries(folder: &Path) -> io::Result<Option<Vec<PathBuf>>> {
             let paths = all.map(|entry| entry.map(|entry| entry.path()));
             paths.collect::<io::Result<_>>().map(Some)
         }
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        // The second one means that something else is where a folder above it would be.
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Ok(None)
+        }
         Err(error) => Err(error),
     }
 }
@@ -341,6 +344,15 @@ mod tests {
         assert!(!before.exists());
         state_of(&note).is_started().expect("should be written");
         assert!(site.may_run());
+    }
+
+    /// Whoever wants to start an agent hears more about that later.
+    #[test]
+    fn nothing_was_noted_where_no_folder_can_be() {
+        let site = Site::new();
+        fs::remove_dir_all(site.temps()).expect("delete");
+        fs::write(site.temps(), "").expect("write");
+        assert!(!site.may_run());
     }
 
     #[test]
