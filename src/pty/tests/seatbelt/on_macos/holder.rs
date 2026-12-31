@@ -163,7 +163,8 @@ fn an_agent_that_ends_its_holder_is_noticed() {
 #[ignore = "tries to break out, see above"]
 fn who_takes_too_much_memory_together_is_ended() {
     // The second limit is only too little for both together. One of them leaves its parents.
-    let takes = "perl -e '$a .= qq(x) x 1_000_000 for 1..200; sleep 100'";
+    // Growing a text can copy it without touching it, and macOS counts it only once it is read.
+    let takes = "perl -e '$a .= qq(x) x 1_000_000 for 1..200; $a =~ tr/x//; sleep 100'";
     let script = format!("({takes} &); {takes}");
     for (most, is_too_much) in [(100, true), (300, true), (2_000, false)] {
         let mut agent = Agent::with(Some(most * 1_000_000), Site::new(), &script);

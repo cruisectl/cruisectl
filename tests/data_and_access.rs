@@ -156,7 +156,7 @@ fn with_the_example_for_local_models_no_other_program_gets_anything() {
 #[test]
 fn the_page_has_the_words_with_which_the_form_says_who_gets_the_code() {
     let (_, part) = PAGE
-        .split_once("### Only models on your computer")
+        .split_once("## Only models on your computer")
         .expect("the part about models on this computer");
     let part = part.split_once("\n## ").map_or(part, |(part, _)| part);
     let form = include_str!("../src/ui/screens/start_agent/local.rs");

@@ -320,6 +320,21 @@ async fn its_commits_get_into_its_own_git_folder() {
     assert_eq!(commits(&fake.data()), "one\n");
 }
 
+/// Git hands its variables on, and what it starts can have a repo of its own.
+#[tokio::test]
+async fn a_test_that_git_starts_leaves_its_git_folder_alone() {
+    let fake = Fake::new();
+    let script = "echo two >new && git add new && git commit -qm two && echo 'set -e; mkdir \
+         \"$TMPDIR/new\"; cd \"$TMPDIR/new\"; git init -q; git -c user.name=a -c \
+         user.email=a@example.com commit -qm other --allow-empty; git log --format=%s' \
+         >\"$TMPDIR/test\" && git rebase -q --exec '/bin/sh \"$TMPDIR/test\"' HEAD~1";
+    let (text, errors, ended) = all_of(&begin(&fake, script)).await;
+    assert_eq!(ended, Ended::Code(0), "{text} {errors}");
+    assert!(text.contains("other"), "{text} {errors}");
+    let commits = fake.git(&fake.git, &["log", "--format=%s", "main"]);
+    assert_eq!(commits, "two\none\n");
+}
+
 #[tokio::test]
 async fn its_home_holds_what_belongs_to_it() {
     let fake = Fake::new();
@@ -351,7 +366,7 @@ async fn its_home_holds_what_belongs_to_it() {
         "cd '{}' && cat login && echo && cat settings history && ls hooks && \
          echo renewed >login && echo after >>history && echo one >projects/one && echo x >other || exit 1; \
          for change in 'echo x >settings' 'rm settings' 'mv settings a' 'echo x >hooks/x' 'rmdir hooks' \
-         'mv hooks a'; do (eval \"$change\") 2>/dev/null && echo \"$change\"; done; exit 0",
+         'mv hooks a' 'echo x >b && mv -f b settings' 'ln settings b && echo x >b'; do (eval \"$change\") 2>/dev/null && echo \"$change\"; done; exit 0",
         fake.login.display()
     );
     let piped = try_begin(&fake, &script, limits).expect("should start");

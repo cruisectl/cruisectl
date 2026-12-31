@@ -108,6 +108,9 @@ Use them if you like. Read, understand and test every line before you open the P
 - Say how it is, and leave it to users what they make of it.
 - Name a limit where users meet it, and change it together with the code.
 - The README stays short. Details go into `docs/`.
+- Begin a page with what it is for. Then comes the usual way, and after it the special cases, under headings of their own.
+- A paragraph has at most five sentences. A test refuses one with more than 100 words.
+- Leave out what the program says on the screen anyway, but keep every limit that matters for safety.
 
 ## Branches
 
