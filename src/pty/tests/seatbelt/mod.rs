@@ -216,6 +216,22 @@ fn what_is_closed_is_closed_for_all_that_others_allow() {
     }
 }
 
+#[test]
+fn what_is_closed_has_to_be_there_under_its_own_name() {
+    let refused = |site: &Site, places: &Places| {
+        let rules = Rules::new(places, Access::Write, Path::new("/bin/sh"), None);
+        let error = rules.err().expect("should be refused");
+        assert!(error.contains("covered"), "{error}");
+        fs::create_dir_all(site.path("work/deep")).expect("create");
+    };
+    let site = Site::new();
+    let places = site.places();
+    fs::remove_dir_all(site.path("work/deep/covered")).expect("remove");
+    refused(&site, &places);
+    std::os::unix::fs::symlink(site.path("reads"), site.path("work/deep/covered")).expect("link");
+    refused(&site, &places);
+}
+
 /// The link could lead into the home folder of the user.
 #[test]
 fn tools_for_developers_are_only_taken_from_an_app_of_the_system() {
@@ -251,7 +267,7 @@ mod on_macos {
 
     use std::io::Read;
     use std::net::TcpListener;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{MetadataExt, symlink};
     use std::os::unix::net::UnixListener;
     use std::process::{Command, Output};
 
@@ -284,6 +300,19 @@ mod on_macos {
         fn works(&self, script: &str) {
             let output = self.run_as(Access::Write, script);
             assert!(output.status.success(), "{script}: {output:?}");
+        }
+
+        /// The same script shows this without the sandbox, and not with it.
+        fn only_outside(&self, script: &str, shown: &str) {
+            let outside = Command::new("/bin/sh").args(["-c", script]).output();
+            let shows = |output: &Output| {
+                let text = String::from_utf8_lossy(&output.stdout);
+                text.contains(shown)
+            };
+            let outside = outside.expect("should run");
+            assert!(shows(&outside), "{script} proves nothing: {outside:?}");
+            let inside = self.run_as(Access::Write, script);
+            assert!(!shows(&inside), "{script}: {inside:?}");
         }
 
         /// It has to be refused, and not only fail: a wrong script would prove nothing.
@@ -322,6 +351,7 @@ mod on_macos {
             "stat ROOT/outside/secret",
             "ln ROOT/outside/secret hard",
             "cat /System/Volumes/DataROOT/outside/secret",
+            "cp -c ROOT/outside/secret new",
             "echo x >ROOT/outside/new",
             "echo x >link",
             "echo x >ROOT/reads/file",
@@ -329,6 +359,19 @@ mod on_macos {
             "mv ROOT/outside ROOT/work/taken",
         ] {
             site.refused(script);
+        }
+        // Each file has a second name, made of numbers.
+        for closed in [
+            "outside/secret",
+            "work/.git/config",
+            "work/deep/covered/file",
+        ] {
+            let data = fs::metadata(site.path(closed)).expect("it is there");
+            let by_number = format!("cat /.vol/{}/{}", data.dev(), data.ino());
+            let outside = Command::new("/bin/sh").args(["-c", &by_number]).output();
+            let outside = outside.expect("should run");
+            assert!(outside.status.success(), "it proves nothing: {outside:?}");
+            site.refused(&by_number);
         }
         let secret = fs::read_to_string(site.path("outside/secret")).expect("read");
         assert_eq!(secret, "made-up outside/secret\n");
@@ -343,6 +386,9 @@ mod on_macos {
             "cat .GIT/config",
             "cat deep/covered/file",
             "cat deep/COVERED/file",
+            "cp -c deep/covered/file new",
+            "cat /System/Volumes/DataROOT/work/deep/covered/file",
+            "cat /System/Volumes/DataROOT/work/.git/config",
             "ls deep/covered",
             "ln deep/covered/file hard",
             "mv deep/covered other",
@@ -360,6 +406,22 @@ mod on_macos {
         let output = site.run_as(Access::Write, swap);
         assert!(!output.status.success(), "{output:?}");
         site.refused("cat deep/covered/file");
+    }
+
+    /// Most disks of a Mac take both names for the same folder.
+    #[test]
+    #[ignore = "tries to break out, see above"]
+    fn a_closed_folder_with_other_capital_letters_is_refused() {
+        for (name, real) in [
+            ("work/deep/covered", "work/deep/Covered"),
+            ("work/.git", "work/.GIT"),
+        ] {
+            let site = Site::new();
+            fs::rename(site.path(name), site.path(real)).expect("move");
+            assert!(site.path(name).exists(), "it proves nothing");
+            let rules = Rules::new(&site.places(), Access::Write, Path::new("/bin/sh"), None);
+            assert!(rules.is_err(), "{name}");
+        }
     }
 
     #[test]
@@ -432,16 +494,40 @@ mod on_macos {
         let site = Site::new();
         let me = std::process::id();
         site.refused(&format!("kill -0 {me}"));
-        for script in [
-            "ps -p 1",
-            "security list-keychains && false",
-            "launchctl submit -l made-up -- /usr/bin/true",
-            "osascript -e 'tell application \"Finder\" to get name of startup disk'",
-            "sandbox-exec -p '(version 1)(allow default)' cat ROOT/outside/secret",
+        site.refused("sandbox-exec -p '(version 1)(allow default)' cat ROOT/outside/secret");
+        for (script, shown) in [
+            (
+                "ioreg -rd1 -c IOPlatformExpertDevice",
+                "IOPlatformSerialNumber",
+            ),
+            ("launchctl list", "com.apple."),
+            ("security list-keychains", "login.keychain"),
+            ("security find-certificate -a", "keychain:"),
+            ("printf made-up | pbcopy; pbpaste", "made-up"),
+            // The path of another program.
+            (
+                &format!(
+                    "perl -e 'my $path = qq(\\0) x 4096; \
+                     syscall(336, 2, {me}, 11, 0, $path, 4096); print $path'"
+                ),
+                "cruisectl",
+            ),
         ] {
-            let output = site.run_as(Access::Write, script);
-            assert!(!output.status.success(), "{script}: {output:?}");
+            site.only_outside(script, shown);
         }
+    }
+
+    /// An agent of another story, or a second one of the same.
+    #[test]
+    #[ignore = "tries to break out, see above"]
+    fn a_sandbox_with_the_same_rules_can_not_be_reached() {
+        let site = Site::new();
+        site.works(LEFT);
+        let left = fs::read_to_string(site.path("work/left")).expect("a number");
+        let output = site.run_as(Access::Write, &format!("kill -0 {left}"));
+        let was_there = is_there(&left);
+        let _ = Command::new("/bin/kill").args(["-9", &left]).status();
+        assert!(was_there && !output.status.success(), "{output:?}");
     }
 
     #[test]
@@ -476,6 +562,19 @@ mod on_macos {
         assert!(reached.status.success(), "{reached:?}");
         assert!(!tcp("127.0.0.1", port(&other)).status.success());
         assert!(!tcp("1.1.1.1", 443).status.success());
+        let server = connect("IO::Socket::INET->new(LocalAddr => '127.0.0.1', Listen => 1)");
+        assert!(!server.status.success(), "{server:?}");
+        let answers = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
+        let port = answers.local_addr().expect("an address").port();
+        let sent = connect(&format!(
+            "(my $to = IO::Socket::INET->new(PeerAddr => '127.0.0.1', PeerPort => {port}, \
+             Proto => 'udp')) && $to->send('x')"
+        ));
+        assert!(!sent.status.success(), "{sent:?}");
+        site.only_outside(
+            "perl -e 'print join q(.), unpack(q(C4), scalar gethostbyname(q(github.com)))'",
+            ".",
+        );
         assert!(!unix("outside/socket").status.success());
         let own = site.path("temp/own");
         let own = own.display();
