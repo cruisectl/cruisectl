@@ -13,7 +13,7 @@ You need Rust and Apple's command line tools, which `xcode-select --install` get
 The agent runs in the sandbox of macOS. As on Linux, it changes only its work folder, sees neither the rest of your home folder nor your keychain, and reaches only the service of its AI and the servers you allow. [What agents can read, change and reach](data-and-access.md#what-agents-can-read-change-and-reach) has the details. These things are weaker or different:
 
 - **Memory:** macOS has no fixed limit for it. cruisectl looks once a second and ends a setup that takes too much. Before that, a fast one can slow down your Mac. As on Linux, nothing limits an agent in a terminal, since you sit beside it.
-- **Servers on your Mac:** they are closed to the agent and to what it runs, because the sandbox can't tell its own servers from yours. So tests that start a server on `localhost` fail in there. In a repo with a `local_port`, no agent starts.
+- **Servers on your Mac:** they are closed to the agent and to what it runs, because the sandbox can't tell its own servers from yours. So tests that start a server on `localhost` fail in there, and in a repo with a `local_port`, no agent starts. `localhost_on_macos = true` in the settings of the repo opens `localhost`. **The agent then reaches all servers on your Mac**, for example a database, the interface of another program, or a proxy that leads to the internet. So use it only if nothing important runs there without a password.
 - **Other programs:** the agent can find out which process numbers are in use, but not what runs there.
 - **Homebrew:** the agent can read and run what is in `/opt/homebrew`.
 

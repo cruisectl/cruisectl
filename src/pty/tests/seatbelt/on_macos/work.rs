@@ -231,6 +231,29 @@ async fn one_that_needs_a_server_of_this_computer_is_refused() {
     assert!(matches!(result.err(), Some(StartError::NoSandbox(_))));
 }
 
+/// Both ends are in the sandbox. The repo has asked for that.
+#[tokio::test]
+async fn it_can_test_a_server_of_its_own_if_localhost_is_open() {
+    let script = "perl -MIO::Socket::INET -e '
+        my $server = IO::Socket::INET->new(Listen => 1, LocalAddr => q(127.0.0.1))
+            or die qq(no server: $!);
+        my $port = $server->sockport;
+        if (!fork) { my $guest = $server->accept; print $guest qq(hello\\n); exit }
+        my $guest = IO::Socket::INET->new(PeerAddr => q(127.0.0.1), PeerPort => $port)
+            or die qq(no way: $!);
+        print <$guest>; wait'";
+    for (is_open, port) in [(false, None), (true, None), (true, Some(5432))] {
+        let fake = Fake::new();
+        let mut limits = fake.agent_with(&[], port);
+        if let Limits::Agent { network, .. } = &mut limits {
+            network.open_localhost = is_open;
+        }
+        let piped = try_begin(&fake, script, limits).expect("should start");
+        let all = all_of(&piped).await;
+        assert_eq!(all.0 == "hello\n", is_open, "{all:?}");
+    }
+}
+
 #[tokio::test]
 async fn too_much_memory_is_told() {
     let fake = Fake::new();

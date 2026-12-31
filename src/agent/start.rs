@@ -217,6 +217,7 @@ impl Runner {
             hosts,
             local_port: local_port.filter(|_| job.rights == Rights::Try),
             model,
+            open_localhost: place.network.open_localhost && job.rights != Rights::Read,
         };
         let limits = place.limits(Some(home), access, network);
         let launch = self.launch(program, args, place, limits);

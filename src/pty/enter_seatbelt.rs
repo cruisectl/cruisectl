@@ -36,10 +36,18 @@ impl Plan {
             hosts,
             local_port,
             model,
+            open_localhost,
         } = wanted.network;
-        // There, localhost is that of the user with all of its servers.
-        if local_port.is_some() || model.is_some() {
-            let why = "no server of this computer can be reached from it on macOS yet.";
+        // There, localhost is that of the user with all of its servers, so one port alone would
+        // look safer than it is: nobody else could start a server at another one.
+        if local_port.is_some() && !open_localhost {
+            let why = "on macOS, a server of this computer can only be reached with \
+                       `localhost_on_macos = true` in the settings of the repo. The agent then \
+                       reaches all others too.";
+            return Err(StartError::NoSandbox(why.into()));
+        }
+        if model.is_some() {
+            let why = "a model on this computer can't be reached from it on macOS yet.";
             return Err(StartError::NoSandbox(why.into()));
         }
         if let Some(home) = &places.agent_home {
@@ -56,6 +64,9 @@ impl Plan {
         let mut rules = rules.map_err(StartError::NoSandbox)?;
         if wanted.has_terminal {
             rules.open_own_terminal();
+        }
+        if open_localhost {
+            rules.open_localhost();
         }
         if let Some(git) = &git {
             rules.show(git.folder());

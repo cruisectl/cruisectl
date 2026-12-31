@@ -24,6 +24,7 @@ impl Checker<'_> {
             hosts,
             local_port: self.local_port(repo),
             model: None,
+            open_localhost: self.flag(repo, "localhost_on_macos", false),
         }
     }
 

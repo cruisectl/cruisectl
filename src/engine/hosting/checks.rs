@@ -564,6 +564,7 @@ fn settings_of_run(config: &Config, repo: &RepoConfig) -> String {
         "tools": tools,
         "package_servers": repo.network.hosts,
         "local_port": repo.network.local_port,
+        "localhost_on_macos": repo.network.open_localhost,
     })
     .to_string()
 }

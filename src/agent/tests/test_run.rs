@@ -273,6 +273,7 @@ async fn tests_reach_what_the_settings_name_and_say_what_they_miss() {
         hosts: vec![HOST.into()],
         local_port: Some(port),
         model: None,
+        open_localhost: false,
     };
     let command = [
         ask(HOST, HOST),

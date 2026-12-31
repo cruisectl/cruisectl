@@ -400,6 +400,7 @@ async fn an_agent_reaches_its_service_and_not_much_else() {
         hosts: vec![HOST.into()],
         local_port: Some(port),
         model: None,
+        open_localhost: false,
     };
     for (rights, reached) in [(Rights::Write, 3), (Rights::Read, 2)] {
         let mut job = job();

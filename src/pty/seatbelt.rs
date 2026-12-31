@@ -226,6 +226,12 @@ impl Rules {
         Ok(rules)
     }
 
+    /// Lets the program start servers on localhost, and reach all that are there.
+    pub fn open_localhost(&mut self) {
+        self.line("(allow network-bind network-inbound (local ip \"localhost:*\"))");
+        self.line("(allow network-outbound (remote ip \"localhost:*\"))");
+    }
+
     /// Lets the program use the terminal that it runs in, which [`own_terminal`] names later.
     pub fn open_own_terminal(&mut self) {
         let rule =

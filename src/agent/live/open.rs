@@ -198,6 +198,7 @@ impl Runner {
         // The port of this computer is only for tests, as with an agent that works by
         // itself.
         network.hosts.extend_from_slice(&place.network.hosts);
+        network.open_localhost = place.network.open_localhost;
         let limits = place.limits(Some(home), Access::Write, network);
         let arguments = arguments.into_iter().map(OsString::from).collect();
         Ok(self.launch(program, arguments, place, limits))

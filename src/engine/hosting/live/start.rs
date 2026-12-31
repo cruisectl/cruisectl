@@ -360,8 +360,9 @@ fn session_of(agent: &AgentKind, runs: Runs, launch: Launch, size: Size) -> NewS
 }
 
 /// Neither their order nor a double one matters.
-fn servers(network: &Network) -> BTreeSet<&str> {
-    network.hosts.iter().map(String::as_str).collect()
+fn servers(network: &Network) -> (BTreeSet<&str>, bool) {
+    let hosts = network.hosts.iter().map(String::as_str);
+    (hosts.collect(), network.open_localhost)
 }
 
 fn with(first: String, more: impl IntoIterator<Item = String>) -> String {
