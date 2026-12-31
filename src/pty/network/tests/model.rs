@@ -122,6 +122,7 @@ impl Way {
             patience,
             quiet,
             shared: Arc::new(Semaphore::new(100)),
+            login: None,
         };
         let listeners = Listeners {
             proxy,

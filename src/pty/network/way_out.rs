@@ -45,8 +45,8 @@ pub(in crate::pty) struct WayOut {
 
 /// The way is open as long as this is there.
 pub(in crate::pty) struct Open {
-    _end: oneshot::Sender<()>,
-    refusals: Refusals,
+    pub(super) _end: oneshot::Sender<()>,
+    pub(super) refusals: Refusals,
 }
 
 impl Open {
@@ -89,6 +89,8 @@ impl WayOut {
             patience: proxy::PATIENCE,
             quiet: proxy::QUIET,
             shared: places::shared(),
+            // Nobody outside the sandbox can reach the proxy.
+            login: None,
         };
         let way = Self {
             rules,
