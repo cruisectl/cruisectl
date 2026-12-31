@@ -6,7 +6,9 @@
 //! for its next step, lies on top of it.
 
 use std::fmt;
-use std::fs::File;
+use std::fs::{self, File};
+use std::io::{self, ErrorKind};
+use std::os::unix::fs::symlink;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
@@ -156,6 +158,38 @@ impl AgentHome {
         })
     }
 
+    /// Puts all in its place where nothing can be shown on top of something else. Only for a
+    /// home that was made for this start, which no agent has seen yet.
+    pub(super) fn lay_out(&self) -> Result<(), String> {
+        if !self.elsewhere.is_empty() || self.starts_in.is_some() {
+            return Err("this program can't run in the sandbox of macOS yet.".into());
+        }
+        let lay_out = || {
+            for (name, own) in &self.own {
+                let place = self.folder.join(name);
+                // It never deletes what somebody has written.
+                if place.is_dir() {
+                    fs::remove_dir(&place)?;
+                } else if place.metadata()?.len() == 0 {
+                    fs::remove_file(&place)?;
+                }
+                symlink(own, &place)?;
+            }
+            for (name, file) in &self.fixed {
+                fs::write(self.folder.join(name), fs::read(file)?)?;
+            }
+            for name in &self.empty {
+                if fs::read_dir(self.folder.join(name))?.next().is_some() {
+                    return Err(ErrorKind::DirectoryNotEmpty.into());
+                }
+            }
+            Ok(())
+        };
+        lay_out().map_err(|error: io::Error| {
+            format!("the home of the agent can't be prepared: {}.", error.kind())
+        })
+    }
+
     /// `bwrap` would follow a link in the place where it mounts something.
     fn check_place(&self, name: &str, is_folder: bool) -> Result<(), String> {
         let mut parts = Path::new(name).components();
@@ -192,5 +226,68 @@ impl AgentHome {
     pub(super) fn written(&self) -> impl Iterator<Item = &PathBuf> {
         let own = self.own.iter().map(|(_, path)| path);
         std::iter::once(&self.folder).chain(own)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::TempDir;
+
+    use super::*;
+
+    fn home(folder: &TempDir) -> AgentHome {
+        let path = |name: &str| folder.path().join(name);
+        for name in ["home/projects", "home/hooks", "own"] {
+            fs::create_dir_all(path(name)).expect("create");
+        }
+        for name in ["home/history", "home/settings", "history"] {
+            fs::write(path(name), "").expect("write");
+        }
+        fs::write(path("settings"), "ours").expect("write");
+        AgentHome {
+            own: vec![("projects", path("own")), ("history", path("history"))],
+            empty: vec!["hooks"],
+            fixed: vec![("settings", path("settings"))],
+            ..AgentHome::new(path("home"))
+        }
+    }
+
+    #[test]
+    fn everything_is_in_its_place_without_mounts() {
+        let folder = TempDir::new().expect("a folder");
+        let home = home(&folder);
+
+        home.lay_out().expect("should work");
+
+        let link = |name: &str| fs::read_link(home.folder.join(name)).expect("a link");
+        assert_eq!(link("projects"), folder.path().join("own"));
+        assert_eq!(link("history"), folder.path().join("history"));
+        let settings = home.folder.join("settings");
+        assert!(settings.symlink_metadata().expect("there").is_file());
+        assert_eq!(fs::read_to_string(settings).expect("read"), "ours");
+    }
+
+    #[test]
+    fn nothing_that_somebody_wrote_is_deleted_or_used() {
+        for name in ["projects/new", "history", "hooks/new"] {
+            let folder = TempDir::new().expect("a folder");
+            let home = home(&folder);
+            let written = home.folder.join(name);
+            fs::write(&written, "made up").expect("write");
+
+            assert!(home.lay_out().is_err(), "{name}");
+            assert_eq!(fs::read_to_string(written).expect("read"), "made up");
+        }
+    }
+
+    #[test]
+    fn a_home_with_files_elsewhere_is_refused() {
+        let folder = TempDir::new().expect("a folder");
+        let mut elsewhere = home(&folder);
+        elsewhere.elsewhere = vec![("/etc/made-up".into(), folder.path().join("settings"))];
+        assert!(elsewhere.lay_out().is_err());
+        let mut starts = home(&folder);
+        starts.starts_in = Some(folder.path().join("empty"));
+        assert!(starts.lay_out().is_err());
     }
 }

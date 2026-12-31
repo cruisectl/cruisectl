@@ -54,6 +54,7 @@ mod leftovers;
 mod memory;
 mod network;
 mod output;
+mod own_git;
 mod own_sockets;
 mod piped;
 mod places;
