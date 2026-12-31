@@ -70,6 +70,13 @@ impl HomeLock {
     pub fn new(file: File) -> Self {
         Self(Arc::new(file))
     }
+
+    /// As if all that have it had ended. Closing the file isn't enough beside other tests: a
+    /// program that one of them just starts has a copy of it for a moment.
+    #[cfg(test)]
+    pub fn let_go(&self) -> std::io::Result<()> {
+        self.0.unlock()
+    }
 }
 
 /// Another one of the same file is another lock.
