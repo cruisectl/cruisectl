@@ -296,7 +296,8 @@ fn profile(path: &Path) -> io::Result<Vec<u8>> {
         .args(["-convert", "json", "-o", "-", "-"])
         .env_clear();
     command.stdin(plain::open(path)?).stderr(Stdio::null());
-    let output = command.output()?;
+    // Without this program, the profile is there all the same.
+    let output = command.output().map_err(io::Error::other)?;
     if output.status.success() {
         Ok(output.stdout)
     } else {
