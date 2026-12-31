@@ -97,7 +97,7 @@ Every agent runs in a sandbox. On Linux, that needs bubblewrap, and [on macOS](m
 |---|---|
 | **Reads** | [The story](#what-an-agent-gets-of-a-story). All files in its work folder, also those that Git ignores. The whole history of the repo with all branches, and the names and email addresses that your commits there carry. The programs of your system, some files in `/etc`, and the folders you name under `tools` |
 | **Changes** | Its work folder, a Git folder of its own and its temporary files |
-| **Reaches** | [The service of its AI](#the-services-of-agents), or one model of Ollama on your computer, and the servers you name under `package_servers`. On macOS, `localhost_on_macos` also [opens all servers on your Mac](macos.md#agents) |
+| **Reaches** | [The service of its AI](#the-services-of-agents), or one model of Ollama on your computer, and the servers you name under `package_servers`. On macOS, `localhost_on_macos` also [opens all servers on your Mac, and theirs to your network](macos.md#agents) |
 | **Doesn't see** | The rest of your home folder, your SSH keys, your keyring, your Jira and GitHub tokens, the other programs that are running, their Unix sockets, such as the one of Docker, and your local network |
 
 An agent can read its own login, because it needs it to work. cruisectl keeps its file tools away from it, but a command that the agent runs can still read it.
