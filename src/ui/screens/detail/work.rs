@@ -12,7 +12,9 @@ use super::overview::draw_page_steps;
 use super::past::{draw_steps, draw_tries};
 use super::shorten::Long;
 use super::test_output;
-use super::words::{NO_MEMORY_LIMIT, POINT, age, ago, count, duration, price, work_mark};
+use super::words::{
+    NO_MEMORY_LIMIT, POINT, age, ago, count, duration, how_tests_ended, price, work_mark,
+};
 use super::{Context, PageStep};
 use crate::clean::in_one_line;
 use crate::domain::half_merge::MergeAt;
@@ -605,20 +607,12 @@ fn draw_title(doc: &mut Doc, title: &str, when: &str, command: Option<&str>) {
 
 fn draw_result(doc: &mut Doc, tests: &SeenTests) {
     let theme = doc.theme;
-    let (sign, text, tone) = match tests.how {
-        TestsEnd::Passed => (signs::DONE, "passed".into(), Tone::Good),
-        TestsEnd::Code(code) => {
-            let text = format!("failed with exit code {code}");
-            (signs::FAILED, text, Tone::Bad)
-        }
-        TestsEnd::Signal if tests.is_setup => {
-            (signs::FAILED, "was ended from outside".into(), Tone::Bad)
-        }
-        TestsEnd::Signal => (signs::FAILED, "were ended from outside".into(), Tone::Bad),
-        TestsEnd::TimeUp => (signs::FAILED, "took too long".into(), Tone::Bad),
-        TestsEnd::OutOfMemory(_) => (signs::LOOK, "ran out of memory".into(), Tone::Ask),
-        TestsEnd::NotRun => (signs::LOOK, "didn't start".into(), Tone::Ask),
+    let (sign, tone) = match tests.how {
+        TestsEnd::Passed => (signs::DONE, Tone::Good),
+        TestsEnd::Code(_) | TestsEnd::Signal | TestsEnd::TimeUp => (signs::FAILED, Tone::Bad),
+        TestsEnd::OutOfMemory(_) | TestsEnd::NotRun => (signs::LOOK, Tone::Ask),
     };
+    let text = how_tests_ended(tests.how, tests.is_setup);
     let sign = Span::styled(format!("{sign} "), theme.sign(tone));
     doc.line(vec![sign, Span::styled(text, theme.word(tone))]);
 }

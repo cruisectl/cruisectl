@@ -17,12 +17,11 @@ use crate::domain::rule::{
 };
 use crate::domain::{BAR, Subject};
 use crate::ui::hits::RuleRow;
-use crate::ui::notices::LARGER_WINDOW;
 use crate::ui::screens::View;
 use crate::ui::screens::above::draw_texts_above;
 use crate::ui::screens::looks::place;
 use crate::ui::screens::table::{Column, Table};
-use crate::ui::screens::words::{ago, count};
+use crate::ui::screens::words::{LARGER_WINDOW, ago, count};
 use crate::ui::signs::LOOK;
 use crate::ui::text::{chop, clean, width, wrap, wrapped};
 use crate::ui::theme::Theme;

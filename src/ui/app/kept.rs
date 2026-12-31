@@ -186,3 +186,19 @@ impl App {
         self.asked.iter().any(Asked::is_saving) || self.posts.is_saving()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_is_saved_again_after_a_pause_or_when_the_clock_goes_back() {
+        let saved = Timestamp::UNIX_EPOCH + SignedDuration::from_hours(2);
+        let after = |millis| is_soon(saved, saved + SignedDuration::from_millis(millis));
+
+        assert!(after(0));
+        assert!(after(499));
+        assert!(!after(500));
+        assert!(!after(-1), "it would wait until the clock has caught up");
+    }
+}

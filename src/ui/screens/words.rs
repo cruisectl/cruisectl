@@ -8,7 +8,7 @@ use ratatui::text::Span;
 
 use crate::domain::numbers::StopKind;
 use crate::domain::stuck::StuckAgent;
-use crate::domain::work::{AboutTrial, Hold, Phase, Spent, WorkView};
+use crate::domain::work::{AboutTrial, Hold, Phase, Spent, TestsEnd, WorkView};
 use crate::domain::{
     IssueGap, Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story,
     StoryKey, StoryService, Verdict, Wants, no_connection,
@@ -33,11 +33,34 @@ pub const NOT_READ: &str = "Not read yet.";
 pub const NOT_ALL_READ: &str = "Not all repos were read.";
 pub const NOTHING_MATCHES: &str = "Nothing matches.";
 pub const WITHOUT_TEXT: &str = "Without a text.";
+/// Above a page that an engine or an AI put together.
+pub const HAS_GAPS: &str = "Not everything could be read.";
+/// Where a page has a list of all repos.
+pub const NO_REPOS: &str = "Your settings name no repo. Add one there, and it shows up here.";
+pub const LARGER_WINDOW: &str = "A larger window shows more.";
 pub const EMPTY_FILE: &str = "The file is empty.";
 /// Below the name of a run.
 pub const JOBS_NOT_READ: &str = "  Jobs not read yet.";
 /// Behind a file of a split pull request.
 pub const IN_OTHER_PART: &str = ", also in another part";
+
+/// For a list that the user filters.
+pub fn nothing_matches(filter: &str) -> String {
+    format!("Nothing matches \"{}\".", clean(filter))
+}
+
+/// How tests ended or the setup before them, to stand behind their name.
+pub fn how_tests_ended(how: TestsEnd, is_setup: bool) -> String {
+    match how {
+        TestsEnd::Passed => "passed".into(),
+        TestsEnd::Code(code) => format!("failed with exit code {code}"),
+        TestsEnd::Signal if is_setup => "was ended from outside".into(),
+        TestsEnd::Signal => "were ended from outside".into(),
+        TestsEnd::TimeUp => "took too long".into(),
+        TestsEnd::OutOfMemory(_) => "ran out of memory".into(),
+        TestsEnd::NotRun => "didn't start".into(),
+    }
+}
 
 /// How long ago something was, in the largest unit: `8m`, `2h` or `3d`.
 pub fn age(now: Timestamp, since: Timestamp) -> String {
@@ -586,6 +609,11 @@ mod tests {
             let mark = stuck_agent_mark(stands, theme);
             assert_eq!(&sign_and_tone(mark, theme), expected, "{stands:?}");
         }
+    }
+
+    #[test]
+    fn a_filter_can_not_change_the_terminal() {
+        assert_eq!(nothing_matches("a\u{1b}[2Jb"), "Nothing matches \"ab\".");
     }
 
     #[test]

@@ -11,14 +11,14 @@ use ratatui::layout::Rect;
 use super::above::draw_texts_above;
 use super::list::ListState;
 use super::table::{Column, Group, Table};
-use super::words::notice;
+use super::words::{NO_REPOS, notice};
 use super::{Screen, View};
 use crate::domain::repo_check::{RepoNeed, RepoPage, RepoPoint, RepoRequest, RepoWay};
 use crate::domain::{Action, Snapshot, Subject};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
-use crate::ui::notices::{NO_REPOS, NOTHING_TO_COPY, WHY_NOTHING_TO_COPY};
+use crate::ui::notices::{NOTHING_TO_COPY, WHY_NO_REPO, WHY_NOTHING_TO_COPY};
 use rows::Row;
 pub(in crate::ui) use rows::gaps;
 
@@ -357,7 +357,7 @@ impl Screen for ReposScreen {
             Cmd::Rerun => "its tests can't run now",
             Cmd::Stop => "none of its tests run",
             Cmd::Copy => WHY_NOTHING_TO_COPY,
-            Cmd::Browser | Cmd::Reload => "go to a repo first",
+            Cmd::Browser | Cmd::Reload => WHY_NO_REPO,
             _ => return None,
         })
     }

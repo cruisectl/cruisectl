@@ -20,7 +20,7 @@ use super::list::{Entry, ListState};
 use super::looks::Looks;
 use super::report::when;
 use super::table::{Column, Group, Table};
-use super::words::notice;
+use super::words::{HAS_GAPS, notice};
 use super::{Screen, View};
 use crate::domain::report::ReportOf;
 use crate::domain::slides::{
@@ -30,7 +30,7 @@ use crate::domain::{Action, ItemRef, Snapshot, StoryKey, Subject, is_done};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, RowId, Spot};
-use crate::ui::notices::HAS_GAPS;
+use crate::ui::notices::WHY_NO_PAGE;
 use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width, wrapped};
 use rows::{Part, Row};
@@ -690,7 +690,7 @@ impl Screen for SlidesScreen {
             Cmd::Slides(_) | Cmd::Copy => "no story has a slide",
             Cmd::Select => "only for a finished story",
             Cmd::RankDown | Cmd::RankUp | Cmd::Edit => "go to a slide first",
-            Cmd::Browser => "this row has no page",
+            Cmd::Browser => WHY_NO_PAGE,
             _ => return None,
         })
     }

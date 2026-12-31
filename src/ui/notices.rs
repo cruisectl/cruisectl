@@ -1,5 +1,5 @@
-//! What several parts of the window answer in the same case. A short reason stands beside a
-//! command that isn't possible, a whole sentence answers its key.
+//! What several parts of the window say to a key in the same case. A short reason stands beside a
+//! command that isn't possible, a whole sentence answers its key or stands in its question.
 
 use crate::ui::text::clean;
 
@@ -9,6 +9,8 @@ pub const LINE_OF_CODE_FIRST: &str = "Go to a line of code in Changes first.";
 
 pub const NOTHING_TO_OPEN: &str = "There is nothing to open here.";
 pub const WHY_NOTHING_TO_OPEN: &str = "there is nothing to open";
+pub const WHY_NO_PAGE: &str = "this row has no page";
+pub const WHY_NO_REPO: &str = "go to a repo first";
 pub const NOTHING_TO_COPY: &str = "There is nothing to copy here.";
 pub const WHY_NOTHING_TO_COPY: &str = "nothing here is to copy";
 pub const NOTHING_LATER: &str = "There is nothing later.";
@@ -18,7 +20,6 @@ pub const WHY_NO_SEARCH: &str = "search for something first";
 pub const NO_PANE_THERE: &str = "There is no pane there.";
 /// For the keys that move only the view.
 pub const ALL_IN_VIEW: &str = "Everything is in view.";
-pub const LARGER_WINDOW: &str = "A larger window shows more.";
 
 pub const PR_IS_OVER: &str = "This pull request isn't open any more.";
 pub const WHY_PR_IS_OVER: &str = "it isn't open any more";
@@ -33,15 +34,7 @@ pub const NO_PAGE_IN_DEMO: &str = "The pull requests of the demo have no page.";
 
 pub const GOES_TO_JIRA: &str = "This is on its way to Jira.";
 pub const GONE_FOR_GOOD: &str = "Nothing can bring it back.";
-/// Above a page that an engine or an AI put together.
-pub const HAS_GAPS: &str = "Not everything could be read.";
-/// Where a page has a list of all repos.
-pub const NO_REPOS: &str = "Your settings name no repo. Add one there, and it shows up here.";
-
-/// For a list that the user filters.
-pub fn nothing_matches(filter: &str) -> String {
-    format!("Nothing matches \"{}\".", clean(filter))
-}
+pub const ALL_GONE_FOR_GOOD: &str = "Nothing can bring them back.";
 
 /// In a question about a folder, since the same branch can be there more than once.
 pub fn is_about(path: &str) -> String {

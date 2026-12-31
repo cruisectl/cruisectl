@@ -17,13 +17,14 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::dragging::{Drags, Held};
-use super::words::{CLEAR_FILTER, before_jira, denied, no_active_sprint, no_stories, notice};
+use super::words::{
+    CLEAR_FILTER, before_jira, denied, no_active_sprint, no_stories, nothing_matches, notice,
+};
 use super::{Screen, View, Way};
 use crate::domain::{Action, ItemRef, Right, Snapshot, StoryKey};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
-use crate::ui::notices::nothing_matches;
 use crate::ui::text::{clean, fit};
 use columns::{Board, column_of};
 use cursor::Cursor;

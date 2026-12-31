@@ -23,14 +23,14 @@ use super::list::{Entry, ListState};
 use super::log::day_name;
 use super::looks::Looks;
 use super::table::{Column, Group, Table};
-use super::words::{age, notice};
+use super::words::{HAS_GAPS, age, notice};
 use super::{Screen, View};
 use crate::domain::report::{Detail, Page, Report, ReportOf, Span, StoryLine, csv, markdown};
 use crate::domain::{Action, ItemRef, Snapshot, Subject, work_time};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, RowId, Spot};
-use crate::ui::notices::{HAS_GAPS, NOTHING_LATER, WHY_NOTHING_LATER};
+use crate::ui::notices::{NOTHING_LATER, WHY_NO_PAGE, WHY_NOTHING_LATER};
 use crate::ui::saving::Format;
 use crate::ui::signs::LOOK;
 use crate::ui::text::{fit, width, wrapped};
@@ -624,7 +624,7 @@ impl Screen for ReportScreen {
             Cmd::MoveLeft => "this is the first day",
             Cmd::MoveRight => WHY_NOTHING_LATER,
             Cmd::OnlyNew => "this is the only day",
-            Cmd::Browser => "this row has no page",
+            Cmd::Browser => WHY_NO_PAGE,
             _ => return None,
         })
     }

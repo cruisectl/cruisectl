@@ -15,12 +15,11 @@ use crate::domain::repo_check::{
 };
 use crate::domain::work::TestsEnd;
 use crate::domain::{BAR, Subject};
-use crate::ui::notices::LARGER_WINDOW;
 use crate::ui::screens::View;
 use crate::ui::screens::above::draw_texts_above;
 use crate::ui::screens::list::ListState;
 use crate::ui::screens::table::{Column, Group, Table};
-use crate::ui::screens::words::{NO_MEMORY_LIMIT, age, duration};
+use crate::ui::screens::words::{LARGER_WINDOW, NO_MEMORY_LIMIT, age, duration};
 use crate::ui::signs::{LOOK, UNSURE};
 use crate::ui::text::{clean, fit, pad, wrap};
 use crate::ui::theme::{Theme, Tone};

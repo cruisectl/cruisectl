@@ -520,6 +520,20 @@ mod tests {
     }
 
     #[test]
+    fn a_warning_has_its_sign_and_color_in_each_row() {
+        let theme = Theme::new(true);
+        let mut doc = Doc::new(6, theme);
+        doc.warn("one two");
+
+        assert_eq!(texts(&doc), ["! one", "  two"]);
+        for row in &doc.rows {
+            let text = row.line.spans.last().expect("a text");
+            assert_eq!(text.style, theme.warning());
+        }
+        assert_eq!(doc.rows[0].line.spans[0].style, theme.warning());
+    }
+
+    #[test]
     fn prose_has_no_double_gaps() {
         let mut doc = Doc::new(20, Theme::default());
         doc.gap();

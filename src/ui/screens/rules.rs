@@ -13,14 +13,14 @@ use ratatui::layout::Rect;
 use super::above::draw_texts_above;
 use super::list::ListState;
 use super::table::{Column, Group, Table};
-use super::words::notice;
+use super::words::{NO_REPOS, notice};
 use super::{Screen, View};
 use crate::domain::rule::{RuleSuggestion, RulesPage};
 use crate::domain::{Action, Snapshot, Subject};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, RuleRow, Spot};
-use crate::ui::notices::{NO_REPOS, NOTHING_TO_COPY, WHY_NOTHING_TO_COPY};
+use crate::ui::notices::{NOTHING_TO_COPY, WHY_NO_REPO, WHY_NOTHING_TO_COPY};
 use rows::{Repo, Row};
 
 const COLUMNS: [Column; 5] = [
@@ -353,7 +353,7 @@ impl Screen for RulesScreen {
 
     fn why_not(&self, cmd: Cmd) -> Option<&'static str> {
         Some(match cmd {
-            Cmd::Rerun | Cmd::Reload => "go to a repo first",
+            Cmd::Rerun | Cmd::Reload => WHY_NO_REPO,
             Cmd::Stop => "go to a suggestion first",
             Cmd::Copy => WHY_NOTHING_TO_COPY,
             Cmd::Browser => "go to a comment first",
