@@ -20,11 +20,17 @@ impl Moment {
     }
 }
 
+#[cfg(target_os = "linux")]
+const SINCE_START: ClockId = ClockId::Boottime;
+/// This one goes on in the sleep of a Mac, though not in that of a computer with Linux.
+#[cfg(not(target_os = "linux"))]
+const SINCE_START: ClockId = ClockId::Monotonic;
+
 /// The time since the computer started. Nobody can set it back, and unlike the
 /// clocks of Tokio and the standard library it goes on while the computer sleeps.
 pub(crate) fn since_start() -> Duration {
     // Neither part is ever negative.
-    Duration::try_from(clock_gettime(ClockId::Boottime)).unwrap_or_default()
+    Duration::try_from(clock_gettime(SINCE_START)).unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -196,13 +196,19 @@ fn send(way: &impl AsFd, sockets: &[TcpListener]) -> io::Result<()> {
     Ok(())
 }
 
+/// No program that starts meanwhile may inherit the sockets.
+#[cfg(target_os = "linux")]
+const PRIVATE: RecvFlags = RecvFlags::CMSG_CLOEXEC;
+/// Nothing asks for them without a sandbox, which is only there on Linux.
+#[cfg(not(target_os = "linux"))]
+const PRIVATE: RecvFlags = RecvFlags::empty();
+
 /// They are there already, so this doesn't wait.
 fn receive(way: &UnixStream) -> io::Result<Vec<OwnedFd>> {
     let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(MOST_SOCKETS))];
     let mut control = RecvAncillaryBuffer::new(&mut space);
     let mut byte = [0];
-    // No program that starts meanwhile may inherit them.
-    let flags = RecvFlags::CMSG_CLOEXEC | RecvFlags::DONTWAIT;
+    let flags = PRIVATE | RecvFlags::DONTWAIT;
     recvmsg(way, &mut [IoSliceMut::new(&mut byte)], &mut control, flags)?;
     let sockets = control.drain().filter_map(|message| match message {
         RecvAncillaryMessage::ScmRights(sockets) => Some(sockets),
@@ -217,6 +223,7 @@ mod tests {
 
     use super::*;
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn no_other_program_inherits_the_sockets() {
         let (ours, theirs) = UnixStream::pair().expect("a pair");

@@ -26,6 +26,12 @@ const DEEPEST: usize = 200;
 /// Git itself can't use longer paths.
 const LONGEST: usize = 3000;
 
+/// Opens a folder that is only on the way, if possible also one that can't be read.
+#[cfg(target_os = "linux")]
+const ON_THE_WAY: OFlags = OFlags::PATH;
+#[cfg(not(target_os = "linux"))]
+const ON_THE_WAY: OFlags = OFlags::RDONLY;
+
 /// Folders that a walk didn't go into.
 #[derive(Debug, Default)]
 pub(super) struct Unseen {
@@ -405,7 +411,7 @@ fn check_mount(folder: &OwnedFd, mount: u64, path: &Path) -> io::Result<()> {
 pub(crate) fn delete(folder: &Path) -> io::Result<()> {
     let name = folder.file_name().ok_or(io::ErrorKind::InvalidInput)?;
     let above = folder.parent().filter(|above| *above != Path::new(""));
-    let flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC;
+    let flags = ON_THE_WAY | OFlags::DIRECTORY | OFlags::CLOEXEC;
     let above = openat(CWD, above.unwrap_or(Path::new(".")), flags, Mode::empty());
     let place = above.map_err(io::Error::from).and_then(|above| {
         let mount = mount_of(&above)?;

@@ -20,6 +20,7 @@ use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 
+#[cfg(target_os = "linux")]
 use landlock::{
     AccessFs, CompatLevel, Compatible, PathBeneath, PathFd, Ruleset, RulesetAttr, RulesetCreated,
     RulesetCreatedAttr, RulesetError, RulesetStatus, Scope,
@@ -44,8 +45,14 @@ const HELPER: [&str; 4] = [
 ];
 
 /// Whether the kernel can keep all other sockets out of reach.
+#[cfg(target_os = "linux")]
 pub(crate) fn are_possible() -> bool {
     rules().is_ok()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn are_possible() -> bool {
+    false
 }
 
 /// The words before a command that starts it without a way to other sockets.
@@ -54,6 +61,7 @@ pub(super) fn before() -> impl Iterator<Item = OsString> {
 }
 
 /// It fails if the kernel doesn't know one of these rights.
+#[cfg(target_os = "linux")]
 fn rules() -> Result<RulesetCreated, RulesetError> {
     let rules = Ruleset::default()
         .set_compatibility(CompatLevel::HardRequirement)
@@ -77,6 +85,7 @@ pub fn with_own_sockets(command: &[OsString]) -> io::Error {
 }
 
 /// For this thread, and for what it starts or becomes.
+#[cfg(target_os = "linux")]
 fn give_up_others() -> io::Result<()> {
     let root = PathFd::new("/").map_err(io::Error::other)?;
     let moving = PathBeneath::new(root, AccessFs::Refer);
@@ -89,6 +98,11 @@ fn give_up_others() -> io::Result<()> {
     } else {
         Err(io::ErrorKind::Unsupported.into())
     }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn give_up_others() -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 #[cfg(test)]
