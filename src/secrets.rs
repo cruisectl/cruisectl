@@ -4,8 +4,8 @@ mod ending;
 pub mod github;
 mod hidden;
 pub mod jira;
-#[cfg(not(target_os = "linux"))]
-mod no_keyring;
+#[cfg(target_os = "macos")]
+mod keychain;
 
 use std::collections::HashSet;
 use std::fmt;
@@ -29,8 +29,8 @@ use crate::blocking;
 use crate::cli::Service;
 use ending::{Ended, unless_it_ends};
 pub use hidden::Hidden;
-#[cfg(not(target_os = "linux"))]
-use no_keyring::Store;
+#[cfg(target_os = "macos")]
+use keychain::Store;
 
 const KEYRING_NAME: &str = "cruisectl";
 /// A part of something shorter could be a part of any word.
@@ -126,7 +126,7 @@ impl Keyring {
 
 impl SecretStore for Keyring {
     fn get(&self, service: Service) -> Result<Option<Secret>, SecretError> {
-        let token = self.ask(service, Repeat::Once, Entry::get_password)?;
+        let token = self.ask(service, FOR_READING, Entry::get_password)?;
         Ok(token.map(Secret::from))
     }
 
@@ -151,6 +151,14 @@ enum Repeat {
     /// looks like a dead connection.
     Never,
 }
+
+/// The keychain of macOS is no connection that could be dead. Asked again after a "no",
+/// it would only show its owner a second window.
+const FOR_READING: Repeat = if cfg!(target_os = "macos") {
+    Repeat::Never
+} else {
+    Repeat::Once
+};
 
 /// Asks over the kept connection, or over a new one. A connection ends with the
 /// keyring, so one that failed is never kept. If the keyring ended while it was asked,
