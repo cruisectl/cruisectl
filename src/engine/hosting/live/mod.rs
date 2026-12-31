@@ -16,6 +16,7 @@ mod push;
 mod resume;
 mod start;
 mod suggest;
+mod unguarded;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -29,6 +30,7 @@ use self::notes::add_notes;
 use self::offer::Offer;
 pub(super) use self::prepare::preparing;
 pub(super) use self::suggest::{NewSetup, SAVED, SaveSetup};
+use self::unguarded::Guard;
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;
@@ -64,6 +66,9 @@ pub(super) struct Live {
     saving: Duration,
     /// Where all work folders are.
     root: PathBuf,
+    guard: Guard,
+    /// The warning that the user has agreed to on this computer, if there is no sandbox.
+    agreed: PathBuf,
     /// Looks into the files that agents get from the user, on whatever disk they are.
     files: Arc<Repeated<Vec<bool>>>,
     /// Looks which AI programs are installed.
@@ -83,6 +88,8 @@ impl Live {
             patience: PATIENCE,
             saving: DISK_LIMIT,
             root: data.join(WORK),
+            guard: Guard::here(),
+            agreed: data.join(unguarded::AGREED),
             files: Arc::default(),
             programs: Arc::default(),
         }
@@ -300,6 +307,12 @@ impl Engine {
     async fn add_notes(&self, host: &Host, live: &Live, offer: &mut AgentOffer) {
         let story = offer.story.clone();
         let names: Vec<_> = offer.repos.iter().map(|repo| repo.name.clone()).collect();
+        if live.guard == Guard::User {
+            // No setup runs there.
+            add_notes(&live.agents, offer).await;
+            unguarded::fit_notes(offer);
+            return;
+        }
         let ideas = self.setup_ideas(host, &story, &names);
         let (ideas, ()) = tokio::join!(ideas, add_notes(&live.agents, offer));
         for (at, idea) in ideas {

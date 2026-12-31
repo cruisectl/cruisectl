@@ -2,7 +2,7 @@
 //! home, and what it asks before it starts.
 
 use super::HOSTS;
-use crate::agent::live::{Adapter, Ask, Command, LiveError};
+use crate::agent::live::{Adapter, AsUser, Ask, Command, LiveError, Unguarded};
 use crate::domain::split_level;
 
 pub(super) struct Terminal;
@@ -29,4 +29,20 @@ impl Adapter for Terminal {
             model: None,
         })
     }
+
+    fn unguarded(&self) -> Option<Unguarded> {
+        Some(as_user)
+    }
+}
+
+/// What it asks is up to the settings of the user, as in their own terminal.
+fn as_user(ask: &AsUser) -> Vec<String> {
+    let (model, level) = ask.model.map(split_level).unzip();
+    let mut arguments: Vec<String> = Vec::new();
+    arguments.extend(model.map(|model| format!("--model={model}")));
+    let level = level.flatten();
+    // A name in the settings, whose value is read as TOML.
+    arguments.extend(level.map(|level| format!("--config=model_reasoning_effort=\"{level}\"")));
+    arguments.push(ask.words.into());
+    arguments
 }

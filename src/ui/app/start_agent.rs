@@ -513,6 +513,15 @@ impl App {
         vec![effect]
     }
 
+    /// The user has just read this warning, and says yes. If a secret seems to be in their words,
+    /// they have said yes to that before.
+    pub(super) fn start_unguarded(&mut self, warning: String) -> Vec<Effect> {
+        if let Some(sheet) = self.agent_sheet() {
+            sheet.agree_to(warning);
+        }
+        self.start_agent(None, true, self.drawn_at.get())
+    }
+
     /// Asks first if a secret seems to be in the words of the user, since the agent gets them as
     /// they are.
     fn asks_about_secret(&mut self, words: &str, fresh: Option<String>) -> bool {
@@ -660,6 +669,7 @@ impl App {
                     }
                 }
             }
+            AgentAnswer::AsksFirst { warning } if is_awaited => self.asks_first(warning),
             AgentAnswer::NotPrepared { run, lost, notes } if is_awaited => {
                 self.say_in_form(|sheet| sheet.say_unprepared(&run, lost.as_deref(), &notes));
             }
@@ -696,6 +706,12 @@ impl App {
                     asked.story
                 ));
             }
+            AgentAnswer::AsksFirst { .. } if asked.starts => {
+                self.front.messages.fail(&format!(
+                    "No agent has started for {}. Start it again to read a warning first.",
+                    asked.story
+                ));
+            }
             AgentAnswer::NotPrepared { lost, notes, .. } if asked.starts => {
                 let lost = lost.map_or_else(String::new, |lost| format!("{lost} "));
                 let text = format!(
@@ -714,6 +730,7 @@ impl App {
             | AgentAnswer::Changed(_)
             | AgentAnswer::NeedsLogin { .. }
             | AgentAnswer::NeedsFresh { .. }
+            | AgentAnswer::AsksFirst { .. }
             | AgentAnswer::NotPrepared { .. }
             | AgentAnswer::SetsUp { .. }
             | AgentAnswer::Failed(_)
@@ -721,6 +738,15 @@ impl App {
             | AgentAnswer::ToPush(_)
             | AgentAnswer::Pushed { .. } => {}
         }
+    }
+
+    /// The agent waits for a yes to this warning.
+    fn asks_first(&mut self, warning: String) {
+        if let Some(starting) = self.starting() {
+            starting.waits_for = None;
+        }
+        let question = Dialog::Question(Question::unguarded(warning));
+        self.front.dialogs.push_front(question);
     }
 
     /// The user can go on in the form after that.

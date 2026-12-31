@@ -1,6 +1,6 @@
 # An agent in a terminal
 
-`s` on a story starts an AI program in a terminal, which gets the story and works on it with you. It doesn't work for [issues on GitHub](github-issues.md). The program can be Claude Code, OpenCode, Codex or Antigravity CLI. GitHub Copilot CLI can only [build a story by itself](agents.md). An agent needs Linux, the package `bubblewrap` in version 0.8 or newer, and a repo whose settings allow it:
+`s` on a story starts an AI program in a terminal, which gets the story and works on it with you. It doesn't work for [issues on GitHub](github-issues.md). The program can be Claude Code, OpenCode, Codex or Antigravity CLI. GitHub Copilot CLI can only [build a story by itself](agents.md). [On macOS](macos.md#agents), agents start without a sandbox, and some of this page is different. On Linux, an agent needs the package `bubblewrap` in version 0.8 or newer. The settings of the repo have to allow it:
 
 ```toml
 [[repos]]

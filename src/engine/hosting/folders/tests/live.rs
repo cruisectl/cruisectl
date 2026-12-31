@@ -4,7 +4,7 @@ use super::*;
 use crate::agent::AgentPlace;
 use crate::engine::hosting::folders::Beside;
 use crate::engine::hosting::folders::live::{
-    Found, LiveFolders, LiveStart, MERGE, NotOpen, Opening,
+    Found, LiveFolders, LiveStart, MERGE, NotOpen, Opening, open_work_of_user,
 };
 use crate::engine::hosting::folders::since_main::SinceMain;
 use crate::git::{AgentGit, LostCommit};
@@ -1344,4 +1344,70 @@ async fn a_work_folder_is_known_by_its_path() {
     let branch = async |path: &Path| site.folders.branch_at("shop/pay", path).await;
     assert_eq!(branch(&folder).await, Ok(Some(BRANCH.into())));
     assert_eq!(branch(&site.world.path("repo")).await, Ok(None));
+}
+
+/// On macOS there is none, so these don't need one either.
+#[tokio::test]
+async fn an_agent_without_a_sandbox_works_with_the_git_of_the_user() {
+    let site = Site::new().await;
+    let main = site.main_moves("total.rs", "newer\n");
+
+    let opened = site.folders.open_unguarded(&place()).await.expect("opens");
+
+    assert_eq!(opened.folder, site.folder().await);
+    assert_eq!(opened.notes, Vec::<String>::new());
+    assert!(opened.temp.is_dir());
+    let git = |words: &[&str]| site.world.git_in(&opened.folder, words);
+    assert_eq!(git(&["rev-parse", "HEAD"]).trim(), main.0);
+    assert_eq!(git(&["branch", "--show-current"]).trim(), BRANCH);
+
+    site.folders.leave_unguarded(&opened).await;
+    assert!(!opened.temp.exists());
+    assert!(opened.folder.exists(), "the work stays");
+}
+
+#[tokio::test]
+async fn what_an_agent_without_a_sandbox_has_not_saved_is_counted() {
+    let site = Site::new().await;
+    let opened = site.folders.open_unguarded(&place()).await.expect("opens");
+    let folders = site.folders.linked.folders("shop/pay").await;
+    let folders = folders.expect("folders");
+    let folder = folders.find(BRANCH).await.expect("a look").expect("there");
+    let open = async || {
+        let open = open_work_of_user(&folders, &folder).await.expect("a look");
+        (open.files, open.commits)
+    };
+    assert_eq!(open().await, (0, 0));
+
+    site.write("one.rs", "one\n").await;
+    site.write("two.rs", "two\n").await;
+    let git = |words: &[&str]| site.world.git_in(&opened.folder, words);
+    git(&["add", "one.rs"]);
+    git(&["commit", "--quiet", "-m", "One"]);
+    assert_eq!(open().await, (1, 1));
+
+    git(&["push", "--quiet", "origin", BRANCH]);
+    folders.store().fetch().await.expect("a fetch");
+    assert_eq!(open().await, (1, 0));
+}
+
+/// The next agent goes on there, and hears of a branch that somebody has switched to.
+#[tokio::test]
+async fn no_agent_without_a_sandbox_starts_on_another_branch() {
+    let site = Site::new().await;
+    let opened = site.folders.open_unguarded(&place()).await.expect("opens");
+    site.write("half.rs", "half\n").await;
+    let again = site.folders.open_unguarded(&place()).await.expect("opens");
+    assert_eq!(again.folder, opened.folder);
+    assert_eq!(site.read("half.rs").await, "half\n");
+
+    let git = ["switch", "--quiet", "-c", "other"];
+    site.world.git_in(&opened.folder, &git);
+
+    let refused = site.folders.open_unguarded(&place()).await;
+    let why = refused.expect_err("another branch").why;
+    assert!(
+        why.contains("Another branch or commit is checked out"),
+        "{why}"
+    );
 }

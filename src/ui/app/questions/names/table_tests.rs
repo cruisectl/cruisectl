@@ -519,6 +519,7 @@ fn about_what_is_there() -> Vec<Question> {
         Question::drop_unkept("Throw your text away?"),
         Question::with_secrets(SecretsIn::Text, Answer::TellAsItIs(Box::new(tell))),
         Question::with_secrets(SecretsIn::Notes, Answer::StartAsItIs(None)),
+        Question::unguarded("Stay beside it.".into()),
         Question::new(vec!["Put back feat/PAY-142?".into()], aside(false)),
         Question::new(vec!["Delete feat/PAY-142 for good?".into()], aside(true)),
         Question::new(vec![undo.into()], end(MergeEnd::Undo)),
@@ -551,6 +552,7 @@ fn group(answer: &Answer) -> &'static str {
         | Answer::DropWords
         | Answer::TellAsItIs(_)
         | Answer::StartAsItIs(_)
+        | Answer::StartUnguarded(_)
         | Answer::Aside(_)
         | Answer::EndMerge(_)
         | Answer::Known

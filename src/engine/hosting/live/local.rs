@@ -62,6 +62,8 @@ pub(super) async fn add_local_notes(agents: &Arc<dyn LiveAgents>, offer: &mut Ag
 
 #[cfg(test)]
 pub(super) mod tests {
+    use std::path::Path;
+
     use async_trait::async_trait;
 
     use super::*;
@@ -70,6 +72,7 @@ pub(super) mod tests {
     use crate::ai::Program;
     use crate::ai::local::LocalModel;
     use crate::domain::{AgentKind, AgentRepo, Alone, RepoChecks, Reviewer, StoryKey};
+    use crate::pty::Launch;
 
     pub struct Nothing;
 
@@ -81,6 +84,10 @@ pub(super) mod tests {
 
         async fn open(&self, _: &AgentPlace, _: LiveJob) -> Result<Opened, NotOpened> {
             Err(NotOpened::Failed("Not here.".into()))
+        }
+
+        async fn open_unguarded(&self, _: &Path, _: &Path, _: &LiveJob) -> Result<Launch, String> {
+            Err("Nothing starts.".into())
         }
 
         async fn look_for_model(&self, name: &str) -> Result<LocalModel, LocalError> {

@@ -27,6 +27,9 @@ const PAUSE: Duration = Duration::from_millis(200);
 pub const LAST_KILL: Duration = Duration::from_secs(5);
 const NO_SANDBOX: &str = "An agent only starts in a sandbox. Please report this.";
 const USUAL_SHELL: &str = "/bin/sh";
+/// Whether this is a system on which our sandbox can't work, whatever is installed. On Linux, no
+/// real agent ever starts without it.
+pub const HAS_NO_SANDBOX: bool = cfg!(target_os = "macos");
 
 /// A session to start. Its folder has to be a full path without links.
 pub struct NewSession {
@@ -44,6 +47,9 @@ pub struct NewSession {
     pub stalled: Option<Duration>,
     /// What the user has to know about it from the start.
     pub notes: Vec<String>,
+    /// The user sits beside this agent, and has agreed that it starts without a sandbox. That
+    /// only counts where there is none, see [`HAS_NO_SANDBOX`].
+    pub is_unguarded: bool,
     /// A script that plays an agent, so it needs no sandbox.
     #[cfg(test)]
     pub is_fake: bool,
@@ -62,6 +68,7 @@ impl NewSession {
             resumes: None,
             stalled: None,
             notes: Vec::new(),
+            is_unguarded: false,
             #[cfg(test)]
             is_fake: false,
         }
@@ -143,7 +150,8 @@ impl Engine {
         #[cfg(test)]
         let is_fake = is_fake || new.is_fake;
         let is_safe = matches!(new.launch.limits, Limits::Agent { .. });
-        new.program != Program::Shell && !is_safe && !is_fake
+        let is_agreed = HAS_NO_SANDBOX && new.is_unguarded;
+        new.program != Program::Shell && !is_safe && !is_agreed && !is_fake
     }
 
     /// Starts the programs that play the agents of a demo. Without them, it only
@@ -205,7 +213,7 @@ impl Engine {
             None => ForShell::default(),
         };
         // Somebody who wants a shell is helped more by one without a port than by none.
-        let notes = missing_note(&own).into_iter().collect();
+        let notes = missing_note(&own, "shell").into_iter().collect();
         let had_agent = self.lock().own.has_agent_in(&folder);
         let is_set = |(name, value): &&(String, String)| name == "SHELL" && !value.is_empty();
         let shell = env.iter().find(is_set).map(|(_, value)| value.as_str());
@@ -300,11 +308,12 @@ impl Engine {
     }
 }
 
-fn missing_note(own: &ForShell) -> Option<String> {
+/// `what` lacks them: a shell or an agent.
+pub fn missing_note(own: &ForShell, what: &str) -> Option<String> {
     let why = own.lacks.as_ref()?;
     let names = own.missing().join(" and $");
     Some(format!(
-        "This shell lacks ${names}: {why} Once that is solved, open a new shell."
+        "This {what} lacks ${names}: {why} Once that is solved, open a new {what}."
     ))
 }
 

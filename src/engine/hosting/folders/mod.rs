@@ -53,7 +53,7 @@ pub(in crate::engine) use self::half_merge::HalfMerges;
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
 pub(super) use self::live::{
-    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening,
+    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, OpenFolder, Opening,
 };
 pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
 use self::prepare::{ended, most_memory, place, variables};

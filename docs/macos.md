@@ -8,7 +8,16 @@ You need Rust and Apple's command line tools, which `xcode-select --install` get
 
 ## Agents
 
-No agent starts, neither [by itself](agents.md) nor [in a terminal](agent-in-a-terminal.md). cruisectl only starts agents in a sandbox, and the one it uses needs Linux. The form in which you would hand over a story says so too.
+The sandbox in which cruisectl runs agents needs Linux. So no agent [works by itself](agents.md) here, and the form for a story says so.
+
+Claude Code, Codex and Antigravity CLI start [in a terminal](agent-in-a-terminal.md), where you work with them. **They have no sandbox there.** Such an agent can read and change everything that you can, use your logins and reach the internet, as if you had typed its name in your own terminal. The text of a story comes from other people and could try to mislead it. Before the first start, cruisectl shows you a warning and waits for your yes, which it keeps in the file `agents-without-sandbox` in the data folder. Delete that file to see the warning again. OpenCode doesn't start, because only the sandbox and the settings that it gets there keep it safe.
+
+This is different from the page about agents in a terminal:
+
+- The agent uses your own login and settings of its program. What it asks before it does something is up to these settings.
+- It commits with your Git, right on the branch of the story, and gets a work folder of its own as on Linux. cruisectl doesn't stop it if another branch is checked out there.
+- The `setup` of your settings doesn't run, `copy_files` copies nothing, and `tools`, `package_servers` and `continue_after_limit` don't count.
+- cruisectl can't go on with the agent after its end, and doesn't hear of its usage limits. Start a new one for the story: it finds the files as they are.
 
 ## Tokens
 

@@ -54,6 +54,7 @@ impl Answer {
             Self::DropText | Self::DropWords => "Throw away",
             Self::Tell(request) => of_request(request),
             Self::TellAsItIs(_) | Self::StartAsItIs(_) => "Send anyway",
+            Self::StartUnguarded(_) => "Start it",
             Self::Aside(wish) if wish.deletes() => "Delete",
             Self::Aside(_) => "Put back",
             Self::EndMerge(wish) if wish.how == MergeEnd::Undo => "Undo the merge",

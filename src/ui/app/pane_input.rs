@@ -126,6 +126,7 @@ impl App {
             | Answer::Aside(_)
             | Answer::TellAsItIs(_)
             | Answer::StartAsItIs(_)
+            | Answer::StartUnguarded(_)
             | Answer::EndMerge(_)
             | Answer::Seen(_)
             | Answer::Known => Vec::new(),

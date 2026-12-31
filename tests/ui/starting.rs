@@ -321,6 +321,7 @@ fn an_agent_starts_as_the_user_has_chosen_and_written() {
         prepare: Preparing::default(),
         setup: None,
         fresh: None,
+        without_sandbox: None,
     };
     assert_eq!(start, wanted);
     assert!(ui.shows("Starting."), "{}", ui.text());

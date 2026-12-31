@@ -4,6 +4,7 @@ use super::super::settings::{copilot_effort, repo_checks};
 use super::Live;
 use super::order::{Listed, RepoOrder};
 use super::prepare::preparing;
+use super::unguarded::{Guard, fit_agents};
 use crate::agent::live::{Brief, INSTRUCTIONS, LiveError};
 use crate::agent::{check_model, check_terminal};
 use crate::ai::Program;
@@ -101,14 +102,17 @@ impl Engine {
                 }
                 Err(why) => Err(why.clone()),
             };
-            let offered = offer_of_repo(&config, repo, name, key, branch);
+            let offered = offer_of_repo(&config, repo, name, key, branch, live.guard);
             let offered = AgentRepo {
                 since_main: since_main(live, name, &offered.branch).await,
                 ..offered
             };
             repos.push(AgentRepo {
                 commits_as,
-                prepare: preparing(Some(live), repo).await,
+                prepare: match live.guard {
+                    Guard::Sandbox => preparing(Some(live), repo).await,
+                    Guard::User => Preparing::default(),
+                },
                 ..offered
             });
         }
@@ -339,6 +343,7 @@ fn offer_of_repo(
     name: &str,
     story: &StoryKey,
     branch: Branch,
+    guard: Guard,
 ) -> AgentRepo {
     let mut agents = agents(config, repo, name, story);
     if let Some(why) = branch.not_alone {
@@ -346,6 +351,9 @@ fn offer_of_repo(
             // What the settings don't allow comes first.
             agent.by_itself = agent.by_itself.clone().and(Err(why.clone()));
         }
+    }
+    if guard == Guard::User {
+        fit_agents(&mut agents);
     }
     // Without a branch no agent can start, and the form says why.
     let passed_over = match &branch.name {
@@ -483,7 +491,8 @@ mod tests {
             not_alone: None,
         };
         let story = key("shop/web#12");
-        offer_of_repo(&config, &config.repos[0], "shop/pay", &story, branch)
+        let repo = &config.repos[0];
+        offer_of_repo(&config, repo, "shop/pay", &story, branch, Guard::Sandbox)
     }
 
     #[test]

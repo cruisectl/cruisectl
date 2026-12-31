@@ -17,3 +17,4 @@ mod shells;
 pub(in crate::engine::hosting) mod stage;
 mod suggested;
 mod together;
+mod unguarded;

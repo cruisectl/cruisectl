@@ -179,6 +179,7 @@ mod ui {
     mod starting_gaps;
     mod starting_setup;
     mod starting_suggested;
+    mod starting_unguarded;
     mod story_page;
     mod sub_tasks;
     mod support;

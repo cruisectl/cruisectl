@@ -47,6 +47,7 @@ const NOTES_TOO: &str =
 const HIDDEN_IN_NOTES: &str = "Send your notes anyway? A password, a token or a key seems to stand in \
     them. The agent gets (hidden) in its place.";
 const NOT_SENT: &str = "Nothing was sent. Your text is still here.";
+const NOT_STARTED: &str = "No agent has started. Your words are still here.";
 const NO_TEXT: &str = "This needs your OK. Go ahead?";
 /// Columns for the sign before the text and the cursor before an answer.
 pub(super) const SIGNS: usize = 2;
@@ -119,6 +120,8 @@ pub(super) enum Answer {
     /// Start the agent of the open form with words that seem to show one. The user may have
     /// agreed to a fresh Git folder before, and why it needs one.
     StartAsItIs(Option<String>),
+    /// Start the agent of the open form without a sandbox, after this warning.
+    StartUnguarded(String),
     /// End a merge that waits in a work folder.
     EndMerge(Box<MergeWish>),
     /// Ask an AI anew how to split the pull request in front. These parts of the user go then.
@@ -309,6 +312,12 @@ impl Question {
             SecretsIn::Both => vec![AS_IT_IS.into(), NOTES_TOO.into()],
         };
         Self::new(texts, yes).after_no(NOT_SENT)
+    }
+
+    /// Before an agent starts without our sandbox. Each line of the warning is a paragraph.
+    pub fn unguarded(warning: String) -> Self {
+        let paragraphs = warning.lines().map(clean).collect();
+        Self::new(paragraphs, Answer::StartUnguarded(warning)).after_no(NOT_STARTED)
     }
 
     pub fn leave(why: &str, leaving: Leaving) -> Self {

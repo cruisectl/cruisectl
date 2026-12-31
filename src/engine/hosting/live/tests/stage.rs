@@ -32,9 +32,10 @@ use crate::domain::{
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{
-    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotPushed, NotReady, Opening, PushStep,
-    SayPushStep, tools_of,
+    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotPushed, NotReady, OpenFolder, Opening,
+    PushStep, SayPushStep, tools_of,
 };
+use crate::engine::hosting::live::unguarded::Guard;
 use crate::engine::hosting::live::{Live, NewSetup, SaveSetup, SaveYes, Yes};
 use crate::engine::hosting::{AgentLogins, Host};
 use crate::engine::works::tests::stage::outside;
@@ -136,6 +137,26 @@ pub struct Now {
     pub link: Option<(&'static str, &'static str)>,
     /// Is done while the login is opened, or before a yes is written into the settings.
     pub meanwhile: Option<Box<dyn FnOnce() + Send>>,
+}
+
+impl Now {
+    /// The script that plays the agent.
+    fn launch(&self, folder: &Path) -> Launch {
+        Launch {
+            program: self.program.clone(),
+            args: vec!["-c".into(), self.script.clone().into()],
+            folder: folder.into(),
+            env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+            more: Vec::new(),
+            size: pty::Size {
+                rows: 1,
+                columns: 1,
+            },
+            limits: Limits::CleanUpOnly {
+                in_work_folder: false,
+            },
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -297,6 +318,20 @@ impl LiveFolders for Fake {
         })
     }
 
+    async fn open_unguarded(&self, work: &WorkPlace) -> Result<OpenFolder, Failure> {
+        self.note(format!("open {} without a sandbox", on(work)));
+        let now = self.now();
+        match now.opens.clone() {
+            Err(NotOpen::Failed(failure)) => return Err(failure),
+            opens => opens.expect("no question about a Git folder"),
+        }
+        Ok(OpenFolder {
+            folder: self.folder.clone(),
+            temp: "/temp".into(),
+            notes: now.notes.clone(),
+        })
+    }
+
     async fn prepare(
         &self,
         work: &WorkPlace,
@@ -401,6 +436,11 @@ impl LiveFolders for Fake {
         assert_eq!(place.temp, Path::new("/temp"));
         self.note("leave");
     }
+
+    async fn leave_unguarded(&self, place: &OpenFolder) {
+        assert_eq!(place.temp, Path::new("/temp"));
+        self.note("leave");
+    }
 }
 
 /// The pushes whose answers were lost.
@@ -421,24 +461,25 @@ impl LiveAgents for Arc<Fake> {
             meanwhile();
         }
         now.login_opens.clone()?;
-        let launch = Launch {
-            program: now.program.clone(),
-            args: vec!["-c".into(), now.script.clone().into()],
-            folder: place.folder.clone(),
-            env: vec![("PATH".into(), "/usr/bin:/bin".into())],
-            more: Vec::new(),
-            size: pty::Size {
-                rows: 1,
-                columns: 1,
-            },
-            limits: Limits::CleanUpOnly {
-                in_work_folder: false,
-            },
-        };
         Ok(Opened {
-            launch,
+            launch: now.launch(&place.folder),
             login: Box::new(FakeLogin(self.clone())),
         })
+    }
+
+    async fn open_unguarded(
+        &self,
+        folder: &Path,
+        temp: &Path,
+        job: &LiveJob,
+    ) -> Result<Launch, String> {
+        assert_eq!(temp, Path::new("/temp"));
+        self.note(format!("start {}", job.choice.program.name()));
+        let mut now = self.now();
+        if let Some(meanwhile) = now.meanwhile.take() {
+            meanwhile();
+        }
+        Ok(now.launch(folder))
     }
 
     async fn look_for_model(&self, name: &str) -> Result<LocalModel, LocalError> {
@@ -635,7 +676,24 @@ impl Stage {
         let agents = Arc::new(self.fake.clone());
         let mut live = Live::new(self.fake.clone(), agents, self.dir.path());
         live.pause = Duration::from_millis(10);
+        // Whatever this computer has: the folders and the logins are made up.
+        live.guard = Guard::Sandbox;
         live
+    }
+
+    /// Where our sandbox doesn't work.
+    pub async fn unguarded() -> Self {
+        let stage = Self::without_agents().await;
+        stage.begin_unguarded();
+        stage
+    }
+
+    pub fn begin_unguarded(&self) {
+        let live = self.live();
+        self.begin_with_live(Live {
+            guard: Guard::User,
+            ..live
+        });
     }
 
     pub fn begin_with_live(&self, live: Live) {
@@ -879,6 +937,7 @@ pub fn yes_to(offer: &AgentOffer) -> AgentStart {
         prepare: repo.prepare.clone(),
         setup: None,
         fresh: None,
+        without_sandbox: None,
     }
 }
 

@@ -2,7 +2,7 @@
 
 use super::command::HOSTS;
 use crate::agent::home::LOGIN;
-use crate::agent::live::{Adapter, Ask, Command, LiveError, limit, task_place};
+use crate::agent::live::{Adapter, AsUser, Ask, Command, LiveError, Unguarded, limit, task_place};
 use crate::ai::{Version, model_options};
 
 /// The first one that can go on by itself after a usage limit.
@@ -62,4 +62,18 @@ impl Adapter for Terminal {
             model: None,
         })
     }
+
+    fn unguarded(&self) -> Option<Unguarded> {
+        Some(as_user)
+    }
+}
+
+/// What it asks is up to the settings of the user, as in their own terminal.
+fn as_user(ask: &AsUser) -> Vec<String> {
+    let mut arguments: Vec<String> = model_options(ask.model, "--effort").collect();
+    // As in the sandbox: a second slash begins a full path, and the words come last.
+    arguments.extend(["--allowedTools".into(), format!("Read(/{})", ask.task)]);
+    arguments.extend(["--session-id".into(), ask.conversation.to_string()]);
+    arguments.push(ask.words.into());
+    arguments
 }

@@ -367,7 +367,7 @@ impl<F: Folders + 'static> Folders for Beside<F> {
     }
 }
 
-fn note(cleaned: Result<(), Failure>) {
+pub(super) fn note(cleaned: Result<(), Failure>) {
     if let Err(failure) = cleaned {
         tracing::warn!("could not clean up: {}", failure.why);
     }

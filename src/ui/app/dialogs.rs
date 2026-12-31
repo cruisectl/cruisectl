@@ -316,6 +316,7 @@ impl Dialog {
                         | Answer::Post(_)
                         | Answer::Sprint(_)
                         | Answer::StartAsItIs(_)
+                        | Answer::StartUnguarded(_)
                 )
             }
             // It knows its account, and nobody wants to lose a text. The others are
@@ -629,6 +630,10 @@ impl App {
             Answer::StartAsItIs(fresh) => {
                 self.front.dialogs.pop_front();
                 self.start_agent(fresh, true, self.drawn_at.get())
+            }
+            Answer::StartUnguarded(warning) => {
+                self.front.dialogs.pop_front();
+                self.start_unguarded(warning)
             }
             Answer::EndMerge(wish) => {
                 self.front.dialogs.pop_front();

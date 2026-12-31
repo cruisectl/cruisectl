@@ -241,6 +241,9 @@ pub struct AgentStart {
     /// The agent gets a fresh Git folder if this is still why it needs one, as in
     /// [`AgentAnswer::NeedsFresh`].
     pub fresh: Option<String>,
+    /// The warning that they agree to where agents start without our sandbox, as in
+    /// [`AgentAnswer::AsksFirst`].
+    pub without_sandbox: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -422,6 +425,11 @@ pub enum AgentAnswer {
         why: String,
         /// What they can do in place of that.
         instead: String,
+    },
+    /// Nothing has started yet. There is no sandbox for agents here, and the user has to agree to
+    /// this warning first. Each line is a paragraph.
+    AsksFirst {
+        warning: String,
     },
     /// Nothing has started, because the setup failed or took too long.
     NotPrepared {

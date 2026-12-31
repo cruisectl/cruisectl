@@ -117,6 +117,8 @@ pub(in crate::ui) struct AgentSheet {
     is_cut: Cell<bool>,
     /// Whether somebody has typed on the last row, see [`types_beside`].
     is_typed_beside: bool,
+    /// The warning that the user has said yes to, where agents start without our sandbox.
+    agreed: Option<String>,
 }
 
 #[derive(Debug)]
@@ -191,6 +193,7 @@ impl AgentSheet {
             problem: None,
             is_cut: Cell::new(false),
             is_typed_beside: false,
+            agreed: None,
             offer,
         };
         if sheet.repos() > 1 {
@@ -464,7 +467,13 @@ impl AgentSheet {
             prepare: self.preparing(),
             setup: self.setup_answer(),
             fresh,
+            without_sandbox: self.agreed.clone(),
         })
+    }
+
+    /// From now on, the start says that the user has agreed to this warning.
+    pub fn agree_to(&mut self, warning: String) {
+        self.agreed = Some(warning);
     }
 
     /// The same for an agent that works by itself. The caller adds the accounts.

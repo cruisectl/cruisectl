@@ -26,6 +26,7 @@ fn check_that_the_sample_has_all_variants() {
             | AgentAnswer::Pushed { .. }
             | AgentAnswer::NeedsLogin { .. }
             | AgentAnswer::NeedsFresh { .. }
+            | AgentAnswer::AsksFirst { .. }
             | AgentAnswer::NotPrepared { .. }
             | AgentAnswer::SetsUp { .. }
             | AgentAnswer::Failed(_) => {}
@@ -165,6 +166,7 @@ pub fn to_engine() -> Vec<ToEngine> {
         prepare: preparing(),
         setup: Some(SetupAnswer::Never),
         fresh: Some("The agent before has a commit.".into()),
+        without_sandbox: Some("This agent runs without a sandbox.".into()),
     };
     let requests = [
         AgentRequest::Look(key()),
@@ -220,6 +222,9 @@ pub fn to_ui() -> Vec<ToUi> {
         AgentAnswer::NeedsFresh {
             why: "The agent before has a commit.".into(),
             instead: "Merge it.".into(),
+        },
+        AgentAnswer::AsksFirst {
+            warning: "This agent runs without a sandbox.".into(),
         },
         AgentAnswer::NotPrepared {
             run: Box::new(SeenTests {

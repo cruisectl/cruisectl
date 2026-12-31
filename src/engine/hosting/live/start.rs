@@ -8,12 +8,13 @@ use uuid::Uuid;
 use super::offer::{agent_now, program};
 use super::prepare::{Refused, agreed, in_one};
 use super::suggest::SAVED;
+use super::unguarded::Guard;
 use super::{Claim, Live};
 use crate::agent::AgentPlace;
 use crate::agent::live::{LiveJob, LiveLogin, NotOpened};
 use crate::agent::quiet_here;
 use crate::ai::Choice;
-use crate::config::{AgentEntry, Prepare};
+use crate::config::{AgentEntry, Config, Prepare};
 use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount, SetupAnswer};
 use crate::engine::Engine;
@@ -26,7 +27,7 @@ use crate::pty::{Launch, Network};
 use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
 
-const OTHER_SETTINGS: &str =
+pub(super) const OTHER_SETTINGS: &str =
     "Your settings changed, so no agent has started. Look at the story again first.";
 const OTHER_MEANWHILE: &str =
     "Your settings changed meanwhile, so no agent has started. Try again.";
@@ -132,7 +133,14 @@ impl Engine {
             answer: start.setup,
             beside,
         };
-        let answer = self.launch(host, live, account, ready, screen).await;
+        let answer = match live.guard {
+            Guard::Sandbox => self.launch(host, live, account, ready, screen).await,
+            Guard::User => {
+                let agreed = start.without_sandbox;
+                self.launch_unguarded((host, live), account, ready, agreed, screen)
+                    .await
+            }
+        };
         drop(token);
         answer
     }
@@ -287,16 +295,7 @@ impl Engine {
         changed: &str,
     ) -> Result<(), String> {
         let (config, _) = host.settings.read(false).await?;
-        // How it works by itself doesn't matter in a terminal, and can depend on the story.
-        let is_same = |now: AgentKind| now.model == agent.model && now.why_not == agent.why_not;
-        if !agent_now(&config, &work.repo, &work.story, &agent.id).is_some_and(is_same) {
-            return Err(changed.into());
-        }
-        let entry = AgentEntry {
-            name: agent.id.clone(),
-            model: agent.model.clone(),
-        };
-        if !may_read_all(&config, beside, &[entry]) {
+        if !still_allows(&config, work, agent, beside) {
             return Err(changed.into());
         }
         let in_words = |failure: Failure| format!("{}.", failure.why);
@@ -351,8 +350,26 @@ impl Engine {
     }
 }
 
+/// Whether the settings still let this agent see the code of the repo and the titles of stories
+/// in these other projects.
+pub(super) fn still_allows(
+    config: &Config,
+    work: &WorkPlace,
+    agent: &AgentKind,
+    beside: &[String],
+) -> bool {
+    // How it works by itself doesn't matter in a terminal, and can depend on the story.
+    let is_same = |now: AgentKind| now.model == agent.model && now.why_not == agent.why_not;
+    let entry = AgentEntry {
+        name: agent.id.clone(),
+        model: agent.model.clone(),
+    };
+    agent_now(config, &work.repo, &work.story, &agent.id).is_some_and(is_same)
+        && may_read_all(config, beside, &[entry])
+}
+
 /// A slow computer needs much longer for an answer than a service.
-fn session_of(agent: &AgentKind, runs: Runs, launch: Launch, size: Size) -> NewSession {
+pub(super) fn session_of(agent: &AgentKind, runs: Runs, launch: Launch, size: Size) -> NewSession {
     NewSession {
         stalled: quiet_here(&agent.id, agent.model.as_deref()),
         ..NewSession::new(runs, launch, size)
@@ -364,7 +381,7 @@ fn servers(network: &Network) -> BTreeSet<&str> {
     network.hosts.iter().map(String::as_str).collect()
 }
 
-fn with(first: String, more: impl IntoIterator<Item = String>) -> String {
+pub(super) fn with(first: String, more: impl IntoIterator<Item = String>) -> String {
     let all: Vec<_> = std::iter::once(first).chain(more).collect();
     all.join(" ")
 }

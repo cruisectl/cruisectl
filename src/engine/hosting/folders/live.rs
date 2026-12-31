@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
-use super::beside::Beside;
+use super::beside::{Beside, note};
 use super::failure::without_work;
 use super::prepare::variables;
 use super::push::{NotPushed, SayPushStep};
@@ -18,6 +18,7 @@ use crate::clean::{clean, cut_after};
 use crate::config::{Prepare, RepoConfig};
 use crate::domain::work::WorkPlace;
 use crate::domain::{OpenWork, Sha, ToPush};
+use crate::engine::sessions::HAS_NO_SANDBOX;
 use crate::engine::works::{Failure, FolderHands, Readied};
 use crate::git::{
     AgentGit, Commit, Created, GitError, Had, Harmless, Imported, LostCommit, Trashed, WorkFolder,
@@ -44,6 +45,17 @@ pub struct Opening {
     pub place: AgentPlace,
     /// The newest commit of the branch.
     pub commit: Sha,
+    /// What the user should know about the folder.
+    pub notes: Vec<String>,
+}
+
+/// Where an agent begins that starts without our sandbox.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenFolder {
+    /// The work folder. The agent commits there with the Git of the user, right on the branch.
+    pub folder: PathBuf,
+    /// For the file with its task.
+    pub temp: PathBuf,
     /// What the user should know about the folder.
     pub notes: Vec<String>,
 }
@@ -140,6 +152,10 @@ pub trait LiveFolders: Send + Sync {
     /// at work in there.
     async fn open(&self, work: &WorkPlace, start: &LiveStart) -> Result<Opening, NotOpen>;
 
+    /// The same for a new agent that starts without our sandbox, so it gets no Git folder of its
+    /// own.
+    async fn open_unguarded(&self, work: &WorkPlace) -> Result<OpenFolder, Failure>;
+
     /// Copies what the settings name into the folder and runs their setup there, see
     /// [`FolderHands::prepare`]. If the user has agreed to something else, nothing of that happens.
     /// It can take many minutes.
@@ -194,6 +210,9 @@ pub trait LiveFolders: Send + Sync {
 
     /// Deletes the temporary folder of an agent that has ended or didn't start.
     async fn leave(&self, place: &AgentPlace);
+
+    /// The same after [`LiveFolders::open_unguarded`].
+    async fn leave_unguarded(&self, place: &OpenFolder);
 }
 
 #[async_trait]
@@ -216,14 +235,19 @@ impl LiveFolders for GitFolders {
     async fn open(&self, work: &WorkPlace, start: &LiveStart) -> Result<Opening, NotOpen> {
         let mut aside = PutAside::default();
         let opened = self.open_for_agent(work, start, &mut aside).await;
-        opened.map_err(|refused| match (refused, aside.in_words(&work.branch)) {
-            // The next start finds nothing any more that it could tell.
-            (NotOpen::Failed(failure), told) if !told.is_empty() => {
-                let why = format!("{}. {}", failure.why, told.join(" "));
-                let why = without_stop(&why);
-                Failure { why, ..failure }.into()
-            }
-            (refused, _) => refused,
+        opened.map_err(|refused| aside.told_with(refused, &work.branch))
+    }
+
+    async fn open_unguarded(&self, work: &WorkPlace) -> Result<OpenFolder, Failure> {
+        let mut aside = PutAside::default();
+        let opened = self.open_for_user(work, &mut aside).await;
+        opened.map_err(|refused| match aside.told_with(refused, &work.branch) {
+            NotOpen::Failed(failure) => failure,
+            // Only the sandbox leaves such a Git folder behind.
+            NotOpen::NeedsFresh { why, instead } => Failure {
+                why: without_stop(&sentences([Some(why), Some(instead)])),
+                again: false,
+            },
         })
     }
 
@@ -286,6 +310,9 @@ impl LiveFolders for GitFolders {
             Ok(Err(error)) => tracing::warn!("could not ask what is pushed: {error}"),
             Err(_) => tracing::warn!("could not ask what is pushed in time"),
         }
+        if HAS_NO_SANDBOX {
+            return open_work_of_user(&folders, &folder).await;
+        }
         let found = folders.open_work(&folder).await.map_err(failed)?;
         Ok(OpenWork {
             files: found.files,
@@ -340,6 +367,35 @@ impl LiveFolders for GitFolders {
     async fn leave(&self, place: &AgentPlace) {
         self.leave_place(place).await;
     }
+
+    async fn leave_unguarded(&self, place: &OpenFolder) {
+        self.temps.delete(&place.temp).await;
+    }
+}
+
+/// What isn't saved where an agent works with the Git of the user, as far as the last fetch
+/// tells.
+pub(super) async fn open_work_of_user(
+    folders: &WorkFolders,
+    folder: &WorkFolder,
+) -> Result<OpenWork, Failure> {
+    let store = folders.store();
+    let pushed = store.tip(folder.branch()).await.map_err(failed)?;
+    let other = match pushed {
+        Some(pushed) => pushed,
+        // Nobody has pushed it yet, so all that main lacks is only here.
+        None => main_of(folders).await?,
+    };
+    let state = folders.state(folder, Some(&other)).await.map_err(failed)?;
+    let commits = state
+        .ahead
+        .ok_or_else(|| question("Nobody can tell which commits are only here"))?;
+    Ok(OpenWork {
+        files: state.changed + state.untracked,
+        commits,
+        has_more: false,
+        has_repos: !state.repos.is_empty() || !state.unseen.is_empty(),
+    })
 }
 
 impl GitFolders {
@@ -356,29 +412,7 @@ impl GitFolders {
         // Before anything is made for it.
         let (_, repo) = self.linked.settings_of(work).await?;
         let tools = self.tools_for(&repo).await?;
-        let folders = self.linked.folders(&work.repo).await?;
-        let found = folders.find(&work.branch).await.map_err(failed)?;
-        let found = match (found, start) {
-            (Some(folder), LiveStart::New { .. }) => {
-                let trashed = &mut aside.folder;
-                self.for_new_agent(&folders, folder, work, trashed).await?
-            }
-            (found, _) => found.map(|folder| (folder, None)),
-        };
-        let (folders, folder, news) = match found {
-            Some((folder, news)) => (folders, folder, news),
-            None => self.make_or_adopt(work, fresh, aside).await?,
-        };
-        if !is_folder_quiet(&folder).await? {
-            return Err(Failure {
-                why: format!(
-                    "A program from earlier still runs in the work folder {}",
-                    folder.path().display()
-                ),
-                again: true,
-            }
-            .into());
-        }
+        let (folders, folder, news) = self.find_or_make(work, start, aside).await?;
         let git = match folders.prepare_agent(&folder).await {
             Ok(git) => git,
             Err(error) => {
@@ -410,6 +444,64 @@ impl GitFolders {
             commit: sha(&commit),
             notes,
         })
+    }
+
+    /// See [`LiveFolders::open_unguarded`].
+    async fn open_for_user(
+        &self,
+        work: &WorkPlace,
+        aside: &mut PutAside,
+    ) -> Result<OpenFolder, NotOpen> {
+        // Before anything is made for it.
+        self.linked.settings_of(work).await?;
+        let start = LiveStart::New { fresh: None };
+        let (folders, folder, news) = self.find_or_make(work, &start, aside).await?;
+        let commit = folders.checked_out(&folder).await.map_err(failed)?;
+        if commit.is_none() {
+            return Err(refused(&folders, &folder, GitError::OtherHead).await);
+        }
+        let lacks = folders.look_again(&folder).await.map_err(failed)?;
+        let notes = news.into_iter().chain(missing_in(&lacks));
+        Ok(OpenFolder {
+            folder: folder.path().into(),
+            temp: self.temps.create().await?,
+            notes: notes.chain(aside.in_words(&work.branch)).collect(),
+        })
+    }
+
+    /// The work folder of the branch, in which nothing runs, and what is new about it.
+    async fn find_or_make(
+        &self,
+        work: &WorkPlace,
+        start: &LiveStart,
+        aside: &mut PutAside,
+    ) -> Result<(WorkFolders, WorkFolder, Option<String>), NotOpen> {
+        let folders = self.linked.folders(&work.repo).await?;
+        let found = folders.find(&work.branch).await.map_err(failed)?;
+        let (found, fresh) = match (found, start) {
+            (Some(folder), LiveStart::New { fresh }) => {
+                let trashed = &mut aside.folder;
+                let found = self.for_new_agent(&folders, folder, work, trashed).await?;
+                (found, fresh.as_deref())
+            }
+            (None, LiveStart::New { fresh }) => (None, fresh.as_deref()),
+            (found, LiveStart::GoesOn) => (found.map(|folder| (folder, None)), None),
+        };
+        let (folders, folder, news) = match found {
+            Some((folder, news)) => (folders, folder, news),
+            None => self.make_or_adopt(work, fresh, aside).await?,
+        };
+        if !is_folder_quiet(&folder).await? {
+            return Err(Failure {
+                why: format!(
+                    "A program from earlier still runs in the work folder {}",
+                    folder.path().display()
+                ),
+                again: true,
+            }
+            .into());
+        }
+        Ok((folders, folder, news))
     }
 
     /// The work folder of a branch that has none yet.
@@ -517,6 +609,19 @@ struct PutAside {
 }
 
 impl PutAside {
+    /// The reason together with what was put aside: the next start finds nothing any more that
+    /// it could tell.
+    fn told_with(&self, refused: NotOpen, branch: &str) -> NotOpen {
+        match (refused, self.in_words(branch)) {
+            (NotOpen::Failed(failure), told) if !told.is_empty() => {
+                let why = format!("{}. {}", failure.why, told.join(" "));
+                let why = without_stop(&why);
+                Failure { why, ..failure }.into()
+            }
+            (refused, _) => refused,
+        }
+    }
+
     /// In whole sentences, for the user.
     fn in_words(&self, branch: &str) -> Vec<String> {
         let git = self.git.as_deref();
@@ -662,6 +767,13 @@ impl LiveFolders for Beside<GitFolders> {
         }
     }
 
+    async fn open_unguarded(&self, work: &WorkPlace) -> Result<OpenFolder, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.open_unguarded(&work).await })
+            .await
+            .map_err(without_work)
+    }
+
     async fn prepare(
         &self,
         work: &WorkPlace,
@@ -759,6 +871,15 @@ impl LiveFolders for Beside<GitFolders> {
 
     async fn leave(&self, place: &AgentPlace) {
         self.leave_place(place).await;
+    }
+
+    async fn leave_unguarded(&self, place: &OpenFolder) {
+        let place = place.clone();
+        let left = self.run(|inner| async move {
+            inner.leave_unguarded(&place).await;
+            Ok(())
+        });
+        note(left.await);
     }
 }
 

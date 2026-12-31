@@ -3,6 +3,7 @@
 mod programs;
 mod refused;
 mod sandbox;
+mod unguarded;
 
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};

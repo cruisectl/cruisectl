@@ -2,7 +2,7 @@
 //! a home, and what it asks before it starts.
 
 use super::settings::AGENT;
-use crate::agent::live::{Adapter, Ask, Command, LiveError};
+use crate::agent::live::{Adapter, AsUser, Ask, Command, LiveError, Unguarded};
 use crate::ai::model_options;
 
 /// All that it can reach.
@@ -26,4 +26,15 @@ impl Adapter for Terminal {
             model: None,
         })
     }
+
+    fn unguarded(&self) -> Option<Unguarded> {
+        Some(as_user)
+    }
+}
+
+/// What it asks is up to the settings of the user, as in their own terminal.
+fn as_user(ask: &AsUser) -> Vec<String> {
+    let mut arguments: Vec<String> = model_options(ask.model, "--effort").collect();
+    arguments.push(format!("--prompt-interactive={}", ask.words));
+    arguments
 }

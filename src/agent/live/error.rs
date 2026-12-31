@@ -17,6 +17,12 @@ pub enum LiveError {
         .0.name()
     )]
     OnlyByItself(Program),
+    /// Our settings are what keeps it safe, and it only gets those in the sandbox.
+    #[error(
+        "{} only works in the sandbox of cruisectl, which needs Linux. Choose another AI program.",
+        .0.name()
+    )]
+    NeedsSandbox(Program),
     /// It has this name.
     #[error("{0} can't work in a terminal of cruisectl yet. Choose another AI program.")]
     NotYet(String),

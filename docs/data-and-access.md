@@ -34,13 +34,16 @@ The data folder is open only to your user, but nothing in it is encrypted. It co
 - `last-crash.json`: when and where in its code the window of cruisectl crashed the last time, and its version. It has no text from Jira, GitHub or an agent, and is only for [`cruisectl bug-report`](reference.md#report-a-problem).
 - `panes.json`: which panes you have open.
 - `ai-consents.json`: which AI may get your texts.
+- `agents-without-sandbox`: only on macOS, the warning about agents that you have agreed to.
 - `ai-rejected.json`: titles that an AI suggested and you didn't want.
 - `jira-not-now`: that you don't want to be asked about Jira at the start.
 - `engine.lock` and `run`: what the engine needs to run.
 
 ## What agents can read, change and reach
 
-Every agent runs in a sandbox, which needs Linux and bubblewrap. Without a working sandbox, no agent starts. This holds for all of them:
+**On macOS, none of this limits an agent:** the ones that you start in a terminal can read, change and reach everything that you can, also your logins. [Agents on macOS](macos.md#agents) says more.
+
+On Linux, every agent runs in a sandbox, which needs bubblewrap. Without a working sandbox, no agent starts. This holds for all of them:
 
 | | |
 |---|---|

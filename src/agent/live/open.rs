@@ -10,7 +10,8 @@ use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{LiveError, LiveJob, LiveStart, Places, live_start};
+use super::unguarded::unguarded_start;
+use super::{LiveError, LiveJob, LiveStart, Places, TaskFile, live_start};
 use crate::agent::about::About;
 use crate::agent::agents::{Care, agent_of, check_terminal};
 use crate::agent::home::{
@@ -24,7 +25,7 @@ use crate::agent::{AgentPlace, Runner};
 use crate::ai::local::{LocalError, LocalModel, look_for_agent};
 use crate::ai::{Environment, Installed, Program};
 use crate::domain::work::{Conversation, WorkId};
-use crate::pty::{Access, AgentHome, Launch};
+use crate::pty::{Access, AgentHome, Launch, Limits, Size};
 
 const NO_TASK: &str = "The task for the agent can't be saved";
 const LOST: &str = "Its conversation is gone, or never began. Start an agent for the story \
@@ -67,6 +68,15 @@ pub trait LiveAgents: Send + Sync {
     /// Nothing runs yet when this returns.
     async fn open(&self, place: &AgentPlace, job: LiveJob) -> Result<Opened, NotOpened>;
 
+    /// The same without our sandbox, in this work folder and with the login of the user. The
+    /// agent finds its task in `temp`. It is an error for the user if that can't be.
+    async fn open_unguarded(
+        &self,
+        folder: &Path,
+        temp: &Path,
+        job: &LiveJob,
+    ) -> Result<Launch, String>;
+
     /// Asks Ollama about the model with this name, as before an agent uses it.
     async fn look_for_model(&self, name: &str) -> Result<LocalModel, LocalError>;
 
@@ -93,6 +103,34 @@ impl LiveAgents for Runner {
             }
             Refusal::Home(HomeError::Lost) => NotOpened::Failed(LOST.into()),
             _ => NotOpened::Failed(refusal.to_string()),
+        })
+    }
+
+    async fn open_unguarded(
+        &self,
+        folder: &Path,
+        temp: &Path,
+        job: &LiveJob,
+    ) -> Result<Launch, String> {
+        let described = unguarded_start(job, temp);
+        let (arguments, task) = described.map_err(|error| error.to_string())?;
+        if let Some(task) = task {
+            save(task).await.map_err(|refusal| refusal.to_string())?;
+        }
+        Ok(Launch {
+            program: job.choice.program.command().into(),
+            args: arguments.into_iter().map(OsString::from).collect(),
+            folder: folder.into(),
+            env: self.env.clone(),
+            more: Vec::new(),
+            // It gets the one of the screen.
+            size: Size {
+                rows: 1,
+                columns: 1,
+            },
+            limits: Limits::CleanUpOnly {
+                in_work_folder: true,
+            },
         })
     }
 
@@ -190,10 +228,7 @@ impl Runner {
         add_variables(&mut home, environment)?;
         agent.asks_the_user(self, &home, place).await?;
         if let Some(task) = task {
-            let saved = spawn_blocking(move || task.save()).await.map_err(crashed)?;
-            saved.map_err(|error| {
-                Refusal::Home(HomeError::Unusable(format!("{NO_TASK}: {}.", error.kind())))
-            })?;
+            save(task).await?;
         }
         // The port of this computer is only for tests, as with an agent that works by
         // itself.
@@ -214,6 +249,13 @@ impl Runner {
         let answer = self.ask_program(program, &["--version"], place, None, &stop);
         answer.await.and_then(Answer::whole).unwrap_or_default()
     }
+}
+
+async fn save(task: TaskFile) -> Result<(), Refusal> {
+    let saved = spawn_blocking(move || task.save()).await.map_err(crashed)?;
+    saved.map_err(|error| {
+        Refusal::Home(HomeError::Unusable(format!("{NO_TASK}: {}.", error.kind())))
+    })
 }
 
 fn describe(

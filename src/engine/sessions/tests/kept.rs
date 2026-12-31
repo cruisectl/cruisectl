@@ -277,6 +277,23 @@ async fn an_agent_never_starts_without_a_sandbox() {
     assert!(engine.subscribe().borrow().sessions.is_empty());
 }
 
+/// Whatever a user has agreed to: only a system without our sandbox lets that count.
+#[tokio::test]
+async fn a_yes_to_no_sandbox_counts_only_where_there_is_none() {
+    let world = World::new();
+    let engine = world.engine();
+    let agreed = NewSession {
+        is_fake: false,
+        is_unguarded: true,
+        ..world.agent("true")
+    };
+
+    let started = engine.start_session(agreed).await;
+
+    assert_eq!(started.is_ok(), cfg!(target_os = "macos"), "{started:?}");
+    close(&engine).await;
+}
+
 /// A program can choose the name of its process.
 #[test]
 fn the_name_of_what_is_left_cannot_control_anything() {

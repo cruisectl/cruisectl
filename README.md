@@ -47,13 +47,13 @@ You choose issues from your backlog, and agents work on them by themselves. The 
 
 ![The steps of an agent on an issue of the demo, with their time and cost](assets/agent.png)
 
-Agents run in a sandbox. They can't read your home folder or your SSH keys, and they reach only their own AI service and the servers you allow. Every issue has a limit for time, and one for cost, or for tokens if the agent doesn't tell its price. You can pause an agent, or take over its work by hand.
+On Linux, agents run in a sandbox. They can't read your home folder or your SSH keys, and they reach only their own AI service and the servers you allow. Every issue has a limit for time, and one for cost, or for tokens if the agent doesn't tell its price. You can pause an agent, or take over its work by hand.
 
 You can also [work with an agent in a terminal](docs/agent-in-a-terminal.md). Then you check, push and open the pull request yourself.
 
 ## Install
 
-You need Linux or macOS, Rust 1.89 or newer and a C compiler. Agents need Linux and the package `bubblewrap`, in version 0.8 or newer. [On macOS](docs/macos.md), everything else works.
+You need Linux or macOS, Rust 1.89 or newer and a C compiler. On Linux, agents need the package `bubblewrap`, in version 0.8 or newer. [On macOS](docs/macos.md), agents only work in a terminal beside you, without a sandbox.
 
 ```
 cargo install --locked --git https://github.com/cruisectl/cruisectl
@@ -87,7 +87,7 @@ nix run github:cruisectl/cruisectl -- --demo
 | Issues | Jira Cloud, and [GitHub Issues in part](docs/github-issues.md) | The rest of GitHub Issues, also with agents, GitLab Issues, Linear |
 | Pull requests and pipelines | GitHub | GitLab |
 | Coding agents | Antigravity CLI, Claude Code, Codex, GitHub Copilot CLI, OpenCode, and local models through OpenCode | |
-| Systems | Linux, and [macOS without agents](docs/macos.md) | Agents on macOS |
+| Systems | Linux, and [macOS in part](docs/macos.md) | Agents that work by themselves on macOS |
 
 ## Contributing
 
