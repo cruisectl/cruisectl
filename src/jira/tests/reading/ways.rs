@@ -53,6 +53,34 @@ async fn a_way_back_to_the_same_status_is_none() {
     assert_eq!(ways.expect("ways").ways, Some(Vec::new()));
 }
 
+/// Jira doesn't call this one looped, because it leads here from other statuses too.
+#[tokio::test(start_paused = true)]
+async fn a_way_from_everywhere_is_none_for_a_story_that_is_already_there() {
+    let mut data = Data::scrum();
+    data.writes.ways = vec![
+        way("71", "To Do", None, ("1", "To Do")),
+        way("72", "Done", None, ("4", "Done")),
+    ];
+
+    let (_, ways) = read(data).await;
+
+    assert_eq!(ways.expect("ways").ways, Some(vec![status("4", "Done")]));
+}
+
+/// The documentation of Jira has another name for it than what Jira sends.
+#[tokio::test(start_paused = true)]
+async fn a_way_back_as_the_documentation_calls_it_is_none_either() {
+    let mut data = Data::scrum();
+    let back = json!({"id": "71", "name": "Again", "to": {"id": "3", "name": "In Review"},
+        "looped": true, "isAvailable": true});
+    let found = Reply::json(200, &json!({"transitions": [back]}));
+    data.broken.insert(WAYS.into(), found);
+
+    let (_, ways) = read(data).await;
+
+    assert_eq!(ways.expect("ways").ways, Some(Vec::new()));
+}
+
 /// Each of them alone is not an empty list.
 #[tokio::test(start_paused = true)]
 async fn what_can_not_be_read_is_not_empty() {
