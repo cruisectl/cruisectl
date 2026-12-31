@@ -53,6 +53,20 @@ async fn a_way_back_to_the_same_status_is_none() {
     assert_eq!(ways.expect("ways").ways, Some(Vec::new()));
 }
 
+/// The documentation of Jira has another name for it than what Jira sends.
+#[tokio::test(start_paused = true)]
+async fn a_way_back_as_the_documentation_calls_it_is_none_either() {
+    let mut data = Data::scrum();
+    let back = json!({"id": "71", "name": "Again", "to": {"id": "1", "name": "To Do"},
+        "looped": true, "isAvailable": true});
+    let found = Reply::json(200, &json!({"transitions": [back]}));
+    data.broken.insert(WAYS.into(), found);
+
+    let (_, ways) = read(data).await;
+
+    assert_eq!(ways.expect("ways").ways, Some(Vec::new()));
+}
+
 /// Each of them alone is not an empty list.
 #[tokio::test(start_paused = true)]
 async fn what_can_not_be_read_is_not_empty() {

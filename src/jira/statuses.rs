@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use super::client::Client;
 use super::details::path;
+use super::moves::is_usable;
 use super::wire::{ends_all, list, number, text, unexpected};
 use crate::domain::{Status, StatusId, StoryKey};
 use crate::ports::{PortError, StoryWays};
@@ -38,8 +39,7 @@ async fn ways(client: &Client, story: &str) -> Result<Vec<Status>, PortError> {
     let path = format!("{story}/transitions");
     let mut found: Value = client.get(&path, &[]).await?;
     let mut all = list(&mut found, "/transitions")?;
-    // A looped way leads back to where the story is.
-    all.retain(|way| way["looped"] != true && way["isAvailable"] != false);
+    all.retain(is_usable);
     statuses(all.iter().map(|way| &way["to"]))
 }
 
