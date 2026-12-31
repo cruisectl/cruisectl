@@ -98,4 +98,4 @@ To use the newer data again, stop the engine and install the newer version. Then
 | Data, logs and your panes | `~/.local/share/cruisectl/<profile>/` |
 | Socket of the engine | `$XDG_RUNTIME_DIR/cruisectl/<profile>/` |
 
-The profile is `default` unless you choose one with `--profile`; the demo uses `demo`. What is in these files, and how to remove everything, is in [Data and access](data-and-access.md#how-to-delete-everything). Deleting the folders alone leaves your tokens in the keyring.
+These are the places on Linux, and [macOS has others](macos.md#files). The profile is `default` unless you choose one with `--profile`; the demo uses `demo`. What is in these files, and how to remove everything, is in [Data and access](data-and-access.md#how-to-delete-everything). Deleting the folders alone leaves your tokens in the keyring.
