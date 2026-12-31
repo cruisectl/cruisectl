@@ -247,3 +247,91 @@ fn the_pages_have_no_notes_that_go_out_of_date() {
         }
     }
 }
+
+/// Pages that still have paragraphs which are too long. Take a page off this list once it has none.
+const LONG_PAGES: [&str; 18] = [
+    "agent-in-a-terminal.md",
+    "agent-programs.md",
+    "architecture.md",
+    "data-and-access.md",
+    "first-steps.md",
+    "github-issues.md",
+    "keys.md",
+    "pipelines.md",
+    "pull-requests.md",
+    "reference.md",
+    "reports.md",
+    "repos.md",
+    "setup.md",
+    "stories-with-ai.md",
+    "stories.md",
+    "terminals.md",
+    "try-the-app.md",
+    "work-folders.md",
+];
+
+/// The lines of a page with their numbers, without code.
+fn text_lines(page: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut is_code = false;
+    (1..).zip(page.lines()).filter(move |(_, line)| {
+        let is_fence = line.trim_start().starts_with("```");
+        is_code ^= is_fence;
+        !is_code && !is_fence
+    })
+}
+
+/// Nobody finds the usual way in a wall of text.
+#[test]
+fn no_paragraph_is_too_long() {
+    for page in pages() {
+        let text = fs::read_to_string(&page).expect("a page");
+        let mut lines = text_lines(&text).filter(|(_, line)| !line.starts_with('|'));
+        let long = lines.find(|(_, line)| line.split_whitespace().count() > 100);
+        let name = page.file_name().expect("a name").to_string_lossy();
+        if LONG_PAGES.contains(&name.as_ref()) {
+            assert!(long.is_some(), "take {name} off LONG_PAGES");
+        } else if let Some((number, _)) = long {
+            panic!(
+                "docs/{name}, line {number}, has more than 100 words. Make it shorter or a list. \
+                 See \"Documentation\" in CONTRIBUTING.md."
+            );
+        }
+    }
+}
+
+/// The end of a link to a heading, as GitHub makes it.
+fn anchor(heading: &str) -> String {
+    let name = heading.trim_start_matches('#').trim().to_lowercase();
+    let kept = name
+        .chars()
+        .filter(|x| x.is_alphanumeric() || " -_".contains(*x));
+    kept.map(|x| if x == ' ' { '-' } else { x }).collect()
+}
+
+#[test]
+fn links_to_headings_lead_to_one() {
+    let mut all = pages();
+    all.extend(["README.md", "CONTRIBUTING.md", "SECURITY.md"].map(PathBuf::from));
+    for page in all {
+        let text = fs::read_to_string(&page).expect("a page");
+        for (number, line) in text_lines(&text) {
+            for link in line.split("](").skip(1) {
+                let link = link.split(')').next().expect("a link");
+                let Some((file, end)) = link.split_once('#') else {
+                    continue;
+                };
+                if file.starts_with("http") {
+                    continue;
+                }
+                let target = match file {
+                    "" => page.clone(),
+                    file => page.with_file_name(file),
+                };
+                let target = fs::read_to_string(&target).expect("the linked page");
+                let mut headings = text_lines(&target).filter(|(_, line)| line.starts_with('#'));
+                let is_there = headings.any(|(_, heading)| anchor(heading) == end);
+                assert!(is_there, "{}, line {number}: {link}", page.display());
+            }
+        }
+    }
+}
