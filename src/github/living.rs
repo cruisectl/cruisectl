@@ -83,8 +83,8 @@ impl Living {
                     let pr = in_shop(&writes, |prs| {
                         let pr = &mut prs[0];
                         pr["body"] = asked["body"].clone();
-                        let edits = pr["edits"].as_u64().unwrap_or(1) + 1;
-                        pr["edits"] = json!(edits);
+                        let edits = pr["whole"]["edits"].as_u64().unwrap_or(1) + 1;
+                        pr["whole"]["edits"] = json!(edits);
                         pr.clone()
                     });
                     let pr = json!({"body": pr["body"], "userContentEdits": edits(&pr)});
@@ -139,7 +139,7 @@ pub fn in_shop<T>(shop: &Mutex<Shop>, change: impl FnOnce(&mut Vec<Value>) -> T)
 }
 
 pub fn edits(pr: &Value) -> Value {
-    json!({"totalCount": pr["edits"].as_u64().unwrap_or(0), "nodes": []})
+    json!({"totalCount": pr["whole"]["edits"].as_u64().unwrap_or(0), "nodes": []})
 }
 
 pub fn opened(new: &Value, commit: &str) -> Value {
