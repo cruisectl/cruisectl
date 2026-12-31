@@ -300,7 +300,13 @@ pub fn git_in(root: &Path, folder: impl AsRef<Path>, words: &[&str]) -> String {
 }
 
 /// Whether the sandbox works, so that a test of it can run. In CI it has to.
+///
+/// That of macOS has its own tests, since the agents of these use `bwrap`.
 pub fn has_sandbox(git: &Git) -> bool {
+    if cfg!(target_os = "macos") {
+        eprintln!("SKIPPED: this test is about bubblewrap");
+        return false;
+    }
     crate::pty::played_helper::is_needed_from_now_on();
     if !git.has_sandbox() {
         let words = ["--unshare-all", "--ro-bind", "/", "/", "true"];

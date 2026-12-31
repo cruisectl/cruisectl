@@ -37,6 +37,10 @@ type Start = Arc<dyn Fn(Launch, Vec<u8>) -> Result<Piped, StartError> + Send + S
 /// See [`pty::most_memory`].
 type MostMemory = Arc<dyn Fn(&[(String, String)], Option<u64>, bool) -> Option<u64> + Send + Sync>;
 
+/// Without the end, as other reasons.
+const ONLY_IN_A_TERMINAL: &str =
+    "On macOS, agents don't work by themselves yet. Start one in a terminal instead";
+
 /// Runs agents, and the tests of a repo. There is no way to do it without the
 /// sandbox. At most one step of a conversation may run at a time.
 ///
@@ -187,6 +191,14 @@ impl StepRunner for Runner {
         Self::why_company_stops(self, program).await
     }
 
+    fn works_alone(&self) -> Result<(), String> {
+        if cfg!(target_os = "macos") {
+            Err(ONLY_IN_A_TERMINAL.into())
+        } else {
+            Ok(())
+        }
+    }
+
     async fn run(
         &self,
         work: &WorkId,
@@ -197,6 +209,9 @@ impl StepRunner for Runner {
     ) -> AgentEnd {
         if stop.is_cancelled() {
             return AgentEnd::only(StepEnd::Stopped);
+        }
+        if let Err(why) = self.works_alone() {
+            return AgentEnd::only(StepEnd::Failed { why, again: false });
         }
         let (ref place, job) = self.with_memory_rule(place, job).await;
         let step = match step_for(&job, place) {

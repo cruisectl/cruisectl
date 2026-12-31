@@ -187,26 +187,18 @@ impl Git {
     /// Tries it, since it can be installed and still not work.
     async fn find_sandbox(&self) -> Result<Option<Arc<dyn Inside>>, GitError> {
         let programs = self.programs().await?;
+        if cfg!(target_os = "macos") {
+            return match Seatbelt::find(&programs) {
+                Some(sandbox) => self.try_sandbox(Arc::new(sandbox)).await,
+                None => Ok(None),
+            };
+        }
         let program = self.program.canonicalize().ok();
         let parts = program.into_iter().chain([self.program.clone(), programs]);
         match Bubblewrap::find(parts.collect()) {
             Some(sandbox) => self.try_sandbox(Arc::new(sandbox)).await,
             None => Ok(None),
         }
-    }
-
-    /// The same Git with the sandbox of macOS. No agent of a user works in that yet, so
-    /// [`Self::look_for_sandbox`] doesn't find it.
-    #[cfg_attr(
-        not(all(test, target_os = "macos")),
-        expect(dead_code, reason = "a part of it is still missing")
-    )]
-    pub(super) async fn look_for_seatbelt(mut self) -> Result<Self, GitError> {
-        self.inside = match Seatbelt::find(&self.programs().await?) {
-            Some(sandbox) => self.try_sandbox(Arc::new(sandbox)).await?,
-            None => None,
-        };
-        Ok(self)
     }
 
     /// The folder with the programs that Git consists of.

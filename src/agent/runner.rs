@@ -125,6 +125,11 @@ pub trait StepRunner: Send + Sync {
         None
     }
 
+    /// Why no agent works by itself here, if there is a reason that holds for all of them.
+    fn works_alone(&self) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Ends only when nothing of the agent runs any more, also after `stop`. What it says never
     /// has its login in it. `tell` hears each time that there is something new.
     async fn run(

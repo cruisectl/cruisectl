@@ -18,7 +18,7 @@ use crate::agent::{AgentPlace, Runner, StepJob};
 use crate::ai;
 use crate::domain::Price;
 use crate::domain::work::WorkId;
-use crate::pty::{AgentHome, Piped};
+use crate::pty::{AgentHome, Piped, without_keychain};
 
 const PROGRAM: ai::Program = ai::Program::Claude;
 
@@ -32,6 +32,13 @@ impl Agent for ClaudeAgent {
 
     fn login_command(&self, folder: &str) -> String {
         let command = PROGRAM.login_command();
+        // On macOS, Claude Code keeps its login in the keychain, which no agent can reach. Only if
+        // that refuses, it takes a file in this folder, as on Linux.
+        let command = if cfg!(target_os = "macos") {
+            without_keychain(command)
+        } else {
+            command.into()
+        };
         format!("cd '{folder}' && CLAUDE_CONFIG_DIR='{folder}' {command}")
     }
 

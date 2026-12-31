@@ -51,7 +51,8 @@ pub struct Piped {
 /// rest is as for [`start`](super::start).
 pub fn start_piped(launch: Launch, input: Vec<u8>) -> Result<Piped, StartError> {
     let bwrap = find_bwrap();
-    start_piped_with(launch, input, bwrap.as_deref(), Arc::new(Internet))
+    let walls = Walls::of_system(bwrap.as_deref());
+    start_piped_with(launch, input, walls, Arc::new(Internet))
 }
 
 pub(crate) fn start_piped_with<'a>(

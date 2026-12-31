@@ -200,6 +200,15 @@ async fn it_reaches_its_hosts_and_no_others() {
     );
 }
 
+#[tokio::test]
+async fn the_program_says_that_agents_can_run() {
+    assert_eq!(sandbox_works(), Ok(()));
+    let fake = Fake::new();
+    let launch = fake.sh("echo started", fake.agent());
+    let piped = start_piped(launch, Vec::new()).expect("should start");
+    assert_eq!(all_of(&piped).await.0, "started\n");
+}
+
 /// All servers of the user are at the same address there.
 #[tokio::test]
 async fn one_that_needs_a_server_of_this_computer_is_refused() {

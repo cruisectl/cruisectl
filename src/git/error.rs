@@ -11,6 +11,13 @@ use super::repo::Commit;
 use super::walk::Mounted;
 use super::work_folder::WorkFolder;
 
+/// How the user knows it.
+const SANDBOX: &str = if cfg!(target_os = "macos") {
+    "the sandbox of macOS"
+} else {
+    "bubblewrap"
+};
+
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum GitError {
     #[error("Git is not installed. Install version 2.34 or newer.")]
@@ -166,7 +173,7 @@ pub enum GitError {
     NewSecret(Vec<PathBuf>),
     #[error("{} is a link now, but a submodule belongs there. Remove it first.", .0.display())]
     Link(PathBuf),
-    #[error("This needs bubblewrap, which is missing or doesn't work here.")]
+    #[error("This needs {SANDBOX}, which is missing or doesn't work here.")]
     NoSandbox,
     #[error("The remote didn't take the branch: {0}")]
     Rejected(String),

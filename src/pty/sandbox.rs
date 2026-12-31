@@ -11,7 +11,7 @@ use super::filter::{self, UnixSockets};
 use super::go_ahead::{GoAhead, WITH_FILTER, WITH_LIMIT};
 use super::network::WayOut;
 use super::places::{Places, SHORT_TEMP};
-use super::{AgentHome, helper, own_sockets};
+use super::{AgentHome, helper, own_sockets, seatbelt};
 use crate::paths::find_bwrap;
 
 /// The first version that has all the options we use, `--disable-userns` above all.
@@ -78,13 +78,16 @@ pub(super) fn missing() -> String {
     if cfg!(target_os = "linux") {
         "bubblewrap isn't installed. Install the package bubblewrap.".into()
     } else {
-        "agents are not available on this system yet, only on Linux.".into()
+        "agents are not available on this system yet, only on Linux and macOS.".into()
     }
 }
 
 /// Whether agents can run here. If not, it says why. This takes a moment, so it
 /// may not be called where others wait.
 pub fn sandbox_works() -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        return seatbelt::works();
+    }
     let bwrap = find_bwrap().ok_or_else(missing)?;
     Sandbox::empty(&bwrap).try_out(Instant::now() + MOST_TIME)
 }

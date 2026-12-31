@@ -118,6 +118,11 @@ impl Engine {
         for repo in &mut repos {
             // Also one whose folder is missing.
             repo.asks_copilot &= !stays_here(&config, key);
+            if let Err(why) = host.runner.works_alone() {
+                for agent in &mut repo.agents {
+                    agent.by_itself = Err(format!("{why}."));
+                }
+            }
         }
         let limits = config.of_loop;
         let by_itself = ByItself {

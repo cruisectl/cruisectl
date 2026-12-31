@@ -102,12 +102,14 @@ pub use own_sockets::with_own_sockets;
 #[cfg(test)]
 pub(crate) use piped::start_piped_with;
 pub use piped::{Piped, start_piped};
-pub(crate) use places::SHORT_TEMP;
+pub(crate) use places::{SHORT_TEMP, shown_temp};
 pub use quiet::{Question, QuestionError, Reply, ask};
 pub(crate) use sandbox::OF_WINDOWS;
 pub use sandbox::{Access, is_of_system, sandbox_works};
+pub use seatbelt::without_keychain;
 pub(crate) use tail::Tail;
 
+use self::start::Walls;
 use crate::paths::find_bwrap;
 
 /// What to start. It has no `Debug`, since variables can hold secrets.
@@ -240,5 +242,5 @@ impl From<io::Error> for StartError {
 /// Starts a program. This needs a runtime of tokio, and it takes a moment, so
 /// it may not be called where others wait. The thread may end afterwards.
 pub fn start(launch: Launch) -> Result<Running, StartError> {
-    start::start_with(launch, find_bwrap().as_deref())
+    start::start_with(launch, Walls::of_system(find_bwrap().as_deref()))
 }
