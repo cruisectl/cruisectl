@@ -2,14 +2,14 @@
 
 How much memory of your computer an agent, a setup and the tests may take, and what happens when it isn't enough.
 
-These limits need systemd for your user, as most Linux systems have it. Without it, nothing limits the memory, and the Agent tab says so.
+These limits need systemd for your user. Without it, nothing limits the memory, and the Agent tab says so.
 
 ## How much they get
 
 | | Memory |
 |---|---|
 | An agent that works by itself, a setup or a run of the tests | half of your computer's |
-| The same, if more is free when it starts | up to five eighths, and an eighth stays free |
+| An agent that writes or tries the app, a setup or a run of the tests, if more is free when it starts | up to five eighths, and an eighth stays free |
 | An agent with a model of Ollama | half at most, since the model needs memory too |
 | One run with a higher `memory_gb` | up to three quarters |
 | All of them together | three quarters at most, whatever you set |
