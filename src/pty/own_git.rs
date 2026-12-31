@@ -51,8 +51,9 @@ for _cruisectl_word do
     --exec-path | --git-dir | --git-dir=* | --bare | init | init-db | clone)
       exec "$_cruisectl_git" "$@" ;;
     -*) ;;
-    # It moves to a folder of its own and tells Git so with these variables.
-    filter-branch) _cruisectl_tree=set; break ;;
+    # The first moves to a folder of its own and tells Git so with these variables. The second
+    # wants the folder of Git's own programs to be the first one in the path.
+    filter-branch | subtree) _cruisectl_tree=set; break ;;
     *) break ;;
   esac
 done
@@ -303,6 +304,10 @@ mod tests {
         }
         // It is a script, not a part of Git's main program.
         setting.says(work, "git submodule status");
+        // Not every Git has this one.
+        let output = setting.run(work, "git subtree split --prefix=none");
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(!said.contains("PATH"), "{said}");
     }
 
     #[test]
