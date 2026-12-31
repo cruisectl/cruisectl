@@ -10,7 +10,7 @@ use crate::pty::fake::{finish, wait_until};
 use crate::pty::{self, Launch, Limits, Running};
 use serde_json::{Value, json};
 
-fn live_job() -> LiveJob {
+pub(super) fn live_job() -> LiveJob {
     let choice = Choice {
         program: Program::Claude,
         model: Some("opus".into()),
