@@ -190,6 +190,22 @@ fn an_agent_with_a_home_is_refused() {
     assert!(rules.is_err());
 }
 
+/// The link could lead into the home folder of the user.
+#[test]
+fn tools_for_developers_are_only_taken_from_an_app_of_the_system() {
+    let app = |path: &str| seatbelt::app_of(Path::new(path));
+    let tools = "Contents/Developer";
+    let xcode = app(&format!("/Applications/Xcode 27.app/{tools}"));
+    assert_eq!(xcode, Some("/Applications/Xcode 27.app".into()));
+    for other in ["/Library/Developer/CommandLineTools", "/Applications", "/"] {
+        assert_eq!(app(other), None, "{other}");
+    }
+    assert_eq!(
+        app(&format!("/Users/sam/Applications/Xcode.app/{tools}")),
+        None
+    );
+}
+
 #[test]
 fn the_program_of_the_system_is_named_in_full() {
     assert_eq!(seatbelt::SANDBOX_EXEC, "/usr/bin/sandbox-exec");
@@ -251,6 +267,9 @@ mod on_macos {
         site.works("echo x >\"$TMPDIR/new\" && cat ROOT/reads/file ROOT/git/config");
         site.works("echo x >ROOT/git/new");
         site.works("sysctl -n hw.ncpu && uname -a && perl -e 'print 1'");
+        site.works(
+            "git init -q repo && echo 'int main(void) { return 0; }' >a.c && cc a.c && ./a.out",
+        );
     }
 
     #[test]

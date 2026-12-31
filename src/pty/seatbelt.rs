@@ -23,10 +23,15 @@ use super::sandbox::Access;
 
 pub(super) const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
+/// Leads to the tools for developers that the user has chosen. The Git and the compiler of
+/// the system only start those.
+const XCODE_LINK: &str = "/private/var/db/xcode_select_link";
+
 /// What every program gets: the system, and nothing of the user.
 ///
 /// - `sysctl-read` names single values. Others tell the arguments and variables of all
 ///   programs of the user, which can hold tokens (`kern.procargs2`), or which ones run.
+///   `sysctl.name` and `sysctl.oidfmt` only tell how a value is called and printed.
 /// - `process-info` has to be closed by a rule of its own. Else the paths and the open
 ///   files of all programs can be seen.
 /// - Everything on the disk is a second time in `/System/Volumes/Data`.
@@ -40,8 +45,9 @@ const FOR_ALL: &str = r#"(version 1)
 (allow signal process-info* mach-priv-task-port (target same-sandbox))
 (allow sysctl-read
   (sysctl-name-prefix "hw.") (sysctl-name-prefix "machdep.cpu.")
-  (sysctl-name "sysctl.name") (sysctl-name "sysctl.name2oid") (sysctl-name "sysctl.oidfmt")
+  (sysctl-name-prefix "sysctl.name") (sysctl-name-prefix "sysctl.oidfmt.")
   (sysctl-name "kern.argmax") (sysctl-name "kern.boottime") (sysctl-name "kern.hostname")
+  (sysctl-name "kern.iossupportversion")
   (sysctl-name "kern.maxfiles") (sysctl-name "kern.maxfilesperproc")
   (sysctl-name "kern.maxproc") (sysctl-name "kern.maxprocperuid") (sysctl-name "kern.ngroups")
   (sysctl-name "kern.osproductversion") (sysctl-name "kern.osrelease")
@@ -58,14 +64,14 @@ const FOR_ALL: &str = r#"(version 1)
 (allow file-read*
   (literal "/")
   (subpath "/usr") (subpath "/bin") (subpath "/sbin") (subpath "/System")
-  (subpath "/Library/Apple") (subpath "/Library/Developer") (subpath "/Applications/Xcode.app")
+  (subpath "/Library/Apple") (subpath "/Library/Developer")
   (subpath "/opt/homebrew")
   (literal "/private/etc/hosts") (literal "/private/etc/localtime")
   (literal "/private/etc/passwd") (literal "/private/etc/shells") (subpath "/private/etc/ssl")
   (subpath "/private/var/db/dyld") (subpath "/private/var/db/timezone")
   (literal "/private/var/db/xcode_select_link")
   (literal "/private/var/select/developer_dir") (literal "/private/var/select/sh")
-  (literal "/dev/autofs_nowait") (literal "/dev/dtracehelper") (literal "/dev/null")
+  (literal "/dev") (literal "/dev/autofs_nowait") (literal "/dev/dtracehelper") (literal "/dev/null")
   (literal "/dev/random") (literal "/dev/tty") (literal "/dev/urandom") (literal "/dev/zero"))
 (deny file-read*
   (subpath "/System/Volumes/Data")
@@ -74,6 +80,7 @@ const FOR_ALL: &str = r#"(version 1)
 (allow file-read*
   (subpath "/opt/homebrew/etc/ca-certificates") (subpath "/opt/homebrew/etc/openssl@3")
   (subpath "/usr/local/etc/ca-certificates") (subpath "/usr/local/etc/openssl@3"))
+(allow ipc-posix-shm-read-data (ipc-posix-name "apple.shm.notification_center"))
 (allow file-read-metadata
   (literal "/Library") (literal "/etc") (literal "/private/etc") (literal "/private/var")
   (literal "/tmp") (literal "/var"))
@@ -110,6 +117,9 @@ impl Rules {
             paths: Vec::new(),
         };
         rules.read(program, "literal");
+        if let Some(app) = xcode(Path::new(XCODE_LINK)) {
+            rules.read(&app, "subpath");
+        }
         for path in &places.reads {
             rules.read(path, "subpath");
         }
@@ -207,4 +217,18 @@ impl Rules {
 
 fn name(index: usize) -> String {
     format!("PATH_{index}")
+}
+
+/// The app with these tools. Without one, they are in `/Library/Developer`, which everybody
+/// can read. Any other place could be a folder of the user.
+fn xcode(link: &Path) -> Option<PathBuf> {
+    app_of(&link.canonicalize().ok()?)
+}
+
+pub(super) fn app_of(tools: &Path) -> Option<PathBuf> {
+    let is_app = |path: &&Path| {
+        path.parent() == Some(Path::new("/Applications"))
+            && path.extension().is_some_and(|extension| extension == "app")
+    };
+    tools.ancestors().find(is_app).map(Path::to_path_buf)
 }
