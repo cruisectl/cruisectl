@@ -8,7 +8,7 @@ use ratatui::layout::Rect;
 
 use super::answer::marked;
 use super::fields::{EDIT, Fields, SEND};
-use super::start::page::{LEAST_INSIDE, Page, hint};
+use super::start::page::{LEAST_INSIDE, Page};
 use super::{Form, FormStep, Opened};
 use crate::domain::Snapshot;
 use crate::domain::agreed::{Left, NoWay, Point, Way};
@@ -192,7 +192,7 @@ impl CheckForm {
 
     fn hints(&self) -> Vec<Hint> {
         let save = Hint::new("Ctrl+s", "Save", Target::Key(SEND));
-        let close = hint("Esc", "Cancel", KeyCode::Esc);
+        let close = Hint::key("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints();
         [save].into_iter().chain(fields).chain([close]).collect()
     }

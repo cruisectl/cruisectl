@@ -7,7 +7,7 @@ use ratatui::layout::Rect;
 use super::fields::{EDIT, Fields};
 use super::notices::NO_TITLE;
 use super::start::list::{Entry, List};
-use super::start::page::{LEAST_INSIDE, Page, draw_long_trouble, hint};
+use super::start::page::{LEAST_INSIDE, Page, draw_long_trouble};
 use super::{Form, FormStep, NO_REPO, Opened};
 use crate::domain::pr_text::{text_without_keys, title_without_keys};
 use crate::domain::{
@@ -294,10 +294,10 @@ impl OpenPrForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let next = hint("Enter", "Next", KeyCode::Enter);
+        let next = Hint::key("Enter", "Next", KeyCode::Enter);
         let send = self.fields.send_hint(VERB);
         let is_first = self.step != Step::Branch || !self.has_choice;
-        let close = hint(
+        let close = Hint::key(
             "Esc",
             if is_first { "Cancel" } else { "Back" },
             KeyCode::Esc,

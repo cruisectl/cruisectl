@@ -6,7 +6,6 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
 use super::settle::Text;
-use super::start::page::hint;
 use crate::ui::app::hints::Hint;
 
 #[derive(Debug)]
@@ -81,8 +80,9 @@ impl Reader {
     /// The keys that show more of it, as far as there is more.
     pub fn hints(&self) -> [Option<Hint>; 2] {
         let top = self.top.get();
-        let below = (top < self.last_top.get()).then(|| hint("PgDn", "Read on", KeyCode::PageDown));
-        let above = (top > 0).then(|| hint("PgUp", "Up", KeyCode::PageUp));
+        let below =
+            (top < self.last_top.get()).then(|| Hint::key("PgDn", "Read on", KeyCode::PageDown));
+        let above = (top > 0).then(|| Hint::key("PgUp", "Up", KeyCode::PageUp));
         [below, above]
     }
 }

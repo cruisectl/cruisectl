@@ -9,7 +9,7 @@ use ratatui::text::Line;
 use super::hints::{Hint, place};
 use super::shown::Shown;
 use crate::ui::below;
-use crate::ui::hits::{Hits, Target};
+use crate::ui::hits::Hits;
 use crate::ui::text::{clean, wrap};
 use crate::ui::theme::Theme;
 
@@ -80,7 +80,7 @@ impl Address {
         self.shown.note(now);
         let mut rows = self.rows(area.width);
         rows.truncate(usize::from(area.height).saturating_sub(AROUND));
-        let close = [Hint::new("Esc", "Close", Target::key(KeyCode::Esc))];
+        let close = [Hint::key("Esc", "Close", KeyCode::Esc)];
         let mut lines = vec![Line::raw(self.what_to_do), Line::default()];
         lines.extend(rows.into_iter().map(Line::raw));
         lines.push(Line::default());

@@ -361,7 +361,7 @@ impl AllActions {
     }
 
     fn hints() -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let key = Hint::key;
         vec![
             Hint::moves(),
             key("Enter", "Do it", KeyCode::Enter),

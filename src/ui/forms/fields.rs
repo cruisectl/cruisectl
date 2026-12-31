@@ -394,12 +394,9 @@ impl Fields {
         let hints = [
             (
                 self.stops() > 1 || self.focus >= self.stops(),
-                Hint::new("Tab", "Next", Target::key(KeyCode::Tab)),
+                Hint::key("Tab", "Next", KeyCode::Tab),
             ),
-            (
-                is_choice,
-                Hint::new("\u{2192}", "Change", Target::key(KeyCode::Right)),
-            ),
+            (is_choice, Hint::key("\u{2192}", "Change", KeyCode::Right)),
             (
                 self.to_edit().is_some() && !self.is_at_send(),
                 Hint::new("Ctrl+e", "Editor", Target::Key(EDIT)),

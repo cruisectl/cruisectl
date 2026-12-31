@@ -350,7 +350,7 @@ impl SprintBox {
         self.shown.note(now);
         let rows = self.waiting_rows(area.width).into_iter();
         let mut lines: Vec<Line> = rows.map(Line::raw).collect();
-        let close = [Hint::new("Esc", "Close", Target::key(KeyCode::Esc))];
+        let close = [Hint::key("Esc", "Close", KeyCode::Esc)];
         lines.push(Line::default());
         lines.push(close.iter().flat_map(|hint| hint.draw(theme)).collect());
         // Nothing is asked while it waits.

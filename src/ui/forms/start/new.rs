@@ -6,7 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::list::{Entry, List, draw_input};
-use super::page::{LEAST_INSIDE, Page, draw_long_trouble, hint};
+use super::page::{LEAST_INSIDE, Page, draw_long_trouble};
 use super::values::Values;
 use crate::domain::{Content, Deed, Errand, PrId, Repo, Snapshot, StartNames, Subject, Workflows};
 use crate::ui::app::hints::Hint;
@@ -336,11 +336,11 @@ impl NewForm {
         };
         let turns = self.step == Step::Values && self.values.turns();
         let hints = [
-            (true, hint("Enter", next, KeyCode::Enter)),
-            (turns, hint("\u{2192}", "Next value", KeyCode::Right)),
-            (moves, hint("\u{2193}", "Down", KeyCode::Down)),
-            (moves, hint("\u{2191}", "Up", KeyCode::Up)),
-            (true, hint("Esc", back, KeyCode::Esc)),
+            (true, Hint::key("Enter", next, KeyCode::Enter)),
+            (turns, Hint::key("\u{2192}", "Next value", KeyCode::Right)),
+            (moves, Hint::key("\u{2193}", "Down", KeyCode::Down)),
+            (moves, Hint::key("\u{2191}", "Up", KeyCode::Up)),
+            (true, Hint::key("Esc", back, KeyCode::Esc)),
         ];
         let hints = hints.into_iter().filter(|(works, _)| *works);
         hints.map(|(_, hint)| hint).collect()

@@ -1,7 +1,7 @@
 //! How the form for a comment looks.
 
 use crate::ui::signs::CURSOR;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::KeyCode;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::style::Style;
@@ -281,34 +281,30 @@ impl PostSheet {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let ctrl = |keys: &str, what, c| {
-            let event = KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
-            Hint::new(keys, what, Target::Key(event))
-        };
         let send = match self.page.kind {
             PostKind::Time => "Log it",
             PostKind::Edit(_) => "Change it",
             PostKind::Comment | PostKind::Reply(_) => "Send",
         };
         let main = if self.is_alone {
-            ctrl("Ctrl+r", "Restart", 'r')
+            Hint::ctrl('r', "Restart")
         } else {
-            ctrl("Ctrl+s", send, 's')
+            Hint::ctrl('s', send)
         };
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let key = Hint::key;
         let next = key("Tab", "Next", KeyCode::Tab);
         let ends_typing = !self.text.is_navigating() && self.can_navigate();
         let close = if ends_typing { "Stop typing" } else { "Close" };
         let close = key("Esc", close, KeyCode::Esc);
-        let editor = ctrl("Ctrl+e", "Editor", 'e');
-        let away = ctrl("Ctrl+x", "Throw away", 'x');
+        let editor = Hint::ctrl('e', "Editor");
+        let away = Hint::ctrl('x', "Throw away");
         let next = self.is_time().then_some(next);
         let others = if self.has_report {
             // The last one is cut off first, and here the text matters least.
-            vec![main, ctrl("Ctrl+o", "Only here", 'o'), close, away, editor]
+            vec![main, Hint::ctrl('o', "Only here"), close, away, editor]
         } else if self.text.is_navigating() {
-            let write = key("i", "Type", KeyCode::Char('i'));
-            let undo = key("u", "Undo", KeyCode::Char('u'));
+            let write = Hint::letter('i', "Type");
+            let undo = Hint::letter('u', "Undo");
             vec![write, main, close, undo, editor, away]
         } else if self.is_time() {
             vec![main, editor, close, away]
