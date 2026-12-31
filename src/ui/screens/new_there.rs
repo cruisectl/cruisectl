@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use super::words::{age, count};
 use crate::domain::{Deployment, NewCommit, NewThere, Shipped, Unsure, in_quotes};
 use crate::ui::signs::LOOK;
-use crate::ui::text::{clean, fit, width, wrap};
+use crate::ui::text::{clean, fit, width, wrapped};
 use crate::ui::theme::Theme;
 
 const GAP: &str = "  ";
@@ -27,12 +27,9 @@ pub struct Text {
 /// Nothing if nobody asked GitHub for it.
 pub fn text(its: &Deployment, now: Timestamp, columns: usize, theme: Theme) -> Text {
     let name = in_quotes(&fit(&clean(&its.name), MOST_OF_NAME));
-    let said = |text: String, style: Style| {
-        let rows = wrap(&text, columns.max(1)).into_iter();
-        rows.map(move |row| Line::styled(row, style))
-    };
+    let said = |text: String, style: Style| wrapped(&text, columns.max(1), style);
     let only = |text, style| Text {
-        about: said(text, style).collect(),
+        about: said(text, style),
         commits: Vec::new(),
     };
     match &its.new_there {
@@ -60,7 +57,7 @@ pub fn text(its: &Deployment, now: Timestamp, columns: usize, theme: Theme) -> T
             let more = Line::styled(format!("{GAP}and {more}"), theme.dim());
             let more = (left_out > 0).then_some(more);
             Text {
-                about: title.chain(warnings).collect(),
+                about: title.into_iter().chain(warnings).collect(),
                 commits: commits.chain(more).collect(),
             }
         }

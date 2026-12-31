@@ -18,7 +18,7 @@ use crate::domain::{AiIdea, AiIdeas, AiNote, BAR, JiraAccount, StoryKey};
 use crate::ui::below;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::prompt::input::Input;
-use crate::ui::text::{clean, fit, width, wrap, wrap_quoted};
+use crate::ui::text::{clean, fit, width, wrap, wrap_quoted, wrapped};
 use crate::ui::theme::Theme;
 
 const WAITING: &str = "One moment, until your picks are saved...";
@@ -270,8 +270,7 @@ impl Ideas {
     /// The remark and what is known about the one under the cursor.
     fn details(&self, columns: usize, theme: Theme) -> Vec<Line<'static>> {
         let remark = self.remark.iter();
-        let remark = remark.flat_map(|text| wrap(&clean(text), columns));
-        let remark = remark.map(|text| Line::styled(text, theme.warning()));
+        let remark = remark.flat_map(|text| wrapped(&clean(text), columns, theme.warning()));
         let row = self.rows.get(self.cursor);
         let more = row.map(|row| row.details(columns, theme));
         remark.chain(more.unwrap_or_default()).collect()
@@ -424,8 +423,7 @@ impl Row {
                 Some(answer) => format!("{question} {answer}"),
                 None => format!("Open: {question}"),
             };
-            let rows = wrap(&clean(&text), columns).into_iter();
-            lines.extend(rows.map(|row| Line::styled(row, theme.dim())));
+            lines.extend(wrapped(&clean(&text), columns, theme.dim()));
         }
         lines
     }

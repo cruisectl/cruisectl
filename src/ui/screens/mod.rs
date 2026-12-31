@@ -3,6 +3,7 @@
 //! Every screen has its own file with a `screen()` function. [`all`] is the
 //! only place where they are listed.
 
+pub mod above;
 mod agents;
 mod backlog;
 mod board;

@@ -2,6 +2,7 @@
 //! and the last answers.
 
 use std::cell::OnceCell;
+use std::slice;
 
 use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
@@ -481,6 +482,22 @@ impl Looks {
                 Some((format!("{LOOK} This is from {age}. {why}"), theme.warning()))
             }
         }
+    }
+
+    /// The same for what takes long and comes only if the user asks for it, as long as nothing
+    /// of it is here. The texts say that it comes, and that it isn't here.
+    pub fn state_of_awaited(
+        &self,
+        at: &Subject,
+        now: Timestamp,
+        theme: Theme,
+        [coming, not_here]: [&str; 2],
+    ) -> (String, Style) {
+        let is_coming = self.awaited() == Some(at);
+        let text = if is_coming { coming } else { not_here };
+        let failed = self.has_failed(slice::from_ref(at));
+        let why = self.state(at, now, theme).filter(|_| failed);
+        why.unwrap_or((text.into(), theme.dim()))
     }
 }
 

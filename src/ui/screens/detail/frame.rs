@@ -14,7 +14,7 @@ use super::{Context, Detail, PageKeys, Tab, View, agent, search, words};
 use crate::domain::{ItemRef, Run, Snapshot, StoryKey};
 use crate::ui::Cmd;
 use crate::ui::hits::{Hits, Pane, Target};
-use crate::ui::text::{clean, fit, width, wrap};
+use crate::ui::text::{clean, fit, width, wrapped};
 use crate::ui::theme::Theme;
 use crate::ui::unsaved::{edit_mark, key_text};
 
@@ -283,8 +283,8 @@ impl Detail {
         let Some((text, style)) = state else {
             return Vec::new();
         };
-        let rows = wrap(&text, context.width).into_iter().take(MAX_STATE);
-        let rows = rows.map(|row| Line::styled(row, style));
+        let rows = wrapped(&text, context.width, style);
+        let rows = rows.into_iter().take(MAX_STATE);
         rows.chain([Line::default()]).collect()
     }
 

@@ -12,10 +12,11 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use super::above::draw_above;
 use super::list::ListState;
 use super::report::when;
 use super::table::{Column, Group, Table};
@@ -27,7 +28,7 @@ use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{NumberRow, Pane, Spot};
 use crate::ui::signs::LOOK;
-use crate::ui::text::{clean, width, wrap};
+use crate::ui::text::{clean, width, wrap, wrapped};
 use rows::Row;
 
 const COLUMNS: [Column; 3] = [Column::Left, Column::Left, Column::Title];
@@ -259,10 +260,7 @@ impl Screen for NumbersScreen {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let columns = usize::from(area.width);
         let theme = view.theme;
-        let say = |text: &str, style| -> Vec<Line<'static>> {
-            let rows = wrap(text, columns).into_iter();
-            rows.map(|row| Line::styled(row, style)).collect()
-        };
+        let say = |text: &str, style| wrapped(text, columns, style);
         self.take(view);
         if view.snapshot.demo && self.seen.borrow().page.is_none() {
             let lines = say(NONE_IN_DEMO, theme.dim());
@@ -282,16 +280,12 @@ impl Screen for NumbersScreen {
             }
         }
         head.push(Line::default());
-        // The list keeps some room, however much there is to say.
-        let height = u16::try_from(head.len()).unwrap_or(u16::MAX);
-        let height = if groups.is_empty() {
-            area.height
+        let list = if groups.is_empty() {
+            frame.render_widget(Paragraph::new(head), area);
+            Rect { height: 0, ..area }
         } else {
-            height.min(area.height / 2)
+            draw_above(frame, area, head)
         };
-        let parts = [Constraint::Length(height), Constraint::Fill(1)];
-        let [top, list] = Layout::vertical(parts).areas(area);
-        frame.render_widget(Paragraph::new(head), top);
         let table = Table {
             list: &self.list,
             groups: &groups,

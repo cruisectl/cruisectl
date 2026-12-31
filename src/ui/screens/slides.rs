@@ -11,10 +11,11 @@ use std::collections::HashMap;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::text::{Line, Span as Words};
 use ratatui::widgets::Paragraph;
 
+use super::above::draw_above;
 use super::list::{Entry, ListState};
 use super::looks::Looks;
 use super::report::when;
@@ -30,7 +31,7 @@ use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, RowId, Spot};
 use crate::ui::signs::LOOK;
-use crate::ui::text::{clean, fit, width, wrap};
+use crate::ui::text::{clean, fit, width, wrapped};
 use rows::{Part, Row};
 
 const COMING: &str = "Reading the stories. This can take half a minute.";
@@ -458,8 +459,7 @@ impl SlidesScreen {
             Words::styled(right, theme.dim()),
         ])];
         let mut say = |text: &str, style| {
-            let rows = wrap(text, columns).into_iter();
-            lines.extend(rows.map(|row| Line::styled(row, style)));
+            lines.extend(wrapped(text, columns, style));
         };
         if let Some(goal) = &seen.now.goal {
             say(&fit(&clean(goal), columns), theme.dim());
@@ -573,24 +573,12 @@ impl Screen for SlidesScreen {
         self.take(looks.material(&at).zip(looks.read_at(&at)), view);
         let columns = usize::from(area.width);
         let Some(head) = self.head(&at, view, columns) else {
-            let failed = looks.has_failed(std::slice::from_ref(&at));
-            let is_coming = looks.awaited() == Some(&at);
-            let text = if is_coming { COMING } else { NOT_HERE };
-            let (text, style) = looks
-                .state(&at, view.now, view.theme)
-                .filter(|_| failed)
-                .unwrap_or((text.into(), view.theme.dim()));
-            let rows = wrap(&text, columns).into_iter();
-            let lines: Vec<Line> = rows.map(|row| Line::styled(row, style)).collect();
-            frame.render_widget(Paragraph::new(lines), area);
+            let texts = [COMING, NOT_HERE];
+            let (text, style) = looks.state_of_awaited(&at, view.now, view.theme, texts);
+            frame.render_widget(Paragraph::new(wrapped(&text, columns, style)), area);
             return;
         };
-        let height = u16::try_from(head.len()).unwrap_or(u16::MAX);
-        // The list keeps some room, however long a reason is.
-        let height = height.min(area.height / 2);
-        let [top, area] =
-            Layout::vertical([Constraint::Length(height), Constraint::Fill(1)]).areas(area);
-        frame.render_widget(Paragraph::new(head), top);
+        let area = draw_above(frame, area, head);
         let table = Table {
             list: &self.list,
             groups: &self.groups().unwrap_or_default(),
