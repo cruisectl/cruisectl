@@ -176,46 +176,34 @@ fn who_takes_too_much_memory_together_is_ended() {
     }
 }
 
-/// Only to look: how long it takes, and what the programs have by then.
-fn look_at_memory(name: &str) {
+/// Only to look: many short programs, while the holder asks all the time.
+fn look_at_starts(name: &str) {
     let takes = "perl -e '$a .= qq(x) x 1_000_000 for 1..200; sleep 100'";
-    let script = format!("({takes} &); {takes}");
-    for round in 0..5 {
+    for round in 0..8 {
+        let script = "(for i in 1 2 3 4 5 6 7 8 9 10; do for j in 1 2 3 4 5 6 7 8 9 10; do /bin/sh -c '/usr/bin/true; /usr/bin/perl -e 1' & done; wait; done; echo done >done); sleep 100";
+        let mut agent = Agent::with(Some(3_000_000_000), Site::new(), script);
+        let begun = Instant::now();
+        while !agent.site.path("work/done").exists() && begun.elapsed().as_secs() < 30 {
+            std::thread::sleep(PAUSE);
+        }
+        eprintln!(
+            "LOOK {name} {round} starts by {} done after {} ms",
+            agent.child.id(),
+            begun.elapsed().as_millis()
+        );
+        agent.end();
+        let script = format!("({takes} &); {takes}");
         let mut agent = Agent::with(Some(300_000_000), Site::new(), &script);
         let begun = Instant::now();
-        let mut told = 0;
-        while agent.child.try_wait().expect("told").is_none() && begun.elapsed().as_secs() < 40 {
+        while agent.child.try_wait().expect("told").is_none() && begun.elapsed().as_secs() < 15 {
             std::thread::sleep(PAUSE);
-            if begun.elapsed().as_secs() > told {
-                told = begun.elapsed().as_secs();
-                let ps = Command::new("/bin/ps")
-                    .args(["-axo", "pid,ppid,pgid,stat,rss,time,etime,comm"])
-                    .output();
-                let ps = String::from_utf8_lossy(&ps.expect("ps").stdout).into_owned();
-                let ps: Vec<_> = ps.lines().filter(|line| line.contains("perl")).collect();
-                eprintln!(
-                    "LOOK {name} {round} left {} holder {} at {told}: {}",
-                    agent.left.trim(),
-                    agent.child.id(),
-                    ps.join(" | ")
-                );
-            }
         }
-        let took = begun.elapsed().as_millis();
-        eprintln!("LOOK {name} {round} ended after {took} ms");
-        agent.end();
-        let load = Command::new("/usr/bin/uptime")
-            .output()
-            .expect("uptime")
-            .stdout;
         eprintln!(
-            "LOOK {name} {round} full {:?} {}",
-            agent
-                .is_full
-                .as_ref()
-                .map(|one| one.load(Ordering::Acquire)),
-            String::from_utf8_lossy(&load).trim()
+            "LOOK {name} {round} memory by {} ended after {} ms",
+            agent.child.id(),
+            begun.elapsed().as_millis()
         );
+        agent.end();
     }
     panic!("LOOK only to see it");
 }
@@ -223,17 +211,11 @@ fn look_at_memory(name: &str) {
 #[test]
 #[ignore = "only to look"]
 fn look_1() {
-    look_at_memory("a");
+    look_at_starts("a");
 }
 
 #[test]
 #[ignore = "only to look"]
 fn look_2() {
-    look_at_memory("b");
-}
-
-#[test]
-#[ignore = "only to look"]
-fn look_3() {
-    look_at_memory("c");
+    look_at_starts("b");
 }

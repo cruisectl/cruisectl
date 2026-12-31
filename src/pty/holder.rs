@@ -49,7 +49,7 @@ const FULL: u8 = b'm';
 const MOST_TIME: Duration = Duration::from_secs(5);
 const PAUSE: Duration = Duration::from_millis(10);
 /// How often the memory is counted. That takes some 10 ms.
-const COUNTS_EACH: Duration = Duration::from_secs(1);
+const COUNTS_EACH: Duration = Duration::from_millis(2);
 
 /// Runs the command until it ends or the engine is gone, ends all others in the sandbox, and
 /// gives the code with which this program should end.
@@ -201,7 +201,20 @@ mod system {
     pub fn ask(id: i32) -> Answer {
         match look_at(id) {
             Ok(Some(one)) => Answer::One(one),
-            Err(error) if error.kind() == ErrorKind::PermissionDenied => Answer::Refused,
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => {
+                // Only to look.
+                for wait in [1_u64, 5, 20, 50] {
+                    std::thread::sleep(std::time::Duration::from_millis(wait));
+                    if let Ok(Some(one)) = look_at(id) {
+                        eprintln!(
+                            "LOOK refused for a moment: {one:?}, by {} after {wait} ms",
+                            std::process::id()
+                        );
+                        return Answer::Refused;
+                    }
+                }
+                Answer::Refused
+            }
             Ok(None) | Err(_) => Answer::Nobody,
         }
     }
