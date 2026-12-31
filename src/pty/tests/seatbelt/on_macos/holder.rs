@@ -119,12 +119,12 @@ fn an_agent_that_ends_its_holder_is_noticed() {
 #[test]
 #[ignore = "tries to break out, see above"]
 fn who_takes_too_much_memory_together_is_ended() {
-    // Each of the two alone has enough. One of them leaves its parents.
+    // The second limit is only too little for both together. One of them leaves its parents.
     let takes = "perl -e '$a .= qq(x) x 1_000_000 for 1..200; sleep 100'";
-    let script = format!("(nohup {takes} >/dev/null 2>&1 &); {takes}");
-    for (most, memory_full) in [(300_000_000, true), (2_000_000_000, false)] {
+    let script = format!("({takes} &); {takes}");
+    for (most, memory_full) in [(100, true), (300, true), (2_000, false)] {
         let site = Site::new();
-        let (mut child, held, _) = agent_with(Some(most), &site, &script);
+        let (mut child, held, _) = agent_with(Some(most * 1_000_000), &site, &script);
         std::thread::sleep(Duration::from_secs(5));
         let has_ended = child.try_wait().expect("should be told").is_some();
         assert_eq!(has_ended, memory_full, "{most}");
