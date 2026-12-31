@@ -38,6 +38,7 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 
 - [Terminals](terminals.md): shells, panes and tabs
 - [Notifications](notifications.md): when you hear from cruisectl
+- [macOS](macos.md): what is different there
 - [Reference](reference.md): colors and signs, the engine, problems, updates and files
 - [Data and access](data-and-access.md): what is stored, what agents can reach and what is sent
 - [How the code fits together](architecture.md): for contributors

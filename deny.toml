@@ -1,6 +1,6 @@
 # cargo deny: known security holes, licenses and sources of all dependencies.
 [graph]
-targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin"]
 
 [advisories]
 # Security holes always fail. "Unmaintained" only for our own dependencies,

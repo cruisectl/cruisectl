@@ -383,8 +383,10 @@ async fn a_dropped_fix_leaves_nothing_and_can_be_dropped_again() {
     site.folders.begin_fix(&fix(1), &head).await.expect("begin");
     write(&site.folders, &fix(1), "round_up();\n").await;
     // An agent has a Git folder of its own beside it.
-    let place = site.folders.of_fix(&fix(1).id).agent_place(&fix(1)).await;
-    assert!(place.is_ok());
+    if has_sandbox(&site.world.git) {
+        let place = site.folders.of_fix(&fix(1).id).agent_place(&fix(1)).await;
+        place.expect("a place");
+    }
 
     for _ in 0..2 {
         assert_eq!(site.folders.drop_fix(&fix(1).id).await, Ok(()));

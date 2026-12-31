@@ -7,13 +7,16 @@ use std::process::{Output, Stdio};
 use std::time::{Duration, Instant};
 
 use cruisectl::domain::{Action, Snapshot, StatusId, StoryKey};
-use cruisectl::paths::{Folders, Paths, Profile};
+use cruisectl::paths::{Paths, Profile};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::client::{Client, ClientError, connect_or_start};
 use rustix::process::{Pid, Signal, kill_process};
 use tempfile::TempDir;
 use tokio::process::Command;
 use tokio::time::timeout;
+
+use super::places::folders;
+use super::words::words;
 
 /// Far more than anything here needs, even on a busy computer.
 pub const PATIENCE: Duration = Duration::from_secs(30);
@@ -39,8 +42,7 @@ impl World {
         symlink(shell, home.path().join("shell")).expect("link");
         let binary = env!("CARGO_BIN_EXE_cruisectl");
         symlink(binary, home.path().join("cruisectl")).expect("link");
-        let runtime = Some(home.path().join("run/cruisectl"));
-        let paths = Self::paths_in(&home, runtime, profile);
+        let paths = Self::paths_in(&home, true, profile);
         let program = home.path().join("start");
         Self {
             home,
@@ -49,13 +51,8 @@ impl World {
         }
     }
 
-    fn paths_in(home: &TempDir, runtime: Option<PathBuf>, profile: &Profile) -> Paths {
-        let folders = Folders {
-            config: home.path().join(".config/cruisectl"),
-            data: home.path().join(".local/share/cruisectl"),
-            runtime,
-            temp: home.path().to_path_buf(),
-        };
+    fn paths_in(home: &TempDir, has_runtime: bool, profile: &Profile) -> Paths {
+        let folders = folders(home.path(), has_runtime);
         let uid = rustix::process::getuid().as_raw();
         let paths = Paths::in_folders(&folders, uid, profile);
         // Else the engine would go to a folder that the real one may use.
@@ -69,7 +66,7 @@ impl World {
         let program = self.home.path().join("start-elsewhere");
         (
             program,
-            Self::paths_in(&self.home, None, &self.paths.profile),
+            Self::paths_in(&self.home, false, &self.paths.profile),
         )
     }
 
@@ -157,9 +154,24 @@ impl World {
     /// The number may belong to another process by now. An ended process that
     /// nobody has waited for has no command line.
     fn is_ours(&self, pid: &str) -> bool {
-        let command = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+        let pid = pid.parse().ok().and_then(Pid::from_raw);
         let home = self.home.path().to_string_lossy();
-        String::from_utf8_lossy(&command).contains(&*home)
+        pid.is_some_and(|pid| words(pid).contains(&*home))
+    }
+
+    /// The folder that the only engine works in.
+    pub fn engine_folder(&self) -> PathBuf {
+        let id = self.running()[0].as_raw_nonzero().to_string();
+        #[cfg(target_os = "linux")]
+        return fs::read_link(format!("/proc/{id}/cwd")).expect("read");
+        #[cfg(not(target_os = "linux"))]
+        {
+            let mut command = std::process::Command::new("/usr/sbin/lsof");
+            let said = command.args(["-a", "-d", "cwd", "-Fn", "-p", &id]).output();
+            let said = String::from_utf8(said.expect("should run").stdout).expect("a text");
+            let folder = said.lines().find_map(|line| line.strip_prefix('n'));
+            folder.expect("a folder").into()
+        }
     }
 
     pub fn signal(&self, signal: Signal) {

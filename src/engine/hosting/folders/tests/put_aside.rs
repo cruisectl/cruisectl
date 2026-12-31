@@ -354,6 +354,7 @@ async fn what_can_not_be_read_any_more_is_not_called_gone() {
 }
 
 #[tokio::test]
+#[cfg_attr(target_os = "macos", ignore = "macOS has no such names")]
 async fn a_repo_whose_name_is_no_text_is_named() {
     let site = Site::new().await;
     let name = OsStr::from_bytes(b"pay\xff");

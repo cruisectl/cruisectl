@@ -2,7 +2,6 @@
 
 use std::fs::{self, File};
 use std::os::unix::net::UnixListener;
-use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -57,13 +56,14 @@ fn a_killed_engine_comes_back_with_r() {
 
 /// It has the mark of a sandbox whose engine is gone. The number of that one belongs
 /// to this test now, which began later.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_new_engine_ends_what_a_killed_one_left() {
     let home = Home::new();
     let space = |name| fs::read_link(format!("/proc/self/ns/{name}")).unwrap_or_default();
     let spaces = format!("{}{}", space("pid").display(), space("time").display());
     let mark = format!("made-up {} 1 {spaces}", std::process::id());
-    let mut left = Command::new("sleep");
+    let mut left = std::process::Command::new("sleep");
     let left = left.arg("1000").env("CRUISECTL_SESSION", mark);
     let mut left = left.spawn().expect("should start");
 

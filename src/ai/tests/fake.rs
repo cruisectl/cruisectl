@@ -3,17 +3,18 @@
 use std::collections::VecDeque;
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use rustix::process::{Pid, test_kill_process};
+use rustix::process::Pid;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::super::local::LocalError;
 use super::super::*;
+use crate::family::Process;
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/ai/tests/fake.sh");
 /// In the settings of an MCP server of the user.
@@ -202,6 +203,7 @@ impl Fake {
                 .collect(),
             folder: self.path("runs"),
             company: self.path("etc"),
+            profiles: self.path("profiles"),
             limits: self.limits,
             models: self.ollama.clone(),
         }
@@ -368,9 +370,7 @@ fn lines(events: &[Value]) -> String {
 
 /// A process that has ended but that nobody asked about doesn't count.
 fn is_running(pid: i32) -> bool {
-    let exists = test_kill_process(Pid::from_raw(pid).expect("a pid")).is_ok();
-    let status = fs::read_to_string(Path::new("/proc").join(pid.to_string()).join("status"));
-    exists && status.is_ok_and(|text| !text.contains("State:\tZ"))
+    Process::of(Pid::from_raw(pid).expect("a pid")).is_some()
 }
 
 pub async fn wait_until(is_done: impl Fn() -> bool) {

@@ -25,7 +25,7 @@ pub(super) fn sources_with(variables: &[(&str, &str)]) -> Sources {
         home: None,
         variables: Arc::new(find),
         system: vec!["/missing".into()],
-        kernel: "/missing".into(),
+        kernel: Some("/missing".into()),
         size: None,
         started: Started::default(),
     }

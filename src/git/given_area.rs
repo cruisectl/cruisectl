@@ -6,6 +6,7 @@ use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
+#[cfg(target_os = "linux")]
 use rustix::fs::{MemfdFlags, memfd_create};
 use serde::{Deserialize, Serialize};
 
@@ -358,7 +359,6 @@ pub(super) async fn other_form(
     }
 }
 
-/// Only in memory, since it may be a secret.
 fn with_plain_ends(file: File) -> io::Result<Option<File>> {
     let mut text = Vec::new();
     file.take(MOST + 1).read_to_end(&mut text)?;
@@ -368,10 +368,22 @@ fn with_plain_ends(file: File) -> io::Result<Option<File>> {
     if plain.len() == text.len() || text.len() as u64 > MOST {
         return Ok(None);
     }
-    let mut file = File::from(memfd_create("text", MemfdFlags::CLOEXEC)?);
+    let mut file = nameless()?;
     file.write_all(&plain)?;
     file.rewind()?;
     Ok(Some(file))
+}
+
+/// Only in memory, since what gets into it may be a secret.
+#[cfg(target_os = "linux")]
+fn nameless() -> io::Result<File> {
+    Ok(memfd_create("text", MemfdFlags::CLOEXEC)?.into())
+}
+
+/// Without files in memory, one that nobody can open by a name comes closest.
+#[cfg(not(target_os = "linux"))]
+fn nameless() -> io::Result<File> {
+    tempfile::tempfile()
 }
 
 async fn id_of(own: &StandIn<'_>, file: File) -> Result<String, GitError> {

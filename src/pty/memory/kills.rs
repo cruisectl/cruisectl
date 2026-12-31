@@ -250,5 +250,6 @@ fn read_along(mut file: File, tell: &watch::Sender<Option<Counts>>) {
     }
 }
 
-#[cfg(test)]
+// Only Linux has these groups.
+#[cfg(all(test, target_os = "linux"))]
 mod tests;

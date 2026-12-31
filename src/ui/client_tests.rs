@@ -102,7 +102,7 @@ async fn an_engine_that_holds_the_lock_but_does_not_listen_is_no_answer() {
     let limit = Duration::from_millis(10);
 
     let connected = connect_within(&paths, limit).await;
-    let started = failure("/bin/true", &paths, limit).await;
+    let started = failure("/usr/bin/true", &paths, limit).await;
 
     let error = connected.expect_err("fails").to_string();
     assert_eq!(error, "The engine does not answer. Try again in a moment.");
@@ -113,7 +113,7 @@ async fn an_engine_that_holds_the_lock_but_does_not_listen_is_no_answer() {
 async fn an_engine_that_fails_at_once_is_reported_at_once() {
     let temp = TempDir::new().expect("temp dir");
 
-    let error = failure("/bin/false", &paths(&temp), Duration::from_secs(60)).await;
+    let error = failure("/usr/bin/false", &paths(&temp), Duration::from_secs(60)).await;
 
     assert_eq!(
         error,
@@ -133,7 +133,7 @@ async fn an_engine_that_never_listens_is_given_up() {
     };
     let start = Instant::now();
 
-    let result = start_within(Path::new("/bin/true"), &paths(&temp), false, limits).await;
+    let result = start_within(Path::new("/usr/bin/true"), &paths(&temp), false, limits).await;
 
     let error = result.expect_err("fails").to_string();
     assert!(error.starts_with("The engine did not start."), "{error}");
@@ -573,7 +573,7 @@ async fn a_new_engine_gets_its_full_time_after_a_long_stop() {
         (answer(&listener, &bytes).await, listener, lock)
     };
 
-    let program = Path::new("/bin/true");
+    let program = Path::new("/usr/bin/true");
     let both = async { tokio::join!(connect_or_start(program, &paths, false), engines) };
     let both = timeout(STOP_PATIENCE * 2, both).await;
 
@@ -595,7 +595,7 @@ async fn connecting_takes_no_longer_than_the_first_message() {
     let bytes = [framed(&welcome()).await, framed(&first).await].concat();
     let start = Instant::now();
 
-    let connecting = connect_or_start(Path::new("/bin/false"), &paths, false);
+    let connecting = connect_or_start(Path::new("/usr/bin/false"), &paths, false);
     let (client, _stream) = tokio::join!(connecting, answer(&listener, &bytes));
 
     let mut client = client.expect("should connect");
@@ -644,7 +644,7 @@ fn a_file_of_the_parent_is_closed_at_the_start() {
         // Opens file 9, as a script does that holds a lock.
         let output = std::process::Command::new("/bin/sh")
             .args(["-c", r#"exec 9</dev/null; exec /bin/sh -c "$@""#, "sh"])
-            .args([script, "/bin/ls", "/proc/self/fd"])
+            .args([script, "/bin/ls", "/dev/fd/"])
             .output()
             .expect("should run");
         String::from_utf8(output.stdout).expect("utf-8")

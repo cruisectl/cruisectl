@@ -4,6 +4,8 @@ mod ending;
 pub mod github;
 mod hidden;
 pub mod jira;
+#[cfg(target_os = "macos")]
+mod keychain;
 
 use std::collections::HashSet;
 use std::fmt;
@@ -13,11 +15,13 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::prelude::{BASE64_STANDARD_NO_PAD, BASE64_URL_SAFE_NO_PAD};
+#[cfg(target_os = "linux")]
 use keyring_core::api::CredentialStoreApi;
 use keyring_core::{Entry, Error};
 use serde::Serialize;
 use tokio::sync::watch;
 use tokio::time::{Instant, timeout_at};
+#[cfg(target_os = "linux")]
 use zbus_secret_service_keyring_store::Store;
 use zeroize::Zeroizing;
 
@@ -25,6 +29,8 @@ use crate::blocking;
 use crate::service::Service;
 use ending::{Ended, unless_it_ends};
 pub use hidden::Hidden;
+#[cfg(target_os = "macos")]
+use keychain::Store;
 
 const KEYRING_NAME: &str = "cruisectl";
 /// A part of something shorter could be a part of any word.
@@ -120,7 +126,7 @@ impl Keyring {
 
 impl SecretStore for Keyring {
     fn get(&self, service: Service) -> Result<Option<Secret>, SecretError> {
-        let token = self.ask(service, Repeat::Once, Entry::get_password)?;
+        let token = self.ask(service, FOR_READING, Entry::get_password)?;
         Ok(token.map(Secret::from))
     }
 
@@ -145,6 +151,14 @@ enum Repeat {
     /// looks like a dead connection.
     Never,
 }
+
+/// The keychain of macOS is no connection that could be dead. Asked again after a "no",
+/// it would only show its owner a second window.
+const FOR_READING: Repeat = if cfg!(target_os = "macos") {
+    Repeat::Never
+} else {
+    Repeat::Once
+};
 
 /// Asks over the kept connection, or over a new one. A connection ends with the
 /// keyring, so one that failed is never kept. If the keyring ended while it was asked,

@@ -29,7 +29,6 @@ futures-util = { version = "0.3", default-features = false }
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 jiff = { version = "1.1", features = ["serde"] }
 keyring-core = "1.1"
-landlock = "0.4.8"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 process-wrap = { version = "11.1", default-features = false, features = ["process-session", "tokio1"] }
 pty-process = { version = "0.5.4", features = ["async"] }
@@ -53,10 +52,17 @@ tracing = { version = "0.1", default-features = false }
 unicode-segmentation = "1.12"
 unicode-width = "0.2"
 uuid = { version = "1.29", features = ["v4", "serde"] }
+zeroize = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4.8"
 # Older ones have a security hole: RUSTSEC-2026-0740.
 zbus = { version = "6.10", default-features = false, features = ["default-rt", "proxy"] }
 zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] }
-zeroize = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+libproc = "0.15"
 
 [dev-dependencies]
 cruisectl-domain = { version = "0.1.0", path = "../domain", features = ["testing"] }
@@ -64,6 +70,8 @@ insta = { version = "1.49.0", default-features = false }
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 vt100 = "0.18"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
 zbus = { version = "6.10", default-features = false, features = ["p2p", "service"] }
 
 [lints]

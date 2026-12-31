@@ -6,11 +6,14 @@ use std::process::{Command, Output, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use cruisectl::paths::{Folders, Paths, Profile};
+use cruisectl::paths::{Paths, Profile};
 use rustix::process::{Pid, Signal, kill_process};
 use tempfile::TempDir;
 
+use super::places::folders;
+use super::processes;
 use super::ui::Ui;
+use super::words::words;
 
 /// Far more than anything here needs, even on a busy computer.
 pub const PATIENCE: Duration = Duration::from_secs(30);
@@ -51,12 +54,7 @@ impl Home {
     }
 
     pub fn paths(&self, profile: &Profile) -> Paths {
-        let folders = Folders {
-            config: self.path().join(".config/cruisectl"),
-            data: self.path().join(".local/share/cruisectl"),
-            runtime: Some(self.path().join("run/cruisectl")),
-            temp: self.path().to_path_buf(),
-        };
+        let folders = folders(self.path(), true);
         let uid = rustix::process::getuid().as_raw();
         let paths = Paths::in_folders(&folders, uid, profile);
         // Else the engine would go to a folder that the real one may use.
@@ -67,7 +65,7 @@ impl Home {
 
     /// Writes the settings of a profile and returns where.
     pub fn write_settings(&self, profile: &str, text: &str) -> PathBuf {
-        let folder = self.path().join(".config/cruisectl");
+        let folder = folders(self.path(), true).config;
         fs::create_dir_all(&folder).expect("create");
         let file = folder.join(format!("{profile}.toml"));
         fs::write(&file, text).expect("write");
@@ -118,20 +116,17 @@ impl Home {
 
     /// Everything that was started here and still runs.
     pub fn running(&self) -> Vec<Pid> {
-        let mine = format!("HOME={}\0", self.path().display());
-        processes()
-            .filter(|pid| read(*pid, "environ").contains(&mine))
-            .collect()
+        processes::of_home(self.path())
     }
 
     /// Whether a program with these words in its command runs here.
     pub fn has_running(&self, command: &str) -> bool {
         let mut running = self.running().into_iter();
-        running.any(|pid| read(pid, "cmdline").contains(command))
+        running.any(|pid| words(pid).contains(command))
     }
 
     pub fn engines(&self) -> Vec<Pid> {
-        let is_engine = |pid: &Pid| read(*pid, "cmdline").contains("\0engine\0");
+        let is_engine = |pid: &Pid| words(*pid).contains("\0engine\0");
         self.running().into_iter().filter(is_engine).collect()
     }
 
@@ -144,7 +139,7 @@ impl Home {
 
     /// The options that the engine was started with.
     pub fn engine_command(&self) -> String {
-        read(self.engine(), "cmdline").replace('\0', " ")
+        words(self.engine()).replace('\0', " ")
     }
 
     pub fn kill_engine(&self) {
@@ -154,7 +149,7 @@ impl Home {
 
     /// The text of all files in the data folder, logs and database.
     pub fn stored(&self) -> String {
-        texts_in(&self.path().join(".local/share/cruisectl"))
+        texts_in(&folders(self.path(), true).data)
     }
 }
 
@@ -169,17 +164,6 @@ impl Drop for Home {
             sleep(Duration::from_millis(5));
         }
     }
-}
-
-fn processes() -> impl Iterator<Item = Pid> {
-    let entries = fs::read_dir("/proc").expect("should list processes");
-    entries.filter_map(|entry| Pid::from_raw(entry.ok()?.file_name().to_str()?.parse().ok()?))
-}
-
-/// Empty for processes that have ended and for those of other users.
-fn read(pid: Pid, file: &str) -> String {
-    let path = format!("/proc/{}/{file}", pid.as_raw_nonzero());
-    String::from_utf8_lossy(&fs::read(path).unwrap_or_default()).into_owned()
 }
 
 fn texts_in(folder: &Path) -> String {

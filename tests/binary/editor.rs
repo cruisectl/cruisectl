@@ -3,6 +3,8 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
+use cruisectl::paths::Profile;
+
 use super::home::{Home, until};
 use super::ui::Ui;
 
@@ -101,7 +103,7 @@ fn a_text_whose_window_was_closed_is_offered_again() {
     ui.wait_for(&["Kept as a draft."]);
 
     // Now it is safe, so the file is gone.
-    let folder = home.path().join(".local/share/cruisectl/demo/editing");
+    let folder = home.paths(&Profile::demo()).data_dir.join("editing");
     until("the file goes", || {
         fs::read_dir(&folder).expect("the folder").next().is_none()
     });
