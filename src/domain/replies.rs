@@ -98,6 +98,33 @@ pub enum ThreadGap {
     PrivateLines,
 }
 
+impl ReplyGap {
+    /// What is missing, in words. `None` for a thread, which has a gap of its own.
+    pub fn words(&self) -> Option<&'static str> {
+        match self {
+            Self::Title => Some("the end of the title"),
+            Self::Text => Some("the end of the text of the pull request"),
+            Self::MoreComments => Some("some comments"),
+            Self::Thread(..) => None,
+        }
+    }
+}
+
+impl ThreadGap {
+    /// The part of the thread that is missing, in words. `None` if that is all of it.
+    pub fn part(self) -> Option<&'static str> {
+        match self {
+            Self::NewestUnread | Self::NoRoom => None,
+            Self::WaitingRemarks => Some("older remarks that wait"),
+            Self::OlderRemarks => Some("older remarks that don't wait"),
+            Self::OtherComments => Some("other comments below the pull request"),
+            Self::LongRemark => Some("the end of a remark"),
+            Self::Lines => Some("some of the lines"),
+            Self::PrivateLines => Some("the lines, which look like a key or a login"),
+        }
+    }
+}
+
 impl Proposal {
     pub fn thread(&self) -> &ThreadId {
         &self.asked.id

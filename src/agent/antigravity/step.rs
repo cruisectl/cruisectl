@@ -17,6 +17,7 @@ use crate::agent::answer;
 use crate::agent::doing::Doing;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
+use crate::agent::reasons::FAILED_AFTER_RESULT;
 use crate::agent::seen::{SeenStep, StepOutput};
 use crate::agent::strange::{Fixed, Strange};
 use crate::agent::words::{Words, identifier, name};
@@ -392,7 +393,7 @@ impl Program for Antigravity {
             // Without an answer of the model, there is a fault.
             is_idle: false,
             code,
-            bad_code: "gave a result, but then failed",
+            bad_code: FAILED_AFTER_RESULT,
             shape: self.shape.as_ref(),
             last_text: self.last_text.as_deref(),
         };

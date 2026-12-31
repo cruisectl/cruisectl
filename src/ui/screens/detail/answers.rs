@@ -82,13 +82,8 @@ impl<'a> Answers<'a> {
             doc.wrapped(Span::raw(""), NEW_COMMITS, doc.theme.warning());
         }
         doc.prose_note(WHAT_THEY_ARE);
-        let missing = said.gaps.iter().filter_map(|gap| match gap {
-            ReplyGap::Title => Some("the end of the title"),
-            ReplyGap::Text => Some("the end of the text of the pull request"),
-            ReplyGap::MoreComments => Some("some comments"),
-            // It stands below its comment.
-            ReplyGap::Thread(..) => None,
-        });
+        // What is missing of a conversation stands below it.
+        let missing = said.gaps.iter().filter_map(ReplyGap::words);
         let mut missing: Vec<_> = missing.map(String::from).collect();
         // Somebody can wait there without a sign of it on the page.
         let is_unread =
@@ -172,15 +167,11 @@ fn draw_proposal(doc: &mut Doc, proposal: &Proposal) {
 
 /// What the AI didn't get of a conversation, in words.
 fn missing(gaps: &[ThreadGap]) -> Option<String> {
-    let parts = gaps.iter().map(|gap| match gap {
-        ThreadGap::NoRoom => Err("because there was no room for it"),
-        ThreadGap::NewestUnread => Err("because its newest remarks weren't read"),
-        ThreadGap::WaitingRemarks => Ok("older remarks that wait"),
-        ThreadGap::OlderRemarks => Ok("older remarks that don't wait"),
-        ThreadGap::OtherComments => Ok("other comments below the pull request"),
-        ThreadGap::LongRemark => Ok("the end of a remark"),
-        ThreadGap::Lines => Ok("some of the lines"),
-        ThreadGap::PrivateLines => Ok("the lines, which look like a key or a login"),
+    let parts = gaps.iter().map(|gap| {
+        gap.part().ok_or(match gap {
+            ThreadGap::NewestUnread => "because its newest remarks weren't read",
+            _ => "because there was no room for it",
+        })
     });
     match parts.collect::<Result<Vec<_>, _>>() {
         Err(why) => Some(format!("The AI didn't get this comment, {why}.")),

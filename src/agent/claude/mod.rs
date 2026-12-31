@@ -20,6 +20,7 @@ use jiff::Timestamp;
 use super::agents::Known;
 use super::doing::Doing;
 use super::program::Program;
+use super::reasons::{failed, failed_after_result, no_result};
 use super::used::{UsedTokens, sum};
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
@@ -133,8 +134,7 @@ impl Claude {
             return failed(why, true);
         }
         if code != Some(0) {
-            let why = format!("{NAME} gave a result, but then failed{}", with_code(code));
-            return failed(why, true);
+            return failed_after_result(NAME, code);
         }
         end
     }
@@ -144,15 +144,8 @@ impl Claude {
         let text = self.fault.as_ref().map(|fault| fault.text.as_str());
         let kind = self.fault.as_ref().map(|fault| fault.kind.as_str());
         let explained = fault::explain(kind, text.unwrap_or_default(), self.limit);
-        explained.unwrap_or_else(|| {
-            let code = with_code(code);
-            let why = if self.rest == Rest::Unreadable {
-                format!("{NAME} wrote a line that cruisectl can't read, and then no result{code}")
-            } else {
-                format!("{NAME} stopped without a result{code}")
-            };
-            failed(why, true)
-        })
+        let is_unreadable = self.rest == Rest::Unreadable;
+        explained.unwrap_or_else(|| no_result(NAME, is_unreadable, code))
     }
 
     /// The result that ended the run, unless something came after it.
@@ -244,16 +237,6 @@ impl Program for Claude {
         let is_going_on = self.conversation.is_started && !self.has_gone_on;
         is_going_on && (result || errors.contains(LOST))
     }
-}
-
-fn failed(why: impl Into<String>, again: bool) -> StepEnd {
-    let why = why.into();
-    StepEnd::Failed { why, again }
-}
-
-fn with_code(code: Option<i32>) -> String {
-    code.map(|code| format!(" (exit code {code})"))
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

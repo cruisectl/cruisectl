@@ -17,8 +17,6 @@ mod terminal;
 #[cfg(test)]
 mod tests;
 
-use crate::domain::work::StepEnd;
-
 use super::agents::Known;
 
 pub(super) const KNOWN: Known = Known {
@@ -27,8 +25,3 @@ pub(super) const KNOWN: Known = Known {
 };
 
 const NAME: &str = "Antigravity CLI";
-
-fn failed(why: impl Into<String>, again: bool) -> StepEnd {
-    let why = why.into();
-    StepEnd::Failed { why, again }
-}

@@ -15,8 +15,6 @@ mod terminal;
 mod tests;
 mod thread;
 
-use crate::domain::work::StepEnd;
-
 use super::agents::Known;
 use start::HOSTS;
 use step::Codex;
@@ -27,8 +25,3 @@ pub(super) const KNOWN: Known = Known {
 };
 
 const NAME: &str = "Codex";
-
-fn failed(why: impl Into<String>, again: bool) -> StepEnd {
-    let why = why.into();
-    StepEnd::Failed { why, again }
-}
