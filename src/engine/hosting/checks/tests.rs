@@ -3,13 +3,13 @@ use tokio::time::timeout;
 
 use super::*;
 use crate::agent::{TestEnd, TestStop};
-use crate::cli::Service;
 use crate::domain::repo_check::{OtherChecks, RepoNeed, RepoPoint, RepoPointState, RepoWay};
 use crate::domain::work::TestsEnd;
 use crate::domain::{Content, RepoRoot, Subject};
 use crate::engine::hosting::live::tests::stage::{REPO, Stage, of_repo};
 use crate::engine::works::Failure;
 use crate::ports::PortError;
+use crate::service::Service;
 
 const PATIENCE: Duration = Duration::from_secs(60);
 const TESTS: &str = "test = \"npm test\"\n";

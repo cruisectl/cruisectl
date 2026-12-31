@@ -7,11 +7,11 @@ use zeroize::Zeroizing;
 
 use super::super::{Context, name_of, say};
 use super::{MOST_TRIES, Stop};
-use crate::cli::Service;
 use crate::config::JiraConfig;
 use crate::config::setup::{AboutQuestion, SetupError, Wait, wait_for};
 use crate::secrets::jira::{JiraToken, token_for};
 use crate::secrets::{Reading, Secret, SecretError, from_env, or_variable, variable, within};
+use crate::service::Service;
 
 pub(super) const NONE: &str = "No token was given. Nothing was saved.";
 pub(super) const NONE_YET: &str = "There is no token for your Jira account yet.";

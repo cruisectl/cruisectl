@@ -20,9 +20,9 @@ async fn it_starts_in_its_folder() {
     let (text, _) = finish(&shell.start("pwd -P")).await;
     let folder = shell.folder.path().canonicalize().expect("a path");
     assert_eq!(text.trim_end(), folder.display().to_string());
-    // Tests start in the folder of this package.
+    // Tests start in the folder of this package, and the code lies outside of it.
     let mut launch = shell.launch("[ -e family.rs ] && echo there");
-    launch.folder = "src".into();
+    launch.folder = "../../src".into();
     let running = start(launch).expect("should start");
     assert_eq!(finish(&running).await.0, "there\r\n");
 }

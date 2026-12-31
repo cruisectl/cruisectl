@@ -2,8 +2,9 @@
 
 use std::ffi::OsString;
 
-use clap::{CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind};
-use serde::{Deserialize, Serialize};
+use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
+
+use crate::service::Service;
 
 /// The version with its commit, if the build knew one. Between the UI and the engine only
 /// the plain version counts, since another commit alone is no reason for a restart.
@@ -89,12 +90,6 @@ pub enum Command {
     Models,
     /// Show a report about a problem. Nothing is sent without you
     BugReport,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
-pub enum Service {
-    Jira,
-    Github,
 }
 
 #[cfg(test)]

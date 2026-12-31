@@ -1,5 +1,7 @@
 //! Real Git in temporary folders, with a bare repo as the remote.
 
+use super::world;
+
 mod address;
 mod agent;
 mod agreed_losses;
@@ -80,4 +82,3 @@ mod unchecked;
 mod undo;
 mod users;
 mod who_commits;
-pub(crate) mod world;

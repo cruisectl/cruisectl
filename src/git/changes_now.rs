@@ -24,7 +24,7 @@ use super::work_folder::{WorkFolder, WorkFolders};
 use crate::domain::folder_changes::WhyLeftOut;
 
 /// As many as GitHub lists of a pull request.
-pub(crate) const MOST_CHANGED: usize = 3_000;
+pub const MOST_CHANGED: usize = 3_000;
 /// Somebody waits for it.
 const LONGEST_LOOK: Duration = Duration::from_secs(60);
 

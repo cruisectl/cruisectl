@@ -46,6 +46,8 @@ mod report;
 mod review_story;
 mod rules;
 mod said;
+#[cfg(test)]
+mod sandbox_tests;
 mod save_queue;
 mod saving;
 mod server;
@@ -62,6 +64,10 @@ mod turns;
 mod undo;
 mod undoing;
 mod wish;
+#[cfg(test)]
+mod with_github;
+#[cfg(test)]
+mod with_jira;
 pub mod works;
 
 pub use self::core::Engine;

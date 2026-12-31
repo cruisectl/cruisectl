@@ -172,31 +172,27 @@ impl<'a> Parts<'a> {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
-    use sha2::{Digest, Sha256};
+/// Messages of programs, for tests.
+#[cfg(any(test, feature = "testing"))]
+pub(super) mod made_up {
+    pub const NAME: u16 = 0;
+    pub const VERSIONS: u16 = 43;
 
-    use super::*;
-
-    const NAME: u16 = 0;
-    const VERSIONS: u16 = 43;
-    const HIDDEN: u16 = 0xfe0d;
-
-    fn sized(width: usize, text: &[u8]) -> Vec<u8> {
+    pub fn sized(width: usize, text: &[u8]) -> Vec<u8> {
         let size = u32::try_from(text.len()).expect("short").to_be_bytes();
         [&size[4 - width..], text].concat()
     }
 
-    fn part(kind: u16, text: &[u8]) -> Vec<u8> {
+    pub fn part(kind: u16, text: &[u8]) -> Vec<u8> {
         [&kind.to_be_bytes()[..], &sized(2, text)].concat()
     }
 
-    fn name(host: &str) -> Vec<u8> {
+    pub fn name(host: &str) -> Vec<u8> {
         let entry = [&[0][..], &sized(2, host.as_bytes())].concat();
         part(NAME, &sized(2, &entry))
     }
 
-    fn message(parts: &[Vec<u8>]) -> Vec<u8> {
+    pub fn message(parts: &[Vec<u8>]) -> Vec<u8> {
         let body = [
             &[3, 3][..],
             &[7; 32],
@@ -208,14 +204,36 @@ pub(crate) mod tests {
         [&[1][..], &sized(3, &body.concat())].concat()
     }
 
-    fn record(text: &[u8]) -> Vec<u8> {
+    pub fn record(text: &[u8]) -> Vec<u8> {
         [&[22, 3, 1][..], &sized(2, text)].concat()
     }
 
     /// The first message of a connection to this host.
-    pub(crate) fn hello(host: &str) -> Vec<u8> {
+    pub fn hello(host: &str) -> Vec<u8> {
         record(&message(&[part(VERSIONS, &[2, 3, 4]), name(host)]))
     }
+
+    /// The first message of a server, which can ask for another one of the program.
+    #[cfg(test)]
+    pub fn answer(asks_again: bool) -> Vec<u8> {
+        let random = if asks_again {
+            super::ASKS_AGAIN
+        } else {
+            [7; 32]
+        };
+        let body = [&[3, 3][..], &random, &[0, 0x13, 1, 0, 0, 0]].concat();
+        record(&[&[2][..], &sized(3, &body)].concat())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sha2::{Digest, Sha256};
+
+    use super::made_up::*;
+    use super::*;
+
+    const HIDDEN: u16 = 0xfe0d;
 
     #[test]
     fn the_right_host_is_recognized() {
@@ -223,7 +241,7 @@ pub(crate) mod tests {
         assert_eq!(read(&hello, "api.example.com"), Hello::Right(hello.len()));
         let more = [&hello[..], b"more"].concat();
         assert_eq!(read(&more, "api.example.com"), Hello::Right(hello.len()));
-        let large = super::tests::hello("API.example.com");
+        let large = super::made_up::hello("API.example.com");
         assert_eq!(read(&large, "api.example.com"), Hello::Right(large.len()));
     }
 
@@ -238,13 +256,6 @@ pub(crate) mod tests {
         let both = [record(one), record(two)].concat();
         assert_eq!(read(&both, "api.example.com"), Hello::Right(both.len()));
         assert_eq!(read(&record(one), "api.example.com"), Hello::More);
-    }
-
-    /// The first message of a server, which can ask for another one of the program.
-    pub(crate) fn answer(asks_again: bool) -> Vec<u8> {
-        let random = if asks_again { ASKS_AGAIN } else { [7; 32] };
-        let body = [&[3, 3][..], &random, &[0, 0x13, 1, 0, 0, 0]].concat();
-        record(&[&[2][..], &sized(3, &body)].concat())
     }
 
     #[test]

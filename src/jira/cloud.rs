@@ -93,7 +93,7 @@ impl JiraCloud {
     }
 
     /// Everything that one change needs.
-    pub(crate) fn writer(&self, limit: Limit) -> Writer<'_> {
+    pub fn writer(&self, limit: Limit) -> Writer<'_> {
         Writer {
             client: &self.client,
             me: &self.me.id,
@@ -105,7 +105,7 @@ impl JiraCloud {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub(super) fn with_clock(self, clock: Clock) -> Self {
         Self { clock, ..self }
     }

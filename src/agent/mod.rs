@@ -12,7 +12,7 @@ mod antigravity;
 mod app;
 mod claude;
 pub(crate) mod codex;
-pub(crate) mod company;
+pub mod company;
 mod copilot;
 mod copy;
 mod disks;
@@ -29,6 +29,9 @@ mod leak;
 mod lines;
 pub mod live;
 mod login;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod made_up;
 mod memory;
 mod opencode;
 mod owner;
@@ -42,8 +45,9 @@ mod refusal;
 mod results;
 mod run;
 mod runner;
-#[cfg(test)]
-pub(crate) mod samples;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod samples;
 mod seen;
 mod start;
 mod steps;
@@ -51,7 +55,7 @@ mod strange;
 mod task;
 mod test_run;
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;
 mod typed;
 mod used;
 mod verdict;
@@ -64,20 +68,20 @@ pub use agents::{
 };
 pub use app::{AppLog, AppStart, app_script};
 pub use ending::{AgentEnd, PriceOf};
-pub(crate) use home::has_login;
+pub use home::has_login;
 pub use home::login_command;
 pub use job::{Rights, StepJob, StepLimits};
 pub use leak::LoginValues;
-#[cfg(test)]
-pub(crate) use opencode::opencode_answer;
+#[cfg(any(test, feature = "testing"))]
+pub use opencode::opencode_answer;
 pub use opencode::{local_model, quiet_here};
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub use passed::names_of_passed;
 pub use passed::{Ran, is_unittest_sum, surely_passed, tests_in};
 pub use program::Sign;
-pub(crate) use results::OR_DROP_IT;
+pub use results::OR_DROP_IT;
 pub use run::Runner;
 pub use runner::{AgentPlace, News, StepRunner, Tell};
 pub use start::Logins;
 pub use test_run::{TestEnd, TestStop};
-pub(crate) use words::start_of;
+pub use words::start_of;

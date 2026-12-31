@@ -6,10 +6,10 @@ use std::process::Command;
 use std::time::Duration;
 
 use super::noticed::tests::{noticed, noticed_gaps, of_step};
-use super::numbers::tests::work_records;
 use super::rules::tests::{kept_comments, read};
 use super::sample_tests::{saved_hints, saved_replies, saved_rules, saved_split};
 use super::tests::{entry, mode, open_version_one, stories, story, version_one};
+use super::work_samples::work_records;
 use super::works::tests::{notes, saved_ready, saved_works, step_lines};
 use super::*;
 use crate::domain::replies::Replies;

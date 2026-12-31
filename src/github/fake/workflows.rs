@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::Reply;
 
 /// A workflow in the list of its repo.
-pub(crate) fn workflow(id: u64, name: &str, path: &str, state: &str) -> Value {
+pub fn workflow(id: u64, name: &str, path: &str, state: &str) -> Value {
     json!({"id": id, "name": name, "path": path, "state": state})
 }
 
@@ -14,7 +14,7 @@ fn blob(text: Option<&str>) -> Value {
 }
 
 /// The folder with the workflows on the default branch: each path with its text.
-pub(crate) fn files(files: &[(&str, &str)]) -> Reply {
+pub fn files(files: &[(&str, &str)]) -> Reply {
     let entry = |(path, text): &(&str, &str)| json!({"path": path, "object": blob(Some(text))});
     let entries: Vec<Value> = files.iter().map(entry).collect();
     let folder = (!files.is_empty()).then(|| json!({ "entries": entries }));
@@ -23,7 +23,7 @@ pub(crate) fn files(files: &[(&str, &str)]) -> Reply {
 
 /// Where a question about one workflow file looks.
 #[derive(Clone, Copy)]
-pub(crate) enum Place<'a> {
+pub enum Place<'a> {
     /// There is no such branch or tag.
     Nowhere,
     /// It has no such file.
@@ -60,11 +60,11 @@ impl Place<'_> {
 
 /// The same file on `main`, which is the default branch, and where the user wants
 /// to start it.
-pub(crate) fn file(is_on_default: bool, there: Place) -> Reply {
+pub fn file(is_on_default: bool, there: Place) -> Reply {
     file_named(".github/workflows/ci.yml", is_on_default, there)
 }
 
-pub(crate) fn file_named(path: &str, is_on_default: bool, there: Place) -> Reply {
+pub fn file_named(path: &str, is_on_default: bool, there: Place) -> Reply {
     let on_default = is_on_default.then(|| json!({"path": path}));
     let repo = json!({
         "defaultBranchRef": {"name": "main", "target": {"file": on_default}},

@@ -1,11 +1,11 @@
-use std::collections::HashMap;
 use std::os::unix::net::UnixListener;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, mpsc};
 
+use super::fake::{Locked, MemoryStore};
 use super::*;
-use crate::cli::Service;
+use crate::service::Service;
 
 fn env(pairs: &'static [(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     move |name| {
@@ -144,58 +144,6 @@ fn redact_ignores_empty_secrets() {
     assert_eq!(redact("plain text", &[]), "plain text");
 }
 
-/// A keyring that lives in memory, or one that cannot be reached.
-#[derive(Default)]
-pub(crate) struct MemoryStore {
-    tokens: Mutex<HashMap<&'static str, String>>,
-    broken: AtomicBool,
-}
-
-impl MemoryStore {
-    pub(crate) fn broken() -> Self {
-        Self {
-            broken: true.into(),
-            ..Self::default()
-        }
-    }
-
-    /// From now on, it can't be reached.
-    pub(crate) fn break_down(&self) {
-        self.broken.store(true, Ordering::Relaxed);
-    }
-
-    fn tokens(&self) -> std::sync::MutexGuard<'_, HashMap<&'static str, String>> {
-        self.tokens.lock().expect("lock")
-    }
-
-    fn check(&self) -> Result<(), SecretError> {
-        if self.broken.load(Ordering::Relaxed) {
-            return Err(SecretError::Unreachable);
-        }
-        Ok(())
-    }
-}
-
-impl SecretStore for MemoryStore {
-    fn get(&self, service: Service) -> Result<Option<Secret>, SecretError> {
-        self.check()?;
-        let found = self.tokens().get(variable(service)).cloned();
-        Ok(found.map(|token| Secret::new(&token)))
-    }
-
-    fn set(&self, service: Service, secret: &Secret) -> Result<(), SecretError> {
-        self.check()?;
-        let token = secret.expose().to_string();
-        self.tokens().insert(variable(service), token);
-        Ok(())
-    }
-
-    fn delete(&self, service: Service) -> Result<bool, SecretError> {
-        self.check()?;
-        Ok(self.tokens().remove(variable(service)).is_some())
-    }
-}
-
 #[test]
 fn a_token_from_the_environment_is_trimmed() {
     let env = env(&[("CRUISECTL_JIRA_TOKEN", "  jira-env\n")]);
@@ -238,47 +186,6 @@ fn a_keyring_error_says_what_to_do() {
         SecretError::TooSlow.to_string(),
         "Your keyring didn't answer in 10 seconds. Unlock it and try again."
     );
-}
-
-/// A keyring that waits until its owner is back, and notes who asks.
-pub(crate) struct Locked {
-    asked: mpsc::Sender<Service>,
-    unlocked: Mutex<mpsc::Receiver<&'static str>>,
-}
-
-impl Locked {
-    /// The second one hears of each question, the third one unlocks.
-    pub(crate) fn new() -> (Self, mpsc::Receiver<Service>, mpsc::Sender<&'static str>) {
-        let (asked, questions) = mpsc::channel();
-        let (unlock, unlocked) = mpsc::channel();
-        let unlocked = Mutex::new(unlocked);
-        (Self { asked, unlocked }, questions, unlock)
-    }
-
-    fn wait(&self, service: Service) -> Result<&'static str, mpsc::RecvError> {
-        // The test may have ended.
-        let _ = self.asked.send(service);
-        self.unlocked.lock().expect("lock").recv()
-    }
-}
-
-impl SecretStore for Locked {
-    fn get(&self, service: Service) -> Result<Option<Secret>, SecretError> {
-        let token = self.wait(service);
-        token
-            .map(|token| Some(Secret::new(token)))
-            .map_err(|_| SecretError::Unreachable)
-    }
-
-    fn set(&self, service: Service, _: &Secret) -> Result<(), SecretError> {
-        let answer = self.wait(service);
-        answer.map(|_| ()).map_err(|_| SecretError::Unreachable)
-    }
-
-    fn delete(&self, service: Service) -> Result<bool, SecretError> {
-        let answer = self.wait(service);
-        answer.map(|_| true).map_err(|_| SecretError::Unreachable)
-    }
 }
 
 /// Waits for an answer of another thread, which the paused clock doesn't know.

@@ -6,6 +6,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use tokio::time::timeout;
 
+use super::tries::Tries as _;
 use super::words::{End, label, not_sent};
 use super::{Order, is_over, outcome_of};
 use crate::domain::DeedId;

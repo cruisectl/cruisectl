@@ -26,31 +26,22 @@ use landlock::{
 };
 
 /// The command with which this program becomes another one, see [`with_own_sockets`].
-pub(crate) const COMMAND: [&str; 2] = ["own-sockets", "--"];
+pub const COMMAND: [&str; 2] = ["own-sockets", "--"];
 /// How the sandbox starts this program. It is open there as file 7.
-#[cfg(not(test))]
 const HELPER: [&str; 3] = ["/proc/self/fd/7", COMMAND[0], COMMAND[1]];
-/// The program with the tests plays it. It writes something of its own first, which
-/// nobody may see.
-#[cfg(test)]
-const HELPER: [&str; 4] = [
-    "/bin/bash",
-    "-c",
-    "exec 8>&1 >/dev/null
-     LLVM_PROFILE_FILE=/dev/null exec /proc/self/fd/7 --ignored --exact \
-     pty::own_sockets::tests::plays_the_helper -- /bin/bash -c \
-     'unset LLVM_PROFILE_FILE; exec >&8 8>&-; exec \"$@\"' bash \"$@\"",
-    "bash",
-];
 
 /// Whether the kernel can keep all other sockets out of reach.
-pub(crate) fn are_possible() -> bool {
+pub fn are_possible() -> bool {
     rules().is_ok()
 }
 
 /// The words before a command that starts it without a way to other sockets.
-pub(super) fn before() -> impl Iterator<Item = OsString> {
-    HELPER.iter().map(OsString::from)
+pub(super) fn before() -> Vec<OsString> {
+    #[cfg(any(test, feature = "testing"))]
+    if super::played_helper::is_needed() {
+        return super::played_helper::sockets();
+    }
+    HELPER.map(OsString::from).into()
 }
 
 /// It fails if the kernel doesn't know one of these rights.
@@ -94,16 +85,6 @@ fn give_up_others() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Runs in the sandbox before the agent, in the place of the real program.
-    #[test]
-    #[ignore = "only for the sandbox"]
-    fn plays_the_helper() {
-        let command = std::env::args_os().skip_while(|word| word != "--").skip(1);
-        let command: Vec<_> = command.collect();
-        let failure = (!command.is_empty()).then(|| with_own_sockets(&command));
-        assert!(failure.is_none(), "{failure:?}");
-    }
 
     #[test]
     fn nothing_starts_without_a_command() {

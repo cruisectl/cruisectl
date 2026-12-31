@@ -9,7 +9,6 @@ use super::{
     IssuesAre, Now, Reached, TokenIs, agents, ask_repos, begin, count_of, current, end, github,
     saved_so_far, then_go_on,
 };
-use crate::cli::Service;
 use crate::config::IssuesConfig;
 use crate::config::edit::{add_issues, close_login};
 use crate::config::setup::{
@@ -18,6 +17,7 @@ use crate::config::setup::{
 };
 use crate::engine::github_account::repos_on_github;
 use crate::github::Issues;
+use crate::service::Service;
 
 const ENTER_AGAIN: &str = "Correct it, or enter it again to take it as it is.";
 

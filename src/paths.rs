@@ -180,7 +180,7 @@ impl Paths {
 
     /// Creates the runtime folder or a spare one.
     pub fn create_socket_dir(&self, folder: &Path) -> io::Result<()> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         refuse_shared(folder);
         // The socket folder may be under a shared temp folder, where another
         // user could have put a link in its place. The data folder is the
@@ -236,7 +236,7 @@ fn create_unlinked_dir(path: &Path) -> io::Result<()> {
 
 /// The last folder for a socket belongs to all cruisectls of the user, also to the
 /// real one.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 fn refuse_shared(folder: &Path) {
     let above = folder.ancestors().nth(2);
     assert!(

@@ -40,7 +40,7 @@ pub enum Token {
     /// `gh` is asked for it. `user` is who has to be logged in there.
     Gh { host: String, user: Option<String> },
     /// The user made it for cruisectl. The program has it in [`Wanted::own`].
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     Own(Secret),
 }
 
@@ -204,7 +204,7 @@ pub async fn connect(wanted: Wanted) -> Result<Connected, Failed> {
     connect_as(webs()?, Gh::of_system(), wanted).await
 }
 
-pub(crate) async fn connect_as(webs: Webs, gh: &Gh, wanted: Wanted) -> Result<Connected, Failed> {
+pub async fn connect_as(webs: Webs, gh: &Gh, wanted: Wanted) -> Result<Connected, Failed> {
     let Wanted {
         host,
         user,
@@ -268,7 +268,7 @@ async fn first_of(
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub(super) async fn connect_over(
     webs: Webs,
     gh: &Gh,
@@ -285,7 +285,7 @@ async fn with_token(
     old: Option<&Connected>,
 ) -> Result<Connected, Failed> {
     match token {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         Token::Own(token) => with_own(line, token, Terms::new(None, old)).await,
         Token::Gh { host, user } if host.eq_ignore_ascii_case(&line.host) => {
             let terms = Terms::new(user.as_deref(), old);

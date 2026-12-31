@@ -18,10 +18,10 @@ use super::state::State;
 use super::sync::Feed;
 use super::text::{ACCOUNT_CHANGED, ACCOUNT_CHANGED_MEANWHILE, service_of};
 use super::wish::Unsent;
-use crate::cli::Service;
 use crate::domain::{JiraAccount, LogEntry, Story, StoryService};
 use crate::ports::{AccountNow, Fetched, Jira, PortError};
 use crate::protocol::ActionOutcome;
+use crate::service::Service;
 use crate::store::Copies;
 
 /// Whose data the state holds.

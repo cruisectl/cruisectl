@@ -20,7 +20,6 @@ use super::socket::Socket;
 use super::{Desk, Engine};
 use crate::agent::company::PLACE;
 use crate::ai::{Environment, Host, Limits, Ollama, Programs};
-use crate::cli::Service;
 use crate::cli::VERSION;
 use crate::demo;
 use crate::engine::hosting::{Host as WorkHost, settings_in};
@@ -29,6 +28,7 @@ use crate::paths::{Paths, Profile, SocketTooLong};
 use crate::ports::Ports;
 use crate::pty::clear_leftovers;
 use crate::secrets::{Hidden, encoded_forms, from_env};
+use crate::service::Service;
 use crate::store::{CommentsOfPr, Store, StoreError, WayBack};
 use crate::story_draft::DraftStore;
 

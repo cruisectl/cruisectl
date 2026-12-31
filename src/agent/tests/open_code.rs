@@ -12,9 +12,9 @@ use super::*;
 use crate::agent::disks::Space;
 use crate::ai::Program;
 use crate::domain::work::LimitKind;
+use crate::pty::fake::{SECRET, wait_until};
 use crate::pty::network_tests::ask;
 use crate::pty::start_piped;
-use crate::pty::tests::fake::{SECRET, wait_until};
 
 pub(super) const BUILD: &str = include_str!("../opencode/tests/lines/build.jsonl");
 pub(super) const KEY: &str = "made-up-key-0123456789";

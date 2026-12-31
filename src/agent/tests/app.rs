@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use super::*;
 use crate::config::{AppAddress, AppSettings};
+use crate::pty::fake::PATIENCE;
 use crate::pty::network_tests::HOST;
-use crate::pty::tests::fake::PATIENCE;
 use crate::pty::{MemoryFull, start_piped};
 
 /// A quarter of it is far more than any of these apps needs.

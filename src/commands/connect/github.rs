@@ -13,7 +13,6 @@ use super::super::{Context, is_missing, say};
 use super::{
     Reached, TokenIs, begin, count_of, current, end, load, nothing_saved, saved_so_far, token,
 };
-use crate::cli::Service;
 use crate::config::setup::{SetupError, SetupStep, StepEnd, Wait, wait_for};
 use crate::config::{GitHubConfig, IssuesConfig, TokenFrom};
 use crate::engine::github_account::{Ways, repos_on_github};
@@ -21,6 +20,7 @@ use crate::github::{Client, Connected, Failed, Issues, Reader, Source, Wanted};
 use crate::ports::PortError;
 use crate::secrets::github::entry;
 use crate::secrets::{Hidden, Reading, Secret};
+use crate::service::Service;
 use ask::{LoginEnd, LoginTries};
 
 /// Saves a token, but only one that works and belongs to the right person.

@@ -7,7 +7,7 @@ use crate::ai::Choice;
 use crate::domain::pr_text::KnownLogins;
 use crate::domain::samples::details;
 use crate::domain::work::Conversation;
-use crate::pty::tests::fake::finish;
+use crate::pty::fake::finish;
 use crate::pty::{self, Limits};
 
 pub(super) fn live_job() -> LiveJob {

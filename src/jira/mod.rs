@@ -41,21 +41,22 @@ mod wire;
 mod worklog;
 mod writer;
 
-#[cfg(test)]
-pub(crate) mod fake;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod fake;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use self::edit::local;
-pub(crate) use crate::http::web::Web;
+pub use self::edit::local;
+pub use crate::http::web::Web;
 pub use board::{BoardChoice, boards};
 pub use client::{Answer, Client};
 pub use cloud::JiraCloud;
-pub(crate) use limit::Limit;
-pub(crate) use login::connect_over;
+pub use limit::Limit;
+pub use login::connect_over;
 pub use login::secret_forms;
 pub use memory::Memory;
 pub use post_text::{PostText, opened, post_text};
-pub(crate) use refusal::refused;
+pub use refusal::refused;
 pub use rights::{Rights, rights};
-pub(crate) use writer::Writer;
+pub use writer::Writer;

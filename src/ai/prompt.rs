@@ -38,7 +38,7 @@ pub(super) fn prompt(job: &Job, with_shape: bool, problem: Option<&str>) -> Stri
 /// Foreign text as JSON in one line, so that it can't pretend to be one of our
 /// own parts. An `@` and a `$` are escaped as well, because some programs would
 /// add the file or the skill that is named after it.
-pub(crate) fn quote(data: &Value, clean: fn(&str) -> String) -> String {
+pub fn quote(data: &Value, clean: fn(&str) -> String) -> String {
     let data = json!({ "data": with_texts(data, clean) });
     let data = data.to_string().replace('@', "\\u0040");
     data.replace('$', "\\u0024")
@@ -46,7 +46,7 @@ pub(crate) fn quote(data: &Value, clean: fn(&str) -> String) -> String {
 
 /// How many characters a text takes in what [`quote`] gives, without the quotes around it.
 /// What it cleans away counts too.
-pub(crate) fn length(text: &str) -> usize {
+pub fn length(text: &str) -> usize {
     text.chars().map(length_of).sum()
 }
 
@@ -89,7 +89,7 @@ fn cleaned(value: &Value) -> Value {
 }
 
 /// The same value with each of its texts changed, also the names of fields.
-pub(crate) fn with_texts(value: &Value, change: impl Fn(&str) -> String + Copy) -> Value {
+pub fn with_texts(value: &Value, change: impl Fn(&str) -> String + Copy) -> Value {
     match value {
         Value::String(text) => change(text).into(),
         Value::Array(items) => items.iter().map(|item| with_texts(item, change)).collect(),

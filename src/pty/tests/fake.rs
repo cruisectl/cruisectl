@@ -11,7 +11,10 @@ use rustix::process::{Pid, Signal, getpid, kill_process};
 use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 
-use super::super::*;
+use super::{
+    Access, AgentHome, Ended, Launch, Limits, Network, Question, Running, Size, StartError,
+    played_helper, sandbox_works, start,
+};
 
 /// Far more than anything here takes.
 pub const PATIENCE: Duration = Duration::from_secs(30);
@@ -26,6 +29,7 @@ pub const SECRET: &str = "made-up-secret";
 /// it has to if `bwrap` alone works: otherwise a mistake of ours would look like a
 /// computer without it, and all these tests would pass.
 pub fn has_sandbox() -> bool {
+    played_helper::is_needed_from_now_on();
     let Err(reason) = sandbox_works() else {
         return true;
     };
@@ -86,7 +90,9 @@ pub fn temp_dir() -> TempDir {
     let usual = std::env::temp_dir();
     let is_hidden = |own| usual.starts_with(own);
     let folder = if ["/tmp", "/var/tmp", "/dev"].iter().any(is_hidden) {
-        let build = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
+        let of_crate = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let root = of_crate.ancestors().nth(2).expect("the root of the repo");
+        let build = root.join("target");
         // It can lie elsewhere, and then this one is missing.
         fs::create_dir_all(&build).expect("create");
         build
@@ -171,6 +177,12 @@ pub struct Fake {
     pub temp: PathBuf,
     /// The folder with the login of the agent.
     pub login: PathBuf,
+}
+
+impl Default for Fake {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Fake {
@@ -357,6 +369,12 @@ impl Fake {
 /// A shell in a folder of its own.
 pub struct Shell {
     pub folder: TempDir,
+}
+
+impl Default for Shell {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Shell {

@@ -5,7 +5,6 @@ mod changes;
 mod gaps;
 mod kanban;
 mod large;
-mod missing;
 mod moves;
 mod odd;
 mod pages;
@@ -22,69 +21,10 @@ use tokio::time::advance;
 
 use super::*;
 use crate::domain::{IssueId, Story};
-use crate::jira::JiraCloud;
 use crate::jira::fake::Seen;
-use crate::jira::fake::data::{Data, TestClock};
-use crate::ports::{Ask, Fetched, Jira, JiraData};
-
-const LISTS: &str = "/rest/software/1.0/board/7";
-/// The pause of the engine while someone looks.
-const PAUSE: Duration = Duration::from_secs(20);
-
-pub(super) struct Reader {
-    pub(super) fake: Fake,
-    pub(super) jira: JiraCloud,
-    pub(super) clock: TestClock,
-}
-
-impl Reader {
-    /// Nothing is read yet.
-    pub(super) fn new(data: Data) -> Self {
-        let clock = data.clock.clone();
-        let (fake, jira) = crate::jira::fake::cloud(data);
-        Self { fake, jira, clock }
-    }
-
-    /// Everything is read, and the next fetch has checked it.
-    async fn with(data: Data) -> (Self, JiraData) {
-        let (reader, data) = Self::once(data).await;
-        reader.next().await;
-        (reader, data)
-    }
-
-    /// Everything is read once.
-    pub(super) async fn once(data: Data) -> (Self, JiraData) {
-        let reader = Self::new(data);
-        let fetched = reader.jira.fetch(&Ask::everything()).await;
-        let fetched = fetched.expect("should read");
-        assert_eq!(fetched.problems, Vec::<String>::new());
-        (reader, fetched.data.expect("data"))
-    }
-
-    async fn try_next(&self) -> Result<Fetched, PortError> {
-        advance(PAUSE).await;
-        self.jira.fetch(&Ask::default()).await
-    }
-
-    /// The next answer of a normal sync.
-    pub(super) async fn next(&self) -> Fetched {
-        self.try_next().await.expect("should read")
-    }
-
-    /// The requests of a fetch, without those of the fetches before.
-    async fn requests_of_next(&self) -> Vec<Seen> {
-        let before = self.fake.seen().len();
-        self.next().await;
-        self.fake.seen().split_off(before)
-    }
-
-    fn break_list(&self, list: &str, reply: Reply) {
-        let path = format!("{LISTS}/{list}");
-        self.fake.edit(|data| {
-            data.broken.insert(path, reply);
-        });
-    }
-}
+use crate::jira::fake::data::Data;
+pub(super) use crate::jira::fake::reader::*;
+use crate::ports::{Ask, Jira, JiraData};
 
 /// The numbers of the stories in a sprint or in the backlog, in rank order.
 fn order(data: &JiraData, sprint: Option<u64>) -> Vec<String> {
@@ -118,10 +58,6 @@ fn page(numbers: &[u64], next: Option<&str>) -> Reply {
         page["nextPageToken"] = json!(next);
     }
     Reply::json(200, &page)
-}
-
-fn trouble() -> Reply {
-    Reply::text(500, "")
 }
 
 fn status(id: &str, name: &str) -> Value {

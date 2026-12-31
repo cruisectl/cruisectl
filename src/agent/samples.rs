@@ -10,9 +10,9 @@ use crate::ai::{Choice, Program};
 use crate::domain::work::{Conversation, Spent, StepEnd, Yield};
 use crate::git::{AgentGit, LeftBehind};
 
-pub(crate) const CONVERSATION: Uuid = Uuid::from_u128(0x4a11);
+pub const CONVERSATION: Uuid = Uuid::from_u128(0x4a11);
 
-pub(crate) fn job() -> StepJob {
+pub fn job() -> StepJob {
     StepJob {
         choice: Choice {
             program: Program::Claude,
@@ -40,7 +40,7 @@ pub(crate) fn job() -> StepJob {
 }
 
 /// Where the recorded steps of the programs worked.
-pub(crate) fn place() -> AgentPlace {
+pub fn place() -> AgentPlace {
     let git = AgentGit {
         folder: "/work".into(),
         git: "/git".into(),
@@ -52,7 +52,7 @@ pub(crate) fn place() -> AgentPlace {
 }
 
 /// A run of an agent that ended in this way, without a word.
-pub(crate) fn ended(end: StepEnd) -> AgentEnd {
+pub fn ended(end: StepEnd) -> AgentEnd {
     AgentEnd {
         spent: Spent::default(),
         price_of: PriceOf::Conversation,
@@ -60,6 +60,6 @@ pub(crate) fn ended(end: StepEnd) -> AgentEnd {
     }
 }
 
-pub(crate) fn done() -> AgentEnd {
+pub fn done() -> AgentEnd {
     ended(StepEnd::Done(Yield::Nothing))
 }

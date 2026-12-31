@@ -45,7 +45,7 @@ pub struct AiPart {
 /// Tells the same note again without keeping its words. Spaces and capital letters
 /// don't count.
 #[must_use]
-pub(crate) fn note_hash(note: &str) -> String {
+pub fn note_hash(note: &str) -> String {
     let words: Vec<_> = note.split_whitespace().collect();
     let bytes = Sha256::digest(words.join(" ").to_lowercase());
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()

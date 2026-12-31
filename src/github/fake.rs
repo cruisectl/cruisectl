@@ -1,10 +1,10 @@
 //! A GitHub server for tests.
 
 mod actions;
-pub(crate) mod activity;
-pub(crate) mod deployments;
-pub(crate) mod failures;
-pub(crate) mod workflows;
+pub mod activity;
+pub mod deployments;
+pub mod failures;
+pub mod workflows;
 
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
@@ -16,17 +16,17 @@ use sha2::{Digest, Sha256};
 use self::actions::Actions;
 use crate::http::fake::Service;
 
-pub(crate) use crate::http::fake::{Reply, Seen};
+pub use crate::http::fake::{Reply, Seen};
 
-pub(crate) const API: &str = "api.github.com";
+pub const API: &str = "api.github.com";
 /// Where the logs are. It must never see a login.
-pub(crate) const STORAGE: &str = "logs.storage.example.net";
+pub const STORAGE: &str = "logs.storage.example.net";
 
-pub(crate) type Fake = crate::http::fake::Fake<Data>;
+pub type Fake = crate::http::fake::Fake<Data>;
 
 /// A small GitHub. It knows people by their tokens, answers reads with an `ETag`,
 /// and tells questions in GraphQL apart by their names.
-pub(crate) struct Data {
+pub struct Data {
     /// What a login may do. GitHub says so with each answer.
     scopes: &'static str,
     people: HashMap<String, Value>,
@@ -35,12 +35,12 @@ pub(crate) struct Data {
     answers: HashMap<String, Answer>,
     /// By method and path.
     routes: HashMap<String, Route>,
-    pub(crate) actions: Actions,
+    pub actions: Actions,
     /// What time it is for GitHub, which every answer says. `None` if a proxy takes
     /// that out.
-    pub(crate) time: Option<Timestamp>,
+    pub time: Option<Timestamp>,
     /// After so many more requests, each gets only this answer.
-    pub(crate) away: Option<(usize, Reply)>,
+    pub away: Option<(usize, Reply)>,
 }
 
 /// Makes the answer to a question from its variables and its text.
@@ -66,39 +66,43 @@ impl Default for Data {
 
 impl Data {
     /// What every login with scopes may do.
-    pub(crate) fn scopes(self, scopes: &'static str) -> Self {
+    #[must_use]
+    pub fn scopes(self, scopes: &'static str) -> Self {
         Self { scopes, ..self }
     }
 
     /// From now on, this token belongs to the person with this ID and login.
-    pub(crate) fn person(mut self, token: &str, id: u64, login: &str) -> Self {
+    #[must_use]
+    pub fn person(mut self, token: &str, id: u64, login: &str) -> Self {
         self.let_in(token, id, login);
         self
     }
 
-    pub(crate) fn let_in(&mut self, token: &str, id: u64, login: &str) {
+    pub fn let_in(&mut self, token: &str, id: u64, login: &str) {
         let person = json!({"id": id, "login": login, "name": null});
         self.people.insert(token.into(), person);
     }
 
     /// The token has expired.
-    pub(crate) fn expire(&mut self, token: &str) {
+    pub fn expire(&mut self, token: &str) {
         self.people.remove(token);
     }
 
     /// What GitHub has at this path.
-    pub(crate) fn page(mut self, path: &str, body: Value) -> Self {
+    #[must_use]
+    pub fn page(mut self, path: &str, body: Value) -> Self {
         self.put(path, body);
         self
     }
 
-    pub(crate) fn put(&mut self, path: &str, body: Value) {
+    pub fn put(&mut self, path: &str, body: Value) {
         self.pages.insert(path.into(), body);
     }
 
     /// The answer to the question of this name. Several are given one by one, and
     /// the last one again and again.
-    pub(crate) fn query(mut self, name: &str, reply: Reply) -> Self {
+    #[must_use]
+    pub fn query(mut self, name: &str, reply: Reply) -> Self {
         self.queries
             .entry(name.into())
             .or_default()
@@ -107,7 +111,8 @@ impl Data {
     }
 
     /// The same if the answer depends on what is asked for.
-    pub(crate) fn answers(
+    #[must_use]
+    pub fn answers(
         self,
         name: &str,
         mut answer: impl FnMut(&Value) -> Reply + Send + 'static,
@@ -116,7 +121,8 @@ impl Data {
     }
 
     /// The same if the answer also depends on the text of the question.
-    pub(crate) fn answers_text(
+    #[must_use]
+    pub fn answers_text(
         mut self,
         name: &str,
         answer: impl FnMut(&Value, &str) -> Reply + Send + 'static,
@@ -126,7 +132,8 @@ impl Data {
     }
 
     /// The answer to a request over REST that can change what GitHub has.
-    pub(crate) fn route(
+    #[must_use]
+    pub fn route(
         mut self,
         method: &str,
         path: &str,
@@ -138,7 +145,7 @@ impl Data {
     }
 
     /// After this many answers to the question of this name, GitHub has a problem.
-    pub(crate) fn fail_after(&mut self, name: &str, count: usize) {
+    pub fn fail_after(&mut self, name: &str, count: usize) {
         let mut answer = self.answers.remove(name).expect("an answer");
         let mut left = count;
         let answer = move |asked: &Value, question: &str| {
@@ -152,14 +159,14 @@ impl Data {
     }
 
     /// Each answer to the question of this name is changed like this.
-    pub(crate) fn change(&mut self, name: &str, change: impl Fn(&mut Value) + Send + 'static) {
+    pub fn change(&mut self, name: &str, change: impl Fn(&mut Value) + Send + 'static) {
         let mut answer = self.answers.remove(name).expect("an answer");
         let answer = move |asked: &Value, question: &str| answer(asked, question).changed(&change);
         self.answers.insert(name.into(), Box::new(answer));
     }
 
     /// Each answer to the question of this name takes so long.
-    pub(crate) fn slow(&mut self, name: &str, by: Duration) {
+    pub fn slow(&mut self, name: &str, by: Duration) {
         let mut answer = self.answers.remove(name).expect("an answer");
         let answer = move |asked: &Value, question: &str| answer(asked, question).after(by);
         self.answers.insert(name.into(), Box::new(answer));
@@ -230,7 +237,7 @@ impl Data {
 }
 
 /// As GitHub writes it in the header of an answer.
-pub(crate) fn date(time: Timestamp) -> String {
+pub fn date(time: Timestamp) -> String {
     time.strftime("%a, %d %b %Y %H:%M:%S GMT").to_string()
 }
 
@@ -290,12 +297,13 @@ impl Service for Data {
 
 impl Reply {
     /// GitHub's usual way to say what is wrong.
-    pub(crate) fn says(status: u16, message: &str) -> Self {
+    pub fn says(status: u16, message: &str) -> Self {
         Self::json(status, &json!({"message": message}))
     }
 
     /// How much is left, and for how many seconds.
-    pub(crate) fn left(self, resource: &str, remaining: u32, seconds: i64) -> Self {
+    #[must_use]
+    pub fn left(self, resource: &str, remaining: u32, seconds: i64) -> Self {
         let reset = Timestamp::now().as_second() + seconds;
         self.header("X-RateLimit-Resource", resource)
             .header("X-RateLimit-Limit", "5000")
@@ -304,7 +312,7 @@ impl Reply {
     }
 
     /// An answer in GraphQL with these errors, which are pairs of type and path.
-    pub(crate) fn graph(data: &Value, errors: &[(&str, &str)]) -> Self {
+    pub fn graph(data: &Value, errors: &[(&str, &str)]) -> Self {
         let error = |(kind, path): &(&str, &str)| {
             let path: Vec<_> = path.split('.').collect();
             json!({"type": kind, "path": path, "message": format!("Something is {kind}")})
@@ -315,7 +323,7 @@ impl Reply {
 
     /// The same without these files. They are pairs of the place in the answer, which is
     /// `null`, and the name of the file, which GitHub repeats.
-    pub(crate) fn without_files(data: &Value, files: &[(&str, &str)]) -> Self {
+    pub fn without_files(data: &Value, files: &[(&str, &str)]) -> Self {
         let error = |(place, file): &(&str, &str)| {
             let place: Vec<_> = place.split('.').collect();
             let message = format!("Could not resolve file for path '{file}'.");
@@ -328,16 +336,16 @@ impl Reply {
 
 impl Seen {
     /// The token that came with the request.
-    pub(crate) fn bearer(&self) -> Option<&str> {
+    pub fn bearer(&self) -> Option<&str> {
         self.headers.get("authorization")?.strip_prefix("Bearer ")
     }
 
-    pub(crate) fn json(&self) -> Value {
+    pub fn json(&self) -> Value {
         serde_json::from_slice(&self.body).expect("JSON")
     }
 
     /// The name of the question or change in GraphQL.
-    pub(crate) fn operation(&self) -> Option<String> {
+    pub fn operation(&self) -> Option<String> {
         let body = self.json();
         let name = body["query"].as_str()?.split_whitespace().nth(1)?;
         Some(name.split(['(', '{']).next()?.to_string())

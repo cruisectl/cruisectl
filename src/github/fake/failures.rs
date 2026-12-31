@@ -4,22 +4,22 @@ use serde_json::{Value, json};
 
 use super::{API, Data, Fake, Reply, STORAGE};
 
-pub(crate) const RUN: u64 = 5;
+pub const RUN: u64 = 5;
 const ATTEMPT: &str = "/repos/shop/pay/actions/runs/5/attempts/2";
 
 /// A `status` of GitHub, with its `conclusion` once it's over.
-pub(crate) type Outcome = (&'static str, Option<&'static str>);
+pub type Outcome = (&'static str, Option<&'static str>);
 
-pub(crate) const PASSED: Outcome = ("completed", Some("success"));
-pub(crate) const FAILED: Outcome = ("completed", Some("failure"));
-pub(crate) const CANCELLED: Outcome = ("completed", Some("cancelled"));
-pub(crate) const SKIPPED: Outcome = ("completed", Some("skipped"));
-pub(crate) const RUNNING: Outcome = ("in_progress", None);
-pub(crate) const QUEUED: Outcome = ("queued", None);
-pub(crate) const WAITING: Outcome = ("waiting", None);
+pub const PASSED: Outcome = ("completed", Some("success"));
+pub const FAILED: Outcome = ("completed", Some("failure"));
+pub const CANCELLED: Outcome = ("completed", Some("cancelled"));
+pub const SKIPPED: Outcome = ("completed", Some("skipped"));
+pub const RUNNING: Outcome = ("in_progress", None);
+pub const QUEUED: Outcome = ("queued", None);
+pub const WAITING: Outcome = ("waiting", None);
 
 /// A job that ended at this minute, if it's over. Its steps count from 1.
-pub(crate) fn job(id: u64, name: &str, outcome: Outcome, minute: u32, steps: &[Outcome]) -> Value {
+pub fn job(id: u64, name: &str, outcome: Outcome, minute: u32, steps: &[Outcome]) -> Value {
     let step = |(index, (status, conclusion)): (usize, &Outcome)| {
         let name = ["Set up job", "Check out", "Run tests"][index.min(2)];
         json!({"number": index + 1, "name": name, "status": status, "conclusion": conclusion})
@@ -38,13 +38,14 @@ pub(crate) fn job(id: u64, name: &str, outcome: Outcome, minute: u32, steps: &[O
 }
 
 /// A job whose third step failed.
-pub(crate) fn failed_job(id: u64, name: &str, minute: u32) -> Value {
+pub fn failed_job(id: u64, name: &str, minute: u32) -> Value {
     job(id, name, FAILED, minute, &[PASSED, PASSED, FAILED])
 }
 
 impl Data {
     /// The second attempt of the run.
-    pub(crate) fn attempt(self, (status, conclusion): Outcome, jobs: &[Value]) -> Self {
+    #[must_use]
+    pub fn attempt(self, (status, conclusion): Outcome, jobs: &[Value]) -> Self {
         let place = json!({"id": 1, "full_name": "shop/pay"});
         let run = json!({
             "id": RUN,
@@ -70,16 +71,17 @@ impl Data {
     }
 
     /// The newest first, as GitHub delivers them.
-    pub(crate) fn notes(self, job: u64, notes: Value) -> Self {
+    #[must_use]
+    pub fn notes(self, job: u64, notes: Value) -> Self {
         self.page(&notes_at(job), notes)
     }
 }
 
-pub(crate) fn notes_at(job: u64) -> String {
+pub fn notes_at(job: u64) -> String {
     format!("/repos/shop/pay/check-runs/{job}/annotations")
 }
 
-pub(crate) fn note(level: &str, path: &str, line: u32, message: &str) -> Value {
+pub fn note(level: &str, path: &str, line: u32, message: &str) -> Value {
     json!({
         "path": path,
         "start_line": line,
@@ -92,7 +94,7 @@ pub(crate) fn note(level: &str, path: &str, line: u32, message: &str) -> Value {
 }
 
 /// The log of a step, or of the whole job. Several answers are given one by one.
-pub(crate) fn put_log(fake: &Fake, job: u64, step: Option<u32>, storage: Vec<Reply>) {
+pub fn put_log(fake: &Fake, job: u64, step: Option<u32>, storage: Vec<Reply>) {
     let step = step
         .map(|step| format!("/steps/{step}"))
         .unwrap_or_default();

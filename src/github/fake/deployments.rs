@@ -4,12 +4,12 @@ use serde_json::{Value, json};
 
 use super::{Data, Reply};
 
-pub(crate) const RUN: &str = "/repos/shop/pay/actions/runs/9";
-pub(crate) const PENDING: &str = "/repos/shop/pay/actions/runs/9/pending_deployments";
-pub(crate) const APPROVALS: &str = "/repos/shop/pay/actions/runs/9/approvals";
+pub const RUN: &str = "/repos/shop/pay/actions/runs/9";
+pub const PENDING: &str = "/repos/shop/pay/actions/runs/9/pending_deployments";
+pub const APPROVALS: &str = "/repos/shop/pay/actions/runs/9/approvals";
 
 /// The run 9, in its second attempt. Alex started it first, and then Lena.
-pub(crate) fn run() -> Value {
+pub fn run() -> Value {
     json!({
         "id": 9,
         "run_attempt": 2,
@@ -22,16 +22,16 @@ pub(crate) fn run() -> Value {
     })
 }
 
-pub(crate) fn user(login: &str) -> Value {
+pub fn user(login: &str) -> Value {
     json!({"type": "User", "reviewer": {"id": 1, "login": login, "type": "User"}})
 }
 
-pub(crate) fn team(name: &str) -> Value {
+pub fn team(name: &str) -> Value {
     json!({"type": "Team", "reviewer": {"id": 2, "name": name, "slug": "a-team"}})
 }
 
 /// An environment that the run waits for, and whether the user may approve it.
-pub(crate) fn waiting(id: u64, name: &str, may_approve: bool, reviewers: &[Value]) -> Value {
+pub fn waiting(id: u64, name: &str, may_approve: bool, reviewers: &[Value]) -> Value {
     json!({
         "environment": {"id": id, "name": name, "node_id": "EN_1"},
         "wait_timer": 0,
@@ -42,7 +42,7 @@ pub(crate) fn waiting(id: u64, name: &str, may_approve: bool, reviewers: &[Value
 }
 
 /// What this person said about the environments with these IDs.
-pub(crate) fn answer(by: u64, state: &str, comment: &str, environments: &[u64]) -> Value {
+pub fn answer(by: u64, state: &str, comment: &str, environments: &[u64]) -> Value {
     let environment = |id: &u64| json!({"id": id, "name": format!("environment-{id}")});
     let environments: Vec<Value> = environments.iter().map(environment).collect();
     json!({
@@ -55,7 +55,7 @@ pub(crate) fn answer(by: u64, state: &str, comment: &str, environments: &[u64]) 
 
 /// A deployment to an environment, and all the states it has had, the newest first. The
 /// first of them came with the deployment, and each of the others an hour later.
-pub(crate) fn deployed(commit: &str, day: u32, states: &[&str]) -> Value {
+pub fn deployed(commit: &str, day: u32, states: &[&str]) -> Value {
     let hours = (10..10 + states.len()).rev();
     let state = |(state, hour): (&&str, usize)| json!({"state": state, "createdAt": format!("2026-12-{day:02}T{hour}:00:00Z")});
     let states: Vec<Value> = states.iter().zip(hours).map(state).collect();
@@ -67,7 +67,7 @@ pub(crate) fn deployed(commit: &str, day: u32, states: &[&str]) -> Value {
 }
 
 /// How a commit differs from another one, with the oldest commit first.
-pub(crate) fn compared(behind: usize, commits: &[Value]) -> Value {
+pub fn compared(behind: usize, commits: &[Value]) -> Value {
     json!({
         "status": "diverged",
         "ahead_by": commits.len(),
@@ -77,7 +77,7 @@ pub(crate) fn compared(behind: usize, commits: &[Value]) -> Value {
     })
 }
 
-pub(crate) fn commit(sha: &str, message: &str, login: Option<&str>) -> Value {
+pub fn commit(sha: &str, message: &str, login: Option<&str>) -> Value {
     json!({
         "sha": sha,
         "commit": {"message": message, "author": {"name": "Alex Weber"}},
@@ -87,7 +87,8 @@ pub(crate) fn commit(sha: &str, message: &str, login: Option<&str>) -> Value {
 
 impl Data {
     /// The deployments to every environment, the newest first.
-    pub(crate) fn deployed(self, deployments: &[Value]) -> Self {
+    #[must_use]
+    pub fn deployed(self, deployments: &[Value]) -> Self {
         let list = json!({"repository": {"deployments": {
             "pageInfo": {"hasNextPage": false},
             "nodes": deployments,
@@ -96,7 +97,8 @@ impl Data {
     }
 
     /// The run as it is now, and what it waits for.
-    pub(crate) fn waits(self, run: Value, waiting: &[Value]) -> Self {
+    #[must_use]
+    pub fn waits(self, run: Value, waiting: &[Value]) -> Self {
         self.page(RUN, run).page(PENDING, json!(waiting))
     }
 }

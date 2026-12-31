@@ -16,9 +16,9 @@ use crate::engine::fixes::{
     Comment, Fix, FixFolders, FixMaker, FixMeans, FixRules, How, Made, NoFix, Taken, ToMake,
 };
 use crate::git::stops::watch;
-use crate::git::tests::world::git_in;
+use crate::git::world::git_in;
 use crate::replies::NoQuestion;
-use crate::replies::tests::{ANNA, ME, asked, person, talk};
+use crate::replies::samples::{ANNA, ME, asked, person, talk};
 
 const OK: &str = "{\"cannot\": null}";
 const CHANGE: &str = "Round up.";

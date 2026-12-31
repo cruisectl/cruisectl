@@ -37,7 +37,7 @@ struct Tenant {
 /// A token doesn't show whether it has scopes, and Jira takes those with scopes
 /// only at another address. After too many wrong logins Jira blocks the account,
 /// so each address is tried once.
-pub(crate) async fn connect_over(
+pub async fn connect_over(
     web: Web,
     site: &str,
     email: &str,

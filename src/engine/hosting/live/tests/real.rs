@@ -7,12 +7,12 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use super::stage::*;
-use crate::agent::tests::with_login;
+use crate::agent::made_up::with_login;
 use crate::domain::{AgentAnswer, AgentRequest, OpenWork, SessionState};
 use crate::engine::hosting::folders::tests::Site;
 use crate::engine::hosting::live::Live;
 use crate::engine::sessions::tests::support::Looker;
-use crate::git::tests::world::{environment, has_sandbox};
+use crate::git::world::{environment, has_sandbox};
 
 /// Commits a file and leaves another one, once the user has answered.
 const AGENT: &str = "#!/bin/sh

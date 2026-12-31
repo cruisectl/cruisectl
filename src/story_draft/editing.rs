@@ -37,11 +37,11 @@ pub struct EditorFiles {
     /// Nobody looks for texts while one is taken away.
     pub(super) turn: Arc<Mutex<()>>,
     /// An editor saves this right before the next file is taken away.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub just_before: Arc<Mutex<Option<(PathBuf, String)>>>,
     /// Another program does this after each step in which a file is created. An error
     /// is one of the disk.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     meanwhile: Option<fn(&EditorFiles) -> io::Result<()>>,
 }
 
@@ -191,9 +191,9 @@ impl EditorFiles {
         Self {
             folder: paths.data_dir.join("editing"),
             turn: Arc::default(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             just_before: Arc::default(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             meanwhile: None,
         }
     }
@@ -240,7 +240,7 @@ impl EditorFiles {
     ) -> io::Result<()> {
         note.write_all(&serde_json::to_vec(about)?)?;
         let mut file = create(&self.path(id, TEXT))?;
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         self.let_others_work()?;
         file.write_all(text.as_bytes())
     }
@@ -258,11 +258,11 @@ impl EditorFiles {
     }
 
     fn lock_and_name(&self, note: &File, new: &Path, id: Uuid) -> io::Result<()> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         self.let_others_work()?;
         note.try_lock()?;
         fs::rename(new, self.path(id, ABOUT))?;
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         self.let_others_work()?;
         Ok(())
     }
@@ -324,7 +324,7 @@ impl EditorFiles {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub(super) fn let_others_work(&self) -> io::Result<()> {
         self.meanwhile.map_or(Ok(()), |work| work(self))
     }

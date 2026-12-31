@@ -7,7 +7,7 @@ use super::super::verdict::Verdict;
 use super::*;
 use crate::agent::agents::Care;
 use crate::ai::Program;
-use crate::pty::tests::fake::wait_until;
+use crate::pty::fake::wait_until;
 
 const LONG: Duration = Duration::from_secs(20);
 

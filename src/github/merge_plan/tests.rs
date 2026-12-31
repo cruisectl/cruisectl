@@ -6,8 +6,9 @@ use crate::domain::{
     Content, Gap, MergeBlock, MergeMethod, MergePlan, MergeState, MergeWay, PrId, Sha, Subject,
 };
 use crate::github::fake::Reply;
-use crate::github::prs::tests::{ROLLUP, rollup, run};
-use crate::github::repos::tests::{World, node};
+use crate::github::made_up::node;
+use crate::github::world::World;
+use crate::github::world::{ROLLUP, rollup, run};
 use crate::ports::{GitHub, PortError};
 
 const PAY: &str = "shop/pay";

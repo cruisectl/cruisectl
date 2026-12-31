@@ -1,7 +1,7 @@
 //! The login of an agent never gets into a commit or to GitHub.
 
 use super::*;
-use crate::agent::tests::noted;
+use crate::agent::made_up::noted;
 
 const VALUE: &str = "made-up-value-0123456789";
 const WORK: &str = "00000000-0000-0000-0000-000000000007";
