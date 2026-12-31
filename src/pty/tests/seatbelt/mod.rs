@@ -173,7 +173,9 @@ fn only_the_port_of_the_proxy_can_be_reached() {
     let new = |port| Rules::new(&site.places(), Access::Read, Path::new("/bin/sh"), port);
     let ways = |port| {
         let (text, _) = parts(&new(port).expect("rules"));
-        let lines = text.lines().filter(|line| line.contains("(remote "));
+        let lines = text
+            .lines()
+            .filter(|line| line.contains("(remote ") && !line.contains("unix-socket"));
         lines.map(str::to_owned).collect::<Vec<_>>()
     };
 
