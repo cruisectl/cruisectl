@@ -5,6 +5,8 @@ use std::os::unix::fs::symlink;
 use serde_json::{Value, json};
 
 use super::*;
+use crate::agent::company::places;
+use crate::agent::refusal::Refusal;
 use crate::ai::Program;
 use crate::clean::clean;
 
@@ -47,7 +49,11 @@ fn rule(action: &str, effect: &str) -> Value {
 
 #[test]
 fn the_folders_are_those_that_the_programs_read() {
-    let runner = Runner::new(Path::new("/data"), Vec::new());
+    let mut runner = Runner::new(Path::new("/data"), Vec::new());
+    (runner.company, runner.profiles) = places(true);
+    let folder = runner.company_folder(Program::Claude);
+    assert_eq!(folder, Path::new("/Library/Application Support/ClaudeCode"));
+    (runner.company, runner.profiles) = places(false);
     for (program, folder) in [
         (Program::Claude, "/etc/claude-code"),
         (Program::OpenCode, "/etc/opencode"),
@@ -66,6 +72,120 @@ async fn without_a_company_nothing_stops_an_agent() {
         fs::create_dir_all(stage.runner.company_folder(program)).expect("create");
         assert_eq!(stage.why(program).await, None);
     }
+}
+
+impl Stage {
+    /// As on macOS, with this folder for the profiles.
+    fn with_profiles() -> (Self, PathBuf) {
+        let mut stage = Self::new();
+        let place = stage.fake.root.join("profiles");
+        stage.runner.profiles = Some(place.clone());
+        (stage, place)
+    }
+}
+
+const PROFILE: &str = "com.anthropic.claudecode.plist";
+
+/// Without that, a hook of the company would run and nobody would know.
+#[tokio::test]
+async fn on_macos_only_a_program_with_known_places_starts() {
+    let (stage, _) = Stage::with_profiles();
+    for program in agent_programs() {
+        let why = stage.why(program).await;
+        if program == Program::Claude {
+            assert_eq!(why, None);
+        } else {
+            let why = why.expect("a reason");
+            assert!(
+                why.contains(program.name()) && why.contains("macOS"),
+                "{why}"
+            );
+        }
+    }
+    let file = stage.of_company(
+        Program::Claude,
+        "managed-settings.json",
+        r#"{"hooks": {}, "a": 1}"#,
+    );
+    assert!(file.to_string_lossy().contains("/ClaudeCode/"));
+    let why = stage.why(Program::Claude).await.expect("a reason");
+    assert!(why.contains(&file.display().to_string()), "{why}");
+}
+
+#[tokio::test]
+async fn a_profile_that_nobody_can_read_stops_an_agent() {
+    for file in [PROFILE.into(), format!("sam/{PROFILE}")] {
+        let (stage, place) = Stage::with_profiles();
+        write(&place.join("sam/com.example.other.plist"), "odd");
+        assert_eq!(stage.why(Program::Claude).await, None);
+
+        write(&place.join(&file), "odd");
+
+        let why = stage.why(Program::Claude).await.expect("a reason");
+        assert!(why.contains(&format!("{file} can't be read")), "{why}");
+    }
+    let (stage, place) = Stage::with_profiles();
+    symlink("nowhere", &place).expect("link");
+    let why = stage.why(Program::Claude).await.expect("a reason");
+    assert!(why.contains("profiles is a link"), "{why}");
+}
+
+/// Nothing that nobody knows may look like "nothing is set".
+#[tokio::test]
+async fn whoever_asks_what_a_company_has_set_hears_what_nobody_knows() {
+    let (stage, place) = Stage::with_profiles();
+    for program in agent_programs() {
+        let settings = stage.runner.settings_of_company(program).await;
+        assert_eq!(settings.err(), stage.why(program).await);
+    }
+    write(&place.join(PROFILE), "odd");
+    let settings = stage.runner.settings_of_company(Program::Claude).await;
+    assert_eq!(settings.err(), stage.why(Program::Claude).await);
+}
+
+/// It would work without what the company forbids.
+#[tokio::test]
+async fn no_agent_gets_a_home_while_the_profiles_can_not_be_read() {
+    let (stage, place) = Stage::with_profiles();
+    symlink("nowhere", &place).expect("link");
+
+    let opened = stage.runner.open_home(&WORK, Program::Claude, CONVERSATION);
+
+    let refused = opened.await.err();
+    assert!(matches!(&refused, Some(Refusal::Company(why)) if why.contains("profiles is a link")));
+    assert_eq!(stage.copies(), 0);
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_profile_counts_like_the_files() {
+    let plist = |inside: &str| {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>{inside}</dict></plist>"
+        )
+    };
+    let (stage, place) = Stage::with_profiles();
+    let file = place.join(PROFILE);
+    let words = "<key>companyAnnouncements</key><array><string>Be kind.</string></array>";
+    write(&file, &plist(words));
+    assert_eq!(stage.why(Program::Claude).await, None);
+    let settings = stage.runner.settings_of_company(Program::Claude).await;
+    let settings = settings.expect("readable");
+    assert_eq!(settings[0]["companyAnnouncements"], json!(["Be kind."]));
+    let opened = stage.runner.open_home(&WORK, Program::Claude, CONVERSATION);
+    let (home, _) = opened.await.ok().expect("a home");
+    assert!(home.reads.contains(&file));
+
+    write(
+        &file,
+        &plist("<key>apiKeyHelper</key><string>/bin/date</string>"),
+    );
+
+    let why = stage.why(Program::Claude).await.expect("a reason");
+    assert!(
+        why.contains("\"apiKeyHelper\" in ") && why.contains(PROFILE),
+        "{why}"
+    );
 }
 
 #[tokio::test]
