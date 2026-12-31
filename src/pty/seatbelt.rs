@@ -34,6 +34,8 @@ const XCODE_LINK: &str = "/private/var/db/xcode_select_link";
 ///   `sysctl.name` and `sysctl.oidfmt` only tell how a value is called and printed.
 /// - `process-info` has to be closed by a rule of its own. Else the paths and the open
 ///   files of all programs can be seen.
+/// - The Git and the compiler of the system only start if somebody has agreed to the license
+///   of Xcode, which is noted in its settings for all users.
 /// - Everything on the disk is a second time in `/System/Volumes/Data`.
 /// - Homebrew keeps settings and databases in `etc` and `var`.
 /// - Without the condition for terminals, those in the other windows of the user could be
@@ -70,6 +72,7 @@ const FOR_ALL: &str = r#"(version 1)
   (literal "/private/etc/passwd") (literal "/private/etc/shells") (subpath "/private/etc/ssl")
   (subpath "/private/var/db/dyld") (subpath "/private/var/db/timezone")
   (literal "/private/var/db/xcode_select_link")
+  (literal "/Library/Preferences/com.apple.dt.Xcode.plist")
   (literal "/private/var/select/developer_dir") (literal "/private/var/select/sh")
   (literal "/dev") (literal "/dev/autofs_nowait") (literal "/dev/dtracehelper") (literal "/dev/null")
   (literal "/dev/random") (literal "/dev/tty") (literal "/dev/urandom") (literal "/dev/zero"))
@@ -210,8 +213,14 @@ impl Rules {
         self.about(path, "(deny file-write-unlink (literal {}))");
     }
 
+    /// A rule about `file-read*` wins against one about `file*`, wherever they stand. So
+    /// this has to name all that others allow.
     fn close(&mut self, path: &Path) {
-        self.about(path, "(deny file* (subpath {}))");
+        self.about(
+            path,
+            "(deny file* file-ioctl file-read* file-read-metadata file-write* file-write-data \
+             (subpath {}))",
+        );
     }
 }
 

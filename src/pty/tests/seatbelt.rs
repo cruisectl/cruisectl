@@ -148,9 +148,13 @@ fn only_what_may_be_changed_can_be_written() {
 fn what_is_closed_in_the_work_folder_comes_last() {
     let site = Site::new();
     let rules = site.rules(Access::Write);
-    let closed = ["(deny file* (subpath PATH))"];
-    assert_eq!(about(&rules, &site.path("work/.git")), closed);
-    assert_eq!(about(&rules, &site.path("work/deep/covered")), closed);
+    for name in ["work/.git", "work/deep/covered"] {
+        let all = about(&rules, &site.path(name));
+        assert!(
+            all.len() == 1 && all[0].ends_with(" (subpath PATH))"),
+            "{all:?}"
+        );
+    }
     let (text, _) = parts(&rules);
     let last = text.lines().rev().take(2);
     assert!(
@@ -188,6 +192,28 @@ fn an_agent_with_a_home_is_refused() {
     let rules = Rules::new(&places, Access::Write, Path::new("/bin/sh"), None);
 
     assert!(rules.is_err());
+}
+
+/// macOS prefers a rule for the exact thing that a program does, wherever it stands.
+#[test]
+fn what_is_closed_is_closed_for_all_that_others_allow() {
+    let site = Site::new();
+    let rules = site.rules(Access::Write);
+    let (text, _) = parts(&rules);
+    let allowed = text.split("(allow ").skip(1);
+    let allowed = allowed.flat_map(|rule| rule.split('(').next().unwrap_or_default().split(' '));
+    let allowed: Vec<_> = allowed
+        .map(str::trim)
+        .filter(|one| one.starts_with("file"))
+        .collect();
+    assert!(allowed.contains(&"file-read*"), "{allowed:?}");
+    for closed in ["work/.git", "work/deep/covered"] {
+        let last = about(&rules, &site.path(closed)).pop().expect("a rule");
+        let denied: Vec<_> = last.split([' ', '(']).collect();
+        for one in &allowed {
+            assert!(denied.contains(one), "{closed}: {one}");
+        }
+    }
 }
 
 /// The link could lead into the home folder of the user.
@@ -468,6 +494,7 @@ mod on_macos {
     /// One that has left its parents, its group and its terminal. It says its number when
     /// it is there.
     const LEFT: &str = "perl -MPOSIX -e 'exit if fork; setsid; exit if fork; \
+         open STDOUT, q(>), q(/dev/null); open STDERR, q(>), q(/dev/null);
          open F, q(>), q(left.new); print F $$; close F; rename q(left.new), q(left); \
          sleep 100' &&
          until [ -e left ]; do sleep 0.1; done";
@@ -491,7 +518,7 @@ mod on_macos {
         let of_other = fs::read_to_string(other.path("work/left")).expect("a number");
         let me = std::process::id();
         let script = format!(
-            "{LEFT} && perl -e 'kill(0, {me}, {}, {of_other}) and die qq(it can reach others);
+            "{LEFT} && perl -e 'for ({me}, {}, {of_other}) {{ kill(0, $_) and die qq(reached $_) }}
              kill 9, -1; sleep 1; print kill(0, `cat left`)'",
             outside.id()
         );
@@ -506,7 +533,8 @@ mod on_macos {
         }
         let _ = outside.kill();
         let _ = outside.wait();
-        assert!(!is_left, "one is left: {output:?}");
+        let who = format!("me {me}, outside {}, other {of_other}", outside.id());
+        assert!(!is_left, "one is left: {output:?}, {who}");
         assert!(is_other && is_outside, "others ended too: {output:?}");
     }
 }
