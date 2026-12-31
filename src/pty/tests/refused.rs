@@ -131,7 +131,11 @@ async fn an_old_bwrap_is_named() {
     let fake = Fake::new();
     let old = fake.root.join("bwrap");
     script(&old, "#!/bin/sh\necho 'bubblewrap 0.6.1'\n");
-    let error = start_with(fake.launch("touch started", fake.agent()), Some(&old)).err();
+    let error = start_with(
+        fake.launch("touch started", fake.agent()),
+        Some(old.as_path()),
+    )
+    .err();
     let text = error.expect("should be refused").to_string();
     assert!(
         text.contains("0.8 or newer") && text.contains("0.6"),

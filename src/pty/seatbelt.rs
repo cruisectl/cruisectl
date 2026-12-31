@@ -103,21 +103,41 @@ const FOR_ALL: &str = r#"(version 1)
   (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))
 "#;
 
+/// Where [`FOR_ALL`] lets programs be read, and where not.
+const SYSTEM: [&str; 7] = [
+    "/usr",
+    "/bin",
+    "/sbin",
+    "/System",
+    "/Library/Apple",
+    "/Library/Developer",
+    "/opt/homebrew",
+];
+const NOT_SYSTEM: [&str; 5] = [
+    "/System/Volumes/Data",
+    "/opt/homebrew/etc",
+    "/opt/homebrew/var",
+    "/usr/local/etc",
+    "/usr/local/var",
+];
+
 /// The rules for one program. Paths are never part of the text, where a sign in a name
 /// could end a word and add a rule.
 pub(super) struct Rules {
     text: String,
+    /// What can be read besides the system.
+    shown: Vec<PathBuf>,
     paths: Vec<PathBuf>,
 }
 
 impl Rules {
-    /// `program` is the real path of what is started, and `proxy` the only port that it
-    /// can reach. An agent with a home isn't possible yet: parts of that lie on top of
+    /// `programs` are the real paths of what is started, and `proxy` is the only port that can
+    /// be reached. An agent with a home isn't possible yet: parts of that lie on top of
     /// others.
     pub fn new(
         places: &Places,
         access: Access,
-        program: &Path,
+        programs: &[&Path],
         proxy: Option<u16>,
     ) -> Result<Self, String> {
         if places.agent_home.is_some() {
@@ -125,9 +145,12 @@ impl Rules {
         }
         let mut rules = Self {
             text: FOR_ALL.into(),
+            shown: Vec::new(),
             paths: Vec::new(),
         };
-        rules.read(program, "literal");
+        for program in programs {
+            rules.read(program, "literal");
+        }
         if let Some(app) = xcode(Path::new(XCODE_LINK)) {
             rules.read(&app, "subpath");
         }
@@ -169,6 +192,15 @@ impl Rules {
         Ok(rules)
     }
 
+    /// Whether this file can be read, which counts for where links lead to.
+    pub fn sees(&self, file: &Path) -> bool {
+        let is_in = |file: &Path, all: &[&str]| all.iter().any(|path| file.starts_with(path));
+        file.canonicalize().is_ok_and(|real| {
+            is_in(&real, &SYSTEM) && !is_in(&real, &NOT_SYSTEM)
+                || self.shown.iter().any(|path| real.starts_with(path))
+        })
+    }
+
     /// What comes before the program and its arguments.
     pub fn arguments(&self) -> Vec<OsString> {
         let mut all: Vec<OsString> = vec!["-p".into(), self.text.clone().into()];
@@ -199,6 +231,7 @@ impl Rules {
 
     /// Programs ask what the folders above a file are, but may not see what else is in them.
     fn read(&mut self, path: &Path, kind: &str) {
+        self.shown.push(path.into());
         self.about(path, "(allow file-read-metadata (path-ancestors {}))");
         self.about(path, &format!("(allow file-read* ({kind} {{}}))"));
     }

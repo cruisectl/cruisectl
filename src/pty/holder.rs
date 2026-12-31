@@ -6,29 +6,36 @@
 //! terminal. **Outside of a sandbox, it would end all programs of the user.** So the
 //! holder first makes sure that it can't even reach the engine, which has started it.
 //!
-//! The engine holds the other end of a socket. When that closes, also because the engine
-//! has crashed, everything ends.
+//! Its input is a socket, and the engine has the other end. When that closes, also because
+//! the engine has crashed, everything ends.
 
 use std::ffi::OsString;
-use std::io::{self, ErrorKind, Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::io::{self, ErrorKind, Read, Write, pipe, stdin, stdout};
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use rustix::io::Errno;
-use rustix::process::{Pid, Signal, getpgid, getpid, getppid, kill_process, test_kill_process};
+use rustix::net::RecvFlags;
+use rustix::process::{
+    Pid, Signal, getpgid, getpid, getppid, kill_process, setsid, test_kill_process,
+};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP};
 
+use super::hand_over::{receive, send};
 #[cfg(target_os = "macos")]
 use crate::family::memory_of;
 
-/// What the engine says first, and what the holder says when nobody is left.
+/// What the engine says first.
 const HELLO: u8 = b'h';
+/// What the holder says before it starts the agent.
+const READY: u8 = b'r';
+/// What it says when nobody is left.
 const ENDED: u8 = b'e';
 /// What it says when it ends them because of their memory.
 const FULL: u8 = b'm';
@@ -42,35 +49,51 @@ const LAST_ID: i32 = 99_999;
 
 /// Runs the command until it ends or the engine is gone, ends all others in the sandbox, and
 /// gives the code with which this program should end.
-pub(super) fn hold(socket: &Path, command: &[OsString]) -> io::Result<i32> {
+pub fn hold(command: &[OsString]) -> io::Result<i32> {
     let (program, arguments) = command.split_first().ok_or(ErrorKind::InvalidInput)?;
-    let mut engine = UnixStream::connect(socket)?;
-    let (mut hello, mut most) = ([0], [0; 8]);
-    engine.read_exact(&mut hello)?;
-    engine.read_exact(&mut most)?;
+    let mut engine = UnixStream::from(stdin().as_fd().try_clone_to_owned()?);
+    let hello = receive(&engine, RecvFlags::empty())?;
     // After the hello, the engine is there for sure, so its number is nobody else's.
-    if hello != [HELLO] || !is_closed_off() {
-        return Err(io::Error::other("this isn't a sandbox"));
-    }
+    let Some((HELLO, files)) = hello.filter(|_| cfg!(target_os = "macos") && is_closed_off())
+    else {
+        return Err(io::Error::other("this isn't a sandbox of the engine"));
+    };
+    let mut most = [0; 8];
+    engine.read_exact(&mut most)?;
+    // Without a terminal, `/dev/tty` would still be the one of whoever started the engine.
+    // With one of its own, this program leads a session already.
+    let _ = setsid();
     // They are for the agent. It would inherit it if they were ignored here.
     for signal in [SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP] {
         signal_hook::flag::register(signal, Arc::new(AtomicBool::new(false)))?;
     }
-    let mut agent = Command::new(program).args(arguments).spawn()?;
+    let input = match files.into_iter().next() {
+        Some(file) => file,
+        // All of it is the terminal.
+        None => stdout().as_fd().try_clone_to_owned()?,
+    };
+    engine.write_all(&[READY])?;
+    let mut agent = Command::new(program)
+        .args(arguments)
+        .stdin(Stdio::from(input))
+        .spawn()?;
     let mut end = engine.try_clone()?;
     thread::spawn(move || {
         // Whatever comes, it is the end.
         let _ = end.read(&mut [0]);
         end_all()
     });
-    let mut tell = engine.try_clone()?;
-    thread::spawn(move || {
-        while memory() <= u64::from_le_bytes(most) {
-            thread::sleep(COUNTS_EACH);
-        }
-        let _ = tell.write_all(&[FULL]);
-        end_all()
-    });
+    let most = u64::from_le_bytes(most);
+    if most < u64::MAX {
+        let mut tell = engine.try_clone()?;
+        thread::spawn(move || {
+            while memory() <= most {
+                thread::sleep(COUNTS_EACH);
+            }
+            let _ = tell.write_all(&[FULL]);
+            end_all()
+        });
+    }
     let status = agent.wait()?;
     if end_all() {
         // Nobody listens any more if the engine has crashed.
@@ -110,7 +133,7 @@ fn memory() -> u64 {
     others(test_kill_process).filter_map(memory_of).sum()
 }
 
-/// Only macOS has a holder, but its rules are tested everywhere.
+/// Only macOS has a holder, but all of it is built everywhere.
 #[cfg(not(target_os = "macos"))]
 fn memory_of(_: Pid) -> Option<u64> {
     None
@@ -128,68 +151,115 @@ fn others(signal: impl Fn(Pid) -> rustix::io::Result<()>) -> impl Iterator<Item 
     others.filter(took)
 }
 
-/// Waits for the holder of one agent.
+/// The engine's side of the holder of one agent, before that starts.
 pub(super) struct Hold {
-    listener: UnixListener,
-    socket: PathBuf,
+    ours: UnixStream,
+    theirs: Option<OwnedFd>,
+    /// What the agent reads, unless it has a terminal.
+    input: Option<OwnedFd>,
+    writer: Option<OwnedFd>,
+    most: Option<u64>,
+    is_full: Arc<AtomicBool>,
 }
 
 impl Hold {
-    /// The agent has to be able to reach this folder, and nobody else.
-    pub fn new(folder: &Path) -> io::Result<Self> {
-        let socket = folder.join("hold");
-        let listener = UnixListener::bind(&socket)?;
-        listener.set_nonblocking(true)?;
-        Ok(Self { listener, socket })
+    /// The agent may take this much memory in bytes with all that it starts. A fast one can
+    /// take more for a moment.
+    pub fn new(has_terminal: bool, most: Option<u64>) -> io::Result<Self> {
+        let (ours, theirs) = UnixStream::pair()?;
+        let pipe = if has_terminal { None } else { Some(pipe()?) };
+        let (input, writer) = pipe.unzip();
+        Ok(Self {
+            ours,
+            theirs: Some(theirs.into()),
+            input: input.map(OwnedFd::from),
+            writer: writer.map(OwnedFd::from),
+            most,
+            is_full: Arc::default(),
+        })
     }
 
-    pub fn socket(&self) -> &Path {
-        &self.socket
+    /// The input of the holder. It is there only once.
+    pub fn socket(&mut self) -> io::Result<OwnedFd> {
+        self.theirs.take().ok_or_else(|| ErrorKind::NotFound.into())
     }
 
-    /// Lets it start the agent, which may take this much memory in bytes with all that it
-    /// starts. A fast one can take more for a moment. Before that, nothing else runs in the sandbox, so nobody
-    /// else can have come.
-    pub fn begin(self, most: Option<u64>, deadline: Instant) -> io::Result<Held> {
-        let mut holder = loop {
-            match self.listener.accept() {
-                Ok((holder, _)) => break holder,
-                Err(error) if error.kind() != ErrorKind::WouldBlock => return Err(error),
-                Err(_) if Instant::now() >= deadline => return Err(ErrorKind::TimedOut.into()),
-                Err(_) => thread::sleep(PAUSE),
-            }
-        };
-        std::fs::remove_file(&self.socket)?;
-        holder.set_nonblocking(false)?;
-        holder.write_all(&[HELLO])?;
-        holder.write_all(&most.unwrap_or(u64::MAX).to_le_bytes())?;
-        Ok(Held(holder))
+    /// Where the input of the agent is written to, unless it has a terminal.
+    pub fn writer(&mut self) -> Option<OwnedFd> {
+        self.writer.take()
+    }
+
+    /// How much memory it may take, and whether it had to end because of that. This is known
+    /// once it has ended.
+    pub fn watched(&self) -> Option<(u64, Arc<AtomicBool>)> {
+        Some((self.most?, Arc::clone(&self.is_full)))
+    }
+
+    /// Lets the holder start the agent, once it is in the sandbox.
+    pub fn begin(self, deadline: Instant) -> io::Result<Held> {
+        let mut engine = self.ours;
+        let input: Vec<_> = self.input.iter().map(AsFd::as_fd).collect();
+        send(&engine, HELLO, &input)?;
+        engine.write_all(&self.most.unwrap_or(u64::MAX).to_le_bytes())?;
+        let left = deadline.saturating_duration_since(Instant::now());
+        engine.set_read_timeout(Some(left.max(PAUSE)))?;
+        let mut said = [0];
+        let is_ready = engine.read_exact(&mut said).is_ok() && said == [READY];
+        if !is_ready {
+            return Err(io::Error::other("the sandbox of macOS couldn't be set up"));
+        }
+        engine.set_nonblocking(true)?;
+        Ok(Held {
+            engine,
+            nobody_is_left: false,
+            is_gone: false,
+            is_full: self.is_full,
+        })
     }
 }
 
-/// All in the sandbox ends when this is dropped.
-pub(super) struct Held(UnixStream);
-
-/// How it ended.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Ending {
-    /// Whether nobody is left for sure. An agent can end its holder, and then nobody knows.
-    pub nobody_is_left: bool,
-    /// Whether they had to end because they took too much memory.
-    pub memory_full: bool,
+/// The engine's side of the holder while the agent runs. All in the sandbox ends when this is
+/// dropped.
+pub(super) struct Held {
+    engine: UnixStream,
+    nobody_is_left: bool,
+    is_gone: bool,
+    is_full: Arc<AtomicBool>,
 }
 
 impl Held {
-    /// Ends all, if they haven't ended yet.
-    pub fn end(mut self) -> Ending {
-        let _ = self.0.shutdown(std::net::Shutdown::Write);
-        let _ = self.0.set_read_timeout(Some(MOST_TIME * 2));
-        let mut ending = Ending::default();
+    /// Ends all, if they haven't ended yet. This doesn't wait.
+    pub fn end(&self) {
+        let _ = self.engine.shutdown(std::net::Shutdown::Write);
+    }
+
+    /// Reads what the holder has said since.
+    pub fn look(&mut self) {
         let mut said = [0];
-        while self.0.read_exact(&mut said).is_ok() {
-            ending.memory_full |= said == [FULL];
-            ending.nobody_is_left |= said == [ENDED];
+        loop {
+            match self.engine.read(&mut said) {
+                Ok(0) => self.is_gone = true,
+                Ok(_) => {
+                    self.nobody_is_left |= said == [ENDED];
+                    if said == [FULL] {
+                        self.is_full.store(true, Ordering::Release);
+                    }
+                    continue;
+                }
+                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                Err(error) => self.is_gone |= error.kind() != ErrorKind::WouldBlock,
+            }
+            return;
         }
-        ending
+    }
+
+    /// Whether nobody but the holder is left for sure.
+    pub fn nobody_is_left(&self) -> bool {
+        self.nobody_is_left
+    }
+
+    /// Whether the holder has ended. An agent can end it, and then nobody knows who is left.
+    pub fn is_gone(&self) -> bool {
+        self.is_gone
     }
 }

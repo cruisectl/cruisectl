@@ -42,11 +42,12 @@
 
 mod child;
 mod crew;
+mod enter_seatbelt;
 mod environment;
 mod filter;
 mod go_ahead;
+mod hand_over;
 mod helper;
-#[cfg(test)]
 mod holder;
 mod home;
 mod leftovers;
@@ -62,7 +63,6 @@ pub mod played_helper;
 mod program;
 mod quiet;
 mod sandbox;
-#[cfg(test)]
 mod seatbelt;
 mod start;
 mod starter;
@@ -84,6 +84,7 @@ use std::path::PathBuf;
 
 pub use child::{Running, WriteError, stop_all};
 pub use helper::watch_exit;
+pub use holder::hold;
 pub use home::{AgentHome, HomeLock, HomeSecret};
 pub use leftovers::clear_leftovers;
 pub use memory::{kills::MemoryFull, most_memory};

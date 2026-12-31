@@ -8,12 +8,14 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use rustix::process::{Pid, Signal};
 use tokio::task::spawn_blocking;
 
 use super::Leftover;
+use super::holder::Held;
 use crate::family::{Family, Process, members};
 
 /// How long a program may take to end after its terminal was closed.
@@ -32,6 +34,15 @@ pub(super) enum Crew {
         leader: Pid,
         family: Family,
         has_terminal: bool,
+    },
+    /// In a sandbox that ends through a program of ours in it.
+    Held {
+        /// That program, which leads the session.
+        leader: Pid,
+        held: Arc<Mutex<Held>>,
+        has_terminal: bool,
+        /// Those in the session. Others can have left it.
+        known: Vec<Process>,
     },
     Terminal {
         leader: Pid,
@@ -62,6 +73,15 @@ impl Crew {
         }
     }
 
+    pub fn held(leader: Pid, held: Held, has_terminal: bool) -> Self {
+        Self::Held {
+            leader,
+            held: Arc::new(Mutex::new(held)),
+            has_terminal,
+            known: Vec::new(),
+        }
+    }
+
     pub fn in_terminal(leader: Pid, terminal: PathBuf, send: Send) -> Self {
         Self::Terminal {
             leader,
@@ -72,7 +92,12 @@ impl Crew {
     }
 
     pub fn is_sandbox(&self) -> bool {
-        matches!(self, Self::Sandbox { .. })
+        matches!(self, Self::Sandbox { .. } | Self::Held { .. })
+    }
+
+    /// Whether the program that we started ends the others. So it has to be the last one.
+    pub fn is_held(&self) -> bool {
+        matches!(self, Self::Held { .. })
     }
 
     /// Finds out who is there now. Nobody may have waited for the leader yet,
@@ -80,6 +105,18 @@ impl Crew {
     pub async fn look(&mut self) {
         match self {
             Self::Sandbox { family, .. } => family.look_aside().await,
+            Self::Held {
+                leader,
+                held,
+                known,
+                ..
+            } => {
+                let leader = *leader;
+                if let Ok(found) = spawn_blocking(move || members(leader)).await {
+                    *known = found;
+                }
+                lock(held).look();
+            }
             Self::Terminal {
                 leader,
                 terminal,
@@ -107,6 +144,9 @@ impl Crew {
         {
             *known = attached(*leader, terminal);
         }
+        if let Self::Held { leader, known, .. } = self {
+            *known = members(*leader);
+        }
     }
 
     /// Those that `look` has found and that have neither ended nor detached themselves
@@ -114,6 +154,10 @@ impl Crew {
     pub fn left(&self) -> Vec<Process> {
         match self {
             Self::Sandbox { family, .. } => family.left(),
+            Self::Held { known, .. } => {
+                let is_left = |one: &&Process| one.now().is_some();
+                known.iter().filter(is_left).copied().collect()
+            }
             Self::Terminal {
                 leader,
                 terminal,
@@ -134,6 +178,7 @@ impl Crew {
     pub fn found_nobody(&self) -> bool {
         match self {
             Self::Sandbox { family, .. } => family.found_nobody(),
+            Self::Held { held, .. } => lock(held).nobody_is_left(),
             Self::Terminal { known, .. } => known.is_empty(),
         }
     }
@@ -165,6 +210,9 @@ impl Crew {
             Self::Sandbox {
                 has_terminal: false,
                 ..
+            } | Self::Held {
+                has_terminal: false,
+                ..
             }
         )
     }
@@ -184,6 +232,7 @@ impl Crew {
                 // Without a terminal, `bwrap` gives it a session of its own.
                 is_program && (one.session == id || !has_terminal)
             }
+            Self::Held { leader, .. } => one.id != leader.as_raw_nonzero().get(),
             Self::Terminal { .. } => true,
         };
         let first = if self.is_piped() {
@@ -201,6 +250,20 @@ impl Crew {
 
     pub fn kill(&self) {
         let left = self.left();
+        if let Self::Held { leader, held, .. } = self {
+            let held = lock(held);
+            held.end();
+            for one in &left {
+                if one.id == leader.as_raw_nonzero().get() {
+                    // An agent can make it stand still.
+                    one.send(Signal::CONT);
+                } else if held.is_gone() && !held.nobody_is_left() {
+                    // Nobody else ends these any more.
+                    one.send(Signal::KILL);
+                }
+            }
+            return;
+        }
         // Whoever waits for another one would go on as soon as that one has ended,
         // so first all of them stand still. Not for a shell: only a sandbox ends with
         // us, so if we were killed in between, nobody would wake the rest.
@@ -216,10 +279,14 @@ impl Crew {
 
     fn send(&self, one: &Process, signal: Signal) {
         match self {
-            Self::Sandbox { .. } => one.send(signal),
+            Self::Sandbox { .. } | Self::Held { .. } => one.send(signal),
             Self::Terminal { send, .. } => send(one, signal),
         }
     }
+}
+
+fn lock(held: &Mutex<Held>) -> MutexGuard<'_, Held> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// A parent can see that its child stands still, and go on. Numbers don't tell who

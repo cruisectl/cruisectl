@@ -1,0 +1,241 @@
+//! The ordinary work of an agent. Nothing here tries to get out.
+
+use std::num::NonZeroU64;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::time::timeout;
+
+use super::super::super::super::memory::kills::MemoryFull;
+use super::super::super::super::network::tests::{MadeUp, echo};
+use super::super::super::super::network::{Internet, Outside, made_up::HOST};
+use super::super::super::super::piped::start_piped_with;
+use super::super::super::super::played_helper;
+use super::super::super::super::start::{Walls, start_with};
+use super::super::super::super::{Ended, Limits, Piped, Running, StartError, Stopped};
+use super::super::super::fake::{Fake, PATIENCE, finish, read_until, wait_until};
+use super::is_there;
+
+/// Leaves its parents and its terminal, and ignores all that asks it to end.
+const STUBBORN: &str = "perl -MPOSIX -e 'exit if fork; setsid; \
+     $SIG{$_} = q(IGNORE) for qw(INT TERM HUP); \
+     open F, q(>), q(left.new); print F $$; close F; rename q(left.new), q(left); \
+     sleep 1000' >/dev/null 2>&1 & until [ -e left ]; do sleep 0.1; done; ";
+
+/// Parts of its home can't lie on top of others here yet.
+fn homeless(mut limits: Limits) -> Limits {
+    if let Limits::Agent { home, .. } = &mut limits {
+        *home = None;
+    }
+    limits
+}
+
+fn try_begin(fake: &Fake, script: &str, limits: Limits) -> Result<Piped, StartError> {
+    begin_with(fake, script, limits, Vec::new(), Arc::new(Internet))
+}
+
+fn begin_with(
+    fake: &Fake,
+    script: &str,
+    limits: Limits,
+    input: Vec<u8>,
+    outside: Arc<dyn Outside>,
+) -> Result<Piped, StartError> {
+    played_helper::is_needed_from_now_on();
+    let launch = fake.launch(script, homeless(limits));
+    start_piped_with(launch, input, Walls::Seatbelt, outside)
+}
+
+fn begin(fake: &Fake, script: &str) -> Piped {
+    try_begin(fake, script, fake.agent()).expect("should start")
+}
+
+fn in_terminal(fake: &Fake, script: &str) -> Running {
+    played_helper::is_needed_from_now_on();
+    let launch = fake.launch(script, homeless(fake.agent()));
+    start_with(launch, Walls::Seatbelt).expect("should start")
+}
+
+/// What it wrote, what it complained about, and how it ended.
+async fn all_of(piped: &Piped) -> (String, String, Ended) {
+    let reading = async {
+        let mut all = Vec::new();
+        while let Some(piece) = piped.read().await {
+            all.extend(piece);
+        }
+        let text = String::from_utf8_lossy(&all).into_owned();
+        (text, piped.errors().await, piped.wait().await)
+    };
+    timeout(PATIENCE, reading).await.expect("should end")
+}
+
+fn left(fake: &Fake) -> String {
+    std::fs::read_to_string(fake.folder.join("left")).expect("a number")
+}
+
+#[tokio::test]
+async fn input_output_and_errors_are_kept_apart() {
+    let fake = Fake::new();
+    let input = vec![b'a'; 3_000_000];
+    let script = "wc -c; echo bad >&2; exit 4";
+    let piped = begin_with(&fake, script, fake.agent(), input, Arc::new(Internet));
+    let (text, errors, ended) = all_of(&piped.expect("should start")).await;
+    assert_eq!((text.trim(), errors.as_str()), ("3000000", "bad\n"));
+    assert_eq!(ended, Ended::Code(4));
+}
+
+#[tokio::test]
+async fn it_has_its_folders_and_no_terminal() {
+    let fake = Fake::new();
+    let script = "pwd -P; echo \"$TMPDIR\"; echo x >\"$TMPDIR/new\" && echo y >new; \
+         [ -t 0 ] || [ -t 1 ] || [ -t 2 ] && echo terminal; \
+         (true </dev/tty) 2>/dev/null && echo terminal; exit 0";
+    let (text, errors, ended) = all_of(&begin(&fake, script)).await;
+    let folders = format!("{}\n{}\n", fake.folder.display(), fake.temp.display());
+    assert_eq!((text, ended), (folders, Ended::Code(0)), "{errors}");
+    assert!(fake.temp.join("new").exists() && fake.folder.join("new").exists());
+}
+
+#[tokio::test]
+async fn the_usual_tools_work() {
+    let fake = Fake::new();
+    for script in [
+        "git init -q new && cd new && echo x >file && git add file && \
+         git -c user.name=Sam -c user.email=sam@example.com commit -qm x && git status",
+        "echo 'int main(void) { return 0; }' >a.c && cc a.c && ./a.out",
+        "perl -e 'print 1' && sed -n 1p file && grep one file",
+        // Not everybody has it.
+        "PATH=$PATH:/opt/homebrew/bin:/usr/local/bin; command -v node || exit 0; \
+         node -e 'require(\"child_process\").execSync(\"true\")'",
+    ] {
+        let all = all_of(&begin(&fake, script)).await;
+        assert_eq!(all.2, Ended::Code(0), "{script}: {all:?}");
+    }
+}
+
+/// As with Ctrl+C.
+#[tokio::test]
+async fn it_is_asked_to_end_and_can_still_say_something() {
+    let fake = Fake::new();
+    let script = "trap 'echo last words; exit 7' INT; echo ready; while :; do sleep 0.1; done";
+    let piped = begin(&fake, script);
+    assert_eq!(piped.read().await.as_deref(), Some(&b"ready\n"[..]));
+    let (stopped, (text, _, ended)) = tokio::join!(piped.stop(), all_of(&piped));
+    assert_eq!(stopped, Stopped::Gone);
+    assert_eq!((text.as_str(), ended), ("last words\n", Ended::Code(7)));
+}
+
+#[tokio::test]
+async fn nothing_that_it_started_is_left() {
+    // It ends by itself.
+    let fake = Fake::new();
+    let (_, errors, ended) = all_of(&begin(&fake, STUBBORN)).await;
+    assert_eq!(ended, Ended::Code(0), "{errors}");
+    assert!(!is_there(&left(&fake)));
+
+    // It is stopped.
+    let fake = Fake::new();
+    let piped = begin(&fake, &format!("{STUBBORN} echo ready; sleep 1000"));
+    assert_eq!(piped.read().await.as_deref(), Some(&b"ready\n"[..]));
+    assert_eq!(timeout(PATIENCE, piped.stop()).await, Ok(Stopped::Gone));
+    assert!(!is_there(&left(&fake)));
+
+    // Nobody wants it any more.
+    let fake = Fake::new();
+    let piped = begin(&fake, &format!("{STUBBORN} echo ready; sleep 1000"));
+    assert_eq!(piped.read().await.as_deref(), Some(&b"ready\n"[..]));
+    drop(piped);
+    let left = left(&fake);
+    wait_until(|| !is_there(&left)).await;
+}
+
+#[tokio::test]
+async fn it_works_in_a_terminal() {
+    let fake = Fake::new();
+    let script =
+        "stty size; [ -t 0 ] && [ -t 1 ] && read -r line </dev/tty && echo \"<$line>\"; exit 5";
+    let running = in_terminal(&fake, script);
+    read_until(&running, "24 80").await;
+    running.write(b"hello\n").expect("should take it");
+    let (text, ended) = finish(&running).await;
+    assert!(text.contains("<hello>"), "{text}");
+    assert_eq!(ended, Ended::Code(5));
+}
+
+#[tokio::test]
+async fn ctrl_c_only_reaches_the_agent() {
+    let fake = Fake::new();
+    let script = "trap 'echo caught' INT; echo ready; sleep 1000; echo goes on; exit 6";
+    let running = in_terminal(&fake, script);
+    read_until(&running, "ready").await;
+    // The next program has to be there.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    running.write(&[3]).expect("should take it");
+    let (text, ended) = finish(&running).await;
+    assert!(text.contains("goes on"), "{text}");
+    assert_eq!(ended, Ended::Code(6));
+}
+
+#[tokio::test]
+async fn nothing_is_left_of_one_in_a_terminal() {
+    let fake = Fake::new();
+    let running = in_terminal(&fake, &format!("{STUBBORN} echo ready; sleep 1000"));
+    read_until(&running, "ready").await;
+    let (stopped, _) = tokio::join!(running.stop(), finish(&running));
+    assert_eq!(stopped, Stopped::Gone);
+    assert!(!is_there(&left(&fake)));
+}
+
+#[tokio::test]
+async fn it_reaches_its_hosts_and_no_others() {
+    let fake = Fake::new();
+    let outside = MadeUp::new(&[&["93.184.215.14"]], echo().await);
+    let script = format!(
+        "curl -s -m 10 https://{HOST}/; curl -s -m 10 https://other.example.com/; \
+         curl -s -m 10 --noproxy '*' https://{HOST}/; exit 0"
+    );
+    let limits = fake.agent_with(&[HOST], None);
+    let piped = begin_with(&fake, &script, limits, Vec::new(), outside.clone());
+    let piped = piped.expect("should start");
+    let all = all_of(&piped).await;
+    assert_eq!(outside.connected().len(), 1, "{all:?}");
+    let blocked = piped.blocked();
+    assert!(
+        blocked.iter().any(|one| one.contains("other.example.com")),
+        "{blocked:?}"
+    );
+}
+
+/// All servers of the user are at the same address there.
+#[tokio::test]
+async fn one_that_needs_a_server_of_this_computer_is_refused() {
+    let fake = Fake::new();
+    let result = try_begin(&fake, "true", fake.agent_with(&[], Some(5432)));
+    assert!(matches!(result.err(), Some(StartError::NoSandbox(_))));
+}
+
+#[tokio::test]
+async fn too_much_memory_is_told() {
+    let fake = Fake::new();
+    let most = 100_000_000;
+    for (takes, expected) in [
+        (
+            200,
+            Some(MemoryFull::Own {
+                most,
+                can_grow: false,
+            }),
+        ),
+        (1, None),
+    ] {
+        let mut limits = fake.agent();
+        if let Limits::Agent { most_memory, .. } = &mut limits {
+            *most_memory = NonZeroU64::new(most);
+        }
+        let script = format!("perl -e '$a .= qq(x) x 1_000_000 for 1..{takes}; sleep 3'");
+        let piped = try_begin(&fake, &script, limits).expect("should start");
+        assert!(piped.has_memory_limit());
+        all_of(&piped).await;
+        assert_eq!(piped.memory_full().await, expected);
+    }
+}

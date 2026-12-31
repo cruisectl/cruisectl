@@ -7,26 +7,20 @@
 //! this.
 
 use std::ffi::OsString;
-use std::io::{self, ErrorKind, IoSlice, IoSliceMut, PipeReader, PipeWriter, pipe};
-use std::mem::MaybeUninit;
+use std::io::{self, ErrorKind, PipeReader, PipeWriter, pipe};
 use std::net::{Ipv4Addr, TcpListener};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rustix::net::{
-    RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer,
-    SendAncillaryMessage, SendFlags, recvmsg, sendmsg,
-};
+use rustix::net::RecvFlags;
 use tokio::sync::oneshot;
 
 use super::outside::Outside;
 use super::proxy::{self, Listeners, Rules};
 use super::{Network, PROXY_PORT, Refusals, places};
-
-/// One for the proxy, one for a port of this computer, and one for a local model.
-const MOST_SOCKETS: usize = 3;
+use crate::pty::hand_over::{receive, send};
 
 /// How the sandbox starts this program. It is open there as file 7.
 const HELPER: [&str; 2] = ["/proc/self/fd/7", "open-network"];
@@ -146,7 +140,10 @@ impl WayOut {
     /// Takes the sockets once the sandbox says that it is ready, and lets the proxy
     /// listen.
     pub fn open(self) -> io::Result<()> {
-        let mut sockets = receive(&self.ours)?.into_iter().map(TcpListener::from);
+        // They are there already, so this doesn't wait.
+        let sockets = receive(&self.ours, RecvFlags::DONTWAIT)?;
+        let sockets = sockets.map(|(_, sockets)| sockets).unwrap_or_default();
+        let mut sockets = sockets.into_iter().map(TcpListener::from);
         let missing = || io::Error::from(ErrorKind::InvalidData);
         let proxy = sockets.next().ok_or_else(missing)?;
         // In the order of `ports`.
@@ -174,62 +171,6 @@ pub fn open_network(ports: &[u16]) -> io::Result<()> {
     let sockets = ports.iter();
     let sockets = sockets.map(|port| TcpListener::bind((Ipv4Addr::LOCALHOST, *port)));
     let sockets = sockets.collect::<io::Result<Vec<_>>>()?;
-    send(&io::stdin(), &sockets)
-}
-
-fn send(way: &impl AsFd, sockets: &[TcpListener]) -> io::Result<()> {
     let sockets: Vec<_> = sockets.iter().map(AsFd::as_fd).collect();
-    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(MOST_SOCKETS))];
-    let mut control = SendAncillaryBuffer::new(&mut space);
-    if !control.push(SendAncillaryMessage::ScmRights(&sockets)) {
-        return Err(ErrorKind::InvalidInput.into());
-    }
-    sendmsg(
-        way,
-        &[IoSlice::new(b"\n")],
-        &mut control,
-        SendFlags::empty(),
-    )?;
-    Ok(())
-}
-
-/// No program that starts meanwhile may inherit the sockets.
-#[cfg(target_os = "linux")]
-const PRIVATE: RecvFlags = RecvFlags::CMSG_CLOEXEC;
-/// Nothing asks for them without a sandbox, which is only there on Linux.
-#[cfg(not(target_os = "linux"))]
-const PRIVATE: RecvFlags = RecvFlags::empty();
-
-/// They are there already, so this doesn't wait.
-fn receive(way: &UnixStream) -> io::Result<Vec<OwnedFd>> {
-    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(MOST_SOCKETS))];
-    let mut control = RecvAncillaryBuffer::new(&mut space);
-    let mut byte = [0];
-    let flags = PRIVATE | RecvFlags::DONTWAIT;
-    recvmsg(way, &mut [IoSliceMut::new(&mut byte)], &mut control, flags)?;
-    let sockets = control.drain().filter_map(|message| match message {
-        RecvAncillaryMessage::ScmRights(sockets) => Some(sockets),
-        _ => None,
-    });
-    Ok(sockets.flatten().collect())
-}
-
-#[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use rustix::io::{FdFlags, fcntl_getfd};
-
-    use super::*;
-
-    #[test]
-    fn no_other_program_inherits_the_sockets() {
-        let (ours, theirs) = UnixStream::pair().expect("a pair");
-        let listen = || TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind");
-        send(&theirs, &[listen(), listen()]).expect("should send");
-        let sockets = receive(&ours).expect("should arrive");
-        assert_eq!(sockets.len(), 2);
-        for socket in sockets {
-            let flags = fcntl_getfd(&socket).expect("it is open");
-            assert!(flags.contains(FdFlags::CLOEXEC));
-        }
-    }
+    send(&io::stdin(), b'\n', &sockets)
 }

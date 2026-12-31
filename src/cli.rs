@@ -69,6 +69,12 @@ pub enum Command {
         #[arg(required = true, last = true)]
         command: Vec<OsString>,
     },
+    /// Start a program in a sandbox of macOS and end all of it, for the engine
+    #[command(hide = true)]
+    HoldSandbox {
+        #[arg(required = true, last = true)]
+        command: Vec<OsString>,
+    },
     /// Stop the background process
     Stop {
         /// Stop even if agents or shells are running
@@ -134,7 +140,13 @@ mod tests {
 
     #[test]
     fn every_command_is_parsed() {
-        let cases: [(&[&str], Command); 11] = [
+        let cases: [(&[&str], Command); 12] = [
+            (
+                &["hold-sandbox", "--", "/bin/bash", "-c", "--"],
+                Command::HoldSandbox {
+                    command: ["/bin/bash", "-c", "--"].map(Into::into).into(),
+                },
+            ),
             (&["engine"], Command::Engine),
             (
                 &["open-network", "61217", "5432"],

@@ -13,3 +13,9 @@ fn plays_the_network_helper() {
 fn plays_the_sockets_helper() {
     played_helper::play_sockets();
 }
+
+#[test]
+#[ignore = "only for the sandbox"]
+fn plays_the_holder() {
+    played_helper::play_holder();
+}

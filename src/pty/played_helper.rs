@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{open_network, own_sockets};
+use super::{hold, open_network, own_sockets};
 
 /// Where the tests are that play it. The tests of the engine are a program of their own.
 const PLAYERS: &str = if cfg!(test) {
@@ -45,6 +45,14 @@ pub(super) fn sockets() -> Vec<OsString> {
         .into()
 }
 
+/// The words that start the one that holds an agent on macOS.
+pub(super) fn holder() -> Vec<OsString> {
+    let test = format!("{PLAYERS}::plays_the_holder");
+    ["--ignored", "--exact", &test, "--"]
+        .map(OsString::from)
+        .into()
+}
+
 static HAS_TESTS: AtomicBool = AtomicBool::new(cfg!(test));
 
 /// Says that the running program is one with tests. The real one can be built with what
@@ -74,6 +82,15 @@ pub fn play_sockets() {
     assert!(failure.is_none(), "{failure:?}");
 }
 
+/// What the test `plays_the_holder` does.
+pub fn play_holder() {
+    let command = std::env::args_os().skip_while(|word| word != "--").skip(1);
+    let command: Vec<OsString> = command.collect();
+    if !command.is_empty() {
+        std::process::exit(hold(&command).expect("should hold"));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -86,5 +103,11 @@ mod tests {
     #[ignore = "only for the sandbox"]
     fn plays_the_sockets_helper() {
         super::play_sockets();
+    }
+
+    #[test]
+    #[ignore = "only for the sandbox"]
+    fn plays_the_holder() {
+        super::play_holder();
     }
 }
