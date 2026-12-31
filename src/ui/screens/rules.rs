@@ -8,11 +8,9 @@ mod rows;
 use std::cell::RefCell;
 
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Style;
-use ratatui::text::Line;
-use ratatui::widgets::Paragraph;
+use ratatui::layout::Rect;
 
+use super::above::draw_texts_above;
 use super::list::ListState;
 use super::table::{Column, Group, Table};
 use super::words::notice;
@@ -22,7 +20,6 @@ use crate::domain::{Action, Snapshot, Subject};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, RuleRow, Spot};
-use crate::ui::text::wrap;
 use rows::{Repo, Row};
 
 const COLUMNS: [Column; 5] = [
@@ -158,7 +155,7 @@ impl RulesScreen {
 
     fn draw_list(&self, frame: &mut Frame, area: Rect, view: &View) {
         let state = view.looks.state(&Subject::Repos, view.now, view.theme);
-        let area = draw_above(frame, area, state.into_iter().collect());
+        let area = draw_texts_above(frame, area, state.into_iter().collect());
         let Some(names) = view.looks.repos() else {
             return;
         };
@@ -192,26 +189,6 @@ impl OpenRules {
             self.unfolded.push(row);
         }
     }
-}
-
-/// Draws lines about all of it. Returns what is left below.
-fn draw_above(frame: &mut Frame, area: Rect, texts: Vec<(String, Style)>) -> Rect {
-    if texts.is_empty() {
-        return area;
-    }
-    let columns = usize::from(area.width);
-    let lines = texts.into_iter().flat_map(|(text, style)| {
-        let rows = wrap(&text, columns).into_iter();
-        rows.map(move |row| Line::styled(row, style))
-    });
-    let lines: Vec<Line> = lines.chain([Line::default()]).collect();
-    let height = u16::try_from(lines.len()).unwrap_or(u16::MAX);
-    // The rest keeps some room, however long a reason is.
-    let height = height.min(area.height / 2);
-    let [top, rest] =
-        Layout::vertical([Constraint::Length(height), Constraint::Fill(1)]).areas(area);
-    frame.render_widget(Paragraph::new(lines), top);
-    rest
 }
 
 impl Screen for RulesScreen {

@@ -9,7 +9,6 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::draw_above;
 use super::rows::{self, name_of};
 use crate::domain::repo_check::{
     LastRun, RanPart, RepoNeed, RepoPage, RepoPoint, RepoPointState, RepoWay, stops_agents,
@@ -17,6 +16,7 @@ use crate::domain::repo_check::{
 use crate::domain::work::TestsEnd;
 use crate::domain::{BAR, Subject};
 use crate::ui::screens::View;
+use crate::ui::screens::above::draw_texts_above;
 use crate::ui::screens::list::ListState;
 use crate::ui::screens::table::{Column, Group, Table};
 use crate::ui::screens::words::{NO_MEMORY_LIMIT, age, duration};
@@ -49,10 +49,10 @@ pub fn draw(
         let [first, rest] =
             Layout::vertical([Constraint::Length(2), Constraint::Fill(1)]).areas(area);
         frame.render_widget(title, first);
-        draw_above(frame, rest, above);
+        draw_texts_above(frame, rest, above);
         return;
     };
-    let area = draw_above(frame, area, above);
+    let area = draw_texts_above(frame, area, above);
     let entries = rows::points(page);
     // With the name of the repo above them, and a row for the filter.
     let rows = entries.len() + 1 + usize::from(points.is_filtered());

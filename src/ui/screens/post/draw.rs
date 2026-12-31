@@ -14,7 +14,7 @@ use crate::ui::app::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::new_story::draw_frame;
 use crate::ui::screens::prompt::input::Input;
-use crate::ui::text::{clean, fit, pad, width, wrap};
+use crate::ui::text::{clean, fit, pad, width, wrap, wrapped};
 use crate::ui::theme::Theme;
 
 /// Columns for the names of the rows, with the cursor.
@@ -302,8 +302,8 @@ impl PostSheet {
             .chain(bad)
             .chain(news)
             .flat_map(|(text, style)| {
-                let rows = text.lines().flat_map(|line| wrap(&clean(line), columns));
-                rows.map(move |row| Line::styled(row, style))
+                let lines = text.lines();
+                lines.flat_map(move |line| wrapped(&clean(line), columns, style))
             });
         rows.take(MOST_NOTES).collect()
     }

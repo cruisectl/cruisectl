@@ -21,7 +21,7 @@ use crate::domain::{Action, ItemRef, Snapshot, Subject};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{NoticedRow, Pane, Spot};
-use crate::ui::text::{clean, wrap};
+use crate::ui::text::{clean, wrapped};
 use rows::Row;
 
 const COLUMNS: [Column; 5] = [
@@ -140,10 +140,7 @@ impl NoticedScreen {
 impl Screen for NoticedScreen {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let columns = usize::from(area.width);
-        let say = |text: &str, style| -> Vec<Line<'static>> {
-            let rows = wrap(text, columns).into_iter();
-            rows.map(|row| Line::styled(row, style)).collect()
-        };
+        let say = |text: &str, style| wrapped(text, columns, style);
         let page = view.looks.noticed();
         self.take(page);
         if view.snapshot.demo && page.is_none() {

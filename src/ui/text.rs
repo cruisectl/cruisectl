@@ -3,6 +3,8 @@
 //! Everything that comes from outside goes through [`clean()`] before it is
 //! drawn. Widths are terminal columns, and characters are never cut in half.
 
+use ratatui::style::Style;
+use ratatui::text::Line;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub use crate::clean::clean;
@@ -51,6 +53,12 @@ pub fn wrap(text: &str, limit: usize) -> Vec<String> {
         }
     }
     lines
+}
+
+/// The same as [`wrap`], as lines that all look like this.
+pub fn wrapped(text: &str, columns: usize, style: Style) -> Vec<Line<'static>> {
+    let rows = wrap(text, columns).into_iter();
+    rows.map(|row| Line::styled(row, style)).collect()
 }
 
 /// The same as [`wrap`], but all rows begin as far in as the text does, up to a third of the

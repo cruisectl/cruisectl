@@ -11,7 +11,6 @@ use std::cell::RefCell;
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
@@ -27,7 +26,7 @@ use crate::domain::{Action, Snapshot, Subject};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{AsideRow, Pane, Spot};
-use crate::ui::text::wrap;
+use crate::ui::text::wrapped;
 
 const COLUMNS: [Column; 7] = [
     Column::Sign,
@@ -73,10 +72,7 @@ impl PutAsideScreen {
 impl Screen for PutAsideScreen {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let columns = usize::from(area.width);
-        let say = |text: &str, style: Style| -> Vec<Line<'static>> {
-            let rows = wrap(text, columns).into_iter();
-            rows.map(|row| Line::styled(row, style)).collect()
-        };
+        let say = |text: &str, style| wrapped(text, columns, style);
         let list = view.looks.put_aside();
         let state = view.looks.state(&Subject::PutAside, view.now, view.theme);
         let mut state = state.map_or_else(Vec::new, |(text, style)| say(&text, style));

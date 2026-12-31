@@ -14,7 +14,7 @@ use crate::domain::put_aside::{
 };
 use crate::ui::hits::{AsideRow, Spot};
 use crate::ui::signs::LOOK;
-use crate::ui::text::{clean, fit, width, wrap};
+use crate::ui::text::{clean, fit, width, wrap, wrapped};
 
 pub(super) const GOING_BY: &str = "going by what was last loaded from GitHub";
 const LOOKING: &str = "Looking at what is nowhere else...";
@@ -226,11 +226,6 @@ pub(super) fn text(list: &AsideList, row: &AsideRow, view: &View, columns: usize
         }
     };
     text.unwrap_or_default()
-}
-
-fn wrapped(text: &str, columns: usize, style: Style) -> Vec<Line<'static>> {
-    let rows = wrap(text, columns).into_iter();
-    rows.map(|row| Line::styled(row, style)).collect()
 }
 
 fn why_unread(one: &UnreadAside) -> String {

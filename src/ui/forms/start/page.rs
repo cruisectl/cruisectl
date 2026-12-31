@@ -10,7 +10,7 @@ use crate::ui::app::hints::{Hint, place};
 use crate::ui::forms::fields::SendRow;
 use crate::ui::hits::{Pane, Target};
 use crate::ui::screens::View;
-use crate::ui::text::{fit, width, wrap, wrap_quoted};
+use crate::ui::text::{fit, width, wrap_quoted, wrapped};
 
 /// So many rows a text of others can take. What the user fills in needs the room.
 const MOST_ROWS: usize = 4;
@@ -147,8 +147,7 @@ pub fn draw_long_trouble(frame: &mut Frame, inside: Rect, at: &Subject, view: &V
     let Some((text, style)) = state.filter(too_long) else {
         return;
     };
-    let rows = wrap(&text, columns).into_iter();
-    let rows = rows.map(|row| Line::styled(row, style));
+    let rows = wrapped(&text, columns, style).into_iter();
     // Below what the user fills in.
     for (line, row) in rows.zip(inside.rows().skip(2)) {
         frame.render_widget(line, row);

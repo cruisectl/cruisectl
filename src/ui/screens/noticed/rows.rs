@@ -15,7 +15,7 @@ use crate::domain::noticed::{
 use crate::domain::{FilePlace, Snapshot};
 use crate::ui::hits::{NoticedRow, Spot};
 use crate::ui::signs::{FOLDED, LOOK, OPEN};
-use crate::ui::text::{clean, wrap};
+use crate::ui::text::{clean, wrapped};
 use crate::ui::theme::Theme;
 
 pub(super) struct Row {
@@ -282,8 +282,7 @@ fn lines(
 ) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     let mut say = |text: &str, style: Style| {
-        let rows = wrap(text, columns).into_iter();
-        lines.extend(rows.map(|row| Line::styled(row, style)));
+        lines.extend(wrapped(text, columns, style));
     };
     let dim = view.theme.dim();
     if let Some(gap) = gap_of(page, row) {
