@@ -104,10 +104,10 @@ impl Abilities {
     pub fn warning(self) -> Option<&'static str> {
         if !self.checks {
             return Some(
-                "GitHub doesn't let a fine-grained token read checks, so cruisectl can't tell \
-                 whether a pull request is clean. To start, rerun or cancel workflows, it needs \
-                 the permission \"Actions: write\". Log in with gh, or use a classic token with \
-                 the scopes repo and read:org.",
+                "GitHub may not let a fine-grained token read checks. Then cruisectl says that it \
+                 can't tell whether a pull request is clean. To start, rerun or cancel workflows, \
+                 it needs the permission \"Actions: write\". Log in with gh, or use a classic \
+                 token with the scopes repo and read:org.",
             );
         }
         (!self.teams).then_some(

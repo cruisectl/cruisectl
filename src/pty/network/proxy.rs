@@ -13,6 +13,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::{Semaphore, oneshot};
 use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
+use zeroize::Zeroizing;
 
 use super::hello::{self, Hello};
 use super::model::WayToModel;
@@ -20,7 +21,6 @@ use super::outside::{Outside, connect};
 use super::places::Places;
 use super::request::{Refusal, target};
 use super::{Network, Refusals};
-use crate::secrets::Secret;
 
 pub(super) const THREAD: &str = "way out";
 /// How long a request may be, in bytes.
@@ -46,7 +46,18 @@ pub(super) struct Rules {
     pub shared: Arc<Semaphore>,
     /// What a request has to have as `Proxy-Authorization`, if others can reach the
     /// proxy too.
-    pub login: Option<Secret>,
+    pub login: Option<ProxySecret>,
+}
+
+/// What only the programs of one step know. It has no `Debug`, so that it can't be printed by
+/// accident, and its memory is wiped in the end.
+#[derive(Clone)]
+pub(super) struct ProxySecret(pub Zeroizing<String>);
+
+impl ProxySecret {
+    pub fn text(&self) -> &str {
+        &self.0
+    }
 }
 
 /// The sockets that listen in the sandbox.
@@ -158,7 +169,7 @@ async fn to_host(mut stream: TcpStream, rules: Rules) {
 }
 
 /// Whether the request has this login and no other one.
-fn knows(head: &[u8], login: &Secret) -> bool {
+fn knows(head: &[u8], login: &ProxySecret) -> bool {
     const NAME: &[u8] = b"proxy-authorization";
     let lines = head.split(|byte| *byte == b'\n');
     let mut given = lines.filter_map(|line| {
@@ -167,7 +178,7 @@ fn knows(head: &[u8], login: &Secret) -> bool {
         let is_it = name.eq_ignore_ascii_case(NAME);
         is_it.then(|| value[1..].trim_ascii())
     });
-    let right = login.expose().as_bytes();
+    let right = login.text().as_bytes();
     given.next().is_some_and(|one| is_same(one, right)) && given.next().is_none()
 }
 

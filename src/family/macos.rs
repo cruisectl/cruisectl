@@ -1,7 +1,7 @@
 //! What macOS tells about processes.
 
 use std::ffi::OsStr;
-use std::io;
+use std::io::{self, ErrorKind};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
@@ -10,7 +10,7 @@ use libproc::file_info::{ListFDs, PIDFDInfo, PIDFDInfoFlavor, ProcFDInfo, ProcFD
 use libproc::pid_rusage::{RUsageInfoV0, pidrusage};
 use libproc::proc_pid::{PIDInfo, PidInfoFlavor, kproc_info_raw, listpidinfo, pidinfo};
 use libproc::processes::{ProcFilter, pids_by_type};
-use rustix::process::{Pid, getsid};
+use rustix::process::{Pid, getpid, getsid};
 
 use super::Process;
 
@@ -45,11 +45,39 @@ pub(super) fn ids() -> Vec<i32> {
     all().unwrap_or_default()
 }
 
-fn all() -> io::Result<Vec<i32>> {
+/// The numbers of all programs. They must hold the one of this program, else the system hasn't
+/// told all.
+pub fn all() -> io::Result<Vec<i32>> {
     let ids = pids_by_type(ProcFilter::All)?;
     let ids = ids.into_iter().filter_map(|id| i32::try_from(id).ok());
     // Asked about 0, the system would answer for this program.
-    Ok(ids.filter(|id| *id > 0).collect())
+    let ids: Vec<_> = ids.filter(|id| *id > 0).collect();
+    if ids.contains(&getpid().as_raw_nonzero().get()) {
+        Ok(ids)
+    } else {
+        Err(io::Error::other(
+            "the system doesn't tell which programs run",
+        ))
+    }
+}
+
+/// Like `read`, but it also works in a sandbox, and tells if the system refuses it. `None` for
+/// one that has ended.
+pub fn look_at(id: i32) -> io::Result<Option<Process>> {
+    let one = match pidinfo::<BSDInfo>(id, 0) {
+        Ok(one) => one,
+        // The library has no other way to say that.
+        Err(why) if why.contains("errno = 1,") => return Err(ErrorKind::PermissionDenied.into()),
+        Err(_) => return Ok(None),
+    };
+    let session = getsid(Pid::from_raw(id)).map_or(0, |id| id.as_raw_nonzero().get());
+    let micros = one.pbi_start_tvsec.saturating_mul(1_000_000);
+    Ok(Some(Process {
+        id,
+        parent: one.pbi_ppid.cast_signed(),
+        session,
+        start: micros.saturating_add(one.pbi_start_tvusec),
+    }))
 }
 
 /// The programs of this user that work in this folder, which has to be without links. Those of
