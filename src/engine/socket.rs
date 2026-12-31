@@ -241,15 +241,19 @@ mod tests {
         accepted.expect("should not wait forever")
     }
 
-    /// Tries until someone listens.
-    async fn connect(path: &Path) {
+    /// Tries until someone listens. A Mac doesn't tell whose connection it was once that is
+    /// closed, so it has to stay open.
+    async fn connect(path: &Path) -> UnixStream {
         let trying = async {
-            while UnixStream::connect(path).await.is_err() {
-                sleep(Duration::from_millis(100)).await;
+            loop {
+                match UnixStream::connect(path).await {
+                    Ok(stream) => return stream,
+                    Err(_) => sleep(Duration::from_millis(100)).await,
+                }
             }
         };
         let connected = timeout(2 * RESTORE_LIMIT, trying).await;
-        connected.expect("someone should listen");
+        connected.expect("someone should listen")
     }
 
     #[tokio::test]
@@ -277,7 +281,7 @@ mod tests {
         fs::remove_file(&paths.socket).expect("remove");
         fs::write(&paths.socket, "something else").expect("write");
 
-        let (accepted, ()) = tokio::join!(accept(&mut socket), connect(&paths.socket));
+        let (accepted, _stream) = tokio::join!(accept(&mut socket), connect(&paths.socket));
 
         assert!(accepted.is_ok(), "{accepted:?}");
     }
@@ -294,7 +298,7 @@ mod tests {
         let name = paths.socket.file_name().expect("a name");
         let moved = in_temp.join(name);
 
-        let (accepted, ()) = tokio::join!(accept(&mut socket), connect(&moved));
+        let (accepted, _stream) = tokio::join!(accept(&mut socket), connect(&moved));
 
         assert!(accepted.is_ok(), "{accepted:?}");
         assert_eq!(announced(&paths).as_ref(), Some(&moved));
@@ -337,9 +341,9 @@ mod tests {
         let unblock = async {
             sleep(Duration::from_secs(5 * 60)).await;
             fs::remove_file(&spare).expect("remove");
-            connect(&moved).await;
+            connect(&moved).await
         };
-        let (accepted, ()) = tokio::join!(accept(&mut socket), unblock);
+        let (accepted, _stream) = tokio::join!(accept(&mut socket), unblock);
         assert!(accepted.is_ok(), "{accepted:?}");
 
         fs::remove_file(&paths.runtime_dir).expect("remove");

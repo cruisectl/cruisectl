@@ -2,6 +2,7 @@
 
 use std::fs;
 
+use cruisectl::paths::Profile;
 use rustix::process::Signal;
 
 use super::home::Home;
@@ -101,7 +102,7 @@ fn a_text_is_still_there_after_a_restart() {
 fn a_text_that_no_disk_took_is_saved_once_there_is_room() {
     let home = Home::new();
     let mut ui = story(&home, "PAY-142");
-    let folder = home.path().join(".local/share/cruisectl/demo/comments");
+    let folder = home.paths(&Profile::demo()).data_dir.join("comments");
     fs::remove_dir_all(&folder).ok();
     fs::write(&folder, "").expect("in the way");
     ui.press("c");
