@@ -106,7 +106,9 @@ fn kind(error: &Value, message: &str) -> Kind {
 /// one word for all of these.
 fn refused(error: &Value, message: &str) -> Option<Kind> {
     let message = message.to_lowercase();
-    if message.contains("credit balance is too low") {
+    // The second one is a limit that the user has set.
+    let limits = ["credit balance is too low", "reached your specified"];
+    if limits.iter().any(|words| message.contains(words)) {
         Some(Kind::Limit)
     } else if message.contains("prompt is too long") {
         Some(Kind::Other(TOO_LONG))

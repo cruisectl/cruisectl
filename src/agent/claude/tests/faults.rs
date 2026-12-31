@@ -219,6 +219,19 @@ fn a_limit_that_ends_too_late_has_no_time() {
     }
 }
 
+/// The user can set it at the provider. It comes as a bad request.
+#[test]
+fn a_limit_that_the_user_has_set_is_a_limit() {
+    let lines = include_str!("lines/faults/spend_limit.jsonl");
+    let workspace = lines.replace("specified API", "specified workspace API");
+
+    for lines in [lines, &workspace] {
+        let end = end(lines, 1);
+        assert_eq!(end.end, StepEnd::UsageLimit { until: None });
+        assert!(end.words.contains("regain access on 2027-02-01"));
+    }
+}
+
 /// Claude Code 2.1.358 wrote these lines itself. Only the errors of the service were made up.
 #[test]
 fn a_fault_is_named_as_it_was() {

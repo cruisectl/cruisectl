@@ -193,9 +193,22 @@ fn a_fault_of_the_service_is_named_as_it_was() {
     assert_eq!(no_credit.end, StepEnd::UsageLimit { until: None });
     assert!(no_credit.words.contains("credit balance is too low"));
 
+    let spent = include_str!("lines/faults/spend_limit.jsonl");
+    let workspace = spent.replace("specified API", "specified workspace API");
+    for lines in [spent, &workspace] {
+        assert_eq!(end(lines, 1).end, StepEnd::UsageLimit { until: None });
+    }
+
+    let unknown_model = include_str!("lines/faults/unknown_model.jsonl");
+    // It is about the model, but the model is known.
+    let bad_request = unknown_model.replace("404", "400");
     for (lines, why) in [
         (
-            include_str!("lines/faults/unknown_model.jsonl"),
+            bad_request.as_str(),
+            "OpenCode sent a request that was refused",
+        ),
+        (
+            unknown_model,
             "OpenCode doesn't know the model in your settings",
         ),
         (
