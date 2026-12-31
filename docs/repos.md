@@ -31,7 +31,7 @@ review_column = "In Review" # the status or the column where stories wait for th
 most_lines = 400 # a change with more lines is too big for one pull request; 0 turns this off
 ```
 
-Other pages say more about [`plan_checks`](agents.md#the-check-the-plan-and-the-build), [`start`, `ready` and `try_minutes`](try-the-app.md), [`memory_gb`](agents.md#memory), [`public_story` and `story_key`](agent-pull-requests.md#what-the-pull-request-says-about-the-story), and [`review_column`](pull-requests.md#from-a-branch-to-a-merge).
+Other pages say more about [`plan_checks`](agents.md#planned-checks), [`start`, `ready` and `try_minutes`](try-the-app.md), [`memory_gb`](memory.md), [`public_story` and `story_key`](agent-pull-requests.md#what-the-pull-request-says-about-the-story), and [`review_column`](pull-requests.md#from-a-branch-to-a-merge).
 
 For `{type}` in `branch`, bugs get `fix`, and most others `feat`. If the repo only takes lowercase names, write `{key:lower}` instead of `{key}`. A title that is too long is cut at a word.
 

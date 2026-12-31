@@ -24,14 +24,15 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 
 ## Agents
 
-- [Agents that work by themselves](agents.md): how an agent takes a story from the plan to the tests
+- [Agents that work by themselves](agents.md): hand over a story, the plan, the tests and the limits
 - [Follow the agents](follow-agents.md): see what they do, answer them, and take their work over
-- [The pull request of an agent](agent-pull-requests.md): what it says, and the names in its commits
-- [How the change of an agent is checked](agent-checks.md): the review, the pipelines and the comments
+- [The pull request of an agent](agent-pull-requests.md): what it says, what stays private, and the names in its commits
+- [How the change of an agent is checked](agent-checks.md): weakened checks, the review, conflicts and comments
 - [Let an agent try the app](try-the-app.md): start the app and try each criterion in it
 - [An agent in a terminal](agent-in-a-terminal.md): work on a story together with an agent
 - [Agents and their models](agent-programs.md): what each program needs, and models on your computer
 - [Repos for agents](repos.md): the settings of a repo, its setup, and what agents can reach
+- [Memory for agents](memory.md): how much they may take, and what happens when it runs out
 - [Work folders](work-folders.md): when they go away, and what is saved
 
 ## More
