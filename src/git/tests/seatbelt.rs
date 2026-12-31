@@ -90,22 +90,29 @@ async fn only_what_is_shown_can_be_read_and_nothing_written() {
         folder: world.path("shown"),
         others: Vec::new(),
     };
-    let hash = |file: &str| {
-        let git = Path::new("git");
-        let mut command = sandbox.command(git, &view);
-        command.args(["hash-object", "--no-filters"]).arg(file);
+    // Without the settings of the computer, as all our calls.
+    let git = || {
+        let mut command = sandbox.command("git".as_ref(), &view);
+        command.envs([
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+            ("GIT_CONFIG_GLOBAL", "/dev/null"),
+        ]);
         command
     };
+    let hash = ["hash-object", "--no-filters"];
 
-    let seen = hash("file").output().await.expect("sandbox");
+    let seen = git().args(hash).arg("file").output().await;
+    let seen = seen.expect("sandbox");
     assert!(seen.status.success(), "{seen:?}");
     for file in [world.path("hidden/file"), "link".into()] {
-        world.git_in("shown", &["hash-object", "--no-filters", path(&file)]);
-        let output = hash(path(&file)).output().await.expect("sandbox");
+        world.git_in("shown", &[&hash[..], &[path(&file)]].concat());
+        let output = git().args(hash).arg(&file).output().await;
+        let output = output.expect("sandbox");
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(errors.contains("Operation not permitted"), "{errors}");
         assert!(!output.status.success(), "{}", file.display());
     }
-    let new = sandbox.command("git".as_ref(), &view);
-    let new = { new }.args(["init", "--quiet", "new"]).output().await;
+    let new = git().args(["init", "--quiet", "new"]).output().await;
     assert!(!new.expect("sandbox").status.success());
     assert!(!world.path("shown/new").exists());
 }
