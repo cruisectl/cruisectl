@@ -20,6 +20,7 @@ use super::outside::{Outside, connect};
 use super::places::Places;
 use super::request::{Refusal, target};
 use super::{Network, Refusals};
+use crate::secrets::Secret;
 
 pub(super) const THREAD: &str = "way out";
 /// How long a request may be, in bytes.
@@ -43,6 +44,9 @@ pub(super) struct Rules {
     pub quiet: Duration,
     /// The places for connections that all steps share.
     pub shared: Arc<Semaphore>,
+    /// What a request has to have as `Proxy-Authorization`, if others can reach the
+    /// proxy too.
+    pub login: Option<Secret>,
 }
 
 /// The sockets that listen in the sandbox.
@@ -125,6 +129,10 @@ async fn to_host(mut stream: TcpStream, rules: Rules) {
     let Ok((head, rest)) = read_head(&mut stream, rules.patience).await else {
         return;
     };
+    if !rules.login.as_ref().is_none_or(|login| knows(&head, login)) {
+        // Whoever that is, it says nothing about the agent, so nothing is noted.
+        return ask_for_login(&mut stream).await;
+    }
     let host = target(&head, &rules.network.hosts);
     let connected = match host {
         Ok(host) => connect(&rules.outside, &host)
@@ -143,6 +151,39 @@ async fn to_host(mut stream: TcpStream, rules: Rules) {
         }
         Err(refusal) => refuse(&mut stream, &refusal, &rules.refusals).await,
     }
+}
+
+/// Whether the request has this login and no other one.
+fn knows(head: &[u8], login: &Secret) -> bool {
+    const NAME: &[u8] = b"proxy-authorization";
+    let lines = head.split(|byte| *byte == b'\n');
+    let mut given = lines.filter_map(|line| {
+        let colon = line.iter().position(|byte| *byte == b':')?;
+        let (name, value) = line.split_at(colon);
+        let is_it = name.eq_ignore_ascii_case(NAME);
+        is_it.then(|| value[1..].trim_ascii())
+    });
+    let right = login.expose().as_bytes();
+    given.next().is_some_and(|one| is_same(one, right)) && given.next().is_none()
+}
+
+/// Takes the same time wherever the first difference is, so that nobody can guess the
+/// login piece by piece.
+fn is_same(one: &[u8], other: &[u8]) -> bool {
+    let differences = one.iter().zip(other).map(|(one, other)| one ^ other);
+    one.len() == other.len() && differences.fold(0, |all, bits| all | bits) == 0
+}
+
+/// Some programs only send the login when they are asked for it.
+async fn ask_for_login(stream: &mut TcpStream) {
+    const ANSWER: &[u8] = b"HTTP/1.1 407 Proxy Authentication Required\r\n\
+        Proxy-Authenticate: Basic realm=\"cruisectl\"\r\n\
+        Content-Length: 0\r\nConnection: close\r\n\r\n";
+    let _ = timeout(PATIENCE, async {
+        stream.write_all(ANSWER).await?;
+        stream.shutdown().await
+    })
+    .await;
 }
 
 /// Why there is no request.
