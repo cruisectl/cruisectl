@@ -155,7 +155,7 @@ fn a_call_that_broke_off_with_the_connection_ends_nothing() {
     let no = json!({"executed": false});
 
     // OpenCode 2.6.7 and 2.2.6 write this one.
-    let uncalled = broken(json!({"providerResult": no, "rawInput": "{\"a\": tru"}));
+    let uncalled = broken(json!({"providerResult": no, "rawInput": "{\"a\": "}));
     assert!(matches!(uncalled.end, StepEnd::Done(_)));
 
     let called = json!({"providerCall": no, "providerResult": no});
