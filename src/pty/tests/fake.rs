@@ -400,11 +400,8 @@ impl Shell {
     #[cfg(not(target_os = "linux"))]
     pub fn all(&self) -> Vec<u32> {
         let folder = self.folder.path().canonicalize().expect("a path");
-        let mut list = std::process::Command::new("/usr/sbin/lsof");
-        let list = list.args(["-w", "-t", "-a", "-d", "cwd", "--"]).arg(folder);
-        let list = list.output().expect("should run").stdout;
-        let list = String::from_utf8(list).expect("numbers");
-        let ids = list.lines().map(|id| id.parse().expect("a number"));
+        let ids = crate::family::programs_in(&folder).expect("should list them");
+        let ids = ids.into_iter().map(|id| id.try_into().expect("a number"));
         ids.collect()
     }
 }

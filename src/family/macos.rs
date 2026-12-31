@@ -1,12 +1,13 @@
 //! What macOS tells about processes.
 
 use std::ffi::OsStr;
+use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use libproc::bsd_info::BSDInfo;
 use libproc::file_info::{ListFDs, PIDFDInfo, PIDFDInfoFlavor, ProcFDInfo, ProcFDType, pidfdinfo};
-use libproc::proc_pid::{kproc_info_raw, listpidinfo, pidinfo};
+use libproc::proc_pid::{PIDInfo, PidInfoFlavor, kproc_info_raw, listpidinfo, pidinfo};
 use libproc::processes::{ProcFilter, pids_by_type};
 use rustix::process::{Pid, getsid};
 
@@ -33,10 +34,24 @@ pub(super) fn read(id: i32) -> Option<Process> {
 }
 
 pub(super) fn ids() -> Vec<i32> {
-    let ids = pids_by_type(ProcFilter::All).unwrap_or_default();
+    all().unwrap_or_default()
+}
+
+fn all() -> io::Result<Vec<i32>> {
+    let ids = pids_by_type(ProcFilter::All)?;
     let ids = ids.into_iter().filter_map(|id| i32::try_from(id).ok());
     // Asked about 0, the system would answer for this program.
-    ids.filter(|id| *id > 0).collect()
+    Ok(ids.filter(|id| *id > 0).collect())
+}
+
+/// The programs of this user that work in this folder, which has to be without links. Those of
+/// others can't be looked at.
+pub(crate) fn programs_in(folder: &Path) -> io::Result<Vec<i32>> {
+    let is_there = |id: &i32| {
+        let places = pidinfo::<Places>(*id, 0);
+        places.is_ok_and(|places| path_in(&places.own.path).starts_with(folder))
+    };
+    Ok(all()?.into_iter().filter(is_there).collect())
 }
 
 /// macOS keeps the variables of its own programs secret, such as those of its shells.
@@ -81,6 +96,32 @@ fn may_be(id: i32, file: &ProcFDInfo, terminal: &Path) -> bool {
     is_file && place().map_or(true, |place| place.is_unknown_or(terminal))
 }
 
+/// A path of the system ends with a zero.
+fn path_in(bytes: &[u8]) -> &Path {
+    let path = bytes.split(|byte| *byte == 0).next();
+    Path::new(OsStr::from_bytes(path.unwrap_or_default()))
+}
+
+/// `struct proc_vnodepathinfo` of the system, which `libproc` doesn't have.
+#[repr(C)]
+struct Places {
+    own: Place,
+    _root: Place,
+}
+
+/// `struct vnode_info_path` of the system.
+#[repr(C)]
+struct Place {
+    about: [u64; 19],
+    path: [u8; 1024],
+}
+
+impl PIDInfo for Places {
+    fn flavor() -> PidInfoFlavor {
+        PidInfoFlavor::VNodePathInfo
+    }
+}
+
 /// `struct vnode_fdinfowithpath` of the system, which `libproc` doesn't have.
 #[repr(C)]
 struct OpenFile {
@@ -105,8 +146,7 @@ impl PIDFDInfo for OpenFile {
 
 impl OpenFile {
     fn is_unknown_or(&self, path: &Path) -> bool {
-        let own = self.path.split(|byte| *byte == 0).next();
-        let own = Path::new(OsStr::from_bytes(own.unwrap_or_default()));
+        let own = path_in(&self.path);
         own.as_os_str().is_empty() || own == path
     }
 }
@@ -119,6 +159,15 @@ mod tests {
     use rustix::process::getpid;
 
     use super::*;
+
+    /// The shape of this answer is written down here by hand too.
+    #[test]
+    fn the_folder_of_a_program_is_found() {
+        let own = std::env::current_dir().expect("a folder");
+        let own = own.canonicalize().expect("a path");
+        let programs = programs_in(&own).expect("should list them");
+        assert!(programs.contains(&getpid().as_raw_nonzero().get()));
+    }
 
     /// Its shape is written down here by hand, so the system has to agree.
     #[test]

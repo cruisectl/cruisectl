@@ -22,6 +22,8 @@ use crate::clean::clean;
 use linux as system;
 #[cfg(target_os = "macos")]
 use macos as system;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::programs_in;
 
 /// In characters. The system allows 15 bytes for programs.
 const LONGEST_NAME: usize = 32;
