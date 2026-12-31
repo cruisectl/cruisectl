@@ -217,13 +217,12 @@ fn receive(way: &UnixStream) -> io::Result<Vec<OwnedFd>> {
     Ok(sockets.flatten().collect())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use rustix::io::{FdFlags, fcntl_getfd};
 
     use super::*;
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn no_other_program_inherits_the_sockets() {
         let (ours, theirs) = UnixStream::pair().expect("a pair");

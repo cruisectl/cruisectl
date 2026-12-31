@@ -3,9 +3,12 @@
 use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
+#[cfg(not(target_os = "linux"))]
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Display, Path, PathBuf};
 use std::time::Duration;
 
+#[cfg(target_os = "linux")]
 use rustix::fs::{Mode, fchmod};
 use tokio::net::{UnixListener, UnixSocket, UnixStream};
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval, sleep};
@@ -154,15 +157,27 @@ fn id_of(path: &Path) -> io::Result<FileId> {
 fn listen(path: &Path) -> io::Result<SocketFile> {
     remove_if_there(path)?;
     let socket = UnixSocket::new_stream()?;
-    // On Linux the file gets the mode of the socket, so it is never open to
-    // others, not even between this line and the next.
-    fchmod(&socket, Mode::RUSR | Mode::WUSR)?;
-    socket.bind(path)?;
+    bind_private(&socket, path)?;
     Ok(SocketFile {
         path: path.to_path_buf(),
         id: id_of(path)?,
         listener: socket.listen(BACKLOG)?,
     })
+}
+
+/// On Linux the file gets the mode of the socket, so it is never open to others, not even
+/// between these two lines.
+#[cfg(target_os = "linux")]
+fn bind_private(socket: &UnixSocket, path: &Path) -> io::Result<()> {
+    fchmod(socket, Mode::RUSR | Mode::WUSR)?;
+    socket.bind(path)
+}
+
+/// Elsewhere only the file has a mode. Until it is set, the folder keeps others out.
+#[cfg(not(target_os = "linux"))]
+fn bind_private(socket: &UnixSocket, path: &Path) -> io::Result<()> {
+    socket.bind(path)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
 }
 
 /// Whether the other side is a process of this user. The folder keeps others

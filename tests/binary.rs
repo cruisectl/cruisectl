@@ -23,6 +23,7 @@ mod models;
 #[path = "binary/no_network.rs"]
 mod no_network;
 #[path = "binary/own_sockets.rs"]
+#[cfg(target_os = "linux")]
 mod own_sockets;
 #[path = "binary/report_dialog.rs"]
 mod report_dialog;
@@ -39,6 +40,7 @@ mod two_windows;
 #[path = "binary/ui.rs"]
 mod ui;
 #[path = "binary/way_out.rs"]
+#[cfg(target_os = "linux")]
 mod way_out;
 
 use std::io::Write;
