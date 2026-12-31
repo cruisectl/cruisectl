@@ -44,6 +44,10 @@ include = [
     "!tests.rs",
     "!*_tests.rs",
     "!/src/**/tests/**",
+    # Parts of the program, whose names only end like those of tests.
+    "/src/engine/hosting/folders/main_tests.rs",
+    "/src/engine/works/first_tests.rs",
+    "/src/github/failed_tests.rs",
 ]
 
 [dependencies]
