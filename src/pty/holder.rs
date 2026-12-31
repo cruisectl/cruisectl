@@ -321,6 +321,7 @@ impl Held {
             nobody_is_left: false,
             is_gone: false,
             is_full: Arc::default(),
+            _git: None,
         }
     }
 
