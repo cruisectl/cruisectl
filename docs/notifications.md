@@ -13,7 +13,7 @@ Every open window of cruisectl shows the same at the bottom. Press `gm` or click
 
 cruisectl reads GitHub every 20 seconds while a window of it is open, and every 2 minutes otherwise, so news from there takes that long. What happened before the engine started isn't sent, and neither is what happened before cruisectl read a repo for the first time.
 
-This needs the program `notify-send`, which is in the package `libnotify-bin` or `libnotify` on most systems, and an engine that was started from your desktop. Without them, you see the news only in the windows of cruisectl. To turn both off, put this at the top of your [settings file](reference.md#files):
+On Linux, this needs the program `notify-send`, which is in the package `libnotify-bin` or `libnotify` on most systems, and an engine that was started from your desktop. Without them, you see the news only in the windows of cruisectl. On macOS, you may have to [allow them](macos.md#notifications) first. To turn both off, put this at the top of your [settings file](reference.md#files):
 
 ```toml
 notifications = false
@@ -48,7 +48,7 @@ needs_me = "~/sounds/hello.oga"
 finished = false
 ```
 
-This needs `paplay`, which is in the package `pulseaudio-utils` or `libpulse` on most systems, or `pw-play` of PipeWire. If you have neither, you hear nothing, also not the sound that your desktop may have for notifications. Files such as `.wav`, `.oga` and `.flac` work, and a sound ends after five seconds. If your file can't be played, you hear the usual sound.
+On Linux, this needs `paplay`, which is in the package `pulseaudio-utils` or `libpulse` on most systems, or `pw-play` of PipeWire. If you have neither, you hear nothing, also not the sound that your desktop may have for notifications. Files such as `.wav`, `.oga` and `.flac` work there, and [others](macos.md#notifications) on macOS. A sound ends after five seconds. If your file can't be played, you hear the usual sound.
 
 cruisectl plays the sounds itself, so you also hear them while your desktop is set to "do not disturb". They come from the computer that the engine runs on, so you don't hear them over SSH.
 

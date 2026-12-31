@@ -8,7 +8,24 @@ use super::home::Home;
 const PAGE: &str = include_str!("../../docs/data-and-access.md");
 const JIRA: &str = "[jira]\nsite = \"a.atlassian.net\"\nemail = \"a@example.com\"\nboard = 7\n";
 
+/// The places of macOS, as its page says it.
+#[cfg(target_os = "macos")]
+fn places(home: &Home, profile: &str) -> Vec<PathBuf> {
+    let page = include_str!("../../docs/macos.md");
+    let paths = page.lines().filter(|line| line.starts_with('|'));
+    let paths = paths.flat_map(|line| line.split('`').skip(1).step_by(2));
+    let paths = paths.filter(|path| path.starts_with("~/"));
+    let real = |path: &str| {
+        let path = path.replace("<profile>", profile);
+        home.path().join(path.trim_start_matches("~/"))
+    };
+    let places: Vec<_> = paths.map(real).collect();
+    assert_eq!(places.len(), 2, "{places:?}");
+    places
+}
+
 /// The places in the table of the page, for this profile.
+#[cfg(target_os = "linux")]
 fn places(home: &Home, profile: &str) -> Vec<PathBuf> {
     let paths = PAGE.lines().filter(|line| line.starts_with('|'));
     let paths = paths.flat_map(|line| line.split('`').skip(1).step_by(2));

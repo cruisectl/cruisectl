@@ -120,8 +120,8 @@ async fn folders_that_are_very_deep_can_go_with_a_word_of_the_user() {
     let world = World::new().await;
     let folder = world.pushed().await;
     // In parts, since no path may be that long.
-    let part: PathBuf = std::iter::repeat_n("d", 500).collect();
-    for number in 1..=3 {
+    let part: PathBuf = std::iter::repeat_n("d", 300).collect();
+    for number in 1..=5 {
         let new = folder.path().join(number.to_string());
         fs::create_dir_all(new.join(&part)).expect("folders");
         let last = folder.path().join((number - 1).to_string());
@@ -204,7 +204,7 @@ async fn a_change_far_below_in_the_trash_counts_too() {
     let world = World::new().await;
     let folder = world.pushed().await;
     let trashed = world.remove(&folder).await.expect("remove");
-    let deep: PathBuf = std::iter::repeat_n("d", 700).collect();
+    let deep: PathBuf = std::iter::repeat_n("d", 300).collect();
     let deep = trashed.path.join(deep);
     fs::create_dir_all(&deep).expect("folders");
     // All but the last one were there before.
@@ -212,7 +212,7 @@ async fn a_change_far_below_in_the_trash_counts_too() {
     let old = trashed.path.with_file_name(format!("{since}~feat~old"));
     fs::rename(&trashed.path, &old).expect("rename");
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let deep: PathBuf = std::iter::repeat_n("d", 700).collect();
+    let deep: PathBuf = std::iter::repeat_n("d", 300).collect();
     fs::write(old.join(deep).join("notes"), "mine").expect("write");
 
     let count = world.folders.clean_up(Timestamp::now() + DAY * 15).await;

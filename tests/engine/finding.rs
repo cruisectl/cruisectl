@@ -9,6 +9,7 @@ use super::world::*;
 use super::{MINE, assert_stopped, mode, text};
 
 #[tokio::test]
+#[cfg_attr(target_os = "macos", ignore = "macOS has no runtime folder")]
 async fn one_engine_per_home_whatever_the_runtime_folder_is() {
     let mut world = World::demo();
     let mut client = world.connect().await;
@@ -53,6 +54,7 @@ async fn an_emptied_runtime_folder_does_not_hide_the_engine() {
 }
 
 #[tokio::test]
+#[cfg_attr(target_os = "macos", ignore = "macOS has no runtime folder")]
 async fn it_stays_reachable_after_a_logout() {
     if rustix::process::getuid().is_root() {
         return; // Nothing is read-only for root.

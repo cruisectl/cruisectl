@@ -3,7 +3,7 @@
 use std::fmt;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::{Harmless, Part, Sources, Words};
 use crate::ai::Version;
@@ -59,21 +59,27 @@ pub(super) fn part(sources: &Sources) -> Part {
         "System",
         system.map_or_else(Words::unread, |text| name(&text)),
     );
-    let kernel = fs::read_to_string(&sources.kernel).map_err(|error| error.kind());
-    let (version, is_wsl) = match &kernel {
-        Ok(text) => (
-            Version::find(text).map_or("not known".into(), |version| Words::of(&[&version])),
-            Words::yes_or_no(text.to_ascii_lowercase().contains("microsoft")),
-        ),
-        Err(error) => (Words::unread(*error), Words::unread(*error)),
-    };
-    part.say("Kernel", version);
-    part.say("WSL", is_wsl);
+    if let Some(kernel) = &sources.kernel {
+        let (version, is_wsl) = kernel_in(kernel);
+        part.say("Kernel", version);
+        part.say("WSL", is_wsl);
+    }
     part.say("Processor", std::env::consts::ARCH);
     let mut proxies = PROXIES.iter().filter_map(|name| (sources.variables)(name));
     let has_proxy = proxies.any(|proxy| !proxy.is_empty());
     part.say("Proxy in the environment", Words::yes_or_no(has_proxy));
     part
+}
+
+/// Its version, and whether it is the one of a Linux in Windows.
+fn kernel_in(file: &Path) -> (Words, Words) {
+    match fs::read_to_string(file).map_err(|error| error.kind()) {
+        Ok(text) => (
+            Version::find(&text).map_or("not known".into(), |version| Words::of(&[&version])),
+            Words::yes_or_no(text.to_ascii_lowercase().contains("microsoft")),
+        ),
+        Err(error) => (Words::unread(error), Words::unread(error)),
+    }
 }
 
 /// The first file that is there.
@@ -89,6 +95,10 @@ fn first_of(files: &[PathBuf]) -> Result<String, io::ErrorKind> {
 }
 
 fn name(text: &str) -> Words {
+    if in_list(text, "ProductName") == Some("macOS") {
+        let release = in_list(text, "ProductVersion").and_then(Release::read);
+        return release.map_or("macOS".into(), |release| Words::of(&[&"macOS ", &release]));
+    }
     let value = |name: &str| {
         let mut lines = text.lines();
         let value = lines.find_map(|line| line.strip_prefix(name)?.strip_prefix('='));
@@ -102,6 +112,16 @@ fn name(text: &str) -> Words {
         Some(release) => Words::of(&[name, &" ", &release]),
         None => (*name).into(),
     }
+}
+
+/// The text with this name in a property list of macOS.
+fn in_list<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    let (_, rest) = text.split_once(&format!("<key>{name}</key>"))?;
+    let (value, _) = rest
+        .trim_start()
+        .strip_prefix("<string>")?
+        .split_once('<')?;
+    Some(value)
 }
 
 /// Such as 24.04. Nothing but a few numbers.
@@ -136,9 +156,10 @@ mod tests {
         let folder = TempDir::new().expect("temp dir");
         let mut sources = sources_with(variables);
         sources.system = vec!["/missing".into(), folder.path().join("os-release")];
-        sources.kernel = folder.path().join("osrelease");
+        let osrelease = folder.path().join("osrelease");
         fs::write(&sources.system[1], system).expect("write");
-        fs::write(&sources.kernel, kernel).expect("write");
+        fs::write(&osrelease, kernel).expect("write");
+        sources.kernel = Some(osrelease);
         let part = part(&sources);
         part.lines.iter().map(ToString::to_string).collect()
     }
@@ -166,6 +187,28 @@ mod tests {
     }
 
     #[test]
+    fn macos_is_named_with_its_version_alone() {
+        let list = |version: &str| {
+            format!(
+                "<plist version=\"1.0\">\n<dict>\n\t<key>ProductBuildVersion</key>\n\t\
+                 <string>25A1</string>\n\t<key>ProductName</key>\n\t<string>macOS</string>\n\t\
+                 <key>ProductVersion</key>\n\t<string>{version}</string>\n</dict>\n</plist>\n"
+            )
+        };
+        let folder = TempDir::new().expect("temp dir");
+        let mut sources = sources_with(&[]);
+        sources.system = vec![folder.path().join("list")];
+        sources.kernel = None;
+        for (version, expected) in [("26.0.1", "macOS 26.0.1"), ("secret", "macOS")] {
+            fs::write(&sources.system[0], list(version)).expect("write");
+            let part = part(&sources);
+            let lines: Vec<_> = part.lines.iter().map(ToString::to_string).collect();
+            assert_eq!(lines[0], format!("System: {expected}"));
+            assert!(lines[1].starts_with("Processor: "), "{lines:?}");
+        }
+    }
+
+    #[test]
     fn a_name_that_we_do_not_know_is_not_shown() {
         let system = "ID=secret\nID_LIKE=debian\nVERSION_ID=1.2\n";
         let lines = lines(system, "secret", &[]);
@@ -186,7 +229,7 @@ mod tests {
         let folder = TempDir::new().expect("temp dir");
         let mut sources = sources_with(&[]);
         sources.system = vec!["/missing".into(), folder.path().into()];
-        sources.kernel = folder.path().into();
+        sources.kernel = Some(folder.path().into());
 
         let part = part(&sources);
 

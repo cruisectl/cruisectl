@@ -1,6 +1,6 @@
 # Setup
 
-[Install](../README.md#install) cruisectl first.
+[Install](../README.md#install) cruisectl first. On macOS, the settings and the data are [in another place](macos.md#files).
 
 ## Connect Jira
 

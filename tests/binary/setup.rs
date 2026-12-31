@@ -211,6 +211,10 @@ fn a_signal_ends_the_setup_that_the_ui_has_opened() {
 
 /// Giving the terminal back can take a while. Whoever ends the program then wants no setup.
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "a paused terminal of macOS still takes what is written"
+)]
 fn a_signal_while_the_ui_closes_opens_no_setup() {
     for signal in [Signal::INT, Signal::TERM, Signal::HUP] {
         let home = Home::new();

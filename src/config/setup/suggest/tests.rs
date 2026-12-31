@@ -406,7 +406,8 @@ fn more_repos_than_the_most_are_left_out_and_it_says_so() {
 }
 
 #[test]
-fn what_can_not_be_read_or_saved_is_a_gap() {
+#[cfg_attr(target_os = "macos", ignore = "macOS has no such names")]
+fn a_repo_whose_path_can_not_be_saved_is_a_gap() {
     let home = Home::new();
     home.repo("work/api");
     let odd = home.path("work").join(OsStr::from_bytes(b"\xff"));
@@ -428,7 +429,10 @@ fn what_can_not_be_read_or_saved_is_a_gap() {
     search.run(&steps);
     let collected = collect(&received, search.latest);
     assert_eq!(collected, (vec![], Some(Gap::Unread)));
+}
 
+#[test]
+fn what_can_not_be_read_is_a_gap() {
     // The folder of the start was deleted meanwhile.
     let suggested = Home::new().suggest(Some("gone"));
     assert_eq!(suggested.gap, Some(Gap::Unread));

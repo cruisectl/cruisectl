@@ -185,7 +185,7 @@ async fn a_problem_of_gh_is_told_on_a_later_page_too() {
 async fn another_try_ends_the_pause_after_a_problem_of_gh() {
     let script = Script::new(&format!(
         "echo x >> calls
-         case $(wc -l < calls) in
+         case $(($(wc -l < calls))) in
          1) echo {OLD};; 2) exit 1;; *) echo {NEW};;
          esac"
     ));

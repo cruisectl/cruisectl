@@ -1,6 +1,6 @@
 use cruisectl_domain::columns;
 pub use cruisectl_domain::{clean, domain};
-#[cfg(test)]
+#[cfg(any(test, target_os = "macos"))]
 use cruisectl_services::family;
 pub use cruisectl_services::{
     adf, agent, ai, config, git, github, http, jira, paths, ports, protocol, pty, ready, replies,

@@ -4,7 +4,9 @@
 //! give the model the internet, a server, or the files of the user. So all that isn't known
 //! to be harmless stops it, as with an agent.
 
-use std::path::Path;
+use std::fs;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -12,6 +14,9 @@ use super::codex::switched_off;
 use super::{AiError, Program};
 use crate::agent::codex::company::{COMPANY, is_harmless, only_forbids_to_read};
 use crate::agent::company::{Company, Found, Stop, look};
+
+/// How macOS names the profile for Codex.
+const PROFILE: &str = "com.openai.codex.plist";
 
 const STORIES: Company = Company { stop, ..COMPANY };
 
@@ -27,6 +32,48 @@ pub(super) fn check_company(place: &Path) -> Result<(), AiError> {
         },
         Some(Found::Unread(file)) => AiError::Settings { program, file },
     })
+}
+
+/// Such a profile can say all that the files can, in a form that we don't read. So it stops
+/// Codex, whatever it says.
+pub(super) fn check_profiles(place: &Path) -> Result<(), AiError> {
+    let program = Program::Codex;
+    let unread = |file: &Path| AiError::Settings {
+        program,
+        file: file.into(),
+    };
+    let of_users = match folders(place) {
+        Ok(folders) => folders,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(unread(place)),
+    };
+    for folder in [place.to_path_buf()].into_iter().chain(of_users) {
+        let file = folder.join(PROFILE);
+        match file.symlink_metadata() {
+            Ok(_) => {
+                return Err(AiError::Organization {
+                    program,
+                    setting: None,
+                    file,
+                });
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(_) => return Err(unread(&file)),
+        }
+    }
+    Ok(())
+}
+
+fn folders(place: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut folders = Vec::new();
+    for entry in fs::read_dir(place)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            folders.push(entry.path());
+        }
+    }
+    folders.sort_unstable();
+    Ok(folders)
 }
 
 fn stop(key: &str, value: &Value) -> Option<Stop> {

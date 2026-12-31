@@ -2,8 +2,8 @@
 //! killed.
 //!
 //! The program leads a session of its own, so it has no terminal. A child that
-//! leaves its group is found as well, but only on Linux, and only if it kept
-//! our mark in its environment or its parents still run. If this process is
+//! leaves its group is found as well, but only if its parents still run, or on
+//! Linux if it kept our mark in its environment. If this process is
 //! killed, or has no time to wait, the guard does the same, but only knows the
 //! mark. It ends the group if one of it has the mark. Where nobody can see that,
 //! as on macOS, it trusts the number that the program has written into our
@@ -268,7 +268,8 @@ mod tests {
     use super::*;
     use crate::ai::tests::fake::wait_until;
     use crate::family::fake::{
-        LINK, Link, Started, finish_searches, hold_searches, process, slow_runtime,
+        LINK, Link, SETSID, Started, finish_searches, hold_searches, in_own_session, process,
+        slow_runtime,
     };
 
     /// Runs the guard with a `kill` that only writes down what it would do. A
@@ -292,6 +293,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(target_os = "macos", ignore = "only Linux shows the mark")]
     fn the_guard_only_ends_a_group_with_our_mark() {
         let folder = tempfile::tempdir().expect("temp dir");
         let mark = mark(folder.path()).into_string().expect("text");
@@ -328,6 +330,15 @@ mod tests {
         assert!(right.contains(&group), "{right:?}");
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn on_macos_the_guard_only_takes_the_number_of_one_group() {
+        assert_eq!(killed("4711", "not there"), ["-s KILL -- -4711"]);
+        for number in ["1", "0", "-1", "01", "x", "1 1", ""] {
+            assert_eq!(killed(number, "not there"), [""; 0], "{number}");
+        }
+    }
+
     /// Starts this script, which writes the ids of all that it starts into the
     /// file `$0`.
     async fn start(folder: &RunFolder, script: &str) -> (Group, Started) {
@@ -354,8 +365,7 @@ mod tests {
     /// One in a session of its own, with the mark of this run. It stands for one
     /// that was started while everything else was ended.
     fn late(folder: &RunFolder, script: &str) -> Command {
-        let mut command = Command::new("setsid");
-        command.args(["sh", "-c", script]);
+        let mut command = in_own_session(script);
         command.env(VARIABLE, folder.path());
         command
     }
@@ -366,11 +376,13 @@ mod tests {
     fn a_program_ends_even_if_the_search_for_it_takes_long() {
         let parent = tempfile::tempdir().expect("temp dir");
         let (folder, _) = folder(&parent);
-        let script = "sleep 1000 & one=$!; setsid sleep 1000 & two=$!; \
-                      env -u CRUISECTL_AI_RUN setsid sleep 1000 & \
-                      echo \"$$ $one $two $!\" >\"$0\"; wait";
+        let script = format!(
+            "sleep 1000 & one=$!; {SETSID} sleep 1000 & two=$!; \
+             env -u CRUISECTL_AI_RUN {SETSID} sleep 1000 & \
+             echo \"$$ $one $two $!\" >\"$0\"; wait"
+        );
         slow_runtime().block_on(async {
-            let (mut group, all) = start(&folder, script).await;
+            let (mut group, all) = start(&folder, &script).await;
             assert_eq!(all.0.len(), 4);
             let release = hold_searches();
             thread::spawn(move || {
@@ -385,6 +397,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(target_os = "macos", ignore = "only Linux shows the mark")]
     fn the_guard_ends_what_was_not_found_in_time() {
         let parent = tempfile::tempdir().expect("temp dir");
         let (folder, is_empty) = folder(&parent);
@@ -410,6 +423,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(target_os = "macos", ignore = "only Linux shows the mark")]
     fn what_is_started_during_a_search_is_ended_too() {
         let parent = tempfile::tempdir().expect("temp dir");
         let (folder, _) = folder(&parent);
@@ -463,6 +477,7 @@ mod tests {
 
     /// Here it isn't, but nobody could tell. The sleeper stands for others.
     #[tokio::test]
+    #[cfg_attr(target_os = "macos", ignore = "only Linux shows the mark")]
     async fn a_group_whose_number_may_belong_to_others_gets_no_signal() {
         let parent = tempfile::tempdir().expect("temp dir");
         let (folder, is_empty) = folder(&parent);

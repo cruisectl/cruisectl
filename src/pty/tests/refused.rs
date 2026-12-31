@@ -66,6 +66,7 @@ async fn a_missing_interpreter_is_an_error() {
 }
 
 #[tokio::test]
+#[cfg_attr(target_os = "macos", ignore = "it needs a program for Linux")]
 async fn a_missing_loader_is_an_error() {
     let program = std::fs::read("/usr/bin/env").expect("read");
     let is_64_bit = program.starts_with(b"\x7fELF\x02\x01");
@@ -90,7 +91,7 @@ async fn a_program_is_found_in_the_path_and_through_links() {
     launch.args.clear();
     launch.program = "link".into();
     let folder = shell.folder.path().display();
-    launch.env = vec![("PATH".into(), format!("relative:{folder}:/usr/bin"))];
+    launch.env = vec![("PATH".into(), format!("relative:{folder}:/usr/bin:/bin"))];
     let running = start(launch).expect("should start");
     assert_eq!(finish(&running).await.0, "it runs\r\n");
 }
@@ -104,11 +105,17 @@ async fn an_agent_never_starts_without_a_working_sandbox() {
         "#!/bin/sh\necho 'bwrap: No permissions \x1b[31m' >&2\nexit 1\n",
     );
     let marker = fake.folder.join("started");
-    for (bwrap, reason) in [
+    let on_linux = [
         (None, "bubblewrap"),
         (Some(broken), "No permissions"),
         (Some(PathBuf::from("/no/such/bwrap")), "bwrap"),
-    ] {
+    ];
+    // Nothing is ever taken for a bwrap elsewhere: see `find_bwrap`.
+    let elsewhere = [(None, "only on Linux")];
+    let is_linux = cfg!(target_os = "linux");
+    let on_linux = on_linux.into_iter().filter(|_| is_linux);
+    let elsewhere = elsewhere.into_iter().filter(|_| !is_linux);
+    for (bwrap, reason) in on_linux.chain(elsewhere) {
         let launch = fake.launch("touch started", fake.agent());
         let error = start_with(launch, bwrap.as_deref()).err();
         let error = error.expect("should be refused");
