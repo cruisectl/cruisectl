@@ -22,12 +22,13 @@ const MOST_NAME: usize = 40;
 const REFUSED: &str = "Permission denied:";
 
 /// How it says that it didn't even begin with a tool. Models also make up names of tools.
-const NOT_RUN: [&str; 5] = [
+const NOT_RUN: [&str; 6] = [
     REFUSED,
     "No tool named \"",
     "The tool input could not be parsed",
     "The tool call was not executed",
     "Tool call arguments were not completed",
+    "Tools are disabled on the last step.",
 ];
 /// Which field of a tool's input says best what it was about.
 const TARGETS: [&str; 5] = ["command", "filePath", "path", "pattern", "url"];
@@ -191,7 +192,12 @@ fn use_tool(program: &mut OpenCode, part: &Value) -> Vec<Sign> {
 /// Also if it failed, because it can have done a part of its work.
 fn has_run(state: &Value) -> bool {
     let error = state["error"].as_str().unwrap_or_default();
-    state["status"] != "error" || !NOT_RUN.iter().any(|start| error.starts_with(start))
+    let is_refused = NOT_RUN.iter().any(|start| error.starts_with(start));
+    // If the connection broke while the model wrote the call, the error is the one of the
+    // service, in any words. Without a result, the line says nothing about the call.
+    let about = &state["metadata"];
+    let is_uncalled = about["providerResult"].is_object() && about["providerCall"].is_null();
+    state["status"] != "error" || !(is_refused || is_uncalled)
 }
 
 /// A name that a repo may have chosen, so it can't become a sentence.

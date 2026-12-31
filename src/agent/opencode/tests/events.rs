@@ -101,6 +101,7 @@ fn an_unknown_tool_ends_it() {
         "The tool call was not executed because the output token limit (stop reason: length) was \
          reached before you could complete the arguments.",
         "Tool call arguments were not completed and were not executed.",
+        "Tools are disabled on the last step.",
     ] {
         let end = end(&failed(json!(error)), 0);
         assert!(matches!(end.end, StepEnd::Done(_)), "{error}");
@@ -135,6 +136,31 @@ fn an_unknown_tool_ends_it() {
     assert!(matches!(trying("shell").end, StepEnd::Done(_)));
     for tool in ["write", "patch"] {
         assert!(!failure(&trying(tool)).0, "{tool}");
+    }
+}
+
+/// `OpenCode` then asks the model again.
+#[test]
+fn a_call_that_broke_off_with_the_connection_ends_nothing() {
+    let broken = |about: Value| {
+        let output = with(BUILD, "tool_use", |event| {
+            event["part"]["tool"] = json!("made_up");
+            event["part"]["state"] = json!({
+                "status": "error", "input": {}, "error": "overloaded_error: Overloaded",
+                "metadata": about.clone(),
+            });
+        });
+        end(&output, 0)
+    };
+    let no = json!({"executed": false});
+
+    // OpenCode 2.6.7 and 2.2.6 write this one.
+    let uncalled = broken(json!({"providerResult": no, "rawInput": "{\"a\": tru"}));
+    assert!(matches!(uncalled.end, StepEnd::Done(_)));
+
+    let called = json!({"providerCall": no, "providerResult": no});
+    for about in [called, json!({}), json!(null)] {
+        assert!(!failure(&broken(about.clone())).0, "{about}");
     }
 }
 
