@@ -51,6 +51,13 @@ Agents run in a sandbox. They can't read your home folder or your SSH keys, and 
 
 You can also [work with an agent in a terminal](docs/agent-in-a-terminal.md). Then you check, push and open the pull request yourself.
 
+## Supported
+
+- **Issues:** Jira Cloud, and [GitHub Issues](docs/github-issues.md) without agents
+- **Pull requests and pipelines:** GitHub
+- **Coding agents:** Antigravity CLI, Claude Code, Codex, GitHub Copilot CLI, OpenCode, and local models through OpenCode
+- **Systems:** Linux, [Windows with WSL 2](docs/windows.md), and [macOS](docs/macos.md) without agents
+
 ## Install
 
 You need Linux, macOS or [Windows with WSL 2](docs/windows.md), Rust 1.89 or newer and a C compiler. Agents need Linux or WSL 2, and the package `bubblewrap` in version 0.8 or newer. [On macOS](docs/macos.md), everything else works.
@@ -82,12 +89,15 @@ nix run github:cruisectl/cruisectl -- --demo
 
 ## Roadmap
 
-| | Supported | Planned |
-|---|---|---|
-| Issues | Jira Cloud, and [GitHub Issues in part](docs/github-issues.md) | The rest of GitHub Issues, also with agents, GitLab Issues, Linear |
-| Pull requests and pipelines | GitHub | GitLab |
-| Coding agents | Antigravity CLI, Claude Code, Codex, GitHub Copilot CLI, OpenCode, and local models through OpenCode | |
-| Systems | Linux, Windows with WSL 2, and [macOS without agents](docs/macos.md) | Agents on macOS |
+The first release comes when these five are done:
+
+1. [Agents on macOS](https://github.com/cruisectl/cruisectl/issues/535), in a sandbox as on Linux
+2. [Agents for GitHub Issues](https://github.com/cruisectl/cruisectl/issues/536), from the issue to the pull request
+3. [Installing with one command](https://github.com/cruisectl/cruisectl/issues/537), without Rust
+4. [GitLab](https://github.com/cruisectl/cruisectl/issues/538)
+5. [Linear](https://github.com/cruisectl/cruisectl/issues/539)
+
+This is a plan without dates, not a promise.
 
 ## Contributing
 
