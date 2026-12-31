@@ -6,12 +6,15 @@ use super::NAME;
 use super::fault::{BAD_LOGIN, Fault, Limit, explain};
 use crate::agent::ending::{NO_ANSWER, micro_dollars, wrong_form};
 use crate::agent::reasons::{
-    BAD_LEVEL, BAD_REQUEST, CUT_OFF, IDLE, Reason, SERVICE_PROBLEM, UNKNOWN, UNKNOWN_MODEL, failed,
-    model_refused,
+    BAD_LEVEL, BAD_REQUEST, CUT_OFF, IDLE, Reason, SERVICE_PROBLEM, TOO_LONG, UNKNOWN,
+    UNKNOWN_MODEL, failed, model_refused,
 };
 use crate::agent::used::UsedTokens;
 use crate::agent::words::{Words, shown};
 use crate::domain::work::{LimitKind, StepEnd, Yield};
+
+/// Its word for that at the end of a run. The one for the request is only that it was wrong.
+const PROMPT_TOO_LONG: &str = "prompt_too_long";
 
 /// How a run ended, as Claude Code tells it.
 #[derive(Clone, Copy, PartialEq)]
@@ -44,6 +47,8 @@ pub(super) struct Outcome {
     pub is_free: bool,
     /// What went wrong with the last request, in Claude Code's word for it.
     fault: Option<String>,
+    /// What the service answered to it, as a status of HTTP.
+    status: Option<u64>,
     pub turns: Option<u64>,
     /// Of this result alone.
     pub tokens: Option<UsedTokens>,
@@ -73,9 +78,12 @@ impl Outcome {
             is_crash,
             fault: if is_bad_login {
                 Some(BAD_LOGIN.into())
+            } else if event["terminal_reason"] == PROMPT_TOO_LONG {
+                Some(PROMPT_TOO_LONG.into())
             } else {
                 fault.map(|fault| fault.kind)
             },
+            status: event["api_error_status"].as_u64(),
             turns: event["num_turns"].as_u64().filter(known),
             tokens: tokens(&event["usage"]).filter(|used| known(&used.all)),
             micro_dollars: price.filter(known),
@@ -118,15 +126,25 @@ impl Outcome {
                 again,
             );
         }
+        // It has no word of its own for most requests that the service refuses.
+        let fault = match fault {
+            None | Some("unknown") if self.status == Some(400) => Some("invalid_request"),
+            fault => fault,
+        };
         let reason = match fault {
             Some("model_not_found") => UNKNOWN_MODEL,
             Some("account_on_hold") => Reason::once("can't work, because your account is on hold"),
-            Some("oauth_org_not_allowed") => Reason::once("isn't allowed for your organization"),
+            // Also if the plan has ended or wasn't paid, and only its words tell which.
+            Some("oauth_org_not_allowed") => {
+                Reason::once("can't use your Claude plan, its own words say why")
+            }
             // The field of the request that says how hard the model thinks.
             Some("invalid_request") if self.words.text().contains("output_config.effort") => {
                 BAD_LEVEL
             }
             Some("invalid_request") => BAD_REQUEST,
+            Some(PROMPT_TOO_LONG) => TOO_LONG,
+            Some("max_output_tokens") => CUT_OFF,
             Some("cloud_credential_error") => Reason::once("found no login for your cloud"),
             Some("server_error" | "overloaded" | "rate_limit") => SERVICE_PROBLEM,
             _ => UNKNOWN,
@@ -139,6 +157,8 @@ fn kind(event: &Value) -> Kind {
     match event["subtype"].as_str() {
         // It also comes with errors. Only a clear word that there was none counts.
         Some("success") if event["is_error"] == false => success(event),
+        // It calls this an error, though the service answered.
+        Some("success") if event["stop_reason"] == "refusal" => Kind::Refused,
         Some("error_max_turns") => Kind::MaxTurns,
         Some("error_max_budget_usd") => Kind::MaxBudget,
         Some("error_max_structured_output_retries") => Kind::NoAnswer,

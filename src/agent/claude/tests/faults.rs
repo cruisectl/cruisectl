@@ -218,3 +218,58 @@ fn a_limit_that_ends_too_late_has_no_time() {
         assert_eq!(cut_after(&[event]).end, StepEnd::UsageLimit { until });
     }
 }
+
+/// The user can set it at the provider. It comes as a bad request.
+#[test]
+fn a_limit_that_the_user_has_set_is_a_limit() {
+    let lines = include_str!("lines/faults/spend_limit.jsonl");
+    let workspace = lines.replace("specified API", "specified workspace API");
+
+    for lines in [lines, &workspace] {
+        let end = end(lines, 1);
+        assert_eq!(end.end, StepEnd::UsageLimit { until: None });
+        assert!(end.words.contains("regain access on 2027-02-01"));
+    }
+}
+
+/// Claude Code 2.1.358 wrote these lines itself. Only the errors of the service were made up.
+#[test]
+fn a_fault_is_named_as_it_was() {
+    for (lines, again, why) in [
+        (
+            include_str!("lines/faults/refusal.jsonl"),
+            false,
+            "The model refused this task",
+        ),
+        (
+            include_str!("lines/faults/no_plan.jsonl"),
+            false,
+            "Claude Code can't use your Claude plan, its own words say why",
+        ),
+        (
+            include_str!("lines/faults/bad_request.jsonl"),
+            false,
+            "Claude Code sent a request that was refused",
+        ),
+        (
+            include_str!("lines/faults/bad_level.jsonl"),
+            false,
+            "Claude Code can't use this model with the thinking level in your settings",
+        ),
+        (
+            include_str!("lines/faults/cut_off.jsonl"),
+            true,
+            "Claude Code stopped before the agent was done",
+        ),
+        (
+            include_str!("lines/faults/too_long.jsonl"),
+            false,
+            "Claude Code stopped, because the conversation got too long for the model",
+        ),
+    ] {
+        let end = end(lines, 1);
+        assert_eq!(failure(&end), (again, why));
+        // The user can always read what Claude Code said.
+        assert!(!end.words.is_empty(), "{why}");
+    }
+}

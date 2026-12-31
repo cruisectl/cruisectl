@@ -60,12 +60,14 @@ fn is_login(kind: Option<&str>, text: &str) -> bool {
 
 /// The limit that ended the run. Servers that are busy are none.
 fn reached(kind: Option<&str>, text: &str, limit: Option<Limit>) -> Option<Limit> {
-    const HIT: [&str; 4] = [
+    const HIT: [&str; 5] = [
         // Without the apostrophe, which can have two forms.
         "ve hit your",
         "spend limit reached",
         "exceeds your group",
         "usage credits required",
+        // One that the user has set, for all or for a workspace.
+        "reached your specified",
     ];
     let is_hit = match kind {
         Some("billing_error") => true,

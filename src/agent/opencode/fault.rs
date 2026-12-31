@@ -6,7 +6,8 @@ use serde_json::Value;
 use super::{NAME, Service};
 use crate::agent::Sign;
 use crate::agent::reasons::{
-    BAD_MODEL, BAD_REQUEST, CUT_OFF, Reason, SERVICE_PROBLEM, TASK_REFUSED, UNKNOWN, UNKNOWN_MODEL,
+    BAD_MODEL, BAD_REQUEST, CUT_OFF, Reason, SERVICE_PROBLEM, TASK_REFUSED, TOO_LONG, UNKNOWN,
+    UNKNOWN_MODEL,
 };
 use crate::agent::words::Words;
 use crate::ai;
@@ -39,7 +40,7 @@ impl Fault {
         let wait = wait.map(SignedDuration::from_millis);
         let until = wait.filter(|wait| *wait <= MOST_WAIT);
         Self {
-            kind: kind(error["type"].as_str().unwrap_or_default(), message),
+            kind: kind(error, message),
             until: until.and_then(|wait| now.checked_add(wait).ok()),
             words: Words::of(message).text(),
         }
@@ -64,8 +65,8 @@ impl Fault {
     }
 }
 
-fn kind(name: &str, message: &str) -> Kind {
-    let reason = match name {
+fn kind(error: &Value, message: &str) -> Kind {
+    let reason = match error["type"].as_str().unwrap_or_default() {
         "provider.auth" => return Kind::Login,
         // It has tried for a while already when it says the first one.
         "provider.rate-limit"
@@ -78,7 +79,10 @@ fn kind(name: &str, message: &str) -> Kind {
         "provider.go-active" | "provider.go-access" => {
             Reason::once("can't use the model in your settings with your plan")
         }
-        "provider.invalid-request" => BAD_REQUEST,
+        "provider.invalid-request" => match refused(error, message) {
+            Some(kind) => return kind,
+            None => BAD_REQUEST,
+        },
         "provider.content-filter" => TASK_REFUSED,
         "provider.no-route" | "provider.unsupported-operation" => BAD_MODEL,
         "provider.internal"
@@ -96,4 +100,21 @@ fn kind(name: &str, message: &str) -> Kind {
         _ => UNKNOWN,
     };
     Kind::Other(reason)
+}
+
+/// What the service said about a request that it didn't take, if that is clear. `OpenCode` has
+/// one word for all of these.
+fn refused(error: &Value, message: &str) -> Option<Kind> {
+    let message = message.to_lowercase();
+    // The second one is a limit that the user has set.
+    let limits = ["credit balance is too low", "reached your specified"];
+    if limits.iter().any(|words| message.contains(words)) {
+        Some(Kind::Limit)
+    } else if message.contains("prompt is too long") {
+        Some(Kind::Other(TOO_LONG))
+    } else if error["status"] == 404 && message.contains("model") {
+        Some(Kind::Other(UNKNOWN_MODEL))
+    } else {
+        None
+    }
 }
