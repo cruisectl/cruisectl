@@ -158,7 +158,7 @@ async fn an_agent_still_starts_where_this_program_can_not() {
     script(&bwrap, text);
     let ask = "perl -e 'use Socket; print socket(S, PF_UNIX, SOCK_STREAM, 0) ? 1 : $!'";
     let launch = fake.launch(ask, fake.agent());
-    let running = start_with(launch, Some(&bwrap)).expect("should start");
+    let running = start_with(launch, Some(bwrap.as_path())).expect("should start");
     let (text, _) = finish(&running).await;
     assert_eq!(text, "Address family not supported by protocol");
 }
