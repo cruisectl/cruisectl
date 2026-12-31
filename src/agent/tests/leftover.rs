@@ -47,6 +47,22 @@ impl Stage {
         write(&copy.home().join(".credentials.json"), login);
         crash(copy);
     }
+
+    /// After a try that left a copy. Its lock can still be in a program that another test
+    /// just starts, and then the copy looks as if its step ran.
+    async fn settle_again(&self) -> Logins {
+        let settled = async {
+            loop {
+                let logins = self.runner.settle_logins(Program::Claude).await;
+                if self.copies() == 0 {
+                    return logins;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let settled = tokio::time::timeout(Duration::from_secs(10), settled).await;
+        settled.expect("no copy should be left")
+    }
 }
 
 /// The engine ended without ending this step.
@@ -352,7 +368,7 @@ async fn a_left_login_that_nobody_could_check_is_tried_again() {
     assert!(about.contains("could not be checked"), "{about}");
 
     stage.people.is_silent(false);
-    let logins = stage.runner.settle_logins(Program::Claude).await;
+    let logins = stage.settle_again().await;
     assert!(!logins.is_open);
     let about = logins.about.expect("something to tell");
     assert!(about.contains("log in for agents again"), "{about}");
@@ -428,7 +444,7 @@ async fn a_copy_stays_until_it_is_noted_what_became_of_it() {
     assert_eq!(stage.copies(), 1);
 
     fs::remove_dir_all(&note).expect("remove");
-    let logins = stage.runner.settle_logins(Program::Claude).await;
+    let logins = stage.settle_again().await;
     let about = logins.about.expect("something to tell");
     assert!(about.contains("log in for agents again"), "{about}");
     assert_eq!(stage.copies(), 0);
