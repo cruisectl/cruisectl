@@ -57,7 +57,16 @@ pub fn check_program(program: ai::Program) -> Result<(), LiveError> {
 
 /// Why no agent may start with this program in a terminal.
 pub fn check_terminal(program: ai::Program) -> Result<(), LiveError> {
-    agent_of(program)?.check_terminal()
+    check_terminal_on(cfg!(target_os = "macos"), program)
+}
+
+/// The homes of the others need files on top of other files, which only Linux can show.
+pub(super) fn check_terminal_on(is_macos: bool, program: ai::Program) -> Result<(), LiveError> {
+    let agent = agent_of(program)?;
+    if is_macos && program != ai::Program::Claude {
+        return Err(LiveError::NotOnMacos(program));
+    }
+    agent.check_terminal()
 }
 
 /// Whether an agent can use this model, or the usual one of the program.
