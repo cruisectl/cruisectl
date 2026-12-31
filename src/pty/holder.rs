@@ -114,10 +114,10 @@ pub fn hold(command: &[OsString]) -> io::Result<i32> {
     });
     let status = agent.wait()?;
     if others.end() {
-        // First this, since the engine looks at it once it hears of the end.
-        let is_noted = note.has_ended();
-        // Nobody listens any more if the engine has crashed.
-        let _ = is_noted.and_then(|()| engine.write_all(&[ENDED]));
+        // One of the two is enough: a full disk refuses the first, and nobody listens to the
+        // second if the engine has crashed.
+        let _ = note.has_ended();
+        let _ = engine.write_all(&[ENDED]);
     }
     let signal = status.signal().map(|signal| 128 + signal);
     Ok(status.code().or(signal).unwrap_or(1))
@@ -313,7 +313,7 @@ impl Hold {
             nobody_is_left: false,
             is_gone: false,
             is_full: self.is_full,
-            _note: Some(note),
+            note: Some(note),
             _git: self.git,
         })
     }
@@ -326,7 +326,7 @@ pub(super) struct Held {
     nobody_is_left: bool,
     is_gone: bool,
     is_full: Arc<AtomicBool>,
-    _note: Option<Note>,
+    note: Option<Note>,
     _git: Option<OwnGit>,
 }
 
@@ -339,7 +339,7 @@ impl Held {
             nobody_is_left: false,
             is_gone: false,
             is_full: Arc::default(),
-            _note: None,
+            note: None,
             _git: None,
         }
     }
@@ -356,7 +356,10 @@ impl Held {
             match self.engine.read(&mut said) {
                 Ok(0) => self.is_gone = true,
                 Ok(_) => {
-                    self.nobody_is_left |= said == [ENDED];
+                    if said == [ENDED] {
+                        self.nobody_is_left = true;
+                        self.note.take().into_iter().for_each(Note::delete);
+                    }
                     if said == [FULL] {
                         self.is_full.store(true, Ordering::Release);
                     }
