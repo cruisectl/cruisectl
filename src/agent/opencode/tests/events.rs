@@ -158,9 +158,22 @@ fn a_limit_that_is_longer_than_its_wait_ends_the_step() {
     let until = Some(NOW + SignedDuration::from_hours(2));
     assert_eq!(end.end, StepEnd::UsageLimit { until });
 
+    // Two minutes longer than its wait.
+    let (signs, _) = after("provider.rate-limit", 1_020_000);
+    assert_eq!(signs.last(), Some(&Sign::Over));
+
+    // Nobody waits nine days, or for ever, but asking again is in vain all the same.
+    for wait in [9 * 24 * 3_600_000, i64::MAX] {
+        let (signs, end) = after("provider.rate-limit", wait);
+        assert_eq!(signs.last(), Some(&Sign::Over), "{wait}");
+        assert_eq!(end.end, StepEnd::UsageLimit { until: None });
+    }
+
     // It can still go on by itself after these.
     for (kind, wait) in [
         ("provider.rate-limit", 900_000),
+        // The two programs didn't look at the clock in the same moment.
+        ("provider.rate-limit", 905_000),
         ("provider.rate-limit", 1000),
         ("provider.internal", 7_200_000),
     ] {

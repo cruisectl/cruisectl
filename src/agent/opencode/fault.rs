@@ -21,10 +21,12 @@ const SAME_MOMENT: SignedDuration = SignedDuration::from_mins(1);
 
 pub(super) struct Fault {
     kind: Kind,
-    /// When it is over, if the service says so.
+    /// When it is over, if the service says so and a limit can last that long.
     until: Option<Timestamp>,
     /// `OpenCode`'s own ones, safe to show.
     pub words: String,
+    /// When it is over, however late the service says that is.
+    over_at: Option<Timestamp>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -40,11 +42,13 @@ impl Fault {
         let message = error["message"].as_str().unwrap_or_default();
         let wait = error["retryAfterMs"].as_i64().filter(|wait| *wait > 0);
         let wait = wait.map(SignedDuration::from_millis);
+        let over_at = wait.map(|wait| now.checked_add(wait).unwrap_or(Timestamp::MAX));
         let until = wait.filter(|wait| *wait <= MOST_WAIT);
         Self {
             kind: kind(error["type"].as_str().unwrap_or_default(), message),
             until: until.and_then(|wait| now.checked_add(wait).ok()),
             words: Words::of(message).text(),
+            over_at,
         }
     }
 
@@ -58,8 +62,12 @@ impl Fault {
     /// Whether it is a limit that still holds at the next try. `OpenCode` never waits longer than
     /// 15 minutes, whatever the service says.
     pub fn outlasts(&self, next_try: Timestamp) -> bool {
-        let rest = self.until.map(|until| until.duration_since(next_try));
-        self.kind == Kind::Limit && rest.is_some_and(|rest| rest > SAME_MOMENT)
+        let rest = self.over_at.map(|over| over.duration_since(next_try));
+        self.is_limit() && rest.is_some_and(|rest| rest > SAME_MOMENT)
+    }
+
+    pub fn is_limit(&self) -> bool {
+        self.kind == Kind::Limit
     }
 
     pub fn end(&self, service: &Service) -> StepEnd {
