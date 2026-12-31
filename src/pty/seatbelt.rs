@@ -166,8 +166,8 @@ pub(super) struct Rules {
 }
 
 impl Rules {
-    /// `programs` are the real paths of what is started, and `proxy` is the only port that can
-    /// be reached. The home of an agent has to be laid out already.
+    /// `programs` are the real paths of what is started, and `proxy` is the port of the
+    /// way to the internet. The home of an agent has to be laid out already.
     pub fn new(
         places: &Places,
         access: Access,
@@ -201,8 +201,7 @@ impl Rules {
             rules.open_home(home)?;
         }
         if let Some(port) = proxy {
-            let rule = format!("(allow network-outbound (remote tcp \"localhost:{port}\"))");
-            rules.line(&rule);
+            rules.open_port(port);
         }
         // A rule is about a path. So whoever could move a folder with a closed one in it
         // would get to see that under its new path.
@@ -224,6 +223,13 @@ impl Rules {
             rules.close(path);
         }
         Ok(rules)
+    }
+
+    /// Lets the program reach whatever is at this port of this computer.
+    pub fn open_port(&mut self, port: u16) {
+        self.line(&format!(
+            "(allow network-outbound (remote tcp \"localhost:{port}\"))"
+        ));
     }
 
     /// Lets the program start servers on localhost, and reach all that are there.
