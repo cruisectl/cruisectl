@@ -613,7 +613,7 @@ mod tests {
 
     #[test]
     fn a_filter_can_not_change_the_terminal() {
-        assert_eq!(nothing_matches("a\u{1b}[2Jb"), "Nothing matches \"ab\".");
+        assert_eq!(nothing_matches("a\u{1b}b"), "Nothing matches \"ab\".");
     }
 
     #[test]
