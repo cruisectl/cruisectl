@@ -66,11 +66,13 @@ impl Default for Data {
 
 impl Data {
     /// What every login with scopes may do.
+    #[must_use]
     pub fn scopes(self, scopes: &'static str) -> Self {
         Self { scopes, ..self }
     }
 
     /// From now on, this token belongs to the person with this ID and login.
+    #[must_use]
     pub fn person(mut self, token: &str, id: u64, login: &str) -> Self {
         self.let_in(token, id, login);
         self
@@ -87,6 +89,7 @@ impl Data {
     }
 
     /// What GitHub has at this path.
+    #[must_use]
     pub fn page(mut self, path: &str, body: Value) -> Self {
         self.put(path, body);
         self
@@ -98,6 +101,7 @@ impl Data {
 
     /// The answer to the question of this name. Several are given one by one, and
     /// the last one again and again.
+    #[must_use]
     pub fn query(mut self, name: &str, reply: Reply) -> Self {
         self.queries
             .entry(name.into())
@@ -107,6 +111,7 @@ impl Data {
     }
 
     /// The same if the answer depends on what is asked for.
+    #[must_use]
     pub fn answers(
         self,
         name: &str,
@@ -116,6 +121,7 @@ impl Data {
     }
 
     /// The same if the answer also depends on the text of the question.
+    #[must_use]
     pub fn answers_text(
         mut self,
         name: &str,
@@ -126,6 +132,7 @@ impl Data {
     }
 
     /// The answer to a request over REST that can change what GitHub has.
+    #[must_use]
     pub fn route(
         mut self,
         method: &str,
@@ -295,6 +302,7 @@ impl Reply {
     }
 
     /// How much is left, and for how many seconds.
+    #[must_use]
     pub fn left(self, resource: &str, remaining: u32, seconds: i64) -> Self {
         let reset = Timestamp::now().as_second() + seconds;
         self.header("X-RateLimit-Resource", resource)

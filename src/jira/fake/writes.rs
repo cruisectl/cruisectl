@@ -61,6 +61,12 @@ pub struct Writes {
     pub unranked: Vec<u64>,
 }
 
+impl Default for Writes {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Writes {
     /// To Do (1), In Progress (2), In Review (3), Done (4).
     pub fn new() -> Self {

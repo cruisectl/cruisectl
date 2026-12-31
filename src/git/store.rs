@@ -162,6 +162,7 @@ impl Store {
     }
 
     /// The same store, used with this Git.
+    #[must_use]
     pub fn with_git(self, git: Git) -> Self {
         Self { git, ..self }
     }

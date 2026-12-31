@@ -97,6 +97,7 @@ impl Web {
 
     /// The real client, but with names and a proxy from the test.
     #[cfg(any(test, feature = "testing"))]
+    #[doc(hidden)]
     pub fn real(names: Lookup, proxy: Option<reqwest::Proxy>) -> Self {
         let http = only_https(names).no_proxy();
         let http = proxy.into_iter().fold(http, ClientBuilder::proxy);
@@ -108,6 +109,7 @@ impl Web {
 
     /// The same as [`Web::to_strangers`], with names from the test.
     #[cfg(any(test, feature = "testing"))]
+    #[doc(hidden)]
     pub fn real_to_strangers(names: Lookup) -> Self {
         let http = for_strangers(names).no_proxy();
         Self {
@@ -118,6 +120,7 @@ impl Web {
 
     /// The same as [`Web::to_this_computer`], although there is a proxy.
     #[cfg(any(test, feature = "testing"))]
+    #[doc(hidden)]
     pub fn real_to_this_computer(proxy: reqwest::Proxy) -> Self {
         let http = for_this_computer(limited(host_names::system).proxy(proxy));
         Self {

@@ -11,7 +11,10 @@ use rustix::process::{Pid, Signal, getpid, kill_process};
 use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 
-use super::*;
+use super::{
+    Access, AgentHome, Ended, Launch, Limits, Network, Question, Running, Size, StartError,
+    played_helper, sandbox_works, start,
+};
 
 /// Far more than anything here takes.
 pub const PATIENCE: Duration = Duration::from_secs(30);
@@ -174,6 +177,12 @@ pub struct Fake {
     pub temp: PathBuf,
     /// The folder with the login of the agent.
     pub login: PathBuf,
+}
+
+impl Default for Fake {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Fake {
@@ -360,6 +369,12 @@ impl Fake {
 /// A shell in a folder of its own.
 pub struct Shell {
     pub folder: TempDir,
+}
+
+impl Default for Shell {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Shell {

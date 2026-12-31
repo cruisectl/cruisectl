@@ -25,6 +25,12 @@ pub struct Posts {
     next: u64,
 }
 
+impl Default for Posts {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Posts {
     pub fn new() -> Self {
         let person = |id: &str, name: &str| json!({"accountId": id, "displayName": name, "active": true, "accountType": "atlassian"});

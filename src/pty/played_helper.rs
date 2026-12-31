@@ -30,7 +30,7 @@ static HAS_TESTS: AtomicBool = AtomicBool::new(cfg!(test));
 
 /// Says that the running program is one with tests. The real one can be built with what
 /// is for tests too, and then plays nothing.
-pub(super) fn is_needed_from_now_on() {
+pub(crate) fn is_needed_from_now_on() {
     HAS_TESTS.store(true, Ordering::Relaxed);
 }
 

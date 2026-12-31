@@ -40,6 +40,12 @@ pub fn field(id: &str, name: &str, required: bool, schema: &Value) -> Value {
            "hasDefaultValue": false, "schema": schema, "operations": ["set"]})
 }
 
+impl Default for Forms {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Forms {
     pub fn new() -> Self {
         let kind = |id: &str, name: &str, subtask: bool, level: i64| json!({"id": id, "name": name, "subtask": subtask, "hierarchyLevel": level});

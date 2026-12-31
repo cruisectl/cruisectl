@@ -11,7 +11,7 @@ use tokio::sync::Notify;
 
 use super::account::Account;
 use super::owner::{Owner, Registry};
-use super::*;
+use super::{LoginValues, Runner, StepRunner};
 use crate::pty::fake::write;
 
 /// Only the system can listen there, and it doesn't. So no test asks a real Ollama.

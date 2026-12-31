@@ -34,6 +34,12 @@ pub struct Activity {
     pub for_entries: Option<Reply>,
 }
 
+impl Default for Activity {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Activity {
     pub fn new() -> Self {
         Self {

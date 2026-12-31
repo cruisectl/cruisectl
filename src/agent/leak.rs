@@ -93,6 +93,7 @@ impl LoginValues {
 
     /// A made-up one.
     #[cfg(any(test, feature = "testing"))]
+    #[doc(hidden)]
     pub fn of(value: &str) -> Self {
         one(value).expect("it looks like a real one")
     }

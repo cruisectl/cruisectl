@@ -44,6 +44,7 @@ pub fn failed_job(id: u64, name: &str, minute: u32) -> Value {
 
 impl Data {
     /// The second attempt of the run.
+    #[must_use]
     pub fn attempt(self, (status, conclusion): Outcome, jobs: &[Value]) -> Self {
         let place = json!({"id": 1, "full_name": "shop/pay"});
         let run = json!({
@@ -70,6 +71,7 @@ impl Data {
     }
 
     /// The newest first, as GitHub delivers them.
+    #[must_use]
     pub fn notes(self, job: u64, notes: Value) -> Self {
         self.page(&notes_at(job), notes)
     }

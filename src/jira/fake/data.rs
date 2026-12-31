@@ -22,6 +22,12 @@ pub struct TestClock {
     slept: Arc<Mutex<Duration>>,
 }
 
+impl Default for TestClock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TestClock {
     pub fn new() -> Self {
         Self {

@@ -55,6 +55,7 @@ impl Reply {
     }
 
     /// With another body, if it has one in JSON.
+    #[must_use]
     pub fn changed(mut self, change: impl Fn(&mut Value)) -> Self {
         if let Ok(mut body) = serde_json::from_slice(&self.body) {
             change(&mut body);
@@ -63,12 +64,14 @@ impl Reply {
         self
     }
 
+    #[must_use]
     pub fn header(mut self, name: &'static str, value: &str) -> Self {
         self.headers.push((name, value.to_string()));
         self
     }
 
     /// The same if it has no header of this name yet.
+    #[must_use]
     pub fn or_header(self, name: &'static str, value: &str) -> Self {
         if self.headers.iter().any(|(known, _)| *known == name) {
             return self;
@@ -76,18 +79,22 @@ impl Reply {
         self.header(name, value)
     }
 
+    #[must_use]
     pub fn after(self, delay: Duration) -> Self {
         Self { delay, ..self }
     }
 
+    #[must_use]
     pub fn without_length(self) -> Self {
         self.ending(Ending::WithoutLength)
     }
 
+    #[must_use]
     pub fn cut(self) -> Self {
         self.ending(Ending::Cut)
     }
 
+    #[must_use]
     pub fn lost(self) -> Self {
         self.ending(Ending::Lost)
     }

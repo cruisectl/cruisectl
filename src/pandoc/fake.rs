@@ -5,7 +5,7 @@ use flate2::write::DeflateEncoder;
 use tempfile::TempDir;
 
 use super::archive::{END, LIST_ENTRY, MAIN, START};
-use super::*;
+use super::{Archive, Command, Pandoc, PandocError, PandocFile, PathBuf, Write, fs};
 
 /// A made-up Pandoc, which does what this script says.
 pub struct Fake {

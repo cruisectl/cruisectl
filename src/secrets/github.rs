@@ -27,6 +27,7 @@ struct Entry<'a> {
     token: Cow<'a, str>,
 }
 
+#[doc(hidden)]
 pub fn entry(host: &str, token: &Secret) -> Secret {
     let entry = Entry {
         host: host.into(),

@@ -262,7 +262,7 @@ pub mod fake {
     use tokio::runtime::{Builder, Runtime};
     use tokio::task::spawn_blocking;
 
-    use super::*;
+    use super::{Pid, Process, Signal};
 
     /// What a test started. It ends with the test, also if that fails.
     pub struct Started(pub Vec<Process>);

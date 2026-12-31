@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::fake::{API, Data, Fake, Reply, Seen};
 use super::made_up::{node, start};
-use super::repos::*;
+use super::repos::Watched;
 use crate::domain::{Cleanliness, Gap, ItemRef, Pr, PrId};
 use crate::github::GitHubCloud;
 use crate::ports::{GitHub, GitHubAsk, GitHubFetched, GitHubPart, RunId};

@@ -178,6 +178,7 @@ impl Git {
     }
 
     #[cfg(any(test, feature = "testing"))]
+    #[must_use]
     pub fn without_sandbox(mut self) -> Self {
         self.inside = None;
         self

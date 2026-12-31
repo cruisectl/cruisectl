@@ -288,6 +288,7 @@ pub fn git_in(root: &Path, folder: impl AsRef<Path>, words: &[&str]) -> String {
 
 /// Whether the sandbox works, so that a test of it can run. In CI it has to.
 pub fn has_sandbox(git: &Git) -> bool {
+    crate::pty::played_helper::is_needed_from_now_on();
     if !git.has_sandbox() {
         let words = ["--unshare-all", "--ro-bind", "/", "/", "true"];
         let plain = Command::new("bwrap").args(words).output();

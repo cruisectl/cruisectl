@@ -87,6 +87,7 @@ pub fn commit(sha: &str, message: &str, login: Option<&str>) -> Value {
 
 impl Data {
     /// The deployments to every environment, the newest first.
+    #[must_use]
     pub fn deployed(self, deployments: &[Value]) -> Self {
         let list = json!({"repository": {"deployments": {
             "pageInfo": {"hasNextPage": false},
@@ -96,6 +97,7 @@ impl Data {
     }
 
     /// The run as it is now, and what it waits for.
+    #[must_use]
     pub fn waits(self, run: Value, waiting: &[Value]) -> Self {
         self.page(RUN, run).page(PENDING, json!(waiting))
     }

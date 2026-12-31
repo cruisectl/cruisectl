@@ -5,8 +5,8 @@ use std::path::Path;
 
 use jiff::Timestamp;
 
-use super::*;
-use crate::domain::*;
+use super::{MIGRATIONS, Store};
+use crate::domain::{Actor, IssueId, LogEntry, Person, Readiness, Stage, Story, StoryKey, samples};
 
 pub const TITLE: &str = "A title that nobody else may read";
 

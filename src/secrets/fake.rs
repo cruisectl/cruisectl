@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, mpsc};
 
-use super::*;
+use super::{Secret, SecretError, SecretStore, variable};
 use crate::service::Service;
 
 /// A keyring that lives in memory, or one that cannot be reached.

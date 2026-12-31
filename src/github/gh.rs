@@ -71,6 +71,7 @@ impl Gh {
     }
 
     #[cfg(any(test, feature = "testing"))]
+    #[must_use]
     pub fn waiting(self, patience: Duration) -> Self {
         Self { patience, ..self }
     }

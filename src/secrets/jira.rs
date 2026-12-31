@@ -32,6 +32,7 @@ struct Entry<'a> {
     token: Cow<'a, str>,
 }
 
+#[doc(hidden)]
 pub fn entry(jira: &JiraConfig, token: &Secret) -> Secret {
     let entry = Entry {
         site: (&*jira.site).into(),

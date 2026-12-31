@@ -3,16 +3,24 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use super::works::*;
+use super::works::{Beside, Note, SavedWork, SentDeed, StoryCheck, ToldStory, TrialSecrets};
 use crate::domain::numbers::{Corrected, End, Ending, Model, Ran, Stop, StopKind, WorkRecord};
 use crate::domain::samples::own_task::own_task;
-use crate::domain::samples::*;
+use crate::domain::samples::{
+    account, at, conversation, details, holds, key, lost_file, noted, own_memory_full, own_words,
+    parts, picked, points, pr_id, refused_notes, run_notes, sha, stories, wish,
+};
 use crate::domain::weakened::SeenChange;
 use crate::domain::weakened::{
     Agreed, ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakKind,
     Weakened,
 };
-use crate::domain::work::*;
+use crate::domain::work::{
+    AgreedLoss, AnswerRetry, Attempt, Before, CheckWord, Counts, Files, Folder, Hold, KnownCheck,
+    LeftOut, LostFile, LostId, LostSeal, Need, Open, OrderId, PartOf, Phase, PriceBefore,
+    Rejection, Reruns, RoundMark, RunNotes, Spent, Step, StepRecord, TakeLess, Tidying, Tree,
+    Waited, Waiting, WeakId, Why, Work, WorkId, Yield,
+};
 use crate::domain::{
     Fingerprint as StoryPrint, OwnTaskKind, Readiness, ReadyAnswer, Sha, StoryDetails, StoryKey,
 };

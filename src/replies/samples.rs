@@ -2,7 +2,7 @@
 
 use jiff::Timestamp;
 
-use super::*;
+use super::{Person, Talk};
 use crate::domain::{
     FilePlace, Remark, RemarkId, RemarkKind, Row, RowKind, Thread, ThreadId, ThreadKind,
     ThreadRights,
