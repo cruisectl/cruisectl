@@ -3,6 +3,10 @@
 //! A test with a made-up service only shows that the program fits what we believe about the
 //! real one. The lists in `real.json` come from real answers. They name the fields and the
 //! kind of each value, and hold no value.
+//!
+//! If a test fails because an answer is "not like the real service", repair the made-up
+//! answer. If the documentation of the service has the field, add it to `DOCUMENTED` of its
+//! fake. If the test sends nonsense on purpose, set `is_strange` there.
 
 use serde_json::Value;
 

@@ -37,6 +37,11 @@ testng = "testng"
 # A command of Vim.
 enew = "enew"
 
+[default.extend-identifiers]
+# Names in the answers of Jira.
+localisedDescription = "localisedDescription"
+localisedName = "localisedName"
+
 [files]
 ignore-hidden = false
 extend-exclude = [".git"]

@@ -367,7 +367,10 @@ fn what_nobody_waited_for_is_not_called_fine() {
             let known = std::mem::take(data);
             *data = known.answers(slow, move |_| {
                 std::thread::sleep(Duration::from_secs(2));
-                project_of(true)
+                match slow {
+                    "Issues" => issues_of("pay", true),
+                    _ => project_of(true),
+                }
             });
         });
         let keys = [&GITHUB[..], &[ESC, ENTER], keys].concat();
