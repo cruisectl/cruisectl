@@ -60,6 +60,8 @@ pub mod played_helper;
 mod program;
 mod quiet;
 mod sandbox;
+#[cfg(test)]
+mod seatbelt;
 mod start;
 mod starter;
 mod stop;
