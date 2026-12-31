@@ -286,10 +286,16 @@ fn end(result: Result<(), String>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("{}", clean_lines(&message));
+            complain(&clean_lines(&message));
             ExitCode::FAILURE
         }
     }
+}
+
+/// Unlike `eprintln`, this doesn't crash if the terminal is gone, and then there is nobody
+/// left to tell.
+fn complain(text: &str) {
+    let _ = writeln!(io::stderr(), "{text}");
 }
 
 fn open_network(ports: &[u16]) -> ExitCode {
@@ -300,7 +306,7 @@ fn open_network(ports: &[u16]) -> ExitCode {
 }
 
 fn only_for_the_engine(why: &dyn Display) -> ExitCode {
-    eprintln!("Only the engine can use this command: {why}.");
+    complain(&format!("Only the engine can use this command: {why}."));
     ExitCode::FAILURE
 }
 

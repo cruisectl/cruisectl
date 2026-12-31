@@ -201,7 +201,7 @@ mod tests {
     use super::*;
     use crate::engine::captured::Captured;
     use crate::engine::lock::holder;
-    use crate::paths::{Folders, Profile};
+    use crate::paths::{Folders, Profile, refuse_shared};
 
     fn paths(temp: &TempDir) -> Paths {
         let folders = Folders {
@@ -212,6 +212,7 @@ mod tests {
         };
         let user = rustix::process::getuid().as_raw();
         let paths = Paths::in_folders(&folders, user, &Profile::default());
+        refuse_shared(&paths.runtime_dir);
         paths.create_dirs().expect("folders");
         paths
     }

@@ -18,6 +18,8 @@
 //! A model on this computer is reached at a port of its own, and there the proxy reads
 //! all that is asked. See `model.rs`.
 
+#[cfg(test)]
+mod direct;
 mod hello;
 mod model;
 mod outside;
@@ -73,16 +75,7 @@ impl Network {
         if self.hosts.is_empty() {
             return Vec::new();
         }
-        let proxy = format!("http://127.0.0.1:{PROXY_PORT}");
-        let mut all = Vec::new();
-        for name in ["HTTPS_PROXY", "HTTP_PROXY"] {
-            all.push((name.into(), proxy.clone()));
-            all.push((name.to_ascii_lowercase(), proxy.clone()));
-        }
-        for name in ["NO_PROXY", "no_proxy"] {
-            all.push((name.into(), "localhost,127.0.0.1,::1".into()));
-        }
-        all
+        variables(&format!("http://127.0.0.1:{PROXY_PORT}"))
     }
 
     /// Whether each port in the sandbox leads to one place only.
@@ -98,6 +91,19 @@ impl Network {
     fn is_closed(&self) -> bool {
         self.hosts.is_empty() && self.local_port.is_none() && self.model.is_none()
     }
+}
+
+/// Those with which programs find this proxy, but reach their own computer without it.
+fn variables(proxy: &str) -> Vec<(String, String)> {
+    let mut all = Vec::new();
+    for name in ["HTTPS_PROXY", "HTTP_PROXY"] {
+        all.push((name.into(), proxy.into()));
+        all.push((name.to_ascii_lowercase(), proxy.into()));
+    }
+    for name in ["NO_PROXY", "no_proxy"] {
+        all.push((name.into(), "localhost,127.0.0.1,::1".into()));
+    }
+    all
 }
 
 /// Whether this can be the name of a host on the internet, in lowercase. An address

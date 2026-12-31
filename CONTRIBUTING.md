@@ -8,7 +8,7 @@ By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Please re
 
 - Errors: in the program, in a text on the screen or in these pages. A small fix can come as a PR right away.
 - Terminals and Linux distributions where something looks wrong or doesn't work
-- What the [roadmap](README.md#roadmap) names, after we have talked about it in an issue
+- What the [first release](https://github.com/cruisectl/cruisectl/milestone/1) needs. Write in its issue before you start.
 
 Not planned: a hosted service, a web interface, agents that merge by themselves, and any reporting about how you use cruisectl.
 
@@ -104,7 +104,7 @@ Use them if you like. Read, understand and test every line before you open the P
 ## Documentation
 
 - Describe what cruisectl does, so that the text stays true until the code changes. Leave out that something is new, what is coming and how often something was tried.
-- Only the README says how mature cruisectl is, and only its [roadmap](README.md#roadmap) says what is planned.
+- Only the README says how mature cruisectl is, and only the [milestones](https://github.com/cruisectl/cruisectl/milestones) say what is planned.
 - Say how it is, and leave it to users what they make of it.
 - Name a limit where users meet it, and change it together with the code.
 - The README stays short. Details go into `docs/`.
