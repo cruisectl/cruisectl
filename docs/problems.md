@@ -29,7 +29,7 @@ What you see, why, and what to do. If your problem isn't here, `cruisectl bug-re
 
 | What you see | Why, and what to do |
 |---|---|
-| Jira refuses something, with a token that has scopes | Use a token without scopes, or [add the ones that are missing](setup.md#connect-jira) |
+| Jira refuses something, with a token that has scopes | Use a token without scopes, or [add the ones that are missing](setup.md#a-token-with-fewer-rights) |
 | cruisectl can't tell whether a pull request is clean | A fine-grained token may not read checks. Use the login of gh or [a classic token](setup.md#connect-github) |
 | A team that has to review has no name | Your token lacks `read:org`. Add it, and type `:sync` once |
 | Pushing asks for a password or fails | Git needs [a login of its own](setup.md#a-login-for-git) |
