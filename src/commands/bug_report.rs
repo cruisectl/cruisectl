@@ -26,6 +26,7 @@ use crate::secrets::from_env;
 use crate::service::Service;
 use crate::ui::browser::Browser;
 use crate::ui::editor::{Edited, Editor};
+use crate::ui::terminal::{self, Clipboard};
 use desk::Desk;
 
 const NOTES: &str = "
@@ -143,6 +144,7 @@ fn hand_over(sources: &Sources, report: &str, editing: &Editing) -> Result<(), S
                 },
             )
         },
+        clipboard: Clipboard::of_system(terminal::variable),
         open: &|page| {
             let (browser, page) = (browser.clone(), page.to_string());
             !matches!(within(OPENING, move || browser.open(&page)), Ok(Err(_)))

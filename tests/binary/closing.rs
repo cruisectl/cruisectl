@@ -3,7 +3,8 @@
 //! The real program only waits then if the disk is slow. So the tests here run this
 //! test program itself in a terminal, with the ignored test below.
 
-use std::io::stdin;
+use std::io::{pipe, stdin};
+use std::process::{Command, Stdio};
 use std::time::Duration;
 use std::{fs, thread};
 
@@ -78,4 +79,24 @@ fn a_closed_window_does_not_end_the_work_after_the_ui() {
     ui.signal(Signal::HUP);
 
     until("the work is done", || has(&home, "worked"));
+}
+
+/// Such as when the window of GNU Screen vanishes. It isn't a crash to report.
+#[test]
+fn a_message_that_nobody_can_read_is_no_crash() {
+    let home = Home::new();
+    let wrong = ["--profile", "not a name"];
+    let output = home.run(&wrong);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+
+    let (reader, gone) = pipe().expect("a pipe");
+    drop(reader);
+    let status = Command::new(home.program())
+        .args(wrong)
+        .env_clear()
+        .envs(home.env())
+        .stdin(Stdio::null())
+        .stderr(gone)
+        .status();
+    assert_eq!(status.expect("should run").code(), Some(1));
 }

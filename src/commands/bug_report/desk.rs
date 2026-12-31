@@ -12,7 +12,7 @@ use crate::domain::pr_text::{without_home, without_names_of_homes, without_secre
 use crate::files::create;
 use crate::secrets::{Secret, encoded_forms, redact};
 use crate::ui::editor::Edited;
-use crate::ui::terminal::copy;
+use crate::ui::terminal::Clipboard;
 
 /// Only true before the first choice.
 const NOTHING_YET: &str = "Nothing was sent.";
@@ -38,6 +38,7 @@ pub(super) struct Desk<'a> {
     /// Throws away what was typed until now.
     pub forget_typed: &'a dyn Fn() -> io::Result<()>,
     pub edit: &'a dyn Fn(&str) -> Edited,
+    pub clipboard: Clipboard,
     /// Opens a page. Returns whether that has worked, as far as anybody knows.
     pub open: &'a dyn Fn(&str) -> bool,
 }
@@ -113,7 +114,7 @@ impl Desk<'_> {
     }
 
     fn copy(&mut self, text: &str) -> io::Result<()> {
-        copy(&mut self.output, text)?;
+        self.clipboard.copy(&mut self.output, text)?;
         self.say("Copied. If your terminal doesn't allow that, save the report with s instead.")
     }
 

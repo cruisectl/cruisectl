@@ -36,10 +36,15 @@ pub fn joins_escape(variable: impl Fn(&str) -> Option<String>) -> bool {
     let term = variable("TERM").unwrap_or_default();
     // From a tmux or Screen at the other end of SSH, only `TERM` arrives.
     let is_inside = |name: &str| variable(name).is_some_and(|value| !value.is_empty());
-    ["TMUX", "STY", "SSH_TTY", "SSH_CONNECTION"]
-        .into_iter()
-        .any(is_inside)
+    is_over_ssh(&variable)
+        || ["TMUX", "STY"].into_iter().any(is_inside)
         || ["tmux", "screen"].iter().any(|name| term.starts_with(name))
+}
+
+/// Whether the user sits at another computer.
+pub fn is_over_ssh(variable: impl Fn(&str) -> Option<String>) -> bool {
+    let is_set = |name: &str| variable(name).is_some_and(|value| !value.is_empty());
+    ["SSH_TTY", "SSH_CONNECTION"].into_iter().any(is_set)
 }
 
 /// Such as `de_CH.UTF-8`, `C.utf8` or only `UTF-8` on a Mac.
