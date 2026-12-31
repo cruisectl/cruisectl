@@ -175,3 +175,30 @@ fn who_takes_too_much_memory_together_is_ended() {
         assert_eq!(is_full.load(Ordering::Acquire), is_too_much, "{most}");
     }
 }
+
+/// Only to look.
+#[test]
+fn which_sessions_there_are() {
+    let before: std::collections::HashSet<_> =
+        crate::family::all().expect("all").into_iter().collect();
+    for app in ["TextEdit", "Calculator"] {
+        let said = Command::new("/usr/bin/open").args(["-a", app]).output();
+        println!("open {app}: {said:?}");
+    }
+    let _ = Command::new("/bin/launchctl")
+        .args(["submit", "-l", "made.up.job", "--", "/bin/sleep", "30"])
+        .status();
+    std::thread::sleep(Duration::from_secs(6));
+    for id in crate::family::all().expect("all") {
+        if let Some(id) = rustix::process::Pid::from_raw(id)
+            && let Some(one) = crate::family::Process::of(id)
+        {
+            let is_new = !before.contains(&one.id);
+            println!("new {is_new} {one:?} {:?}", one.name());
+        }
+    }
+    let _ = Command::new("/bin/launchctl")
+        .args(["remove", "made.up.job"])
+        .status();
+    panic!("only to look");
+}
