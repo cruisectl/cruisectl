@@ -182,8 +182,17 @@ fn all_crates_have_the_version_of_the_program() {
     }
 }
 
-fn is_name_of_tests(module: &str) -> bool {
-    module == "tests" || module.ends_with("_tests")
+/// Whether a module or a part of the path of a file is named like tests.
+fn is_name_of_tests(name: &str) -> bool {
+    let mut parts = name.split('/').map(|part| part.trim_end_matches(".rs"));
+    parts.any(|part| part == "tests" || part.ends_with("_tests"))
+}
+
+/// Whether users never get what stands below this line.
+fn is_only_for_tests(line: &str) -> bool {
+    line.starts_with("#[cfg(test)]")
+        || line.starts_with("#[cfg(all(test,")
+        || line.starts_with("#[cfg(any(test, feature = \"testing\"))]")
 }
 
 /// The Rust files in a folder that aren't named like tests, with what is in them.
@@ -203,18 +212,22 @@ fn read_program(folder: &Path, files: &mut Vec<(PathBuf, String)>) {
     }
 }
 
-/// The modules of a file that are named like tests, although the program has them too.
+/// The modules and files that are named like tests, although the program has them too.
 fn misnamed(code: &str) -> Vec<&str> {
     let mut found = Vec::new();
     let mut is_for_tests = false;
+    let mut file = None;
     for line in code.lines().map(str::trim) {
-        if line.starts_with("#[cfg(") && line.contains("test") {
-            is_for_tests = true;
-        } else if !line.starts_with("#[") && !line.starts_with("//") {
+        if line.starts_with("#[") {
+            is_for_tests |= is_only_for_tests(line);
+            let path = line.split_once("path = \"");
+            file = path.and_then(|(_, rest)| rest.split('"').next()).or(file);
+        } else if !line.starts_with("//") {
             let words: Vec<_> = line.split([' ', ';', '{']).collect();
             let module = words.iter().position(|word| *word == "mod");
-            let module = module.and_then(|at| words.get(at + 1));
-            found.extend(module.filter(|name| !is_for_tests && is_name_of_tests(name)));
+            let module = module.and_then(|at| words.get(at + 1)).copied();
+            let names = module.into_iter().chain(file.take());
+            found.extend(names.filter(|name| !is_for_tests && is_name_of_tests(name)));
             is_for_tests = false;
         }
     }
@@ -245,11 +258,21 @@ fn a_part_of_the_program_that_is_named_like_tests_is_found() {
         "#[cfg(test)]\nmod tests;\npub(crate) mod old_tests;",
         "/// Their names.\n#[cfg(unix)]\npub mod old_tests;",
         "mod old_tests {",
+        "#[cfg(not(test))]\nmod old_tests;",
+        "#[cfg(any(test, unix))]\nmod old_tests;",
+        "#[cfg(feature = \"latest\")]\nmod old_tests;",
     ] {
         assert_eq!(misnamed(code), ["old_tests"], "{code}");
     }
+    for file in ["old_tests.rs", "tests/old.rs", "../old/tests.rs"] {
+        let code = format!("#[path = \"{file}\"]\n#[cfg(unix)]\nmod old;");
+        assert_eq!(misnamed(&code), [file], "{code}");
+    }
     for code in [
         "#[cfg(test)]\nmod tests {",
+        "#[cfg(all(test, unix))]\nmod old_tests;",
+        "#[cfg(test)]\n#[path = \"tests/old.rs\"]\nmod old;",
+        "#[path = \"latest.rs\"]\nmod old;",
         "#[cfg(any(test, feature = \"testing\"))]\n#[doc(hidden)]\npub mod old_tests;",
         "#[cfg(test)]\n#[path = \"old_tests.rs\"]\n// Why.\nmod old_tests;",
         "mod latest;",
