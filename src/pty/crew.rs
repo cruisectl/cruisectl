@@ -41,8 +41,8 @@ pub(super) enum Crew {
         leader: Pid,
         held: Arc<Mutex<Held>>,
         has_terminal: bool,
-        /// Those in the session. Others can have left it.
-        known: Vec<Process>,
+        /// Those that we can find from here. That program finds more.
+        family: Family,
     },
     Terminal {
         leader: Pid,
@@ -73,12 +73,12 @@ impl Crew {
         }
     }
 
-    pub fn held(leader: Pid, held: Held, has_terminal: bool) -> Self {
+    pub fn held(leader: Pid, held: Held, mark: OsString, has_terminal: bool) -> Self {
         Self::Held {
             leader,
             held: Arc::new(Mutex::new(held)),
             has_terminal,
-            known: Vec::new(),
+            family: Family::with_session(leader, mark),
         }
     }
 
@@ -105,16 +105,8 @@ impl Crew {
     pub async fn look(&mut self) {
         match self {
             Self::Sandbox { family, .. } => family.look_aside().await,
-            Self::Held {
-                leader,
-                held,
-                known,
-                ..
-            } => {
-                let leader = *leader;
-                if let Ok(found) = spawn_blocking(move || members(leader)).await {
-                    *known = found;
-                }
+            Self::Held { held, family, .. } => {
+                family.look_aside().await;
                 lock(held).look();
             }
             Self::Terminal {
@@ -144,8 +136,8 @@ impl Crew {
         {
             *known = attached(*leader, terminal);
         }
-        if let Self::Held { leader, known, .. } = self {
-            *known = members(*leader);
+        if let Self::Held { family, .. } = self {
+            family.look();
         }
     }
 
@@ -153,11 +145,7 @@ impl Crew {
     /// since.
     pub fn left(&self) -> Vec<Process> {
         match self {
-            Self::Sandbox { family, .. } => family.left(),
-            Self::Held { known, .. } => {
-                let is_left = |one: &&Process| one.now().is_some();
-                known.iter().filter(is_left).copied().collect()
-            }
+            Self::Sandbox { family, .. } | Self::Held { family, .. } => family.left(),
             Self::Terminal {
                 leader,
                 terminal,
@@ -232,7 +220,14 @@ impl Crew {
                 // Without a terminal, `bwrap` gives it a session of its own.
                 is_program && (one.session == id || !has_terminal)
             }
-            Self::Held { leader, .. } => one.id != leader.as_raw_nonzero().get(),
+            Self::Held {
+                leader,
+                has_terminal,
+                ..
+            } => {
+                let id = leader.as_raw_nonzero().get();
+                one.id != id && (one.session == id || !has_terminal)
+            }
             Self::Terminal { .. } => true,
         };
         let first = if self.is_piped() {
@@ -251,16 +246,17 @@ impl Crew {
     pub fn kill(&self) {
         let left = self.left();
         if let Self::Held { leader, held, .. } = self {
-            let held = lock(held);
-            held.end();
-            for one in &left {
-                if one.id == leader.as_raw_nonzero().get() {
-                    // An agent can make it stand still.
-                    one.send(Signal::CONT);
-                } else if held.is_gone() && !held.nobody_is_left() {
-                    // Nobody else ends these any more.
-                    one.send(Signal::KILL);
-                }
+            lock(held).end();
+            // An agent can make its holder stand still again and again, or end it. So whoever
+            // is known here ends from here.
+            let id = leader.as_raw_nonzero().get();
+            let all = parents_first(&left);
+            for one in all.iter().filter(|one| one.id != id) {
+                one.send(Signal::STOP);
+            }
+            self.wake();
+            for one in all.iter().filter(|one| one.id != id) {
+                one.send(Signal::KILL);
             }
             return;
         }
@@ -274,6 +270,24 @@ impl Crew {
         }
         for one in &left {
             self.send(one, Signal::KILL);
+        }
+    }
+
+    /// Lets the holder go on if an agent has made it stand still.
+    pub fn wake(&self) {
+        if let Self::Held {
+            leader,
+            held,
+            family,
+            ..
+        } = self
+            && !lock(held).is_gone()
+        {
+            let id = leader.as_raw_nonzero().get();
+            let holder = family.left().into_iter().find(|one| one.id == id);
+            if let Some(holder) = holder {
+                holder.send(Signal::CONT);
+            }
         }
     }
 
@@ -316,7 +330,46 @@ fn attached(leader: Pid, terminal: &Path) -> Vec<Process> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::net::UnixStream;
+    use std::process::Stdio;
+    use std::time::Instant;
+
+    use super::super::helper::id_of;
     use super::*;
+    use crate::family::fake::{SETSID, Started, in_own_session, process};
+
+    /// This one never does what it is told, as if the agent kept it standing still.
+    #[tokio::test]
+    async fn without_the_help_of_the_holder_all_that_are_known_end() {
+        let stubborn = "sh -c \"trap '' HUP INT TERM; echo \\$\\$; \
+             while :; do kill -STOP $$; done\"";
+        let script = format!("{stubborn} & {SETSID} {stubborn} & wait; sleep 1000");
+        let mut holder = in_own_session(&script);
+        let holder = holder.stdout(Stdio::piped()).stderr(Stdio::null());
+        let mut holder = holder.spawn().expect("start");
+        let id = id_of(holder.id()).expect("an id");
+        let lines = BufReader::new(holder.stdout.take().expect("piped")).lines();
+        let lines: Vec<_> = lines.take(2).map(|line| line.expect("a number")).collect();
+        let mut all = Started(lines.iter().map(|line| process(line)).collect());
+        all.0.push(process(&holder.id().to_string()));
+        let (engine, _silent) = UnixStream::pair().expect("a socket");
+        engine.set_nonblocking(true).expect("a socket");
+        let mut crew = Crew::held(id, Held::played(engine), "NOT=there".into(), false);
+
+        crew.look().await;
+        crew.kill();
+
+        let begun = Instant::now();
+        while all.0[..2].iter().any(Process::is_there) {
+            assert!(begun.elapsed() < Duration::from_secs(20), "they go on");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(all.0[2].is_there(), "the holder ends by itself");
+        assert!(!crew.found_nobody());
+        drop(all);
+        holder.wait().expect("its end");
+    }
 
     #[test]
     fn an_agent_in_a_terminal_has_three_seconds_and_one_that_nobody_watches_has_ten() {

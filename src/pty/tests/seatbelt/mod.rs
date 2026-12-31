@@ -258,7 +258,7 @@ fn the_program_of_the_system_is_named_in_full() {
 /// There, only one of its two safeguards would be left.
 #[test]
 fn a_holder_notices_that_it_is_in_no_sandbox() {
-    assert!(!holder::is_closed_off());
+    assert!(!holder::is_in_sandbox());
 }
 
 /// Real attempts to get out, which only macOS can answer. Programs that watch over a computer
