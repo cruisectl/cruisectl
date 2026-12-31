@@ -69,7 +69,10 @@ async fn a_step_that_we_cut_has_no_answer() {
     let mut job = with_limits(LONG, LONG);
     job.rights = Rights::Read;
     job.shape = Some(serde_json::json!({"type": "object"}));
-    stage.play_only(&format!("cat >/dev/null; cat <<'LINES'\n{plan}\nLINES"));
+    // The shell of macOS needs a folder that it can change for the lines.
+    stage.play_only(&format!(
+        "cat >/dev/null; cd \"$TMPDIR\"; cat <<'LINES'\n{plan}\nLINES"
+    ));
     let end = stage.run(job.clone()).await;
     assert!(
         is_done(&end) && end.answer.is_some(),
@@ -79,7 +82,7 @@ async fn a_step_that_we_cut_has_no_answer() {
     );
 
     stage.play_only(&format!(
-        "trap 'exit 0' INT; cat >/dev/null; cat <<'LINES'\n{plan}\nLINES
+        "trap 'exit 0' INT; cat >/dev/null; cd \"$TMPDIR\"; cat <<'LINES'\n{plan}\nLINES
          while :; do sleep 0.05; done"
     ));
     job.limits.time = Duration::from_secs(2);
