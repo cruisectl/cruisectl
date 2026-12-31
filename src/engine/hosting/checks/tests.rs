@@ -328,6 +328,7 @@ async fn other_settings_make_it_old() {
         "test = \"npm test\"\ncopy_files = [\".env.test\"]\n",
         "test = \"npm test\"\npackage_servers = [\"registry.npmjs.org\"]\n",
         "test = \"npm test\"\nlocal_port = 5432\n",
+        "test = \"npm test\"\nlocalhost_on_macos = true\n",
     ];
     let lab = Lab::new().await;
     lab.run_through().await;

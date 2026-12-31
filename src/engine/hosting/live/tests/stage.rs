@@ -95,7 +95,7 @@ pub struct Now {
     pub notes: Vec<String>,
     pub opens: Result<(), NotOpen>,
     /// What the agent gets there: servers with packages, and folders with programs.
-    pub servers: Vec<String>,
+    pub network: Network,
     pub tools: Vec<PathBuf>,
     /// What comes of the setup. It takes as long as the engine lets it if there is nothing.
     pub prepared: Option<Result<Prepared, Failure>>,
@@ -164,7 +164,7 @@ impl Fake {
             since_main: Ok(None),
             notes: Vec::new(),
             opens: Ok(()),
-            servers: Vec::new(),
+            network: Network::default(),
             tools: Vec::new(),
             prepared: Some(Ok(Prepared::Nothing)),
             lost: None,
@@ -287,10 +287,7 @@ impl LiveFolders for Fake {
                 variables: Vec::new(),
                 most_memory: None,
                 is_copy: false,
-                network: Network {
-                    hosts: now.servers.clone(),
-                    ..Network::default()
-                },
+                network: now.network.clone(),
             },
             commit: commit(),
             notes: now.notes.clone(),
@@ -721,7 +718,7 @@ impl Stage {
         let tools = self.dir.path().join("tools");
         std::fs::create_dir(&tools).expect("folder");
         let mut now = self.fake.now();
-        now.servers = vec!["registry.npmjs.org".into()];
+        now.network.hosts = vec!["registry.npmjs.org".into()];
         now.tools = vec![tools.canonicalize().expect("it is there")];
         lines
     }

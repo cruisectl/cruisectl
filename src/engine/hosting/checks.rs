@@ -555,7 +555,7 @@ fn what_runs(name: &str, of: &RepoConfig) -> String {
 /// All that can change how a run ends. It stays on this computer.
 fn settings_of_run(config: &Config, repo: &RepoConfig) -> String {
     let tools: Vec<&PathBuf> = repo.tools.iter().collect();
-    json!({
+    let mut settings = json!({
         "setup": repo.prepare.setup,
         "setup_minutes": repo.prepare.minutes,
         "copy_files": repo.prepare.files,
@@ -564,9 +564,12 @@ fn settings_of_run(config: &Config, repo: &RepoConfig) -> String {
         "tools": tools,
         "package_servers": repo.network.hosts,
         "local_port": repo.network.local_port,
-        "localhost_on_macos": repo.network.open_localhost,
-    })
-    .to_string()
+    });
+    // Runs that were saved without this line stay as new as they were.
+    if repo.network.open_localhost {
+        settings["localhost_on_macos"] = true.into();
+    }
+    settings.to_string()
 }
 
 /// A run that nobody can compare with now isn't one that says how the repo is.
