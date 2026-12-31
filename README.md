@@ -53,7 +53,7 @@ You can also [work with an agent in a terminal](docs/agent-in-a-terminal.md). Th
 
 ## Install
 
-You need Linux, macOS or [Windows with WSL 2](docs/windows.md), Rust 1.89 or newer and a C compiler. Agents need Linux or WSL 2, and the package `bubblewrap` in version 0.8 or newer. [On macOS](docs/macos.md), everything else works.
+You need Linux, macOS or [Windows with WSL 2](docs/windows.md), Rust 1.89 or newer and a C compiler. On Linux and WSL 2, agents need the package `bubblewrap` in version 0.8 or newer. On macOS, [some of what agents do](docs/macos.md#agents) is missing.
 
 ```
 cargo install --locked --git https://github.com/cruisectl/cruisectl
@@ -87,7 +87,7 @@ nix run github:cruisectl/cruisectl -- --demo
 | Issues | Jira Cloud, and [GitHub Issues in part](docs/github-issues.md) | The rest of GitHub Issues, also with agents, GitLab Issues, Linear |
 | Pull requests and pipelines | GitHub | GitLab |
 | Coding agents | Antigravity CLI, Claude Code, Codex, GitHub Copilot CLI, OpenCode, and local models through OpenCode | |
-| Systems | Linux, Windows with WSL 2, and [macOS without agents](docs/macos.md) | Agents on macOS |
+| Systems | Linux, Windows with WSL 2, and [macOS in part](docs/macos.md) | The rest of the agents on macOS |
 
 ## Contributing
 

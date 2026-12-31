@@ -357,6 +357,31 @@ mod on_macos {
         }
     }
 
+    /// Claude Code then keeps the login of agents in a file, where they find it. This only uses
+    /// a keychain of its own.
+    #[test]
+    #[ignore = "asks for a keychain"]
+    fn a_login_can_be_kept_away_from_the_keychain() {
+        let site = Site::new();
+        let script = site.path("temp/keep.sh");
+        let text = "k=$1; security create-keychain -p made-up \"$k\" &&
+            security add-generic-password -a somebody -s made-up -w made-up \"$k\" && echo kept
+            security delete-keychain \"$k\"; echo in-a-file >\"$1.txt\"";
+        fs::write(&script, text).expect("write");
+        let shows = |name: &str, change: fn(&str) -> String| {
+            let own = site.path("temp").join(name);
+            let command = format!("/bin/sh '{}' '{}'", script.display(), own.display());
+            let mut shell = Command::new("/bin/sh");
+            let output = shell.args(["-c", &change(&command)]).output();
+            let output = output.expect("should run");
+            let file = fs::read_to_string(own.with_extension("txt"));
+            assert_eq!(file.expect("a file"), "in-a-file\n", "{output:?}");
+            String::from_utf8_lossy(&output.stdout).contains("kept")
+        };
+        assert!(shows("outside", str::to_owned), "it proves nothing");
+        assert!(!shows("inside", seatbelt::without_keychain));
+    }
+
     #[test]
     #[ignore = "tries to break out, see above"]
     fn a_program_works_in_its_own_places() {

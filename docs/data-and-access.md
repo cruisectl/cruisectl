@@ -40,7 +40,7 @@ The data folder is open only to your user, but nothing in it is encrypted. It co
 
 ## What agents can read, change and reach
 
-Every agent runs in a sandbox, which needs Linux and bubblewrap. Without a working sandbox, no agent starts. This holds for all of them:
+Every agent runs in a sandbox. On Linux, that needs bubblewrap, and [on macOS](macos.md#agents), some of it is weaker. Without a working sandbox, no agent starts. This holds for all of them:
 
 | | |
 |---|---|

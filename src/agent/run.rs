@@ -210,11 +210,8 @@ impl StepRunner for Runner {
         if stop.is_cancelled() {
             return AgentEnd::only(StepEnd::Stopped);
         }
-        if let Err(why) = self.works_alone() {
-            return AgentEnd::only(StepEnd::Failed { why, again: false });
-        }
         let (ref place, job) = self.with_memory_rule(place, job).await;
-        let step = match step_for(&job, place) {
+        let step = match self.works_alone().and_then(|()| step_for(&job, place)) {
             Ok(step) => step,
             Err(why) => return AgentEnd::only(StepEnd::Failed { why, again: false }),
         };
