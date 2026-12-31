@@ -2,10 +2,10 @@
 //! nothing for that, as macOS.
 //!
 //! This program starts first in the sandbox, and the agent is its child. **A mistake here
-//! could end other programs of the user.** Two things keep it from that, and neither needs the
-//! other: [`Ours`] only picks programs of the agent, and the sandbox refuses signals to all
-//! outside. The holder makes sure of the second one by asking for the engine, which has started
-//! it.
+//! could end other programs of the user.** Two things keep it from that: [`Ours`] only
+//! picks programs of the agent, in all cases but one without the help of the sandbox, and the
+//! sandbox refuses signals to all outside. The holder makes sure of the second one by trying it
+//! with the engine, which has started it.
 //!
 //! Its input is a socket, and the engine has the other end. When that closes, also because
 //! the engine has crashed, everything ends.
@@ -30,7 +30,7 @@ use rustix::process::{
 };
 use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP};
 
-use self::ours::{Found, Ours};
+use self::ours::{Answer, Found, Ours};
 use super::hand_over::{receive, send};
 use super::own_git::OwnGit;
 
@@ -114,17 +114,20 @@ pub fn hold(command: &[OsString]) -> io::Result<i32> {
     Ok(status.code().or(signal).unwrap_or(1))
 }
 
-/// Whether the system refuses a signal to the engine, which belongs to the same user.
+/// Whether the sandbox keeps the engine away from this program, which belongs to the same user.
 pub(super) fn is_in_sandbox() -> bool {
     let engine = getppid();
     // Without the engine, the first program is the parent, and that one never gets a signal.
     engine.is_some_and(|engine| engine != Pid::INIT) && is_closed_off() && getppid() == engine
 }
 
-/// Whether the system refuses a signal to the parent. Once the engine is gone, that says
-/// nothing any more.
+/// Whether the system refuses both to ask about the parent and to send it a signal. Once the
+/// engine is gone, that says nothing any more.
 fn is_closed_off() -> bool {
-    getppid().is_some_and(|parent| test_kill_process(parent) == Err(Errno::PERM))
+    getppid().is_some_and(|parent| {
+        let answer = system::ask(parent.as_raw_nonzero().get());
+        matches!(answer, Answer::Refused) && test_kill_process(parent) == Err(Errno::PERM)
+    })
 }
 
 /// All that the agent has started, and how to end them.
@@ -168,7 +171,7 @@ impl Others {
 
     /// Whether there was nobody for sure who could get it.
     fn signal(&self, signal: Signal) -> io::Result<bool> {
-        // The sandbox can't change any more, but this costs nothing.
+        // `Ours` relies on the sandbox where nothing else speaks for a program.
         if !is_closed_off() {
             return Err(io::Error::other("this isn't a sandbox"));
         }
