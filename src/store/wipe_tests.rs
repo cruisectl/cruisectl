@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use super::cache::ACCOUNT_KIND;
+use super::left_over::{TITLE, board, files_hold, open_next, save_without_account};
 use super::rules::tests::{kept_comments, read};
 use super::sample_tests::{saved_hints, saved_replies, saved_rules, saved_split};
 use super::tests::{entry, meta, story, temp_store};
@@ -14,29 +15,6 @@ use crate::domain::replies::Proposed;
 use crate::domain::review;
 use crate::domain::samples::{alex, pr_id};
 use crate::domain::{Person, Pr, Repo, Run, Story, StoryKey, samples};
-
-pub const TITLE: &str = "A title that nobody else may read";
-
-/// Whether any file in the folder has this text.
-pub fn files_hold(folder: &Path, text: &str) -> bool {
-    let files = fs::read_dir(folder).expect("list");
-    files.map(|file| file.expect("entry").path()).any(|file| {
-        let bytes = fs::read(&file).unwrap_or_default();
-        bytes
-            .windows(text.len())
-            .any(|part| part == text.as_bytes())
-    })
-}
-
-/// Enough for several pages, also of the kind for long texts.
-fn board() -> Vec<Story> {
-    let story = |number: usize| Story {
-        title: TITLE.into(),
-        description: TITLE.repeat(number),
-        ..story(&format!("PAY-{number}"))
-    };
-    (1..200).map(story).collect()
-}
 
 #[test]
 fn nothing_of_a_deleted_board_stays_in_the_files() {
@@ -124,19 +102,6 @@ fn the_next_start_cleans_up_what_is_left() {
     let _store = Store::open(&path).expect("open");
 
     assert!(!files_hold(dir.path(), TITLE));
-}
-
-/// Another migration that empties the cache, as a later version might add it.
-pub fn open_next(path: &Path) -> Store {
-    let next = "DELETE FROM cache WHERE kind <> 'account'";
-    Store::open_with(path, &[MIGRATIONS, &[next]].concat()).expect("upgrade")
-}
-
-/// A database from before the board had an account.
-pub fn save_without_account(path: &Path) {
-    let mut old = Store::open_with(path, &MIGRATIONS[..3]).expect("open");
-    old.replace(&board()).expect("save");
-    old.append_log(&entry("moved")).expect("log");
 }
 
 /// Only an older version can still need it.

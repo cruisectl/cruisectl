@@ -162,7 +162,7 @@ impl Store {
     }
 
     /// The same store, used with this Git.
-    pub(crate) fn with_git(self, git: Git) -> Self {
+    pub fn with_git(self, git: Git) -> Self {
         Self { git, ..self }
     }
 

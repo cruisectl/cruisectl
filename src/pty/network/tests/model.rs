@@ -6,7 +6,7 @@ use tokio::time::{sleep, timeout};
 
 use super::super::proxy::{Listeners, Rules, start};
 use super::*;
-use crate::pty::tests::fake::wait_until;
+use crate::pty::fake::wait_until;
 
 const MODEL: &str = "qwen3:8b";
 /// Long enough for something that must not happen.

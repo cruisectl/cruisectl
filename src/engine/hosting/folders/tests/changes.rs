@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 
 use super::*;
-use crate::agent::tests::noted;
+use crate::agent::made_up::noted;
 use crate::domain::folder_changes::{FolderChanges, WhyLeftOut};
 use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, RowKind};
 use crate::engine::hosting::folders::changes::changes_of;

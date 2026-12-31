@@ -3,11 +3,13 @@
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
+pub use crate::github::living::changes;
+
 use super::make;
 use crate::domain::{Deed, Made, PrId, Sha};
 use crate::github::client::Client;
 use crate::github::error::Failed;
-use crate::github::fake::{Data, Fake, Reply, Seen};
+use crate::github::fake::{Data, Fake, Reply};
 use crate::github::reader::{Hands, Reader};
 use crate::github::tests::start;
 use crate::ports::{Found, Sent};
@@ -98,18 +100,6 @@ async fn look(data: Data, deed: &Deed, sent: &Sent) -> Found {
     let found = super::find(&Reader::new(client.for_user()), deed, sent).await;
     assert!(changes(&fake).is_empty(), "{:?}", changes(&fake));
     found.expect("an answer")
-}
-
-/// All that was sent to change something.
-pub(in crate::github) fn changes(fake: &Fake) -> Vec<Seen> {
-    let is_change = |seen: &Seen| match seen.url.path() {
-        "/graphql" => seen.json()["query"]
-            .as_str()
-            .is_some_and(|text| text.starts_with("mutation")),
-        _ => seen.method != "GET",
-    };
-    let seen = fake.seen().into_iter();
-    seen.filter(is_change).collect()
 }
 
 /// The method and the path of each of them.

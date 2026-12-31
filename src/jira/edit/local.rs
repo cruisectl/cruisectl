@@ -12,7 +12,7 @@ use crate::ports::PortError;
 const POINTS: &str = "points";
 
 /// `issue` looks as Jira sends it, and `screen` has the fields to edit.
-pub(crate) fn open(
+pub fn open(
     issue: &Value,
     screen: &Value,
     people: &[Choice],
@@ -24,10 +24,7 @@ pub(crate) fn open(
 }
 
 /// The issue after the change, if it was made.
-pub(crate) fn edit(
-    issue: &Value,
-    change: &StoryChange,
-) -> Result<(Option<Value>, Changed), PortError> {
+pub fn edit(issue: &Value, change: &StoryChange) -> Result<(Option<Value>, Changed), PortError> {
     let now = Now::new(issue, Some(POINTS))?;
     let plan = match plan(change, &now)? {
         Planned::Go(plan) => plan,
@@ -51,7 +48,7 @@ pub(crate) fn edit(
     Ok((Some(issue), Changed::Saved(Box::new(saved))))
 }
 
-pub(crate) fn find(issue: &Value, change: &StoryChange) -> Result<Landed, PortError> {
+pub fn find(issue: &Value, change: &StoryChange) -> Result<Landed, PortError> {
     landed(change, &Now::new(issue, Some(POINTS))?)
 }
 

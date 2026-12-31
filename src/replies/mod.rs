@@ -24,8 +24,11 @@ mod fixed;
 mod job;
 mod material;
 
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod samples;
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;
 
 use crate::ai::Job;
 use crate::domain::replies::{AskedThread, Replies, ReplyGap};

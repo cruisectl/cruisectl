@@ -10,13 +10,13 @@ use tokio::task::JoinHandle;
 use tokio::time::{advance, pause, resume, timeout};
 
 use super::*;
-use crate::agent::tests::with_login;
+use crate::agent::made_up::with_login;
 use crate::domain::fixtures::key;
 use crate::domain::work::{HandOver, OwnWords, Phase, Step, WorkId, WorkRequest, WorkView};
 use crate::domain::{AgentAnswer, AgentOffer, AgentRequest, RepoChecks, Snapshot};
 use crate::engine::hosting::folders::tests::Site;
-use crate::git::tests::world::{environment as made_up, git_in, has_sandbox};
-use crate::github::tests::Living;
+use crate::git::world::{environment as made_up, git_in, has_sandbox};
+use crate::github::living::Living;
 use crate::ports::Ports;
 use crate::protocol::ActionOutcome;
 use crate::store::{StepPart, Store};

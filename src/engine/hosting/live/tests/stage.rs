@@ -411,12 +411,15 @@ fn after(unclear: &[Sha]) -> String {
         .collect()
 }
 
+/// The agents that it plays.
+struct Agents(Arc<Fake>);
+
 #[async_trait]
-impl LiveAgents for Arc<Fake> {
+impl LiveAgents for Agents {
     async fn open(&self, place: &AgentPlace, job: LiveJob) -> Result<Opened, NotOpened> {
-        self.note("login");
-        self.jobs.lock().expect("no panic").push(job);
-        let mut now = self.now();
+        self.0.note("login");
+        self.0.jobs.lock().expect("no panic").push(job);
+        let mut now = self.0.now();
         if let Some(meanwhile) = now.meanwhile.take() {
             meanwhile();
         }
@@ -437,12 +440,12 @@ impl LiveAgents for Arc<Fake> {
         };
         Ok(Opened {
             launch,
-            login: Box::new(FakeLogin(self.clone())),
+            login: Box::new(FakeLogin(self.0.clone())),
         })
     }
 
     async fn look_for_model(&self, name: &str) -> Result<LocalModel, LocalError> {
-        let found = self.now().models.get(name).cloned();
+        let found = self.0.now().models.get(name).cloned();
         match found {
             Some(found) => found,
             None => std::future::pending().await,
@@ -450,13 +453,13 @@ impl LiveAgents for Arc<Fake> {
     }
 
     fn needs(&self, program: Program, _: Option<&str>) -> Option<String> {
-        let lacks = self.now().lacks_login == Some(program);
+        let lacks = self.0.now().lacks_login == Some(program);
         lacks.then(|| format!("{} needs a key.", program.name()))
     }
 
     fn installed(&self) -> Vec<Program> {
-        self.program_looks.fetch_add(1, Ordering::Relaxed);
-        let installed = self.now().installed.clone();
+        self.0.program_looks.fetch_add(1, Ordering::Relaxed);
+        let installed = self.0.now().installed.clone();
         installed.unwrap_or_else(|| {
             // Far longer than anybody waits for it.
             std::thread::sleep(Duration::from_secs(10));
@@ -632,7 +635,7 @@ impl Stage {
     }
 
     pub fn live(&self) -> Live {
-        let agents = Arc::new(self.fake.clone());
+        let agents = Arc::new(Agents(self.fake.clone()));
         let mut live = Live::new(self.fake.clone(), agents, self.dir.path());
         live.pause = Duration::from_millis(10);
         live

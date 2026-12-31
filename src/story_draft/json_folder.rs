@@ -171,7 +171,7 @@ impl JsonFolder {
 
     /// Ends once one more than now waits for the disk, for longer than anyone waits
     /// for it.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn until_too_late(&self) -> impl Future<Output = ()> + use<> {
         let order = self.order.clone();
         // At once, not when somebody polls it: the next one can be there by then.

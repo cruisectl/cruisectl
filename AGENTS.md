@@ -21,6 +21,7 @@ One program, two processes. The engine in the background owns all state and talk
 |---|---|
 | `src/domain` | Types and rules. No I/O, no clock |
 | `src/rules.rs` | Makes `src/domain`, `src/clean.rs` and `src/columns.rs` a crate of its own, `crates/domain` |
+| `src/below_engine.rs` | Makes everything that the engine stands on a crate of its own, `crates/services`: the folders below it in [the table of layers](docs/architecture.md#which-part-may-use-which), without the rules |
 | `crates/weakened` | Notices when a change weakens the tests or checks. A crate of its own, used as `domain::weakened` |
 | `src/engine` | Syncs, applies actions and undoes them |
 | `src/protocol` | Messages between the UI and the engine |
@@ -45,7 +46,7 @@ One program, two processes. The engine in the background owns all state and talk
 | `src/cli.rs`, `src/paths.rs`, `src/files.rs` | Arguments. Profiles and their folders. Files that only the user can read |
 | `src/family.rs`, `src/blocking.rs` | Processes that a program started. Calls that may hang |
 | `src/pandoc.rs` | Makes a PowerPoint file of the slides for a demo |
-| `src/clock.rs`, `src/columns.rs`, `src/host_names.rs` | Time that passed. The width of a text. Host names, and which addresses belong to the internet |
+| `src/clock.rs`, `src/columns.rs`, `src/host_names.rs`, `src/service.rs` | Time that passed. The width of a text. Host names, and which addresses belong to the internet. What cruisectl logs in to |
 
 ## Rules
 

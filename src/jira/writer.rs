@@ -43,7 +43,7 @@ impl Rounds {
 }
 
 /// Makes one change.
-pub(crate) struct Writer<'a> {
+pub struct Writer<'a> {
     pub(super) client: &'a Client,
     /// The ID of the user.
     pub(super) me: &'a str,

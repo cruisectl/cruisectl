@@ -15,7 +15,6 @@ use uuid::Uuid;
 pub use frame::{FrameError, MAX_FRAME, read_frame, write_frame};
 pub use terminal::{HISTORY_PAGE, Input, MAX_INPUT, Signal};
 
-use crate::cli::Service;
 use crate::domain::half_merge::{MergeAt, MergeEnd, MergeEnded};
 use crate::domain::put_aside::{AsideDeletion, AsideId, AsideMark, PutBack};
 use crate::domain::repo_check::RepoRequest;
@@ -26,6 +25,7 @@ use crate::domain::{
     PostAnswer, PostRequest, PrId, ReviewDraft, Sha, Snapshot, SprintAnswer, SprintRequest,
     StoryAnswer, StoryDetails, StoryKey, StoryRequest, Subject, TextRef, Unread,
 };
+use crate::service::Service;
 use crate::terminal::{Changes, Colors, Page, Size};
 
 /// Differs whenever another message changes shape. It comes from the stored sample

@@ -20,7 +20,7 @@ const LONGEST_NAME: usize = 32;
 
 /// One process. The time of its start tells it from a later one with its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Process {
+pub struct Process {
     pub id: i32,
     pub parent: i32,
     pub session: i32,
@@ -251,8 +251,9 @@ pub(crate) fn processes() -> Vec<Process> {
 }
 
 /// Programs, and a computer on which searches are slow.
-#[cfg(test)]
-pub(crate) mod fake {
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod fake {
     use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
     use std::sync::mpsc::{Sender, channel};
     use std::thread;

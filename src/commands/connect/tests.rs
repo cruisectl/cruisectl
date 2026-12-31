@@ -20,7 +20,7 @@ use super::super::tests::{Outcome, World};
 use super::*;
 use crate::jira::fake::{Reply, SITE};
 use crate::paths::Paths;
-use crate::secrets::tests::MemoryStore;
+use crate::secrets::fake::MemoryStore;
 
 const JIRA: &str = "[jira]\nsite = \"example.atlassian.net\"\nemail = \"alex@example.com\"\n";
 const BOARDS: &str = "/rest/agile/1.0/board";

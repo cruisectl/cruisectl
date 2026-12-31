@@ -47,13 +47,13 @@ impl Order {
         Ok(())
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn hold(&self) -> std::sync::MutexGuard<'_, HashMap<Uuid, u64>> {
         self.done.lock().expect("a lock")
     }
 
     /// The same until this is dropped, for a test that awaits something meanwhile.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn hang(&self) -> std::sync::mpsc::Sender<()> {
         let (release, released) = std::sync::mpsc::channel();
         let (begin, begun) = std::sync::mpsc::channel();
@@ -69,7 +69,7 @@ impl Order {
     }
 
     /// How many have come so far.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn count(&self) -> u64 {
         self.numbers.load(Ordering::Relaxed)
     }

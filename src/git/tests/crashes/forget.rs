@@ -5,7 +5,7 @@ use std::fs;
 use super::{ALL, FILES, LEAST, MOST, SOME, in_conflict, stops};
 use crate::git::tests::finish::{agent_merges, merged_by};
 use crate::git::tests::story::Story;
-use crate::git::tests::world::has_sandbox;
+use crate::git::world::has_sandbox;
 use crate::git::{GitError, Refused};
 
 /// An undo is short.

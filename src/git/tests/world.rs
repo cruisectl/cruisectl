@@ -105,7 +105,8 @@ impl World {
 
     /// Links the repo as it is now, for a user with more variables or less
     /// patience.
-    pub async fn link_with(&mut self, more: &[(&str, &OsStr)], times: Times) {
+    #[cfg(test)]
+    pub(crate) async fn link_with(&mut self, more: &[(&str, &OsStr)], times: Times) {
         let git = Git::with_environment(environment(&self.root, more), times);
         self.git = git.await.expect("git");
         self.link().await;

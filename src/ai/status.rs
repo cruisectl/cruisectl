@@ -60,7 +60,7 @@ pub async fn status(host: &Host, choice: &Choice) -> Status {
 /// How to ask for the version without a [`Host`], since that needs a folder: the
 /// arguments, and all variables that the program may see. They are the same as
 /// elsewhere, so it looks for no update and writes no log.
-pub(crate) fn version_question(
+pub fn version_question(
     program: Program,
     environment: &Environment,
 ) -> (Vec<String>, Vec<(OsString, OsString)>) {

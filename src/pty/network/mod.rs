@@ -137,5 +137,8 @@ impl Refusals {
     }
 }
 
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
+pub mod made_up;
 #[cfg(test)]
 pub(crate) mod tests;

@@ -11,7 +11,7 @@ use std::path::Path;
 use super::{MIGRATIONS, suffixed};
 
 /// The version that this program makes.
-pub(crate) const NEWEST: usize = MIGRATIONS.len();
+pub const NEWEST: usize = MIGRATIONS.len();
 
 const MAGIC: &[u8] = b"SQLite format 3\0";
 const HEADER: usize = 100;
@@ -24,7 +24,7 @@ const WAL_HEADER: usize = 32;
 const PART_HEADER: usize = 24;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Look {
+pub enum Look {
     Missing,
     /// Without a single byte.
     Empty,
@@ -35,7 +35,7 @@ pub(crate) enum Look {
     CutOff(u32),
 }
 
-pub(crate) fn look(database: &Path) -> io::Result<Look> {
+pub fn look(database: &Path) -> io::Result<Look> {
     // First what is beside it: from there it moves into the file.
     let newer = version_beside(database)?;
     let file = match File::open(database) {

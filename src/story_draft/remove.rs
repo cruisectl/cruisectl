@@ -118,7 +118,7 @@ impl DraftStore {
     ///
     /// Blocks like [`DraftStore::save`].
     pub fn remove(&self, draft: &Draft) -> Result<Removal, DraftError> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         while self.keeps_all.load(std::sync::atomic::Ordering::SeqCst) {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }

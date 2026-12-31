@@ -6,7 +6,7 @@ use crate::ai::{Choice, Program};
 use crate::domain::pr_text::KnownLogins;
 use crate::domain::samples::details;
 use crate::domain::work::Conversation;
-use crate::pty::tests::fake::{finish, wait_until};
+use crate::pty::fake::{finish, wait_until};
 use crate::pty::{self, Launch, Limits, Running};
 use serde_json::{Value, json};
 

@@ -16,26 +16,26 @@ use super::{Reply, Seen};
 const MOST_ENTRIES: usize = 20;
 
 #[derive(Clone)]
-pub(crate) struct Activity {
+pub struct Activity {
     /// The one of the account, in which Jira reads the dates of a search.
-    pub(crate) zone: TimeZone,
+    pub zone: TimeZone,
     /// Whether every page of changes names a next one.
-    pub(crate) is_endless: bool,
+    pub is_endless: bool,
     /// Whether a page of changes repeats the last one of the page before.
-    pub(crate) repeats: bool,
+    pub repeats: bool,
     /// Whether the times of changes are texts, as the documentation says. The
     /// real Jira sends milliseconds.
-    pub(crate) has_texts: bool,
+    pub has_texts: bool,
     /// What the search for all stories that changed answers first.
-    pub(crate) once: VecDeque<Reply>,
+    pub once: VecDeque<Reply>,
     /// What a search answers instead whose query starts like this.
-    pub(crate) for_mine: Option<(&'static str, Reply)>,
+    pub for_mine: Option<(&'static str, Reply)>,
     /// What a search answers that also wants comments and logged time.
-    pub(crate) for_entries: Option<Reply>,
+    pub for_entries: Option<Reply>,
 }
 
 impl Activity {
-    pub(super) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             zone: TimeZone::UTC,
             is_endless: false,
@@ -53,7 +53,7 @@ fn is_status(items: &[Value]) -> bool {
 }
 
 impl Data {
-    pub(super) fn answer_activity(&mut self, seen: &Seen) -> Option<Reply> {
+    pub fn answer_activity(&mut self, seen: &Seen) -> Option<Reply> {
         match (seen.method.as_str(), seen.url.path()) {
             ("POST", "/rest/api/3/changelog/bulkfetch") => Some(self.changes(seen)),
             ("POST", "/rest/api/3/search/jql") => self.search_for_activity(seen),

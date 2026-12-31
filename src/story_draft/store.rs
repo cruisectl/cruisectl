@@ -49,21 +49,21 @@ pub struct DraftStore {
     /// How long one change of others may take.
     patience: Duration,
     /// How many seconds the clock runs ahead.
-    #[cfg(test)]
-    pub(crate) ahead: std::sync::Arc<std::sync::atomic::AtomicI64>,
+    #[cfg(any(test, feature = "testing"))]
+    pub ahead: std::sync::Arc<std::sync::atomic::AtomicI64>,
     /// How many seconds pass whenever someone looks at the clock.
-    #[cfg(test)]
-    pub(crate) pace: std::sync::Arc<std::sync::atomic::AtomicI64>,
+    #[cfg(any(test, feature = "testing"))]
+    pub pace: std::sync::Arc<std::sync::atomic::AtomicI64>,
     /// If a test sets this to 1, the next save waits until it's 0 again. With 2,
     /// it is the one after that.
-    #[cfg(test)]
-    pub(crate) held: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    #[cfg(any(test, feature = "testing"))]
+    pub held: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     /// Whether a save waits because of that.
-    #[cfg(test)]
-    pub(crate) is_waiting: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(any(test, feature = "testing"))]
+    pub is_waiting: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Removals wait as long as a test has this on.
-    #[cfg(test)]
-    pub(crate) keeps_all: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(any(test, feature = "testing"))]
+    pub keeps_all: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// What a save needs from the computer, so that tests can let it fail.
@@ -171,15 +171,15 @@ impl DraftStore {
                 now: Timestamp::now,
             },
             patience: PATIENCE,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             ahead: std::sync::Arc::default(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             pace: std::sync::Arc::default(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             held: std::sync::Arc::default(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             is_waiting: std::sync::Arc::default(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             keeps_all: std::sync::Arc::default(),
         }
     }
@@ -210,7 +210,7 @@ impl DraftStore {
     /// The time that counts for the tries of a draft.
     pub fn now(&self) -> Timestamp {
         let now = (self.disk.now)();
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         let now = {
             use std::sync::atomic::Ordering::Relaxed;
             let ahead = self.ahead.fetch_add(self.pace.load(Relaxed), Relaxed);
@@ -233,7 +233,7 @@ impl DraftStore {
     /// Blocks while others change drafts, see [`Wait`]. After an error the old
     /// draft is still there. After a panic, save the same draft again.
     pub fn save(&self, draft: &Draft) -> Result<Saved, DraftError> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         self.wait_for_test();
         if draft.is_to_be_sent() {
             draft.text_to_send().map_err(DraftError::Problem)?;
@@ -249,7 +249,7 @@ impl DraftStore {
         Ok(saved)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     fn wait_for_test(&self) {
         use std::sync::atomic::Ordering::SeqCst;
         if self.held.load(SeqCst) > 1 {

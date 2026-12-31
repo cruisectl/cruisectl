@@ -15,33 +15,33 @@ const PROJECT: &str = "/rest/api/3/issue/createmeta/PAY/issuetypes";
 
 /// What a project wants for new stories.
 #[derive(Clone)]
-pub(crate) struct Forms {
-    pub(crate) kinds: Vec<Value>,
+pub struct Forms {
+    pub kinds: Vec<Value>,
     /// By the ID of the work type.
-    pub(crate) fields: HashMap<&'static str, Vec<Value>>,
+    pub fields: HashMap<&'static str, Vec<Value>>,
     /// Whether the search doesn't know new stories yet.
-    pub(crate) hides_new: bool,
+    pub hides_new: bool,
     /// How long a board doesn't know a new story, which Jira's documentation doesn't
     /// tell.
-    pub(crate) board_lag: SignedDuration,
+    pub board_lag: SignedDuration,
     /// The fields that the edit screen of a story shows.
-    pub(crate) screen: Vec<Value>,
+    pub screen: Vec<Value>,
     /// So many answers still have the changelog without its newest entry.
-    pub(crate) old_history: Cell<usize>,
+    pub old_history: Cell<usize>,
     /// The kinds of links between stories. `None` if links are turned off.
-    pub(crate) link_types: Option<Value>,
+    pub link_types: Option<Value>,
     /// How many entries the changelogs have got.
-    pub(super) entries: u64,
+    pub entries: u64,
 }
 
 /// A field of a form.
-pub(crate) fn field(id: &str, name: &str, required: bool, schema: &Value) -> Value {
+pub fn field(id: &str, name: &str, required: bool, schema: &Value) -> Value {
     json!({"fieldId": id, "key": id, "name": name, "required": required,
            "hasDefaultValue": false, "schema": schema, "operations": ["set"]})
 }
 
 impl Forms {
-    pub(super) fn new() -> Self {
+    pub fn new() -> Self {
         let kind = |id: &str, name: &str, subtask: bool, level: i64| json!({"id": id, "name": name, "subtask": subtask, "hierarchyLevel": level});
         let plain = || {
             vec![
@@ -101,13 +101,13 @@ impl Forms {
 
 impl Data {
     /// Adds a field to the form for stories.
-    pub(crate) fn want(&mut self, field: Value) {
+    pub fn want(&mut self, field: Value) {
         let story = self.forms.fields.get_mut("10001");
         story.expect("the form").push(field);
     }
 
     /// Answers what is about new stories.
-    pub(super) fn answer_new(&mut self, seen: &Seen) -> Option<Reply> {
+    pub fn answer_new(&mut self, seen: &Seen) -> Option<Reply> {
         let path = seen.url.path();
         if let Some(part) = path.strip_prefix(PROJECT).filter(|_| seen.method == "GET") {
             return Some(match part.strip_prefix('/') {
@@ -245,7 +245,7 @@ impl Data {
     }
 
     /// Whether the board doesn't know this story yet.
-    pub(super) fn is_too_new(&self, issue: &Issue) -> bool {
+    pub fn is_too_new(&self, issue: &Issue) -> bool {
         let age = self.clock.now().duration_since(issue.created);
         !issue.properties.is_empty() && age < self.forms.board_lag
     }
@@ -316,7 +316,7 @@ impl Data {
     }
 }
 
-pub(super) fn unknown_to_the_board(issue: &Issue) -> Reply {
+pub fn unknown_to_the_board(issue: &Issue) -> Reply {
     let key = &issue.key;
     let text = format!("Issue '{key}' does not exist on the board 'PAY board'");
     Reply::error(400, &text)

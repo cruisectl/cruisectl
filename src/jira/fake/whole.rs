@@ -10,12 +10,12 @@ const ISSUE: &str = "/rest/api/3/issue/";
 
 impl Data {
     /// Gives PAY-`number` these comments, oldest first.
-    pub(crate) fn comment(&mut self, number: u64, comments: Vec<Value>) {
+    pub fn comment(&mut self, number: u64, comments: Vec<Value>) {
         self.comments.insert(10_000 + number, comments);
     }
 
     /// `None` if the request is about something else.
-    pub(super) fn whole(&self, seen: &Seen) -> Option<Reply> {
+    pub fn whole(&self, seen: &Seen) -> Option<Reply> {
         let part = seen.url.path().strip_prefix(ISSUE)?;
         let (name, is_thread) = match part.strip_suffix("/comment") {
             Some(name) => (name, true),

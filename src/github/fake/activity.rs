@@ -12,21 +12,21 @@ const MOST: usize = 100;
 
 /// A repo with what was done in it.
 #[derive(Clone, Default)]
-pub(crate) struct Repo {
+pub struct Repo {
     /// Those that the user has to do with.
-    pub(crate) mine: Vec<Value>,
-    pub(crate) merged: Vec<Value>,
+    pub mine: Vec<Value>,
+    pub merged: Vec<Value>,
     /// Commits on the default branch, the newest first.
-    pub(crate) commits: Vec<Value>,
-    pub(crate) deployments: Vec<Value>,
+    pub commits: Vec<Value>,
+    pub deployments: Vec<Value>,
     /// The name of today, if it had another one before.
-    pub(crate) renamed: Option<String>,
+    pub renamed: Option<String>,
     /// Parts that GitHub refuses, as pairs of the name of the question and a path.
-    pub(crate) refused: Vec<(&'static str, &'static str)>,
+    pub refused: Vec<(&'static str, &'static str)>,
 }
 
 /// These repos, and all others don't exist.
-pub(crate) fn with_repos(data: Data, repos: &[(&str, Repo)]) -> Data {
+pub fn with_repos(data: Data, repos: &[(&str, Repo)]) -> Data {
     let repos: BTreeMap<String, Repo> = repos
         .iter()
         .map(|(name, repo)| (name.to_string(), repo.clone()))

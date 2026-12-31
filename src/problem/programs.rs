@@ -14,11 +14,11 @@ use tokio::time::{Instant, timeout, timeout_at};
 use super::{Part, Sources, Started, Words};
 use crate::agent::{agent_programs, has_login};
 use crate::ai::{Environment, Program, Version, version_question};
-use crate::cli::Service;
 use crate::pandoc::PandocVersion;
 use crate::paths::find_bwrap;
 use crate::pty::watch_exit;
 use crate::secrets::{from_env, variable};
+use crate::service::Service;
 
 pub(super) const TITLE: &str = "Programs and logins";
 /// For all of them together, since they run at the same time.

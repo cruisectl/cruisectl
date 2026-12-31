@@ -286,8 +286,8 @@ impl Program for OpenCode {
 }
 
 /// The answer in this last message, for the tests of those who make the forms.
-#[cfg(test)]
-pub(crate) fn opencode_answer(text: &str, shape: &Value) -> Result<Value, String> {
+#[cfg(any(test, feature = "testing"))]
+pub fn opencode_answer(text: &str, shape: &Value) -> Result<Value, String> {
     answer::check(text, shape)
 }
 

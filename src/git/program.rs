@@ -177,8 +177,8 @@ impl Git {
         self.inside.is_some()
     }
 
-    #[cfg(test)]
-    pub(crate) fn without_sandbox(mut self) -> Self {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn without_sandbox(mut self) -> Self {
         self.inside = None;
         self
     }
@@ -269,7 +269,7 @@ impl Git {
     pub(super) async fn answer(&self, call: &Call) -> Result<Output, GitError> {
         let start = Instant::now();
         loop {
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             super::stops::here().await;
             let limits = Limits {
                 time: call.time.unwrap_or(if call.is_long {

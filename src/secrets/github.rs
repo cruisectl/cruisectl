@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::{Secret, SecretError, choose};
-use crate::cli::Service;
+use crate::service::Service;
 
 /// What there is for a host.
 #[derive(Debug)]
@@ -27,7 +27,7 @@ struct Entry<'a> {
     token: Cow<'a, str>,
 }
 
-pub(crate) fn entry(host: &str, token: &Secret) -> Secret {
+pub fn entry(host: &str, token: &Secret) -> Secret {
     let entry = Entry {
         host: host.into(),
         token: token.expose().into(),

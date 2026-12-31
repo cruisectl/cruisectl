@@ -92,8 +92,8 @@ impl LoginValues {
     }
 
     /// A made-up one.
-    #[cfg(test)]
-    pub(crate) fn of(value: &str) -> Self {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn of(value: &str) -> Self {
         one(value).expect("it looks like a real one")
     }
 }

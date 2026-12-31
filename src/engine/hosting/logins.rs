@@ -23,7 +23,7 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use crate::agent::tests::with_login;
+    use crate::agent::made_up::with_login;
 
     /// Such as after a crash. Nobody knows when the next agent of that program starts.
     #[tokio::test]

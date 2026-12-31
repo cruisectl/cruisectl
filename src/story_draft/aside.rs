@@ -29,7 +29,7 @@ impl EditorFiles {
     /// `None` if one of them isn't as it was read. Then all of them stay.
     pub fn set_aside(&self, known: &[KnownText]) -> io::Result<Option<Vec<Aside>>> {
         let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         self.save_as_an_editor();
         let mut all = Vec::new();
         for text in known {
@@ -149,14 +149,14 @@ impl EditorFiles {
                 // Its lock holds until the text is there too.
                 let mut note = self.create_note(new)?;
                 io::copy(&mut about, &mut note)?;
-                #[cfg(test)]
+                #[cfg(any(test, feature = "testing"))]
                 self.let_others_work()?;
                 fs::rename(aside, self.path(new, TEXT))
             }
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     fn save_as_an_editor(&self) {
         let next = self.just_before.lock().expect("lock").take();
         if let Some((path, text)) = next {

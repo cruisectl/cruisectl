@@ -8,16 +8,16 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use super::*;
-use crate::blocking::tests::{HANGS, hang, slow_down};
+use crate::blocking::hanging::{HANGS, hang, slow_down};
 use crate::domain::PrId;
 use crate::domain::samples::deeds;
 use crate::engine::settings_file::SOON;
 use crate::github::fake::{API, Data, Fake, Reply};
-use crate::github::tests::{no_gh, node, web};
+use crate::github::made_up::{no_gh, node, web};
 use crate::github::{Gh, connect_as};
 use crate::secrets::SecretStore;
+use crate::secrets::fake::MemoryStore;
 use crate::secrets::github::entry;
-use crate::secrets::tests::MemoryStore;
 
 pub(in crate::engine) const TOKEN: &str = "ghp_made-up-by-alex";
 const ALEX: &str = "101";

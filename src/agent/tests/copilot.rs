@@ -10,7 +10,7 @@ use super::results::{is_refused, knows, new_runner};
 use super::*;
 use crate::ai::{Choice, Program};
 use crate::domain::work::LimitKind;
-use crate::pty::tests::fake::{SECRET, finish, read_until};
+use crate::pty::fake::{SECRET, finish, read_until};
 use crate::pty::{self, Limits, start_piped};
 
 const TOKEN: &str = "github_pat_made0up0token0123456789";

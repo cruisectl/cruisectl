@@ -17,100 +17,100 @@ use crate::domain::ON_BOARD;
 
 /// The time in this Jira and on the computer of the user.
 #[derive(Clone)]
-pub(crate) struct TestClock {
+pub struct TestClock {
     start: Instant,
     slept: Arc<Mutex<Duration>>,
 }
 
 impl TestClock {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             start: Instant::now(),
             slept: Arc::default(),
         }
     }
 
-    pub(crate) fn now(&self) -> Timestamp {
+    pub fn now(&self) -> Timestamp {
         let start: Timestamp = "2026-12-22T09:00:00Z".parse().expect("a time");
         start + self.running()
     }
 
     /// The time since some moment, as the computer counts it.
-    pub(crate) fn running(&self) -> Duration {
+    pub fn running(&self) -> Duration {
         self.start.elapsed() + *self.slept.lock().expect("lock")
     }
 
     /// Lets time pass that the clock of Tokio doesn't notice.
-    pub(crate) fn sleep(&self, time: Duration) {
+    pub fn sleep(&self, time: Duration) {
         *self.slept.lock().expect("lock") += time;
     }
 }
 
 #[derive(Clone)]
-pub(crate) struct Issue {
-    pub(crate) id: u64,
-    pub(crate) key: String,
-    pub(crate) sprint: Option<u64>,
-    pub(crate) fields: Value,
-    pub(crate) updated: Timestamp,
-    pub(crate) created: Timestamp,
-    pub(crate) properties: serde_json::Map<String, Value>,
+pub struct Issue {
+    pub id: u64,
+    pub key: String,
+    pub sprint: Option<u64>,
+    pub fields: Value,
+    pub updated: Timestamp,
+    pub created: Timestamp,
+    pub properties: serde_json::Map<String, Value>,
     /// The entries of its changelog.
-    pub(crate) history: Vec<Value>,
+    pub history: Vec<Value>,
     /// How many older ones an answer leaves out.
-    pub(crate) older_history: usize,
+    pub older_history: usize,
 }
 
 /// One board with its stories.
 #[derive(Clone)]
-pub(crate) struct Data {
-    pub(crate) board: u64,
+pub struct Data {
+    pub board: u64,
     /// `scrum`, `kanban` or `simple`.
-    pub(crate) kind: &'static str,
+    pub kind: &'static str,
     /// What is turned on. Only a `simple` board, of a team-managed project, tells.
-    pub(crate) features: Vec<&'static str>,
+    pub features: Vec<&'static str>,
     /// The projects that the filter of the board lets through.
-    pub(crate) projects: Vec<&'static str>,
-    pub(crate) columns: Value,
+    pub projects: Vec<&'static str>,
+    pub columns: Value,
     /// The work types of the project PAY with all statuses of their workflows.
-    pub(crate) kinds: Value,
+    pub kinds: Value,
     /// How Jira counts for the limits of the columns.
-    pub(crate) constraint: &'static str,
-    pub(crate) estimation: Value,
-    pub(crate) sprints: Vec<Value>,
+    pub constraint: &'static str,
+    pub estimation: Value,
+    pub sprints: Vec<Value>,
     /// In rank order.
-    pub(crate) issues: Vec<Issue>,
+    pub issues: Vec<Issue>,
     /// The lists still show this, except for stories that are named.
-    pub(crate) lagging: Option<Vec<Issue>>,
+    pub lagging: Option<Vec<Issue>>,
     /// By the ID of the story, oldest first.
-    pub(crate) comments: HashMap<u64, Vec<Value>>,
-    pub(crate) can_see: bool,
+    pub comments: HashMap<u64, Vec<Value>>,
+    pub can_see: bool,
     /// Names of permissions that the user lacks.
-    pub(crate) denied: Vec<&'static str>,
+    pub denied: Vec<&'static str>,
     /// The same for single projects.
-    pub(crate) denied_in: Vec<(&'static str, &'static str)>,
+    pub denied_in: Vec<(&'static str, &'static str)>,
     /// The most stories on a page, whatever was asked for.
-    pub(crate) page: usize,
+    pub page: usize,
     /// Answers for paths that don't work.
-    pub(crate) broken: HashMap<String, Reply>,
+    pub broken: HashMap<String, Reply>,
     /// How long the usual answers for these paths take.
-    pub(crate) slow: HashMap<String, Duration>,
+    pub slow: HashMap<String, Duration>,
     /// Answers that are given once each, before all others.
-    pub(crate) once: HashMap<String, VecDeque<Reply>>,
+    pub once: HashMap<String, VecDeque<Reply>>,
     /// Whether the lists of IDs come with keys.
-    pub(crate) ids_have_keys: bool,
-    pub(crate) clock: TestClock,
-    pub(crate) writes: Writes,
-    pub(crate) forms: Forms,
-    pub(crate) posts: Posts,
-    pub(crate) activity: Activity,
+    pub ids_have_keys: bool,
+    pub clock: TestClock,
+    pub writes: Writes,
+    pub forms: Forms,
+    pub posts: Posts,
+    pub activity: Activity,
 }
 
 impl Data {
     /// A scrum board with an active sprint 1, a future sprint 2, and the
     /// stories 10001 (PAY-1) to 10004: two in sprint 1, one in sprint 2, one
     /// in the backlog.
-    pub(crate) fn scrum() -> Self {
+    pub fn scrum() -> Self {
         let mut data = Self {
             board: 7,
             kind: "scrum",
@@ -164,7 +164,7 @@ impl Data {
 
     /// The same stories on a board without sprints, of a company-managed project.
     /// Its backlog is off, but its column is always named, without a status.
-    pub(crate) fn kanban() -> Self {
+    pub fn kanban() -> Self {
         let mut data = Self {
             kind: "kanban",
             estimation: Value::Null,
@@ -180,7 +180,7 @@ impl Data {
     }
 
     /// The same with a backlog, which has PAY-3 and PAY-4. A status leads there.
-    pub(crate) fn kanban_with_backlog() -> Self {
+    pub fn kanban_with_backlog() -> Self {
         let mut data = Self::kanban();
         data.columns[0]["statuses"] = json!([{"id": "9"}]);
         for number in [3, 4] {
@@ -195,7 +195,7 @@ impl Data {
 
     /// The board of a team-managed project without sprints. Its backlog, which
     /// has PAY-3 and PAY-4, is a list of its own.
-    pub(crate) fn team_kanban() -> Self {
+    pub fn team_kanban() -> Self {
         let mut data = Self {
             kind: "simple",
             features: vec!["BACKLOG"],
@@ -213,7 +213,7 @@ impl Data {
     }
 
     /// Whether the backlog is a list, and not a column.
-    pub(super) fn has_backlog_list(&self) -> bool {
+    pub fn has_backlog_list(&self) -> bool {
         self.kind == "scrum" || self.features.contains(&"BACKLOG")
     }
 
@@ -226,7 +226,7 @@ impl Data {
     }
 
     /// Adds PAY-`number` at the end.
-    pub(crate) fn add(&mut self, number: u64, sprint: Option<u64>) {
+    pub fn add(&mut self, number: u64, sprint: Option<u64>) {
         self.issues.push(Issue {
             id: 10_000 + number,
             key: format!("PAY-{number}"),
@@ -245,31 +245,31 @@ impl Data {
         });
     }
 
-    pub(crate) fn issue(&mut self, number: u64) -> &mut Issue {
+    pub fn issue(&mut self, number: u64) -> &mut Issue {
         let mut issues = self.issues.iter_mut();
         let issue = issues.find(|issue| issue.id == 10_000 + number);
         issue.expect("a story")
     }
 
     /// Changes a field, which also changes the time of the last update.
-    pub(crate) fn set(&mut self, number: u64, field: &str, value: Value) {
+    pub fn set(&mut self, number: u64, field: &str, value: Value) {
         let now = self.clock.now();
         let issue = self.issue(number);
         issue.fields[field] = value;
         issue.updated = now;
     }
 
-    pub(crate) fn remove(&mut self, number: u64) -> Issue {
+    pub fn remove(&mut self, number: u64) -> Issue {
         let at = self.issues.iter().position(|x| x.id == 10_000 + number);
         self.issues.remove(at.expect("a story"))
     }
 
     /// The next request for this path gets this answer.
-    pub(crate) fn once(&mut self, path: &str, reply: Reply) {
+    pub fn once(&mut self, path: &str, reply: Reply) {
         self.once.entry(path.into()).or_default().push_back(reply);
     }
 
-    pub(super) fn answer(&mut self, seen: &Seen) -> Option<Reply> {
+    pub fn answer(&mut self, seen: &Seen) -> Option<Reply> {
         let path = seen.url.path();
         let once = self.once.get_mut(path).and_then(VecDeque::pop_front);
         if once.is_some() {
@@ -541,7 +541,7 @@ impl Data {
 }
 
 /// A story with only the fields that were asked for.
-pub(super) fn shown(issue: &Issue, asked: &str) -> Value {
+pub fn shown(issue: &Issue, asked: &str) -> Value {
     let fields = issue.fields.as_object().into_iter().flatten();
     let mut fields: serde_json::Map<_, _> = fields
         .filter(|(name, _)| asked.split(',').any(|x| x == *name))
@@ -566,7 +566,7 @@ fn only(jql: &str) -> Option<Vec<u64>> {
     ids.split(',').map(|id| id.trim().parse().ok()).collect()
 }
 
-pub(super) fn param(seen: &Seen, name: &str) -> Option<String> {
+pub fn param(seen: &Seen, name: &str) -> Option<String> {
     let mut pairs = seen.url.query_pairs();
     let (_, value) = pairs.find(|(other, _)| other == name)?;
     Some(value.into_owned())

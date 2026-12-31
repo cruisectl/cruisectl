@@ -15,7 +15,7 @@ use crate::ai::{Choice, Program};
 use crate::domain::pr_text::KnownLogins;
 use crate::domain::samples::details;
 use crate::domain::work::Conversation;
-use crate::pty::tests::fake::{SECRET, finish, read_until};
+use crate::pty::fake::{SECRET, finish, read_until};
 use crate::pty::{self, Limits};
 
 const KEY: &str = "made-up-key-0123456789";

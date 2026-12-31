@@ -50,7 +50,7 @@ mod tests {
 
     use super::*;
     use crate::github::fake::Reply;
-    use crate::github::repos::tests::World;
+    use crate::github::world::World;
     use crate::ports::{GitHub, PortError};
 
     const PAY: &str = "shop/pay";
