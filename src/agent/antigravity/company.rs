@@ -11,6 +11,7 @@ pub(super) const PLACE: &str = "/etc/antigravity/admin_settings.json";
 
 pub(super) const COMPANY: Company = Company {
     folder: "antigravity",
+    on_macos: None,
     files: &["admin_settings.json"],
     more_files: None,
     harmless_files: &[],
