@@ -45,7 +45,7 @@ impl Fingerprint {
     pub const COMMENTS: usize = 100;
 
     /// Like [`Fingerprint::of_details`], with the title of the story.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn of(story: &super::Story, details: &StoryDetails) -> Self {
         Self::with_title(&story.title, details)
     }

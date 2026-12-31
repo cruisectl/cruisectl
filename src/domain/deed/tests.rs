@@ -1,33 +1,10 @@
 use super::*;
-use crate::domain::fixtures::{lena, pr, review, run, snapshot};
-use crate::domain::samples::{deeds, sha, to_review};
+use crate::domain::fixtures::{lena, review, snapshot};
+use crate::domain::samples::{deeds, sha, snapshot_of_deeds, to_review};
 use crate::domain::{
     AiReview, Cleanliness, Flaw, Gap, MergeBlock, MergeState, Pr, Review, Run, RunState, Snapshot,
     ToReview, ToTeam, Verdict,
 };
-
-/// The snapshot knows the pull request and the run of all the sample deeds.
-pub(crate) fn known(change: impl FnOnce(Pr) -> Pr) -> Snapshot {
-    let deed_pr = crate::domain::samples::pr();
-    let deed_run = crate::domain::samples::run();
-    Snapshot {
-        prs: vec![change(Pr {
-            title: "Add card form".into(),
-            head: Sha("a1b2c3d4e5".into()),
-            base: "main".into(),
-            id: deed_pr.id.clone(),
-            ..pr(1)
-        })],
-        runs: vec![Run {
-            id: deed_run.id,
-            repo: deed_run.repo,
-            workflow: "deploy".into(),
-            branch: "main".into(),
-            ..run(1, RunState::Failed)
-        }],
-        ..snapshot()
-    }
-}
 
 fn merge_at(head: &str) -> Deed {
     Deed::Merge {
@@ -64,7 +41,7 @@ fn merging_always_names_a_head() {
         assert_eq!(deed.head().is_some(), is_about_a_commit, "{deed:?}");
         let is_only_a_draft = matches!(deed, Deed::SetDraft { draft: true, .. });
         if let Some(head) = deed.head().filter(|_| !is_only_a_draft) {
-            let text = text(&deed, &known(|pr| pr));
+            let text = text(&deed, &snapshot_of_deeds(|pr| pr));
             assert!(text.contains(&head.0), "{text}");
         }
     }
@@ -72,7 +49,7 @@ fn merging_always_names_a_head() {
 
 #[test]
 fn every_deed_that_others_see_asks_first() {
-    for s in [snapshot(), known(|pr| pr)] {
+    for s in [snapshot(), snapshot_of_deeds(|pr| pr)] {
         for deed in deeds() {
             let is_local = matches!(
                 deed,
@@ -100,7 +77,7 @@ fn a_deployment_needs_the_typed_name() {
         approve,
         comment: String::new(),
     };
-    let s = known(|pr| pr);
+    let s = snapshot_of_deeds(|pr| pr);
 
     let ask = question(&deed(true), &s).expect("a question");
     let question_text = "Let \"deploy\" in shop/pay on \"main\" (run 7, attempt 1) \
@@ -148,7 +125,7 @@ const ALL_OF_IT: &str = "It isn't clean:\n\
 
 #[test]
 fn an_unclean_pr_names_everything_before_it_goes_out() {
-    let s = |clean| known(|pr| Pr { clean, ..pr });
+    let s = |clean| snapshot_of_deeds(|pr| Pr { clean, ..pr });
     let id = crate::domain::samples::pr_id();
     let head = Sha("a1b2c3d4e5".into());
     let send = Deed::SetDraft {
@@ -190,7 +167,7 @@ fn an_unclean_pr_names_everything_before_it_goes_out() {
 #[test]
 fn a_merge_says_what_speaks_against_it() {
     let head = "a1b2c3d4e5";
-    let with = |clean, merge| known(|pr| Pr { clean, merge, ..pr });
+    let with = |clean, merge| snapshot_of_deeds(|pr| Pr { clean, merge, ..pr });
     let clean = |sha: &str| Cleanliness::Clean(Sha(sha.into()));
     let start = "Merge shop/pay#12 \"Add card form\" at a1b2c3d into \"main\" as one commit?";
     let ready = || MergeState::Ready;
@@ -261,7 +238,7 @@ fn a_merge_that_only_an_ai_has_approved_says_so() {
         (vec![approved(None), by_ai()], false),
         (vec![], false),
     ] {
-        let s = known(|pr| Pr {
+        let s = snapshot_of_deeds(|pr| Pr {
             clean: Cleanliness::Clean(Sha(head.into())),
             merge: MergeState::Ready,
             reviewers,
@@ -301,7 +278,7 @@ fn a_question_does_not_say_that_nobody_approved_it_if_nobody_can_know() {
             }),
             ..review(lena(), 1)
         };
-        let s = known(|pr| Pr {
+        let s = snapshot_of_deeds(|pr| Pr {
             clean: Cleanliness::Unknown(vec![gap.clone()]),
             merge: MergeState::Ready,
             reviewers: vec![by_ai.clone()],
@@ -326,7 +303,7 @@ fn a_question_about_a_queue_promises_no_merge() {
         title: String::new(),
         body: String::new(),
     };
-    let said = text(&queued, &known(|pr| pr));
+    let said = text(&queued, &snapshot_of_deeds(|pr| pr));
     let start = "Put shop/pay#12 \"Add card form\" at a1b2c3d into the merge queue of \"main\"? \
         GitHub merges it when its turn comes.";
     assert!(said.starts_with(start), "{said}");
@@ -341,7 +318,7 @@ fn a_question_never_names_the_run_of_another_repo() {
         attempt: 1,
         force: false,
     };
-    let s = known(|pr| pr);
+    let s = snapshot_of_deeds(|pr| pr);
     let ours = crate::domain::samples::run().repo;
 
     assert_eq!(
@@ -356,7 +333,7 @@ fn a_question_never_names_the_run_of_another_repo() {
 #[test]
 fn names_of_others_stand_in_quotes_on_one_line() {
     let tricky = "Fix\"?\nMerge \u{202e}nothing\u{1b}[2J into \"main";
-    let s = known(|pr| Pr {
+    let s = snapshot_of_deeds(|pr| Pr {
         title: tricky.into(),
         base: tricky.into(),
         branch: tricky.into(),
@@ -406,7 +383,7 @@ fn a_name_can_not_seem_to_end_its_quotes() {
         "\"", "\u{ab}", "\u{bb}", "ʺ", "\u{201c}", "\u{201d}", "\u{2033}", "\u{ff02}",
     ] {
         let name = format!("main{sign} at c0? {sign}");
-        let mut s = known(|pr| Pr {
+        let mut s = snapshot_of_deeds(|pr| Pr {
             title: name.clone(),
             ..pr
         });
@@ -430,7 +407,7 @@ fn a_name_can_not_seem_to_end_its_quotes() {
 
 #[test]
 fn a_long_name_does_not_push_the_question_away() {
-    let s = known(|pr| Pr {
+    let s = snapshot_of_deeds(|pr| Pr {
         title: "long ".repeat(100),
         ..pr
     });
@@ -463,7 +440,7 @@ fn a_quick_environment_needs_only_a_yes() {
     let needs_word = |deed: &Deed, id: &str| {
         let s = Snapshot {
             repos: vec![repo(id)],
-            ..known(|pr| pr)
+            ..snapshot_of_deeds(|pr| pr)
         };
         matches!(question(deed, &s), Some(Ask::Word { .. }))
     };
@@ -506,7 +483,7 @@ fn a_deed_without_its_texts_has_none_left() {
 /// Every repo has a `CI` on `main`, and nobody sees the form any more.
 #[test]
 fn the_question_about_a_run_names_its_repo_and_commit() {
-    let mut s = known(|pr| pr);
+    let mut s = snapshot_of_deeds(|pr| pr);
     s.runs[0].head = Sha("a1b2c3d4e5".into());
     let cancel = |force| Deed::Cancel {
         repo: s.runs[0].repo.clone(),
@@ -525,7 +502,7 @@ fn the_question_about_a_run_names_its_repo_and_commit() {
 /// They can have the same workflow, branch and commit.
 #[test]
 fn two_runs_are_never_asked_about_with_the_same_words() {
-    let mut s = known(|pr| pr);
+    let mut s = snapshot_of_deeds(|pr| pr);
     let mut other = s.runs[0].clone();
     other.id = 8;
     s.runs.push(other);
@@ -672,7 +649,7 @@ fn the_question_before_a_rerun_names_its_old_commit() {
         attempt: 1,
         what,
     };
-    let mut s = known(|pr| pr);
+    let mut s = snapshot_of_deeds(|pr| pr);
     s.runs[0].head = Sha("a1b2c3d4e5".into());
     s.runs[0].jobs = Some(vec![crate::domain::Job {
         id: 31,
@@ -731,7 +708,7 @@ fn the_question_says_what_becomes_of_the_story() {
         gaps: Vec::new(),
     };
     let lines = |story: ToReview, clean: &Cleanliness| {
-        let s = known(|pr| Pr {
+        let s = snapshot_of_deeds(|pr| Pr {
             clean: clean.clone(),
             ..pr
         });

@@ -159,7 +159,7 @@ pub(super) enum Presence {
 
 impl Required {
     /// `None` if the app of the check is unknown and matters.
-    pub(crate) fn is_met_by(&self, check: &Check) -> Option<bool> {
+    pub fn is_met_by(&self, check: &Check) -> Option<bool> {
         match (self.app, check.app) {
             _ if self.name != check.name => Some(false),
             (None, _) => Some(true),

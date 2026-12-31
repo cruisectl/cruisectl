@@ -1,19 +1,6 @@
 use super::super::plain::plain;
 use super::*;
-
-const TITLE: &str = "Put the two sums together";
-const TEXT: &str = "Both files add up the lines.\n\nKeep the one in src/sum.rs.";
-
-fn criteria() -> Vec<String> {
-    vec![
-        "Only one of them is left".into(),
-        "It behaves as before".into(),
-    ]
-}
-
-pub fn own_task() -> OwnTask {
-    OwnTask::of(TITLE, TEXT, &criteria()).expect("a task")
-}
+use crate::domain::samples::own_task::{TEXT, TITLE, criteria, own_task};
 
 /// Also at the ends, and where an ID begins with a digit.
 fn ids() -> impl Iterator<Item = Uuid> {

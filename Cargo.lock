@@ -540,7 +540,7 @@ dependencies = [
  "base64 0.23.1",
  "clap",
  "crossterm",
- "cruisectl-weakened",
+ "cruisectl-domain",
  "directories",
  "fastrand",
  "flate2",
@@ -582,6 +582,27 @@ dependencies = [
  "zbus",
  "zbus-secret-service-keyring-store",
  "zeroize",
+]
+
+[[package]]
+name = "cruisectl-domain"
+version = "0.1.0"
+dependencies = [
+ "cruisectl-weakened",
+ "fastrand",
+ "icu_normalizer",
+ "insta",
+ "jiff",
+ "pulldown-cmark",
+ "serde",
+ "serde_json",
+ "sha2",
+ "similar 3.3.0",
+ "strsim",
+ "thiserror 2.0.21",
+ "unicode-segmentation",
+ "unicode-width",
+ "uuid",
 ]
 
 [[package]]

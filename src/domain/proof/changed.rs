@@ -22,7 +22,7 @@ pub fn added_lines(head: &Sha, files: &[FilePair], paths: &[&str]) -> Changes {
 }
 
 /// How many lines come and go. `None` if nobody can tell.
-pub(crate) fn lines_changed(file: &FilePair) -> Option<u32> {
+pub fn lines_changed(file: &FilePair) -> Option<u32> {
     // `change` takes a picture for an empty text, if it is the old one.
     if file.was.as_ref().is_some_and(|was| !was.is_whole()) {
         return None;

@@ -12,7 +12,7 @@ use crate::clean::{clean_but_tabs, hidden_behind_colors, without_colors};
 use crate::domain::{has_others, key_edges, start_of_rest};
 
 /// Stands where one was. It does nothing in Markdown.
-pub(crate) const HIDDEN: &str = "(hidden)";
+pub const HIDDEN: &str = "(hidden)";
 /// How tokens of known services begin that no other word has in it.
 const CLEAR_TOKENS: [(&str, usize); 12] = [
     ("github_pat_", 20),
@@ -87,7 +87,7 @@ impl KnownLogins {
     }
 
     /// As [`all_without_secrets`], and without the known logins.
-    pub(crate) fn all_without_secrets(&self, texts: &[String]) -> (Vec<String>, bool) {
+    pub fn all_without_secrets(&self, texts: &[String]) -> (Vec<String>, bool) {
         all_without_secrets(&self.hide_all(texts))
     }
 }
@@ -172,13 +172,13 @@ impl Hiding {
 }
 
 /// Whether something in the text was hidden. It is cleaned in any case.
-pub(crate) fn is_changed(safe: &str, text: &str) -> bool {
+pub fn is_changed(safe: &str, text: &str) -> bool {
     safe != clean_but_tabs(text)
 }
 
 /// For a text as somebody wrote it. A sign that nobody sees could stand in a secret and be
 /// taken out later, so they go first.
-pub(crate) fn without_secrets(text: &str) -> String {
+pub fn without_secrets(text: &str) -> String {
     without_homes(&code_without_secrets(text))
 }
 
@@ -192,7 +192,7 @@ pub(super) fn without_shown_secrets(text: &str) -> String {
 }
 
 /// As [`without_secrets`], but for code: a path stays as it is, since another one would be another program.
-pub(crate) fn code_without_secrets(code: &str) -> String {
+pub fn code_without_secrets(code: &str) -> String {
     hidden_behind_colors(&clean_but_tabs(code), |text| {
         filled(text, 0, &secrets_in(text), HIDDEN)
     })
@@ -202,7 +202,7 @@ pub(crate) fn code_without_secrets(code: &str) -> String {
 /// longer. It ends before a secret that it would cut: a half of one is found by nobody later.
 /// One that is still found without its end can be cut, such as a key with its first line. A
 /// password isn't: nobody knows it without the `@` behind it.
-pub(crate) fn cut_before_hidden(text: &str, most: usize) -> String {
+pub fn cut_before_hidden(text: &str, most: usize) -> String {
     let Some((end, _)) = text.char_indices().nth(most) else {
         return text.into();
     };
@@ -226,14 +226,14 @@ pub(crate) fn cut_before_hidden(text: &str, most: usize) -> String {
 /// The same for texts that stood below each other, such as the entries of a list: a key can
 /// go through several of them. It also says whether other words were hidden with one, such as
 /// all that follows a first line: nobody can tell where that key ends.
-pub(crate) fn all_without_secrets(texts: &[String]) -> (Vec<String>, bool) {
+pub fn all_without_secrets(texts: &[String]) -> (Vec<String>, bool) {
     let (safe, has_more) = all_code_without_secrets(texts);
     let safe = safe.iter().map(|text| without_homes(text)).collect();
     (safe, has_more)
 }
 
 /// The same, but each path stays as it is.
-pub(crate) fn all_code_without_secrets(texts: &[String]) -> (Vec<String>, bool) {
+pub fn all_code_without_secrets(texts: &[String]) -> (Vec<String>, bool) {
     let (safe, has_more) = lines_without_keys(texts.iter().map(String::as_str));
     let safe = safe.iter().map(|text| code_without_secrets(text)).collect();
     (safe, has_more)
@@ -241,7 +241,7 @@ pub(crate) fn all_code_without_secrets(texts: &[String]) -> (Vec<String>, bool) 
 
 /// Only without the private keys that go through several of these texts. Each still needs
 /// [`code_without_secrets`], which takes long for a whole log.
-pub(crate) fn lines_without_keys<'a>(texts: impl Iterator<Item = &'a str>) -> (Vec<String>, bool) {
+pub fn lines_without_keys<'a>(texts: impl Iterator<Item = &'a str>) -> (Vec<String>, bool) {
     let texts = texts.map(clean_but_tabs).collect();
     let (safe, has_more) = without_shared_keys(texts);
     // As for a single text.
@@ -256,7 +256,7 @@ pub(crate) fn lines_without_keys<'a>(texts: impl Iterator<Item = &'a str>) -> (V
 }
 
 /// For a text that goes out as it is, or not at all. The path of a home is no secret here.
-pub(crate) fn shows_secret(text: &str) -> bool {
+pub fn shows_secret(text: &str) -> bool {
     is_changed(&code_without_secrets(text), text)
 }
 
@@ -334,7 +334,7 @@ pub(super) fn without_homes(text: &str) -> String {
 
 /// The same with `~` for the folder itself, where its path ends there. Only for a text in
 /// which a name counts more than an address like it: `/home/settings` can be a page.
-pub(crate) fn without_names_of_homes(text: &str) -> String {
+pub fn without_names_of_homes(text: &str) -> String {
     replaced(text, "~", |at| {
         let size = starts_path(&text[..at]).then(|| folder_of_user(&text[at..]));
         let (folder, _) = text[at..].split_at(size.flatten()?.0);

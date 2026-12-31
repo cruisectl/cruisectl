@@ -8,7 +8,6 @@ use uuid::Uuid;
 
 use super::support::{PATIENCE, SIZE, launch};
 use crate::ai::tests::fake::wait_until;
-use crate::domain::samples::saved_sessions;
 use crate::domain::{Actor, How, Limit, LogEntry, Session, SessionState, Snapshot, StoryKey};
 use crate::engine::Engine;
 use crate::engine::sessions::begin::left_note;
@@ -16,6 +15,7 @@ use crate::engine::sessions::running::NewSession;
 use crate::family::fake::{Started, process};
 use crate::ports::not_connected;
 use crate::pty::Leftover;
+use crate::store::session_samples::saved_sessions;
 use crate::store::{Program, SavedSession, Store};
 
 pub struct World {

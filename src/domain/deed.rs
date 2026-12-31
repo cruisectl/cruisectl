@@ -344,4 +344,4 @@ pub enum Made {
 #[cfg(test)]
 mod sending_tests;
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;

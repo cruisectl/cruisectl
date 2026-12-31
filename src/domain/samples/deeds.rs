@@ -5,7 +5,12 @@ use uuid::Uuid;
 use super::{alex, at, key, pr_id, review_draft, sha, status};
 use crate::domain::proof::{ProofState, Why};
 use crate::domain::work::{FindingId, LeftOut, Open, WeakId};
-use crate::domain::*;
+use crate::domain::{
+    AboutWork, Answered, ChangeSize, Consent, Deed, DeedId, Doubt, Effort, Errand, Generated,
+    HowBig, KeptText, Left, MergeMethod, Most, Owners, PartHash, Pr, RemarkId, RerunWhat,
+    ReviewKind, ReviewTrip, Run, RunState, SeenRemark, Sha, Snapshot, StartNames, TextAround,
+    ThreadId, ToReview, ToTeam, Unproven, fixtures,
+};
 
 /// Fails to compile when a variant is added. Then add it below.
 const _: fn(Deed, RerunWhat, Effort, Consent) = |deed, rerun, effort, consent| {
@@ -393,4 +398,27 @@ fn runs() -> Vec<Deed> {
         .chain(reruns)
         .chain(deployments)
         .collect()
+}
+
+/// The snapshot knows the pull request and the run of all the sample deeds.
+pub fn snapshot_of_deeds(change: impl FnOnce(Pr) -> Pr) -> Snapshot {
+    let deed_pr = super::pr();
+    let deed_run = super::run();
+    Snapshot {
+        prs: vec![change(Pr {
+            title: "Add card form".into(),
+            head: Sha("a1b2c3d4e5".into()),
+            base: "main".into(),
+            id: deed_pr.id.clone(),
+            ..fixtures::pr(1)
+        })],
+        runs: vec![Run {
+            id: deed_run.id,
+            repo: deed_run.repo,
+            workflow: "deploy".into(),
+            branch: "main".into(),
+            ..fixtures::run(1, RunState::Failed)
+        }],
+        ..fixtures::snapshot()
+    }
 }

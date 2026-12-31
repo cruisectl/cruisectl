@@ -4,7 +4,13 @@ use uuid::Uuid;
 
 use super::{alex, at, key, pr_id};
 use crate::domain::weakened::WeakId;
-use crate::domain::*;
+use crate::domain::{
+    AiReview, Check, CheckState, Cleanliness, FilePlace, Flaw, Gap, GivenNote, Job, LastLook,
+    LineRemark, Link, MergeBlock, MergeState, Near, Need, NotedBranch, NotesOf, Person, Pr, PrId,
+    PrIssues, PrState, RemarkHead, RemarkId, RemarkKind, Repo, RepoRight, ResolvedThread, Review,
+    ReviewDraft, ReviewKind, Run, RunState, SeenCommit, Sha, Side, StepState, StoryKey, ThreadHead,
+    ThreadId, Verdict,
+};
 
 const BUILD: &str = "build";
 

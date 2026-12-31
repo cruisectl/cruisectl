@@ -1,9 +1,8 @@
 //! Sending the pull request of an agent to the team.
 
-use super::tests::known;
 use super::*;
 use crate::domain::fixtures::work;
-use crate::domain::samples::{pr_id, to_team};
+use crate::domain::samples::{pr_id, snapshot_of_deeds, to_team};
 use crate::domain::work::{
     Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Phase, Standstill, Step, Told, WeakId,
     WorkView,
@@ -45,7 +44,7 @@ fn a_work(phase: Phase) -> WorkView {
 fn with(clean: Cleanliness, work: Option<WorkView>) -> Snapshot {
     Snapshot {
         works: Some(work.into_iter().collect()),
-        ..known(|pr| Pr { clean, ..pr })
+        ..snapshot_of_deeds(|pr| Pr { clean, ..pr })
     }
 }
 
@@ -447,7 +446,7 @@ fn clean_is_only_what_goes_out() {
     let newer = Sha("feedfeed".into());
     let pushed = Snapshot {
         works: Some(vec![a_work(Phase::Clean)]),
-        ..known(|pr| Pr {
+        ..snapshot_of_deeds(|pr| Pr {
             clean: clean(),
             head: newer.clone(),
             ..pr
@@ -466,7 +465,7 @@ fn the_work_hears_nothing_about_the_flaws_of_another_commit() {
     let gaps = Vec::new();
     let s = Snapshot {
         works: Some(vec![a_work(Phase::Clean)]),
-        ..known(|pr| Pr {
+        ..snapshot_of_deeds(|pr| Pr {
             clean: Cleanliness::NotClean { flaws, gaps },
             head: Sha("feedfeed".into()),
             ..pr

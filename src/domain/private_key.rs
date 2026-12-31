@@ -23,7 +23,7 @@ const HEADERS: [&str; 7] = [
 ];
 
 /// The first or the last line of a private key.
-pub(crate) struct KeyEdge {
+pub struct KeyEdge {
     pub is_begin: bool,
     /// Where it stands, without what is around it in its line.
     pub at: Range<usize>,
@@ -31,7 +31,7 @@ pub(crate) struct KeyEdge {
 
 /// All of them, in their order. Any row of spaces counts as one. A key that has begun ends
 /// whatever its last line calls it.
-pub(crate) fn key_edges(text: &str) -> impl Iterator<Item = KeyEdge> {
+pub fn key_edges(text: &str) -> impl Iterator<Item = KeyEdge> {
     let mut from = 0;
     let mut is_inside = false;
     std::iter::from_fn(move || {
@@ -76,7 +76,7 @@ fn is_name(name: &str) -> bool {
 }
 
 /// Where the lines of a key begin that this text ends with. What follows is its last line.
-pub(crate) fn start_of_rest(text: &str) -> usize {
+pub fn start_of_rest(text: &str) -> usize {
     // The last line can stand in quotes, with some of the key before it.
     let mut start = text.trim_end_matches(is_key_sign).len();
     let line = text[..start].rfind('\n').map_or(0, |at| at + 1);
@@ -102,7 +102,7 @@ pub(crate) fn start_of_rest(text: &str) -> usize {
 
 /// Whether there is more than a key between its first and its last line. In a single line,
 /// that is a key without line breaks, or the middle of a sentence about these two.
-pub(crate) fn has_others(between: &str) -> bool {
+pub fn has_others(between: &str) -> bool {
     between.contains('\n') && !between.lines().all(can_be_of_key)
 }
 
@@ -123,7 +123,7 @@ fn is_key_line(line: &str) -> bool {
 
 /// Whether this looks like a whole line from the middle of a key. In code, signs that put
 /// it together with the next one can stand beside it.
-pub(crate) fn is_long_line(line: &str) -> bool {
+pub fn is_long_line(line: &str) -> bool {
     let is_joint = |word: &str| !word.contains(char::is_alphanumeric);
     let mut words = words(line);
     words.any(is_long) && words.all(is_joint)

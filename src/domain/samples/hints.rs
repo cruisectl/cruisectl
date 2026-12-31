@@ -3,7 +3,10 @@
 use uuid::Uuid;
 
 use super::{at, pr_id, sha};
-use crate::domain::*;
+use crate::domain::{
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, KnownHints, LeftOut, LineRemark, Near,
+    NoLines, ReviewHints, RiskyPlace, Side, StoryKey,
+};
 
 /// Fails to compile when a variant is added. Then add it below.
 const _: fn(IsThere, HintPlace, HintGap, NoLines) = |is_there, place, gap, no_lines| {

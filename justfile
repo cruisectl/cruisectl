@@ -7,7 +7,7 @@ rust_version := `sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml`
 # To compile all tests takes more memory than GitHub's machines have. Without debug data
 # for the program itself it takes less, but a backtrace there lacks its line numbers. All
 # recipes with tests share this, or the next one would compile the program once more.
-test_build := if env("CI", "") == "" { "" } else { "--config profile.dev.package.cruisectl.debug=0" }
+test_build := if env("CI", "") == "" { "" } else { "--config profile.dev.package.cruisectl.debug=0 --config profile.dev.package.cruisectl-domain.debug=0" }
 
 # Without `--workspace` the report leaves out the inner crates, and says nothing.
 coverage_rules := "--workspace --fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$'"
@@ -140,6 +140,8 @@ unused:
     modules=() places=()
     for manifest in crates/*/Cargo.toml; do
         folder=$(dirname "$manifest")
+        # The files of this one are in `src` already.
+        [ -d "$folder/src" ] || continue
         name=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1 | tr - _)
         inner=$copy/src/crates/$name
         cp -r "$folder/src" "$inner"
@@ -152,12 +154,12 @@ unused:
         find "$copy/src" -name '*.rs' -exec sed -i -E "s/(^|[^:[:alnum:]_])(::)?$name\b/\1crate::crates::$name/g" {} +
     done
     {
-        echo '#![allow(unused)]'
+        echo '#![allow(unused, unexpected_cfgs)]'
         echo '#![warn(dead_code)]'
         echo 'extern crate self as cruisectl;'
         echo 'pub mod program { include!("main.rs"); pub fn start() { main(); } }'
         echo "mod crates { $(printf 'pub mod %s; ' "${modules[@]}")}"
-        sed -E 's/^pub mod /mod /' src/lib.rs
+        grep -v cruisectl_domain src/lib.rs | cat - src/rules.rs | grep -v '^//!' | sed -E 's/^pub mod /mod /'
     } > "$copy/src/lib.rs"
     log=$copy/log.txt
     echo "Checking all of the code. This takes a few minutes the first time."

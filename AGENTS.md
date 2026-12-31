@@ -20,6 +20,7 @@ One program, two processes. The engine in the background owns all state and talk
 | Part | What it does |
 |---|---|
 | `src/domain` | Types and rules. No I/O, no clock |
+| `src/rules.rs` | Makes `src/domain`, `src/clean.rs` and `src/columns.rs` a crate of its own, `crates/domain` |
 | `crates/weakened` | Notices when a change weakens the tests or checks. A crate of its own, used as `domain::weakened` |
 | `src/engine` | Syncs, applies actions and undoes them |
 | `src/protocol` | Messages between the UI and the engine |

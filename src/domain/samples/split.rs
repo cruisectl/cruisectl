@@ -1,7 +1,9 @@
 //! How an AI would split a pull request.
 
 use super::{at, pr_id, sha};
-use crate::domain::*;
+use crate::domain::{
+    AboutPr, HintGap, KnownSplit, ProposedPart, ProposedSplit, SplitChange, SplitFile,
+};
 
 pub fn known_split() -> KnownSplit {
     let file = |path: &str, lines| SplitFile {
