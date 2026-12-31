@@ -74,7 +74,8 @@ async fn our_sound_gets_to_the_program_without_a_file_of_ours() {
 /// Its program finds out from the end of the name what it plays.
 #[tokio::test]
 async fn on_macos_our_sound_is_a_file_that_is_gone_afterwards() {
-    let computer = Computer::with(&[("afplay", "cat \"$1\" > \"${0%/*}/sound\"")]);
+    let does = "[ ! -e \"$1\" ] || cat \"$1\" > \"${0%/*}/sound\"";
+    let computer = Computer::with(&[("afplay", does)]);
     let files = tempfile::tempdir().expect("temp dir");
     let speaker = Speaker {
         players: MACOS,
