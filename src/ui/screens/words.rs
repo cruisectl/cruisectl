@@ -1,5 +1,6 @@
 //! Short texts and marks that several screens share.
 
+use crate::ui::notices::{ALL_IN_VIEW, NO_PANE_THERE, NOTHING_TO_OPEN};
 use crate::ui::signs;
 use jiff::Timestamp;
 use ratatui::style::Style;
@@ -7,7 +8,7 @@ use ratatui::text::Span;
 
 use crate::domain::numbers::StopKind;
 use crate::domain::stuck::StuckAgent;
-use crate::domain::work::{AboutTrial, Hold, Phase, Spent, WorkView};
+use crate::domain::work::{AboutTrial, Hold, Phase, Spent, TestsEnd, WorkView};
 use crate::domain::{
     IssueGap, Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story,
     StoryKey, StoryService, Verdict, Wants, no_connection,
@@ -31,6 +32,35 @@ pub const LOADING_STORY: &str = "Loading the whole story...";
 pub const NOT_READ: &str = "Not read yet.";
 pub const NOT_ALL_READ: &str = "Not all repos were read.";
 pub const NOTHING_MATCHES: &str = "Nothing matches.";
+pub const WITHOUT_TEXT: &str = "Without a text.";
+/// Above a page that an engine or an AI put together.
+pub const HAS_GAPS: &str = "Not everything could be read.";
+/// Where a page has a list of all repos.
+pub const NO_REPOS: &str = "Your settings name no repo. Add one there, and it shows up here.";
+pub const LARGER_WINDOW: &str = "A larger window shows more.";
+pub const EMPTY_FILE: &str = "The file is empty.";
+/// Below the name of a run.
+pub const JOBS_NOT_READ: &str = "  Jobs not read yet.";
+/// Behind a file of a split pull request.
+pub const IN_OTHER_PART: &str = ", also in another part";
+
+/// For a list that the user filters.
+pub fn nothing_matches(filter: &str) -> String {
+    format!("Nothing matches \"{}\".", clean(filter))
+}
+
+/// How tests ended or the setup before them, to stand behind their name.
+pub fn how_tests_ended(how: TestsEnd, is_setup: bool) -> String {
+    match how {
+        TestsEnd::Passed => "passed".into(),
+        TestsEnd::Code(code) => format!("failed with exit code {code}"),
+        TestsEnd::Signal if is_setup => "was ended from outside".into(),
+        TestsEnd::Signal => "were ended from outside".into(),
+        TestsEnd::TimeUp => "took too long".into(),
+        TestsEnd::OutOfMemory(_) => "ran out of memory".into(),
+        TestsEnd::NotRun => "didn't start".into(),
+    }
+}
 
 /// How long ago something was, in the largest unit: `8m`, `2h` or `3d`.
 pub fn age(now: Timestamp, since: Timestamp) -> String {
@@ -41,6 +71,14 @@ pub fn age(now: Timestamp, since: Timestamp) -> String {
         1..60 => format!("{minutes}m"),
         60..1440 => format!("{}h", minutes / 60),
         _ => format!("{}d", minutes / 1440),
+    }
+}
+
+/// The same in a sentence: `just now` or `8m ago`.
+pub fn ago(now: Timestamp, at: Timestamp) -> String {
+    match age(now, at).as_str() {
+        "now" => "just now".into(),
+        age => format!("{age} ago"),
     }
 }
 
@@ -394,8 +432,6 @@ pub const CLOSED_ISSUE: &str = "closed on GitHub";
 /// Where `h` and `l` do nothing, but another key goes to the side. The app puts
 /// in the key.
 pub const TO_THE_LEFT: &str = "Use {pane_left} for the pane to the left.";
-/// For the keys that move only the view.
-pub const ALL_IN_VIEW: &str = "Everything is in view.";
 /// Before each of several points.
 pub const POINT: &str = "- ";
 pub const TO_THE_RIGHT: &str = "Use {pane_right} for the pane to the right.";
@@ -425,8 +461,8 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         // With a filter, they have no use only if there is no match.
         Cmd::NextMatch | Cmd::PreviousMatch if is_filtered => NOTHING_MATCHES,
         Cmd::NextMatch | Cmd::PreviousMatch => "No filter is on.",
-        Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight => "There is no pane there.",
-        Cmd::Open => "There is nothing to open here.",
+        Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight => NO_PANE_THERE,
+        Cmd::Open => NOTHING_TO_OPEN,
         Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center => ALL_IN_VIEW,
         Cmd::SendToTeam => "Use this on a pull request or on an agent that has ended.",
         Cmd::Link | Cmd::Merge => "Use this on a pull request.",
@@ -573,6 +609,11 @@ mod tests {
             let mark = stuck_agent_mark(stands, theme);
             assert_eq!(&sign_and_tone(mark, theme), expected, "{stands:?}");
         }
+    }
+
+    #[test]
+    fn a_filter_can_not_change_the_terminal() {
+        assert_eq!(nothing_matches("a\u{1b}b"), "Nothing matches \"ab\".");
     }
 
     #[test]

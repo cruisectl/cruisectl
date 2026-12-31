@@ -6,10 +6,10 @@ use jiff::Timestamp;
 
 use super::{Detail, Prepared, Tab};
 use crate::domain::{self, Changes, LastLook, PrId, SeenCommit, Sha, Since, Snapshot};
+use crate::ui::notices::{CHANGES_NOT_HERE, ONLY_IN_CHANGES};
 
 const FIRST_LOOK: &str = "You see this pull request for the first time, so all of it is new.";
 const NO_PR: &str = "Only the changes of a pull request can be compared with what you saw before.";
-const NOT_READ: &str = "The changes aren't here yet. Try again in a moment.";
 
 #[derive(Default)]
 pub(super) struct New {
@@ -144,13 +144,13 @@ impl Detail {
     /// Why the key that shows only what is new does nothing here.
     pub(super) fn why_nothing_new(&self, s: &Snapshot) -> Option<&'static str> {
         if self.tab != Tab::Changes {
-            return Some("Use this in the Changes tab.");
+            return Some(ONLY_IN_CHANGES);
         }
         let Some(pr) = self.pr() else {
             return Some(NO_PR);
         };
         if self.looks.changes(pr).is_none() {
-            return Some(NOT_READ);
+            return Some(CHANGES_NOT_HERE);
         }
         self.seen_before(s).is_none().then_some(FIRST_LOOK)
     }

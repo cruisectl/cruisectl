@@ -14,6 +14,7 @@ use crate::domain::{BAR, StoryKey, ThreadId, quoted};
 use crate::ui::Cmd;
 use crate::ui::blocks::{next_start, paragraph_end, paragraph_start, previous_start};
 use crate::ui::hits::RowId;
+use crate::ui::signs;
 use crate::ui::text::{clean, pad, width, wrap, wrap_quoted, wrap_quoted_list};
 use crate::ui::theme::{Theme, Tone};
 
@@ -299,6 +300,16 @@ impl Doc {
         }
     }
 
+    /// Something to look at, behind its sign.
+    pub fn warn(&mut self, text: &str) {
+        let style = self.theme.warning();
+        self.wrapped(
+            Span::styled(format!("{} ", signs::LOOK), style),
+            text,
+            style,
+        );
+    }
+
     /// One paragraph that starts behind `lead`.
     pub fn wrapped(&mut self, lead: Span<'static>, text: &str, style: Style) {
         let indent = lead.width();
@@ -506,6 +517,20 @@ mod tests {
         doc.recorded(1, "  ab cd\n\n日本語\n", Style::new());
 
         assert_eq!(texts(&doc), ["   ab ", " cd", " ", " 日本", " 語"]);
+    }
+
+    #[test]
+    fn a_warning_has_its_sign_and_color_in_each_row() {
+        let theme = Theme::new(true);
+        let mut doc = Doc::new(6, theme);
+        doc.warn("one two");
+
+        assert_eq!(texts(&doc), ["! one", "  two"]);
+        for row in &doc.rows {
+            let text = row.line.spans.last().expect("a text");
+            assert_eq!(text.style, theme.warning());
+        }
+        assert_eq!(doc.rows[0].line.spans[0].style, theme.warning());
     }
 
     #[test]

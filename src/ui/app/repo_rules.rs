@@ -6,6 +6,7 @@ use super::{App, Effect};
 use crate::domain::{AiRequest, Subject};
 use crate::ui::Cmd;
 use crate::ui::browser;
+use crate::ui::notices::{NO_PAGE_IN_DEMO, OPENS_PAGE};
 use crate::ui::screens::rules::{RuleWish, RulesScreen};
 
 const GOES_DOWN: &str = "It goes to “Declined”, further down. Press {stop} there to take it back.";
@@ -85,9 +86,7 @@ impl App {
             return Vec::new();
         }
         if self.demo {
-            self.front
-                .messages
-                .inform("The pull requests of the demo have no page.");
+            self.front.messages.inform(NO_PAGE_IN_DEMO);
             return Vec::new();
         }
         let Some(page) = link.and_then(browser::page_on_github) else {
@@ -96,9 +95,7 @@ impl App {
                 .inform("The page of this pull request isn't known.");
             return Vec::new();
         };
-        self.front
-            .messages
-            .inform("Opening the page in the browser.");
+        self.front.messages.inform(OPENS_PAGE);
         vec![Effect::Browse(page)]
     }
 

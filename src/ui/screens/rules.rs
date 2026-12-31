@@ -13,13 +13,14 @@ use ratatui::layout::Rect;
 use super::above::draw_texts_above;
 use super::list::ListState;
 use super::table::{Column, Group, Table};
-use super::words::notice;
+use super::words::{NO_REPOS, notice};
 use super::{Screen, View};
 use crate::domain::rule::{RuleSuggestion, RulesPage};
 use crate::domain::{Action, Snapshot, Subject};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, RuleRow, Spot};
+use crate::ui::notices::{NOTHING_TO_COPY, WHY_NO_REPO, WHY_NOTHING_TO_COPY};
 use rows::{Repo, Row};
 
 const COLUMNS: [Column; 5] = [
@@ -29,7 +30,6 @@ const COLUMNS: [Column; 5] = [
     Column::Reason,
     Column::Right,
 ];
-const NONE: &str = "Your settings name no repo. Add one there, and it shows up here.";
 const PR_BELOW: &str = "Press {browser} to open the pull request of this comment.";
 const ALL_BELOW: &str = "All of it stands below the list.";
 
@@ -164,13 +164,13 @@ impl RulesScreen {
             name: "Repos".into(),
             note: names.len().to_string(),
             entries: entries.collect(),
-            empty: NONE,
+            empty: NO_REPOS,
         }];
         let table = Table {
             list: &self.list,
             groups: &groups,
             columns: &COLUMNS,
-            empty: names.is_empty().then_some(NONE),
+            empty: names.is_empty().then_some(NO_REPOS),
             wraps: true,
         };
         table.draw(frame, area, view, |row| row.cells(view.now, view.theme));
@@ -238,7 +238,7 @@ impl Screen for RulesScreen {
                     self.notice = Some(said.into());
                     return vec![Effect::Copy(text)];
                 }
-                self.notice = Some("There is nothing to copy here.".into());
+                self.notice = Some(NOTHING_TO_COPY.into());
             }
             (_, open) => {
                 let is_filtered = match open {
@@ -353,9 +353,9 @@ impl Screen for RulesScreen {
 
     fn why_not(&self, cmd: Cmd) -> Option<&'static str> {
         Some(match cmd {
-            Cmd::Rerun | Cmd::Reload => "go to a repo first",
+            Cmd::Rerun | Cmd::Reload => WHY_NO_REPO,
             Cmd::Stop => "go to a suggestion first",
-            Cmd::Copy => "nothing here is to copy",
+            Cmd::Copy => WHY_NOTHING_TO_COPY,
             Cmd::Browser => "go to a comment first",
             _ => return None,
         })

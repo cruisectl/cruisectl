@@ -11,6 +11,7 @@ use crate::domain::work::WorkId;
 use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
 use crate::ui::hits::Target;
+use crate::ui::notices::{NO_PAGE_IN_DEMO, OPENS_LINK};
 use crate::ui::screens::detail::{Detail, Link, Reading};
 use crate::ui::text::clean;
 use crate::ui::{ScreenId, browser};
@@ -352,8 +353,7 @@ impl App {
 
     pub(super) fn open_pull_request(&mut self, number: u32, page: Option<String>) -> Vec<Effect> {
         if self.demo {
-            let text = "The pull requests of the demo have no page.";
-            self.front.messages.inform(text);
+            self.front.messages.inform(NO_PAGE_IN_DEMO);
             return Vec::new();
         }
         let Some(page) = page else {
@@ -451,9 +451,7 @@ impl App {
             self.front.messages.inform(&text);
             return Vec::new();
         };
-        self.front
-            .messages
-            .inform("Opening the link in the browser.");
+        self.front.messages.inform(OPENS_LINK);
         vec![Effect::Browse(page)]
     }
 

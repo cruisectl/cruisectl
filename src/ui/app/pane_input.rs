@@ -14,13 +14,13 @@ use crate::clean::show_hidden;
 use crate::protocol::{Signal, ToEngine};
 use crate::ui::Cmd;
 use crate::ui::layout::PaneId;
+use crate::ui::notices::{NOTHING_TO_COPY, OPENS_LINK};
 use crate::ui::pane::mouse::Pointed;
 use crate::ui::pane::{Pane, Wish};
 use crate::ui::screens::notice;
 use crate::ui::text::clean;
 use uuid::Uuid;
 
-const NOTHING_TO_COPY: &str = "There is nothing to copy here.";
 pub(super) const NO_STORY: &str = "There is no story to open.";
 const NO_UNDO_HERE: &str = "Go back to the list first to undo a change in Jira.";
 
@@ -101,9 +101,7 @@ impl App {
                 vec![Effect::Copy(text)]
             }
             Answer::Link(address) => {
-                self.front
-                    .messages
-                    .inform("Opening the link in the browser.");
+                self.front.messages.inform(OPENS_LINK);
                 vec![Effect::Browse(address)]
             }
             Answer::Stop(session, _) => self.stop_session(session),

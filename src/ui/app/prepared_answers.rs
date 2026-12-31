@@ -8,6 +8,7 @@ use crate::domain::replies::PutReplyAway;
 use crate::domain::{AiRequest, Pr, PrId, Subject, Thread};
 use crate::ui::command::Cmd;
 use crate::ui::hits::Target;
+use crate::ui::notices::{PR_IS_OVER, WHY_NO_PR, WHY_PR_IS_OVER};
 use crate::ui::screens::detail::Detail;
 
 /// For the menu that a right click opens.
@@ -30,7 +31,7 @@ impl NoAnswers {
         match self {
             Self::NoPr | Self::OtherTab => "Open the Review tab of your pull request first.",
             Self::NotYours => "This isn't your pull request, so its comments don't wait for you.",
-            Self::Closed => "This pull request isn't open any more.",
+            Self::Closed => PR_IS_OVER,
             Self::NotRead => "The comments aren't here yet. Try again in a moment.",
             Self::NobodyWaits => "No comment of a colleague waits for you here.",
         }
@@ -38,10 +39,10 @@ impl NoAnswers {
 
     fn short(self) -> &'static str {
         match self {
-            Self::NoPr => "open a pull request first",
+            Self::NoPr => WHY_NO_PR,
             Self::OtherTab => "only in the Review tab",
             Self::NotYours => "it isn't your pull request",
-            Self::Closed => "it isn't open any more",
+            Self::Closed => WHY_PR_IS_OVER,
             Self::NotRead => "the comments aren't here yet",
             Self::NobodyWaits => "no comment waits for you",
         }

@@ -14,6 +14,7 @@ use crate::domain::{
     Content, Deed, Deployment, Deployments, Run, RunState, Sha, Snapshot, Subject, in_quotes,
 };
 use crate::ui::app::hints::Hint;
+use crate::ui::forms::notices::NO_RUN;
 use crate::ui::hits::Target;
 use crate::ui::screens::prompt::input::Input;
 use crate::ui::screens::{View, new_there};
@@ -30,7 +31,7 @@ const GAP: &str = "  ";
 /// For a run and whether it may go on.
 pub fn open(run: u64, approve: bool, s: &Snapshot) -> Result<Opened, String> {
     let run = s.runs.iter().find(|known| known.id == run);
-    let run = run.ok_or("This run isn't in the list any more.")?;
+    let run = run.ok_or(NO_RUN)?;
     if run.state != RunState::WaitingForApproval {
         return Err("This run doesn't wait for an approval.".into());
     }

@@ -1,5 +1,6 @@
 //! A list from which the user chooses one entry, also by typing a part of its name.
 
+use crate::ui::screens::words::NOTHING_MATCHES;
 use crate::ui::signs::CURSOR;
 use std::cell::Cell;
 
@@ -16,7 +17,6 @@ use crate::ui::theme::Theme;
 
 const GAP: &str = "  ";
 const SEARCH: &str = "Search > ";
-const NOTHING_FOUND: &str = "Nothing matches.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -137,7 +137,7 @@ impl List {
             frame.set_cursor_position(typed);
         }
         if found.is_empty() {
-            frame.render_widget(Line::styled(NOTHING_FOUND, view.theme.dim()), list);
+            frame.render_widget(Line::styled(NOTHING_MATCHES, view.theme.dim()), list);
             return;
         }
         let top = scrolled(&self.top, self.cursor, found.len(), list.height);

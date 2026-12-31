@@ -12,7 +12,7 @@ use crate::domain::{
 };
 use crate::ui::screens::detail::doc::{Doc, GAP, Join, code, pieces};
 use crate::ui::screens::looks::{BROKEN, NO_FAILED_JOB, NO_NOTES, missing_jobs, place};
-use crate::ui::screens::words::{age, count, duration, run_mark};
+use crate::ui::screens::words::{JOBS_NOT_READ, age, count, duration, run_mark};
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -257,7 +257,7 @@ pub fn why(
         text.doc.part("running");
         text.doc.heading("Still running", "");
         if is_unknown {
-            text.doc.note("  Jobs not read yet.");
+            text.doc.note(JOBS_NOT_READ);
         }
         for job in running {
             text.job(whole_log(job));

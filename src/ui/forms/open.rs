@@ -14,6 +14,7 @@ use crate::domain::{
     Content, Deed, NewPr, Pr, Repo, Snapshot, StoryKey, Subject, in_quotes, issues_in_branch,
 };
 use crate::ui::app::hints::Hint;
+use crate::ui::forms::notices::NO_BRANCH;
 use crate::ui::screens::View;
 use crate::ui::text::clean;
 
@@ -27,7 +28,6 @@ const VERB: &str = "Open";
 const STATES: [&str; 2] = ["Draft", "Ready for review"];
 
 const NO_RIGHT: &str = "You may not open pull requests in any of your repos. Ask for write access.";
-const NO_BRANCH: &str = "Type the name of a branch first.";
 const NO_BASE: &str = "Name the branch that it goes into first.";
 const SAME_BRANCH: &str = "A branch can't go into itself. Name another one.";
 

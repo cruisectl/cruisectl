@@ -32,6 +32,7 @@ use crate::domain::work::{
 };
 use crate::domain::{Content, Subject};
 use crate::ui::app::hints::{Hint, end_of};
+use crate::ui::forms::notices::WAITS_FOR_ENGINE;
 use crate::ui::screens::View;
 use crate::ui::text::clean;
 
@@ -884,6 +885,6 @@ impl Form for SettleForm {
     }
 
     fn waits_for(&self) -> &'static str {
-        "Waiting for the engine."
+        WAITS_FOR_ENGINE
     }
 }

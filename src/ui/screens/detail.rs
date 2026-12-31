@@ -67,6 +67,7 @@ use crate::domain::{
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::forms::answer::noted_folder;
+use crate::ui::notices::{NO_SEARCH, ONLY_IN_CHANGES};
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 use doc::Doc;
@@ -399,11 +400,11 @@ impl Detail {
             Cmd::Tab(_) => "There is no such tab here.",
             Cmd::NextTab | Cmd::PreviousTab => ONLY_TAB,
             Cmd::NextChange | Cmd::PreviousChange if self.tab == Tab::Changes => return None,
-            Cmd::NextChange | Cmd::PreviousChange => "Use this in the Changes tab.",
+            Cmd::NextChange | Cmd::PreviousChange => ONLY_IN_CHANGES,
             Cmd::OnlyNew => return self.why_nothing_new(subject.snapshot).map(Into::into),
             Cmd::SelectLines | Cmd::Copy => self.why_not_picked(),
             Cmd::NextMatch | Cmd::PreviousMatch if !self.search.is_empty() => return None,
-            Cmd::NextMatch | Cmd::PreviousMatch => "No search is on.",
+            Cmd::NextMatch | Cmd::PreviousMatch => NO_SEARCH,
             Cmd::MoveLeft | Cmd::MoveRight if self.neighbor(cmd, subject).is_some() => return None,
             Cmd::MoveLeft | Cmd::MoveRight if self.has_several(subject) => self.at_the_end(cmd),
             Cmd::MoveLeft | Cmd::MoveRight if self.tab_beside(cmd, subject).is_some() => {

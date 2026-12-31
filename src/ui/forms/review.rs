@@ -22,6 +22,7 @@ use crate::domain::{
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
+use crate::ui::notices::LINE_OF_CODE_FIRST;
 use crate::ui::screens::View;
 
 const VERDICT: &str = "Verdict";
@@ -187,7 +188,7 @@ pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<
     let verdict = match wish {
         Wish::SendToTeam => return Ok(team::open(pr, head, s)),
         Wish::Note => {
-            let seen = seen.ok_or(note::NO_CODE)?;
+            let seen = seen.ok_or(LINE_OF_CODE_FIRST)?;
             if let Some(hint) = seen.hint.as_ref().filter(|hint| hint.is_for_text) {
                 let form = ReviewForm::new(pr, head, None, is_mine).with_hint(hint);
                 return Ok(Opened::Form(Box::new(form)));

@@ -13,6 +13,7 @@ use cells::{pad_left, widths, wrapped};
 
 use super::View;
 use super::list::{Entry, ListState};
+use super::words::nothing_matches;
 use crate::ui::hits::{Pane, Spot, Target};
 use crate::ui::signs;
 use crate::ui::text::{clean, fit, pad, width};
@@ -393,7 +394,7 @@ impl<E: Entry> Table<'_, E> {
             return empty.map(String::from);
         }
         let nothing = self.list.current().is_none();
-        nothing.then(|| format!("Nothing matches \"{}\".", clean(filter)))
+        nothing.then(|| nothing_matches(filter))
     }
 
     /// With a filter, groups without a match are left out.

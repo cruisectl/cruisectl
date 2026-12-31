@@ -1,7 +1,7 @@
 //! What of a comment is on its way to the engine, and what is still in the user's
 //! editor.
 
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::answers::ask_user;
@@ -11,10 +11,9 @@ use super::{
 };
 use crate::domain::{FoundText, KnownText, PostRequest, Typing, start_of};
 use crate::story_draft::{EditedPost, EditorFile};
+use crate::ui::app::kept::{is_soon, use_found, use_saved};
 use crate::ui::editor::Edited;
 
-/// So often at most, a text that is being typed goes to the engine.
-const PAUSE: SignedDuration = SignedDuration::from_millis(500);
 const FOUND: &str = "A text for this was still in your editor when its window was closed:";
 const WAITS: &str = "The other text waits. Open this again to use it.";
 
@@ -113,8 +112,7 @@ impl Saves {
     }
 
     fn is_soon(&self, now: Timestamp) -> bool {
-        let is_soon = |at| (SignedDuration::ZERO..PAUSE).contains(&now.duration_since(at));
-        self.kept_at.is_some_and(is_soon)
+        self.kept_at.is_some_and(|at| is_soon(at, now))
     }
 }
 
@@ -220,10 +218,7 @@ pub(in crate::ui::app) fn on_edited(edited: Edited, front: &mut Front) -> Option
     });
     match why {
         None => use_left_text(front),
-        Some(why) => ask_about_left(
-            &format!("{why}\nIt saved this:\n{start}\nUse what it saved?"),
-            front,
-        ),
+        Some(why) => ask_about_left(&use_saved(&why, &start), front),
     }
     None
 }
@@ -237,7 +232,7 @@ pub(super) fn offer_left(found: FoundText, front: &mut Front) {
             text: found.text,
             guard: None,
         });
-        let text = format!("{FOUND}\n{start}\nUse it instead of the one in the draft?");
+        let text = use_found(FOUND, &start);
         ask_about_left(&text, front);
     }
 }

@@ -15,6 +15,7 @@ use crate::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, Why
 use crate::domain::put_aside::FirstOf;
 use crate::domain::{self, Changes, NotedBranch, NotesOf, PrId, ReviewDraft};
 use crate::ui::forms::review::SeenFolder;
+use crate::ui::notices::LINE_OF_CODE_FIRST;
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::clean;
 
@@ -29,7 +30,6 @@ const INDENT: &str = "  ";
 const LOADING: &str = "The changes aren't here yet. Wait a moment.";
 const UNREAD: &str = "The changes couldn't be read, so there is no code here for a note.";
 const GONE: &str = "There is no work folder, so there is no code here for a note.";
-const NO_CODE: &str = "Go to a line of code in Changes first.";
 
 const WITHOUT_FOLDER: &str = "These notes of yours were about its lines.";
 const LOST: &str = "These notes of yours have no line here any more.";
@@ -76,7 +76,7 @@ impl Detail {
         let found = self.looks.folder(owner);
         let at = [domain::Subject::FolderChanges(owner)];
         let why_no_code = match found {
-            Some(Some(_)) => NO_CODE,
+            Some(Some(_)) => LINE_OF_CODE_FIRST,
             Some(None) => GONE,
             None if self.looks.has_failed(&at) => UNREAD,
             None => LOADING,

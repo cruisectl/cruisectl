@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use super::doc::{Doc, GAP};
 use super::review::{is_settled, who};
 use super::shorten::Long;
-use super::words::{age, count};
+use super::words::{WITHOUT_TEXT, age, count};
 use crate::domain::{
     BAR, ChangeBody, FileChange, Person, Remark, Row, RowKind, Talk, Thread, ThreadKind,
 };
@@ -22,7 +22,6 @@ const MOST_ROWS: usize = 8;
 /// Of a longer conversation, how it began and how it ended.
 const LAST_REMARKS: usize = 3;
 const GOES_ON: &str = "This goes on. Open it to read all of it in the Review tab.";
-const NO_TEXT: &str = "Without a text.";
 
 /// Who reads it, and when.
 #[derive(Clone, Copy)]
@@ -191,7 +190,7 @@ fn draw_settled(doc: &mut Doc, thread: &Thread, reader: Reader) {
     };
     let mut lines = first.to_judge().lines().map(clean);
     let line = lines.find(|line| !line.trim().is_empty());
-    let text = line.unwrap_or_else(|| NO_TEXT.into());
+    let text = line.unwrap_or_else(|| WITHOUT_TEXT.into());
     let (who, when) = (who(first, reader.me), age(reader.now, first.at));
     let sign = doc.theme.sign(Tone::Quiet);
     let lead = vec![
@@ -227,7 +226,7 @@ fn draw_remark(doc: &mut Doc, remark: &Remark, reader: Reader) {
     doc.quoted(INDENT, remark.to_judge());
     let is_empty = doc.rows.len() == from;
     if is_empty {
-        doc.note(&format!("{}{NO_TEXT}", " ".repeat(INDENT)));
+        doc.note(&format!("{}{WITHOUT_TEXT}", " ".repeat(INDENT)));
     }
     let is_long = doc.rows.len() > from + MOST_ROWS;
     if is_long {

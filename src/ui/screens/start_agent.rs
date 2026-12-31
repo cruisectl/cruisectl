@@ -18,6 +18,7 @@ use self::reader::Reader;
 use self::suggested::SetupChoice;
 pub(in crate::ui) use self::told::Told;
 use super::post::Area;
+use super::words::how_tests_ended;
 use crate::clean::in_one_line;
 use crate::domain::work::{CLOSED_SOCKETS, HandOver, OwnWords, SeenTests, TestsEnd};
 use crate::domain::{
@@ -743,11 +744,8 @@ impl AgentSheet {
 fn unprepared(run: &SeenTests) -> String {
     let command = run.command.as_deref().unwrap_or_default();
     let how = match run.how {
-        TestsEnd::TimeUp => "took too long".into(),
-        TestsEnd::OutOfMemory(_) => "ran out of memory".into(),
-        TestsEnd::Code(code) => format!("failed with exit code {code}"),
-        TestsEnd::Signal => "was ended from outside".into(),
         TestsEnd::NotRun | TestsEnd::Passed => "didn't work".into(),
+        how => how_tests_ended(how, true),
     };
     let mut text = format!(
         "The setup \"{}\" {how}, so no agent has started.",

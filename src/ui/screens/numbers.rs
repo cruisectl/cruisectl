@@ -27,6 +27,7 @@ use crate::domain::{Action, Snapshot, Subject};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{NumberRow, Pane, Spot};
+use crate::ui::notices::{NOTHING_LATER, WHY_NOTHING_LATER};
 use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, width, wrap, wrapped};
 use rows::Row;
@@ -312,7 +313,7 @@ impl Screen for NumbersScreen {
             (Cmd::MoveRight, Some(Way { later, .. })) => match later {
                 Later::Month(later) => self.turn_to(Some(later)),
                 Later::All => self.turn_to(None),
-                Later::Nothing => self.notice = Some("There is nothing later.".into()),
+                Later::Nothing => self.notice = Some(NOTHING_LATER.into()),
             },
             (Cmd::OnlyNew, Some(Way { earlier, .. })) => {
                 self.turn_to(earlier.filter(|_| self.month.is_none()));
@@ -410,7 +411,7 @@ impl Screen for NumbersScreen {
                 "no month has numbers yet"
             }
             Cmd::MoveLeft => "this is the first month",
-            Cmd::MoveRight => "there is nothing later",
+            Cmd::MoveRight => WHY_NOTHING_LATER,
             _ => return None,
         })
     }

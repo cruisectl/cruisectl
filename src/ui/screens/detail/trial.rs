@@ -47,7 +47,7 @@ pub fn draw(doc: &mut Doc, work: WorkId, trial: &SeenTrial, when: Option<&str>) 
             _ => ("more findings", "weren't"),
         };
         let text = format!("It had {} {more}, which {were} kept.", trial.left_out);
-        warn(doc, &text);
+        doc.warn(&text);
     }
     if !trial.checked.is_empty() {
         doc.gap();
@@ -67,24 +67,15 @@ fn draw_doubts(doc: &mut Doc, trial: &SeenTrial) {
     if trial.is_old {
         let commit = clean(&trial.commit);
         let text = format!("It tried commit {commit}, and there is a newer one.");
-        warn(doc, &text);
+        doc.warn(&text);
     }
     let has_started = trial.about.as_ref().is_some_and(|about| about.has_started);
     if has_started && trial.is_all_untried() {
-        warn(doc, "It could try none of the acceptance criteria.");
+        doc.warn("It could try none of the acceptance criteria.");
     }
     for limit in limits_of_trial(trial.about.as_ref()) {
-        warn(doc, &limit);
+        doc.warn(&limit);
     }
-}
-
-fn warn(doc: &mut Doc, text: &str) {
-    let style = doc.theme.warning();
-    doc.wrapped(
-        Span::styled(format!("{} ", signs::LOOK), style),
-        text,
-        style,
-    );
 }
 
 fn draw_criterion(doc: &mut Doc, criterion: &SeenCriterion) {

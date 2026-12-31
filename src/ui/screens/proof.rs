@@ -17,11 +17,12 @@ use super::detail::shorten::{Long, fit_line, fit_with};
 use super::failure::page::{Page, Reader};
 use super::failure::text::{LogOf, Text, whole};
 use super::top_page::TopPage;
-use super::words::count;
+use super::words::{EMPTY_FILE, count};
 use crate::domain::proof::{Opens, ProofFile, SeenProof, Target};
 use crate::domain::work::WorkId;
 use crate::domain::{RunState, Subject};
 use crate::ui::forms::Opened;
+use crate::ui::notices::NOTHING_TO_OPEN;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -74,7 +75,7 @@ pub fn open(proven: &Proven) -> Result<Opened, String> {
             };
             (at, Some((log, url.clone())), Pager::default())
         }
-        None => return Err("There is nothing to open here.".into()),
+        None => return Err(NOTHING_TO_OPEN.into()),
     };
     Ok(Opened::Page(Box::new(Evidence {
         proof: proof.clone(),
@@ -180,7 +181,7 @@ fn rows_of(file: Option<&ProofFile>, width: usize, theme: Theme) -> Doc {
     let lines = |count: u32| self::count(usize::try_from(count).unwrap_or(0), "line", "lines");
     doc.part("before");
     if file.lines.is_empty() {
-        doc.note("The file is empty.");
+        doc.note(EMPTY_FILE);
         return doc;
     }
     if file.line.is_none() {

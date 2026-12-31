@@ -12,9 +12,9 @@ use crate::domain::{
 };
 use crate::ui::command::{Cmd, ReadyCmd};
 use crate::ui::hits::Target;
+use crate::ui::notices::STORY_FIRST;
 use crate::ui::text::clean;
 
-const NO_STORY: &str = "Open a story first, or go to one in a list.";
 const ONE_AT_A_TIME: &str = "This works for one story at a time. Press {back} to end the \
                              selection, and go to the story.";
 
@@ -47,7 +47,7 @@ impl App {
         match self.story_to_comment() {
             Some(key) => run(self, key),
             None => {
-                self.front.messages.inform(NO_STORY);
+                self.front.messages.inform(STORY_FIRST);
                 Vec::new()
             }
         }

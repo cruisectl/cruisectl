@@ -7,6 +7,9 @@ use super::{App, Effect};
 use crate::domain::{AiRequest, Pr, PrId, ProposedPart, PutAway, Sha, Subject};
 use crate::ui::command::Cmd;
 use crate::ui::hits::Target;
+use crate::ui::notices::{
+    CHANGES_NOT_HERE, PR_IS_OVER, WHY_NO_PR, WHY_ONLY_IN_CHANGES, WHY_PR_IS_OVER,
+};
 use crate::ui::screens::detail::Detail;
 
 /// What an AI can say about changes.
@@ -71,16 +74,16 @@ impl NoAdvice {
     pub(super) fn message(self) -> &'static str {
         match self {
             Self::NoPr | Self::OtherTab => "Open the Changes tab of a pull request first.",
-            Self::Closed => "This pull request isn't open any more.",
-            Self::NotRead => "The changes aren't here yet. Try again in a moment.",
+            Self::Closed => PR_IS_OVER,
+            Self::NotRead => CHANGES_NOT_HERE,
         }
     }
 
     pub(super) fn short(self) -> &'static str {
         match self {
-            Self::NoPr => "open a pull request first",
-            Self::OtherTab => "only in the Changes tab",
-            Self::Closed => "it isn't open any more",
+            Self::NoPr => WHY_NO_PR,
+            Self::OtherTab => WHY_ONLY_IN_CHANGES,
+            Self::Closed => WHY_PR_IS_OVER,
             Self::NotRead => "the changes aren't here yet",
         }
     }

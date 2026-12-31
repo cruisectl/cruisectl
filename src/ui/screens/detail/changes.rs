@@ -3,7 +3,6 @@
 use crate::ui::signs::{self, LOOK};
 use std::collections::BTreeMap;
 
-use jiff::Timestamp;
 use ratatui::text::Span;
 
 use super::Context;
@@ -14,7 +13,7 @@ use super::said::{self, ByFile, Said};
 use super::shorten::{LEAST, Long, fit_path};
 use super::since::{Lost, Shown};
 use super::split;
-use super::words::{age, count};
+use super::words::{ago, count};
 use crate::domain::{
     ChangeBody, ChangeKind, Changes, FileChange, LineRemark, Person, Pr, ReviewDraft, SeenCommit,
     Side, Skipped, Subject, Talk,
@@ -136,13 +135,6 @@ pub fn draw_folder(
         },
     };
     draw_files(doc, (changes, &Shown::All(changes)), &beside);
-}
-
-pub fn ago(now: Timestamp, at: Timestamp) -> String {
-    match age(now, at).as_str() {
-        "now" => "just now".into(),
-        age => format!("{age} ago"),
-    }
 }
 
 /// Says that there is something new, or why this isn't the whole pull request.

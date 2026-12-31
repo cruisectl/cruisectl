@@ -18,6 +18,7 @@ use crate::ui::screens::View;
 use crate::ui::screens::detail::shorten::{Long, fit_with};
 use crate::ui::screens::detail::split::KnownFiles;
 use crate::ui::screens::prompt::input::Input;
+use crate::ui::screens::words::IN_OTHER_PART;
 use crate::ui::text::clean;
 
 const ABOUT: &str = "Only you see this, and it changes nothing on GitHub. Each part should need only \
@@ -261,7 +262,7 @@ impl SplitForm {
             }
             Row::File(_, file) => {
                 let shared = if known.uses[file] > 1 {
-                    ", also in another part"
+                    IN_OTHER_PART
                 } else {
                     ""
                 };

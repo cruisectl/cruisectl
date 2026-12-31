@@ -6,6 +6,7 @@ use crate::domain::repo_check::RepoRequest;
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::Cmd;
 use crate::ui::browser;
+use crate::ui::notices::OPENS_PAGE;
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::repos::ReposScreen;
 
@@ -86,7 +87,7 @@ fn open_page(link: Option<&str>, is_demo: bool, front: &mut Front) -> Vec<Effect
             .inform("The page of this repo isn't known yet.");
         return Vec::new();
     };
-    front.messages.inform("Opening the page in the browser.");
+    front.messages.inform(OPENS_PAGE);
     vec![Effect::Browse(page)]
 }
 

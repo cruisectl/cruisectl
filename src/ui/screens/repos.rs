@@ -11,13 +11,14 @@ use ratatui::layout::Rect;
 use super::above::draw_texts_above;
 use super::list::ListState;
 use super::table::{Column, Group, Table};
-use super::words::notice;
+use super::words::{NO_REPOS, notice};
 use super::{Screen, View};
 use crate::domain::repo_check::{RepoNeed, RepoPage, RepoPoint, RepoRequest, RepoWay};
 use crate::domain::{Action, Snapshot, Subject};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
+use crate::ui::notices::{NOTHING_TO_COPY, WHY_NO_REPO, WHY_NOTHING_TO_COPY};
 use rows::Row;
 pub(in crate::ui) use rows::gaps;
 
@@ -28,7 +29,6 @@ const COLUMNS: [Column; 5] = [
     Column::Reason,
     Column::Right,
 ];
-const NONE: &str = "Your settings name no repo. Add one there, and it shows up here.";
 const COPIED_LINE: &str = "Copied. Add it to this repo in your settings.";
 const COPIED_OUTPUT: &str = "Copied the end of what the last run wrote.";
 const NOT_HERE: &str = "This repo isn't checked yet.";
@@ -196,13 +196,13 @@ impl ReposScreen {
             name: "Repos".into(),
             note: names.len().to_string(),
             entries,
-            empty: NONE,
+            empty: NO_REPOS,
         }];
         let table = Table {
             list: &self.list,
             groups: &groups,
             columns: &COLUMNS,
-            empty: names.is_empty().then_some(NONE),
+            empty: names.is_empty().then_some(NO_REPOS),
             wraps: true,
         };
         table.draw(frame, area, view, |row| row.cells(view.now, view.theme));
@@ -244,7 +244,7 @@ impl Screen for ReposScreen {
                     self.notice = Some(said.into());
                     return vec![Effect::Copy(text)];
                 }
-                self.notice = Some("There is nothing to copy here.".into());
+                self.notice = Some(NOTHING_TO_COPY.into());
             }
             _ => self.notice = notice(cmd, is_filtered),
         }
@@ -356,8 +356,8 @@ impl Screen for ReposScreen {
         Some(match cmd {
             Cmd::Rerun => "its tests can't run now",
             Cmd::Stop => "none of its tests run",
-            Cmd::Copy => "nothing here is to copy",
-            Cmd::Browser | Cmd::Reload => "go to a repo first",
+            Cmd::Copy => WHY_NOTHING_TO_COPY,
+            Cmd::Browser | Cmd::Reload => WHY_NO_REPO,
             _ => return None,
         })
     }

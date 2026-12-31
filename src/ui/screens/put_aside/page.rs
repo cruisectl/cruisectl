@@ -12,7 +12,7 @@ use super::super::detail::pager::Pager;
 use super::super::failure::page::{Page, Reader};
 use super::super::failure::text::Text;
 use super::super::top_page::TopPage;
-use super::rows::{GOING_BY, about, name, name_style, nobody_looked};
+use super::rows::{GOING_BY, about, name, name_style, nobody_looked, nothing_lost};
 use crate::domain::put_aside::{AsideCommit, AsideEntry, AsideKind, FirstOf, OnlyAside};
 use crate::domain::{Sha, Subject};
 use crate::ui::text::{clean, width, wrap_path};
@@ -139,8 +139,7 @@ fn go_on(doc: &mut Doc, only: &OnlyAside, kind: AsideKind, view: &View) {
         doc.is_partial = true;
     }
     if only.is_empty() {
-        let text = format!("Nothing would be lost with it, {GOING_BY}.");
-        doc.wrapped(Span::raw(""), &text, Style::new());
+        doc.wrapped(Span::raw(""), &nothing_lost(), Style::new());
         return;
     }
     names(doc, "Other repos", &only.repos);

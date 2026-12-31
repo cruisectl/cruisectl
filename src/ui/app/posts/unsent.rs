@@ -11,6 +11,7 @@ use crate::domain::{PostRequest, PostStage, StoryService, UnsentPost};
 use crate::ui::app::menu::Menu;
 use crate::ui::app::subject::Subject;
 use crate::ui::hits::Target;
+use crate::ui::notices::GOES_TO_JIRA;
 use crate::ui::text::clean;
 
 const NONE: &str = "Jira has all your comments.";
@@ -54,7 +55,7 @@ impl Posts {
             return Vec::new();
         };
         if post.stage == PostStage::Sending {
-            let text = around.says("This is on its way to Jira.");
+            let text = around.says(GOES_TO_JIRA);
             around.front.messages.inform(&text);
             return Vec::new();
         }

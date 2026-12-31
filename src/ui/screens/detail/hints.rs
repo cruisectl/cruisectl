@@ -4,9 +4,9 @@
 use ratatui::text::Span;
 
 use super::Context;
-use super::changes::ago;
 use super::doc::{About, Doc};
 use super::shorten::Long;
+use super::words::ago;
 use crate::clean::one_line;
 use crate::domain::pr_text::span;
 use crate::domain::{

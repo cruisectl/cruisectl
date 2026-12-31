@@ -7,13 +7,14 @@ use ratatui::text::{Line, Span};
 use super::super::list::Entry;
 use super::super::looks::place;
 use super::super::table::Group;
-use super::super::words::age;
+use super::super::words::{age, ago};
 use super::super::{PutAway, View};
 use crate::domain::noticed::{
     Noticed, NoticedFile, NoticedId, NoticedPage, NoticedPutAway, NoticedStoryGap, Origin,
 };
 use crate::domain::{FilePlace, Snapshot};
 use crate::ui::hits::{NoticedRow, Spot};
+use crate::ui::notices::{ALL_GONE_FOR_GOOD, GONE_FOR_GOOD};
 use crate::ui::signs::{FOLDED, LOOK, OPEN};
 use crate::ui::text::{clean, wrapped};
 use crate::ui::theme::Theme;
@@ -266,11 +267,7 @@ pub(super) fn text(
     view: &View,
     columns: usize,
 ) -> Vec<Line<'static>> {
-    let ago = |at| match age(view.now, at).as_str() {
-        "now" => "just now".into(),
-        age => format!("{age} ago"),
-    };
-    lines(page, row, view, columns, ago)
+    lines(page, row, view, columns, |at| ago(view.now, at))
 }
 
 fn lines(
@@ -388,11 +385,8 @@ pub(super) fn put_away(page: &NoticedPage, row: NoticedRow) -> Option<PutAway> {
     let notes = notes(page, row);
     let (first, last) = match notes.len() {
         0 => return None,
-        1 => ("Delete this note?".into(), "Nothing can bring it back."),
-        count => (
-            format!("Delete these {count} notes?"),
-            "Nothing can bring them back.",
-        ),
+        1 => ("Delete this note?".into(), GONE_FOR_GOOD),
+        count => (format!("Delete these {count} notes?"), ALL_GONE_FOR_GOOD),
     };
     // All of them: some can have come after the user looked, and a yes counts only once the
     // end of the question was on the screen.

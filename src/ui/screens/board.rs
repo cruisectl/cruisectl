@@ -17,7 +17,9 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::dragging::{Drags, Held};
-use super::words::{CLEAR_FILTER, before_jira, denied, no_active_sprint, no_stories, notice};
+use super::words::{
+    CLEAR_FILTER, before_jira, denied, no_active_sprint, no_stories, nothing_matches, notice,
+};
 use super::{Screen, View, Way};
 use crate::domain::{Action, ItemRef, Right, Snapshot, StoryKey};
 use crate::ui::Cmd;
@@ -262,7 +264,7 @@ impl BoardScreen {
         if self.filter.is_empty() {
             return empty_sprint(s);
         }
-        Some(format!("Nothing matches \"{}\".", self.filter))
+        Some(nothing_matches(&self.filter))
     }
 }
 
