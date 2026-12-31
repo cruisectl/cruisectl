@@ -6,10 +6,14 @@ mod finding;
 mod going_back;
 #[path = "engine/keys.rs"]
 mod keys;
+#[path = "shared/places.rs"]
+mod places;
 #[path = "engine/rules.rs"]
 mod rules;
 #[path = "engine/too_large.rs"]
 mod too_large;
+#[path = "shared/words.rs"]
+mod words;
 #[path = "engine/world.rs"]
 mod world;
 
@@ -263,10 +267,10 @@ async fn it_works_in_the_data_folder() {
     let world = World::demo();
     let _client = world.connect().await;
 
-    let folder = format!("/proc/{}/cwd", world.running()[0].as_raw_nonzero());
+    let folder = world.engine_folder();
 
     let data = fs::canonicalize(&world.paths.data_dir).expect("canonical");
-    assert_eq!(fs::read_link(folder).expect("read"), data);
+    assert_eq!(folder, data);
 }
 
 #[tokio::test]

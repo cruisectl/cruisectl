@@ -4,6 +4,8 @@ use std::thread::sleep;
 use std::time::Duration;
 use std::{fs, io};
 
+use cruisectl::paths::Profile;
+
 use super::home::Home;
 use super::ui::Ui;
 
@@ -33,7 +35,7 @@ fn two_windows(home: &Home) -> (Ui, Ui) {
 /// All changes on the disk. One that is being written has a second file until it gets
 /// the name of the old one.
 fn changes(home: &Home) -> Vec<String> {
-    let folder = home.path().join(".local/share/cruisectl/demo/edits");
+    let folder = home.paths(&Profile::demo()).data_dir.join("edits");
     let files = fs::read_dir(folder).expect("the folder");
     let text = |file: io::Result<fs::DirEntry>| {
         let path = file.expect("a file").path();

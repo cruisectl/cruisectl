@@ -21,9 +21,16 @@ mod late_answers;
 #[path = "binary/models.rs"]
 mod models;
 #[path = "binary/no_network.rs"]
+// It reads /proc. The same code runs elsewhere.
+#[cfg(target_os = "linux")]
 mod no_network;
 #[path = "binary/own_sockets.rs"]
+#[cfg(target_os = "linux")]
 mod own_sockets;
+#[path = "shared/places.rs"]
+mod places;
+#[path = "binary/processes.rs"]
+mod processes;
 #[path = "binary/report_dialog.rs"]
 mod report_dialog;
 #[path = "binary/restart.rs"]
@@ -39,7 +46,10 @@ mod two_windows;
 #[path = "binary/ui.rs"]
 mod ui;
 #[path = "binary/way_out.rs"]
+#[cfg(target_os = "linux")]
 mod way_out;
+#[path = "shared/words.rs"]
+mod words;
 
 use std::io::Write;
 use std::path::Path;
