@@ -7,9 +7,18 @@ license = "Apache-2.0"
 description = "The types and rules of cruisectl"
 repository = "https://github.com/cruisectl/cruisectl"
 publish = false
-
-[lib]
-path = "../../src/rules.rs"
+# What is needed to build it, but no tests.
+include = [
+    "/src/**/*.rs",
+    "!/src/domain/fixtures.rs",
+    "!/src/domain/samples/**",
+    "!*_samples.rs",
+    "!fake.rs",
+    "!samples.rs",
+    "!tests.rs",
+    "!*_tests.rs",
+    "!/src/**/tests/**",
+]
 
 [features]
 testing = []

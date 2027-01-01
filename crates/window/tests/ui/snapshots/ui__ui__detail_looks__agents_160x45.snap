@@ -1,0 +1,49 @@
+---
+source: crates/window/tests/ui/detail_looks.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log                                                                              DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Needs you  0
+   No agent waits for you.
+
+ Running  2
+ ❯ ● claude    PAY-151    Add rate limit           shop/billing-api    working     12m
+   ● codex     PAY-148    Fix date parsing         shop/billing-api    working      4m
+
+ Ended  1
+   ✓ claude    PAY-142    Retry failed webhooks    shop/billing-api    finished    35m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Enter Open   S New shell   x Stop   gs Story   / Filter   Ctrl+w v Beside   Ctrl+w s Below   Ctrl+w t New tab   Space Menu   ? Keys            synced just now

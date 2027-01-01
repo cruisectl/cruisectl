@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/kanban.rs
+expression: ui.text()
+---
+ My work 6 [Board] Stories  Pipelines  Agents 2  Log                      DEMO
+────────────────────────────────────────────────────────────────────────────────
+ [To Do 7]  In Progress 3   In Review 3   Done 1
+
+ ❯ ○ PAY-155  Cache customer lookup                                       3 pts
+              ready
+
+   ○ PAY-160  Refund webhook event                                        3 pts
+              nobody has it
+
+   ○ PAY-163  Export to CSV                                               3 pts
+              nobody has it
+
+   ! PAY-157  Improve errors                                              5 pts
+              unclear
+
+   ○ PAY-161  Invoice PDF is slow                                         8 pts
+              nobody has it
+
+   ○ PAY-164  Remove old login page                                       2 pts
+              nobody has it
+                                                                      ↓ 1 below
+
+ s Start an agent   L Card right   / Filter   Enter Open   Space Menu   ? Keys

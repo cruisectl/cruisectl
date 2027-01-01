@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/split_looks.rs
+expression: look(size).ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
+─ shell in alpha ─ ● running ───────────────────────────────────────────────────
+$ cargo test
+all fine in alpha
+$
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+━ shell in bravo ━ ● running ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+$ cargo test
+all fine in bravo
+$
+
+
+
+
+
+
+
+ i Type   Esc Back   / Search   v Select   Space Menu   ? Keys

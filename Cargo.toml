@@ -19,26 +19,11 @@ categories = ["command-line-utilities", "development-tools"]
 include = [
     "/build.rs",
     "/src/**/*.rs",
-    "/src/agent/app.sh",
-    "/src/protocol/sample.json",
-    "/src/story_draft/included/*.md",
     "/CHANGELOG.md",
     "/LICENSE",
     "/README.md",
-    "!/src/agent/made_up.rs",
-    "!/src/domain/fixtures.rs",
-    "!/src/domain/samples/**",
     "!/src/engine/with_*.rs",
     "!/src/engine/with_*/**",
-    "!/src/github/**/made_up.rs",
-    "!/src/github/living.rs",
-    "!/src/github/made_up.rs",
-    "!/src/github/world.rs",
-    "!/src/http/fake/**",
-    "!/src/jira/fake/**",
-    "!/src/pty/network/made_up.rs",
-    "!/src/pty/played_helper.rs",
-    "!/src/store/left_over.rs",
     "!*_samples.rs",
     "!fake.rs",
     "!samples.rs",
@@ -102,8 +87,7 @@ workspace = true
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
-# Finds what `cargo machete` misses: the files of the crates in `crates` mostly
-# lie in `src`, so that takes what the program uses for used there too.
+# Finds what `cargo machete` misses, such as a library that only tests use.
 [workspace.lints.cargo]
 unused_dependencies = "deny"
 

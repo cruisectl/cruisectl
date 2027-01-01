@@ -7,9 +7,29 @@ license = "Apache-2.0"
 description = "What cruisectl needs from Jira, GitHub, Git, agents and the computer"
 repository = "https://github.com/cruisectl/cruisectl"
 publish = false
-
-[lib]
-path = "../../src/below_engine.rs"
+# What is needed to build it, but no tests.
+include = [
+    "/src/**/*.rs",
+    "/src/agent/app.sh",
+    "/src/protocol/sample.json",
+    "/src/story_draft/included/*.md",
+    "!/src/agent/made_up.rs",
+    "!/src/github/**/made_up.rs",
+    "!/src/github/living.rs",
+    "!/src/github/made_up.rs",
+    "!/src/github/world.rs",
+    "!/src/http/fake/**",
+    "!/src/jira/fake/**",
+    "!/src/pty/network/made_up.rs",
+    "!/src/pty/played_helper.rs",
+    "!/src/store/left_over.rs",
+    "!*_samples.rs",
+    "!fake.rs",
+    "!samples.rs",
+    "!tests.rs",
+    "!*_tests.rs",
+    "!/src/**/tests/**",
+]
 
 [features]
 testing = ["cruisectl-domain/testing", "tokio/test-util"]

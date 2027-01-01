@@ -159,7 +159,7 @@ fn the_page_has_the_words_with_which_the_form_says_who_gets_the_code() {
         .split_once("## Only models on your computer")
         .expect("the part about models on this computer");
     let part = part.split_once("\n## ").map_or(part, |(part, _)| part);
-    let form = include_str!("../src/ui/screens/start_agent/local.rs");
+    let form = include_str!("../crates/window/src/ui/screens/start_agent/local.rs");
     let words = |name: &str| {
         let (_, words) = form
             .split_once(&format!("const {name}: &str = \""))
@@ -309,7 +309,8 @@ fn hosts_in(text: &str) -> BTreeSet<String> {
 
 /// The code of the program, without comments and tests.
 fn code() -> Vec<String> {
-    let files = files_below(Path::new("src")).into_iter();
+    let files = ["src", "crates"].into_iter();
+    let files = files.flat_map(|folder| files_below(Path::new(folder)));
     let files = files.filter(|file| {
         let mut parts = file.iter().filter_map(|part| part.to_str());
         let is_test = |part: &str| {

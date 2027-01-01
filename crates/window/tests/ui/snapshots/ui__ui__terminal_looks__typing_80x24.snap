@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/terminal_looks.rs
+expression: look(size).ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
+━ shell in api ━ ● running ━ "~/work/api" ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+$ ls
+docs  run.sh  日 本 語 .txt  👨‍ 👩‍ 👧  family
+$ cargo test
+test result: ok. 12 passed
+$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ TYPING to shell in api   Ctrl+q Stop typing                    synced just now

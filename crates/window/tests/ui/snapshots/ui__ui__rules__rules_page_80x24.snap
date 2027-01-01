@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/rules.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Rules]        4 days left
+────────────────────────────────────────────────────────────────────────────────
+ shop/pay
+
+ Claude Code looked 2h ago. 7 comments are new since.
+
+ Suggestions
+ ❯ ▸ Linter    Find calls of `Instant::now` in src/domain.         3 comments
+   ▸ Sentence  Name the unit of a number, such as `wait_seconds`.  3 comments
+   ▸ Remove    - Run the tests before each commit                      line 3
+
+ A linter could find this:
+ │ Find calls of `Instant::now` in src/domain.
+ It comes from 3 comments in 2 pull requests.
+ cruisectl doesn't change the repo. If you want the rule, copy it and add it
+ yourself.
+
+
+
+
+
+
+
+ Esc Back   Enter Show comments   x Decline   r Ask an AI   Space Menu   ? Keys

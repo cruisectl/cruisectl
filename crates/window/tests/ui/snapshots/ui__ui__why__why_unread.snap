@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/why.rs
+expression: ui.text()
+---
+ My work / PAY-133  Audit log endpoint              In Review   3 more need you
+[1 Overview]  2 Story   3 Agent   4 Changes   5 Review   6 Checks
+────────────────────────────────────────────────────────────────────────────────
+ Needs you
+ ! Merge #83   20h
+   :merge  Merge it
+   4       See the changes
+
+ Pull request  #83 Add audit log endpoint   open
+ State         ✓ Clean
+ Merge         ✓ GitHub would merge this
+ Checks        None among the newest runs
+━ What holds up PAY-133 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     No reason found, but not everything could be read.
+
+   ~ What agents do by themselves isn't read yet. Wait for it.
+ ❯ ~ Some data is too large to show, so a reason can be missing. Look on GitHu…
+
+     Some data is too large to show, so a reason can be missing. Look on
+     GitHub.
+
+ Up Down Move   Esc Close
+
+                                                                synced just now

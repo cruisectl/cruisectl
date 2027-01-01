@@ -1,0 +1,49 @@
+---
+source: crates/window/tests/ui/split_looks.rs
+expression: look(size).ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log                                                                              DEMO   Sprint 42, 4 days left
+─ shell in alpha ─ ● running ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+$ cargo test
+all fine in alpha
+$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+━ shell in bravo ━ ● running ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+$ cargo test
+all fine in bravo
+$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ i Type   Esc Back   / Search   v Select   V Lines   y Copy   Ctrl+u Up   o Open the link   x Stop   R Reset   Ctrl+w v Beside   Space Menu   ? Keys

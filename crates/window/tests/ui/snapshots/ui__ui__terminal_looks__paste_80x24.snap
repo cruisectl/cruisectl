@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/terminal_looks.rs
+expression: look(size).ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
+─ shell in api ─ ● running ─ "~/work/api" ──────────────────────────────────────
+$ ls
+docs  run.sh  日 本 語 .txt  👨‍ 👩‍ 👧  family
+$ cargo test
+test result: ok. 12 passed
+$
+
+
+
+
+
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Paste 2 lines? The program may run each of them at once.
+
+   cd /tmp
+   rm notes.txt
+
+ ❯ Don't paste                                                                n
+   Paste                                                                      y
+
+ Up Down Move   Enter Choose   Esc Don't paste
+
+                                                                synced just now

@@ -6,12 +6,12 @@ use std::path::Path;
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
-/// Where the crates begin whose files are in `src`.
-const TOPS: [&str; 4] = [
-    "src/lib.rs",
-    "src/window.rs",
-    "src/below_engine.rs",
-    "src/rules.rs",
+/// Where the files of each crate are. `crates/weakened` uses no other part.
+const SOURCES: [&str; 4] = [
+    "src",
+    "crates/window/src",
+    "crates/services/src",
+    "crates/domain/src",
 ];
 
 /// The crates of all but the first. Their parts also have a path that begins with these.
@@ -22,10 +22,10 @@ const PAGE: &str = include_str!("../docs/architecture.md");
 /// Steps in the wrong direction that are still there, each in one file. The page explains
 /// them. Take one out once it is gone, and don't add any.
 const STILL_THERE: [(&str, &str); 4] = [
-    ("src/ai/codex.rs", "agent"),
-    ("src/ai/codex_company.rs", "agent"),
-    ("src/config/setup/talk.rs", "secrets"),
-    ("src/secrets/jira.rs", "config"),
+    ("crates/services/src/ai/codex.rs", "agent"),
+    ("crates/services/src/ai/codex_company.rs", "agent"),
+    ("crates/services/src/config/setup/talk.rs", "secrets"),
+    ("crates/services/src/secrets/jira.rs", "config"),
 ];
 
 struct Layer<'a> {
@@ -54,9 +54,11 @@ fn layers(page: &str) -> Vec<Layer<'_>> {
     .collect()
 }
 
-/// `ports` for `src/ports` and for `src/ports.rs`, in backticks.
+/// `ports` for `src/ports` and for `src/ports.rs`, in backticks and in any of the crates.
 fn folder<'a>(path: &'a str, row: &str) -> &'a str {
-    let path = path.strip_prefix("`src/").and_then(|x| x.strip_suffix('`'));
+    let path = path.strip_prefix('`').and_then(|x| x.strip_suffix('`'));
+    let inside = |source: &&str| path?.strip_prefix(*source)?.strip_prefix('/');
+    let path = SOURCES.iter().find_map(inside);
     let path = path.unwrap_or_else(|| panic!("neither a folder nor a layer below: {row}"));
     path.strip_suffix(".rs").unwrap_or(path)
 }
@@ -86,13 +88,13 @@ fn allowed(page: &str) -> BTreeMap<&str, BTreeSet<&str>> {
         }
         for folder in &layer.folders {
             let before = allowed.insert(*folder, may_use.clone());
-            assert!(before.is_none(), "src/{folder} is in two layers");
+            assert!(before.is_none(), "{folder} is in two layers");
         }
     }
     allowed
 }
 
-/// The path of a module below `src/lib.rs`, such as `github` and `login`.
+/// The path of a module below the `lib.rs` of its crate, such as `github` and `login`.
 type Module = Vec<String>;
 
 /// What a file says about others.
@@ -303,7 +305,7 @@ fn read(code: &str, module: &[&str]) -> Named {
     let module: Module = module.iter().map(ToString::to_string).collect();
     let code = code
         .parse()
-        .unwrap_or_else(|error| panic!("src/{}: {error}", module.join("/")));
+        .unwrap_or_else(|error| panic!("{}: {error}", module.join("/")));
     let mut named = Named::default();
     named.read(code, &module);
     named
@@ -314,21 +316,22 @@ fn files() -> Vec<(String, Module, Named)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
     let mut left = Vec::new();
-    for top in TOPS {
-        let code = fs::read_to_string(root.join(top)).expect("the code");
+    for source in SOURCES {
+        let top = format!("{source}/lib.rs");
+        let code = fs::read_to_string(root.join(&top)).expect("the code");
         let named = read(&code, &[]);
-        left.extend(named.modules.iter().cloned());
-        files.push((top.to_string(), Module::new(), named));
+        left.extend(named.modules.iter().map(|module| (source, module.clone())));
+        files.push((top, Module::new(), named));
     }
-    while let Some(module) = left.pop() {
-        let path = module.join("/");
-        let places = [format!("src/{path}.rs"), format!("src/{path}/mod.rs")];
+    while let Some((source, module)) = left.pop() {
+        let path = format!("{source}/{}", module.join("/"));
+        let places = [format!("{path}.rs"), format!("{path}/mod.rs")];
         let file = places.iter().find(|file| root.join(file).is_file());
         let file = file.unwrap_or_else(|| panic!("neither {} nor {}", places[0], places[1]));
         let code = fs::read_to_string(root.join(file)).expect("the code");
         let names: Vec<_> = module.iter().map(String::as_str).collect();
         let named = read(&code, &names);
-        left.extend(named.modules.iter().cloned());
+        left.extend(named.modules.iter().map(|module| (source, module.clone())));
         files.push((file.clone(), module, named));
     }
     files
@@ -336,9 +339,14 @@ fn files() -> Vec<(String, Module, Named)> {
 
 /// As the page calls it.
 fn path_of(part: &str) -> String {
-    let folder = format!("src/{part}");
-    let is_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(&folder).is_dir();
-    if is_folder { folder } else { folder + ".rs" }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let places = SOURCES.iter().flat_map(|source| {
+        let folder = format!("{source}/{part}");
+        let file = format!("{folder}.rs");
+        [folder, file]
+    });
+    let mut places = places.filter(|place| root.join(place).exists());
+    places.next().unwrap_or_else(|| part.into())
 }
 
 #[test]
@@ -371,6 +379,32 @@ fn a_folder_only_uses_what_the_page_allows() {
          or add to the row what is below it anyway:\n{}",
         wrong.join("\n")
     );
+}
+
+/// The table knows a part by its name, whatever crate it is in.
+#[test]
+fn no_two_crates_have_a_part_with_the_same_name() {
+    let files = files();
+    let parts = files.iter().filter(|(_, module, _)| module.len() == 1);
+    let mut places = BTreeMap::new();
+    for (file, module, _) in parts {
+        let other = places.insert(&module[0], file);
+        assert!(other.is_none(), "give one another name: {file}, {other:?}");
+    }
+}
+
+#[test]
+fn no_crate_is_left_out() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("crates");
+    for its in fs::read_dir(crates).expect("the crates") {
+        let name = its.expect("a crate").file_name().display().to_string();
+        let source = format!("crates/{name}/src");
+        let is_known = SOURCES.contains(&source.as_str()) || name == "weakened";
+        assert!(
+            is_known,
+            "add {source} to SOURCES, and its name to LOWER_CRATES"
+        );
+    }
 }
 
 #[test]
@@ -527,7 +561,7 @@ fn a_layer_can_not_use_one_above_it() {
 }
 
 #[test]
-#[should_panic(expected = "src/git is in two layers")]
+#[should_panic(expected = "git is in two layers")]
 fn a_folder_is_in_one_layer() {
     allow(
         "| UI | `src/ui`, `src/git` | Tools |",

@@ -1,0 +1,34 @@
+---
+source: crates/window/tests/ui/going_on.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents] Log                    DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Needs you  0
+   No agent waits for you.
+
+ Running  0
+   Nothing is running.
+
+ Ended  1
+   – claude  PAY-151  Add rate limit  shop/billing-api  ended  12m
+
+
+
+
+
+
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? The agent can't go on yet. Claude Code has no login for agents.
+   Some files are missing.
+
+   CLAUDE_CONFIG_DIR=/data/claude claude
+
+   Copy this command? Run it in a terminal, then try again here.
+
+ ❯ Not now                                                                              n
+   Copy                                                                                 y
+
+ Up Down Move   Enter Choose   Esc Not now
+ Going on with it. This can take a moment.
+                                                                                    synced just now
