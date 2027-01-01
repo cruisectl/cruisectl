@@ -1153,3 +1153,14 @@ fn nothing_is_asked_without_the_engine() {
     ui.app.on_message(same_version());
     assert!(!ui.shows("It goes to"), "{}", ui.text());
 }
+
+#[test]
+fn the_message_of_a_look_names_the_key_of_the_user() {
+    let mut ui = page_of(unasked());
+    wanted(&ui.keys("r"));
+    assert!(
+        ui.bottom().contains("Press r there to stop it."),
+        "{}",
+        ui.bottom()
+    );
+}
