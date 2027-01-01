@@ -53,7 +53,7 @@ On a Mac with Apple silicon and on Linux, [Homebrew](https://brew.sh) can instal
 brew install cruisectl/tap/cruisectl
 ```
 
-A new version can take some hours to get there. To update only cruisectl, run `cruisectl stop` and then `brew upgrade cruisectl/tap/cruisectl`. If you already have cruisectl from the command above, [remove it](#remove-it) first, or your shell may start the older one. On Linux, take `bubblewrap` from your system and not from Homebrew, because some systems only let their own one work.
+A new version can take some hours to get there. To update only cruisectl, run `cruisectl stop` and then `brew upgrade cruisectl/tap/cruisectl`. If you already installed cruisectl in another way, such as with the command above or with Cargo, [remove it](#remove-it) first. Otherwise, your shell may start the older one. On Linux, take `bubblewrap` from your system and not from Homebrew, because some systems only let their own one work.
 
 ## With Cargo
 
