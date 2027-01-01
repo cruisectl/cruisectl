@@ -23,7 +23,8 @@ Each crate has its files in a folder of its own, and uses only those below it:
 |---|---|---|
 | `cruisectl` | `src` | The program: its commands and the engine |
 | `cruisectl-window` | `crates/window` | The UI |
-| `cruisectl-services` | `crates/services` | Everything else that the engine stands on |
+| `cruisectl-services` | `crates/services` | Jira, GitHub, Git, the database, the agents and the demo |
+| `cruisectl-base` | `crates/base` | What all of these stand on, such as settings, tokens, files and programs in terminals |
 | `cruisectl-domain` | `crates/domain` | Types and rules |
 | `cruisectl-weakened` | `crates/weakened` | The check for weakened tests, used as `domain::weakened` |
 

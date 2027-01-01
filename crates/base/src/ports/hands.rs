@@ -4,7 +4,7 @@
 //! such as a merge or an approval, can even be written down there. This works:
 //!
 //! ```
-//! use cruisectl_services::ports::{LoopDeed, LoopHands};
+//! use cruisectl_base::ports::{LoopDeed, LoopHands};
 //! async fn act(hands: &dyn LoopHands, deed: LoopDeed) {
 //!     let _ = hands.make("me", &deed).await;
 //! }
@@ -13,8 +13,8 @@
 //! With any other deed it doesn't compile:
 //!
 //! ```compile_fail,E0308
-//! use cruisectl_services::domain::Deed;
-//! use cruisectl_services::ports::LoopHands;
+//! use cruisectl_domain::domain::Deed;
+//! use cruisectl_base::ports::LoopHands;
 //! async fn act(hands: &dyn LoopHands, deed: Deed) {
 //!     let _ = hands.make("me", &deed).await;
 //! }

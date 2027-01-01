@@ -7,15 +7,21 @@ use std::path::Path;
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 /// Where the files of each crate are. `crates/weakened` uses no other part.
-const SOURCES: [&str; 4] = [
+const SOURCES: [&str; 5] = [
     "src",
     "crates/window/src",
     "crates/services/src",
+    "crates/base/src",
     "crates/domain/src",
 ];
 
 /// The crates of all but the first. Their parts also have a path that begins with these.
-const LOWER_CRATES: [&str; 3] = ["cruisectl_window", "cruisectl_services", "cruisectl_domain"];
+const LOWER_CRATES: [&str; 4] = [
+    "cruisectl_window",
+    "cruisectl_services",
+    "cruisectl_base",
+    "cruisectl_domain",
+];
 
 const PAGE: &str = include_str!("../docs/architecture.md");
 
@@ -390,6 +396,31 @@ fn no_two_crates_have_a_part_with_the_same_name() {
     for (file, module, _) in parts {
         let other = places.insert(&module[0], file);
         assert!(other.is_none(), "give one another name: {file}, {other:?}");
+    }
+}
+
+/// The page says what `crates/base` is for. What only one layer needs belongs beside it.
+#[test]
+fn a_part_that_all_stand_on_is_needed_in_several_layers() {
+    let layers = layers(PAGE);
+    let layer_of = |part: &str| layers.iter().find(|layer| layer.folders.contains(part));
+    let files = files();
+    let parts = files
+        .iter()
+        .filter(|(file, module, _)| file.starts_with("crates/base/") && module.len() == 1);
+    for (file, module, _) in parts {
+        let part = module[0].as_str();
+        let its_own = layer_of(part).map(|layer| layer.name);
+        let users = files
+            .iter()
+            .filter(|(_, _, named)| named.parts.contains(part));
+        let users = users.filter_map(|(_, module, _)| layer_of(module.first()?));
+        let mut users: BTreeSet<_> = users.map(|layer| layer.name).collect();
+        users.retain(|user| Some(*user) != its_own);
+        assert!(
+            users.len() > 1,
+            "only {users:?} needs {file}, so it belongs into the same crate, not into crates/base"
+        );
     }
 }
 

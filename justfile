@@ -4,10 +4,10 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 rust_version := `sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml`
 
-# To compile all tests takes more memory than GitHub's machines have. Without debug data
-# for the program itself it takes less, but a backtrace there lacks its line numbers. All
-# recipes with tests share this, or the next one would compile the program once more.
-test_build := if env("CI", "") == "" { "" } else { "--config profile.dev.package.cruisectl.debug=0 --config profile.dev.package.cruisectl-domain.debug=0 --config profile.dev.package.cruisectl-services.debug=0 --config profile.dev.package.cruisectl-window.debug=0" }
+# To compile all tests takes more memory than GitHub's machines have. Without debug data it
+# takes less, but a backtrace there lacks the line numbers. All recipes with tests share
+# this, or the next one would compile everything once more.
+test_build := if env("CI", "") == "" { "" } else { "--config profile.dev.debug=0" }
 
 # Without `--workspace` the report leaves out the inner crates, and says nothing.
 coverage_rules := "--workspace --fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$'"

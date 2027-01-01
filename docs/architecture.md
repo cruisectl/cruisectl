@@ -55,12 +55,13 @@ From the top to the bottom:
 |---|---|---|
 | Start | `src/commands` | Everything below |
 | Report about a problem | `src/problem` | Everything below |
-| UI | `crates/window/src/ui` | `crates/base/src/story_draft`, Settings and tokens, Messages, Screens of programs, Rules and types, Helpers |
+| UI | `crates/window/src/ui` | Drafts, Settings and tokens, Messages, Screens of programs, Rules and types, Helpers |
 | Engine | `src/engine` | Everything below |
 | Demo | `crates/services/src/demo` | Everything below |
-| Agents | `crates/services/src/agent`, `crates/services/src/ready`, `crates/services/src/replies` | Questions to an AI, `crates/services/src/git`, `crates/base/src/story_draft`, Web, Settings and tokens, Programs and their sandbox, Rules and types, Helpers |
-| Questions to an AI | `crates/services/src/ai` | `crates/services/src/git`, `crates/base/src/story_draft`, Web, Settings and tokens, Programs and their sandbox, Long texts of Jira, Rules and types, Helpers |
-| Services and tools | `crates/services/src/jira`, `crates/services/src/github`, `crates/services/src/git`, `crates/services/src/store`, `crates/base/src/story_draft` | Web, Ports, Settings and tokens, Long texts of Jira, Rules and types, Helpers |
+| Agents | `crates/services/src/agent`, `crates/services/src/ready`, `crates/services/src/replies` | Questions to an AI, `crates/services/src/git`, Drafts, Web, Settings and tokens, Programs and their sandbox, Rules and types, Helpers |
+| Questions to an AI | `crates/services/src/ai` | `crates/services/src/git`, Drafts, Web, Settings and tokens, Programs and their sandbox, Long texts of Jira, Rules and types, Helpers |
+| Services and tools | `crates/services/src/jira`, `crates/services/src/github`, `crates/services/src/git`, `crates/services/src/store` | Web, Ports, Settings and tokens, Long texts of Jira, Rules and types, Helpers |
+| Drafts | `crates/base/src/story_draft` | Ports, Settings and tokens, Rules and types, Helpers |
 | Web | `crates/base/src/http` | Ports, Settings and tokens, Helpers |
 | Ports | `crates/base/src/ports` | Programs and their sandbox, Rules and types, Helpers |
 | Settings and tokens | `crates/base/src/config`, `crates/base/src/secrets.rs` | Programs and their sandbox, Rules and types, Helpers |
@@ -74,9 +75,15 @@ From the top to the bottom:
 These are several crates, so that less has to be built at once:
 
 - `crates/domain` has the rules and types with what they use. `crates/domain/src/domain` also uses `crates/weakened`.
-- `crates/services` has the rest of what the engine stands on.
+- `crates/base` has what the crates above it share.
+- `crates/services` has the rest of what the engine stands on: Jira, GitHub, Git, the database, the agents and the demo.
 - `crates/window` has the UI. Most of its tests are in `crates/window/tests/ui`.
 - `src` has the program itself, with the engine.
+
+Only what fits goes into `crates/base`, or it becomes a place for everything:
+
+- **It belongs there** if several layers need it, whatever service or agent is behind them. Examples are the settings, the tokens, the sandbox, and the messages between the UI and the engine. A test finds what only one layer needs: that stays beside it.
+- **It doesn't** if it is a rule, such as what counts as done: that goes into `crates/domain`. Clients of a service, Git and the agents stay in the crates above, even if several parts use them.
 
 A crate uses what is `pub` in those below it by the same names, such as `crate::domain` and `crate::git`. What tests of both sides need is behind the feature `testing`, which only tests turn on.
 
