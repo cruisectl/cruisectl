@@ -1,0 +1,28 @@
+---
+source: crates/window/src/ui/screens/board/tests/looks.rs
+expression: ui.text()
+---
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Filter: re
+  To Do 0 of 3  [In Progress 1 of 3]  In Review 2 of 3   Done 0 of 1
+
+ ❯ ! PAY-142  Retry failed webhooks                                  #88  5 pts
+              your check, 35m · clean
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Enter See what is finished   Esc Clear the filter   Space Menu   ? Keys

@@ -1,0 +1,64 @@
+---
+source: crates/window/tests/ui/split_looks.rs
+expression: look(size).ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log                                                                                                                                                              DEMO   Sprint 42, 4 days left
+─ shell in alpha ─ ● running ──────────────────────────────────────────────────────────────────────────────────────────│─ shell in bravo ─ ● running ───────────────────────────────────────────────────────────────────────────────────────────
+$ cargo test                                                                                                           │$ cargo test
+all fine in alpha                                                                                                      │all fine in bravo
+$                                                                                                                      │$
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+─ shell in coral ─ ● running ──────────────────────────────────────────────────────────────────────────────────────────│━ shell in delta ━ ● running ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+$ cargo test                                                                                                           │$ cargo test
+all fine in coral                                                                                                      │all fine in delta
+$                                                                                                                      │$
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+                                                                                                                       │
+
+ i Type   Esc Back   / Search   v Select   V Lines   y Copy   Ctrl+u Up   o Open the link   x Stop   R Reset   Ctrl+w v Beside   Ctrl+w s Below   Ctrl+w q Close   Ctrl+w z Full screen   Ctrl+w t New tab   Space Menu   ? Keys

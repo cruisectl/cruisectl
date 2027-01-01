@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/unheard.rs
+expression: ui.text()
+---
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ cursor=0 filter=<> last=Some(CardRight) stories=14
+
+
+
+
+
+
+
+
+
+
+
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Question 2?
+ ! Press n, y, u or Enter.
+ ❯ Not now                                                                    n
+   Undo                                                                       y
+   Skip                                                                       u
+
+ Up Down Move   Enter Choose   Esc Not now
+
+                                                                synced just now

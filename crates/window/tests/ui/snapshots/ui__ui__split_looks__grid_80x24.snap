@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/split_looks.rs
+expression: look(size).ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
+━ 4 of 4 panes ━ shell in delta ━ ● running ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+$ cargo test
+all fine in delta
+$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ This window has room for one pane at a time.
+ i Type   Esc Back   / Search   v Select   Space Menu   ? Keys

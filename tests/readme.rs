@@ -90,7 +90,7 @@ fn the_example_for_own_keys_works() {
     assert!(config.keys.len() > 1, "{:?}", config.keys);
     KeyMap::with(&config.keys).expect("valid keys");
 
-    let list = "src/ui/actions.rs";
+    let list = "crates/window/src/ui/actions.rs";
     assert!(KEYS.contains(&format!("](../{list})")));
     let actions = fs::read_to_string(list).expect("the linked file");
     for name in config.keys.keys() {
@@ -199,8 +199,8 @@ fn known_settings(code: &str) -> Vec<String> {
 
 #[test]
 fn the_page_of_settings_has_every_setting() {
-    let mut files = vec![PathBuf::from("src/config/check.rs")];
-    let checks = fs::read_dir("src/config/check").expect("the checks");
+    let mut files = vec![PathBuf::from("crates/services/src/config/check.rs")];
+    let checks = fs::read_dir("crates/services/src/config/check").expect("the checks");
     files.extend(checks.map(|file| file.expect("a file").path()));
     let mut names = Vec::new();
     for file in files {

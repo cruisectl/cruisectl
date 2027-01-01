@@ -638,7 +638,7 @@ fn the_question_names_what_the_branch_lacks() {
          feat~PAY-155-cache-customer-lookup";
     let (_, instead) = Found::TakenOut.in_words(folder, "feat/a", None);
     // The tests of the form look whether a small window has room for it.
-    let of_form = include_str!("../../../../../tests/ui/texts/taken_out.txt");
+    let of_form = include_str!("../../../../../crates/window/tests/ui/texts/taken_out.txt");
     assert_eq!(instead, of_form.trim_end());
 
     let (why, instead) = ask(Found::NoWorkFolder, Some(&four[2..3]));

@@ -7,9 +7,16 @@ license = "Apache-2.0"
 description = "The window of cruisectl: its pages, forms and keys"
 repository = "https://github.com/cruisectl/cruisectl"
 publish = false
-
-[lib]
-path = "../../src/window.rs"
+# What is needed to build it, but no tests.
+include = [
+    "/src/**/*.rs",
+    "!*_samples.rs",
+    "!fake.rs",
+    "!samples.rs",
+    "!tests.rs",
+    "!*_tests.rs",
+    "!/src/**/tests/**",
+]
 
 [features]
 testing = ["cruisectl-domain/testing", "cruisectl-services/testing"]

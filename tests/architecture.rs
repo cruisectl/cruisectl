@@ -100,11 +100,11 @@ fn the_other_tests_of_the_way_in_are_found() {
     // A command that doesn't fit its folder runs no test, and Cargo calls that fine.
     let package = env!("CARGO_PKG_NAME");
     for (folder, kind, package) in [
-        ("src/domain", "--lib", "cruisectl-domain"),
-        ("src/engine", "--lib", package),
-        ("src/ui", "--lib", "cruisectl-window"),
-        ("src", "--lib", "cruisectl-services"),
-        ("tests/ui", "--test ui", "cruisectl-window"),
+        ("src", "--lib", package),
+        ("crates/domain/src", "--lib", "cruisectl-domain"),
+        ("crates/services/src", "--lib", "cruisectl-services"),
+        ("crates/window/src", "--lib", "cruisectl-window"),
+        ("crates/window/tests", "--test ui", "cruisectl-window"),
     ] {
         let row = WAY_IN
             .lines()
@@ -122,23 +122,38 @@ fn the_other_tests_of_the_way_in_are_found() {
 
 #[test]
 fn every_part_of_the_code_is_in_the_table() {
-    let rows = GUIDE.lines().filter(|line| line.starts_with("| `src/"));
+    let (_, table) = GUIDE.split_once("| Part | ").expect("the table");
+    let rows = table.lines().take_while(|line| !line.is_empty());
     let known: BTreeSet<_> = rows.flat_map(paths_in).map(module).collect();
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let parts = fs::read_dir(source).expect("the source");
-    let parts = parts.map(|part| part.expect("a part").file_name());
-    let parts = parts.map(|name| name.display().to_string());
-    // An editor keeps files of its own there, which begin with a dot.
-    let parts = parts.filter(|name| !name.starts_with('.'));
-    let parts = parts.map(|name| module(&name).to_string());
-    let missing: BTreeSet<_> = parts
-        .filter(|part| !["lib", "main"].contains(&part.as_str()))
-        .filter(|part| !known.contains(format!("src/{part}").as_str()))
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let crates = names_in(&root.join("crates")).into_iter();
+    let crates = crates.map(|name| format!("crates/{name}"));
+    // One with a row for the whole of it has no parts that others use.
+    let crates = crates.filter(|its| !known.contains(its.as_str()));
+    let sources = crates.map(|its| format!("{its}/src"));
+    let parts = sources.chain(["src".to_string()]).flat_map(|source| {
+        let names = names_in(&root.join(&source)).into_iter();
+        let names = names.filter(|name| !["lib.rs", "main.rs"].contains(&name.as_str()));
+        names.map(move |name| module(&format!("{source}/{name}")).to_string())
+    });
+    let parts: BTreeSet<_> = parts.collect();
+    assert!(parts.len() > 30, "{parts:?}");
+    let missing: Vec<_> = parts
+        .iter()
+        .filter(|part| !known.contains(part.as_str()))
         .collect();
     assert!(
         missing.is_empty(),
-        "add to the table in AGENTS.md what these parts of src are for: {missing:?}"
+        "add to the table in AGENTS.md what these parts of the code are for: {missing:?}"
     );
+}
+
+fn names_in(folder: &Path) -> Vec<String> {
+    let entries = fs::read_dir(folder).expect("a folder");
+    let names = entries.map(|entry| entry.expect("an entry").file_name());
+    let names = names.map(|name| name.display().to_string());
+    // An editor keeps files of its own there, which begin with a dot.
+    names.filter(|name| !name.starts_with('.')).collect()
 }
 
 /// A module can have a file, a folder or both.

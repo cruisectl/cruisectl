@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/noticed.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Noticed]      4 days left
+────────────────────────────────────────────────────────────────────────────────
+ shop/web  1 note
+     The export has no test                                    10h
+
+ shop/pay  3 notes
+   ▸ The refund rounds to whole francs  3 alike  refund.rs:12  11h
+
+
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Delete these 3 notes?
+
+   - The refund rounds to whole francs
+   - A refund of nothing is accepted
+   - Refunds have no test
+
+   Nothing can bring them back.
+
+ ❯ Keep it                                                                    n
+   Delete                                                                     y
+
+ Up Down Move   Enter Choose   Esc Keep it
+
+                                                                synced just now

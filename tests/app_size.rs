@@ -78,7 +78,7 @@ fn files_in(folder: &Path) -> Vec<PathBuf> {
 }
 
 fn count(kind: &str, count: fn(TokenStream) -> usize) -> usize {
-    let window = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ui");
+    let window = Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/window/src/ui");
     let blocks = files_in(&window).into_iter().flat_map(|file| {
         let code = fs::read_to_string(&file).expect("the code");
         let code = code.parse();
@@ -91,7 +91,7 @@ fn count(kind: &str, count: fn(TokenStream) -> usize) -> usize {
 #[test]
 fn app_gets_no_more_functions() {
     let functions = count("impl", functions);
-    assert!(functions > 0, "`impl App` is gone from src/ui");
+    assert!(functions > 0, "`impl App` is gone from the window");
     assert!(
         functions <= MOST_FUNCTIONS,
         "`App` has {functions} functions, and {MOST_FUNCTIONS} is the limit. {INSTEAD}."
@@ -101,7 +101,7 @@ fn app_gets_no_more_functions() {
 #[test]
 fn app_gets_no_more_fields() {
     let fields = count("struct", fields);
-    assert!(fields > 0, "`struct App` is gone from src/ui");
+    assert!(fields > 0, "`struct App` is gone from the window");
     assert!(
         fields <= MOST_FIELDS,
         "`App` has {fields} fields, and {MOST_FIELDS} is the limit. {INSTEAD}."

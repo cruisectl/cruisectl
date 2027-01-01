@@ -1,0 +1,66 @@
+---
+source: crates/window/tests/ui/demo_works.rs
+expression: ui.text()
+---
+ My work / PAY-142  Retry failed webhooks  In Progress   DEMO   5 more need you
+[1 Overview]  2 Story   3 Agent   4 Changes   5 Review   6 Checks
+────────────────────────────────────────────────────────────────────────────────
+❯Needs you
+ ! Send it to the team     30m
+ ! Check what claude did   35m
+   p  Send to the team
+   4  See the changes
+
+ ✓ Plan  ✓ Build  ✓ Test  ✓ Checks  ! Your check  ○ Team  ○ Merge
+
+ Acceptance criteria  2 of 3 have a proof at c3f8a91
+ ✓ Retry up to 5 times              test "a_failed_webhook_is…
+ ~ Wait longer after each failure   not proven
+ ! Alert when all retries fail      needs a look
+
+ Pull request  #88 Retry failed webhooks   draft
+ State         ✓ Clean
+ Merge         ! Blocked: still a draft, an approval is missing
+ Checks        ✓ 14 passed
+ Reviews       Nobody was asked yet
+ Comments      6 done
+
+ Facts
+ Status        In Progress
+ Person        Alex (you)
+ Points        5
+ Sprint        Sprint 42
+ Readiness     Not checked yet
+ Agent         claude   ✓ ready for the team   30m   shop/billing-api
+ Agent         claude   ✓ finished   35m
+
+ Proof
+ ~ Wait longer after each failure
+   The reviewing agent can't tell whether it is met.
+   │ The code waits for `backoff(attempt)`, but no test shows that it gets
+   │ longer.
+   This was agreed before the build. A test has to show this:
+   │ each pause is longer than the one before
+   In this file:
+   │ tests/webhook_retry.rs
+   Nothing to open.
+
+ ! Alert when all retries fail
+   The pull request changes line 45 of src/webhook/retry.rs.
+   │ After the last try, it raises an alert in the existing channel.
+   Not as agreed: the reviewing agent names another kind of proof.
+   This was agreed before the build. A test has to show this:
+   │ a webhook that never arrives raises one alert
+   In this file:
+   │ tests/webhook_retry.rs
+
+ ✓ Retry up to 5 times
+   The test "a_failed_webhook_is_sent_again" in tests/webhook_retry.rs:41
+   passed in the CI job "unit tests".
+   │ The test lets two tries fail and sees the third one arrive.
+   This was agreed before the build. A test has to show this:
+   │ a webhook that fails is sent again
+   In this file:
+   │ tests/webhook_retry.rs
+
+ p Send to the team   Esc Back   e Edit   c Comment   Space Menu   ? Keys

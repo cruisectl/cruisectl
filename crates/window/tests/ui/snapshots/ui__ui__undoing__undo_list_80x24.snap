@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/undoing.rs
+expression: ui.text()
+---
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
+────────────────────────────────────────────────────────────────────────────────
+
+   ○ PAY-155  Cache customer lookup                                       3 pts
+              ready
+━ PAY-155 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   1  Card right (L)
+   2  Filter (/)
+   3  Open (Enter)
+   4  New story (w)
+   5  Edit (e)
+   6  Sprints (B)
+   7  Comment (c)
+   8  Log time (T)
+   9  Start an agent (s)
+      Undo: PAY-158 to In Progress (u)
+      Move to a column (m)
+      Open a pull request (:pr)
+      Menu (Space)
+      Keys (?)
+      Let an AI improve it (:improve)
+ 1-9 Choose   Up Down Move   Esc Close                               1-15 of 18
+
+                                                                synced just now

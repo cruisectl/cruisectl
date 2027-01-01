@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/rules.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Rules]        4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Repos  4
+ ❯ ? shop/pay  3 suggestions      7 new comments                             2h
+   ○ shop/web  No rules yet       7 new comments
+   ✓ shop/app  Nothing to decide                                             2h
+   ~ shop/old  Not read           The comments of reviews couldn't be read.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Enter Open   r Ask an AI   R Reload   / Filter   Space Menu   ? Keys

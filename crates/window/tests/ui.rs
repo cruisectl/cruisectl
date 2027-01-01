@@ -3,7 +3,6 @@
 // The tests name the whole program, which shows the window under the same paths.
 extern crate cruisectl_window as cruisectl;
 
-#[path = "../../../tests/ui"]
 mod ui {
     mod accounts;
     mod agent_page;

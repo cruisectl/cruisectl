@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 
 use rustix::net::{RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, recvmsg};
 
-#[path = "../../src/pty/network/tests/kept_port.rs"]
+#[path = "../../crates/services/src/pty/network/tests/kept_port.rs"]
 mod kept_port;
 use kept_port::KeptPort;
 

@@ -1,0 +1,49 @@
+---
+source: crates/window/tests/ui/failing.rs
+expression: ui.text()
+---
+ My work / PAY-148  Fix date parsing                                                                                            In Progress   DEMO   6 need you
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ✗ unit tests   Log of Run tests
+
+     log line 140
+     log line 141
+     log line 142
+     log line 143
+     log line 144
+     log line 145
+     log line 146
+     log line 147
+     log line 148
+     log line 149
+     log line 150
+❯    needle
+     a line that is far too long for a small window a line that is far too long for a small window a line that is far too long for a small window a line that i
+     s far too long for a small window a line that is far too long for a small window
+     log line 153
+     log line 154
+     log line 155
+     log line 156
+     log line 157
+     log line 158
+     log line 159
+     log line 160
+     log line 161
+     log line 162
+     log line 163
+     log line 164
+     log line 165
+     log line 166
+     log line 167
+     log line 168
+     log line 169
+     log line 170
+     log line 171
+     log line 172
+     log line 173
+     log line 174
+     log line 175
+     log line 176
+ Search: needle   1 of 1                                                                                                                         140-177 of 301
+
+ Esc End search   n Next   N Previous   / Search   Space Menu   ? Keys                                                                          synced just now

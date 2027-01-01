@@ -304,7 +304,7 @@ mod tests {
     /// It would depend on the folder that the user is in.
     #[test]
     fn a_folder_that_is_not_a_whole_path_is_left_out() {
-        let folder = "src/ai/tests";
+        let folder = "crates/services/src/ai/tests";
         let whole = std::env::current_dir().expect("a folder").join(folder);
         let path = format!("{folder}:{}", whole.display());
 

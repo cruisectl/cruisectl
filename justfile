@@ -154,8 +154,6 @@ unused:
     modules=() places=()
     for manifest in crates/*/Cargo.toml; do
         folder=$(dirname "$manifest")
-        # The files of this one are in `src` already.
-        [ -d "$folder/src" ] || continue
         name=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1 | tr - _)
         inner=$copy/src/crates/$name
         cp -r "$folder/src" "$inner"
@@ -173,8 +171,10 @@ unused:
         echo 'extern crate self as cruisectl;'
         echo 'pub mod program { include!("main.rs"); pub fn start() { main(); } }'
         echo "mod crates { $(printf 'pub mod %s; ' "${modules[@]}")}"
-        sed -nE 's/^(pub )?mod /mod /p' src/lib.rs src/window.rs src/below_engine.rs src/rules.rs
-    } > "$copy/src/lib.rs"
+        # What is `pub` here would count as used.
+        sed -E 's/^pub //' "$copy/src/lib.rs"
+    } > "$copy/src/whole.rs"
+    mv "$copy/src/whole.rs" "$copy/src/lib.rs"
     log=$copy/log.txt
     echo "Checking all of the code. This takes a few minutes the first time."
     cargo check --lib --message-format short --manifest-path "$copy/Cargo.toml" \
@@ -182,7 +182,7 @@ unused:
     sed -nE 's/^(src\/[^ ]+): warning: (.*)$/\1 \2/p' "$log" | sed "${places[@]}" | sort -V | tee "$copy/list.txt"
     echo
     echo "$(wc -l < "$copy/list.txt") places that the program can't reach, by folder:"
-    sed -E 's/^((src|crates)\/[^/:.]+).*/\1/' "$copy/list.txt" | sort | uniq -c | sort -rn
+    sed -E 's/^((src|crates\/[^/]+\/src)\/[^/:.]+).*/\1/' "$copy/list.txt" | sort | uniq -c | sort -rn
 
 # If cargo-machete cannot read a manifest, it only prints that and is content.
 

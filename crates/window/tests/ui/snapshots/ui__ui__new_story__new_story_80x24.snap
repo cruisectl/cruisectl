@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/new_story.rs
+expression: ui.text()
+---
+ My work 6  Board [Backlog] Pipelines  Agents 2  Log         DEMO   4 days left
+────────────────────────────────────────────────────────────────────────────────
+ ┌ New story in PAY ──────────────────────────────────────────────────────────┐
+ │  Type             Story                                                    │
+ │ ❯Title*           Pay by invoice today                                     │
+ │  Description      7 lines                                                  │
+ │  Estimate                                                                  │
+ │  Sprint           Backlog                                                  │
+ │  Priority*                                                                 │
+ │  Due date                                                                  │
+ │                                                                            │
+ │ ## Why                                                                     │
+ │                                                                            │
+ │ Shops really want it.                                                      │
+ │                                                                            │
+ │ ## Acceptance criteria                                                     │
+ │                                                                            │
+ │ - [ ] It works                                                             │
+ │                                                                            │
+ │                                                                            │
+ │ Tab Next   Enter Go on   Ctrl+s Create   Esc Close   Ctrl+x Throw away     │
+ └────────────────────────────────────────────────────────────────────────────┘
+
+                                                                synced just now

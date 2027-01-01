@@ -1,0 +1,28 @@
+---
+source: crates/window/tests/ui/unheard.rs
+expression: ui.text()
+---
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   A long line of text about this.
+   Read to the end, then you can choose “Move the story”.
+ ❯ Not now                                                                    n
+
+ Down Read on   Enter Choose   Esc Not now
+
+                                                                synced just now

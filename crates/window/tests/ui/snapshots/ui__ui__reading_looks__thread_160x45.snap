@@ -1,0 +1,49 @@
+---
+source: crates/window/tests/ui/reading_looks.rs
+expression: ui.text()
+---
+ My work / PAY-142  Retry failed webhooks                                                                                  In Progress   DEMO   5 more need you
+ 1 Overview  [2 Story]  3 Agent   4 Changes   5 Review   6 Checks
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Jonas   1d
+   And the order of the columns?
+
+ Alex   1d
+   It stays as it is. Some people read them by number.
+
+ Lena   1d
+   Can we add the currency while we are at it?
+
+ Priya   1d
+   Not here, please. That is a story of its own.
+
+ Jonas   22h
+   The tests compare whole files. They all need new ones.
+
+ Alex   19h
+   I'm on it. There are fewer than it looks.
+
+ Lena   17h
+   Two customers asked for this again today.
+
+ Priya   14h
+   Tell them it comes with the next release.
+
+ Jonas   11h
+   The names are in, and the import reads both.
+
+ Alex   8h
+   Looks good to me. The totals still have the old name.
+
+ Lena   5h
+   Fixed. Can somebody look at the last row?
+
+ Priya   2h   only the role Developers
+   The last row is fine.
+
+ Build robot   1h
+❯  The preview of the export is ready.
+                                                                                                                                                    46-84 of 84
+
+ p Send to the team   Esc Back   e Edit   c Comment   o Browser   m Move   / Search   Tab Next tab   C Answer   T Log time   W Why stuck   Space Menu   ? Keys
