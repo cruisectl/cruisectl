@@ -11,6 +11,7 @@ use crate::agent::tests::open_code::{BUILD, KEY, Open, open_job};
 use crate::agent::verdict::Verdict;
 use crate::ai::Program;
 use crate::pty::HomeLock;
+use crate::pty::fake::wait_until;
 
 const SAID: &str = "The total now has the discount.";
 
@@ -48,20 +49,43 @@ async fn an_answer_with_the_login_is_never_shown() {
 }
 
 #[tokio::test]
-async fn a_login_that_was_renewed_meanwhile_is_not_shown_either() {
+async fn a_newer_login_is_not_shown_either() {
     if !has_sandbox() {
         return;
     }
     for name in ["the first login", "renewed"] {
+        let mut stage = Stage::new();
+        stage.runner.pause = Duration::from_millis(20);
+        stage.play_only(&format!(
+            "cat >/dev/null\ntouch \"$TMPDIR/here\"
+            until grep -qF '{}' \"$CLAUDE_CONFIG_DIR/.credentials.json\"; do sleep 0.02; done
+            cat <<'LINES'\n{}\nLINES",
+            a_token("renewed"),
+            GOOD.replace(SAID, &a_token(name))
+        ));
+        let renewing = async {
+            wait_until(|| stage.fake.temp.join("here").exists()).await;
+            write(&stage.login(), &a_login("renewed"));
+        };
+        let (end, ()) = tokio::join!(stage.run(job()), renewing);
+        is_refused(&end, &a_token(name));
+    }
+}
+
+/// The step has ended because of it, and what it said is still not shown.
+#[tokio::test]
+async fn a_login_that_the_agent_put_there_is_not_shown_either() {
+    if !has_sandbox() {
+        return;
+    }
+    for name in ["the first login", "strange"] {
         let stage = Stage::new();
-        stage.people.belongs("renewed", "sam");
         stage.play_only(&format!(
             "cat >/dev/null\n{}\ncat <<'LINES'\n{}\nLINES",
-            renew(&a_login("renewed")),
+            renew(&a_login("strange")),
             GOOD.replace(SAID, &a_token(name))
         ));
         is_refused(&stage.run(job()).await, &a_token(name));
-        assert!(stage.has_taken("renewed"));
     }
 }
 
@@ -70,7 +94,6 @@ pub(in crate::agent::tests) fn new_runner(stage: &Stage) -> Runner {
     Runner::new(&stage.data, stage.runner.env.clone())
 }
 
-/// The second token never comes back into our file, but the service may still take it.
 fn refresh_token(name: &str) -> String {
     a_token(name).replace("token", "fresh")
 }
@@ -85,9 +108,8 @@ async fn a_new_engine_still_knows_the_logins_that_a_work_had() {
     if !has_bubblewrap() {
         return;
     }
-    let claude = Stage::playing(&renew(&a_login("renewed")));
-    claude.people.belongs("renewed", "sam");
-    assert!(is_done(&claude.run(job()).await));
+    let claude = Stage::playing(&renew(&a_login("strange")));
+    failure(&claude.run(job()).await);
     let open = Open::playing("");
     assert!(is_done(&open.run(open_job()).await));
 
@@ -96,80 +118,97 @@ async fn a_new_engine_still_knows_the_logins_that_a_work_had() {
         write(&login, r#"[{"key":"another-made-up-98765432"}]"#);
     }
 
-    for name in ["the first login", "renewed"] {
-        for value in [a_token(name), refresh_token(name)] {
-            assert!(knows(&new_runner(&claude), &value), "{value}");
-        }
+    for value in those_of_a_step("strange") {
+        assert!(knows(&new_runner(&claude), &value), "{value}");
     }
     assert!(knows(&new_runner(&open.0), KEY));
 }
 
-/// The step had renewed its login, and then the engine crashed.
+/// The one that the step began with, and both tokens of the one that it put there.
+fn those_of_a_step(other: &str) -> [String; 3] {
+    [
+        a_token("the first login"),
+        a_token(other),
+        refresh_token(other),
+    ]
+}
+
 #[tokio::test]
 async fn a_new_engine_knows_the_logins_of_a_step_that_was_cut_off() {
-    for (is_silent, has_new_login) in [(false, false), (true, false), (false, true)] {
+    for has_new_login in [false, true] {
         for has_looked in [false, true] {
             let stage = Stage::new();
-            stage.people.belongs("renewed", "sam");
-            let folders = prepare(&stage.data, Program::Claude).expect("folders");
-            let (_, copy, _) = open_home(&folders, &WORK, CONVERSATION).expect("a home");
-            write(&copy.home().join(".credentials.json"), &a_login("renewed"));
-            let people = Arc::clone(&stage.people) as _;
-            let lock = copy.lock();
-            let mut keeper = Keeper::new(copy, people, Arc::default(), Duration::ZERO);
+            let (mut keeper, file, lock) = step(&stage);
+            write(&file, &a_login("strange"));
             if has_looked {
-                keeper.look(false).await;
+                keeper.look().await;
             }
             lock.let_go().expect("unlock");
             drop(keeper);
-            stage.people.is_silent(is_silent);
             if has_new_login {
                 write(&stage.login(), &a_login("another"));
             }
 
-            let runner = new_runner(&stage);
-            runner.settle_logins(Program::Claude).await;
+            new_runner(&stage).settle_logins(Program::Claude).await;
 
-            for name in ["the first login", "renewed"] {
-                for value in [a_token(name), refresh_token(name)] {
-                    let case = (is_silent, has_new_login, has_looked);
-                    assert!(knows(&new_runner(&stage), &value), "{value}: {case:?}");
-                }
+            for value in those_of_a_step("strange") {
+                let case = (has_new_login, has_looked);
+                assert!(knows(&new_runner(&stage), &value), "{value}: {case:?}");
             }
         }
     }
 }
 
-/// The copy of the step has it, so it may not go before that.
+/// The copy of the step has it, so it may not go before that. And the step still has to stop.
 #[tokio::test]
-async fn a_renewed_login_that_can_not_be_noted_is_noted_later() {
+async fn a_login_that_can_not_be_noted_is_noted_later() {
     let stage = Stage::new();
-    stage.people.belongs("renewed", "sam");
+    let (mut keeper, file, lock) = step(&stage);
+    write(&file, &a_login("strange"));
     let folders = prepare(&stage.data, Program::Claude).expect("folders");
-    let (_, copy, _) = open_home(&folders, &WORK, CONVERSATION).expect("a home");
-    write(&copy.home().join(".credentials.json"), &a_login("renewed"));
     let notes = folders.of_work(&WORK).join("had-logins");
     let before = read(&notes);
     fs::remove_file(&notes).expect("remove");
     fs::create_dir(&notes).expect("create");
-    let people = Arc::clone(&stage.people) as _;
-    let lock = copy.lock();
-    let keeper = Keeper::new(copy, people, Arc::default(), Duration::ZERO);
 
-    assert!(Box::new(keeper).finish().await.is_left);
+    assert_eq!(keeper.look().await, Verdict::Changed);
+    assert_eq!(Box::new(keeper).finish().await.verdict, Verdict::Changed);
     lock.let_go().expect("unlock");
     new_runner(&stage).settle_logins(Program::Claude).await;
-    assert_eq!(
-        (stage.counts(), stage.copies()),
-        (a_login("the first login"), 1)
-    );
+    assert_eq!(stage.copies(), 1);
 
     fs::remove_dir(&notes).expect("remove");
     write(&notes, &before);
     new_runner(&stage).settle_logins(Program::Claude).await;
-    for value in [a_token("renewed"), refresh_token("renewed")] {
+    assert_eq!(stage.copies(), 0);
+    for value in those_of_a_step("strange") {
         assert!(knows(&new_runner(&stage), &value), "{value}");
     }
+}
+
+/// As if the engine had crashed right after that.
+#[tokio::test]
+async fn a_newer_login_is_noted_before_the_step_has_it() {
+    let stage = Stage::new();
+    let (mut keeper, file, _lock) = step(&stage);
+    write(&stage.login(), &a_login("renewed"));
+    let folders = prepare(&stage.data, Program::Claude).expect("folders");
+    let notes = folders.of_work(&WORK).join("had-logins");
+    let before = read(&notes);
+    fs::remove_file(&notes).expect("remove");
+    fs::create_dir(&notes).expect("create");
+    let over = CancellationToken::new();
+    over.cancel();
+
+    keeper.watch(&over).await;
+    assert!(read(&file).contains(&a_token("the first login")));
+
+    fs::remove_dir(&notes).expect("remove");
+    write(&notes, &before);
+    keeper.watch(&over).await;
+    assert!(read(&file).contains(&a_token("renewed")));
+    write(&stage.login(), &a_login("another"));
+    assert!(knows(&new_runner(&stage), &a_token("renewed")));
 }
 
 /// A step in its home, and the file with its login.
@@ -177,102 +216,8 @@ fn step(stage: &Stage) -> (Keeper, PathBuf, HomeLock) {
     let folders = prepare(&stage.data, Program::Claude).expect("folders");
     let (_, copy, _) = open_home(&folders, &WORK, CONVERSATION).expect("a home");
     let file = copy.home().join(".credentials.json");
-    let (people, seen) = (Arc::clone(&stage.people), Arc::clone(&stage.runner.seen));
     let lock = copy.lock();
-    let keeper = Keeper::new(copy, people, seen, Duration::ZERO);
-    (keeper, file, lock)
-}
-
-/// A login without its second token.
-fn half(name: &str) -> String {
-    let token = a_token(name);
-    format!(r#"{{"claudeAiOauth":{{"accessToken":"{token}"}}}}"#)
-}
-
-/// The agent had it all the same.
-#[tokio::test]
-async fn a_login_counts_also_if_nobody_asks_whose_it_is() {
-    let junk: Vec<_> = (0..20)
-        .map(|number| a_login(&format!("junk {number}")))
-        .collect();
-    for (before, last, verdict) in [
-        (junk, a_login("renewed"), Verdict::Restless),
-        (
-            vec![a_login("strange")],
-            a_login("renewed"),
-            Verdict::Foreign,
-        ),
-        (Vec::new(), half("renewed"), Verdict::Broken),
-    ] {
-        let stage = Stage::new();
-        stage.people.belongs("renewed", "sam");
-        stage.people.belongs("strange", "mallory");
-        let (mut keeper, file, _) = step(&stage);
-        for login in before {
-            write(&file, &login);
-            keeper.look(false).await;
-        }
-        write(&file, &last);
-
-        assert_eq!(Box::new(keeper).finish().await.verdict, verdict);
-
-        let value = a_token("renewed");
-        assert!(knows(&stage.runner, &value), "{verdict:?}");
-        assert!(knows(&new_runner(&stage), &value), "{verdict:?}");
-        assert!(
-            !stage
-                .runner
-                .logins_of(&OTHER)
-                .expect("read")
-                .are_in(value.as_bytes())
-        );
-    }
-}
-
-/// Each of them is noted, so the notes would grow without end.
-#[tokio::test]
-async fn an_agent_can_not_leave_half_logins_all_the_time() {
-    let stage = Stage::new();
-    let (mut keeper, file, _) = step(&stage);
-    for number in 0..25 {
-        write(&file, &half(&number.to_string()));
-        let verdict = if number < 20 {
-            Verdict::Broken
-        } else {
-            Verdict::Restless
-        };
-        for _ in 0..2 {
-            assert_eq!(keeper.look(false).await, verdict, "{number}");
-        }
-    }
-}
-
-/// It has to stop the step, and the copy has to stay until the login is noted.
-#[tokio::test]
-async fn a_strange_login_that_can_not_be_noted_is_still_strange() {
-    let stage = Stage::new();
-    stage.people.belongs("strange", "mallory");
-    let (mut keeper, file, lock) = step(&stage);
-    write(&file, &a_login("strange"));
-    assert_eq!(keeper.look(false).await, Verdict::Foreign);
-    write(&file, &a_login("renewed"));
-    let folders = prepare(&stage.data, Program::Claude).expect("folders");
-    let notes = folders.of_work(&WORK).join("had-logins");
-    let before = read(&notes);
-    fs::remove_file(&notes).expect("remove");
-    fs::create_dir(&notes).expect("create");
-
-    let finished = Box::new(keeper).finish().await;
-
-    assert_eq!(
-        (finished.verdict, finished.is_left),
-        (Verdict::Foreign, true)
-    );
-    lock.let_go().expect("unlock");
-    fs::remove_dir(&notes).expect("remove");
-    write(&notes, &before);
-    new_runner(&stage).settle_logins(Program::Claude).await;
-    assert!(knows(&new_runner(&stage), &a_token("renewed")));
+    (stage.runner.keeper(copy), file, lock)
 }
 
 /// As if the engine had crashed right after that.
@@ -289,7 +234,7 @@ async fn many_more_values_hide_no_login_of_a_step_that_was_cut_off() {
 
     new_runner(&stage).settle_logins(Program::Claude).await;
 
-    for value in [a_token("renewed"), refresh_token("renewed")] {
+    for value in those_of_a_step("renewed") {
         assert!(knows(&new_runner(&stage), &value), "{value}");
     }
 }

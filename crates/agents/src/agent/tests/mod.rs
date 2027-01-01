@@ -4,6 +4,8 @@
 mod agents;
 mod antigravity;
 mod app;
+#[cfg(not(target_os = "macos"))]
+mod changed_login;
 mod codex;
 mod company;
 mod copilot;
@@ -39,7 +41,7 @@ use uuid::Uuid;
 
 #[cfg(target_os = "macos")]
 use self::seatbelt::results;
-use super::made_up::{ACCOUNT, NOBODY, People, a_login, a_token, noted};
+use super::made_up::{ACCOUNT, NOBODY, a_login, a_token, noted};
 use super::samples::{CONVERSATION, job};
 use super::*;
 use crate::domain::work::{StepEnd, WorkId};
@@ -68,7 +70,6 @@ struct Stage {
     fake: Fake,
     data: PathBuf,
     runner: Runner,
-    people: Arc<People>,
     /// What the settings of the repo name.
     network: Network,
     tools: Vec<PathBuf>,
@@ -83,18 +84,15 @@ impl Stage {
         fs::create_dir(&data).expect("create");
         let mut env = fake.env();
         env[1].1 = format!("{}:/usr/bin:/bin", fake.root.join("bin").display());
-        let people = Arc::<People>::default();
         let mut runner = Runner::new(&data, env);
         // Not the one of this computer.
         (runner.company, runner.profiles) = (fake.root.join("company"), None);
         runner.ollama = NOBODY;
         runner.ollama_wait = Duration::ZERO;
-        runner.registry = Arc::clone(&people) as _;
         let stage = Self {
             runner,
             fake,
             data,
-            people,
             network: Network::default(),
             tools: Vec::new(),
             variables: Vec::new(),
@@ -221,10 +219,10 @@ fn said(end: &AgentEnd) -> Option<&str> {
     end.about_login.as_deref()
 }
 
-/// One of which only the first token was renewed.
-fn half_renewed(name: &str) -> String {
-    let (old, new) = (a_token("the first login"), a_token(name));
-    a_login("the first login").replace(&old, &new)
+/// What a step gets of the login with this name.
+fn half(name: &str) -> String {
+    let token = a_token(name);
+    format!(r#"{{"claudeAiOauth":{{"accessToken":"{token}"}}}}"#)
 }
 
 /// Prints the lines of a run that worked.

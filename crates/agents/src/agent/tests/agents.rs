@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::agent::agents::{Agent, agent_of, check_system, check_terminal_on};
+use crate::agent::agents::{check_system, check_terminal_on};
 use crate::agent::home::{Folders, needs};
 use crate::agent::live::LiveError;
 use crate::agent::{
@@ -62,15 +62,6 @@ fn only_claude_code_is_an_agent_on_macos() {
         assert_eq!(is_out, program != Program::Claude);
     }
     assert!(not_alone(false).is_empty());
-}
-
-/// The service of Claude Code is asked whose login a renewed one is. No key of another
-/// program may get there.
-#[test]
-fn only_the_login_of_claude_code_is_one_that_can_be_renewed() {
-    let renews = |one: &Program| agent_of(*one).is_ok_and(Agent::renews_login);
-    let renewed: Vec<_> = Program::ALL.into_iter().filter(renews).collect();
-    assert_eq!(renewed, [Program::Claude]);
 }
 
 /// The others keep nothing of a conversation in a terminal.

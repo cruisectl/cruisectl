@@ -42,10 +42,6 @@ impl Agent for ClaudeAgent {
         format!("cd '{folder}' && CLAUDE_CONFIG_DIR='{folder}' {command}")
     }
 
-    fn renews_login(&self) -> bool {
-        true
-    }
-
     fn needs(&self, folders: &Folders, _: Option<&str>) -> Option<String> {
         let needs = "Claude Code needs a login of its own for agents.";
         (!finds_login(folders)).then(|| needs.into())

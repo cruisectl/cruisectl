@@ -37,7 +37,7 @@ async fn the_home_is_the_works_own() {
             .starts_with(steps.to_str().expect("text"))
     );
     assert!(steps.read_dir().expect("a folder").next().is_none());
-    let seen = format!("{}{OUR_SETTINGS}", a_login("the first login"));
+    let seen = format!("{}{OUR_SETTINGS}", half("the first login"));
     assert_eq!(stage.note("seen").trim(), seen);
     let users = stage.note("users");
     assert!(
@@ -200,7 +200,8 @@ async fn the_login_command_works_and_meets_nothing_of_an_agent() {
     assert_eq!(
         stage.note("seen"),
         format!(
-            "{new}\n{{\"hasCompletedOnboarding\":true,\"oauthAccount\":{{\"accountUuid\":\"pat\"}}}}"
+            "{}{{\"hasCompletedOnboarding\":true,\"oauthAccount\":{{\"accountUuid\":\"pat\"}}}}",
+            half("a new login")
         )
     );
     // There is only one copy of a login.

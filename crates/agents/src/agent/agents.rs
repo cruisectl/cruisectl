@@ -117,10 +117,6 @@ pub(super) trait Agent: Sync {
     /// How the user logs in for all agents. `folder` is ready to stand between `'`.
     fn login_command(&self, folder: &str) -> String;
 
-    /// Whether the program renews its login by itself. Otherwise it has a key, which stays
-    /// as it is.
-    fn renews_login(&self) -> bool;
-
     /// Which login the user has to get for this model, as a sentence for them. `None` if a
     /// start would find one that fits. It reads the login, but changes nothing.
     fn needs(&self, folders: &Folders, model: Option<&str>) -> Option<String>;
@@ -288,14 +284,11 @@ pub(super) trait Care: Send + Sync {
     async fn finish(self: Box<Self>) -> Finished;
 }
 
-/// The end of a login that the program doesn't renew. `is_outdated` says whether there is
+/// The end of a login that nobody renews. `is_outdated` says whether there is
 /// another one by now.
 pub(super) fn finished(is_outdated: bool) -> Finished {
     Finished {
         verdict: Verdict::Ours,
-        was_renewed: false,
         is_outdated,
-        about: None,
-        is_left: false,
     }
 }

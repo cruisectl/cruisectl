@@ -8,12 +8,11 @@ use tokio::task::{JoinError, spawn_blocking};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::about;
-use super::agents::{Agent, Running, Step, agent_of, agent_programs};
+use super::agents::{Running, Step, agent_programs};
 use super::copy::StepCopy;
 use super::former;
 use super::home::{self, Folders, HomeError};
-use super::keeper::{Keeper, Settled, settle};
+use super::keeper::Keeper;
 use super::program::Call;
 use super::refusal::Refusal;
 use super::{AgentPlace, Rights, Runner, StepJob, steps};
@@ -23,18 +22,6 @@ use crate::pty::{Access, AgentHome, LocalModel, Network, Piped};
 
 /// What a program takes on its standard input, in bytes.
 const MOST_INPUT: usize = 10_000_000;
-
-const UNCHECKED: &str = "An agent was cut off earlier, and its login could not be checked. \
-     cruisectl tries it again.";
-
-/// What is known about the logins of agents while none of them runs.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Logins {
-    /// What the user should know. It stays until they log in for agents again.
-    pub about: Option<String>,
-    /// Whether it helps to call [`Runner::settle_logins`] again later.
-    pub is_open: bool,
-}
 
 impl Runner {
     pub(super) async fn start_agent(
@@ -55,91 +42,30 @@ impl Runner {
         why.map_or(Ok(()), |why| Err(Refusal::Company(why)))
     }
 
-    /// Takes over or deletes the logins of steps that nobody ended, such as after a
-    /// crash. Each step does that first, but the next one may never come. Says what the
-    /// user should know about the login that counts, also from earlier. It can wait for
-    /// the service.
-    pub async fn settle_logins(&self, program: ai::Program) -> Logins {
+    /// Deletes the logins of steps that nobody ended, such as after a crash. Each step does
+    /// that first, but the next one may never come.
+    pub async fn settle_logins(&self, program: ai::Program) {
         let folders = Folders::new(&self.data_dir, program);
-        let steps = folders.steps.clone();
-        // Without an answer, the next look says what is wrong.
-        if let Ok(false) = spawn_blocking(move || steps.is_dir()).await {
-            return Logins::default();
-        }
-        if agent_of(program).is_ok_and(|agent| !agent.renews_login()) {
-            // Its keys are never renewed.
-            let tidying = spawn_blocking(move || steps::tidy_up(&folders));
-            if let Err(error) = tidying.await.map_err(io::Error::other).flatten() {
-                tracing::warn!("could not tidy up after agents: {}", error.kind());
+        let tidying = spawn_blocking(move || {
+            if !folders.steps.is_dir() {
+                return Ok(());
             }
-            return Logins::default();
-        }
-        let (folders, settled) = match self.settle_left(program).await {
-            Ok(settled) => settled,
-            Err(refusal) => {
-                tracing::warn!("the logins of earlier steps could not be settled: {refusal}");
-                return Logins {
-                    about: Some(refusal.to_string()),
-                    is_open: true,
-                };
-            }
-        };
-        let reading = spawn_blocking(move || {
-            let _all = folders.lock()?;
-            about::read(&folders)
+            steps::tidy_up(&folders)
         });
-        let about = match reading.await.map_err(io::Error::other).flatten() {
-            Ok(None) if settled.is_open => Some(UNCHECKED.into()),
-            Ok(about) => about.map(|about| about.text().into()),
-            Err(error) => {
-                let kind = error.kind();
-                Some(format!(
-                    "What is known about the login of the agents can't be read: {kind}. If \
-                     agents can't log in any more, log in for them again."
-                ))
-            }
-        };
-        let is_open = settled.is_open;
-        Logins { about, is_open }
+        if let Err(error) = tidying.await.map_err(io::Error::other).flatten() {
+            tracing::warn!("could not tidy up after agents: {}", error.kind());
+        }
     }
 
-    /// The same for every program. Those with a key come first, since a service has to be
-    /// asked about the others.
-    pub async fn settle_all_logins(&self) -> Logins {
+    /// The same for every program.
+    pub async fn settle_all_logins(&self) {
         let data_dir = self.data_dir.clone();
         if let Err(error) = spawn_blocking(move || former::delete_left(&data_dir)).await {
             tracing::warn!("could not look for former agents: {error}");
         }
-        let renews = |program: &ai::Program| agent_of(*program).is_ok_and(Agent::renews_login);
-        let (renewed, keys): (Vec<_>, Vec<_>) = agent_programs().partition(renews);
-        let mut all = Logins::default();
-        for program in keys.into_iter().chain(renewed) {
-            let logins = self.settle_logins(program).await;
-            let about = all.about.into_iter().chain(logins.about);
-            let about: Vec<_> = about.collect();
-            all = Logins {
-                about: (!about.is_empty()).then(|| about.join(" ")),
-                is_open: all.is_open || logins.is_open,
-            };
+        for program in agent_programs() {
+            self.settle_logins(program).await;
         }
-        all
-    }
-
-    async fn settle_left(&self, program: ai::Program) -> Result<(Folders, Settled), Refusal> {
-        let data_dir = self.data_dir.clone();
-        let looking = spawn_blocking(move || {
-            let folders = home::prepare(&data_dir, program)?;
-            let left = StepCopy::left(&folders)?;
-            Ok((folders, left))
-        });
-        let (folders, left) = looking.await.map_err(crashed)?.map_err(Refusal::Home)?;
-        let settled = settle(left, &self.registry, &self.seen).await;
-        if let Some(about) = settled.about {
-            let left = &self.about_left;
-            let mut left = left.lock().unwrap_or_else(PoisonError::into_inner);
-            *left = Some(about.or_more_urgent(*left));
-        }
-        Ok((folders, settled))
     }
 
     pub(super) async fn open_home(
@@ -148,7 +74,11 @@ impl Runner {
         program: ai::Program,
         conversation: Uuid,
     ) -> Result<(AgentHome, StepCopy), Refusal> {
-        let (folders, _) = self.settle_left(program).await?;
+        let data_dir = self.data_dir.clone();
+        let preparing = spawn_blocking(move || home::prepare(&data_dir, program));
+        let folders = preparing.await.map_err(crashed)?.map_err(Refusal::Home)?;
+        let renewed = self.renewer.renew_before(&folders).await;
+        renewed.map_err(Refusal::Home)?;
         let work = *work;
         let reads_of_company = self.company_reads(program);
         let seen = self.seen.clone();
@@ -164,18 +94,12 @@ impl Runner {
             drop(seen);
             Ok::<_, Refusal>((home, copy))
         });
-        let (home, copy) = opening.await.map_err(crashed)??;
-        if copy.is_new {
-            // What was to be told is about the login before.
-            let about = &self.about_left;
-            about.lock().unwrap_or_else(PoisonError::into_inner).take();
-        }
-        Ok((home, copy))
+        opening.await.map_err(crashed)?
     }
 
     pub(super) fn keeper(&self, copy: StepCopy) -> Keeper {
-        let (registry, seen) = (Arc::clone(&self.registry), Arc::clone(&self.seen));
-        Keeper::new(copy, registry, seen, self.pause)
+        let (renewer, seen) = (self.renewer.clone(), Arc::clone(&self.seen));
+        Keeper::new(copy, renewer, seen, self.pause)
     }
 
     pub(super) async fn start_in(

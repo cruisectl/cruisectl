@@ -13,12 +13,12 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
-use super::about;
 use super::account;
 use super::agents::agent_of;
 use super::copy::StepCopy;
-use super::had::{self, HAD_LOGINS};
+use super::had::HAD_LOGINS;
 use super::leak::{self, LoginValues};
+use super::login::for_a_step;
 use super::plain::{self, is_file_with_text};
 use crate::ai::Program;
 use crate::domain::work::WorkId;
@@ -94,6 +94,8 @@ pub(super) enum HomeError {
     /// Nobody knows whose login it is, or it is another one than the user logged in
     /// with. So the user has to log in again.
     OtherAccount,
+    /// The login is over, and could not be renewed. So the user has to log in again.
+    Ended,
     /// The user is logged in, but has no key for this service, and only that works.
     NoKey(&'static str),
     /// There is nothing left of the conversation to go on with.
@@ -138,7 +140,8 @@ pub(super) fn needs(data_dir: &Path, program: Program, model: Option<&str>) -> O
 #[derive(Clone)]
 pub(super) struct Folders {
     pub all: PathBuf,
-    /// Has only the login that counts. No agent ever sees it.
+    /// Has the login that counts, and what Claude Code notes when it renews it. No agent ever
+    /// sees it.
     pub login: PathBuf,
     /// Only for the user.
     pub sign_in: PathBuf,
@@ -182,7 +185,7 @@ impl Folders {
     }
 
     /// Whoever has this may change the login that counts, and look for steps that
-    /// have ended. It is only held for a moment, so this waits for it.
+    /// have ended. This waits for it, which can take some seconds while a login is renewed.
     pub fn lock(&self) -> io::Result<File> {
         let mut options = OpenOptions::new();
         let options = options.write(true).create(true).truncate(false);
@@ -220,14 +223,7 @@ pub(super) fn open(
     work: &WorkId,
     conversation: Uuid,
 ) -> Result<(AgentHome, StepCopy, LoginValues), HomeError> {
-    let copy = StepCopy::new(folders, *work)?;
-    // One that can't be read could not be found in a result later, and the program can't use
-    // it either.
-    let Ok(logins) = leak::in_use_of(&copy.login) else {
-        copy.delete();
-        return Err(HomeError::NoLogin);
-    };
-    had::note(folders, work, &logins)?;
+    let (copy, logins) = StepCopy::new(folders, *work)?;
     let own = folders.own(work, conversation);
     create_private_dir(&own)?;
     let home = copy.home();
@@ -296,20 +292,13 @@ pub(super) fn is_conversation_gone(
     agent_of(program).is_ok_and(|agent| agent.is_conversation_gone(&folders, work, conversation))
 }
 
-/// Moves a new login of the user to its place, and says whether there was one. The
-/// lock has to be held.
-pub(super) fn take_new_login(folders: &Folders) -> io::Result<bool> {
+/// Moves a new login of the user to its place, if there is one. The lock has to be held.
+pub(super) fn take_new_login(folders: &Folders) -> io::Result<()> {
     let Some((new, account)) = new_login(folders) else {
-        return Ok(false);
+        return Ok(());
     };
     files::replace(&folders.account, &account)?;
-    fs::rename(new, folders.login.join(LOGIN))?;
-    // It names the login that it is about, so it does no harm if it stays.
-    if let Err(error) = about::forget(folders) {
-        let kind = error.kind();
-        tracing::warn!("could not delete what was known of the last login: {kind}");
-    }
-    Ok(true)
+    fs::rename(new, folders.login.join(LOGIN))
 }
 
 /// The file of a login that waits for the next step, and whose it is.
@@ -331,7 +320,10 @@ pub(super) fn finds_login(folders: &Folders) -> bool {
         None if account::check(folders).is_ok() => folders.login.join(LOGIN),
         None => return false,
     };
-    plain::read(&login).is_ok_and(|login| leak::in_use_of(&login).is_ok())
+    let login = plain::read(&login)
+        .ok()
+        .and_then(|login| for_a_step(&login));
+    login.is_some_and(|login| leak::in_use_of(&login).is_ok())
 }
 
 /// Something else in this place is found out before the start.
