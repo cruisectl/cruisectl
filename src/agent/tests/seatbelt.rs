@@ -16,6 +16,9 @@ mod run;
 #[path = "test_run.rs"]
 mod test_run;
 
+#[path = "look.rs"]
+mod look;
+
 use super::*;
 use crate::agent::agent_programs;
 use crate::agent::live::{LiveAgents, NotOpened};
