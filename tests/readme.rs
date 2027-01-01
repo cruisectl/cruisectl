@@ -352,7 +352,13 @@ fn anchor(heading: &str) -> String {
 #[test]
 fn links_to_headings_lead_to_one() {
     let mut all = pages();
-    all.extend(["README.md", "CONTRIBUTING.md", "SECURITY.md"].map(PathBuf::from));
+    let others = [
+        "README.md",
+        "CHANGELOG.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+    ];
+    all.extend(others.map(PathBuf::from));
     for page in all {
         let text = fs::read_to_string(&page).expect("a page");
         for (number, line) in text_lines(&text) {
