@@ -28,7 +28,7 @@ pub fn changes(s: Snapshot) -> Ui {
 
 fn file() -> FileChange {
     let content = wait(
-        cruisectl::demo::ports(now())
+        cruisectl_demo::demo::ports(now())
             .github
             .look(&Subject::Changes(pr_id(HERS))),
     );

@@ -4,10 +4,11 @@ pub use cruisectl_base::{
     adf, config, http, paths, ports, protocol, pty, secrets, story_draft, terminal,
 };
 use cruisectl_base::{blocking, clock, crash, files, pandoc, running_engine, service};
+pub use cruisectl_demo::demo;
 #[cfg(test)]
 use cruisectl_domain::columns;
 pub use cruisectl_domain::{clean, domain};
-pub use cruisectl_services::{agent, ai, demo, git, github, jira, ready, replies, store};
+pub use cruisectl_services::{agent, ai, git, github, jira, ready, replies, store};
 pub use cruisectl_window::ui;
 
 pub mod cli;

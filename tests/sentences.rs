@@ -71,7 +71,12 @@ fn no_other_file_writes_a_shared_sentence() {
 
     let mut looked_at = 0;
     let mut copies = Vec::new();
-    for folder in ["src", "crates/services/src", "crates/base/src"] {
+    for folder in [
+        "src",
+        "crates/demo/src",
+        "crates/services/src",
+        "crates/base/src",
+    ] {
         each(root.join(folder), &mut |path, code| {
             looked_at += 1;
             if shared.iter().any(|file| file == path) {

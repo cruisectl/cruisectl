@@ -57,6 +57,7 @@ New behavior needs a test. Write it first, see it fail, and then change the code
 | `crates/domain/src` | `cargo test --lib -p cruisectl-domain <name>` |
 | `src` | `cargo test --lib -p cruisectl <name>` |
 | `crates/window/src` | `cargo test --lib -p cruisectl-window <name>` |
+| `crates/demo/src` | `cargo test --lib -p cruisectl-demo <name>` |
 | `crates/services/src` | `cargo test --lib -p cruisectl-services <name>` |
 | `crates/base/src` | `cargo test --lib -p cruisectl-base <name>` |
 | `crates/window/tests`, as most tests of the screens | `cargo test --test ui -p cruisectl-window <name>` |
@@ -73,7 +74,7 @@ To send your change, [fork](https://github.com/cruisectl/cruisectl/fork) the rep
 | A color or a sign | `crates/window/src/ui/theme.rs`, `crates/window/src/ui/signs.rs` | A word near it has to say the same |
 | A setting | `crates/base/src/config` | Describe it in `docs/`, on the page of what it changes. `src/problem/settings.rs` decides what a report about a problem says of it |
 | The reason that is shown for a failed job | `crates/services/src/github/first_error.rs`, `crates/services/src/github/failed_names.rs` | If the reason isn't clear, show none |
-| The stories of the demo | `crates/services/src/demo/data` | Only made-up names |
+| The stories of the demo | `crates/demo/src/demo/data` | Only made-up names |
 | A key, or something new from Jira or GitHub | [Where to look first](docs/architecture.md#where-to-look-first) | |
 
 [How the code fits together](docs/architecture.md) follows one action through the program and explains its words. [AGENTS.md](AGENTS.md) lists the folders and the rules, which hold for people too.

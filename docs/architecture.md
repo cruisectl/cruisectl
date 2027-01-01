@@ -57,7 +57,7 @@ From the top to the bottom:
 | Report about a problem | `src/problem` | Everything below |
 | UI | `crates/window/src/ui` | Drafts, Settings and tokens, Messages, Screens of programs, Rules and types, Helpers |
 | Engine | `src/engine` | Everything below |
-| Demo | `crates/services/src/demo` | Everything below |
+| Demo | `crates/demo/src/demo` | Everything below |
 | Agents | `crates/services/src/agent`, `crates/services/src/ready`, `crates/services/src/replies` | Questions to an AI, `crates/services/src/git`, Drafts, Web, Settings and tokens, Programs and their sandbox, Rules and types, Helpers |
 | Questions to an AI | `crates/services/src/ai` | `crates/services/src/git`, Drafts, Web, Settings and tokens, Programs and their sandbox, Long texts of Jira, Rules and types, Helpers |
 | Services and tools | `crates/services/src/jira`, `crates/services/src/github`, `crates/services/src/git`, `crates/services/src/store` | Web, Ports, Settings and tokens, Long texts of Jira, Rules and types, Helpers |
@@ -76,7 +76,8 @@ These are several crates, so that less has to be built at once:
 
 - `crates/domain` has the rules and types with what they use. `crates/domain/src/domain` also uses `crates/weakened`.
 - `crates/base` has what the crates above it share.
-- `crates/services` has the rest of what the engine stands on: Jira, GitHub, Git, the database, the agents and the demo.
+- `crates/services` has the rest of what the engine stands on: Jira, GitHub, Git, the database and the agents.
+- `crates/demo` has the made-up sprint of `--demo`. The tests of the window show it too.
 - `crates/window` has the UI. Most of its tests are in `crates/window/tests/ui`.
 - `src` has the program itself, with the engine.
 
@@ -93,7 +94,7 @@ A test compares the table with the rest of the code, so a new folder needs a pla
 - The UI and the engine talk only with the messages in `crates/base/src/protocol.rs`. The UI uses none of the engine's code. `crates/window/src/ui/client.rs` finds and starts the engine with what `crates/base/src/running_engine` knows about it. The UI never uses Jira, GitHub, Git or the database.
 - The engine reaches Jira and GitHub through the traits in `crates/base/src/ports`. When an agent builds a story, it reaches the agent through `StepRunner` in `crates/services/src/agent/runner.rs`, and Git through `FolderHands` in `src/engine/works/outside.rs`. The words for agents and the search for proofs only look, so they get `Folders` from there. The real ones are put in at the start, so most tests of the engine need none of them. Those in `src/engine/hosting/folders` run the real Git, in folders of their own.
 - Jira and GitHub know nothing of each other.
-- `crates/services/src/demo` stands in for Jira, GitHub and the agents. The engine puts it in when it starts.
+- `crates/demo/src/demo` stands in for Jira, GitHub and the agents. The engine puts it in when it starts.
 - An AI program says all about itself in one place: in the constant `ABOUT` beside its code in `crates/services/src/ai`, and as an agent in `KNOWN` in its folder in `crates/services/src/agent`. For a new program, add both, name it in `Program` in `crates/services/src/ai/mod.rs` and in `crates/services/src/agent/agents.rs`, and put it into the lists of the settings in `crates/base/src/config/check`. The compiler and the tests tell what is missing.
 
 There are exceptions. What a company sets for Codex is in `crates/services/src/agent`, and `crates/services/src/ai` uses it from there. The settings and the tokens need each other. `tests/layers.rs` knows these places and finds every new step in the wrong direction. If you need something from above, move it down.
@@ -138,7 +139,7 @@ The code uses short, plain words, and many types have the same name in different
 - **A field in a form:** `Fields` in `crates/window/src/ui/forms/fields.rs` has all kinds. A form that draws its own takes the name from `Theme::label` and a text of several lines from `Area::draw` in `crates/window/src/ui/screens/post/area/draw.rs`.
 - **A new key:** the command in `crates/window/src/ui/command.rs`, its key in `crates/window/src/ui/actions.rs`, then the screen that uses it. What the last row says about it is a `Hint` from `crates/window/src/ui/app/hints.rs`.
 - **A color, a style or a sign:** a name in `crates/window/src/ui/theme.rs` or `crates/window/src/ui/signs.rs`. Tests refuse a color or a sign that a screen makes by itself.
-- **Something new from Jira or GitHub:** the type in `crates/domain/src/domain`, the trait in `crates/base/src/ports`, then the service, the demo in `crates/services/src/demo`, the engine, and the screen. In the engine, `State` keeps it, and `State::snapshot` in `src/engine/state.rs` gives it to the UI. If it is only read while somebody looks at it, it is a `Subject` instead, in `crates/domain/src/domain/subject.rs`. Both change the messages, so the next point holds too.
+- **Something new from Jira or GitHub:** the type in `crates/domain/src/domain`, the trait in `crates/base/src/ports`, then the service, the demo in `crates/demo/src/demo`, the engine, and the screen. In the engine, `State` keeps it, and `State::snapshot` in `src/engine/state.rs` gives it to the UI. If it is only read while somebody looks at it, it is a `Subject` instead, in `crates/domain/src/domain/subject.rs`. Both change the messages, so the next point holds too.
 - **What the window says:** `crates/window/src/ui/notices.rs` has the answers to a key that hold on several pages, and `crates/window/src/ui/screens/words.rs` what stands in a page, such as `just now` or that a file is empty.
 - **What a form says when something is missing:** look in `crates/window/src/ui/forms/notices.rs` first, and in `crates/window/src/ui/forms/reason.rs` if the user writes why something can stay as it is.
 - **Something new that an AI gets:** `Engine::wait_for_ai` in `src/engine/create/ai/turn.rs`. It checks the settings, the login and earlier promises, asks the user and waits for the turn. After a wait it checks all of that again before anything is sent. It doesn't look for secrets in the texts: the job has to hide them, with `without_secrets` in `crates/domain/src/domain/pr_text/confidential.rs`. For code, implement `Inquiry` in `src/engine/create/ai/inquiry.rs`, which does the same and keeps the answer.
