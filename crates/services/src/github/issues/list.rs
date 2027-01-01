@@ -22,7 +22,7 @@ use crate::github::budget::{Api, Pace};
 use crate::github::error::Failed;
 use crate::github::prs::{Account, Answer, PageInfo, denied, person};
 use crate::github::reader::Reader;
-use crate::github::repos::concerns_all;
+use crate::github::repos::{SEE_ALL, concerns_all};
 use crate::ports::{Ask, Fetched, JiraData, Part};
 
 /// GitHub has 10 seconds for each page.
@@ -491,8 +491,7 @@ impl RepoList {
             is_cut |= list.has_more || list.gaps.are_there;
             problems.extend(list.has_more.then_some(too_many));
             if list.gaps.are_there {
-                let next = "Open the repo on GitHub to see all of them.";
-                let why = list.gaps.why.as_deref().unwrap_or(next);
+                let why = list.gaps.why.as_deref().unwrap_or(SEE_ALL);
                 problems.push(format!(
                     "{repo}: GitHub left out something of the {kind}. {why}"
                 ));

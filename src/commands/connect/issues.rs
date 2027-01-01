@@ -12,8 +12,8 @@ use super::{
 use crate::config::IssuesConfig;
 use crate::config::edit::{add_issues, close_login};
 use crate::config::setup::{
-    AboutQuestion, SetupError, SetupStep, StepEnd, TickOption, Ticked, Ticks, typed_project,
-    typed_repo,
+    AboutQuestion, SetupError, SetupStep, StepEnd, TickOption, Ticked, Ticks, can_skip,
+    typed_project, typed_repo,
 };
 use crate::engine::github_account::repos_on_github;
 use crate::github::Issues;
@@ -385,7 +385,7 @@ fn name_repos(
             ..about_repos(typed)
         });
         if wanted.is_empty() {
-            talk.ask(&format!("{question} (Enter to skip)"), None)
+            talk.ask(&can_skip(question), None)
         } else {
             talk.ask(question, Some(&wanted))
         }

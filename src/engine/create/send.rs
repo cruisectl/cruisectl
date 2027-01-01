@@ -3,13 +3,13 @@
 use jiff::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
-use super::super::text::{Label, OFFLINE_IN_FORM, one_line};
+use super::super::text::{Label, OFFLINE_IN_FORM, lost_answer, one_line};
 use super::claim::{Claimed, Typed};
 use super::desk::{at_stage, remarks};
 use super::{Account, Engine, GONE, IS_SENT, State, says};
 use crate::domain::sprint_name::{id_if_needed, in_text};
 use crate::domain::{Created, NewStory, StoryAnswer, StoryService, in_line, quoted};
-use crate::ports::{LostStoryFate, PortError};
+use crate::ports::{LostStoryFate, PortError, STORY_TOO_LATE};
 use crate::story_draft::{Draft, DraftStage};
 
 /// If a draft was saved longer ago than this, the computer slept or the disk was
@@ -168,11 +168,8 @@ impl Engine {
             }
             Try::Not(why) => self.refused(account, &draft, why).await,
             Try::Unknown => {
-                let result = match StoryService::of(account.as_ref()) {
-                    StoryService::Jira => "Jira's answer got lost",
-                    StoryService::GitHub => "GitHub's answer got lost",
-                };
-                self.log_story(&draft, result);
+                let service = StoryService::of(account.as_ref());
+                self.log_story(&draft, lost_answer(service));
                 self.seek(id, account.clone());
                 StoryAnswer::Failed(says(
                     account,
@@ -199,7 +196,7 @@ impl Engine {
         };
         let now = self.desk().map(|desk| desk.store.now());
         if !is_fresh(draft.sent_at(), now) {
-            return Try::Not("This took too long, so the story was not sent. Try again.".into());
+            return Try::Not(STORY_TOO_LATE.into());
         }
         let call = self.ask_jira(account, async move |jira| jira.create(&story).await);
         match call.await {

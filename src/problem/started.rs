@@ -8,6 +8,8 @@ use std::time::Duration;
 use rustix::process::{Pid, Signal, kill_process_group};
 use tokio::process::{Child, Command};
 
+use crate::pty::id_of;
+
 /// How long a program that is just starting may hold up the end. It is hardly ever more
 /// than a moment, but its file can be on a disk that is gone.
 const STARTING: Duration = Duration::from_secs(1);
@@ -75,9 +77,7 @@ impl Started {
         groups.starting -= 1;
         self.0.has_started.notify_all();
         let child = child?;
-        let id = child.id().and_then(|id| i32::try_from(id).ok());
-        let id = id.and_then(Pid::from_raw);
-        let id = id.ok_or_else(|| io::Error::other("the program has no id"))?;
+        let id = id_of(child.id().unwrap_or_default())?;
         // Whoever waits for this one goes on only once the lock is free, so after its end.
         if groups.is_over {
             end(id);

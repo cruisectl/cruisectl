@@ -15,6 +15,7 @@ use tokio::time::{Instant, timeout_at};
 
 use self::stories::{Stories, Touched};
 use super::client::Client;
+use super::error::TOO_SLOW;
 use super::wire::{self, ends_all, text};
 use super::worklog::{TIME_IS_OFF, is_off};
 use super::writer::Writer;
@@ -31,7 +32,6 @@ mod worklogs;
 /// of it would be left.
 const LIMIT: Duration = Duration::from_secs(28);
 const _: () = assert!(LIMIT.as_secs() < LOOK_LIMIT.as_secs());
-const TOO_SLOW: &str = "Jira didn't answer in time.";
 
 /// More than any story needs. A list that goes on after that has no end.
 const MOST_PAGES: usize = 20;

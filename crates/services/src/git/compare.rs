@@ -79,8 +79,7 @@ impl WorkFolders {
             }
         }
         let start = parted(&own, base, head).await?;
-        let nothing = || GitError::Failed("the branch has nothing in common with main".to_string());
-        let start = start.ok_or_else(nothing)?;
+        let start = start.ok_or_else(nothing_in_common)?;
         pairs(&own, start.as_str(), head.as_str(), MOST_FILES).await
     }
 }
@@ -113,6 +112,10 @@ pub(super) async fn pairs(
         }
     });
     Ok(pairs.collect())
+}
+
+pub(super) fn nothing_in_common() -> GitError {
+    GitError::Failed("the branch has nothing in common with main".to_string())
 }
 
 /// The commit where these two have parted, if they have one in common.

@@ -17,7 +17,7 @@ use crate::domain::{
     JiraAccount, Right, SprintAnswer, SprintFacts, SprintRequest, SprintState, is_same_name,
 };
 use crate::engine::failure::Failure;
-use crate::ports::{NewSprint, PortError, SprintStart};
+use crate::ports::{NewSprint, PortError, SprintStart, sprint_changed};
 
 type Account = Option<JiraAccount>;
 
@@ -145,7 +145,7 @@ impl Engine {
             return Err(active_already(&name));
         }
         if *now != start.expected {
-            return Err(wording::changed(&name));
+            return Err(sprint_changed(&name));
         }
         let (ids, names): (Vec<u64>, Vec<String>) = active(&sprints).into_iter().unzip();
         // A yes counts only for what the question said.

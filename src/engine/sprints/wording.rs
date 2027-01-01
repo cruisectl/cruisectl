@@ -17,10 +17,6 @@ pub(super) fn active_already(name: &str) -> String {
     format!("{name} is active already.")
 }
 
-pub(super) fn changed(name: &str) -> String {
-    format!("Somebody changed {name} in the meantime. Look at it again.")
-}
-
 /// `what` is such as "was started".
 pub(super) fn unclear(name: &str, what: &str, error: &PortError) -> String {
     let why = one_line(&error.to_string());

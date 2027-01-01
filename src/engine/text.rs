@@ -1,5 +1,7 @@
 //! What the engine tells the user.
 
+use std::fmt;
+
 use crate::clean::{clean, cut_after};
 use crate::domain::{StoryKey, StoryService};
 use crate::ports::{PortError, Refusal};
@@ -35,6 +37,9 @@ pub const NO_DATA: &str = "Jira sent no data. Sync again.";
 pub const LOOK_AGAIN: &str = "Look at the board again.";
 /// For what a stop of the engine has ended.
 pub const NEXT_START: &str = "Try again after the next start.";
+
+/// For the log of actions, if the user gets a question instead.
+pub const ASKED: &str = "Not sent: you have to decide something first.";
 
 pub const REPORT: &str = "Something went wrong in cruisectl. Please report this.";
 
@@ -245,6 +250,7 @@ pub fn before_itself(key: &StoryKey) -> String {
     format!("Can't rank {key} before itself. Choose another place.")
 }
 
+pub const SILENT_DISK: &str = "The disk of this computer didn't answer in time.";
 pub const SLOW_DISK: &str = "The disk took too long.";
 /// The same for a step of the user that ended there. Not for work in the background, and
 /// not after Jira took something: another try could do that twice.
@@ -275,8 +281,12 @@ pub fn not_logged(why: &str) -> String {
 }
 
 pub fn not_logged_for(service: StoryService, why: &str) -> String {
-    let (service, why) = (service.name(), one_line(why));
-    format!("The action log couldn't be saved, so this wasn't sent to {service}. {why}")
+    format!("{} {}", without_log(service), one_line(why))
+}
+
+pub fn without_log(service: StoryService) -> String {
+    let service = service.name();
+    format!("The action log couldn't be saved, so this wasn't sent to {service}.")
 }
 
 /// For a story that is not where the move put it.
@@ -336,10 +346,25 @@ pub fn unclear(
     let what = match (error, in_part) {
         (None, false) => service.says("Jira didn't answer, so it's unclear whether this worked."),
         (None, true) => service.says("Jira didn't answer. Some stories may have moved."),
-        (Some(error), false) => format!("{error} It's unclear whether this worked."),
+        (Some(error), false) => may_have_worked(&error),
         (Some(error), true) => format!("{error} Some stories may have moved."),
     };
     format!("{target}: {what} {next}")
+}
+
+/// For the log of actions, if nobody knows whether a change was made. The log is kept, so this
+/// is never anything but a text of ours.
+pub fn lost_answer(service: StoryService) -> &'static str {
+    match service {
+        StoryService::Jira => "Jira's answer got lost",
+        StoryService::GitHub => "GitHub's answer got lost",
+    }
+}
+
+pub const UNSURE: &str = "It's unclear whether this worked.";
+
+pub fn may_have_worked(error: impl fmt::Display) -> String {
+    format!("{error} {UNSURE}")
 }
 
 /// Only an undo has several steps.

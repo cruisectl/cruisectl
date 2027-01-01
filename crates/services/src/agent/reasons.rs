@@ -53,6 +53,14 @@ pub(super) fn failed(why: impl Into<String>, again: bool) -> StepEnd {
     StepEnd::Failed { why, again }
 }
 
+/// Why a step has ended, with what the user can do. A question of the work has no room for that.
+pub(super) fn not_allowed(program: &str, why: &str) -> String {
+    format!(
+        "{why}, and cruisectl doesn't allow that in this step. Update cruisectl. If that doesn't \
+         help, ask whoever manages {program} on this computer."
+    )
+}
+
 /// The program ended before it has said how its step went.
 pub(super) fn no_result(program: &str, is_unreadable: bool, code: Option<i32>) -> StepEnd {
     let how = if is_unreadable {

@@ -11,7 +11,7 @@ use crate::domain::{
     IssueId, Sprint, SprintContents, SprintFacts, SprintFinish, SprintItem, SprintState,
     SprintStory, StoryKey,
 };
-use crate::ports::{JiraData, NewSprint, PortError, SprintStart};
+use crate::ports::{JiraData, NewSprint, PortError, SprintStart, sprint_changed};
 
 /// What the board doesn't tell about its sprints.
 pub(super) struct Sprints {
@@ -185,10 +185,7 @@ impl Sprints {
 }
 
 fn changed(sprint: &SprintFacts) -> PortError {
-    let name = &sprint.name;
-    PortError::Refused(format!(
-        "Somebody changed {name} in the meantime. Look at it again."
-    ))
+    PortError::Refused(sprint_changed(&sprint.name))
 }
 
 fn noon(day: Date) -> Option<Timestamp> {

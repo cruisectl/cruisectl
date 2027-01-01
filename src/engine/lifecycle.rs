@@ -22,7 +22,7 @@ use crate::ai::{Environment, Host, Limits, Ollama, PROFILES, Programs};
 use crate::cli::VERSION;
 use crate::demo;
 use crate::engine::hosting::{Host as WorkHost, settings_in};
-use crate::files::remove_if_there;
+use crate::files::{remove_if_there, unusable};
 use crate::paths::{Paths, Profile, SocketTooLong};
 use crate::ports::Ports;
 use crate::pty::clear_leftovers;
@@ -53,7 +53,7 @@ pub enum EngineError {
     SocketTooLong(#[from] SocketTooLong),
     #[error("Could not prepare the engine's folders: {0}. Check their permissions.")]
     Folders(io::Error),
-    #[error("Could not use {}: {source}. Check the folder and its permissions.", path.display())]
+    #[error("{}", unusable(path, source))]
     File { path: PathBuf, source: io::Error },
     #[error("Could not start the engine: {0}. Try again.")]
     Runtime(io::Error),

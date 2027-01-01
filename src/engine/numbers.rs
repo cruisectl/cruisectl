@@ -4,7 +4,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::timeout;
 
 use super::Engine;
-use super::noticed::NO_ANSWER;
+use super::text::SILENT_DISK;
 use crate::domain::numbers::{Filter, NumbersPage};
 use crate::ports::LOOK_LIMIT;
 use crate::store::Store;
@@ -23,6 +23,6 @@ impl Engine {
             page.map_err(|_| NOT_COUNTED.to_owned())
         };
         let read = timeout(LOOK_LIMIT, read).await;
-        read.unwrap_or_else(|_| Err(NO_ANSWER.into()))
+        read.unwrap_or_else(|_| Err(SILENT_DISK.into()))
     }
 }

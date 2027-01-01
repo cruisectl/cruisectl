@@ -26,6 +26,8 @@ use super::signal::Signal;
 use crate::domain::{ItemRef, Pr, PrId, Repo, Run};
 use crate::ports::{GitHubAsk, GitHubData, GitHubFetched, GitHubItem, GitHubPart};
 
+/// For a list with gaps.
+pub(super) const SEE_ALL: &str = "Open the repo on GitHub to see all of them.";
 /// GitHub took up to 9 of its 10 seconds for a page of 20.
 const PER_PAGE: usize = 10;
 const MOST_PRS: usize = 100;
@@ -174,9 +176,8 @@ impl Lacks {
                  Only the {MOST_PRS} that changed last are shown."
             )
         });
-        let next = "Open the repo on GitHub to see all of them.";
         let holes = self.has_holes.then(|| {
-            let why = self.why.unwrap_or_else(|| next.into());
+            let why = self.why.unwrap_or_else(|| SEE_ALL.into());
             format!("{repo}: GitHub left out some of the open pull requests. {why}")
         });
         let texts: Vec<_> = more.into_iter().chain(holes).collect();

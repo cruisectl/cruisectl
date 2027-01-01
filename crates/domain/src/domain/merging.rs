@@ -364,7 +364,7 @@ fn bearing(gap: &Gap) -> Bearing {
     }
 }
 
-mod text;
+pub(super) mod text;
 
 #[cfg(test)]
 mod reason_tests;

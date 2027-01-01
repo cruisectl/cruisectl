@@ -5,6 +5,7 @@ use std::iter;
 
 use super::agree;
 use super::copilot::unclear_review;
+use super::text::name;
 use super::{Change, Hold, LeftOver, LeftWithout, Need, Open, Standstill};
 use crate::clean::cut_after;
 use crate::domain::quote::{in_quotes, without_quotes};
@@ -250,59 +251,58 @@ fn named<'a>(points: impl Iterator<Item = &'a Open>) -> Vec<String> {
         Open::Check { name, .. } => Some(check(name)),
         _ => None,
     });
-    let count = |is_it: fn(&Open) -> bool, one: &str, more: &str| match points
-        .iter()
-        .filter(|point| is_it(point))
-        .count()
-    {
-        0 => None,
-        1 => Some(one.to_owned()),
-        number => Some(more.replace("{}", &number.to_string())),
+    let count = |is_it: fn(&Open) -> bool, one: fn(&Open) -> String, more: &str| {
+        let found: Vec<&Open> = points.iter().copied().filter(|open| is_it(open)).collect();
+        match found[..] {
+            [] => None,
+            [only] => Some(one(only)),
+            _ => Some(more.replace("{}", &found.len().to_string())),
+        }
     };
     let others = [
         count(
             |open| matches!(open, Open::Undo { .. }),
-            "undoing a weakened check",
+            name,
             "undoing {} weakened checks",
         ),
         count(
             |open| matches!(open, Open::Weakened(_)),
-            "a weakened check",
+            name,
             "{} weakened checks",
         ),
         count(
             |open| matches!(open, Open::Remark(_)),
-            "a comment of an AI",
+            name,
             "{} comments of AIs",
         ),
         count(
             |open| matches!(open, Open::Finding(id) if !id.is_of_trial()),
-            "a finding of our review",
+            name,
             "{} findings of our review",
         ),
         count(
             |open| matches!(open, Open::Finding(id) if id.is_of_trial()),
-            "a finding from trying the app",
+            name,
             "{} findings from trying the app",
         ),
         count(
             |open| matches!(open, Open::Conflict(_)),
-            "a conflict",
+            name,
             "{} conflicts",
         ),
         count(
             |open| matches!(open, Open::Lost(_)),
-            "a file that lacks something of the main branch",
+            |_| "a file that lacks something of the main branch".into(),
             "{} files that lack something of the main branch",
         ),
         count(
             |open| matches!(open, Open::Picked { .. }),
-            "a comment that you picked",
+            name,
             "{} comments that you picked",
         ),
         count(
             |open| matches!(open, Open::Noted { .. }),
-            "a note of yours on a line",
+            name,
             "{} notes of yours on lines",
         ),
     ];

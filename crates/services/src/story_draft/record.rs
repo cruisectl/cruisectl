@@ -5,6 +5,7 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 use jiff::Timestamp;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -77,17 +78,8 @@ pub(super) fn read(path: &Path, profile: &str) -> Result<Record, Unread> {
 
 /// Reads the draft with this ID from any file, `None` if its name has none.
 pub(super) fn read_as(path: &Path, profile: &str, id: Option<Uuid>) -> Result<Record, Unread> {
-    let bytes = bytes_of(path)?;
-    let damaged = |error: serde_json::Error| Unread::Bad(format!("It is damaged: {error}."));
-    let version = serde_json::from_slice::<Version>(&bytes).map_err(damaged)?;
-    if version.version > VERSION {
-        let reason = "It was made by a newer cruisectl. Please update.";
-        return Err(Unread::Bad(reason.into()));
-    }
-    let record: Record = serde_json::from_slice(&bytes).map_err(damaged)?;
-    if record.profile != profile {
-        return Err(Unread::Bad("It belongs to another profile.".into()));
-    }
+    let record: Record = parsed(path, VERSION)?;
+    of_profile(&record.profile, profile)?;
     if Some(record.draft.id) != id {
         let reason = "Its name doesn't fit the draft in it.";
         return Err(Unread::Bad(reason.into()));
@@ -96,7 +88,27 @@ pub(super) fn read_as(path: &Path, profile: &str, id: Option<Uuid>) -> Result<Re
     Ok(Record { draft, ..record })
 }
 
-pub(super) fn bytes_of(path: &Path) -> Result<Vec<u8>, Unread> {
+/// What is in a file whose version is at most `newest`.
+pub(super) fn parsed<T: DeserializeOwned>(path: &Path, newest: u64) -> Result<T, Unread> {
+    let bytes = bytes_of(path)?;
+    let damaged = |error: serde_json::Error| Unread::Bad(format!("It is damaged: {error}."));
+    let version = serde_json::from_slice::<Version>(&bytes).map_err(damaged)?;
+    if version.version > newest {
+        let reason = "It was made by a newer cruisectl. Please update.";
+        return Err(Unread::Bad(reason.into()));
+    }
+    serde_json::from_slice(&bytes).map_err(damaged)
+}
+
+pub(super) fn of_profile(written: &str, ours: &str) -> Result<(), Unread> {
+    if written == ours {
+        Ok(())
+    } else {
+        Err(Unread::Bad("It belongs to another profile.".into()))
+    }
+}
+
+fn bytes_of(path: &Path) -> Result<Vec<u8>, Unread> {
     let read = |file: File| {
         let mut bytes = Vec::new();
         file.take(LARGEST + 1).read_to_end(&mut bytes)?;

@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::client::Client;
 use super::comment::{
-    EDIT_MARK, GONE, audience, digits, must_be_open, must_be_own, one, posted, project,
+    EDIT_MARK, audience, digits, must_be_open, must_be_own, one, posted, project,
 };
 use super::create::MARK;
 use super::details::path;
@@ -16,7 +16,7 @@ use super::thread::rich_comment;
 use super::wire::{list, number, text, unexpected};
 use super::worklog::{TIME_IS_OFF, Tracking, tracking};
 use crate::domain::{Person, PostForm, PostKind, StoryKey};
-use crate::ports::{LostPost, OpenPost, PortError, Posted};
+use crate::ports::{COMMENT_DELETED, LostPost, OpenPost, PortError, Posted};
 
 const PERMISSIONS: &str = "/rest/api/3/mypermissions";
 const PEOPLE: &str = "/rest/api/3/user/assignable/search";
@@ -55,7 +55,7 @@ pub(super) async fn open(
     };
     let is_answer = matches!(kind, PostKind::Reply(_));
     if other.is_none() && matches!(kind, PostKind::Edit(_)) {
-        return Err(PortError::Refused(GONE.into()));
+        return Err(PortError::Refused(COMMENT_DELETED.into()));
     }
     let edited = match (kind, &other) {
         (PostKind::Edit(_), Some(comment)) => {

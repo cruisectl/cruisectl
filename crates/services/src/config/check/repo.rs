@@ -241,7 +241,7 @@ impl Checker<'_> {
                  key, also if you gave one to Gemini CLI."
                     .to_string()
             }
-            Some(meant) => format!("Did you mean \"{meant}\"?"),
+            Some(question) => question,
             None => "Use agy, claude, codex, copilot or opencode.".to_string(),
         };
         self.report(at, format!("\"{name}\" is not a known agent. {advice}"));

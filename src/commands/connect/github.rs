@@ -11,7 +11,8 @@ use tokio::runtime::Runtime;
 use super::super::background::{runtime, tell_of_login};
 use super::super::{Context, is_missing, say};
 use super::{
-    Reached, TokenIs, begin, count_of, current, end, load, nothing_saved, saved_so_far, token,
+    Reached, TokenIs, begin, count_of, current, end, load, logged_in, nothing_saved, saved_so_far,
+    token, without_token,
 };
 use crate::config::setup::{SetupError, SetupStep, StepEnd, Wait, wait_for};
 use crate::config::{GitHubConfig, IssuesConfig, TokenFrom};
@@ -40,7 +41,7 @@ pub(super) fn login(context: &mut Context, from_pipe: bool) -> Result<(), String
         Some(token.clone()),
     );
     let accepted = accepted.map_err(|error| nothing_saved(error.into(), &context.flags))?;
-    say(context, &format!("Logged in as {}.", accepted.me.name))?;
+    say(context, &logged_in(&accepted.me.name))?;
     warn(context, &accepted)?;
     token::save(context, Service::Github, &entry(&github.host, &token))?;
     tell_of_login(context, Service::Github)?;
@@ -155,7 +156,7 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<Option<
         )?;
     }
     let reached = if !is_saved {
-        StepEnd::Partly(format!("{who}, but the token isn't saved"))
+        StepEnd::Partly(without_token(&who))
     } else if let Some(unread) = unread.text() {
         StepEnd::Partly(format!("{who}, but {unread} can't be read"))
     } else {

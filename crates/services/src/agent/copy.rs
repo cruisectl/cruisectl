@@ -19,15 +19,14 @@ use super::home::{ACCOUNT, Folders, HomeError, LOGIN, take_new_login};
 use super::leak::LoginValues;
 use super::login::{renewed, tokens_in};
 use super::plain;
+use super::steps::{HOME, begin};
 use crate::domain::work::WorkId;
 use crate::files;
 use crate::git::delete_folder;
-use crate::paths::create_private_dir;
 use crate::pty::HomeLock;
 
 /// The files beside the home of a step. The agent doesn't see them.
 const LOCK: &str = "lock";
-const HOME: &str = "home";
 /// Names the work of the step.
 const WORK: &str = "work";
 /// Tells with which login the step began, without holding it. It is written last, so
@@ -70,15 +69,11 @@ impl StepCopy {
         let is_new = take_new_login(folders)?;
         let account = account::check(folders)?;
         let login = plain::read(&folders.login.join(LOGIN))?;
-        let folder = folders.steps.join(Uuid::new_v4().to_string());
-        create_private_dir(&folder.join(HOME))?;
-        let lock = lock_file(&folder)?;
-        lock.try_lock()
-            .map_err(|_| io::Error::other("a new folder is locked"))?;
+        let (folder, lock) = begin(folders)?;
         let copy = Self {
             folders: folders.clone(),
             folder,
-            lock: HomeLock::new(lock),
+            lock,
             work,
             account,
             login,

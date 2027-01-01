@@ -17,6 +17,7 @@ use crate::http::aside::aside;
 /// In bytes. An answer that is longer in Base64 doesn't fit.
 const LARGEST: u64 = 20 * 1024 * 1024;
 
+pub(super) const NO_COMMIT: &str = "This is no commit.";
 const NO_FILE: &str = "This is a link or a folder, so there is no file to open.";
 const TOO_LARGE: &str = "This file is too large to open it from here.";
 
@@ -53,7 +54,7 @@ pub(super) async fn read(
 ) -> Result<Vec<u8>, Failed> {
     let (owner, name) = owner_and_name(&pr.repo)?;
     if !commit.is_id() {
-        return Err(Failed::Refused("This is no commit.".into()));
+        return Err(Failed::Refused(NO_COMMIT.into()));
     }
     let on = on.until(Instant::now() + WHOLE_READ_OF_USER);
     let start = ["repos", owner, name, "contents"];

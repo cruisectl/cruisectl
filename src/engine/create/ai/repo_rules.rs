@@ -18,7 +18,7 @@ use super::inquiry::{Answered, Asked, Inquiry, Logins};
 use super::promise::CommentPlaces;
 use super::rules::Rules;
 use super::suggest::LookKind;
-use super::{Account, Engine, in_background};
+use super::{Account, Engine, NO_FORM, in_background};
 use crate::ai::{RulesJob, read_rules, rules_job};
 use crate::domain::rule::{
     CommentHand, CommentHands, CommentSource, GuideFile, KeptComment, LEAST_COMMENTS, LEAST_PRS,
@@ -36,7 +36,6 @@ use crate::ports::PortError;
 use crate::store::SavedRules;
 
 const NO_AI: &str = "No AI can look for rules here.";
-const NO_FORM: &str = "The AI didn't answer as asked. Try again.";
 pub(super) const NEEDS_YES: &str = "There are enough new comments to look for rules, but an AI \
                                     needs your yes before it gets them. Ask it once yourself.";
 const NOT_ALLOWED: &str = "Your settings don't let an AI look for rules by itself here any more, \

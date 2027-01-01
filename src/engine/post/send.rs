@@ -10,11 +10,12 @@ use super::notice::{end_of, notice};
 use super::{Account, Engine, STILL_UNCLEAR, check};
 use crate::domain::{PostAnswer, PostForm, PostInput, PostKind, StoryService, TypedPost};
 use crate::engine::failure::Failure;
-use crate::engine::text::{ACCOUNT_CHANGED, OFFLINE_IN_FORM, STOPPING, not_logged_for, one_line};
+use crate::engine::text::{
+    ACCOUNT_CHANGED, ASKED, OFFLINE_IN_FORM, STOPPING, lost_answer, not_logged_for, one_line,
+};
 use crate::ports::{NewPost, NotPosted, OpenedComment, PortError, Posted};
 use crate::story_draft::{PostDraft, PostState, PostTry};
 
-const ASKED: &str = "Not sent: you have to decide something first.";
 const LOST: &str = "Jira's answer got lost, so it's unclear whether it has this. cruisectl looks \
                     for it, and your text stays here until then.";
 
@@ -184,7 +185,7 @@ impl Engine {
             Ok(posted) => end_of(posted).into(),
             Err(NotPosted::Audience(_) | NotPosted::Changed(_)) => ASKED.into(),
             Err(NotPosted::Error(PortError::NoAnswer(_) | PortError::Other(_))) => {
-                StoryService::of(account.as_ref()).says("Jira's answer got lost")
+                lost_answer(StoryService::of(account.as_ref())).into()
             }
             Err(NotPosted::Error(error)) => one_line(&error.to_string()),
         };

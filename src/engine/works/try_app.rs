@@ -28,7 +28,7 @@ use super::findings::trial_note;
 use super::outside::{self, Assignment, Cut, Failure, NoJob, Outside, Reading, TestRun};
 use super::review::{earlier, numbered};
 use super::test_run::{why_app_not_known, why_not_set_up};
-use super::words::{Briefing, Words, also_called, limits_of, no_answer};
+use super::words::{Briefing, NO_ANSWER, NOT_KNOWN, Words, also_called, limits_of, no_answer};
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, app_script};
 use crate::ai::Program;
 use crate::clean::clean;
@@ -649,7 +649,7 @@ fn not_set_up(run: &TestRun) -> Failure {
 /// What the reviewing program says. One that isn't whole is none, and is asked for once more.
 pub(super) fn read(given: Option<&Given>, attempt: u8, end: &AgentEnd) -> Reading {
     let Some(given) = given else {
-        return no_answer("nobody knows what the agent was asked");
+        return no_answer(NOT_KNOWN);
     };
     let answer = end.answer.as_ref();
     let trial = answer.map(|answer| read_trial(answer, &given.asked()));
@@ -666,7 +666,7 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, end: &AgentEnd) -> Readin
             };
         }
         Some(Err(why)) => why.to_string(),
-        None => "the agent gave no answer".into(),
+        None => NO_ANSWER.into(),
     };
     let again = attempt < 2;
     Reading::WrongForm(Failure { why, again })

@@ -44,6 +44,10 @@ pub enum MainMerged {
     },
 }
 
+pub(super) fn merge_message(main: &str, branch: &str) -> String {
+    format!("Merge {main} into {branch}\n")
+}
+
 impl WorkFolders {
     /// Merges `main`, which is a commit that [`Store::tip`](super::Store::tip)
     /// returned, into the branch at `since`. Everything has to be committed.
@@ -134,7 +138,7 @@ impl WorkFolders {
         let new = NewCommit {
             tree: &half.tree,
             parents: &[&half.ours, &half.main],
-            message: &format!("Merge {main} into {}\n", folder.branch),
+            message: &merge_message(main, &folder.branch),
         };
         let commit = self.write_commit(own, folder, &new).await?;
         half.begin(own, folder).await?;

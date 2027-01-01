@@ -5,6 +5,7 @@ use std::fmt;
 use super::{Cleanliness, Flaw, Gap, is_blank};
 use crate::domain::checks::quoted;
 use crate::domain::copilot_review::is_refusal;
+use crate::domain::merging::text::RESOLVE_CONFLICTS;
 
 impl Cleanliness {
     /// The answer with its most important reason, for a card. Names from outside
@@ -98,9 +99,7 @@ impl fmt::Display for Flaw {
                 "A change of an agent may weaken the checks, and nobody has said why that is fine. \
                  Look at it on the Agent tab of the story.",
             ),
-            Self::Conflict => {
-                f.write_str("The branch has conflicts with its target. Resolve them.")
-            }
+            Self::Conflict => f.write_str(RESOLVE_CONFLICTS),
             Self::CheckFailed(name) => write!(
                 f,
                 "The check {} didn't pass. Open it to see why.",

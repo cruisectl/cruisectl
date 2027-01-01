@@ -15,7 +15,7 @@ use crate::github::log_text::tidy;
 use crate::github::merge_plan::Ways;
 use crate::github::reader::{Hands, Reader};
 use crate::github::workflows::{check_ref, owner_and_name};
-use crate::ports::{Found, Sent};
+use crate::ports::{DEFAULT_BRANCH_STAYS, Found, Sent};
 
 const MERGE_NOW: &str = "query MergeNow($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -377,7 +377,7 @@ async fn delete(hands: &Hands<'_>, id: &PrId, branch: &str, head: &Sha) -> Resul
     } else if default.is_none() {
         "Nobody knows which branch is the default one, so this one stays.".into()
     } else if default.is_some_and(|default| default.name == branch) {
-        "This is the default branch, so it stays.".into()
+        DEFAULT_BRANCH_STAYS.into()
     } else if now.at().is_none() {
         "The branch is gone already. GitHub can delete it on its own.".into()
     } else if now.at() != Some(&head.0) {

@@ -460,10 +460,18 @@ impl Task {
     }
 }
 
+/// Another try would know no more.
 pub(super) fn unknown(what: &str) -> Failure {
     Failure {
         why: format!("nobody knows which {what} it is about"),
         again: false,
+    }
+}
+
+pub(super) fn slow_disk() -> Failure {
+    Failure {
+        why: "the disk takes too long".into(),
+        again: true,
     }
 }
 
@@ -836,5 +844,17 @@ pub(in crate::engine) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
         about_login: end.about_login.clone(),
         is_memory_open: end.is_memory_open,
         out_of_memory: end.out_of_memory,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The facts stay the same, but a disk can be faster the next time.
+    #[test]
+    fn only_a_slow_disk_is_worth_another_try() {
+        assert!(!unknown("commit").again);
+        assert!(slow_disk().again);
     }
 }

@@ -12,6 +12,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::{Instant, timeout};
 use tokio_util::sync::CancellationToken;
 
+use super::carry_out::unknown;
 use super::deeds::github_failed;
 use super::findings::Findings;
 use super::outside::{Failure, RepoTemplate, Written};
@@ -52,7 +53,6 @@ pub(in crate::engine) fn no_kind(story: &StoryKey) -> String {
 /// How long a text for people waits until everything about the proofs is read.
 const LONGEST_TEXT: Duration = Duration::from_secs(120);
 
-const NO_PR: &str = "nobody knows which pull request it is about";
 const IN_TEXT: &str = "one of your logins would be in a text for GitHub, so nothing was sent. Drop \
     this work, and hand the story over again";
 const NO_TITLE: &str = "there is no other title to try";
@@ -349,7 +349,7 @@ impl Words {
         now: Option<&str>,
     ) -> Result<Written, Failure> {
         let pr = saved.work.pr.clone();
-        let pr = pr.ok_or_else(|| last(NO_PR))?;
+        let pr = pr.ok_or_else(|| unknown("pull request"))?;
         let about = self.about(saved).await?;
         let mut facts = self.facts_for(saved, Some(about)).await?;
         if let Some(head) = &record.before.head {
@@ -485,7 +485,11 @@ impl Words {
     }
 
     pub(super) async fn retitle(&self, saved: &SavedWork) -> Result<LoopDeed, Failure> {
-        let pr = saved.work.pr.clone().ok_or_else(|| last(NO_PR))?;
+        let pr = saved
+            .work
+            .pr
+            .clone()
+            .ok_or_else(|| unknown("pull request"))?;
         let new = self.retitled(saved).await.map_err(|none| none.failure)?;
         let Retitled { title, was } = new.ok_or_else(|| last(NO_TITLE))?;
         Ok(LoopDeed::Retitle { pr, title, was })
@@ -750,7 +754,7 @@ impl Facts<'_> {
         };
         let work = &self.saved.work;
         let head = record.before.head.as_ref();
-        let head = head.ok_or_else(|| last("nobody knows which commit it is about"))?;
+        let head = head.ok_or_else(|| unknown("commit"))?;
         let files = work.files.committed.as_ref();
         let summary = self.with_private(|private| {
             let review = self.review.as_ref();

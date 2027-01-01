@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use super::about::About;
+use super::about::{About, HOOKS_RUN, without_settings};
 use super::codex_company::{check_company, check_profiles};
 use super::error::explain;
 use super::events::{candidate, events};
@@ -267,11 +267,8 @@ impl Writer for Codex {
     fn notes(&self, host: &Host) -> Vec<String> {
         let folder = folder(&host.environment);
         let mut notes = vec![
-            format!(
-                "cruisectl doesn't use your settings in {}.",
-                folder.join("config.toml").display()
-            ),
-            "Hooks that your organization demands still run, and can see your text.".into(),
+            without_settings(&folder.join("config.toml")),
+            HOOKS_RUN.into(),
         ];
         let mut files = INSTRUCTIONS.iter().map(|name| folder.join(name));
         if let Some(file) = files.find(|file| file.is_file()) {

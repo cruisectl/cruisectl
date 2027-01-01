@@ -18,6 +18,9 @@ const NEEDED_RIGHTS: &str = "X-Accepted-GitHub-Permissions";
 const NEEDED_SCOPES: &str = "X-Accepted-OAuth-Scopes";
 /// How GitHub begins when the plan of a repo lacks something. No login can change that.
 pub(super) const NOT_IN_PLAN: &str = "Upgrade to GitHub";
+/// Nobody knows whether GitHub has made the change.
+pub(super) const ANSWER_LOST: &str = "GitHub's answer got lost.";
+pub(super) const NO_REASON: &str = "GitHub gives no reason";
 const TOO_LATE: &str = "GitHub didn't answer in time. Try again.";
 pub(super) const SCOPES: &str = "X-OAuth-Scopes";
 
@@ -146,7 +149,7 @@ pub(super) fn write_failed(failure: Failure) -> Failed {
     let text = match failure {
         Failure::Offline => return Failed::Offline,
         Failure::TooLate | Failure::Lost | Failure::TooLarge => {
-            return Failed::NoAnswer("GitHub's answer got lost.".into());
+            return Failed::NoAnswer(ANSWER_LOST.into());
         }
         Failure::UnknownSite | Failure::NotPublic => {
             "GitHub wasn't found. Check your connection, and the host in your settings."
@@ -197,7 +200,7 @@ pub(super) fn explain(reply: &Reply, host: &str, secrets: &[Secret]) -> Failed {
             let needs = match (&words, right) {
                 (Some(words), Some(right)) => format!("{words} (needs {right})"),
                 (None, Some(right)) => right,
-                (_, None) => or("GitHub gives no reason"),
+                (_, None) => or(NO_REASON),
             };
             Failed::MissingRight { needs }
         }

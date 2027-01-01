@@ -10,6 +10,7 @@ use super::{NAME, OpenCode};
 use crate::agent::Sign;
 use crate::agent::ending::micro_dollars;
 use crate::agent::lines::MOST_LINE;
+use crate::agent::reasons::not_allowed;
 use crate::agent::used::{UsedTokens, sum};
 use crate::agent::words::{MOST_WORDS, Words, identifier, name};
 use crate::domain::work::{Act, Deed, LimitKind};
@@ -180,7 +181,7 @@ fn use_tool(program: &mut OpenCode, part: &Value) -> Vec<Sign> {
     };
     if has_run(state) && !tools(program.rights).contains(&own) {
         let why = format!("{NAME} used the tool \"{}\"", shown(tool));
-        signs.push(Sign::Strange(advice(&why)));
+        signs.push(Sign::Strange(not_allowed(NAME, &why)));
         program.strange.get_or_insert(why);
     }
     let error = state["error"].as_str().unwrap_or_default();
@@ -211,12 +212,4 @@ fn has_run(state: &Value) -> bool {
 fn shown(tool: &str) -> String {
     let name = identifier(tool, MOST_NAME);
     if name.is_empty() { "?".into() } else { name }
-}
-
-/// The same with what the user can do. A question of the work has no room for that.
-pub(super) fn advice(why: &str) -> String {
-    format!(
-        "{why}, and cruisectl doesn't allow that in this step. Update cruisectl. If that doesn't \
-         help, ask whoever manages {NAME} on this computer."
-    )
 }

@@ -10,7 +10,8 @@ use super::build::Undo;
 use super::outside::{Assignment, Given, NoJob, Reading};
 use super::plan::{FORM_OF_CHECK, newest};
 use super::words::{
-    FACTS, HAS_CHANGED, READ_LITTLE, Words, also_called, limits_of, no_answer, refused, unread,
+    FACTS, HAS_CHANGED, LOST_PLAN, NOT_KNOWN, READ_LITTLE, Words, also_called, limits_of,
+    no_answer, refused, unread,
 };
 use crate::agent::{Rights, StepJob};
 use crate::domain::agreed::{
@@ -92,9 +93,7 @@ impl Words {
         let steps = steps.map_err(|error| unread(&error))?;
         match newest(&steps.items) {
             Some((plan, _)) => briefing.add("plan", &plan.into()),
-            None => briefing
-                .left_out
-                .push("the plan, which can't be read any more".into()),
+            None => briefing.left_out.push(LOST_PLAN.into()),
         }
         let criteria = SafeCriteria::in_list(&list, &mut briefing);
         let checks = list.waiting_for(Left::Reading).into_iter();
@@ -226,7 +225,7 @@ fn shape(checks: &Value, attempt: u8) -> Value {
 /// What one of both has said. After the last try, the user gets what it has left out.
 pub(super) fn read(record: &StepRecord, given: Option<&Given>, answer: Option<&Value>) -> Reading {
     let Some(Given::Checks(asked)) = given else {
-        return no_answer("nobody knows what the agent was asked");
+        return no_answer(NOT_KNOWN);
     };
     let checks = answer.map_or(&Value::Null, |answer| &answer["checks"]);
     let (left, answers) = match record.step {

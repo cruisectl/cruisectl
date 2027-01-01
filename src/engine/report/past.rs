@@ -9,6 +9,7 @@ use tokio::time::timeout;
 use crate::domain::LogEntry;
 use crate::domain::work::WorkId;
 use crate::engine::Engine;
+use crate::engine::text::SILENT_DISK;
 use crate::engine::works::Farewell;
 use crate::ports::LOOK_LIMIT;
 use crate::store::{SavedWork, StepLine, Store, StoreError};
@@ -17,7 +18,6 @@ use crate::store::{SavedWork, StepLine, Store, StoreError};
 const SAVE_LIMIT: Duration = Duration::from_secs(3);
 
 const UNSAVED: &str = "What was done just now isn't saved yet.";
-const NO_ANSWER: &str = "The disk of this computer didn't answer in time.";
 const UNREAD_WORK: &str = "Not everything that is saved about the works of agents could be read.";
 
 #[derive(Default)]
@@ -99,6 +99,6 @@ impl Engine {
             Ok(past)
         };
         let read = timeout(LOOK_LIMIT, read).await;
-        read.unwrap_or_else(|_| Err(NO_ANSWER.into()))
+        read.unwrap_or_else(|_| Err(SILENT_DISK.into()))
     }
 }

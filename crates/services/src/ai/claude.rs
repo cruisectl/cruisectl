@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::about::{About, IsSet, UPDATE};
+use super::about::{About, IsSet, UPDATE, without_settings};
 use super::error::explain;
 use super::events::candidate;
 use super::prompt::{RULES, prompt};
@@ -189,10 +189,7 @@ impl Writer for Claude {
     fn notes(&self, host: &Host) -> Vec<String> {
         let folder = host.environment.folder("CLAUDE_CONFIG_DIR", ".claude");
         let file = folder.join("settings.json");
-        let mut notes = vec![format!(
-            "cruisectl doesn't use your settings in {}.",
-            file.display()
-        )];
+        let mut notes = vec![without_settings(&file)];
         let settings = fs::read_to_string(&file).unwrap_or_default();
         let settings: Value = serde_json::from_str(&settings).unwrap_or_default();
         let names = in_settings(&settings);

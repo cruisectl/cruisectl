@@ -313,7 +313,7 @@ impl Engine {
             }
             Ok(said) => said,
             Err(why) => {
-                self.log_inquiry(wish, program, "the AI said nothing of use");
+                self.log_inquiry(wish, program, super::OF_NO_USE);
                 return Err(why);
             }
         };
