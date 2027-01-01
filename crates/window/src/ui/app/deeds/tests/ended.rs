@@ -43,7 +43,7 @@ fn ended(second: i64, is_made: bool) -> Snapshot {
 }
 
 /// GitHub took it at second 50.
-fn taken() -> Ui {
+pub(super) fn taken() -> Ui {
     let mut ui = Ui::sent("Thanks");
     ui.answer(question());
     ui.key(KeyCode::Char('y'));

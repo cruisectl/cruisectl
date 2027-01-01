@@ -3,7 +3,7 @@
 use super::*;
 use crate::domain::Deed;
 
-const ASKS: &str = "Your text is still on its way. Quit anyway?";
+pub(super) const ASKS: &str = "Your text is still on its way. Quit anyway?";
 
 /// The user has said yes and then closed the form.
 fn on_its_way() -> Ui {
@@ -14,7 +14,7 @@ fn on_its_way() -> Ui {
     ui
 }
 
-fn quit(ui: &mut Ui) -> Vec<Effect> {
+pub(super) fn quit(ui: &mut Ui) -> Vec<Effect> {
     ui.types(":quit");
     ui.key(KeyCode::Enter)
 }
