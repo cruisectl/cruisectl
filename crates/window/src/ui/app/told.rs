@@ -92,7 +92,7 @@ impl App {
                 let account = self.account();
                 return self.send_to_ai(account, request);
             }
-            ToldWish::StopAi(id) => return self.stop_ai(id),
+            ToldWish::StopAi(id) => return self.story_part().stop_ai(id),
         }
         Vec::new()
     }
@@ -154,7 +154,7 @@ impl App {
 
     /// It was about somebody else.
     pub(super) fn forget_reports(&mut self) {
-        self.drop_waiting_reports();
+        self.story_part().drop_waiting_reports();
         self.report().forget();
     }
 

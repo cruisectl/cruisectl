@@ -498,7 +498,7 @@ impl App {
         }
         let effects = self.work_wishes.ask(request, &mut around!(self));
         let id = (!effects.is_empty()).then_some(self.front.last_id);
-        if let Some(form) = self.form() {
+        if let Some(form) = self.front.form() {
             form.waits_for = id;
         }
         effects
@@ -536,7 +536,7 @@ impl App {
             ActionOutcome::Done(text) => {
                 self.finish_told(id);
                 if let Some(work) = leaves_team {
-                    self.offer_way_back(work);
+                    self.deed_part().offer_way_back(work);
                 }
                 if !text.is_empty() {
                     self.front.messages.inform(&text);
@@ -548,7 +548,7 @@ impl App {
             }
             // The engine asks nothing about a work.
             _ => {
-                self.reopen_form(id);
+                self.deed_part().reopen(id);
                 self.front.messages.fail(UNKNOWN_RESULT);
             }
         }
@@ -556,23 +556,27 @@ impl App {
 
     /// The engine has it. A form that still has something to ask stays.
     fn finish_told(&mut self, id: u64) {
-        let its = self.form().filter(|form| form.waits_for == Some(id));
+        let its = self.front.form().filter(|form| form.waits_for == Some(id));
         if let Some(form) = its
             && form.form.on_told()
         {
             form.waits_for = None;
             return self.follow_works();
         }
-        self.drop_form(id);
+        self.deed_part().drop_form(id);
     }
 
     /// Its text was not taken. If that is because the work asks something else by now, the
     /// form has to show that, or the text could never be sent.
     fn refuse_form(&mut self, id: u64) {
-        for form in self.all_forms().filter(|form| form.waits_for == Some(id)) {
+        for form in self
+            .deeds
+            .forms(&mut self.front)
+            .filter(|form| form.waits_for == Some(id))
+        {
             form.form.on_refusal();
         }
-        self.reopen_form(id);
+        self.deed_part().reopen(id);
         self.follow_works();
     }
 
@@ -582,7 +586,7 @@ impl App {
         let Some(works) = works else {
             return;
         };
-        for form in self.all_forms() {
+        for form in self.deeds.forms(&mut self.front) {
             if form.form.on_works(&works) {
                 form.shown = Shown::default();
                 // What it has read was about something else.

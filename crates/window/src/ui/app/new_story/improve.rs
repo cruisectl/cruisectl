@@ -4,7 +4,7 @@
 use uuid::Uuid;
 
 use super::ai::Request;
-use super::{App, Dialog, Effect, Engine, Question, Writing, Yes};
+use super::{App, Dialog, Effect, Engine, Question, StoryPart, Writing, Yes};
 use crate::domain::{AiRequest, JiraAccount, StoryKey, StoryPage};
 use crate::ui::command::Cmd;
 use crate::ui::hits::Target;
@@ -46,7 +46,7 @@ impl App {
             return Vec::new();
         }
         if let Some(id) = self.rewrite_under_way(&key) {
-            return self.stop_ai(id);
+            return self.story_part().stop_ai(id);
         }
         let request = AiRequest::Improve {
             id: Uuid::new_v4(),
@@ -64,7 +64,7 @@ impl App {
             return Vec::new();
         };
         if let Some(id) = self.rewrite_under_way(&key) {
-            return self.stop_ai(id);
+            return self.story_part().stop_ai(id);
         }
         let mut prompt = Prompt::new(Kind::Command, &self.typed_commands);
         prompt.fill_in("improve ");
@@ -95,7 +95,8 @@ impl App {
     }
 
     fn rewrite_under_way(&self, key: &StoryKey) -> Option<Uuid> {
-        self.request_under_way(|wanted| match wanted {
+        let ai = &self.new_stories.ai;
+        ai.under_way(self.snapshot.as_ref(), |wanted| match wanted {
             AiRequest::Improve { id, story, .. } if story == key => Some(*id),
             _ => None,
         })
@@ -114,18 +115,20 @@ impl App {
         };
         Some((text.into(), Target::Cmd(Cmd::Improve)))
     }
+}
 
+impl StoryPart<'_> {
     pub(super) fn on_improved(
         &mut self,
         ai: Option<Request>,
         question: &str,
         page: Box<StoryPage>,
     ) {
-        self.front.messages.forget_news();
+        self.around.front.messages.forget_news();
         let account = ai.and_then(|one| one.account);
         let yes = Yes::SaveImproved(account, page);
         let question = Question::story(question, yes).after_no(KEPT);
-        self.front.ask_later(question);
+        self.around.front.ask_later(question);
     }
 
     /// The form shows what becomes of it, and asks if somebody else changed the same.
@@ -134,13 +137,14 @@ impl App {
         account: Option<JiraAccount>,
         page: Box<StoryPage>,
     ) -> Vec<Effect> {
-        if self.front.engine != Engine::Connected {
-            self.front.messages.fail(NO_ENGINE);
+        if self.around.front.engine != Engine::Connected {
+            self.around.front.messages.fail(NO_ENGINE);
             return Vec::new();
         }
         let key = page.edit.as_ref().map(|edit| edit.key.clone());
-        let writing = Writing::new(account, key, self.front.last_ask, true);
-        self.front
+        let writing = Writing::new(account, key, self.around.front.last_ask, true);
+        self.around
+            .front
             .dialogs
             .push_front(Dialog::Story(Box::new(writing)));
         self.show_page(*page);

@@ -1,15 +1,15 @@
 //! What can follow a deed that was done, such as deleting the branch after a merge. Each
 //! is a question of its own, and none is asked before it makes sense.
 
-use super::{Asked, OpenForm};
+use super::{Asked, DeedPart, OpenForm};
 use crate::domain::work::WorkId;
 use crate::domain::{
     Action, Column, Deed, Pr, PrId, Sha, Snapshot, Story, StoryKey, StoryService, in_quotes,
     is_done,
 };
 use crate::ui::app::questions::{Answer, Question};
-use crate::ui::app::{App, Effect, Engine};
-use crate::ui::forms::{After, FormStep};
+use crate::ui::app::{Effect, Engine};
+use crate::ui::forms::After;
 use crate::ui::text::clean;
 
 #[derive(Debug)]
@@ -51,15 +51,20 @@ impl Offer {
     }
 }
 
-impl App {
+impl DeedPart<'_> {
     /// The deed of the form was done.
-    pub(super) fn finish_form(&mut self, id: u64, asked: &Asked) {
+    pub fn finish_form(&mut self, id: u64, asked: &Asked) {
         let is_its = |form: &&OpenForm| form.waits_for == Some(id);
-        let aside = self.aside.iter().find(is_its);
-        let open = self.front.dialogs.iter().find_map(|dialog| match dialog {
-            super::Dialog::Form(form) => Some(&**form).filter(is_its),
-            _ => None,
-        });
+        let aside = self.mine.aside.iter().find(is_its);
+        let open = self
+            .around
+            .front
+            .dialogs
+            .iter()
+            .find_map(|dialog| match dialog {
+                super::Dialog::Form(form) => Some(&**form).filter(is_its),
+                _ => None,
+            });
         let after = aside.or(open).map(|form| form.form.after());
         self.keep_offers(
             after.unwrap_or_default(),
@@ -70,7 +75,7 @@ impl App {
     }
 
     /// The same for a form whose deed took longer.
-    pub(super) fn finish_aside(&mut self, form: &OpenForm) {
+    pub fn finish_aside(&mut self, form: &OpenForm) {
         if let Some(deed) = &form.sent {
             self.keep_offers(form.form.after(), form.me.as_ref(), Some(deed));
         }
@@ -81,7 +86,7 @@ impl App {
             Some(Deed::Merge { pr, head, .. }) => Some((pr.clone(), head.clone())),
             _ => None,
         };
-        self.offers.extend(after.into_iter().map(|what| Offer {
+        self.mine.offers.extend(after.into_iter().map(|what| Offer {
             what,
             me: me.cloned(),
             merged: merged.clone(),
@@ -90,8 +95,8 @@ impl App {
 
     /// The agent goes on with what the team has. So the pull request can be a draft again, and
     /// the story go back to where the board has the work.
-    pub(in crate::ui::app) fn offer_way_back(&mut self, work: WorkId) {
-        let Some(s) = &self.snapshot else {
+    pub fn offer_way_back(&mut self, work: WorkId) {
+        let Some(s) = self.around.snapshot else {
             return;
         };
         let mut works = s.works.iter().flatten();
@@ -106,34 +111,27 @@ impl App {
         self.keep_offers(after, me.as_ref(), None);
     }
 
-    /// Asks the next question, unless the user is in the middle of something.
-    pub(in crate::ui::app) fn make_offer(&mut self) -> Vec<Effect> {
-        let is_busy = !self.front.dialogs.is_empty()
-            || self.prompt.is_some()
-            || self.is_covered()
-            || self.panes.open().is_some()
-            || !self.deeds.is_empty();
-        let Some(snapshot) = &self.snapshot else {
-            return Vec::new();
-        };
-        if is_busy || self.front.engine != Engine::Connected {
-            return Vec::new();
+    /// The next question, if one makes sense now.
+    pub fn make_offer(&mut self) -> Option<Vec<Effect>> {
+        let front = &*self.around.front;
+        let is_busy = !front.dialogs.is_empty() || !self.mine.asked.is_empty();
+        let snapshot = self.around.snapshot?;
+        if is_busy || front.engine != Engine::Connected {
+            return None;
         }
-        self.offers
+        self.mine
+            .offers
             .retain(|offer| offer.when(snapshot) != When::Never);
         let is_due = |offer: &Offer| offer.when(snapshot) == When::Now;
-        let Some(place) = self.offers.iter().position(is_due) else {
-            return Vec::new();
-        };
-        let Offer { what, me, merged } = self.offers.remove(place);
-        self.last_click = None;
-        match what {
+        let place = self.mine.offers.iter().position(is_due)?;
+        let Offer { what, me, merged } = self.mine.offers.remove(place);
+        Some(match what {
             // The engine has its own question about it.
             After::Deed(deed) => self.send_new(me, deed.into()),
             After::Finish(key) => {
                 let question = merged.and_then(|(pr, _)| finish(&key, &pr, snapshot));
                 if let Some(question) = question {
-                    self.front.ask_later(question);
+                    self.around.front.ask_later(question);
                 }
                 Vec::new()
             }
@@ -144,16 +142,10 @@ impl App {
             }
             After::GoBack(key) => {
                 let question = go_back(&key, snapshot);
-                self.front.dialogs.extend(question.map(Into::into));
+                self.around.front.dialogs.extend(question.map(Into::into));
                 Vec::new()
             }
-        }
-    }
-
-    /// What the form wants after an answer of the engine.
-    pub(in crate::ui::app) fn go_on_with_form(&mut self) -> Vec<Effect> {
-        let step = self.form().and_then(|form| form.next.take());
-        self.on_form_step(step.unwrap_or(FormStep::Stay))
+        })
     }
 }
 

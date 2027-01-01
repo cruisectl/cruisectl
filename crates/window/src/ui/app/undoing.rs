@@ -22,7 +22,7 @@ pub(super) fn name_of(offer: &UndoOffer) -> String {
 impl App {
     /// For the key.
     pub(super) fn undo_latest(&mut self) -> Vec<Effect> {
-        if let Some(effects) = self.take_back_story() {
+        if let Some(effects) = self.story_part().take_back_story() {
             return effects;
         }
         if let Some(offer) = &self.undo {
@@ -68,7 +68,7 @@ impl App {
     pub(super) fn undo_behind(&self) -> Option<&UndoOffer> {
         let is_covered =
             self.is_covered() || self.panes.open().is_some() || self.panes.awaits_story();
-        let is_for_change = !is_covered && !self.has_made_story();
+        let is_for_change = !is_covered && !self.new_stories.ai.has_made();
         self.undo.as_ref().filter(|_| is_for_change)
     }
 

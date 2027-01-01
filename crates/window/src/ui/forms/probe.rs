@@ -4,13 +4,16 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use ratatui::text::Line;
 
 use super::*;
+use crate::domain::Answered;
 use crate::ui::hits::Target;
 use crate::ui::screens::prompt::input::Input;
 
 /// `Enter` sends the text as a comment, `Tab` lets the editor have it, `Ctrl+l`
-/// reads what others wrote, and `Ctrl+d` the user's own notes.
+/// reads what others wrote, `Ctrl+n` the same at once, and `Ctrl+d` the user's own notes.
 #[derive(Debug, Default)]
 pub struct Probe {
+    /// Whether the text is why a remark is rejected, and not a comment.
+    is_reason: bool,
     text: Input,
     seen: usize,
     drafts: usize,
@@ -27,6 +30,15 @@ pub fn comment(text: &str) -> Deed {
     Deed::Comment {
         pr: pr(),
         body: text.into(),
+    }
+}
+
+impl Probe {
+    pub fn for_reasons() -> Self {
+        Self {
+            is_reason: true,
+            ..Self::default()
+        }
     }
 }
 
@@ -57,6 +69,9 @@ impl Form for Probe {
             KeyCode::Tab => FormStep::Edit(self.text.text().into()),
             KeyCode::Char('l') if key.modifiers == KeyModifiers::CONTROL => {
                 FormStep::Look(Subject::Talk(pr()))
+            }
+            KeyCode::Char('n') if key.modifiers == KeyModifiers::CONTROL => {
+                FormStep::LookNow(Subject::Talk(pr()))
             }
             KeyCode::Char('d') if key.modifiers == KeyModifiers::CONTROL => {
                 FormStep::Draft(DraftRequest::Read(pr().into()))
@@ -100,8 +115,13 @@ impl Form for Probe {
     }
 
     fn on_kept(&mut self, deed: &Deed) -> bool {
-        let Deed::Comment { body, .. } = deed else {
-            return false;
+        let body = match deed {
+            Deed::Comment { body, .. } if !self.is_reason => body,
+            Deed::Answer {
+                answer: Answered::Rejected(why),
+                ..
+            } if self.is_reason => why,
+            _ => return false,
         };
         self.text.set(body.clone());
         true

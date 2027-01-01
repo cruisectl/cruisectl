@@ -54,7 +54,7 @@ impl App {
     pub(super) fn run_answers(&mut self) -> Vec<Effect> {
         // Also once the pull request is closed: it goes on, and costs usage.
         if let Some(id) = self.answers_under_way() {
-            return self.stop_ai(id);
+            return self.story_part().stop_ai(id);
         }
         let pr = match self.pr_for_answers() {
             Ok(pr) => pr,
@@ -77,7 +77,7 @@ impl App {
         let wish = self.answer_to_turn(cmd)?;
         let at = Subject::Replies(wish.pr.clone());
         let request = AiRequest::PutReplyAway(Box::new(wish));
-        Some(self.ask_about_said(at, request, "The answer"))
+        Some(self.story_part().ask_about_said(at, request, "The answer"))
     }
 
     fn answer_to_turn(&self, cmd: Cmd) -> Option<PutReplyAway> {
@@ -120,7 +120,8 @@ impl App {
     /// For the pull request in front.
     fn answers_under_way(&self) -> Option<Uuid> {
         let (_, of) = self.pr_in_review().ok()?;
-        self.request_under_way(|wanted| match wanted {
+        let ai = &self.new_stories.ai;
+        ai.under_way(self.snapshot.as_ref(), |wanted| match wanted {
             AiRequest::Replies { id, pr, .. } if *pr == of.id => Some(*id),
             _ => None,
         })

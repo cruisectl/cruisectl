@@ -3,7 +3,7 @@
 use super::*;
 use crate::domain::Deed;
 
-const ASKS: &str = "Your text is still on its way. Quit anyway?";
+pub(super) const ASKS: &str = "Your text is still on its way. Quit anyway?";
 
 /// The user has said yes and then closed the form.
 fn on_its_way() -> Ui {
@@ -14,7 +14,7 @@ fn on_its_way() -> Ui {
     ui
 }
 
-fn quit(ui: &mut Ui) -> Vec<Effect> {
+pub(super) fn quit(ui: &mut Ui) -> Vec<Effect> {
     ui.types(":quit");
     ui.key(KeyCode::Enter)
 }
@@ -68,7 +68,7 @@ fn quitting_asks_nothing_about_a_deed_without_a_text() {
         attempt: 1,
         force: false,
     };
-    ui.app.send_new(Some(alex().id), cancel.into());
+    ui.app.deed_part().send_new(Some(alex().id), cancel.into());
     ui.answer(ActionOutcome::NeedsConfirmation("Cancel this run?".into()));
     assert_eq!(ui.click("Cancel the run").len(), 1);
 
@@ -79,7 +79,7 @@ fn quitting_asks_nothing_about_a_deed_without_a_text() {
 fn quitting_asks_nothing_about_an_empty_form_that_was_put_aside() {
     let mut ui = Ui::sent(" ");
     ui.key(KeyCode::Esc);
-    assert_eq!(ui.app.aside.len(), 1);
+    assert_eq!(ui.app.deeds.aside.len(), 1);
 
     assert_eq!(quit(&mut ui), [Effect::Quit]);
 }

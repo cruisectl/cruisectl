@@ -39,7 +39,7 @@ impl App {
         }
         self.note_seen(now);
         self.front.note = None;
-        self.made = None;
+        self.deeds.made = None;
         self.last_click = None;
         let is_after_ctrl_o = std::mem::take(&mut self.way.is_after_ctrl_o);
         // Esc is for the drag then, and for nothing else.
@@ -182,8 +182,8 @@ impl App {
             return Vec::new();
         }
         if typed == Typed::Submitted && (saves || leaves(text)) {
-            let is_at_risk =
-                self.has_text_at_risk() || self.unsaved_pages().iter().any(Option::is_some);
+            let is_at_risk = self.deeds.has_text_at_risk(&self.front)
+                || self.unsaved_pages().iter().any(Option::is_some);
             if is_at_risk && !std::mem::replace(&mut self.unseen.was_warned, true) {
                 self.front.note = Some(Note::QuitAgain);
                 return Vec::new();
@@ -251,7 +251,8 @@ impl App {
             Some(Dialog::Typed(typed)) => typed.on_paste(text),
             Some(Dialog::All(all)) => all.on_paste(text),
             Some(Dialog::Story(_)) => {
-                self.on_form(|form| form.on_paste(text));
+                let next = self.story_part().on_form(|form| form.on_paste(text));
+                self.go_on_with_story(next);
             }
             Some(Dialog::Post(_)) => {
                 self.on_sheet(|sheet| sheet.on_paste(text));

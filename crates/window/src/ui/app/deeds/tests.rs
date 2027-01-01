@@ -1,4 +1,4 @@
-use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use jiff::SignedDuration;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -8,16 +8,20 @@ mod account;
 mod doubts;
 mod drafts;
 mod ended;
+mod guards;
 mod made;
 mod quit;
 mod texts;
 
 use super::*;
 use crate::domain::fixtures::{alex, lena, snapshot};
-use crate::domain::{Action, Choice, Errand, Person, Snapshot, Subject, Talk, TextRef};
+use crate::domain::{
+    Action, Choice, Consent, Content, Errand, Person, Snapshot, Subject, Talk, TextRef,
+};
 use crate::protocol::ToUi;
 use crate::ui::app::Leaving;
 use crate::ui::app::choices::Choices;
+use crate::ui::app::questions::Question;
 use crate::ui::forms::probe::{Probe, comment, pr};
 use crate::ui::keymap::KeyMap;
 
@@ -330,6 +334,16 @@ fn a_form_works_with_the_mouse_too() {
     assert_eq!(ui.click("Send"), [], "it is on its way");
 }
 
+fn talk() -> Box<Content> {
+    Box::new(Content::Talk(Talk {
+        threads: Vec::new(),
+        has_pending_review: false,
+        is_cut: false,
+        is_refused: false,
+        for_others: Vec::new(),
+    }))
+}
+
 #[test]
 fn an_answer_for_another_look_is_ignored() {
     let mut ui = Ui::new();
@@ -339,31 +353,21 @@ fn an_answer_for_another_look_is_ignored() {
     assert_eq!(at, Subject::Talk(pr()));
     ui.shows("seen=0");
     ui.shows("Loading");
-    let talk = || {
-        Ok(Box::new(Content::Talk(Talk {
-            threads: Vec::new(),
-            has_pending_review: false,
-            is_cut: false,
-            is_refused: false,
-            for_others: Vec::new(),
-        })))
-    };
-
-    ui.look(first + 1, talk());
+    ui.look(first + 1, Ok(talk()));
     ui.look(first + 1, Err("GitHub can't be reached.".into()));
     ui.shows("seen=0");
     ui.shows("Loading");
 
-    ui.look(first, talk());
+    ui.look(first, Ok(talk()));
     ui.shows("seen=1");
-    ui.look(first, talk());
+    ui.look(first, Ok(talk()));
     ui.shows("seen=1");
 
     assert_eq!(ui.asks_to_read(5), None);
     let (second, _) = ui.asks_to_read(20).expect("a newer one");
-    ui.look(first, talk());
+    ui.look(first, Ok(talk()));
     ui.shows("seen=1");
-    ui.look(second, talk());
+    ui.look(second, Ok(talk()));
     ui.shows("seen=2");
 }
 
@@ -389,7 +393,10 @@ fn the_text_from_the_editor_is_in_the_form() {
 fn a_deed_without_a_form_asks_as_well() {
     let mut ui = Ui::new();
     ui.key(KeyCode::Esc);
-    let effects = ui.app.send_new(Some(alex().id), comment("Hi").into());
+    let effects = ui
+        .app
+        .deed_part()
+        .send_new(Some(alex().id), comment("Hi").into());
     let effects: Vec<Effect> = effects.into_iter().map(plain).collect();
     assert_eq!(effects, sends(1, "Hi", Consent::None));
 

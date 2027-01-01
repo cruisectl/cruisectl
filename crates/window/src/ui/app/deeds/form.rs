@@ -11,6 +11,10 @@ use uuid::Uuid;
 
 use super::texts::Taken;
 use crate::domain::{Deed, Subject, TextRef};
+use crate::protocol::{DraftRequest, ToEngine};
+use crate::ui::app::Effect;
+use crate::ui::app::dialogs::Dialog;
+use crate::ui::app::front::Front;
 use crate::ui::app::hints::{Hint, place};
 use crate::ui::app::shown::Shown;
 use crate::ui::forms::{Form, FormStep};
@@ -22,6 +26,36 @@ use crate::ui::text::{fit, width};
 const GAP: usize = 3;
 /// Works in every form whose look has failed.
 pub const TRY_AGAIN: KeyEvent = KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL);
+
+impl Front {
+    /// The form that is open or behind a question.
+    pub fn form(&mut self) -> Option<&mut OpenForm> {
+        self.dialogs.iter_mut().find_map(|dialog| match dialog {
+            Dialog::Form(form) => Some(&mut **form),
+            _ => None,
+        })
+    }
+
+    pub fn has_form(&self) -> bool {
+        let is_form = |dialog: &Dialog| matches!(dialog, Dialog::Form(_));
+        self.dialogs.iter().any(is_form)
+    }
+
+    pub fn close_form(&mut self) {
+        if matches!(self.dialogs.front(), Some(Dialog::Form(_))) {
+            self.dialogs.pop_front();
+        }
+    }
+
+    /// Returns the number of the question too.
+    pub fn ask_draft(&mut self, request: DraftRequest) -> Option<(u64, Effect)> {
+        if !self.finds_engine() {
+            return None;
+        }
+        let ask = self.next_ask();
+        Some((ask, Effect::Send(ToEngine::Draft { ask, request })))
+    }
+}
 
 #[derive(Debug)]
 pub struct OpenForm {
