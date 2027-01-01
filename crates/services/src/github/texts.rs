@@ -49,7 +49,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::github::fake::Reply;
+    use crate::github::fake::{GitHubReply, Reply};
     use crate::github::world::World;
     use crate::ports::{GitHub, PortError};
 

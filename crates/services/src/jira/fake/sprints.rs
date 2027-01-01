@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::data::{Data, Issue};
 use super::writes::body;
-use super::{Reply, Seen};
+use super::{JiraReply, Reply, Seen};
 
 impl Data {
     /// Answers what is about a sprint itself.

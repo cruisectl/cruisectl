@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 
 use super::data::{Data, Issue, param, shown};
-use super::{Reply, Seen};
+use super::{JiraReply, Reply, Seen};
 use crate::domain::ON_BOARD;
 
 /// A way of the workflow, from one status or from all.

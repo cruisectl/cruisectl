@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::{Audience, AudienceKind};
-use crate::github::fake::{API, Data, Fake, Reply, Seen};
+use crate::github::fake::{API, Data, Fake, GitHubReply, Reply, Seen};
 use crate::github::issues::Issues;
 use crate::github::issues::tests::{user, with};
 use crate::github::tests::start;

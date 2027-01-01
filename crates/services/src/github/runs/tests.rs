@@ -11,7 +11,7 @@ use crate::domain::fixtures::snapshot;
 use crate::domain::{RunIndex, RunState, Sha, Snapshot};
 use crate::github::client::Client;
 use crate::github::fake::deployments::{user, waiting as environment};
-use crate::github::fake::{API, Data, Fake, Reply, Seen};
+use crate::github::fake::{API, Data, Fake, GitHubReply, Reply, Seen};
 use crate::github::tests::start;
 
 const PAY: &str = "/repos/shop/pay";

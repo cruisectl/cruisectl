@@ -4,7 +4,7 @@
 use std::fs;
 
 use super::story::Story;
-use super::traps::{SETTINGS, Trapped};
+use super::trapped::{SETTINGS, Trapped};
 use super::world::{BRANCH, World, has_sandbox};
 use crate::git::{Commit, GitError, PartOfChange, Refused, Trashed, WorkFolder};
 

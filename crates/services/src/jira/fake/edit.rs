@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use super::create::field;
 use super::data::{Data, Issue, param, shown};
 use super::writes::body;
-use super::{Reply, Seen};
+use super::{JiraReply, Reply, Seen};
 
 const ISSUE: &str = "/rest/api/3/issue/";
 const NOT_THERE: &str = "Issue does not exist or you do not have permission to see it.";

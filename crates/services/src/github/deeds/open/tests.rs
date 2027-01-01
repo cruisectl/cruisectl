@@ -4,7 +4,7 @@ use super::{NO_DRAFT, plan};
 use crate::domain::{Deed, Made, NewPr, PrId, Sha};
 use crate::github::deeds::fixture::{changes, found, github, objection, paths, pr, send, with};
 use crate::github::error::Failed;
-use crate::github::fake::{API, Data, Reply};
+use crate::github::fake::{API, Data, GitHubReply, Reply};
 use crate::github::reader::Reader;
 use crate::ports::{Found, Sent};
 

@@ -103,7 +103,7 @@ mod tests {
     use super::*;
     use crate::domain::Sha;
     use crate::domain::numbers::PrCommit;
-    use crate::github::fake::{API, Data, Reply};
+    use crate::github::fake::{API, Data, GitHubReply, Reply};
     use crate::github::tests::start;
     use crate::github::{GitHubCloud, Watched};
     use crate::ports::{GitHub, PortError};

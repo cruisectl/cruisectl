@@ -343,15 +343,30 @@ fn parts(path: &str) -> Vec<Value> {
     path.split('.').map(part).collect()
 }
 
-impl Reply {
+/// What only GitHub answers.
+pub trait GitHubReply: Sized {
     /// GitHub's usual way to say what is wrong.
-    pub fn says(status: u16, message: &str) -> Self {
-        Self::json(status, &json!({"message": message}))
-    }
+    fn says(status: u16, message: &str) -> Self;
 
     /// How much is left, and for how many seconds.
     #[must_use]
-    pub fn left(self, resource: &str, remaining: u32, seconds: i64) -> Self {
+    fn left(self, resource: &str, remaining: u32, seconds: i64) -> Self;
+
+    /// An answer in GraphQL with these errors, which are pairs of type and path. Without
+    /// any, GitHub doesn't mention them.
+    fn graph(data: &Value, errors: &[(&str, &str)]) -> Self;
+
+    /// The same without these files. They are pairs of the place in the answer, which is
+    /// `null`, and the name of the file, which GitHub repeats.
+    fn without_files(data: &Value, files: &[(&str, &str)]) -> Self;
+}
+
+impl GitHubReply for Reply {
+    fn says(status: u16, message: &str) -> Self {
+        Self::json(status, &json!({"message": message}))
+    }
+
+    fn left(self, resource: &str, remaining: u32, seconds: i64) -> Self {
         let reset = Timestamp::now().as_second() + seconds;
         self.header("X-RateLimit-Resource", resource)
             .header("X-RateLimit-Limit", "5000")
@@ -359,9 +374,7 @@ impl Reply {
             .header("X-RateLimit-Reset", &reset.to_string())
     }
 
-    /// An answer in GraphQL with these errors, which are pairs of type and path. Without
-    /// any, GitHub doesn't mention them.
-    pub fn graph(data: &Value, errors: &[(&str, &str)]) -> Self {
+    fn graph(data: &Value, errors: &[(&str, &str)]) -> Self {
         if errors.is_empty() {
             return Self::json(200, &json!({"data": data}));
         }
@@ -373,9 +386,7 @@ impl Reply {
         Self::json(200, &json!({"data": data, "errors": errors}))
     }
 
-    /// The same without these files. They are pairs of the place in the answer, which is
-    /// `null`, and the name of the file, which GitHub repeats.
-    pub fn without_files(data: &Value, files: &[(&str, &str)]) -> Self {
+    fn without_files(data: &Value, files: &[(&str, &str)]) -> Self {
         let error = |(place, file): &(&str, &str)| {
             let place = parts(place);
             let message = format!("Could not resolve file for path '{file}'.");
@@ -383,23 +394,5 @@ impl Reply {
         };
         let errors: Vec<_> = files.iter().map(error).collect();
         Self::json(200, &json!({"data": data, "errors": errors}))
-    }
-}
-
-impl Seen {
-    /// The token that came with the request.
-    pub fn bearer(&self) -> Option<&str> {
-        self.headers.get("authorization")?.strip_prefix("Bearer ")
-    }
-
-    pub fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).expect("JSON")
-    }
-
-    /// The name of the question or change in GraphQL.
-    pub fn operation(&self) -> Option<String> {
-        let body = self.json();
-        let name = body["query"].as_str()?.split_whitespace().nth(1)?;
-        Some(name.split(['(', '{']).next()?.to_string())
     }
 }

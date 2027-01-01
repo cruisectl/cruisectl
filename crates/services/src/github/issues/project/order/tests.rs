@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::domain::{IssueId, Spot, Story, StoryKey, ranked};
-use crate::github::fake::{Data, Reply};
+use crate::github::fake::{Data, GitHubReply, Reply};
 use crate::github::issues::Issues;
 use crate::github::issues::project::tests::{
     Shop, World, in_sprint, item, iteration, of, other, sprints, todo, with_sprints,

@@ -9,7 +9,7 @@ use tokio::time::Instant;
 
 use super::hub::Hub;
 use crate::domain::{Gap, ItemRef, Pr, PrState, Repo, Run};
-use crate::github::fake::Reply;
+use crate::github::fake::{GitHubReply, Reply};
 use crate::github::made_up::node;
 use crate::github::made_up_runs::{failed, passed, waiting, with};
 use crate::github::world::*;

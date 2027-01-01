@@ -36,6 +36,7 @@ mod last_look;
 mod level;
 mod likeness;
 mod live;
+mod mentions;
 mod merging;
 pub mod must_say;
 mod new_story;
@@ -149,6 +150,7 @@ pub use live::{
     AgentToAllow, AgentYes, Alone, ByItself, CopiedFile, LocalNote, LostStories, OpenWork,
     Preparing, Price, RepoChecks, RepoToAllow, Reviewer, tells_opened, with_provider,
 };
+pub use mentions::{Mention, MentionPlace, mentions};
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
 };
@@ -166,6 +168,7 @@ pub use private_key::{is_long_line, key_edges};
 pub use quote::{BAR, CHANGED, in_line, in_quotes, named, quoted};
 pub use ready::{
     AskedInJira, Fingerprint, Holds, LeftOut, ReadyAnswer, ReadyBy, ReadyRecord, StoryMark,
+    readiness_without_ai,
 };
 pub use repo::{Repo, RepoRight};
 pub use rich::{

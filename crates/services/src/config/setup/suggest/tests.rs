@@ -1,13 +1,12 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 
 use rustix::fs::{CWD, Mode, mkfifoat};
 use tempfile::TempDir;
 
 use super::*;
-use crate::ai::{Environment, Installed, Program};
 
 /// So long that a busy computer changes nothing.
 const LONG: Duration = Duration::from_secs(60);
@@ -468,44 +467,4 @@ fn what_can_not_be_read_is_a_gap() {
     let suggested = home.suggest(None);
     assert_eq!(folders(&suggested), ["~/work/api"]);
     assert_eq!(suggested.gap, Some(Gap::Unread));
-}
-
-#[test]
-fn no_program_is_started() {
-    let home = Home::new();
-    home.repo("work/api");
-    let bin = home.path("bin");
-    fs::create_dir(&bin).expect("create");
-    let mark = home.path("started");
-    for program in ["gh", "git", "claude", "copilot", "opencode", "codex", "agy"] {
-        let file = bin.join(program);
-        let script = format!("#!/bin/sh\necho {program} >>'{}'\n", mark.display());
-        fs::write(&file, script).expect("write");
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("chmod");
-    }
-    let path = |folder: &Path| {
-        let variable = ("PATH".into(), folder.as_os_str().to_os_string());
-        std::iter::once(variable).collect::<Environment>()
-    };
-
-    assert_eq!(folders(&home.suggest(None)), ["~/work/api"]);
-    let all = Installed {
-        gh: true,
-        programs: Program::ALL.to_vec(),
-    };
-    assert_eq!(Installed::look(&path(&bin)), all);
-    assert!(!mark.exists());
-
-    fs::remove_file(bin.join("gh")).expect("remove");
-    fs::remove_file(bin.join("copilot")).expect("remove");
-    let some = Installed {
-        gh: false,
-        programs: vec![
-            Program::Claude,
-            Program::OpenCode,
-            Program::Codex,
-            Program::Antigravity,
-        ],
-    };
-    assert_eq!(Installed::look(&path(&bin)), some);
 }

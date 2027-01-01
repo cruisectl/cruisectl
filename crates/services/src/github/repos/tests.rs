@@ -10,7 +10,7 @@ mod pipelines;
 
 use super::*;
 use crate::domain::{ItemRef, RepoRight};
-use crate::github::fake::{API, Reply, Seen};
+use crate::github::fake::{API, GitHubReply, Reply, Seen};
 use crate::github::made_up::node;
 use crate::github::runs::tests::running;
 pub(super) use crate::github::world::*;

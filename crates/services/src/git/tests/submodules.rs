@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use super::plain::with_submodule;
+use super::trapped::with_submodule;
 use super::world::{BRANCH, World, has_sandbox};
 use crate::git::Imported;
 

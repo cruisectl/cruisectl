@@ -4,120 +4,12 @@
 use std::fs;
 use std::path::Path;
 
-use super::traps::{HOOKS, SETTINGS, Trapped};
-use super::world::{BRANCH, World, has_sandbox};
-use crate::git::WorkFolder;
-
-/// The remote gets a submodule `lib`, and the story starts from there.
-pub async fn with_submodule(world: &mut World) -> WorkFolder {
-    with_submodules(world, &["lib"], "https://example.invalid/lib").await
-}
-
-/// With a submodule in each of these places, all from the same address.
-pub async fn with_submodules(world: &mut World, paths: &[&str], url: &str) -> WorkFolder {
-    let entries = paths.iter().map(|path| {
-        let name = path.replace('/', "-");
-        format!("[submodule \"{name}\"]\npath = {path}\nurl = {url}\n")
-    });
-    world.write("repo/.gitmodules", &entries.collect::<String>());
-    world.git_in("repo", &["add", ".gitmodules"]);
-    move_submodules(world, paths);
-    world.link().await;
-    world.create().await
-}
+use super::trapped::{Trapped, move_submodules, trapped_repo, use_plain_git, with_submodule};
+use super::world::{World, has_sandbox};
 
 /// The submodule gets another commit at the remote.
 fn move_submodule(world: &World) {
     move_submodules(world, &["lib"]);
-}
-
-/// Each gets the newest commit of the remote itself.
-pub fn move_submodules(world: &World, paths: &[&str]) {
-    let id = world.git_in("repo", &["rev-parse", "HEAD"]);
-    for path in paths {
-        let entry = format!("160000,{id},{path}");
-        let words = ["update-index", "--add", "--cacheinfo", &entry];
-        world.git_in("repo", &words);
-    }
-    world.git_in("repo", &["commit", "--quiet", "-m", "lib"]);
-    world.git_in("repo", &["push", "--quiet", "origin", "main"]);
-}
-
-/// A repo with commits, changes and all traps.
-pub fn trapped_repo(trapped: &Trapped, path: &Path) {
-    let world = &trapped.world;
-    world.git_in("", &["init", "--quiet", path.to_str().expect("text")]);
-    fs::write(path.join("file"), "x").expect("write");
-    world.git_in(path, &["add", "."]);
-    world.git_in(path, &["commit", "--quiet", "-m", "lib"]);
-    let data = path.join(".git");
-    for hook in HOOKS {
-        let file = data.join("hooks").join(hook);
-        fs::create_dir_all(data.join("hooks")).expect("folder");
-        fs::copy(&trapped.trap, file).expect("copy");
-    }
-    fs::write(data.join("info/attributes"), "* filter=evil diff=evil\n").expect("write");
-    let mut config = String::from("[core]\nrepositoryformatversion = 0\nbare = false\n");
-    // Those with which Git doesn't even start would hide the others.
-    let usable = |setting: &&&str| !["{broken}", "worktree"].iter().any(|x| setting.contains(x));
-    for setting in SETTINGS.iter().filter(usable) {
-        config += &(trapped.filled(setting) + "\n");
-    }
-    config += "[remote \"origin\"]\nurl = ssh://example.invalid/lib\n\
-        fetch = +refs/heads/*:refs/remotes/origin/*\n";
-    fs::write(data.join("config"), config).expect("write");
-    // As long as before, or Git needs no filter to see the change.
-    fs::write(path.join("file"), "y").expect("write");
-}
-
-/// Everything that a user does all day. Returns the first command in which a
-/// trap was run.
-pub fn use_plain_git(trapped: &Trapped, folder: &WorkFolder) -> Option<String> {
-    let world = &trapped.world;
-    let file = folder.path().join("total.rs");
-    trapped.clear();
-    let steps: [&[&str]; 27] = [
-        &["status"],
-        &["fetch"],
-        &["pull", "--no-rebase", "--no-edit", "origin", "main"],
-        &["status"],
-        &["write", "one"],
-        &["diff"],
-        &["add", "-A"],
-        &["status"],
-        &["commit", "-m", "one"],
-        &["write", "two"],
-        &["commit", "-a", "-m", "two"],
-        &["write", "three"],
-        &["stash"],
-        &["stash", "pop"],
-        &["write", "new"],
-        &["stash", "-u"],
-        &["stash", "pop"],
-        &["commit", "-a", "-m", "three"],
-        &["checkout", "-b", "side", "HEAD~1"],
-        &["write", "new"],
-        &["commit", "-a", "-m", "side"],
-        &["switch", BRANCH],
-        &["merge", "--no-edit", "side"],
-        &["diff", "HEAD~2"],
-        &["checkout", "side"],
-        &["checkout", BRANCH],
-        &["status"],
-    ];
-    for words in steps {
-        if let ["write", text] = words {
-            fs::write(&file, text).expect("write");
-            continue;
-        }
-        let output = world.try_git(folder.path(), words);
-        let errors = String::from_utf8_lossy(&output.stderr);
-        if let Some(marks) = trapped.marks() {
-            return Some(format!("{words:?}: {marks}"));
-        }
-        assert!(output.status.success(), "{words:?}: {errors}");
-    }
-    None
 }
 
 /// The user's own settings ask Git to go into submodules wherever it can.

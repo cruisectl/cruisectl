@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::domain::Generated;
 use crate::github::client::Client;
-use crate::github::fake::{API, Data, Fake, Reply};
+use crate::github::fake::{API, Data, Fake, GitHubReply, Reply};
 use crate::github::tests::start;
 use crate::ports::LOOK_LIMIT;
 

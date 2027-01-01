@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::data::{Data, Issue, found_as, shown};
 use super::writes::body;
-use super::{Reply, Seen};
+use super::{JiraReply, Reply, Seen};
 
 /// Of the comments and of the logged time that come with a story.
 const MOST_ENTRIES: usize = 20;

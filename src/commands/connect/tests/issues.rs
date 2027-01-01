@@ -4,7 +4,7 @@ use super::super::set_up;
 use super::on_screen::{ENTER, ESC, LEAVE, on_screen};
 use super::steps::make_repo;
 use super::*;
-use crate::github::fake as github;
+use crate::github::fake::{self as github, GitHubReply};
 
 const ISSUES: &str = "[issues]\nrepos = [\"shop/pay\"]\n";
 const NO_JIRA: &str = "Your settings take the stories from [issues], not from Jira. To connect \

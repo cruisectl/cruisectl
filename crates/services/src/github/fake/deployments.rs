@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Data, Reply};
+use super::{Data, GitHubReply, Reply};
 
 pub const RUN: &str = "/repos/shop/pay/actions/runs/9";
 pub const PENDING: &str = "/repos/shop/pay/actions/runs/9/pending_deployments";

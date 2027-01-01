@@ -9,7 +9,7 @@ use super::make;
 use crate::domain::{Deed, Made, PrId, Sha};
 use crate::github::client::Client;
 use crate::github::error::Failed;
-use crate::github::fake::{Data, Fake, Reply};
+use crate::github::fake::{Data, Fake, GitHubReply, Reply};
 use crate::github::reader::{Hands, Reader};
 use crate::github::tests::start;
 use crate::ports::{Found, Sent};

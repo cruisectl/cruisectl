@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::github::fake::{API, Data, Fake, Reply};
+use crate::github::fake::{API, Data, Fake, GitHubReply, Reply};
 use crate::github::rules::ABOUT_NO_CHECK;
 use crate::github::tests::start;
 use crate::github::{GitHubCloud, Watched};

@@ -98,7 +98,7 @@ fn the_ai_is_asked_about_what_was_not_read_as_a_criterion() {
         }
     };
 
-    assert_eq!(rules(&remarks(2)), None);
+    assert_eq!(readiness_without_ai(&remarks(2)), None);
     let job = ready_job(&remarks(2), None);
     assert_eq!(
         job.data["not_read_as_criteria"],
@@ -366,7 +366,7 @@ fn a_text_that_jira_gave_only_in_part_is_never_ready() {
         description: blocks.clone(),
         ..details()
     };
-    assert_eq!(rules(&story_cut), None);
+    assert_eq!(readiness_without_ai(&story_cut), None);
     let mut comment_cut = details();
     comment_cut.comments[0].text = blocks;
 

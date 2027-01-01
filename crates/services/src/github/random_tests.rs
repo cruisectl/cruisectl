@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::named_issues::{PrTexts, issues};
 use super::*;
-use crate::domain::{LogLine, Row, RowKind, Source};
+use crate::domain::{LogLine, Row, RowKind, Source, mentions};
 
 const SEED: u64 = 0x5eed;
 /// Takes about a second. For a long run, set `RANDOM_ROUNDS`, for example to 5000.

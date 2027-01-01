@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::*;
 use crate::domain::{AuthorStanding, IssueAuthor, Person};
-use crate::github::fake::{Data, Fake, Reply};
+use crate::github::fake::{Data, Fake, GitHubReply, Reply};
 use crate::github::issues::Issues;
 use crate::github::issues::tests::{planning, questions, time, user, with};
 use crate::github::tests::start;

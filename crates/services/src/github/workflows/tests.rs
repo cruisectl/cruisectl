@@ -4,7 +4,7 @@ use super::*;
 use crate::domain::{Given, InputKind};
 use crate::github::client::Client;
 use crate::github::fake::workflows::{Place, file, file_named, files, workflow};
-use crate::github::fake::{Data, Fake, Reply};
+use crate::github::fake::{Data, Fake, GitHubReply, Reply};
 use crate::github::tests::start;
 
 const LIST: &str = "/repos/shop/pay/actions/workflows";

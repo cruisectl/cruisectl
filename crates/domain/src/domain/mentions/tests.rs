@@ -42,7 +42,7 @@ fn lower_case_branches_count() {
     ] {
         let found = mentions(branch, "", "");
         let key = StoryKey("PAY-12".into());
-        let place = Place::Branch;
+        let place = MentionPlace::Branch;
         assert_eq!(found, [Mention { key, place }], "{branch}");
     }
 }
@@ -58,11 +58,11 @@ fn each_place_names_a_key_once_and_in_order() {
     assert_eq!(
         found,
         [
-            ("PAY-12", Place::Branch),
-            ("PAY-12", Place::Title),
-            ("PAY-7", Place::Title),
-            ("PAY-9", Place::Body),
-            ("PAY-12", Place::Body),
+            ("PAY-12", MentionPlace::Branch),
+            ("PAY-12", MentionPlace::Title),
+            ("PAY-7", MentionPlace::Title),
+            ("PAY-9", MentionPlace::Body),
+            ("PAY-12", MentionPlace::Body),
         ]
     );
 }

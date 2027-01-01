@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::super::tests::{Outcome, World};
 use super::*;
-use crate::jira::fake::{Reply, SITE};
+use crate::jira::fake::{JiraReply, Reply, SITE};
 use crate::paths::Paths;
 use crate::secrets::fake::MemoryStore;
 

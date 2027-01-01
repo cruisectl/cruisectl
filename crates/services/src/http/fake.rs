@@ -10,6 +10,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use reqwest::Url;
 use serde_json::Value;
 use tempfile::TempDir;
@@ -39,6 +41,33 @@ enum Ending {
     Cut,
     /// The connection drops before the answer.
     Lost,
+}
+
+impl Seen {
+    /// Where the login went, and what it was, such as `host alex@example.com:token`.
+    pub fn login(&self) -> String {
+        let header = self.headers.get("authorization").map_or("", |x| x);
+        let login = header.strip_prefix("Basic ").unwrap_or_default();
+        let login = BASE64_STANDARD.decode(login).expect("Base64");
+        let host = self.url.host_str().unwrap_or_default();
+        format!("{host} {}", String::from_utf8_lossy(&login))
+    }
+
+    /// The token that came with the request.
+    pub fn bearer(&self) -> Option<&str> {
+        self.headers.get("authorization")?.strip_prefix("Bearer ")
+    }
+
+    pub fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).expect("JSON")
+    }
+
+    /// The name of the question or change in GraphQL.
+    pub fn operation(&self) -> Option<String> {
+        let body = self.json();
+        let name = body["query"].as_str()?.split_whitespace().nth(1)?;
+        Some(name.split(['(', '{']).next()?.to_string())
+    }
 }
 
 impl Reply {

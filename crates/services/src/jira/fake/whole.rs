@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::data::{Data, Issue, param, shown};
 use super::posts::without_mark;
-use super::{Reply, Seen};
+use super::{JiraReply, Reply, Seen};
 
 const ISSUE: &str = "/rest/api/3/issue/";
 

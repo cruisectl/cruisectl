@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::domain::{Status, StatusId, StoryKey};
-use crate::github::fake::Reply;
+use crate::github::fake::{GitHubReply, Reply};
 use crate::github::issues::moves::tests::{Shop, World};
 use crate::github::issues::one::NO_KEY;
 use crate::github::issues::tests::questions;

@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::client::Client;
-use super::fake::{Fake, Reply, SITE};
+use super::fake::{Fake, JiraReply, Reply, SITE};
 use super::web;
 use crate::http::web::Web;
 use crate::ports::PortError;

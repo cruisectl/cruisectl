@@ -4,7 +4,7 @@ use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
-use super::plain::{with_submodule, with_submodules};
+use super::trapped::{with_submodule, with_submodules};
 use super::world::{World, has_sandbox};
 use crate::git::{GitError, NestedRepo, WorkFolder};
 

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
-use super::{Data, Reply};
+use super::{Data, GitHubReply, Reply};
 
 /// GitHub gives at most so many at once.
 const MOST: usize = 100;

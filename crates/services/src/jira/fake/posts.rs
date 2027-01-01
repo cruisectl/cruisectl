@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::data::{Data, param};
 use super::writes::body;
-use super::{Reply, Seen};
+use super::{JiraReply, Reply, Seen};
 
 const ME: &str = "alex-1";
 
