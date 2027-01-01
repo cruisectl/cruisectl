@@ -15,6 +15,12 @@ use crate::secrets::Secret;
 
 /// Why Jira did not accept a login. It can come with any status.
 const LOGIN_REASON: &str = "X-Seraph-LoginReason";
+pub(super) const TOO_SLOW: &str = "Jira didn't answer in time.";
+
+/// Jira said no and nothing else.
+pub(super) fn without_reason(status: impl fmt::Display) -> String {
+    format!("Jira refused this (error {status}).")
+}
 
 pub(super) fn read_failed(failure: Failure) -> PortError {
     let text = match failure {
@@ -31,13 +37,6 @@ pub(super) fn read_failed(failure: Failure) -> PortError {
 }
 
 /// Whoever asked for the change says that it may have been made.
-pub(super) const TOO_SLOW: &str = "Jira didn't answer in time.";
-
-/// Jira said no and nothing else.
-pub(super) fn without_reason(status: impl fmt::Display) -> String {
-    format!("Jira refused this (error {status}).")
-}
-
 pub(super) fn write_failed(failure: Failure) -> PortError {
     let text = match failure {
         Failure::Offline => return PortError::Offline,

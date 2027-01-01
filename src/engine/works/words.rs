@@ -24,7 +24,7 @@ use super::texts::{PrMeans, ReasonTurn};
 use super::{agree, agreed, fix, plan, review, test_run, tidy_up, try_app};
 use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS, story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
-use crate::ai::{Choice, with_texts};
+use crate::ai::{Choice, cut_end, with_texts};
 use crate::clean::{clean_but_tabs, clean_lines, cut_after};
 use crate::domain::Effort;
 use crate::domain::found_places::FoundPlace;
@@ -392,8 +392,7 @@ impl Briefing {
         for (file, text) in guide.files {
             let kept = start_of(&text, MOST_GUIDE);
             if kept.len() < text.len() {
-                let what = format!("the end of {file}, which is too long");
-                self.left_out.push(what);
+                self.left_out.push(cut_end(&file));
             }
             files.push(json!({ "file": file, "text": kept }));
         }

@@ -5,13 +5,13 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 
 use jiff::Timestamp;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::draft::Draft;
 use super::file::{FileError, open_unlinked};
 use crate::domain::JiraAccount;
-use serde::de::DeserializeOwned;
 
 /// Raise it whenever [`Draft`] or this file changes. Older versions of
 /// cruisectl then leave the file alone instead of dropping what is new.

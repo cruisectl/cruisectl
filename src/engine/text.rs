@@ -281,8 +281,12 @@ pub fn not_logged(why: &str) -> String {
 }
 
 pub fn not_logged_for(service: StoryService, why: &str) -> String {
-    let (service, why) = (service.name(), one_line(why));
-    format!("The action log couldn't be saved, so this wasn't sent to {service}. {why}")
+    format!("{} {}", without_log(service), one_line(why))
+}
+
+pub fn without_log(service: StoryService) -> String {
+    let service = service.name();
+    format!("The action log couldn't be saved, so this wasn't sent to {service}.")
 }
 
 /// For a story that is not where the move put it.
@@ -357,8 +361,10 @@ pub fn lost_answer(service: StoryService) -> &'static str {
     }
 }
 
+pub const UNSURE: &str = "It's unclear whether this worked.";
+
 pub fn may_have_worked(error: impl fmt::Display) -> String {
-    format!("{error} It's unclear whether this worked.")
+    format!("{error} {UNSURE}")
 }
 
 /// Only an undo has several steps.

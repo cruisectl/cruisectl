@@ -9,6 +9,7 @@ use super::call::{Call, Settings};
 use super::differ::{LINK, SUBMODULE};
 use super::error::GitError;
 use super::files::{on_disk, private_folder};
+use super::files_at::unreadable;
 use super::layout::{Layout, core, quoted};
 use super::lock::Lock;
 use super::not_given::MissingRules;
@@ -236,8 +237,9 @@ impl Store {
                 path: path.into(),
             })
         };
-        let unknown = || GitError::Failed("the files of a commit can't be read".to_string());
-        files.map(|file| read(file).ok_or_else(unknown)).collect()
+        files
+            .map(|file| read(file).ok_or_else(unreadable))
+            .collect()
     }
 
     /// All branches and tags, each line with a commit and a name. The names are

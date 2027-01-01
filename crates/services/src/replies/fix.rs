@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use super::material::{Material, cut};
 use super::{NoQuestion, ToAnswer};
+use crate::ai::cut_end;
 use crate::clean::{clean_lines, cut_to};
 use crate::domain::ThreadId;
 use crate::domain::must_say::must_say;
@@ -144,7 +145,7 @@ pub fn fix_order(about: &ToAnswer, fix: &ToFix) -> Result<FixOrder, NoQuestion> 
     for (file, text) in fix.guide {
         let (text, is_cut) = cut(text, GUIDE);
         if is_cut {
-            left_out.push(format!("the end of {file}, which is too long"));
+            left_out.push(cut_end(file));
         }
         guide.push(json!({"file": file, "text": text}));
     }

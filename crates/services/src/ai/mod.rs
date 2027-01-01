@@ -61,7 +61,7 @@ pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_im
 pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
 pub(crate) use prompt::start;
-pub use prompt::{length, quote, with_texts};
+pub use prompt::{cut_end, length, quote, with_texts};
 pub use report::{
     BadReport, MOST_TO_TELL, for_each_text, read_report, report_job, whole_texts_of_report,
 };

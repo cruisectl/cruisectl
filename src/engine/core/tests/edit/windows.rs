@@ -149,6 +149,24 @@ async fn a_change_that_the_disk_did_not_take_is_saved_by_itself() {
     assert_eq!(e.titles_on_disk(), ["Mine"]);
 }
 
+/// The file stays, but the story isn't shown as changed any more.
+#[tokio::test(start_paused = true)]
+async fn a_change_that_jira_has_is_over_even_if_the_disk_keeps_it() {
+    let e = editor().await;
+    let page = e.titled("Mine").await;
+    e.ask(keep(&page)).await;
+    e.t.fake.on_edit(after(5));
+    let breaks = async {
+        sleep(Duration::from_secs(2)).await;
+        e.break_disk();
+    };
+
+    let (answer, ()) = tokio::join!(e.send(&page), breaks);
+
+    assert!(matches!(answer, StoryAnswer::Done(_)), "{answer:?}");
+    assert_eq!(e.stages(), []);
+}
+
 /// The file of the edit that it goes on with is still there.
 #[tokio::test(start_paused = true)]
 async fn a_change_that_is_saved_later_leaves_no_older_one() {

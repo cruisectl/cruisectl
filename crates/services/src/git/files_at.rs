@@ -36,8 +36,9 @@ impl WorkFolders {
         let files = files
             .split(|byte| *byte == 0)
             .filter(|file| !file.is_empty());
-        let unknown = || GitError::Failed("the files of a commit can't be read".to_string());
-        files.map(|file| listed(file).ok_or_else(unknown)).collect()
+        files
+            .map(|file| listed(file).ok_or_else(unreadable))
+            .collect()
     }
 
     /// Whether `new` comes after `old`. `false` if `old` isn't here, but `new` has to be.
@@ -79,6 +80,10 @@ async fn must_have(own: &StandIn<'_>, commit: &Commit) -> Result<(), GitError> {
     } else {
         Err(GitError::NoCommit(commit.to_string()))
     }
+}
+
+pub(super) fn unreadable() -> GitError {
+    GitError::Failed("the files of a commit can't be read".to_string())
 }
 
 /// `100644 blob 5626abf<tab>src/pay.rs`

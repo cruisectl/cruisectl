@@ -69,6 +69,8 @@ const NO_FORM: &str = "The AI didn't answer as asked. Try again.";
 const NO_AI: &str = "No AI can write stories here.";
 const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Ask again.";
 const TOO_LATE: &str = "The AI is done with this story already, so it can't be stopped.";
+/// For the log.
+const OF_NO_USE: &str = "the AI said nothing of use";
 const STOPPED: &str = "You stopped the AI.";
 const ENDED_AT_WORK: &str = "cruisectl ended while the AI was at work.";
 const ENGINE_ENDED: &str = "cruisectl ended while the AI was writing, so nothing was created.";

@@ -846,3 +846,15 @@ pub(in crate::engine) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
         out_of_memory: end.out_of_memory,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The facts stay the same, but a disk can be faster the next time.
+    #[test]
+    fn only_a_slow_disk_is_worth_another_try() {
+        assert!(!unknown("commit").again);
+        assert!(slow_disk().again);
+    }
+}

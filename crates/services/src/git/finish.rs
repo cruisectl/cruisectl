@@ -4,7 +4,6 @@
 //! nobody can tell that from one of the user. So a merge that began here is
 //! always looked at before its note goes, no matter who has ended it.
 
-use super::merge::merge_message;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -18,6 +17,7 @@ use super::error::GitError;
 use super::half_merge::{HalfMerge, drop_note};
 use super::lacking::lacking;
 use super::markers::marked;
+use super::merge::merge_message;
 use super::missing::MissingChange;
 use super::refused::{Doubtful, Refused};
 use super::repo::Commit;

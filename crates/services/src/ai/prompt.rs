@@ -88,6 +88,11 @@ fn cleaned(value: &Value) -> Value {
     with_texts(value, clean_draft)
 }
 
+/// How an agent or an AI is told that it only got the start of something.
+pub fn cut_end(what: &str) -> String {
+    format!("the end of {what}, which is too long")
+}
+
 /// The same value with each of its texts changed, also the names of fields.
 pub fn with_texts(value: &Value, change: impl Fn(&str) -> String + Copy) -> Value {
     match value {

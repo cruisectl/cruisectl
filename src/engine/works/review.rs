@@ -27,7 +27,7 @@ use super::read_first::FirstTests;
 use super::test_run::said_about;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
 use crate::agent::{Rights, StepJob, start_of};
-use crate::ai::{length, quote};
+use crate::ai::{cut_end, length, quote};
 use crate::clean::clean;
 use crate::domain::agreed::Way;
 use crate::domain::proof::{CriterionId, Target};
@@ -187,8 +187,8 @@ pub(super) fn shown_texts(texts: &PrTexts, hidden: &Hidden, briefing: &mut Brief
     let whole = briefing.safe(&[hidden.redact(&texts.body)]).concat();
     let body = start_of(&whole, MOST_OF_DESCRIPTION);
     if body.len() < whole.len() {
-        let what = "the end of the description of the pull request, which is too long";
-        briefing.left_out.push(what.into());
+        let what = "the description of the pull request";
+        briefing.left_out.push(cut_end(what));
     }
     json!({ "title": hidden.redact(&texts.title), "description": body })
 }
