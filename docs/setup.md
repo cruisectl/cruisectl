@@ -119,10 +119,13 @@ quick_environments = ["staging"] # approve deployments to these with a yes
 
 ### A fine-grained token
 
-It works too, but GitHub may not let it read checks. Then cruisectl says that it can't tell whether a pull request is clean. It needs these permissions:
+It works too, but in a private repo, GitHub may not let it read checks. Then cruisectl says that it can't tell whether a pull request is clean. It needs these permissions:
 
 | For | Permission |
 |---|---|
+| Seeing, opening and changing pull requests | "Pull requests: write" |
+| Reading the code, and merging | "Contents: write" |
+| Seeing results that other services report for a commit | "Commit statuses: read" |
 | Seeing pipeline runs | "Actions: read" |
 | Starting, rerunning or cancelling them | "Actions: write" |
 | Approving or rejecting deployments | "Deployments: write" |
