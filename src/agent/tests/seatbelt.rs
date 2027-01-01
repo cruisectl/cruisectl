@@ -1,6 +1,9 @@
 //! The same agents in a terminal as in `live`, in the sandbox of macOS. Nothing here tries to get
 //! out.
 
+#[path = "look.rs"]
+mod look;
+
 use super::*;
 use crate::agent::agent_programs;
 use crate::agent::live::{LiveAgents, NotOpened};

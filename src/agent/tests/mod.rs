@@ -12,6 +12,8 @@ mod leftover;
 mod limits;
 mod live;
 mod login;
+#[cfg(not(target_os = "macos"))]
+mod look;
 mod open_code;
 mod planted;
 mod renewal;
