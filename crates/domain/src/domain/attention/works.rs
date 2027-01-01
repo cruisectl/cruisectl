@@ -11,7 +11,7 @@ pub(super) fn held_works(s: &Index) -> Vec<WorkItem> {
         let trouble = work.trouble.clone();
         let hold = || work.hold.as_ref().map(ToString::to_string);
         let is_clean = work.phase == Phase::Clean;
-        let clean = || is_clean.then(|| "ready for the team".to_string());
+        let clean = || is_clean.then(|| work.phase.to_string());
         trouble.or_else(hold).or_else(clean)
     };
     items(s, reason)
@@ -29,10 +29,8 @@ pub(super) fn works_under_way(s: &Index) -> Vec<WorkItem> {
 pub(super) fn works_waiting(s: &Index) -> Vec<WorkItem> {
     let waits_for_other = |work: &WorkView| s.open_works().any(|other| work.waits_for(other));
     let reason = |work: &WorkView| match (work.phase, &work.wait) {
-        (Phase::Queued, _) => Some("waits to begin".into()),
-        (Phase::WithTeam, _) => Some("with the team".into()),
         (Phase::Doing(_) | Phase::Checking, Some(wait)) => Some(wait.why.to_string()),
-        (Phase::Checking, None) => Some("waiting for GitHub".into()),
+        (phase @ (Phase::Queued | Phase::WithTeam | Phase::Checking), _) => Some(phase.to_string()),
         _ => None,
     };
     items(s, |work| reason(work).filter(|_| !waits_for_other(work)))

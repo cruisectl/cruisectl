@@ -291,33 +291,29 @@ fn what_is_there(entry: &AsideEntry, view: &View) -> Vec<(String, Style)> {
     state.into_iter().chain(only).collect()
 }
 
+/// What a work folder can have that is nowhere else: one of it, and several.
+pub(super) const COMMITS: (&str, &str) = ("commit", "commits");
+pub(super) const OF_THE_AGENT: (&str, &str) = ("commit of the agent", "commits of the agent");
+pub(super) const STAGED: (&str, &str) = ("staged file", "staged files");
+pub(super) const CHANGED: (&str, &str) = ("changed file", "changed files");
+pub(super) const NEW: (&str, &str) = ("new file or folder", "new files or folders");
+pub(super) const IGNORED: (&str, &str) = ("ignored file or folder", "ignored files or folders");
+
 /// In sentences. What nobody looked into is never left out.
 fn only_there(only: &OnlyAside) -> String {
     let files = only.files.as_ref();
     let files = |of: fn(&AsideFiles) -> usize| files.map_or(0, of);
     let counts = [
-        (only.own.total, "commit", "commits"),
-        (
-            only.agent.total,
-            "commit of the agent",
-            "commits of the agent",
-        ),
-        (only.staged.total, "staged file", "staged files"),
-        (files(|x| x.changed.total), "changed file", "changed files"),
-        (
-            files(|x| x.new.total),
-            "new file or folder",
-            "new files or folders",
-        ),
-        (
-            files(|x| x.ignored.total),
-            "ignored file or folder",
-            "ignored files or folders",
-        ),
+        (only.own.total, COMMITS),
+        (only.agent.total, OF_THE_AGENT),
+        (only.staged.total, STAGED),
+        (files(|x| x.changed.total), CHANGED),
+        (files(|x| x.new.total), NEW),
+        (files(|x| x.ignored.total), IGNORED),
     ];
-    let counts = counts.into_iter().filter(|(number, ..)| *number > 0);
+    let counts = counts.into_iter().filter(|(number, _)| *number > 0);
     let counts: Vec<_> = counts
-        .map(|(number, one, many)| count(number, one, many))
+        .map(|(number, (one, many))| count(number, one, many))
         .collect();
     // First, so that it is the last to go if the window is small.
     let mut texts = nobody_looked(only);

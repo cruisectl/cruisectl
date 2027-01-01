@@ -4,6 +4,7 @@ use std::borrow::Cow;
 
 use super::{Consent, Deed, Errand, RerunWhat, StartNames, sending};
 use crate::clean::{one_line, show_hidden};
+use crate::domain::cleanliness::text::NOBODY_KNOWS;
 use crate::domain::{
     BAR, Cleanliness, MergeMethod, MergeState, Pr, PrId, ReviewKind, Run, Sha, Snapshot, in_quotes,
 };
@@ -12,7 +13,6 @@ use crate::domain::{
 const SHORT: usize = 7;
 /// Stands for a space that nobody would see.
 const SPACE: &str = "<space>";
-const NOBODY_KNOWS: &str = "Nobody knows whether it is clean.";
 const ONLY_AN_AI: &str = "Only an AI has approved it, and no person.";
 
 /// What the user has to do first.
@@ -101,18 +101,10 @@ fn doubts(id: &PrId, head: &Sha, is_merge: bool, s: &Snapshot) -> Vec<String> {
         return vec!["It has newer commits.".into()];
     }
     let mut all = Vec::new();
-    match &pr.clean {
-        Cleanliness::Clean(clean) if clean == head => {}
-        Cleanliness::NotClean { flaws, gaps } => {
-            all.push("It isn't clean:".to_string());
-            all.extend(flaws.iter().map(|flaw| point(&flaw)));
-            all.extend(gaps.iter().map(|gap| point(&gap)));
-        }
-        Cleanliness::Clean(_) => all.push(NOBODY_KNOWS.into()),
-        Cleanliness::Unknown(gaps) => {
-            all.push("Nobody knows whether it is clean:".to_string());
-            all.extend(gaps.iter().map(|gap| point(&gap)));
-        }
+    if !matches!(&pr.clean, Cleanliness::Clean(clean) if clean == head) {
+        let (verdict, reasons) = pr.clean.verdict(head);
+        all.push(verdict.to_string());
+        all.extend(reasons.iter().map(point));
     }
     if is_merge && pr.has_only_ai_approvals() {
         all.push(ONLY_AN_AI.into());

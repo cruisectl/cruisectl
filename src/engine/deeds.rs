@@ -48,6 +48,7 @@ use super::state::State;
 use super::sync::Feed;
 use super::text::{REPORT, STOPPING, without_log};
 use super::trouble::Source;
+use crate::domain::told::OTHER_LOGIN;
 use crate::domain::work::{Told, Wish};
 use crate::domain::{
     Ask, Consent, Deed, DeedId, Errand, Made, Snapshot, StoryService, question_about,
@@ -56,8 +57,6 @@ use crate::ports::PortError;
 use crate::protocol::ActionOutcome;
 use crate::store::SavedDeed;
 
-const OTHER_LOGIN: &str = "You are logged in to GitHub as somebody else now. Look at it again \
-    first.";
 const UNKNOWN_LOGIN: &str = "cruisectl doesn't know yet who is logged in to GitHub. Try again \
     after the next sync.";
 const REVIEW_ON_ITS_WAY: &str = "Another review of this is on its way. Wait for its end.";
