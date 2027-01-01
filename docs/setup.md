@@ -1,6 +1,6 @@
 # Setup
 
-How to connect cruisectl to your stories, your repos and GitHub. [Install](../README.md#install) it first. On macOS, the settings and the data are [in another place](macos.md#files).
+How to connect cruisectl to your stories, your repos and GitHub. [Install](install.md) it first. On macOS, the settings and the data are [in another place](macos.md#files).
 
 ## Run the setup
 

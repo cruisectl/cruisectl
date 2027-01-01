@@ -4,6 +4,7 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 
 ## Start
 
+- [Install and update](install.md): with one command, and other ways
 - [Setup](setup.md): connect Jira and GitHub
 - [Windows](windows.md): install it in WSL, and what is different there
 - [Your first issue with an agent](first-agent.md): from the install to a pull request

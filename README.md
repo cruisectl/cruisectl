@@ -58,26 +58,22 @@ You can also [work with an agent in a terminal](docs/agent-in-a-terminal.md). Th
 - **Coding agents:** Antigravity CLI, Claude Code, Codex, GitHub Copilot CLI, OpenCode, and local models through OpenCode
 - **Systems:** Linux, [Windows with WSL 2](docs/windows.md), and [macOS](docs/macos.md) with [some of the agents](docs/macos.md#agents)
 
-What the first release needs is in the milestone [First release](https://github.com/cruisectl/cruisectl/milestone/1).
+What is still missing is in the milestone [Launch](https://github.com/cruisectl/cruisectl/milestone/1).
 
 ## Install
 
-You need Linux, macOS or [Windows with WSL 2](docs/windows.md), Rust 1.89 or newer and a C compiler. On Linux and WSL 2, agents need the package `bubblewrap` in version 0.8 or newer. On macOS, [some of what agents do](docs/macos.md#agents) is missing.
+On Linux, macOS with Apple silicon, and [Windows with WSL 2](docs/windows.md):
 
 ```
-cargo install --locked --git https://github.com/cruisectl/cruisectl
+curl -fsSL https://github.com/cruisectl/cruisectl/releases/latest/download/install.sh | sh
 ```
+
+The same command updates it. [Install and update](docs/install.md) has other ways, such as Cargo and Nix, and says how to check where a download comes from. On Linux and WSL 2, agents need the package `bubblewrap` in version 0.8 or newer. On macOS, [some of what agents do](docs/macos.md#agents) is missing.
 
 To try it with made-up data, without a login, run:
 
 ```
 cruisectl --demo
-```
-
-With [Nix](https://nixos.org) on Linux, you can try it without installing it:
-
-```
-nix run github:cruisectl/cruisectl -- --demo
 ```
 
 ## Docs

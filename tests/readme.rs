@@ -12,6 +12,7 @@ use cruisectl::ui::keymap::KeyMap;
 use cruisectl::ui::pane::way_out::WayOut;
 
 const README: &str = include_str!("../README.md");
+const INSTALL: &str = include_str!("../docs/install.md");
 const SETUP: &str = include_str!("../docs/setup.md");
 const KEYS: &str = include_str!("../docs/keys.md");
 const FIRST_AGENT: &str = include_str!("../docs/first-agent.md");
@@ -252,7 +253,17 @@ fn the_example_for_issues_works() {
 
 #[test]
 fn the_installation_uses_the_tested_versions() {
-    assert!(README.contains("cargo install --locked --git https://github.com/"));
+    assert!(INSTALL.contains("cargo install --locked --git https://github.com/"));
+    assert!(!INSTALL.contains("cargo install --git"));
+}
+
+#[test]
+fn everybody_names_the_same_command_to_install() {
+    let script = include_str!("../scripts/install.sh");
+    let command = "curl -fsSL https://github.com/cruisectl/cruisectl/releases/latest/download/install.sh | sh\n";
+    for text in [README, INSTALL, script] {
+        assert!(text.contains(command), "{}", &text[..40]);
+    }
 }
 
 /// The pages in `docs`.

@@ -8,7 +8,7 @@ By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Please re
 
 - Errors: in the program, in a text on the screen or in these pages. A small fix can come as a PR right away.
 - Terminals and Linux distributions where something looks wrong or doesn't work
-- What the [first release](https://github.com/cruisectl/cruisectl/milestone/1) needs. Write in its issue before you start.
+- What the milestone [Launch](https://github.com/cruisectl/cruisectl/milestone/1) needs. Write in its issue before you start.
 
 Not planned: a hosted service, a web interface, agents that merge by themselves, and any reporting about how you use cruisectl.
 
