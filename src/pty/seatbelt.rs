@@ -148,17 +148,11 @@ pub(super) fn works() -> Result<(), String> {
 
 /// This command for a shell of the user, but the keychain refuses it. A program that would keep
 /// a login there can then put it into a file instead, which its agents can have a copy of.
-///
-/// macOS takes a keychain that can't be reached for one that is missing. Whoever then adds
-/// something to the usual one makes it ask the user to reset that. So `authd`, which asks, is
-/// closed too. The tool `security` has to stay open: Claude Code only takes the file if that
-/// runs and fails, and else loses the login without a word.
 pub fn without_keychain(command: &str) -> String {
     format!(
         "{SANDBOX_EXEC} -p '(version 1)(allow default)(deny mach-lookup \
          (global-name \"com.apple.SecurityServer\") \
-         (global-name-prefix \"com.apple.securityd\") \
-         (global-name \"com.apple.authd\"))' {command}"
+         (global-name-prefix \"com.apple.securityd\"))' {command}"
     )
 }
 
