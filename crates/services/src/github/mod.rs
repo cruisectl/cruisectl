@@ -64,7 +64,7 @@ pub mod made_up;
 #[cfg(test)]
 mod random_tests;
 #[cfg(test)]
-pub mod tests;
+pub(crate) mod tests;
 #[cfg(any(test, feature = "testing"))]
 #[doc(hidden)]
 pub mod world;
