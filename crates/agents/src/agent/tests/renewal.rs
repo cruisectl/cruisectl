@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rustix::process::{Pid, test_kill_process};
 
 use super::*;
+use crate::agent::home::Folders;
 use crate::agent::renew::Renewer;
 use crate::pty::fake::wait_until;
 
@@ -135,32 +136,41 @@ async fn the_program_is_asked_again_if_it_did_nothing() {
     assert!(stage.agent_had("renewed"));
 }
 
+/// The program empties a login that the service doesn't renew any more.
 #[tokio::test]
 async fn a_login_that_has_ended_for_good_asks_the_user_for_a_new_one() {
-    // Also if it says that it has none any more.
+    let emptied = renew(r#"{"claudeAiOauth":{"accessToken":"","refreshToken":"","expiresAt":0}}"#);
     let gone = "rm \"$CLAUDE_CONFIG_DIR/.credentials.json\"";
-    for renewal in ["exit 1", gone] {
+    for renewal in [emptied.as_str(), gone] {
         let stage = Stage::asked(renewal, "touch \"$TMPDIR/seen\"");
         write(&stage.login(), &ending("the first login", -1));
         let end = stage.run(job()).await;
         assert!(matches!(end.end, StepEnd::Login(_)), "{:?}", end.end);
         assert!(!stage.fake.temp.join("seen").exists());
-        assert!(end.words.contains("could not renew it"), "{}", end.words);
-        assert_eq!(stage.asks(), 3);
+        assert!(end.words.contains("can't be renewed"), "{}", end.words);
+        assert_eq!(stage.asks(), 1);
+        // Another question would not help.
+        let end = stage.run(job()).await;
+        assert!(matches!(end.end, StepEnd::Login(_)), "{:?}", end.end);
+        assert_eq!(stage.asks(), 1);
     }
 }
 
-/// It can be short, and the connection can be back by then.
+/// Such as in the morning, before the computer has found its network. The program of the agent
+/// waits for that, and the login can be renewed by then.
 #[tokio::test]
-async fn a_login_that_has_not_ended_yet_is_still_used() {
+async fn without_a_connection_the_agent_starts_with_the_login_as_it_is() {
     if !has_sandbox() {
         return;
     }
-    let stage = Stage::asked("exit 1", SHOW);
-    write(&stage.login(), &ending("the first login", 3));
-    assert!(is_done(&stage.run(job()).await));
-    assert!(stage.agent_had("the first login"));
-    assert_eq!(stage.asks(), 3);
+    for minutes in [3, -60] {
+        let stage = Stage::asked("exit 1", SHOW);
+        write(&stage.login(), &ending("the first login", minutes));
+        let end = stage.run(job()).await;
+        assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+        assert!(stage.agent_had("the first login"));
+        assert_eq!(stage.asks(), 3);
+    }
 }
 
 /// The service takes the second token only once.
@@ -255,6 +265,79 @@ async fn a_step_that_runs_waits_before_it_tries_again() {
     }
 }
 
+/// It would be a flood, and each one ends the login before it.
+#[tokio::test]
+async fn a_new_login_that_ends_soon_again_is_not_renewed_all_the_time() {
+    if !has_sandbox() {
+        return;
+    }
+    let mut stage = Stage::new();
+    let asked = stage.outside("asked");
+    let another_each_time = format!(
+        "printf '%s' '{}' | sed \"s/renewed/renewed$(wc -l <'{}' | tr -d ' ')/g\" >new
+         mv new .credentials.json",
+        ending("renewed", 2),
+        asked.display()
+    );
+    stage.plays(&another_each_time, "sleep 0.5");
+    stage.runner.pause = Duration::from_millis(20);
+    write(&stage.login(), &ending("the first login", 1));
+    for _ in ["first", "right after it"] {
+        assert!(is_done(&stage.run(job()).await));
+        assert_eq!(stage.asks(), 1);
+    }
+}
+
+/// The program can take a minute for it.
+#[tokio::test]
+async fn nobody_changes_the_login_unseen_while_it_is_renewed() {
+    if !has_sandbox() {
+        return;
+    }
+    let swapped = renew(&half("swapped"));
+    let back = renew(&half("the first login"));
+    let hang = "sleep 1000".to_owned();
+    for (is_saved, step) in [
+        (false, format!("{swapped}\n{hang}")),
+        (false, format!("{swapped}\nsleep 0.3\n{back}\n{hang}")),
+        // The newer one is there already, but the program hasn't ended.
+        (true, format!("{swapped}\n{hang}")),
+    ] {
+        let mut stage = Stage::new();
+        let (go, asked) = (stage.outside("go"), stage.outside("asked"));
+        stage.plays(
+            &format!(
+                "[ $(wc -l <'{}') -lt 4 ] && exit 1\nuntil [ -e '{}' ]; do sleep 0.02; done",
+                asked.display(),
+                go.display()
+            ),
+            &format!("until [ -e \"$TMPDIR/now\" ]; do sleep 0.02; done\n{step}"),
+        );
+        stage.runner.pause = Duration::from_millis(20);
+        stage.runner.renewer.next_try = Duration::ZERO;
+        write(&stage.login(), &ending("the first login", 3));
+        let swapping = async {
+            wait_until(|| stage.asks() == 4).await;
+            if is_saved {
+                write(&stage.login(), &ending("renewed", 480));
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+            write(&stage.fake.temp.join("now"), "");
+        };
+        let both = async { tokio::join!(stage.run(job()), swapping) };
+        let both = tokio::time::timeout(Duration::from_secs(20), both).await;
+        let (end, ()) = both.expect("it is stopped");
+        assert!(failure(&end).0.contains("changed its login"), "{step}");
+        write(&go, "");
+        // The renewal has to end before its folder goes.
+        drop(
+            Folders::new(&stage.data, Program::Claude)
+                .lock()
+                .expect("a lock"),
+        );
+    }
+}
+
 /// Every moment counts then, since the old one is refused.
 #[tokio::test]
 async fn the_step_gets_a_renewed_login_at_once() {
@@ -281,14 +364,18 @@ async fn a_login_that_is_refused_shortly_before_its_end_is_tried_again() {
     if !has_sandbox() {
         return;
     }
-    for (minutes, tries_again) in [(3, true), (60, false)] {
+    for (minutes, tries_again) in [(3, true), (-60, true), (60, false)] {
         let stage = Stage::new();
         let lines = include_str!("../claude/tests/lines/login_expired.jsonl");
         stage.plays("exit 1", &format!("cat <<'LINES'\n{lines}\nLINES\nexit 1"));
         write(&stage.login(), &ending("the first login", minutes));
         let end = stage.run(job()).await;
         if tries_again {
-            assert!(failure(&end).1);
+            let (why, again) = failure(&end);
+            assert!(
+                why.contains("log in for the agents again") && again,
+                "{why}"
+            );
         } else {
             assert!(matches!(end.end, StepEnd::Login(_)), "{:?}", end.end);
         }
@@ -308,7 +395,7 @@ async fn a_renewal_goes_on_if_the_step_is_stopped() {
             go.display(),
             renew(&new)
         ),
-        "",
+        "touch \"$TMPDIR/seen\"",
     );
     write(&stage.login(), &ending("the first login", 1));
     let (stop, place) = (CancellationToken::new(), stage.place());
@@ -319,16 +406,21 @@ async fn a_renewal_goes_on_if_the_step_is_stopped() {
         wait_until(|| begun.exists()).await;
         stop.cancel();
     };
-    let (end, ()) = tokio::join!(running, async {
-        stopping.await;
-        write(&go, "");
-    });
+    let both = async { tokio::join!(running, stopping) };
+    let both = tokio::time::timeout(Duration::from_secs(20), both).await;
+    let (end, ()) = both.expect("it doesn't wait for the login");
     assert_eq!(end.end, StepEnd::Stopped);
+    // The story of a step that was stopped goes nowhere.
+    assert!(!stage.fake.temp.join("seen").exists());
+    write(&go, "");
     wait_until(|| stage.counts() == new).await;
 }
 
 #[tokio::test]
 async fn a_program_that_hangs_is_ended_and_not_asked_again() {
+    if !has_sandbox() {
+        return;
+    }
     let mut stage = Stage::new();
     let beside = stage.outside("beside");
     let hangs = format!("sleep 1000 & echo $! >'{}'; sleep 1000", beside.display());
@@ -336,8 +428,7 @@ async fn a_program_that_hangs_is_ended_and_not_asked_again() {
     stage.runner.renewer.patience = Duration::from_millis(300);
     write(&stage.login(), &ending("the first login", -1));
     let end = tokio::time::timeout(Duration::from_secs(20), stage.run(job())).await;
-    let end = end.expect("it goes on");
-    assert!(matches!(end.end, StepEnd::Login(_)), "{:?}", end.end);
+    assert!(is_done(&end.expect("it goes on")));
     assert_eq!(stage.asks(), 1);
     // What it has started ends with it.
     let beside = fs::read_to_string(beside).expect("a number");

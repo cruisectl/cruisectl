@@ -68,7 +68,21 @@ impl Runner {
         }
     }
 
+    /// This can wait for a login that is renewed. If it is stopped meanwhile, no agent may start.
     pub(super) async fn open_home(
+        &self,
+        work: &WorkId,
+        program: ai::Program,
+        conversation: Uuid,
+        stop: &CancellationToken,
+    ) -> Result<(AgentHome, StepCopy), Refusal> {
+        tokio::select! {
+            () = stop.cancelled() => Err(Refusal::Stopped),
+            opened = self.open_renewed(work, program, conversation) => opened,
+        }
+    }
+
+    async fn open_renewed(
         &self,
         work: &WorkId,
         program: ai::Program,

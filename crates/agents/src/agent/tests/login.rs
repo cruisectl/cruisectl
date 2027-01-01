@@ -53,7 +53,10 @@ async fn a_link_to_the_data_is_followed_once() {
 #[tokio::test]
 async fn the_rules_of_a_company_can_be_read() {
     let stage = Stage::new();
-    let opened = stage.runner.open_home(&WORK, Program::Claude, CONVERSATION);
+    let stop = CancellationToken::new();
+    let opened = stage
+        .runner
+        .open_home(&WORK, Program::Claude, CONVERSATION, &stop);
     let (home, _) = opened.await.ok().expect("a home");
     assert_eq!(home.reads, [stage.runner.company_folder(Program::Claude)]);
 }

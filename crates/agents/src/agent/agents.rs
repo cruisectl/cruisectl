@@ -290,5 +290,6 @@ pub(super) fn finished(is_outdated: bool) -> Finished {
     Finished {
         verdict: Verdict::Ours,
         is_outdated,
+        has_ended: false,
     }
 }

@@ -149,7 +149,10 @@ async fn no_agent_gets_a_home_while_the_profiles_can_not_be_read() {
     let (stage, place) = Stage::with_profiles();
     symlink("nowhere", &place).expect("link");
 
-    let opened = stage.runner.open_home(&WORK, Program::Claude, CONVERSATION);
+    let stop = CancellationToken::new();
+    let opened = stage
+        .runner
+        .open_home(&WORK, Program::Claude, CONVERSATION, &stop);
 
     let refused = opened.await.err();
     assert!(matches!(&refused, Some(Refusal::Company(why)) if why.contains("profiles is a link")));
@@ -172,7 +175,10 @@ async fn a_profile_counts_like_the_files() {
     let settings = stage.runner.settings_of_company(Program::Claude).await;
     let settings = settings.expect("readable");
     assert_eq!(settings[0]["companyAnnouncements"], json!(["Be kind."]));
-    let opened = stage.runner.open_home(&WORK, Program::Claude, CONVERSATION);
+    let stop = CancellationToken::new();
+    let opened = stage
+        .runner
+        .open_home(&WORK, Program::Claude, CONVERSATION, &stop);
     let (home, _) = opened.await.ok().expect("a home");
     assert!(home.reads.contains(&file));
 

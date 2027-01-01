@@ -5,10 +5,11 @@
 pub(super) enum Verdict {
     /// It is one that the step got.
     Ours,
-    /// It is gone, or nobody can read it.
+    /// It is gone or empty, or nobody can read it now.
     Broken,
     /// The agent has put another one in its place. No program does that with a login that it
     /// can't renew, so it can be the one of somebody who wants to get all that the agent sends.
+    /// That also holds for one that we can't read, because the program may be able to.
     Changed,
 }
 

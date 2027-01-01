@@ -46,20 +46,34 @@ pub(super) fn access(file: &[u8]) -> Option<String> {
     text(&file, ACCESS).map(Into::into)
 }
 
-/// What became of the login of a step that got these access tokens, one after the other.
-pub(super) fn judge(file: &[u8], given: &[String]) -> Verdict {
-    let Ok(file) = serde_json::from_slice::<Value>(file) else {
-        return Verdict::Broken;
-    };
+/// What became of the login of a step that got these access tokens, one after the other. `None`
+/// if we can't read it: somebody can be just writing it, or the program can read more than we do.
+pub(super) fn judge(file: &[u8], given: &[String]) -> Option<Verdict> {
+    if file.trim_ascii().is_empty() {
+        return Some(Verdict::Broken);
+    }
+    let file: Value = serde_json::from_slice(file).ok()?;
+    let [access, second] = [ACCESS, SECOND].map(|name| &file[PART][name]);
     // No step gets a second one.
-    if text(&file, SECOND).is_some() {
-        return Verdict::Changed;
+    if !is_nothing(second) {
+        return Some(Verdict::Changed);
     }
-    match text(&file, ACCESS) {
-        Some(access) if given.iter().any(|one| one == access) => Verdict::Ours,
-        Some(_) => Verdict::Changed,
-        None => Verdict::Broken,
-    }
+    Some(match access {
+        Value::String(access) if given.contains(access) => Verdict::Ours,
+        access if is_nothing(access) => Verdict::Broken,
+        // Also a list, which the program may take for the text in it.
+        _ => Verdict::Changed,
+    })
+}
+
+fn is_nothing(token: &Value) -> bool {
+    token.is_null() || token == ""
+}
+
+/// Whether nothing is left of it that the service takes. Claude Code empties a login that the
+/// service doesn't renew any more.
+pub(super) fn is_over(file: &[u8]) -> bool {
+    access(file).is_none()
 }
 
 /// Whether the login ends within this time, or has ended. Without a word about its end,
@@ -109,12 +123,18 @@ mod tests {
             ),
             (json!({"refreshToken": "r"}), Verdict::Changed),
             (json!({"accessToken": ""}), Verdict::Broken),
-            (json!({"accessToken": 1}), Verdict::Broken),
+            (json!({"accessToken": null}), Verdict::Broken),
+            (json!({"accessToken": ["a"]}), Verdict::Changed),
+            (
+                json!({"accessToken": "a", "refreshToken": ["r"]}),
+                Verdict::Changed,
+            ),
             (json!(null), Verdict::Broken),
         ] {
-            assert_eq!(judge(&bytes(&part), &given), verdict, "{part}");
+            assert_eq!(judge(&bytes(&part), &given), Some(verdict), "{part}");
         }
-        assert_eq!(judge(b"{", &given), Verdict::Broken);
+        assert_eq!(judge(b" \n", &given), Some(Verdict::Broken));
+        assert_eq!(judge(b"{", &given), None);
     }
 
     #[test]

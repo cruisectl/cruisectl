@@ -37,8 +37,8 @@ impl fmt::Display for Refusal {
                  uses it. Log in for the agents again.",
             ),
             Self::Home(HomeError::Ended) => f.write_str(
-                "The login of the agents has ended, and Claude Code could not renew it. Check your \
-                 internet connection and try again, or log in for the agents again.",
+                "The login of the agents has ended and can't be renewed any more. Log in for the \
+                 agents again.",
             ),
             Self::Home(HomeError::NoKey(service)) => write!(
                 f,

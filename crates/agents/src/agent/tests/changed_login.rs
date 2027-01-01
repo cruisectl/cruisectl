@@ -3,7 +3,10 @@
 
 use serde_json::{Value, json};
 
+use super::results::step;
 use super::*;
+use crate::agent::agents::Care;
+use crate::agent::verdict::Verdict;
 use crate::pty::fake::wait_until;
 
 const LONG: Duration = Duration::from_secs(20);
@@ -191,20 +194,86 @@ async fn what_else_is_in_the_file_may_change() {
     assert!(stage.has_kept("the first login"));
 }
 
-/// The program can be just writing it, and without a login it can do nothing anyway.
+/// The program reads more than we do, and would use the login in there.
 #[tokio::test]
-async fn a_login_that_is_gone_or_broken_ends_no_step() {
+async fn a_login_that_we_can_not_read_ends_the_step() {
     if !has_sandbox() {
         return;
     }
+    let login = half("swapped");
+    let with = |more: &str| login.replacen('{', &format!(r#"{{"more":{more},"#), 1);
+    let mut no_text = with("\"?\"").into_bytes();
+    let at = no_text.iter().position(|byte| *byte == b'?');
+    no_text[at.expect("it is there")] = 0xff;
+    let spaces = format!("{login}{}", " ".repeat(17 * 1024 * 1024));
+    let list = format!(
+        r#"{{"claudeAiOauth":{{"accessToken":["{}"]}}}}"#,
+        a_token("swapped")
+    );
+    let moved = "mv \"$TMPDIR/bad\" \"$CLAUDE_CONFIG_DIR/.credentials.json\"";
+    let linked = "ln -sf \"$TMPDIR/bad\" \"$CLAUDE_CONFIG_DIR/.credentials.json\"";
+    for (bad, put) in [
+        (login.clone().into_bytes(), linked),
+        (with("1e999").into_bytes(), moved),
+        (with(r#""\ud800""#).into_bytes(), moved),
+        (
+            with(&format!("{}{}", "[".repeat(200), "]".repeat(200))).into_bytes(),
+            moved,
+        ),
+        (no_text, moved),
+        (spaces.into_bytes(), moved),
+        // Written into a line, a list with one text is that text.
+        (list.into_bytes(), moved),
+        (format!("\u{feff}{login}").into_bytes(), moved),
+    ] {
+        let stage = Stage::looking(&format!("{put}\nsleep 1000"));
+        fs::write(stage.fake.temp.join("bad"), &bad).expect("write");
+        let what = String::from_utf8_lossy(&bad[..bad.len().min(80)]);
+        let end = tokio::time::timeout(LONG, stage.run(job())).await;
+        let end = end.unwrap_or_else(|_| panic!("it goes on: {what}"));
+        let (why, again) = failure(&end);
+        assert!(why.contains("changed its login") && !again, "{why}: {what}");
+        assert!(stage.has_kept("the first login"));
+    }
+}
+
+/// Somebody can be just writing it.
+#[tokio::test]
+async fn half_a_login_has_time_until_the_next_look() {
+    let stage = Stage::new();
     let login = half("the first login");
+    let cut = &login[..login.len() / 2];
+    for is_whole_again in [true, false] {
+        let (mut keeper, file, _lock) = step(&stage);
+        write(&file, cut);
+        assert_eq!(keeper.look().await, Verdict::Broken);
+        if is_whole_again {
+            write(&file, &login);
+            assert_eq!(keeper.look().await, Verdict::Ours);
+            write(&file, cut);
+            assert_eq!(keeper.look().await, Verdict::Broken);
+        } else {
+            assert_eq!(keeper.look().await, Verdict::Changed);
+        }
+        // Nobody writes any more, so it stays like that.
+        let end = Box::new(keeper).finish().await;
+        assert_eq!(end.verdict, Verdict::Changed);
+    }
+}
+
+/// Without a login the program can do nothing anyway.
+#[tokio::test]
+async fn a_login_that_is_gone_or_empty_ends_no_step() {
+    if !has_sandbox() {
+        return;
+    }
     let break_it = |bad: &str| {
         format!(
             "printf '%s' '{bad}' >\"$CLAUDE_CONFIG_DIR/.credentials.json\"
              echo x >\"$CLAUDE_CONFIG_DIR/.credentials.json.lock\"; mkfifo \"$CLAUDE_CONFIG_DIR/pipe\""
         )
     };
-    let broken = [&login[..login.len() / 2], "", "{}", "not JSON"];
+    let broken = ["", " ", "{}", r#"{"claudeAiOauth":{"accessToken":""}}"#];
     let gone = "rm \"$CLAUDE_CONFIG_DIR/.credentials.json\"".to_string();
     for body in broken.map(break_it).into_iter().chain([gone]) {
         let stage = Stage::looking(&format!("{body}\nsleep 0.3"));

@@ -7,7 +7,7 @@
 //! either, and each step gets a copy, see [`StepCopy`]. What an agent writes besides
 //! stays with its conversation, or is gone at the end of the step.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
@@ -94,7 +94,7 @@ pub(super) enum HomeError {
     /// Nobody knows whose login it is, or it is another one than the user logged in
     /// with. So the user has to log in again.
     OtherAccount,
-    /// The login is over, and could not be renewed. So the user has to log in again.
+    /// The service doesn't renew the login any more. So the user has to log in again.
     Ended,
     /// The user is logged in, but has no key for this service, and only that works.
     NoKey(&'static str),
@@ -187,11 +187,25 @@ impl Folders {
     /// Whoever has this may change the login that counts, and look for steps that
     /// have ended. This waits for it, which can take some seconds while a login is renewed.
     pub fn lock(&self) -> io::Result<File> {
-        let mut options = OpenOptions::new();
-        let options = options.write(true).create(true).truncate(false);
-        let lock = options.open(self.all.join("lock"))?;
+        let lock = self.lock_file()?;
         lock.lock()?;
         Ok(lock)
+    }
+
+    /// The same, but without waiting. `None` if somebody else has it.
+    pub fn try_lock(&self) -> io::Result<Option<File>> {
+        let lock = self.lock_file()?;
+        match lock.try_lock() {
+            Ok(()) => Ok(Some(lock)),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(error)) => Err(error),
+        }
+    }
+
+    fn lock_file(&self) -> io::Result<File> {
+        let mut options = OpenOptions::new();
+        let options = options.write(true).create(true).truncate(false);
+        options.open(self.all.join("lock"))
     }
 }
 

@@ -377,6 +377,13 @@ impl Runner {
             let why = "The login of the agent ended while it worked".into();
             return StepEnd::Failed { why, again: true };
         }
+        if login.has_ended {
+            // Somebody can just be renewing it, or the connection for that can come back.
+            let why = "The login of the agent ended, and Claude Code hasn't renewed it yet. If \
+                       that happens again, log in for the agents again";
+            let (why, again) = (why.into(), true);
+            return StepEnd::Failed { why, again };
+        }
         StepEnd::Login(self.login_command(job))
     }
 

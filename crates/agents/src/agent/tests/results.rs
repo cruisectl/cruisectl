@@ -199,6 +199,8 @@ async fn a_newer_login_takes_the_place_of_no_strange_one() {
             write(&stage.login(), &a_login("renewed"));
         }
         keeper.hand_over().await;
+        // It has seen that, so the next look finds no better one.
+        write(&file, &half("the first login"));
         assert_eq!(keeper.look().await, Verdict::Changed);
         assert!(knows(&new_runner(&stage), &a_token("strange")));
     }
@@ -232,7 +234,7 @@ async fn a_newer_login_is_noted_before_the_step_has_it() {
 }
 
 /// A step in its home, and the file with its login.
-fn step(stage: &Stage) -> (Keeper, PathBuf, HomeLock) {
+pub(super) fn step(stage: &Stage) -> (Keeper, PathBuf, HomeLock) {
     let folders = prepare(&stage.data, Program::Claude).expect("folders");
     let (_, copy, _) = open_home(&folders, &WORK, CONVERSATION).expect("a home");
     let file = copy.home().join(".credentials.json");

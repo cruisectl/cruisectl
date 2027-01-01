@@ -91,9 +91,13 @@ impl StepCopy {
     }
 
     /// Gives the step the login that counts now. `None` if that one is of another account: it
-    /// would get what the step sends, and nobody has agreed to that for this step.
+    /// would get what the step sends, and nobody has agreed to that for this step. Also `None`
+    /// while somebody renews the login: that can take a minute, and nobody would look at the
+    /// copy of the step meanwhile.
     pub fn hand_over(mut self) -> Result<Option<(Self, LoginValues)>, HomeError> {
-        let _all = self.folders.lock()?;
+        let Some(_all) = self.folders.try_lock()? else {
+            return Ok(None);
+        };
         let account = account::check(&self.folders)?;
         if !account.is_same_as(&self.account) {
             return Ok(None);
