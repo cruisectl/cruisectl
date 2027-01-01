@@ -290,6 +290,7 @@ fn a_holder_notices_that_it_is_in_no_sandbox() {
 #[cfg(target_os = "macos")]
 mod on_macos {
     mod holder;
+    mod look;
     mod work;
 
     use std::io::Read;
