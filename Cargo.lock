@@ -587,6 +587,7 @@ dependencies = [
  "base64 0.23.1",
  "clap",
  "crossterm",
+ "cruisectl-base",
  "cruisectl-domain",
  "cruisectl-services",
  "cruisectl-window",
@@ -620,6 +621,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "cruisectl-base"
+version = "0.1.0"
+dependencies = [
+ "alacritty_terminal",
+ "apple-native-keyring-store",
+ "async-trait",
+ "base64 0.23.1",
+ "clap",
+ "crossterm",
+ "cruisectl-domain",
+ "directories",
+ "fastrand",
+ "flate2",
+ "futures-util",
+ "icu_normalizer",
+ "jiff",
+ "keyring-core",
+ "landlock",
+ "libproc",
+ "pty-process",
+ "pulldown-cmark",
+ "reqwest",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-hook 0.4.6",
+ "similar 3.3.0",
+ "strsim",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-segmentation",
+ "unicode-width",
+ "uuid",
+ "vt100",
+ "zbus",
+ "zbus-secret-service-keyring-store",
+ "zeroize",
+]
+
+[[package]]
 name = "cruisectl-domain"
 version = "0.1.0"
 dependencies = [
@@ -644,25 +690,15 @@ dependencies = [
 name = "cruisectl-services"
 version = "0.1.0"
 dependencies = [
- "alacritty_terminal",
- "apple-native-keyring-store",
  "async-trait",
  "base64 0.23.1",
- "clap",
- "crossterm",
+ "cruisectl-base",
  "cruisectl-domain",
- "directories",
  "fastrand",
  "flate2",
- "futures-util",
- "icu_normalizer",
  "insta",
  "jiff",
- "keyring-core",
- "landlock",
- "libproc",
  "process-wrap",
- "pty-process",
  "pulldown-cmark",
  "reqwest",
  "rusqlite",
@@ -672,22 +708,15 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "signal-hook 0.4.6",
  "similar 3.3.0",
- "strsim",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "toml",
  "tracing",
- "tracing-subscriber",
- "unicode-segmentation",
  "unicode-width",
  "uuid",
- "vt100",
- "zbus",
- "zbus-secret-service-keyring-store",
  "zeroize",
 ]
 
@@ -710,6 +739,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "crossterm",
+ "cruisectl-base",
  "cruisectl-domain",
  "cruisectl-services",
  "fastrand",

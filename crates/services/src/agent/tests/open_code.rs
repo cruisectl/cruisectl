@@ -13,7 +13,7 @@ use crate::agent::disks::Space;
 use crate::ai::Program;
 use crate::domain::work::LimitKind;
 use crate::pty::fake::{SECRET, wait_until};
-use crate::pty::network_tests::ask;
+use crate::pty::network_made_up::ask;
 use crate::pty::start_piped;
 
 pub(super) const BUILD: &str = include_str!("../opencode/tests/lines/build.jsonl");

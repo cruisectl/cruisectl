@@ -9,14 +9,14 @@ use std::process::{Command, Stdio};
 
 use rustix::net::{RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, recvmsg};
 
-#[path = "../../crates/services/src/pty/network/tests/kept_port.rs"]
+#[path = "../../crates/base/src/pty/network/made_up/kept_port.rs"]
 mod kept_port;
 use kept_port::KeptPort;
 
 #[test]
 fn it_hands_over_a_socket_for_each_port() {
     // In a sandbox, nobody else has a port. Here, others can want one too.
-    let kept = [KeptPort::new(), KeptPort::new()];
+    let kept = [KeptPort::find(), KeptPort::find()];
     let ports = kept.each_ref().map(|kept| kept.address().port());
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     let mut command = Command::new(env!("CARGO_BIN_EXE_cruisectl"));
@@ -61,7 +61,7 @@ fn it_hands_over_a_socket_for_each_port() {
 
 #[test]
 fn nobody_else_can_use_it() {
-    let kept = KeptPort::new();
+    let kept = KeptPort::find();
     let port = kept.address().port().to_string();
     let mut command = Command::new(env!("CARGO_BIN_EXE_cruisectl"));
     command.args(["open-network", &port]);

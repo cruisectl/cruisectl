@@ -9,7 +9,7 @@ use super::*;
 use crate::ai::Program;
 use crate::domain::work::{Act, AgentNow, Deed, LimitKind};
 use crate::pty::fake::{SECRET, wait_until};
-use crate::pty::network_tests::{HOST, ask, echo};
+use crate::pty::network_made_up::{HOST, ask, echo};
 use crate::pty::{Internet, start_piped_with};
 
 const LONG: Duration = Duration::from_secs(3600);

@@ -47,7 +47,7 @@ use crate::git::{AgentGit, LeftBehind};
 /// For what is only so on Linux.
 use crate::pty::fake::has_sandbox as has_bubblewrap;
 use crate::pty::fake::{Fake, script, write};
-use crate::pty::network_tests::{MadeUp, PUBLIC, echo};
+use crate::pty::network_made_up::{MadeUp, PUBLIC, echo};
 use crate::pty::{Network, start_piped_with};
 
 const WORK: WorkId = WorkId(Uuid::from_u128(1));
