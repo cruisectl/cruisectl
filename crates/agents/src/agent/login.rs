@@ -1,78 +1,99 @@
-//! What is in the file of a login, and what of it may be taken back from a step.
+//! What is in the file of the login for Claude Code, and what of it a step gets.
+
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
 use super::leak::{self, LoginValues};
+use super::verdict::Verdict;
 
 /// All of this lies in here.
 const PART: &str = "claudeAiOauth";
-/// What comes back when the program has renewed its login. The second token isn't
-/// here: nobody can say whose it is without using it up, and with the one of a stranger
-/// all later steps would work in the account of that one.
-const RENEWED: [&str; 3] = ["accessToken", "expiresAt", "scopes"];
-/// No real value is longer, in bytes.
-const MOST: usize = 8 * 1024;
+const ACCESS: &str = "accessToken";
+/// Whoever has this one can renew the login.
+const SECOND: &str = "refreshToken";
 
-/// What a program shows its service. It has no `Debug`, since that is confidential.
-#[derive(Clone, PartialEq, Eq)]
-pub(super) struct Tokens {
-    pub access: String,
-    pub refresh: String,
+/// The login without all that could renew it. `None` if it can't be read or is no login.
+///
+/// The service takes each second token only once, and then not even the first one any more. So
+/// a step that renewed its copy would end the login for everybody else.
+pub(super) fn for_a_step(file: &[u8]) -> Option<Vec<u8>> {
+    let mut file: Value = serde_json::from_slice(file).ok()?;
+    text(&file, ACCESS)?;
+    drop_what_renews(&mut file);
+    serde_json::to_vec(&file).ok()
 }
 
-impl Tokens {
-    /// `None` if the file is broken or only half there.
-    pub fn read(file: &[u8]) -> Option<Self> {
-        let file: Value = serde_json::from_slice(file).ok()?;
-        let text = |name: &str| {
-            let text = file[PART][name].as_str()?;
-            let is_right = (1..=MOST).contains(&text.len())
-                && text.bytes().all(|byte| byte.is_ascii_graphic());
-            is_right.then(|| text.to_string())
-        };
-        Some(Self {
-            access: text("accessToken")?,
-            refresh: text("refreshToken")?,
-        })
+fn drop_what_renews(value: &mut Value) {
+    match value {
+        Value::Array(parts) => parts.iter_mut().for_each(drop_what_renews),
+        Value::Object(parts) => {
+            parts.retain(|name, _| !name.to_ascii_lowercase().contains("refresh"));
+            parts.values_mut().for_each(drop_what_renews);
+        }
+        _ => {}
     }
+}
 
-    /// Whether only the second one is another. No renewal does that, and nobody could
-    /// ask whose it is.
-    pub fn is_half_of(&self, other: &Self) -> bool {
-        self.access == other.access && self.refresh != other.refresh
+fn text<'a>(file: &'a Value, name: &str) -> Option<&'a str> {
+    let text = file[PART][name].as_str();
+    text.filter(|text| !text.is_empty())
+}
+
+/// What a program shows its service.
+pub(super) fn access(file: &[u8]) -> Option<String> {
+    let file: Value = serde_json::from_slice(file).ok()?;
+    text(&file, ACCESS).map(Into::into)
+}
+
+/// What became of the login of a step that got these access tokens, one after the other. `None`
+/// if we can't read it: somebody can be just writing it, or the program can read more than we do.
+pub(super) fn judge(file: &[u8], given: &[String]) -> Option<Verdict> {
+    if file.trim_ascii().is_empty() {
+        return Some(Verdict::Broken);
     }
+    let file: Value = serde_json::from_slice(file).ok()?;
+    let [access, second] = [ACCESS, SECOND].map(|name| &file[PART][name]);
+    // No step gets a second one.
+    if !is_nothing(second) {
+        return Some(Verdict::Changed);
+    }
+    Some(match access {
+        Value::String(access) if given.contains(access) => Verdict::Ours,
+        access if is_nothing(access) => Verdict::Broken,
+        // Also a list, which the program may take for the text in it.
+        _ => Verdict::Changed,
+    })
+}
+
+fn is_nothing(token: &Value) -> bool {
+    token.is_null() || token == ""
+}
+
+/// Whether nothing is left of it that the service takes. Claude Code empties a login that the
+/// service doesn't renew any more.
+pub(super) fn is_over(file: &[u8]) -> bool {
+    access(file).is_none()
+}
+
+/// Whether the login ends within this time, or has ended. Without a word about its end,
+/// nobody knows, and then it doesn't.
+pub(super) fn ends_within(file: &[u8], time: Duration) -> bool {
+    let file: Value = serde_json::from_slice(file).unwrap_or_default();
+    let Some(end) = file[PART]["expiresAt"].as_u64() else {
+        return false;
+    };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.is_ok_and(|now| Duration::from_millis(end) <= now + time)
 }
 
 /// The tokens in the file of a step, also if one of them is missing. The rest of the file
 /// doesn't count: an agent could put a word there that is in many harmless texts.
 pub(super) fn tokens_in(file: &[u8]) -> LoginValues {
     let file: Value = serde_json::from_slice(file).unwrap_or_default();
-    let tokens = ["accessToken", "refreshToken"].map(|name| file[PART][name].as_str());
+    let tokens = [ACCESS, SECOND].map(|name| text(&file, name));
     let real = tokens.into_iter().flatten().filter_map(leak::one);
     real.fold(LoginValues::default(), LoginValues::and)
-}
-
-/// The old login with what of the new one may come back. All else stays as it was,
-/// also the second token, though the service may not take it any more.
-pub(super) fn renewed(old: &[u8], new: &[u8]) -> Option<Vec<u8>> {
-    let mut file: Value = serde_json::from_slice(old).ok()?;
-    let new: Value = serde_json::from_slice(new).ok()?;
-    let part = file.get_mut(PART)?.as_object_mut()?;
-    for name in RENEWED {
-        let value = &new[PART][name];
-        let is_right = match name {
-            "scopes" => value
-                .as_array()
-                .is_some_and(|all| all.iter().all(Value::is_string)),
-            "expiresAt" => value.is_u64(),
-            _ => value.is_string(),
-        };
-        if is_right {
-            part.insert(name.into(), value.clone());
-        }
-    }
-    let file = serde_json::to_vec(&file).ok()?;
-    Tokens::read(&file).map(|_| file)
 }
 
 #[cfg(test)]
@@ -81,65 +102,66 @@ mod tests {
 
     use super::*;
 
-    fn file(access: &str, refresh: &str) -> Value {
-        json!({
-            "claudeAiOauth": {
-                "accessToken": access, "refreshToken": refresh, "expiresAt": 1, "scopes": ["one"],
-                "subscriptionType": "max",
-            },
-            "organizationUuid": "shop",
-        })
-    }
-
-    fn bytes(file: &Value) -> Vec<u8> {
-        file.to_string().into_bytes()
+    fn bytes(part: &Value) -> Vec<u8> {
+        json!({ PART: part }).to_string().into_bytes()
     }
 
     #[test]
-    fn only_what_can_be_checked_is_taken_over() {
-        let old = file("a", "b");
-        let mut new = file("c", "d");
-        new["claudeAiOauth"]["expiresAt"] = 2.into();
-        let mut expected = new.clone();
-        expected["claudeAiOauth"]["refreshToken"] = "b".into();
-        new["claudeAiOauth"]["refreshTokenExpiresAt"] = 3.into();
-        new["claudeAiOauth"]["subscriptionType"] = "other".into();
-        new["claudeAiOauth"]["more"] = "more".into();
-        new["organizationUuid"] = "elsewhere".into();
-        new["primaryApiKey"] = "made-up".into();
-        new["mcpOAuth"] = json!({"server": {"accessToken": "made-up"}});
-        let result = renewed(&bytes(&old), &bytes(&new)).expect("a login");
-        let result: Value = serde_json::from_slice(&result).expect("JSON");
-        assert_eq!(result, expected);
-
-        // Something of another kind stays as it was.
-        new["claudeAiOauth"]["expiresAt"] = "soon".into();
-        new["claudeAiOauth"]["scopes"] = json!([1]);
-        expected["claudeAiOauth"]["expiresAt"] = 1.into();
-        let result = renewed(&bytes(&old), &bytes(&new)).expect("a login");
-        let result: Value = serde_json::from_slice(&result).expect("JSON");
-        assert_eq!(result, expected);
-    }
-
-    #[test]
-    fn a_broken_login_has_no_tokens() {
-        let good = bytes(&file("a", "b"));
-        assert!(Tokens::read(&good).is_some());
-        for end in 0..good.len() {
-            assert!(Tokens::read(&good[..end]).is_none(), "{end}");
+    fn a_change_of_either_token_is_noticed() {
+        let given = ["a".to_owned(), "b".to_owned()];
+        for (part, verdict) in [
+            (json!({"accessToken": "a"}), Verdict::Ours),
+            (json!({"accessToken": "b", "expiresAt": 1}), Verdict::Ours),
+            (
+                json!({"accessToken": "b", "refreshToken": null}),
+                Verdict::Ours,
+            ),
+            (json!({"accessToken": "c"}), Verdict::Changed),
+            (
+                json!({"accessToken": "a", "refreshToken": "r"}),
+                Verdict::Changed,
+            ),
+            (json!({"refreshToken": "r"}), Verdict::Changed),
+            (json!({"accessToken": ""}), Verdict::Broken),
+            (json!({"accessToken": null}), Verdict::Broken),
+            (json!({"accessToken": ["a"]}), Verdict::Changed),
+            (
+                json!({"accessToken": "a", "refreshToken": ["r"]}),
+                Verdict::Changed,
+            ),
+            (json!(null), Verdict::Broken),
+        ] {
+            assert_eq!(judge(&bytes(&part), &given), Some(verdict), "{part}");
         }
-        for (access, refresh) in [("", "b"), ("a", ""), ("a b", "c"), ("a\n", "c"), ("ä", "c")] {
-            assert!(Tokens::read(&bytes(&file(access, refresh))).is_none());
-        }
-        let long = "a".repeat(MOST + 1);
-        assert!(Tokens::read(&bytes(&file(&long, "b"))).is_none());
+        assert_eq!(judge(b" \n", &given), Some(Verdict::Broken));
+        assert_eq!(judge(b"{", &given), None);
     }
 
     #[test]
-    fn a_change_of_only_one_token_is_noticed() {
-        let read = |access, refresh| Tokens::read(&bytes(&file(access, refresh))).expect("both");
-        let ours = read("a", "b");
-        assert!(read("a", "c").is_half_of(&ours));
-        assert!(!read("a", "b").is_half_of(&ours) && !read("c", "d").is_half_of(&ours));
+    fn a_file_without_an_access_token_is_no_login() {
+        for bad in ["", "{", "{}", r#"{"claudeAiOauth":{"refreshToken":"r"}}"#] {
+            assert!(for_a_step(bad.as_bytes()).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_login_ends_only_if_it_says_so() {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("now");
+        let minute = Duration::from_secs(60);
+        for (end, soon) in [
+            (json!(1), true),
+            (json!(millis(now + minute)), true),
+            (json!(millis(now + 3 * minute)), false),
+            (json!("soon"), false),
+            (json!(null), false),
+        ] {
+            let login = bytes(&json!({"accessToken": "a", "expiresAt": end}));
+            assert_eq!(ends_within(&login, 2 * minute), soon, "{end}");
+        }
+        assert!(!ends_within(b"{", minute));
+    }
+
+    fn millis(time: Duration) -> u64 {
+        u64::try_from(time.as_millis()).expect("fits")
     }
 }

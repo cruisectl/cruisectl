@@ -61,8 +61,6 @@ const BETWEEN_LOOKS: Duration = Duration::from_secs(2);
 const BETWEEN_CLOCKS: Duration = Duration::from_secs(10);
 /// How often the settings are read again, and the logins are looked at.
 const PAUSE: Duration = Duration::from_secs(60);
-/// The longest pause between two tries to check a login.
-const LONGEST_PAUSE: Duration = Duration::from_secs(5 * 60);
 
 /// The works and what the engine needs for them.
 pub struct Host {
@@ -217,7 +215,7 @@ impl Engine {
             let has_waiting = self.has_open_works().await;
             host.has_waiting.store(has_waiting, Ordering::Relaxed);
             tokio::join!(
-                self.look_after_logins(&host),
+                Self::look_after_logins(&host),
                 self.drive(&host),
                 self.follow_running(&host),
                 host.folders.clean_up(),
@@ -247,24 +245,17 @@ impl Engine {
     }
 
     /// Settles what an engine before has left, and also what steps leave from now on.
-    async fn look_after_logins(&self, host: &Host) {
-        let mut pause = PAUSE;
+    async fn look_after_logins(host: &Host) {
         loop {
-            let logins = host.logins.settle().await;
-            self.tell(Source::AgentLogins, logins.about.into_iter().collect());
+            host.logins.settle().await;
             host.is_settled.send_replace(true);
-            sleep(pause).await;
-            pause = if logins.is_open {
-                (pause * 2).min(LONGEST_PAUSE)
-            } else {
-                PAUSE
-            };
+            sleep(PAUSE).await;
         }
     }
 
     async fn drive(&self, host: &Host) {
-        // A step could begin with a login that isn't good any more, though the good
-        // one is still there.
+        // An agent can have put another login into its work before it was cut off. Nobody would
+        // find that one there before it is noted.
         let mut settled = host.is_settled.subscribe();
         let _ = settled.wait_for(|is_settled| *is_settled).await;
         let mut changed = host.works.changed();

@@ -80,10 +80,6 @@ impl Agent for CopilotAgent {
         TOKEN.login_command(folder)
     }
 
-    fn renews_login(&self) -> bool {
-        false
-    }
-
     fn needs(&self, folders: &Folders, _: Option<&str>) -> Option<String> {
         let needs = "GitHub Copilot CLI needs a fine-grained token of GitHub that only has the \
                      permission \"Copilot Requests\". Another login doesn't work.";

@@ -1,6 +1,8 @@
 //! The same agents as on Linux, in the sandbox of macOS. They have names of their own, so that they
 //! can run where that sandbox works.
 
+#[path = "changed_login.rs"]
+mod changed_login;
 #[path = "leftover.rs"]
 mod leftover;
 #[path = "limits.rs"]
@@ -124,11 +126,11 @@ async fn a_program_in_a_terminal_has_no_first_run() {
 }
 
 #[tokio::test]
-async fn a_login_that_a_live_agent_renews_is_kept_while_it_still_runs() {
-    live::renews_its_login().await;
+async fn a_live_agent_gets_the_newer_login() {
+    live::gets_the_newer_login().await;
 }
 
 #[tokio::test]
-async fn the_login_of_somebody_else_ends_the_watch_with_the_reason() {
-    live::gets_the_login_of_somebody_else().await;
+async fn another_login_ends_the_watch_with_the_reason() {
+    live::gets_another_login().await;
 }

@@ -1,285 +1,248 @@
-//! Watches the login of a step, and takes back what the program has renewed.
+//! Watches the login of a step: ends the step if the agent changes it, and gives it the newer
+//! one if another counts meanwhile.
 //!
-//! That happens while the step still runs, so that steps that begin meanwhile get the
-//! new one: the service may not take the old one any more.
+//! When a login is renewed, the service refuses the old one at once. So that can't wait until
+//! the step ends.
 
-use std::io;
+use std::future::pending;
+use std::io::{self, ErrorKind};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use tokio::task::spawn_blocking;
-use tokio::time::{Instant, sleep};
+use rustix::io::Errno;
+use tokio::task::{JoinHandle, spawn_blocking};
+use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 
-use super::about::About;
 use super::agents::Care;
-use super::copy::{StepCopy, Taken};
-use super::leak::{self, LoginValues, Seen};
-use super::login::{Tokens, tokens_in};
-use super::owner::{Owner, Registry};
+use super::copy::StepCopy;
+use super::had;
+use super::home::HomeError;
+use super::leak::{LoginValues, Seen};
+use super::login::{self, tokens_in};
+use super::plain::is_passing;
+use super::renew::{Renewer, SOON};
 use super::verdict::Verdict;
-
-/// How long to wait before the service is asked about the same login again.
-const NEXT_TRY: Duration = Duration::from_secs(30);
-/// No program renews its login that often in one step. An agent could put a new one
-/// there each time, until nobody looks any more.
-const MOST_CHANGES: usize = 20;
 
 pub(super) struct Keeper {
     copy: StepCopy,
-    registry: Arc<dyn Registry>,
+    renewer: Renewer,
     /// All values that no result may hold.
     seen: Arc<Mutex<Seen>>,
-    /// How often to look for a new login.
+    /// How often to look.
     pause: Duration,
-    /// The last new one, what came of it, and when.
-    last: Option<(Tokens, Verdict, Instant)>,
-    changes: usize,
     /// All that the step had, as far as we saw it.
     had: LoginValues,
     /// Whether a later engine would know them too.
     is_noted: bool,
-    is_renewed: bool,
-    is_foreign: bool,
+    found: Found,
+    is_handed_over: bool,
+}
+
+/// What the looks at the copy have found until now.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Found {
+    Nothing,
+    /// The last one found something that isn't the text of a login.
+    Unreadable,
+    /// This stays: the agent can put the old one back before it ends.
+    Changed,
 }
 
 /// What came of the login of a step.
 pub(super) struct Finished {
     pub verdict: Verdict,
-    /// Whether a renewed one was taken back, whatever came after it.
-    pub was_renewed: bool,
-    /// Whether another one counts by now. So one that didn't work was only an old one.
+    /// Whether the step may have had an old one, so one that didn't work says nothing about
+    /// the one that counts now.
     pub is_outdated: bool,
-    /// What the user should know about the login that counts now.
-    pub about: Option<About>,
-    /// Whether the copy is still there, so that a later look can do more.
-    pub is_left: bool,
+    /// Whether it ends right now, and there is no other one yet.
+    pub has_ended: bool,
+}
+
+/// What came of a try to give a step the newer login.
+enum Handed {
+    Not,
+    Over(Box<StepCopy>, LoginValues),
+    /// The agent has put this one there.
+    Changed(LoginValues),
+}
+
+/// Waits for the renewal that runs, or without an end if there is none.
+async fn ended<T>(renewing: &mut Option<JoinHandle<T>>) {
+    match renewing {
+        Some(running) => {
+            let _ = running.await;
+            *renewing = None;
+        }
+        None => pending().await,
+    }
 }
 
 #[async_trait]
 impl Care for Keeper {
-    /// Wait for the end, and don't drop it before. A look that is cut off can have put a
-    /// renewed login in its place already, and then nobody knows of it.
+    /// Wait for the end, and don't drop it before: it would forget what the step has got.
     async fn watch(&mut self, over: &CancellationToken) {
-        while !matches!(self.look(false).await, Verdict::Foreign | Verdict::Restless) {
+        let mut renewing = None;
+        loop {
+            if self.look().await == Verdict::Ours {
+                self.hand_over().await;
+                if renewing.is_none() {
+                    renewing = self.renewer.renew_meanwhile(&self.copy);
+                }
+            }
+            if self.found == Found::Changed {
+                return;
+            }
+            // The renewal goes on without us.
             tokio::select! {
                 () = over.cancelled() => return,
+                () = ended(&mut renewing) => {}
                 () = sleep(self.pause) => {}
             }
         }
     }
 
-    /// It knows by now, and asks nobody again.
     async fn verdict(&mut self) -> Verdict {
-        self.look(false).await
+        self.look().await
     }
 
-    async fn finish(self: Box<Self>) -> Finished {
-        self.finish_with(Verdict::about).await
+    async fn finish(mut self: Box<Self>) -> Finished {
+        let mut verdict = self.look().await;
+        // Nobody writes it any more.
+        if self.found == Found::Unreadable {
+            verdict = Verdict::Changed;
+        }
+        let Self {
+            copy,
+            is_noted,
+            is_handed_over,
+            ..
+        } = *self;
+        let finishing = spawn_blocking(move || {
+            // Somebody can just be renewing it, and then the service refuses this one already.
+            let ends_soon = login::ends_within(&copy.counts, SOON);
+            let is_outdated = is_handed_over || copy.is_outdated();
+            // Otherwise the next look notes what the step had.
+            if is_noted {
+                copy.delete();
+            }
+            (is_outdated, ends_soon)
+        });
+        let (is_outdated, has_ended) = finishing.await.unwrap_or_default();
+        Finished {
+            verdict,
+            is_outdated,
+            has_ended,
+        }
     }
 }
 
 impl Keeper {
-    pub fn new(
-        copy: StepCopy,
-        registry: Arc<dyn Registry>,
-        seen: Arc<Mutex<Seen>>,
-        pause: Duration,
-    ) -> Self {
+    pub fn new(copy: StepCopy, renewer: Renewer, seen: Arc<Mutex<Seen>>, pause: Duration) -> Self {
         Self {
-            is_renewed: copy.is_renewed,
-            had: tokens_in(&copy.login),
-            is_noted: true,
             copy,
-            registry,
+            renewer,
             seen,
             pause,
-            last: None,
-            changes: 0,
-            is_foreign: false,
+            had: LoginValues::default(),
+            is_noted: true,
+            found: Found::Nothing,
+            is_handed_over: false,
         }
     }
 
-    async fn finish_with(mut self, about: fn(Verdict, bool) -> Option<About>) -> Finished {
-        let verdict = match self.look(true).await {
-            // The agent can have put the old one back.
-            Verdict::Ours if self.is_renewed => Verdict::Renewed,
-            verdict => verdict,
-        };
-        let (copy, is_noted) = (self.copy, self.is_noted);
-        let about = about(verdict, self.is_renewed);
-        let finishing = spawn_blocking(move || {
-            let is_outdated = copy.is_outdated();
-            // Without the copy nobody would find out any more what is to be told.
-            let noted = about.map_or(Ok(()), |about| copy.note(about));
-            if let Err(error) = &noted {
-                tracing::warn!("could not note what became of a login: {}", error.kind());
-            }
-            // The next look can ask again, and note what the step had.
-            let is_left = verdict == Verdict::NoAnswer || !is_noted || noted.is_err();
-            if !is_left {
-                copy.delete();
-            }
-            (is_outdated, is_left)
-        });
-        let (is_outdated, is_left) = finishing.await.unwrap_or((false, true));
-        Finished {
-            verdict,
-            was_renewed: self.is_renewed,
-            is_outdated,
-            // There is nothing to do about a login that doesn't count.
-            about: about.filter(|_| !is_outdated),
-            is_left,
-        }
-    }
-
-    pub(super) async fn look(&mut self, is_last: bool) -> Verdict {
+    pub(super) async fn look(&mut self) -> Verdict {
         let copy = self.copy.clone();
         let read = spawn_blocking(move || copy.now()).await;
-        let now = read.ok().and_then(Result::ok);
-        // First, since the agent had it, whatever else is known about it.
-        let is_new = match &now {
-            Some(now) => self.note(tokens_in(now)).await,
-            None => false,
-        };
-        // The agent can put the old one back before it ends.
-        if self.is_foreign {
-            return Verdict::Foreign;
-        }
-        if self.changes > MOST_CHANGES {
-            return Verdict::Restless;
-        }
-        let Some(now) = now else {
-            return Verdict::Broken;
-        };
-        if now == self.copy.login {
-            return Verdict::Ours;
-        }
-        let (Some(new), Some(old)) = (Tokens::read(&now), Tokens::read(&self.copy.login)) else {
-            self.changes += usize::from(is_new);
-            return if self.changes > MOST_CHANGES {
-                Verdict::Restless
-            } else if self.is_noted {
-                Verdict::Broken
-            } else {
-                Verdict::NoAnswer
-            };
-        };
-        if let Some((last, verdict, at)) = &self.last
-            && *last == new
-        {
-            let is_worth_it = is_last || at.elapsed() >= NEXT_TRY;
-            if *verdict != Verdict::NoAnswer || !is_worth_it {
-                return *verdict;
+        // That we couldn't look isn't the fault of the agent.
+        let now = read.unwrap_or_else(|_| Err(Errno::IO.into()));
+        let verdict = match &now {
+            Ok(now) => {
+                // First, since the agent had it, whatever else is known about it.
+                self.note(tokens_in(now)).await;
+                login::judge(now, &self.copy.given)
             }
-        } else if new == old {
-            return Verdict::Ours;
-        } else {
-            self.changes += 1;
-            if self.changes > MOST_CHANGES {
-                return Verdict::Restless;
+            Err(error) if is_passing(error) => {
+                // What it has can still be read later.
+                self.is_noted = false;
+                Some(Verdict::Broken)
             }
-        }
-        let verdict = if self.is_noted {
-            self.judge(&new, &old, now).await
-        } else {
-            // It may not count before that.
-            Verdict::NoAnswer
+            Err(error) if error.kind() == ErrorKind::NotFound => Some(Verdict::Broken),
+            // Such as a link, which the program follows.
+            Err(_) => Some(Verdict::Changed),
         };
-        self.last = Some((new, verdict, Instant::now()));
-        verdict
+        self.found = match (self.found, verdict) {
+            (Found::Changed, _) | (_, Some(Verdict::Changed)) | (Found::Unreadable, None) => {
+                Found::Changed
+            }
+            (Found::Nothing, None) => Found::Unreadable,
+            (_, Some(Verdict::Ours | Verdict::Broken)) => Found::Nothing,
+        };
+        if self.found == Found::Changed {
+            return Verdict::Changed;
+        }
+        verdict.unwrap_or(Verdict::Broken)
     }
 
-    /// Notes what the step has now, for the search in what it makes. Says whether any of it
-    /// is new.
-    async fn note(&mut self, now: LoginValues) -> bool {
-        let is_new = !now.are_all_among(&self.had);
-        if !is_new && self.is_noted {
-            return false;
+    /// Notes what the step has now, for the search in what it makes.
+    async fn note(&mut self, now: LoginValues) {
+        if now.are_all_among(&self.had) && self.is_noted {
+            return;
         }
         self.had = std::mem::take(&mut self.had).and(now);
         // An agent could plant a harmless word, and then no result would be shown any
-        // more. So what nobody has confirmed only counts for this work.
+        // more. So what didn't come from us only counts for this work.
         let (work, had) = (self.copy.work, self.had.clone());
         self.remember(|seen| seen.add_for(work, had.clone()));
-        let copy = self.copy.clone();
-        let noting = spawn_blocking(move || copy.had(&had)).await;
+        let folders = self.copy.folders.clone();
+        let noting = spawn_blocking(move || had::note(&folders, &work, &had)).await;
         let noted = noting.map_err(io::Error::other).flatten();
         if let Err(error) = &noted {
-            tracing::warn!("could not note a renewed login: {}", error.kind());
+            tracing::warn!("could not note the login of a step: {}", error.kind());
         }
         self.is_noted = noted.is_ok();
-        is_new
     }
 
-    async fn judge(&mut self, new: &Tokens, old: &Tokens, file: Vec<u8>) -> Verdict {
-        // Nobody could find it in a result later, or it would be in every one.
-        let (Some(access), Some(_)) = (leak::one(&new.access), leak::one(&new.refresh)) else {
-            return Verdict::Broken;
-        };
-        if new.is_half_of(old) {
-            return Verdict::Unclear;
-        }
-        match self.registry.owner(&new.access).await {
-            Owner::Is(account) if account.is_same_as(&self.copy.account) => {
-                self.remember(|seen| seen.add(access));
-                let copy = self.copy.clone();
-                let taking = spawn_blocking(move || copy.take_back(&file));
-                match taking.await {
-                    Ok(Ok((taken, login))) => {
-                        if taken == Taken::Yes {
-                            self.copy.login = login;
-                            self.is_renewed = true;
-                        }
-                        Verdict::Ours
-                    }
-                    _ => Verdict::NoAnswer,
-                }
+    /// Makes sure that the step has the login that counts.
+    pub(super) async fn hand_over(&mut self) {
+        let copy = self.copy.clone();
+        let handing = spawn_blocking(move || {
+            let now = copy.now()?;
+            // The agent can have changed it since the look, and can put the old one back before
+            // the next one.
+            match login::judge(&now, &copy.given) {
+                Some(Verdict::Ours) => {}
+                Some(Verdict::Changed) => return Ok(Handed::Changed(tokens_in(&now))),
+                Some(Verdict::Broken) | None => return Ok(Handed::Not),
             }
-            Owner::Is(_) => {
-                self.is_foreign = true;
-                Verdict::Foreign
+            // The program can have read the file before the last time, and have written it since.
+            let is_earlier = login::access(&now).as_ref() != copy.given.last();
+            if !is_earlier && !copy.is_outdated() {
+                return Ok(Handed::Not);
             }
-            Owner::Nobody => Verdict::Unclear,
-            Owner::NoAnswer => Verdict::NoAnswer,
+            let handed = copy.hand_over()?;
+            Ok(handed.map_or(Handed::Not, |(copy, logins)| {
+                Handed::Over(Box::new(copy), logins)
+            }))
+        });
+        match handing.await {
+            Ok(Ok(Handed::Changed(had))) => {
+                self.found = Found::Changed;
+                self.note(had).await;
+            }
+            Ok(Ok(Handed::Over(copy, logins))) => {
+                self.copy = *copy;
+                self.is_handed_over = true;
+                self.remember(|seen| seen.add(logins));
+            }
+            // The user has to log in again, and the next step says so.
+            Ok(Ok(Handed::Not) | Err(HomeError::NoLogin | HomeError::OtherAccount)) | Err(_) => {}
+            Ok(Err(_)) => tracing::warn!("could not give a step the newer login"),
         }
     }
 
     fn remember(&self, add: impl FnOnce(&mut Seen)) {
         add(&mut self.seen.lock().unwrap_or_else(PoisonError::into_inner));
     }
-}
-
-/// What came of the logins of steps that nobody ended.
-#[derive(Debug, Default)]
-pub(super) struct Settled {
-    /// What the user should know.
-    pub about: Option<About>,
-    /// Whether some still wait for the next time.
-    pub is_open: bool,
-}
-
-/// Takes back what steps have renewed that nobody ended, such as after a crash, and
-/// says what the user should know about it. If the service can't be asked, they wait
-/// for the next time.
-pub(super) async fn settle(
-    left: Vec<StepCopy>,
-    registry: &Arc<dyn Registry>,
-    seen: &Arc<Mutex<Seen>>,
-) -> Settled {
-    let mut settled = Settled::default();
-    for copy in left {
-        let (registry, seen) = (Arc::clone(registry), Arc::clone(seen));
-        let keeper = Keeper::new(copy, registry, seen, Duration::ZERO);
-        let finished = keeper.finish_with(Verdict::about_left).await;
-        settled.is_open |= finished.is_left;
-        if let Some(about) = finished.about {
-            settled.about = Some(about.or_more_urgent(settled.about));
-        }
-        if finished.verdict == Verdict::NoAnswer {
-            break;
-        }
-    }
-    settled
 }

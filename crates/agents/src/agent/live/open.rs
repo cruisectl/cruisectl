@@ -1,9 +1,8 @@
 //! Prepares an agent for a terminal: its home with a copy of the login, its task and its
-//! sandbox. The engine starts it, and gives the login back at the end.
+//! sandbox. The engine starts it, and ends the login at the end.
 
 use std::ffi::OsString;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use tokio::task::spawn_blocking;
@@ -11,14 +10,12 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::{LiveError, LiveJob, LiveStart, Places, live_start};
-use crate::agent::about::About;
 use crate::agent::agents::{Care, agent_of, check_terminal};
 use crate::agent::home::{
     Folders, HomeError, delete_unused, is_conversation_gone, login_command, needs,
 };
 use crate::agent::question::Answer;
 use crate::agent::refusal::Refusal;
-use crate::agent::run::with_left;
 use crate::agent::start::{add_variables, crashed, network_for};
 use crate::agent::{AgentPlace, Rights, Runner};
 use crate::ai::local::{LocalError, LocalModel, look_for_agent};
@@ -51,8 +48,8 @@ pub enum NotOpened {
 /// [`LiveLogin::finish`] in the end, also if the agent didn't start.
 #[async_trait]
 pub trait LiveLogin: Send {
-    /// Takes back what the program renews meanwhile. Ends with the reason if the agent
-    /// may not go on with its login, or without one when it is `over`. Don't drop it
+    /// Gives the agent the newer login if its own one is renewed. Ends with the reason if the
+    /// agent may not go on with its login, or without one when it is `over`. Don't drop it
     /// before.
     async fn watch(&mut self, over: &CancellationToken) -> Option<String>;
 
@@ -91,12 +88,15 @@ impl LiveAgents for Runner {
         let program = job.choice.program;
         let opened = self.open_live(place, job).await;
         opened.map_err(|refusal| match &refusal {
-            Refusal::Home(HomeError::NoLogin | HomeError::OtherAccount | HomeError::NoKey(_)) => {
-                NotOpened::NeedsLogin {
-                    why: refusal.to_string(),
-                    command: login_command(&self.data_dir, program),
-                }
-            }
+            Refusal::Home(
+                HomeError::NoLogin
+                | HomeError::OtherAccount
+                | HomeError::Ended
+                | HomeError::NoKey(_),
+            ) => NotOpened::NeedsLogin {
+                why: refusal.to_string(),
+                command: login_command(&self.data_dir, program),
+            },
             Refusal::Home(HomeError::Lost) => NotOpened::Failed(LOST.into()),
             _ => NotOpened::Failed(refusal.to_string()),
         })
@@ -135,11 +135,7 @@ impl Runner {
                 return Err(refusal);
             }
         };
-        let login = Login {
-            care,
-            about_left: Arc::clone(&self.about_left),
-            own,
-        };
+        let login = Login { care, own };
         let described = if self.has_lost(&job).await {
             Err(Refusal::Home(HomeError::Lost))
         } else {
@@ -243,8 +239,6 @@ pub(in crate::agent) fn unusable(error: &LiveError) -> Refusal {
 
 struct Login {
     care: Box<dyn Care>,
-    /// What is still to be told about the logins of others.
-    about_left: Arc<Mutex<Option<About>>>,
     own: OwnHome,
 }
 
@@ -281,8 +275,7 @@ impl LiveLogin for Login {
 
     async fn finish(self: Box<Self>) -> Option<String> {
         let finished = self.care.finish().await;
-        let text = finished.verdict.text(finished.was_renewed);
         self.own.delete_unused().await;
-        with_left(&self.about_left, text)
+        finished.verdict.text().map(Into::into)
     }
 }

@@ -15,7 +15,6 @@ use serde_json::{Value, json};
 use super::consent::consent;
 use super::hints::{done, elsewhere, failed, here, repo, runs_at};
 use super::*;
-use crate::agent::Logins;
 use crate::ai::Place;
 use crate::config::Config;
 use crate::domain::review::Said;
@@ -44,9 +43,7 @@ struct NoLogins;
 
 #[async_trait]
 impl AgentLogins for NoLogins {
-    async fn settle(&self) -> Logins {
-        Logins::default()
-    }
+    async fn settle(&self) {}
 }
 
 /// The guide of the repo, made up.

@@ -2,19 +2,18 @@
 
 use async_trait::async_trait;
 
-use crate::agent::{Logins, Runner};
+use crate::agent::Runner;
 
 #[async_trait]
 pub trait AgentLogins: Send + Sync {
-    /// Settles what is left, and says what the user should know. It can wait for a
-    /// service.
-    async fn settle(&self) -> Logins;
+    /// Notes and deletes what is left.
+    async fn settle(&self);
 }
 
 #[async_trait]
 impl AgentLogins for Runner {
-    async fn settle(&self) -> Logins {
-        self.settle_all_logins().await
+    async fn settle(&self) {
+        self.settle_all_logins().await;
     }
 }
 
