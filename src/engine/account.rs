@@ -682,4 +682,4 @@ impl Jira for Account {
 
 #[cfg(test)]
 #[path = "account_tests.rs"]
-mod tests;
+pub(super) mod tests;
