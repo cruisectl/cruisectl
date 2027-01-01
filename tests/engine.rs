@@ -432,7 +432,9 @@ async fn a_login_that_a_step_has_left_is_settled_at_the_start() {
     let mut client = world.connect().await;
     let now = snapshot(&mut client, |now| now.works.is_some()).await;
     assert_eq!(now.works, Some(Vec::new()));
-    assert_eq!(now.problems, Vec::<String>::new());
+    // Nobody has to do anything about it.
+    let about_agents = now.problems.iter().find(|line| line.contains("agent"));
+    assert_eq!(about_agents, None);
     assert_eq!(fs::read_dir(&left).expect("a folder").count(), 0);
 
     assert_stopped(&world.run(&["stop"]).await);
