@@ -157,6 +157,26 @@ fn a_title_can_stay_as_it_was() {
     assert!(!ui.shows("How to split shop"), "{}", ui.text());
 }
 
+#[test]
+fn a_title_can_be_clicked_and_pasted_into() {
+    let mut ui = form();
+    ui.keys("r");
+    let (x, y) = ui.place_of("Title > Send failed");
+    let before_failed = u16::try_from("Title > Send ".len()).expect("a column");
+    ui.mouse(LEFT, (x + before_failed, y));
+    ui.app.on_paste("all\n");
+    ui.keys(" ");
+    ui.key(ENTER);
+    // Without a title that is typed, there is nothing to paste into.
+    ui.app.on_paste("more");
+    let (_, change) = kept(&mut ui);
+
+    assert_eq!(
+        titles(&change),
+        ["Send all failed webhooks again", "Read the waiting time"]
+    );
+}
+
 /// A click on another row would give the typed title to that part.
 #[test]
 fn a_click_does_not_move_a_title_to_another_part() {

@@ -766,6 +766,32 @@ fn what_was_typed_can_be_corrected() {
     assert_eq!(guide.ask("Project", None).expect("answered"), "");
 }
 
+#[test]
+fn a_click_puts_the_cursor_into_an_answer() {
+    let acts = [
+        Act::Type("shp.com"),
+        Act::Click("p.com"),
+        Act::Type("o"),
+        key(ENTER),
+    ];
+    let person = Person::new(SMALL, acts);
+    assert_eq!(
+        person.guide().ask("Site", None).expect("answered"),
+        "shop.com"
+    );
+
+    let acts = [
+        Act::Click("Another folder"),
+        Act::Type("~/zq"),
+        Act::Click("zq"),
+        Act::Type("x"),
+        key(ENTER),
+    ];
+    let person = Person::new(SMALL, acts);
+    let ticked = person.guide().tick_or_name(&ticks(&repos()));
+    assert_eq!(ticked.expect("answered").named.as_deref(), Some("~/xzq"));
+}
+
 /// The answer of the last try is older.
 #[test]
 fn what_was_typed_goes_before_an_older_answer() {
