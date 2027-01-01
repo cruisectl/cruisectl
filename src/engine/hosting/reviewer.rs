@@ -28,6 +28,9 @@ pub(super) fn reviewer_of(
         [] => {}
         [only] => {
             let able = agent_of(config, repo, Some(only)).and_then(|agent| {
+                if let Some(why) = config.not_alone.get(&agent) {
+                    return Err(why.clone());
+                }
                 // If it lacks a model, the user hears that later.
                 if model_of(config, repo, &agent).is_ok() {
                     model_for(config, repo, story, &agent)?;
@@ -48,6 +51,7 @@ pub(super) fn reviewer_of(
     }
     let may_review = |agent: &&str| {
         *agent != writer
+            && !config.not_alone.contains_key(*agent)
             && agent_of(config, repo, Some(agent)).is_ok()
             && model_for(config, repo, story, agent).is_ok()
     };
@@ -84,6 +88,15 @@ mod tests {
 
     /// The reviewer for these folders of one repo. Those named `gone` are missing.
     fn reviewer(writer: &str, folders: &[(&str, &str)]) -> Result<String, String> {
+        reviewer_without(None, writer, folders)
+    }
+
+    /// The same on a computer where this program can't work by itself.
+    fn reviewer_without(
+        gone: Option<&str>,
+        writer: &str,
+        folders: &[(&str, &str)],
+    ) -> Result<String, String> {
         let home = tempfile::tempdir().expect("temp dir");
         let repos = folders.iter().map(|(folder, rest)| {
             if !folder.starts_with("gone") {
@@ -92,7 +105,9 @@ mod tests {
             format!("[[repos]]\npath = \"~/{folder}\"\ngithub = \"shop/pay\"\n{rest}\n")
         });
         let text: String = repos.collect();
-        let config = Config::parse(&text, Some(home.path())).expect("settings");
+        let mut config = Config::parse(&text, Some(home.path())).expect("settings");
+        let gone = gone.map(|program| (program.into(), "It can't work here.".into()));
+        config.not_alone.extend(gone);
         reviewer_of(&config, &config.repos[0], None, writer)
     }
 
@@ -137,6 +152,15 @@ mod tests {
         assert_eq!(reviewer("opencode", &[("pay", &same)]), Ok("claude".into()));
         let one_says_it = [("pay", BOTH), ("again", &*same)];
         assert_eq!(reviewer("claude", &one_says_it), Ok("claude".into()));
+    }
+
+    #[test]
+    fn a_program_that_can_not_work_on_this_computer_reviews_nothing() {
+        let without = |settings| reviewer_without(Some("opencode"), "claude", &[("pay", settings)]);
+        assert_eq!(without(BOTH), Ok("claude".into()));
+        let named = format!("{BOTH}\nreviewer = \"opencode\"");
+        let why = "It can't work here. Your settings name opencode as the \"reviewer\".";
+        assert_eq!(without(&named), Err(why.into()));
     }
 
     /// The one on GitHub reviews beside this one, never in place of it.

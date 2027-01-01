@@ -126,8 +126,8 @@ async fn long_tests_are_stopped_with_all_they_started() {
     }
     let stage = Stage::new();
     let begun = Instant::now();
-    let script = "(setsid sleep 1000 &); echo begun; exec sleep 1000";
-    let end = stage.test(script, Duration::from_secs(1)).await;
+    let script = format!("({DETACHED} &); echo begun; exec sleep 1000");
+    let end = stage.test(&script, Duration::from_secs(1)).await;
     assert_eq!((end.how, end.code), (TestStop::TimeUp, None));
     assert_eq!(end.output, "begun\n");
     assert!(begun.elapsed() < Duration::from_secs(9));
@@ -136,7 +136,7 @@ async fn long_tests_are_stopped_with_all_they_started() {
     let stop = CancellationToken::new();
     stop.cancel();
     let place = stage.place();
-    let end = stage.runner.run_test(&place, script, LONG, stop).await;
+    let end = stage.runner.run_test(&place, &script, LONG, stop).await;
     assert_eq!(end.map(|end| end.how), Ok(TestStop::Stopped));
 }
 
@@ -158,7 +158,7 @@ async fn only_the_end_of_much_output_is_kept() {
 /// user out of reach.
 #[tokio::test]
 async fn tests_can_talk_to_a_server_of_their_own() {
-    if !has_sandbox() || !std::path::Path::new("/usr/bin/python3").exists() {
+    if !has_bubblewrap() || !std::path::Path::new("/usr/bin/python3").exists() {
         return;
     }
     let script = r#"python3 - <<'END'
@@ -191,7 +191,7 @@ END"#;
 /// Otherwise an agent would look for the reason in the code.
 #[tokio::test]
 async fn closed_sockets_are_only_named_where_one_was_missing() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let stage = Stage::new();
@@ -217,7 +217,7 @@ async fn closed_sockets_are_only_named_where_one_was_missing() {
 
 #[tokio::test]
 async fn a_test_run_has_no_way_out() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let server = echo().await;
@@ -245,7 +245,7 @@ async fn a_test_run_has_no_way_out() {
 
 #[tokio::test]
 async fn tests_reach_a_server_they_started_themselves() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     // Perl is there wherever Git is.
@@ -263,7 +263,7 @@ async fn tests_reach_a_server_they_started_themselves() {
 
 #[tokio::test]
 async fn tests_reach_what_the_settings_name_and_say_what_they_miss() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let mut stage = Stage::new();

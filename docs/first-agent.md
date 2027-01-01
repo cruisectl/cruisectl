@@ -1,6 +1,6 @@
 # Your first issue with an agent
 
-From the install to a pull request that an agent has built. You need Linux, or [Windows with WSL 2](windows.md), a repo on GitHub, and an issue in Jira. Agents don't work for [issues on GitHub](github-issues.md) and [on macOS](macos.md#agents).
+From the install to a pull request that an agent has built. You need Linux, macOS or [Windows with WSL 2](windows.md), a repo on GitHub, and an issue in Jira. Agents don't work for [issues on GitHub](github-issues.md). [On macOS](macos.md#agents), only Claude Code can be one.
 
 cruisectl calls an issue a story.
 

@@ -18,8 +18,7 @@ pub enum LiveError {
     )]
     OnlyByItself(Program),
     #[error(
-        "On macOS, only Claude Code can work in a terminal of cruisectl so far. Choose it instead \
-         of {}.",
+        "On macOS, only Claude Code can be an agent of cruisectl so far. Choose it instead of {}.",
         .0.name()
     )]
     NotOnMacos(Program),

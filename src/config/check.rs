@@ -204,6 +204,7 @@ impl Checker<'_> {
             keys: keys.map_or_else(BTreeMap::new, |value| self.keys(value)),
             key_lines: keys.map_or_else(BTreeMap::new, |value| self.key_lines(value)),
             warnings: Vec::new(),
+            not_alone: BTreeMap::new(),
         }
     }
 

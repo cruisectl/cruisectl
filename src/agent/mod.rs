@@ -63,8 +63,8 @@ mod watch;
 mod words;
 
 pub use agents::{
-    agent_programs, check_model, check_program, check_terminal, goes_on_in_terminal, price_of,
-    receiver_of,
+    agent_programs, check_model, check_program, check_terminal, goes_on_in_terminal, not_alone,
+    price_of, receiver_of,
 };
 pub use app::{AppLog, AppStart, app_script};
 pub use ending::{AgentEnd, PriceOf};

@@ -1,21 +1,21 @@
 //! An agent that puts its login into what it makes.
 
-use super::super::had;
-use super::super::home::{Folders, open as open_home, prepare};
-use super::super::keeper::Keeper;
-use super::super::leak::LoginValues;
-use super::super::steps;
-use super::super::verdict::Verdict;
-use super::open_code::{BUILD, KEY, Open, open_job};
 use super::*;
 use crate::agent::agents::Care;
+use crate::agent::had;
+use crate::agent::home::{Folders, open as open_home, prepare};
+use crate::agent::keeper::Keeper;
+use crate::agent::leak::LoginValues;
+use crate::agent::steps;
+use crate::agent::tests::open_code::{BUILD, KEY, Open, open_job};
+use crate::agent::verdict::Verdict;
 use crate::ai::Program;
 use crate::pty::HomeLock;
 
 const SAID: &str = "The total now has the discount.";
 
 /// What nobody may see is nowhere in it.
-pub(super) fn is_refused(end: &AgentEnd, value: &str) {
+pub(in crate::agent::tests) fn is_refused(end: &AgentEnd, value: &str) {
     let (why, again) = failure(end);
     assert!(why.contains("your login for agents") && !again, "{why}");
     assert_eq!(end.words, "");
@@ -38,6 +38,9 @@ async fn an_answer_with_the_login_is_never_shown() {
     claude.play_only(&format!("cat >/dev/null; echo 'bad: {value}' >&2; exit 1"));
     is_refused(&claude.run(job()).await, &value);
 
+    if !has_bubblewrap() {
+        return;
+    }
     let open = Open::new();
     let lines = BUILD.replace(SAID, KEY);
     open.play_only(&format!("cat <<'LINES'\n{lines}\nLINES"));
@@ -63,7 +66,7 @@ async fn a_login_that_was_renewed_meanwhile_is_not_shown_either() {
 }
 
 /// As after a new start of the engine, which has forgotten all of them.
-pub(super) fn new_runner(stage: &Stage) -> Runner {
+pub(in crate::agent::tests) fn new_runner(stage: &Stage) -> Runner {
     Runner::new(&stage.data, stage.runner.env.clone())
 }
 
@@ -72,14 +75,14 @@ fn refresh_token(name: &str) -> String {
     a_token(name).replace("token", "fresh")
 }
 
-pub(super) fn knows(runner: &Runner, value: &str) -> bool {
+pub(in crate::agent::tests) fn knows(runner: &Runner, value: &str) -> bool {
     let logins = runner.logins_of(&WORK).expect("can be read");
     logins.are_in(format!("It is {value}!").as_bytes())
 }
 
 #[tokio::test]
 async fn a_new_engine_still_knows_the_logins_that_a_work_had() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let claude = Stage::playing(&renew(&a_login("renewed")));
@@ -294,7 +297,7 @@ async fn many_more_values_hide_no_login_of_a_step_that_was_cut_off() {
 /// Otherwise the user could do nothing: only the start of an agent takes a new login over.
 #[tokio::test]
 async fn a_work_can_be_searched_without_the_login_of_now() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let claude = Stage::playing("");
@@ -318,7 +321,7 @@ async fn a_work_can_be_searched_without_the_login_of_now() {
 /// Nobody may take silence for a no.
 #[tokio::test]
 async fn a_work_whose_notes_are_gone_can_not_be_searched() {
-    if !has_sandbox() {
+    if !has_bubblewrap() {
         return;
     }
     let claude = Stage::playing("");
