@@ -98,6 +98,7 @@ fn offer() -> AgentOffer {
         checks: RepoChecks::Planned,
         prepare: preparing(),
         has_servers: true,
+        opened: Some("Your network may reach the servers that it starts.".into()),
         idea: Some(idea),
     };
     AgentOffer {

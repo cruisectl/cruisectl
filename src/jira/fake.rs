@@ -61,6 +61,10 @@ impl Service for Data {
         Self::answer(self, seen)
     }
 
+    fn unlike(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.unlike)
+    }
+
     fn missing(route: &str) -> Reply {
         Reply::error(404, &format!("The fake has no answer to {route}."))
     }

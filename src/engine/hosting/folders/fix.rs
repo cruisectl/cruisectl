@@ -9,7 +9,7 @@ use super::beside::Beside;
 use super::failure::{failed, question};
 use super::fix_place::{FixPlace, NotDropped, all_in};
 use super::since_main::RemoteWaits;
-use super::{GitFolders, commit_of, untouched_since, without_stop};
+use super::{GitFolders, commit_of, quiet, untouched_since, without_stop};
 use crate::clean::clean;
 use crate::domain::Sha;
 use crate::domain::work::{WorkId, WorkPlace};
@@ -72,7 +72,7 @@ impl FixFolders for GitFolders {
         }
         if !steps.is_quiet(fix).await? {
             return Err(Failure {
-                why: STILL_RUNS.into(),
+                why: quiet::with_way_out(STILL_RUNS),
                 again: true,
             });
         }

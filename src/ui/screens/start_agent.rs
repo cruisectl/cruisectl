@@ -20,7 +20,9 @@ pub(in crate::ui) use self::told::Told;
 use super::post::Area;
 use super::words::how_tests_ended;
 use crate::clean::in_one_line;
-use crate::domain::work::{CLOSED_SOCKETS, HandOver, OwnWords, SeenTests, TestsEnd};
+use crate::domain::work::{
+    CLOSED_LOCALHOST, CLOSED_SOCKETS, HandOver, OwnWords, SeenTests, TestsEnd,
+};
 use crate::domain::{
     Action, AgentKind, AgentOffer, AgentRepo, AgentStart, AgentYes, RepoChecks, Snapshot, Story,
 };
@@ -763,8 +765,9 @@ fn unprepared(run: &SeenTests) -> String {
              your settings.",
         );
     }
-    let is_socket = |text: &String| text == CLOSED_SOCKETS;
-    let (sockets, mut blocked): (Vec<_>, Vec<_>) = run.blocked.iter().cloned().partition(is_socket);
+    let is_sentence = |text: &String| [CLOSED_SOCKETS, CLOSED_LOCALHOST].contains(&&**text);
+    let blocked = run.blocked.iter().cloned();
+    let (sentences, mut blocked): (Vec<_>, Vec<_>) = blocked.partition(is_sentence);
     if !blocked.is_empty() {
         let more = blocked.len().saturating_sub(MOST_BLOCKED);
         blocked.truncate(MOST_BLOCKED);
@@ -777,7 +780,7 @@ fn unprepared(run: &SeenTests) -> String {
             ". If it needs a server, add it to \"package_servers\" in your settings.",
         ]);
     }
-    for sentence in sockets {
+    for sentence in sentences {
         text.extend([" ", &sentence, "."]);
     }
     text

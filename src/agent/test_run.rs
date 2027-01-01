@@ -12,7 +12,7 @@ use super::watch::Limit;
 use super::words::readable;
 use super::{AgentPlace, Runner};
 use crate::domain::proof::Written;
-use crate::domain::work::{CLOSED_SOCKETS, OutOfMemory};
+use crate::domain::work::{CLOSED_LOCALHOST, CLOSED_SOCKETS, OutOfMemory};
 use crate::pty::{Access, Tail};
 
 /// How much of the end of the output is kept, in bytes.
@@ -20,6 +20,8 @@ const MOST_OUTPUT: usize = 64 * 1024;
 /// How a program names the answer of the sandbox to a Unix socket if there are none, in small
 /// letters. Go writes them so, and C begins with a capital one.
 const NO_SOCKET: [&str; 2] = ["address family not supported", "eafnosupport"];
+/// The same for what the sandbox of macOS says to a server at `localhost`, among others.
+const REFUSED: [&str; 2] = ["operation not permitted", "eperm"];
 
 /// How a run of tests came to its end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,11 +123,12 @@ impl Runner {
         let mut lines = Lines::default();
         let mut names = Names::default();
         let mut output = Tail::new(MOST_OUTPUT);
-        let mut lacks_socket = false;
+        let (mut lacks_socket, mut was_refused) = (false, false);
         let mut read = |line: Vec<u8>| {
             let line = String::from_utf8_lossy(&line);
             let small = line.to_ascii_lowercase();
             lacks_socket |= NO_SOCKET.iter().any(|text| small.contains(text));
+            was_refused |= REFUSED.iter().any(|text| small.contains(text));
             names.add(&line);
         };
         let followed = follow(&piped, &mut watch, &stop, |piece, _| {
@@ -155,6 +158,9 @@ impl Runner {
         let mut blocked = piped.blocked();
         if lacks_socket && code != Some(0) && !piped.has_sockets() {
             blocked.push(CLOSED_SOCKETS.into());
+        }
+        if was_refused && code != Some(0) && cfg!(target_os = "macos") {
+            blocked.push(CLOSED_LOCALHOST.into());
         }
         Ok(TestEnd {
             how,

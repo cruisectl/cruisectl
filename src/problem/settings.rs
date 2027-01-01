@@ -83,6 +83,7 @@ fn about(config: &Config) -> Part {
         keys,
         key_lines: _,
         warnings,
+        not_alone: _,
     } = config;
     let mut part = Part::new(TITLE);
     part.say("Jira", about_jira(jira.as_ref()));

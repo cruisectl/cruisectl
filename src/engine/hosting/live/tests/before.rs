@@ -135,7 +135,7 @@ async fn the_form_begins_with_the_only_agent_that_can_start_on_macos() {
     assert_eq!(ids(&repo), ["claude", "opencode"]);
     assert_eq!(repo.agents[0].why_not, None);
     let why = repo.agents[1].why_not.as_deref().expect("a reason");
-    assert!(why.contains("only Claude Code can work"), "{why}");
+    assert!(why.contains("only Claude Code can be"), "{why}");
 }
 
 #[tokio::test]

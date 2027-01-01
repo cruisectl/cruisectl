@@ -2,7 +2,7 @@
 //! so that a slow deletion from before never hits it.
 
 use std::fs::{self, DirBuilder};
-use std::io;
+use std::io::{self, ErrorKind};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -16,8 +16,9 @@ use crate::engine::create::on_disk;
 use crate::engine::works::Failure;
 use crate::git::delete_folder;
 use crate::paths::create_private_dir;
+use crate::pty::wake_left;
 
-const TEMP: &str = "agent-temp";
+pub(super) const TEMP: &str = "agent-temp";
 /// Between the engine and the step in a name.
 const BETWEEN: char = '~';
 /// How long each of the two is. A test can make a socket in the folder, and the whole path
@@ -119,6 +120,7 @@ impl Temps {
             let Ok(root) = root.canonicalize() else {
                 return Ok(());
             };
+            wake_left(&root)?;
             for entry in fs::read_dir(&root)? {
                 let entry = entry?;
                 let folder = root.join(entry.file_name());
@@ -156,7 +158,8 @@ fn engine_of(folder: &Path) -> Option<&str> {
 
 /// A program that nobody could end can still use it. Then the next start tries again.
 fn delete_if_quiet(folder: &Path) -> io::Result<()> {
-    if is_quiet(folder)? {
+    let temps = folder.parent().ok_or(ErrorKind::InvalidInput)?;
+    if is_quiet(folder, temps)? {
         delete_folder(folder)?;
     }
     Ok(())

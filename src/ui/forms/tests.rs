@@ -1,7 +1,9 @@
 use super::probe::pr;
 use super::*;
 use crate::domain::fixtures::{self, key, run, snapshot};
-use crate::domain::{Check, Need, Pr, Sha};
+use crate::domain::folder_changes::FolderOwner;
+use crate::domain::{BoardKind, Check, Need, Pr, Sha};
+use crate::ui::entries::entries;
 
 const RUN: u64 = 7;
 
@@ -67,6 +69,36 @@ fn a_key_belongs_to_the_tab_where_it_is_pressed() {
             expected,
             "{cmd:?} {tab:?}"
         );
+    }
+}
+
+/// Else a hint would leave out what its key does.
+#[test]
+fn no_other_command_says_anything() {
+    let folder = Place {
+        folder: Some(review::SeenFolder {
+            owner: FolderOwner::Session(uuid::Uuid::nil()),
+            branch: None,
+            why_no_code: "",
+        }),
+        ..at(Tab::Changes)
+    };
+    let places = Tab::ALL.map(at).into_iter().chain([folder]);
+    for place in places {
+        for entry in entries(BoardKind::Sprints) {
+            let says = match wanted(entry.cmd, &place, &snapshot()) {
+                // It has the same name everywhere.
+                Some(Wanted::Review(_, wish, _)) => wish != review::Wish::SendToTeam,
+                Some(Wanted::Text(..) | Wanted::FolderNote(..)) => true,
+                _ => false,
+            };
+            assert!(
+                !says || can_say(entry.cmd),
+                "{:?} {:?}",
+                entry.cmd,
+                place.tab
+            );
+        }
     }
 }
 

@@ -53,8 +53,10 @@ mod home;
 mod leftovers;
 mod memory;
 mod network;
+mod noted;
 mod output;
 mod own_git;
+mod own_home;
 mod own_sockets;
 mod piped;
 mod places;
@@ -94,6 +96,9 @@ pub use network::made_up as network_made_up;
 pub use network::{FIRST_LOCAL_PORT, LocalModel, Network, PROXY_PORT, is_host, open_network};
 #[cfg(test)]
 pub(crate) use network::{Internet, tests as network_tests};
+#[cfg(any(test, feature = "testing"))]
+pub use noted::note_agent;
+pub use noted::{may_run, wake_left};
 #[cfg(any(test, feature = "testing"))]
 pub use own_sockets::COMMAND as OWN_SOCKETS;
 #[cfg(any(test, feature = "testing"))]

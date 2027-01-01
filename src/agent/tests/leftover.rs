@@ -1,12 +1,12 @@
 //! Logins of steps that nobody ended, and what can go wrong with their files.
 
-use super::super::about::About;
-use super::super::copy::StepCopy;
-use super::super::home::prepare;
-use super::super::keeper::{Keeper, settle};
-use super::super::verdict::Verdict;
 use super::*;
+use crate::agent::about::About;
 use crate::agent::agents::Care;
+use crate::agent::copy::StepCopy;
+use crate::agent::home::prepare;
+use crate::agent::keeper::{Keeper, settle};
+use crate::agent::verdict::Verdict;
 use crate::ai::Program;
 
 impl Stage {

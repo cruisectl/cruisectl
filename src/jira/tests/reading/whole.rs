@@ -281,6 +281,7 @@ async fn very_long_comments_leave_out_the_older_ones() {
 #[tokio::test(start_paused = true)]
 async fn odd_parts_do_not_hide_the_rest() {
     let mut data = Data::scrum();
+    data.is_strange = true;
     data.set(1, "description", json!(7));
     data.set(1, "subtasks", json!("none"));
     data.set(

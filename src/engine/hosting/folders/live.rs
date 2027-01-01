@@ -12,7 +12,7 @@ use super::beside::Beside;
 use super::failure::without_work;
 use super::prepare::variables;
 use super::push::{NotPushed, SayPushStep};
-use super::{GitFolders, failed, is_folder_quiet, main_of, question, sha, without_stop};
+use super::{GitFolders, failed, main_of, question, quiet, sha, without_stop};
 use crate::agent::AgentPlace;
 use crate::clean::{clean, cut_after};
 use crate::config::{Prepare, RepoConfig};
@@ -297,9 +297,9 @@ impl LiveFolders for GitFolders {
 
     async fn take_over(&self, work: &WorkPlace) -> Result<Option<String>, Failure> {
         let (folders, folder) = GitFolders::open(self, work).await?;
-        if !is_folder_quiet(&folder).await? {
+        if !self.is_folder_quiet(&folder).await? {
             return Err(Failure {
-                why: "One of its programs still runs".into(),
+                why: quiet::with_way_out("One of its programs still runs"),
                 again: true,
             });
         }
@@ -369,12 +369,9 @@ impl GitFolders {
             Some((folder, news)) => (folders, folder, news),
             None => self.make_or_adopt(work, fresh, aside).await?,
         };
-        if !is_folder_quiet(&folder).await? {
+        if !self.is_folder_quiet(&folder).await? {
             return Err(Failure {
-                why: format!(
-                    "A program from earlier still runs in the work folder {}",
-                    folder.path().display()
-                ),
+                why: quiet::still_runs(folder.path().display()),
                 again: true,
             }
             .into());

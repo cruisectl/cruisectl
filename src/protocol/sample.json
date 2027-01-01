@@ -24063,6 +24063,7 @@
                     }
                   },
                   "name": "shop/pay",
+                  "opened": "Your network may reach the servers that it starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
@@ -24104,6 +24105,7 @@
                     "Unread": "You're offline."
                   },
                   "name": "shop/pay",
+                  "opened": "Your network may reach the servers that it starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
@@ -24138,6 +24140,7 @@
                     }
                   },
                   "name": "shop/pay",
+                  "opened": "Your network may reach the servers that it starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
@@ -24275,6 +24278,7 @@
                     }
                   },
                   "name": "shop/pay",
+                  "opened": "Your network may reach the servers that it starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
@@ -24316,6 +24320,7 @@
                     "Unread": "You're offline."
                   },
                   "name": "shop/pay",
+                  "opened": "Your network may reach the servers that it starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
@@ -24350,6 +24355,7 @@
                     }
                   },
                   "name": "shop/pay",
+                  "opened": "Your network may reach the servers that it starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [

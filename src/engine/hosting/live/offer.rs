@@ -5,7 +5,7 @@ use super::Live;
 use super::order::{Listed, RepoOrder};
 use super::prepare::preparing;
 use crate::agent::live::{Brief, INSTRUCTIONS, LiveError};
-use crate::agent::{check_model, check_terminal};
+use crate::agent::{StepRunner, check_model, check_terminal};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, MissingFolder, RepoConfig};
@@ -25,6 +25,7 @@ use crate::engine::hosting::requests::{
 };
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
+use crate::pty::Network;
 
 const OTHER_ACCOUNT: &str =
     "The account changed, so no agent has started. Look at the story again first.";
@@ -118,9 +119,15 @@ impl Engine {
         for repo in &mut repos {
             // Also one whose folder is missing.
             repo.asks_copilot &= !stays_here(&config, key);
-            if let Err(why) = host.runner.works_alone() {
-                for agent in &mut repo.agents {
-                    agent.by_itself = Err(format!("{why}."));
+            for agent in &mut repo.agents {
+                if let Ok(alone) = &agent.by_itself
+                    && let Err(why) = work_alone(
+                        &*host.runner,
+                        [&agent.id, &alone.reviewer.id],
+                        repo.prepare.tries_app,
+                    )
+                {
+                    agent.by_itself = Err(why);
                 }
             }
         }
@@ -334,6 +341,7 @@ fn without_folder(name: &str, why: String) -> AgentRepo {
         checks: RepoChecks::Planned,
         prepare: Preparing::default(),
         has_servers: true,
+        opened: None,
         idea: None,
     }
 }
@@ -370,8 +378,16 @@ fn offer_of_repo(
         checks: repo_checks(config, name),
         prepare: Preparing::default(),
         has_servers: !repo.network.hosts.is_empty(),
+        opened: opened(&repo.network, cfg!(target_os = "macos")),
         idea: None,
     }
+}
+
+/// On Linux, `localhost` in the sandbox is always its own.
+fn opened(network: &Network, is_macos: bool) -> Option<String> {
+    let warning = "Your network may reach the servers that it starts. It reaches all servers on \
+                   your Mac, because \"localhost_on_macos\" is on for this repo.";
+    (network.open_localhost && is_macos).then(|| warning.into())
 }
 
 /// Why the first of these agents isn't the one that the settings name. If it can't start either,
@@ -444,6 +460,17 @@ fn alone(config: &Config, repo: &RepoConfig, story: &StoryKey, id: &str) -> Resu
         model: model_for(config, repo, Some(story), id)?,
         reviewer: review_after(config, repo, story, id)?,
     })
+}
+
+/// Why these agents can't work by themselves on this computer. `tries_app` is whether the repo has
+/// an app for them.
+pub(crate) fn work_alone(
+    runner: &dyn StepRunner,
+    ids: [&str; 2],
+    tries_app: bool,
+) -> Result<(), String> {
+    let mut programs = ids.into_iter().filter_map(program);
+    programs.try_for_each(|program| runner.works_alone(program, tries_app))
 }
 
 pub(super) fn program(id: &str) -> Option<Program> {
@@ -541,5 +568,17 @@ mod tests {
             .err()
             .expect("it is too long");
         assert!(why.contains("too long for an agent"), "{why}");
+    }
+
+    #[test]
+    fn only_an_open_localhost_on_macos_is_told() {
+        let network = |open_localhost| Network {
+            open_localhost,
+            ..Network::default()
+        };
+        let told = opened(&network(true), true).expect("a warning");
+        assert!(told.contains("Your network") && told.contains("all servers on your Mac"));
+        assert_eq!(opened(&network(false), true), None);
+        assert_eq!(opened(&network(true), false), None);
     }
 }

@@ -81,6 +81,7 @@ impl Engine {
             checks: RepoChecks::Planned,
             prepare: Preparing::default(),
             has_servers: false,
+            opened: None,
             idea: None,
         };
         let mut names: Vec<_> = {

@@ -77,6 +77,7 @@ impl AgentSheet {
     pub(super) fn about_agent(&self, detail: Detail) -> Vec<String> {
         let both = self.notes();
         let mut texts: Vec<String> = Vec::new();
+        texts.extend(self.opened(detail));
         texts.extend(self.since_main(detail));
         texts.extend(self.passed_over(detail));
         for (at, noted) in both.iter().enumerate() {
@@ -108,6 +109,15 @@ impl AgentSheet {
             texts.push(NO_WAY_BACK.into());
         }
         texts
+    }
+
+    /// The user agrees to this, so some of it is there in each window.
+    fn opened(&self, detail: Detail) -> Option<String> {
+        let told = clean(self.repo()?.opened.as_deref()?);
+        match detail {
+            Detail::Whole => Some(told),
+            Detail::Short | Detail::Needs | Detail::Nothing => Some(first_sentence(&told).into()),
+        }
     }
 
     /// An agent that works by itself always begins a new branch, or asks.

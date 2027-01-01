@@ -10,7 +10,8 @@ use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
 use super::about::About;
-use super::agents::{Step, agent_of};
+use super::agents::{Step, agent_of, check_system};
+use super::app;
 use super::company;
 use super::disks::{Room, room};
 use super::follow::{Cut, Followed, follow};
@@ -36,10 +37,6 @@ type Start = Arc<dyn Fn(Launch, Vec<u8>) -> Result<Piped, StartError> + Send + S
 
 /// See [`pty::most_memory`].
 type MostMemory = Arc<dyn Fn(&[(String, String)], Option<u64>, bool) -> Option<u64> + Send + Sync>;
-
-/// Without the end, as other reasons.
-const ONLY_IN_A_TERMINAL: &str =
-    "On macOS, agents don't work by themselves yet. Start one in a terminal instead";
 
 /// Runs agents, and the tests of a repo. There is no way to do it without the
 /// sandbox. At most one step of a conversation may run at a time.
@@ -180,6 +177,12 @@ impl Runner {
         }
     }
 
+    fn step_for(&self, job: &StepJob, place: &AgentPlace) -> Result<Box<dyn Step>, String> {
+        let why = self.works_alone(job.choice.program, job.rights == Rights::Try);
+        why.map_err(|why| why.trim_end_matches('.').to_string())?;
+        step_for(job, place)
+    }
+
     fn login_command(&self, job: &StepJob) -> String {
         login_command(&self.data_dir, job.choice.program)
     }
@@ -191,12 +194,10 @@ impl StepRunner for Runner {
         Self::why_company_stops(self, program).await
     }
 
-    fn works_alone(&self) -> Result<(), String> {
-        if cfg!(target_os = "macos") {
-            Err(ONLY_IN_A_TERMINAL.into())
-        } else {
-            Ok(())
-        }
+    fn works_alone(&self, program: ai::Program, tries_app: bool) -> Result<(), String> {
+        let is_macos = cfg!(target_os = "macos");
+        check_system(is_macos, program).map_err(|error| error.to_string())?;
+        app::check_system(is_macos, tries_app)
     }
 
     async fn run(
@@ -211,7 +212,7 @@ impl StepRunner for Runner {
             return AgentEnd::only(StepEnd::Stopped);
         }
         let (ref place, job) = self.with_memory_rule(place, job).await;
-        let step = match self.works_alone().and_then(|()| step_for(&job, place)) {
+        let step = match self.step_for(&job, place) {
             Ok(step) => step,
             Err(why) => return AgentEnd::only(StepEnd::Failed { why, again: false }),
         };

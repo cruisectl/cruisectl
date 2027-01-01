@@ -9,7 +9,7 @@ use tokio::time::timeout;
 
 use super::Host;
 use super::branches::{UntoldInBranch, start_of_branches};
-use super::live::{SAVED, preparing};
+use super::live::{SAVED, preparing, work_alone};
 use super::reviewer::review_after;
 use super::settings::copilot_effort;
 use super::sources::{hides_key, tells_everybody};
@@ -134,13 +134,13 @@ impl Engine {
 
     async fn hand_over(&self, host: &Host, order: HandOver) -> Result<String, String> {
         self.starts_agents()?;
-        host.runner.works_alone().map_err(|why| why + ".")?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;
         let model = model_for(&config, repo, Some(&order.story), &agent)?;
         // It comes only after the push, which is too late to hear that it can't work.
         let reviewer = review_after(&config, repo, &order.story, &agent)?;
+        work_alone(&*host.runner, [&agent, &reviewer.id], repo.app.is_some())?;
         let name = name_of(&config, &order.repo).to_owned();
         let untold = host.untold(&config, &name, self.hides_story(&config, &name).await);
         let words = order.words.as_ref().map_or("", OwnWords::as_str);

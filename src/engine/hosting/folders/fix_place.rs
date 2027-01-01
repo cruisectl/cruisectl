@@ -12,6 +12,7 @@ use std::{fmt, fs};
 
 use uuid::Uuid;
 
+use super::temp::TEMP;
 use super::{quiet, without_stop};
 use crate::domain::work::WorkId;
 use crate::engine::create::on_disk;
@@ -58,10 +59,10 @@ impl From<io::Error> for NotDropped {
 impl fmt::Display for NotDropped {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InUse => f.write_str(
+            Self::InUse => f.write_str(&quiet::with_way_out(
                 "The agent of this fix still runs, or a terminal is open in its folder. Close it \
                  first",
-            ),
+            )),
             Self::Mounted => {
                 f.write_str("Something is mounted in the folder of this fix. Unmount it first")
             }
@@ -194,7 +195,12 @@ fn check(path: &Path) -> Result<(), NotDropped> {
     if quiet::has_mount(path)? {
         return Err(NotDropped::Mounted);
     }
-    if !quiet::is_quiet_within(path)? || quiet::has_visitor(path)? {
+    // Both are in the folder with all data.
+    let data_dir = path
+        .ancestors()
+        .nth(2)
+        .ok_or_else(|| io::Error::from(ErrorKind::InvalidInput))?;
+    if !quiet::is_quiet_within(path, &data_dir.join(TEMP))? || quiet::has_visitor(path)? {
         return Err(NotDropped::InUse);
     }
     Ok(())

@@ -557,14 +557,13 @@ impl App {
             .filter(|row| row.cmd != Cmd::Open || row.name_here.is_some())
             .collect();
         rows.sort_by_key(|row| order(row.cmd, None, &offers));
-        let rows = rows.into_iter().map(|row| help::Row {
-            keys: row.shown_key(),
+        let rows = rows.into_iter().map(|row| {
             // Without a key, nobody could be told to press it.
-            target: match row.commands.first() {
+            let target = match row.commands.first() {
                 Some(name) if row.keys.is_empty() => Target::Typed(name),
                 _ => Target::Cmd(row.cmd),
-            },
-            what: row.text,
+            };
+            help::Row::new(row.shown_key(), row.text, target)
         });
         rows.collect()
     }

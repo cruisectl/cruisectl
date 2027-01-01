@@ -24,6 +24,18 @@ const MOST_OUTPUT: usize = 64 * 1024;
 /// The script holds its own limit. This is for one that hangs.
 const SPARE: Duration = Duration::from_secs(30);
 
+const NOT_ON_MACOS: &str = "On macOS, cruisectl can't start an app to try it yet. The settings of \
+    this repo name one with \"start\", so no agent works there by itself.";
+
+/// Why no app can be tried on this computer. The script finds what the app has started in what
+/// only Linux tells.
+pub(super) fn check_system(is_macos: bool, tries_app: bool) -> Result<(), String> {
+    if is_macos && tries_app {
+        return Err(NOT_ON_MACOS.into());
+    }
+    Ok(())
+}
+
 /// How the first start of an app went. It doesn't run any more.
 ///
 /// It has no `Debug`, because all text in it comes from the code of the repo.
@@ -96,6 +108,7 @@ impl Runner {
         app: &AppSettings,
         stop: CancellationToken,
     ) -> Result<AppStart, String> {
+        check_system(cfg!(target_os = "macos"), true)?;
         if stop.is_cancelled() {
             return Ok(AppStart::Stopped);
         }

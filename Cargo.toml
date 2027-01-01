@@ -34,6 +34,7 @@ include = [
     "!/src/github/living.rs",
     "!/src/github/made_up.rs",
     "!/src/github/world.rs",
+    "!/src/http/fake/**",
     "!/src/jira/fake/**",
     "!/src/pty/network/made_up.rs",
     "!/src/pty/played_helper.rs",

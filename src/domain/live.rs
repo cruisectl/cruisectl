@@ -125,6 +125,8 @@ pub struct AgentRepo {
     pub prepare: Preparing,
     /// Whether the settings name servers that a setup may load packages from.
     pub has_servers: bool,
+    /// What is open to more than this agent, if the settings open that.
+    pub opened: Option<String>,
     /// The setup that the repo suggests, if the user should say something to it.
     pub idea: Option<SetupIdea>,
 }
