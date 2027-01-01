@@ -186,6 +186,24 @@ async fn a_login_that_can_not_be_noted_is_noted_later() {
     }
 }
 
+/// Otherwise nobody would hear of it.
+#[tokio::test]
+async fn a_newer_login_takes_the_place_of_no_strange_one() {
+    for is_newer in [true, false] {
+        let stage = Stage::new();
+        let (mut keeper, file, _lock) = step(&stage);
+        assert_eq!(keeper.look().await, Verdict::Ours);
+        // Right after the look.
+        write(&file, &a_login("strange"));
+        if is_newer {
+            write(&stage.login(), &a_login("renewed"));
+        }
+        keeper.hand_over().await;
+        assert_eq!(keeper.look().await, Verdict::Changed);
+        assert!(knows(&new_runner(&stage), &a_token("strange")));
+    }
+}
+
 /// As if the engine had crashed right after that.
 #[tokio::test]
 async fn a_newer_login_is_noted_before_the_step_has_it() {

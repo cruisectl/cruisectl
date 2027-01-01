@@ -158,12 +158,16 @@ impl Keeper {
         }
     }
 
-    async fn hand_over(&mut self) {
+    pub(super) async fn hand_over(&mut self) {
         let copy = self.copy.clone();
         let handing = spawn_blocking(move || {
+            let now = copy.now()?;
+            // The agent can have changed it since the look, and the next one has to see that.
+            if login::judge(&now, &copy.given) != Verdict::Ours {
+                return Ok(None);
+            }
             // The program can have read the file before the last time, and have written it since.
-            let has = copy.now().ok().and_then(|now| login::access(&now));
-            let is_earlier = has.is_some() && has.as_ref() != copy.given.last();
+            let is_earlier = login::access(&now).as_ref() != copy.given.last();
             if is_earlier || copy.is_outdated() {
                 copy.hand_over()
             } else {
