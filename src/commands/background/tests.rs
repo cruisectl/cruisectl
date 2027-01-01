@@ -12,8 +12,8 @@ use crate::cli::{Cli, Command};
 use crate::domain::fixtures::{running, session, snapshot, work};
 use crate::domain::work::{Hold, Phase, Step, WorkView};
 use crate::domain::{Session, SessionState, Shell, Snapshot};
-use crate::engine::lock::Lock;
 use crate::protocol::{PROTOCOL, ToEngine, read_frame, write_frame};
+use crate::running_engine::lock::Lock;
 
 /// Takes one client and returns what it says after hello.
 fn engine(world: &World, busy: usize) -> JoinHandle<Option<ToEngine>> {

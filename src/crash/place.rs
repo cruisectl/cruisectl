@@ -92,7 +92,8 @@ fn has_usual_signs(file: &str) -> bool {
 /// registry. The log can have lines of other versions, so any version counts.
 fn in_our_package(file: &str) -> Option<&str> {
     let (package, path) = file.split_once('/')?;
-    let version = package.strip_prefix(concat!(env!("CARGO_PKG_NAME"), "-"))?;
+    // Not the name of the crate that this file is in, which is only a part of the package.
+    let version = package.strip_prefix("cruisectl-")?;
     // The name of another package can go on with a number too, as in `name-2-1.0.0`.
     is_version(version).then_some(path)
 }

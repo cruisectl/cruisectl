@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 /// Calls this with the name and the code of each file, without those of tests.
 pub fn each(mut look: impl FnMut(&str, &str)) {
-    let ui = concat!(env!("CARGO_MANIFEST_DIR"), "/src/ui");
+    let ui = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/ui");
     let mut folders = vec![PathBuf::from(ui)];
     let mut looked_at = 0;
     while let Some(folder) = folders.pop() {

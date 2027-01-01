@@ -471,7 +471,7 @@ fn a_panic_is_reported_without_its_message() {
     let (end, me) = (Mutex::new(end), thread::current().id());
     let original = panic::take_hook();
 
-    on_panic(" --profile work".into(), move |text, _| {
+    on_panic(" --profile work".into(), "0.1.0", move |text, _| {
         // Tests in other threads may panic as well.
         if thread::current().id() == me {
             end.lock().expect("lock").send(text).expect("send");
@@ -586,7 +586,7 @@ mod crashes {
     #[test]
     #[ignore = "started by a test below, in a process of its own"]
     fn while_the_first_is_kept() {
-        on_panic(String::new(), |text, _| {
+        on_panic(String::new(), "0.1.0", |text, _| {
             end_after_crash(text, || panic!("made up"));
         });
         panic!("made up");
@@ -595,7 +595,7 @@ mod crashes {
     #[test]
     #[ignore = "started by a test below, in a process of its own"]
     fn in_two_threads_at_once() {
-        on_panic(String::new(), |text, crash| {
+        on_panic(String::new(), "0.1.0", |text, crash| {
             let place = crash.place.unwrap_or_default();
             end_after_crash(text, move || {
                 say(&format!("kept {place}."));

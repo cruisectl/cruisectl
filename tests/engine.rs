@@ -4,6 +4,8 @@
 mod finding;
 #[path = "engine/going_back.rs"]
 mod going_back;
+#[path = "engine/held_keys.rs"]
+mod held_keys;
 #[path = "engine/keys.rs"]
 mod keys;
 #[path = "shared/places.rs"]

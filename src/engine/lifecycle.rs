@@ -11,7 +11,6 @@ use rustix::process::Signal;
 use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
 
-use super::lock::{Lock, LockError};
 use super::log::{self, CRASH, ENGINE, STARTED};
 use super::notify::{Desktop, Speaker};
 use super::open_file::CodeFiles;
@@ -27,6 +26,7 @@ use crate::files::remove_if_there;
 use crate::paths::{Paths, Profile, SocketTooLong};
 use crate::ports::Ports;
 use crate::pty::clear_leftovers;
+use crate::running_engine::lock::{Lock, LockError};
 use crate::secrets::{Hidden, encoded_forms, from_env};
 use crate::service::Service;
 use crate::store::{CommentsOfPr, Store, StoreError, WayBack};

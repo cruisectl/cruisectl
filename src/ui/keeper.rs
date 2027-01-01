@@ -67,8 +67,9 @@ impl Keeper {
     }
 
     /// Writes in another way than to a file.
-    #[cfg(test)]
-    pub(crate) fn with(
+    #[cfg(any(test, feature = "testing"))]
+    #[doc(hidden)]
+    pub fn with(
         write: impl FnMut(&str) -> io::Result<()> + Send + 'static,
         inputs: Sender,
     ) -> Self {

@@ -7,7 +7,7 @@ rust_version := `sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml`
 # To compile all tests takes more memory than GitHub's machines have. Without debug data
 # for the program itself it takes less, but a backtrace there lacks its line numbers. All
 # recipes with tests share this, or the next one would compile the program once more.
-test_build := if env("CI", "") == "" { "" } else { "--config profile.dev.package.cruisectl.debug=0 --config profile.dev.package.cruisectl-domain.debug=0 --config profile.dev.package.cruisectl-services.debug=0" }
+test_build := if env("CI", "") == "" { "" } else { "--config profile.dev.package.cruisectl.debug=0 --config profile.dev.package.cruisectl-domain.debug=0 --config profile.dev.package.cruisectl-services.debug=0 --config profile.dev.package.cruisectl-window.debug=0" }
 
 # Without `--workspace` the report leaves out the inner crates, and says nothing.
 coverage_rules := "--workspace --fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$'"
@@ -139,7 +139,11 @@ unused:
     # All of the code is one crate there, so that needs the libraries of all crates.
     rm "$copy/Cargo.toml" "$copy/Cargo.lock"
     cp Cargo.lock "$copy"
-    libraries() { sed -n '/^\[dependencies\]$/,/^\[/p' | grep '^[a-z]' | grep -v ' path = '; }
+    # Some libraries are only for one system.
+    system=linux
+    [ "$(uname)" != Darwin ] || system=macos
+    here="^\[target\.'cfg(target_os = \"$system\")'\.dependencies\]$"
+    libraries() { sed -n -e '/^\[dependencies\]$/,/^\[/p' -e "/$here/,/^\[/p" | grep '^[a-z]' | grep -v ' path = '; }
     {
         sed '/^\[dependencies\]$/,$d' Cargo.toml
         echo '[dependencies]'
@@ -169,7 +173,7 @@ unused:
         echo 'extern crate self as cruisectl;'
         echo 'pub mod program { include!("main.rs"); pub fn start() { main(); } }'
         echo "mod crates { $(printf 'pub mod %s; ' "${modules[@]}")}"
-        sed -nE 's/^(pub )?mod /mod /p' src/lib.rs src/below_engine.rs src/rules.rs
+        sed -nE 's/^(pub )?mod /mod /p' src/lib.rs src/window.rs src/below_engine.rs src/rules.rs
     } > "$copy/src/lib.rs"
     log=$copy/log.txt
     echo "Checking all of the code. This takes a few minutes the first time."

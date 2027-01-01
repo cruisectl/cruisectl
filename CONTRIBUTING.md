@@ -55,11 +55,12 @@ New behavior needs a test. Write it first, see it fail, and then change the code
 | The test is in | Command |
 |---|---|
 | `src/domain`, `src/clean.rs` or `src/columns.rs` | `cargo test --lib -p cruisectl-domain <name>` |
-| `src/engine`, `src/ui`, `src/commands`, `src/demo`, `src/problem`, `src/cli.rs` or `src/crash.rs` | `cargo test --lib -p cruisectl <name>` |
+| `src/engine`, `src/commands`, `src/problem` or `src/cli.rs` | `cargo test --lib -p cruisectl <name>` |
+| `src/ui` | `cargo test --lib -p cruisectl-window <name>` |
 | `src`, all others | `cargo test --lib -p cruisectl-services <name>` |
-| `tests/ui`, as most tests of the screens | `cargo test --test ui -p cruisectl <name>` |
+| `tests/ui`, as most tests of the screens | `cargo test --test ui -p cruisectl-window <name>` |
 
-If it says `0 passed`, no test in that place has this name. All but the first are large builds. The first time, the second command can take 11 GB of memory, the third 8 GB and the last 5 GB. On four cores, that takes about six, four and four minutes. With `CARGO_INCREMENTAL=0` in front of `cargo test`, and `-j 1 --config profile.dev.package.cruisectl.debug=0` behind it, the second one needs about 8 GB: then it leaves out debug information, and compiles one thing at a time. If your computer has less memory, let GitHub run the tests in your fork: open **Actions** there, allow it, choose **CI**, and then **Run workflow** with your branch.
+If it says `0 passed`, no test in that place has this name. All but the first are large builds. The first time, the second command can take 8 GB of memory, the third 4 GB, the fourth 8 GB and the last 5 GB. On four cores, that takes about six, four, four and three minutes. With `CARGO_INCREMENTAL=0` in front of `cargo test`, and `-j 1 --config profile.dev.package.cruisectl.debug=0` behind it, the second one needs about 6 GB: then it leaves out debug information, and compiles one thing at a time. If your computer has less memory, let GitHub run the tests in your fork: open **Actions** there, allow it, choose **CI**, and then **Run workflow** with your branch.
 
 To send your change, [fork](https://github.com/cruisectl/cruisectl/fork) the repository, push a branch to your fork and open a draft PR from there. GitHub then checks it, but [without the tests](#quality-gates). For your first PR, one of us may have to allow that first.
 

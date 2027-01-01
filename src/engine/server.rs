@@ -22,6 +22,7 @@ use super::core::CALL_LIMIT;
 use super::lifecycle::BLOCKING_LIMIT;
 use super::sessions::running::LAST_KILL;
 use super::socket::Socket;
+use crate::running_engine::LONGEST_STOP;
 
 /// How long clients have to take their last messages.
 const FAREWELL: Duration = Duration::from_secs(3);
@@ -34,9 +35,11 @@ const _: () = assert!(SESSIONS_LIMIT.as_secs() + LAST_KILL.as_secs() < CALL_LIMI
 const LAST_SAVE: Duration = Duration::from_millis(2_500);
 /// [`Server::close`] never takes longer than this.
 const LONGEST_CLOSE: Duration = CALL_LIMIT.saturating_add(FAREWELL);
-/// A stop never takes longer than this, so whoever waits for it waits longer.
 /// Calls that block a thread may still end after the server has closed.
-pub(crate) const LONGEST_STOP: Duration = LONGEST_CLOSE.saturating_add(BLOCKING_LIMIT);
+const _: () = assert!(
+    LONGEST_STOP.as_millis() == LONGEST_CLOSE.as_millis() + BLOCKING_LIMIT.as_millis(),
+    "whoever waits for a stop has to know how long it takes"
+);
 
 /// The engine and what its clients share. Clones are the same server.
 #[derive(Clone)]

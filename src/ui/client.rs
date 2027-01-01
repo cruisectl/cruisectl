@@ -13,13 +13,11 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep, timeout};
 use uuid::Uuid;
 
-use crate::cli::report_command;
-use crate::engine::LONGEST_STOP;
-use crate::engine::lock::{Holder, LockError, holder};
-use crate::engine::log::Mark;
-use crate::engine::socket::is_mine;
-use crate::paths::{Paths, SocketTooLong};
+use crate::paths::{Paths, SocketTooLong, report_command};
 use crate::protocol::{FrameError, PROTOCOL, ToEngine, ToUi, read_frame, write_frame};
+use crate::running_engine::lock::{Holder, LockError, holder};
+use crate::running_engine::log::Mark;
+use crate::running_engine::{LONGEST_STOP, is_mine};
 
 /// How long the engine may take to answer, and a new one to show a first sign.
 const PATIENCE: Duration = Duration::from_secs(5);

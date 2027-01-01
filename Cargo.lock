@@ -589,6 +589,7 @@ dependencies = [
  "crossterm",
  "cruisectl-domain",
  "cruisectl-services",
+ "cruisectl-window",
  "fastrand",
  "flate2",
  "insta",
@@ -596,7 +597,6 @@ dependencies = [
  "landlock",
  "portable-pty",
  "proc-macro2",
- "pulldown-cmark",
  "ratatui",
  "reqwest",
  "rpassword",
@@ -614,8 +614,6 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
- "unicode-segmentation",
- "unicode-width",
  "uuid",
  "vt100",
  "zeroize",
@@ -704,6 +702,33 @@ dependencies = [
  "sha2",
  "thiserror 2.0.21",
  "toml",
+]
+
+[[package]]
+name = "cruisectl-window"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "crossterm",
+ "cruisectl-domain",
+ "cruisectl-services",
+ "fastrand",
+ "insta",
+ "jiff",
+ "pulldown-cmark",
+ "ratatui",
+ "reqwest",
+ "rustix",
+ "serde",
+ "serde_json",
+ "signal-hook 0.4.6",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "unicode-segmentation",
+ "unicode-width",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

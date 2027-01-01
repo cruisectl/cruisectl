@@ -148,7 +148,8 @@ fn is_own_socket(path: &Path) -> bool {
 
 /// A program that another test starts right now has a copy of the lock until it
 /// really runs, so a lock can seem held for a moment longer.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
 pub fn wait_until_free(path: &Path) {
     let end = std::time::Instant::now() + Duration::from_secs(10);
     while holder(path).expect("should look").is_some() {

@@ -102,8 +102,9 @@ fn the_other_tests_of_the_way_in_are_found() {
     for (folder, kind, package) in [
         ("src/domain", "--lib", "cruisectl-domain"),
         ("src/engine", "--lib", package),
+        ("src/ui", "--lib", "cruisectl-window"),
         ("src", "--lib", "cruisectl-services"),
-        ("tests/ui", "--test ui", package),
+        ("tests/ui", "--test ui", "cruisectl-window"),
     ] {
         let row = WAY_IN
             .lines()
@@ -114,7 +115,7 @@ fn the_other_tests_of_the_way_in_are_found() {
     }
     assert!(
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/ui.rs")
+            .join("crates/window/tests/ui.rs")
             .is_file()
     );
 }
@@ -170,7 +171,8 @@ fn only_tests_turn_on_what_is_for_tests() {
     assert!(uses > 0, "the feature has another name now");
 }
 
-/// Jira, GitHub and programs in a terminal hear the version of the crate that talks to them.
+/// Jira, GitHub and programs in a terminal hear the version of the crate that talks to them,
+/// and the window compares its own with that of the engine.
 #[test]
 fn all_crates_have_the_version_of_the_program() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));

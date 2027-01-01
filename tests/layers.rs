@@ -7,21 +7,25 @@ use std::path::Path;
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 /// Where the crates begin whose files are in `src`.
-const TOPS: [&str; 3] = ["src/lib.rs", "src/below_engine.rs", "src/rules.rs"];
+const TOPS: [&str; 4] = [
+    "src/lib.rs",
+    "src/window.rs",
+    "src/below_engine.rs",
+    "src/rules.rs",
+];
 
-/// The crates of the last two. Their parts also have a path that begins with these.
-const LOWER_CRATES: [&str; 2] = ["cruisectl_services", "cruisectl_domain"];
+/// The crates of all but the first. Their parts also have a path that begins with these.
+const LOWER_CRATES: [&str; 3] = ["cruisectl_window", "cruisectl_services", "cruisectl_domain"];
 
 const PAGE: &str = include_str!("../docs/architecture.md");
 
 /// Steps in the wrong direction that are still there, each in one file. The page explains
 /// them. Take one out once it is gone, and don't add any.
-const STILL_THERE: [(&str, &str); 5] = [
+const STILL_THERE: [(&str, &str); 4] = [
     ("src/ai/codex.rs", "agent"),
     ("src/ai/codex_company.rs", "agent"),
     ("src/config/setup/talk.rs", "secrets"),
     ("src/secrets/jira.rs", "config"),
-    ("src/ui/client.rs", "engine"),
 ];
 
 struct Layer<'a> {
@@ -388,10 +392,11 @@ fn parts_in(code: &str) -> Vec<String> {
 
 #[test]
 fn a_part_is_found_wherever_it_is_named() {
-    let cases: [(&str, &[&str]); 21] = [
+    let cases: [(&str, &[&str]); 22] = [
         ("use crate::ports::Jira;", &["ports"]),
         ("use cruisectl_domain::domain::Pr;", &["domain"]),
         ("use cruisectl_services::git::Git;", &["git"]),
+        ("use cruisectl_window::ui::signs;", &["ui"]),
         (
             "fn a() { ::cruisectl_domain::{clean::b(), columns::c()} }",
             &["clean", "columns"],

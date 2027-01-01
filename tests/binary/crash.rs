@@ -10,6 +10,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 use std::{env, fs, io, thread};
 
+use cruisectl::cli::VERSION;
 use cruisectl::paths::{Paths, Profile};
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::editor::Editor;
@@ -29,7 +30,7 @@ pub fn file(name: &str) -> PathBuf {
 pub fn run_ui(sender: Sender, inputs: &Receiver, on_effect: impl FnMut(Effect)) -> io::Result<()> {
     let paths = Paths::for_profile(&Profile::demo()).expect("paths");
     fs::create_dir_all(&paths.data_dir).expect("create");
-    terminal::end_on_panic(&paths);
+    terminal::end_on_panic(&paths, VERSION);
     let editor = Editor::of_user(&paths, |_| None);
     terminal::run(
         App::new(KeyMap::default()),

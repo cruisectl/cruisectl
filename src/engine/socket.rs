@@ -13,9 +13,9 @@ use rustix::fs::{Mode, fchmod};
 use tokio::net::{UnixListener, UnixSocket, UnixStream};
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval, sleep};
 
-use super::lock::Lock;
 use crate::files::remove_if_there;
 use crate::paths::Paths;
+use crate::running_engine::{is_mine, lock::Lock};
 
 /// How many clients may wait to be let in.
 const BACKLOG: u32 = 128;
@@ -180,17 +180,6 @@ fn bind_private(socket: &UnixSocket, path: &Path) -> io::Result<()> {
     fs::set_permissions(path, fs::Permissions::from_mode(0o600))
 }
 
-/// Whether the other side is a process of this user. The folder keeps others
-/// out already; this is the second lock.
-pub fn is_mine(stream: &UnixStream) -> bool {
-    let peer = stream.peer_cred().map(|peer| peer.uid());
-    is_user(peer, rustix::process::getuid().as_raw())
-}
-
-fn is_user(peer: io::Result<u32>, user: u32) -> bool {
-    peer.is_ok_and(|peer| peer == user)
-}
-
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -200,8 +189,8 @@ mod tests {
 
     use super::*;
     use crate::engine::captured::Captured;
-    use crate::engine::lock::holder;
     use crate::paths::{Folders, Profile, refuse_shared};
+    use crate::running_engine::lock::holder;
 
     fn paths(temp: &TempDir) -> Paths {
         let folders = Folders {
@@ -387,14 +376,5 @@ mod tests {
         socket.close();
 
         assert!(paths.socket.exists());
-    }
-
-    #[test]
-    fn only_the_same_user_may_connect() {
-        let unknown = Err(io::Error::from(io::ErrorKind::Unsupported));
-
-        assert!(is_user(Ok(501), 501));
-        assert!(!is_user(Ok(502), 501));
-        assert!(!is_user(unknown, 501));
     }
 }
