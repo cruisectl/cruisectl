@@ -102,6 +102,27 @@ async fn after_a_limit_it_goes_on_by_itself_only_if_the_settings_say_so() {
     }
 }
 
+/// No form comes before that, so the session says it.
+#[tokio::test]
+async fn an_agent_that_goes_on_says_that_localhost_is_open_by_now() {
+    for (shares_localhost, expected) in [(true, 1), (false, 0)] {
+        let stage = Stage::new().await;
+        stage.fake.share_localhost(shares_localhost);
+        let id = stage.ended().await;
+        let before = stage.settings.lock().expect("no panic").clone();
+        *stage.settings.lock().expect("no panic") = format!("{before}localhost_on_macos = true\n");
+        stage.fake.now().network.open_localhost = true;
+
+        let id = started(stage.resume(id).await);
+
+        let notes = stage.session(id).notes;
+        let told = notes
+            .iter()
+            .filter(|x| x.starts_with("Others in your network"));
+        assert_eq!(told.count(), expected, "{notes:?}");
+    }
+}
+
 #[tokio::test]
 async fn an_agent_goes_on_with_its_conversation_in_the_same_folder() {
     let stage = Stage::new().await;

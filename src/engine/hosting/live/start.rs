@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use super::offer::{agent_now, program};
+use super::offer::{agent_now, opened, program};
 use super::prepare::{Refused, agreed, in_one};
 use super::suggest::SAVED;
 use super::{Claim, Live};
@@ -242,7 +242,7 @@ impl Engine {
         let started = Started {
             session,
             work,
-            opening,
+            opening: with_untold(live, opening, resumes),
             has_lost,
             login,
             claim,
@@ -357,6 +357,15 @@ fn session_of(agent: &AgentKind, runs: Runs, launch: Launch, size: Size) -> NewS
         stalled: quiet_here(&agent.id, agent.model.as_deref()),
         ..NewSession::new(runs, launch, size)
     }
+}
+
+/// The form has told what is open, but none comes before an agent that goes on.
+fn with_untold(live: &Live, mut opening: Opening, resumes: Option<Uuid>) -> Opening {
+    if resumes.is_some() {
+        let told = opened(live, &opening.place.network);
+        opening.notes.extend(told);
+    }
+    opening
 }
 
 /// Neither their order nor a double one matters.

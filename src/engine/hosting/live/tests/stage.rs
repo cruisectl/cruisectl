@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -76,6 +76,7 @@ pub struct Fake {
     pub asked: Mutex<Vec<String>>,
     /// How often somebody looked which programs are installed.
     pub program_looks: AtomicUsize,
+    shares_localhost: AtomicBool,
     /// The branches whose rules it was asked for.
     pub asked_rules: Mutex<Vec<String>>,
     /// The repos about which it was asked whether everybody can see them.
@@ -205,6 +206,7 @@ impl Fake {
             asked_rules: Mutex::default(),
             asked_about: Mutex::default(),
             program_looks: AtomicUsize::default(),
+            shares_localhost: AtomicBool::default(),
             go_on: Notify::new(),
             bad_login: Notify::new(),
         }
@@ -212,6 +214,11 @@ impl Fake {
 
     pub fn now(&self) -> MutexGuard<'_, Now> {
         self.now.lock().expect("no panic")
+    }
+
+    /// As on macOS, if it is true.
+    pub fn share_localhost(&self, is_shared: bool) {
+        self.shares_localhost.store(is_shared, Ordering::Relaxed);
     }
 
     fn note(&self, what: impl Into<String>) {
@@ -462,6 +469,10 @@ impl LiveAgents for Agents {
             std::thread::sleep(Duration::from_secs(10));
             Vec::new()
         })
+    }
+
+    fn shares_localhost(&self) -> bool {
+        self.0.shares_localhost.load(Ordering::Relaxed)
     }
 }
 
@@ -813,6 +824,7 @@ impl Stage {
             only_here: false,
             prepare: Preparing::default(),
             setup: None,
+            opened: None,
         }
     }
 
@@ -878,6 +890,7 @@ pub fn yes_to(offer: &AgentOffer) -> AgentStart {
         task: offer.task.clone(),
         prepare: repo.prepare.clone(),
         setup: None,
+        opened: repo.opened.clone(),
         fresh: None,
     }
 }

@@ -77,6 +77,12 @@ pub trait LiveAgents: Send + Sync {
 
     /// Those that are on this computer. This only looks for their files and starts none.
     fn installed(&self) -> Vec<Program>;
+
+    /// Whether `localhost` in the sandbox is the one of this computer. Then the settings can
+    /// open it, and others reach what listens there.
+    fn shares_localhost(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
 }
 
 #[async_trait]

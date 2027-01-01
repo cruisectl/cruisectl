@@ -219,7 +219,7 @@ fn the_form_says_why_it_does_not_begin_with_the_agent_of_the_settings() {
     assert!(ui.text().contains(PASSED_OVER), "{}", ui.text());
 }
 
-const OPENED: &str = "Your network may reach the servers that it starts.";
+const OPENED: &str = "Others in your network may reach servers that the agent starts.";
 
 /// In the smallest window too, since the user agrees to it.
 #[test]
@@ -242,6 +242,11 @@ fn the_form_says_what_the_settings_open_to_others() {
         assert!(ui.text().contains("More about it."), "{}", ui.text());
         ui.size = (80, 24);
         assert!(ui.text().contains(OPENED), "{}", ui.text());
+        if !by_itself {
+            let (_, start) = starts(&ui.ctrl('s'));
+            let seen = start.opened.expect("what the user has seen");
+            assert!(seen.starts_with(OPENED), "{seen}");
+        }
     }
 }
 
@@ -348,6 +353,7 @@ fn an_agent_starts_as_the_user_has_chosen_and_written() {
         task: seen.task,
         prepare: Preparing::default(),
         setup: None,
+        opened: None,
         fresh: None,
     };
     assert_eq!(start, wanted);

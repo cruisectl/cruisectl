@@ -9,7 +9,7 @@ use tokio::time::timeout;
 
 use super::Host;
 use super::branches::{UntoldInBranch, start_of_branches};
-use super::live::{SAVED, preparing, work_alone};
+use super::live::{SAVED, opened, preparing, work_alone};
 use super::reviewer::review_after;
 use super::settings::copilot_effort;
 use super::sources::{hides_key, tells_everybody};
@@ -22,7 +22,7 @@ use crate::domain::work::{
     HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest,
 };
 use crate::domain::{
-    IssueGap, LineRemark, NotedBranch, NotesOf, Story, StoryKey, StoryService, either,
+    IssueGap, LineRemark, NotedBranch, NotesOf, Story, StoryKey, StoryService, either, tells_opened,
 };
 use crate::engine::Engine;
 use crate::engine::create::{issues_stay_here, why_no_issue};
@@ -157,10 +157,12 @@ impl Engine {
         let up_to_key = start_of_branches(&name, &repo.branch, &story, untold);
         let up_to_key = up_to_key.unwrap_or_else(|_| branch.clone());
         let prepare = preparing(live, repo).await.after(order.setup.as_ref());
+        let opens = live.and_then(|live| opened(live, &repo.network));
         let is_as_seen = prepare.is_some_and(|now| order.prepare.tells(&now))
             && branch == order.branch
             && model == order.model
             && reviewer == order.reviewer
+            && tells_opened(order.opened.as_deref(), opens.as_deref())
             && asks_copilot(&config, &name, &order.story) == order.asks_copilot;
         if !is_as_seen {
             return Err(OTHER_OFFER.into());

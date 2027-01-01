@@ -640,6 +640,38 @@ async fn an_agent_does_not_start_with_a_localhost_that_is_closed_meanwhile() {
     assert!(why.starts_with("Your settings changed, so"), "{why}");
 }
 
+/// The form can have been open for an hour.
+#[tokio::test]
+async fn whoever_has_not_seen_that_localhost_is_open_sees_the_form_again() {
+    for shares_localhost in [true, false] {
+        let stage = Stage::new().await;
+        stage.fake.share_localhost(shares_localhost);
+        let start = stage.seen().await;
+        *stage.settings.lock().expect("no panic") = of_repo("localhost_on_macos = true\n");
+        stage.fake.now().network.open_localhost = true;
+
+        let answer = stage.begin_with(start).await;
+
+        if !shares_localhost {
+            assert!(matches!(answer, AgentAnswer::Started(_)), "{answer:?}");
+            continue;
+        }
+        let AgentAnswer::Changed(offer) = answer else {
+            panic!("{answer:?}");
+        };
+        let told = offer.repos[0].opened.clone().expect("a warning");
+        assert!(told.starts_with("Others in your network"), "{told}");
+        assert!(told.contains("all servers on your Mac"), "{told}");
+        let answer = stage.begin_with(yes_to(&offer)).await;
+        let AgentAnswer::Started(session) = answer else {
+            panic!("{answer:?}");
+        };
+        let now = stage.snapshot();
+        let notes = now.sessions.iter().find(|one| one.id == session);
+        assert!(!notes.expect("it runs").notes.contains(&told), "said twice");
+    }
+}
+
 #[tokio::test]
 async fn the_same_servers_written_in_another_way_stop_no_agent() {
     let of = |servers: &str| of_repo(&format!("package_servers = [{servers}]\n"));

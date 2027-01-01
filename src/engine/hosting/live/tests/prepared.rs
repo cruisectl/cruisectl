@@ -359,6 +359,47 @@ async fn a_story_is_handed_over_only_with_the_setup_and_the_files_that_the_user_
     assert_eq!(beside.trial_secrets, None);
 }
 
+/// Whoever saw more than is open now misses nothing.
+#[tokio::test]
+async fn a_story_is_handed_over_only_if_the_user_knows_that_localhost_is_open() {
+    let mut stage = Stage::new().await;
+    stage.fake.share_localhost(true);
+    let open = "localhost_on_macos = true\n";
+    set(&stage, "");
+    stage.run().await;
+    let order_now = async |stage: &Stage| {
+        let offer = stage.look().await;
+        let repo = &offer.repos[0];
+        HandOver {
+            opened: repo.opened.clone(),
+            ..stage.handing_over(repo.branch.as_ref().expect("a branch"))
+        }
+    };
+    let without = order_now(&stage).await;
+    assert_eq!(without.opened, None);
+    set(&stage, open);
+    let hand_over = async |order: HandOver| {
+        let request = WorkRequest::Start(Box::new(order));
+        stage.engine.work(request).await
+    };
+
+    let refused = hand_over(without).await;
+
+    let ActionOutcome::Failed(why) = refused else {
+        panic!("{refused:?}");
+    };
+    assert!(
+        why.starts_with("Something on the form is different"),
+        "{why}"
+    );
+    let with = order_now(&stage).await;
+    assert!(with.opened.is_some());
+    set(&stage, "");
+    let done = hand_over(with).await;
+    assert!(matches!(done, ActionOutcome::Done(_)), "{done:?}");
+    stage.stop().await;
+}
+
 /// It isn't asked about them again when that agent is about to begin.
 #[tokio::test]
 async fn the_user_has_heard_that_the_second_agent_can_read_the_files_too() {

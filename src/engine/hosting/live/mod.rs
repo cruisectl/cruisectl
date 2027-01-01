@@ -27,7 +27,7 @@ use tokio_util::task::TaskTracker;
 pub(super) use self::allow::{SaveYes, Yes};
 use self::notes::add_notes;
 use self::offer::Offer;
-pub(super) use self::offer::work_alone;
+pub(super) use self::offer::{opened, work_alone};
 pub(super) use self::prepare::preparing;
 pub(super) use self::suggest::{NewSetup, SAVED, SaveSetup};
 use super::Host;

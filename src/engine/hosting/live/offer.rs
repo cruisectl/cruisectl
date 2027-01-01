@@ -104,6 +104,7 @@ impl Engine {
             };
             let offered = offer_of_repo(&config, repo, name, key, branch);
             let offered = AgentRepo {
+                opened: opened(live, &repo.network),
                 since_main: since_main(live, name, &offered.branch).await,
                 ..offered
             };
@@ -378,16 +379,18 @@ fn offer_of_repo(
         checks: repo_checks(config, name),
         prepare: Preparing::default(),
         has_servers: !repo.network.hosts.is_empty(),
-        opened: opened(&repo.network, cfg!(target_os = "macos")),
+        opened: None,
         idea: None,
     }
 }
 
-/// On Linux, `localhost` in the sandbox is always its own.
-fn opened(network: &Network, is_macos: bool) -> Option<String> {
-    let warning = "Your network may reach the servers that it starts. It reaches all servers on \
-                   your Mac, because \"localhost_on_macos\" is on for this repo.";
-    (network.open_localhost && is_macos).then(|| warning.into())
+/// What the user has to know before an agent gets this network. On Linux, `localhost` in the
+/// sandbox is always its own.
+pub(in crate::engine::hosting) fn opened(live: &Live, network: &Network) -> Option<String> {
+    let warning = "Others in your network may reach servers that the agent starts. The agent \
+                   reaches all servers on your Mac, because \"localhost_on_macos\" is on for \
+                   this repo.";
+    (network.open_localhost && live.agents.shares_localhost()).then(|| warning.into())
 }
 
 /// Why the first of these agents isn't the one that the settings name. If it can't start either,
@@ -568,17 +571,5 @@ mod tests {
             .err()
             .expect("it is too long");
         assert!(why.contains("too long for an agent"), "{why}");
-    }
-
-    #[test]
-    fn only_an_open_localhost_on_macos_is_told() {
-        let network = |open_localhost| Network {
-            open_localhost,
-            ..Network::default()
-        };
-        let told = opened(&network(true), true).expect("a warning");
-        assert!(told.contains("Your network") && told.contains("all servers on your Mac"));
-        assert_eq!(opened(&network(false), true), None);
-        assert_eq!(opened(&network(true), false), None);
     }
 }
