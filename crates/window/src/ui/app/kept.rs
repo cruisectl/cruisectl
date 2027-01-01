@@ -4,9 +4,9 @@
 use jiff::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
+use super::front::{Around, Front};
 use super::messages::Messages;
-use super::new_story::Asked;
-use super::{App, posts};
+use super::{new_story, posts};
 use crate::domain::{EditStage, JiraAccount, PostStage, Snapshot, StoryKey, UnsavedStage};
 
 /// So often at most, a text that is being typed goes to the engine.
@@ -127,63 +127,61 @@ pub(super) fn say_unknown_save(messages: &mut Messages) {
     messages.fail(UNKNOWN);
 }
 
-impl App {
-    /// Where a new story is.
-    pub(super) fn rest_of_story(&self, account: Option<&JiraAccount>, id: Uuid) -> Rest {
-        let Some(snapshot) = all_of(self.snapshot.as_ref(), account) else {
-            return Rest::Unknown;
-        };
-        match snapshot.unsaved.iter().find(|story| story.id == id) {
-            None => Rest::Gone,
-            Some(story) => match story.stage {
-                UnsavedStage::Saving => Rest::OnItsWay,
-                UnsavedStage::Created(_) => Rest::InJira,
-                _ if story.is_on_disk => Rest::OnDisk,
-                _ => Rest::InMemory,
-            },
-        }
+/// Where a new story is.
+pub(super) fn rest_of_story(
+    snapshot: Option<&Snapshot>,
+    account: Option<&JiraAccount>,
+    id: Uuid,
+) -> Rest {
+    let Some(snapshot) = all_of(snapshot, account) else {
+        return Rest::Unknown;
+    };
+    match snapshot.unsaved.iter().find(|story| story.id == id) {
+        None => Rest::Gone,
+        Some(story) => match story.stage {
+            UnsavedStage::Saving => Rest::OnItsWay,
+            UnsavedStage::Created(_) => Rest::InJira,
+            _ if story.is_on_disk => Rest::OnDisk,
+            _ => Rest::InMemory,
+        },
     }
+}
 
-    /// The same for a change of this story. A story has one sign for all its
-    /// changes, and none if they leave it as it is.
-    pub(super) fn rest_of_edit(&self, account: Option<&JiraAccount>, key: &StoryKey) -> Rest {
-        let Some(snapshot) = all_of(self.snapshot.as_ref(), account) else {
-            return Rest::Unknown;
-        };
-        match snapshot.edits.iter().find(|edit| edit.key == *key) {
-            None => Rest::Gone,
-            Some(edit) if edit.stage == EditStage::Saving => Rest::OnItsWay,
-            Some(edit) if edit.is_on_disk => Rest::OnDisk,
-            Some(_) => Rest::InMemory,
-        }
+/// The same for a change of this story. A story has one sign for all its changes, and none if
+/// they leave it as it is.
+pub(super) fn rest_of_edit(
+    snapshot: Option<&Snapshot>,
+    account: Option<&JiraAccount>,
+    key: &StoryKey,
+) -> Rest {
+    let Some(snapshot) = all_of(snapshot, account) else {
+        return Rest::Unknown;
+    };
+    match snapshot.edits.iter().find(|edit| edit.key == *key) {
+        None => Rest::Gone,
+        Some(edit) if edit.stage == EditStage::Saving => Rest::OnItsWay,
+        Some(edit) if edit.is_on_disk => Rest::OnDisk,
+        Some(_) => Rest::InMemory,
     }
+}
 
-    /// Whether the last snapshot has the texts of the open forms: of a comment, and of a
-    /// new story.
-    pub(super) fn are_open_texts_there(&mut self) -> [bool; 2] {
-        let is_there = |rest| matches!(rest, Rest::OnDisk | Rest::InMemory | Rest::OnItsWay);
-        let post = posts::rest_of_open(&self.front, self.snapshot.as_ref());
-        [post, self.rest_of_open_story()].map(is_there)
+/// Whether the last snapshot has the texts of the open forms: of a comment, and of a new story.
+pub(super) fn are_open_texts_there(front: &Front, snapshot: Option<&Snapshot>) -> [bool; 2] {
+    let is_there = |rest| matches!(rest, Rest::OnDisk | Rest::InMemory | Rest::OnItsWay);
+    let post = posts::rest_of_open(front, snapshot);
+    [post, new_story::rest_of_open(front, snapshot)].map(is_there)
+}
+
+/// After a lost answer, cruisectl can find in Jira what is still open in a form. That doesn't
+/// close it, since the user may be typing.
+pub(super) fn tell_gone(were_there: [bool; 2], around: &mut Around) {
+    let is_gone = |rest| matches!(rest, Rest::Gone | Rest::InJira);
+    let [post, story] = were_there;
+    if post && is_gone(posts::rest_of_open(around.front, around.snapshot)) {
+        posts::tell_saved(&around.says(GONE_POST), around.front);
     }
-
-    /// After a lost answer, cruisectl can find in Jira what is still open in a form. That
-    /// doesn't close it, since the user may be typing.
-    pub(super) fn tell_gone(&mut self, were_there: [bool; 2]) {
-        let is_gone = |rest| matches!(rest, Rest::Gone | Rest::InJira);
-        let [post, story] = were_there;
-        let snapshot = self.snapshot.as_ref();
-        if post && is_gone(posts::rest_of_open(&self.front, snapshot)) {
-            posts::tell_saved(&self.says(GONE_POST), &mut self.front);
-        }
-        if story && is_gone(self.rest_of_open_story()) {
-            let text = self.says(GONE_STORY);
-            self.tell_saved_story(&text);
-        }
-    }
-
-    /// Whether the engine still saves the text of another closed form.
-    pub(super) fn is_saving(&self) -> bool {
-        self.asked.iter().any(Asked::is_saving) || self.posts.is_saving()
+    if story && is_gone(new_story::rest_of_open(around.front, around.snapshot)) {
+        new_story::tell_saved(&around.says(GONE_STORY), around.front);
     }
 }
 

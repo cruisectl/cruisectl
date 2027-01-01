@@ -118,7 +118,7 @@ impl App {
     pub(super) fn keep_split(&mut self, change: SplitChange) -> Vec<Effect> {
         let at = Subject::Split(change.pr.clone());
         let request = AiRequest::ChangeSplit(Box::new(change));
-        let effects = self.ask_about_said(at, request, "The split");
+        let effects = self.story_part().ask_about_said(at, request, "The split");
         let ask = (!effects.is_empty()).then_some(self.front.last_ask);
         if let Some(form) = self.form() {
             form.split_ask = ask;

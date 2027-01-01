@@ -221,7 +221,7 @@ impl App {
         let own = own.chain(in_terminal.iter().copied());
         let step = self.step_at_cursor().filter(|_| in_terminal.is_empty());
         let own = own.chain(step.map(|(_, name)| (Cmd::Open, name)));
-        let look = self.look_at_work();
+        let look = self.new_stories.ai.look_at_work();
         let own = own.chain(look.map(|_| (Cmd::AskAi, "Stop looking for stories")));
         let is_muted = self.snapshot.as_ref().is_some_and(Snapshot::is_muted);
         let own = own.chain(is_muted.then_some((Cmd::Mute, "Unmute notifications")));
@@ -248,7 +248,7 @@ impl App {
         if self.panes.open().is_some() {
             return None;
         }
-        let made = self.last_made();
+        let made = self.new_stories.ai.last_made();
         let made = made.map(|key| format!("Take back {}", clean(&key.0)));
         made.or_else(|| self.undo_behind().map(undoing::name_of))
     }

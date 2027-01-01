@@ -1,5 +1,6 @@
 //! The connection to the engine: its loss, a restart and its end.
 
+use super::new_story;
 use super::posts::{self, ReportHours};
 use super::questions::{Question, Running};
 use super::{App, Effect, Note, around};
@@ -128,7 +129,7 @@ impl App {
         } else {
             Engine::OtherVersion
         };
-        self.find_engine();
+        new_story::find_engine(&mut self.front);
         posts::find_engine(&mut self.front);
         self.undo = None;
         self.on_screen = None;

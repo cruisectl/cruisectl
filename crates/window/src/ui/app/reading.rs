@@ -31,7 +31,7 @@ impl App {
         self.drop_seen_news();
         self.scroll_at_edge(now);
         self.tell_new_commits();
-        let kept = self.keep_story(now);
+        let kept = self.story_part().keep(now);
         let form = self.go_on_with_form();
         let offered = self.make_offer();
         let moved = self.agents.moves();
@@ -58,7 +58,7 @@ impl App {
         self.end_drag();
         let panes = self.keep_panes();
         let post = self.posts.keep_now(&mut around!(self));
-        let kept = self.keep_now().into_iter().chain(post);
+        let kept = self.story_part().keep_now().into_iter().chain(post);
         kept.chain(panes).chain(self.tell_seen()).collect()
     }
 

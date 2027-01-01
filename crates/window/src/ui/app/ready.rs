@@ -55,10 +55,11 @@ impl App {
 
     /// The same command again stops it.
     fn check_story(&mut self, key: StoryKey) -> Vec<Effect> {
-        if let Some(id) = self.check_under_way(&key) {
-            return self.stop_ai(id);
+        let (ai, snapshot) = (&self.new_stories.ai, self.snapshot.as_ref());
+        if let Some(id) = ai.check_under_way(&key, snapshot) {
+            return self.story_part().stop_ai(id);
         }
-        if self.is_checked_with_others(&key) {
+        if ai.is_checked_with_others(&key, snapshot) {
             self.front.messages.inform(AT_WORK);
             return Vec::new();
         }
@@ -79,7 +80,8 @@ impl App {
             is_ready,
             seen,
         };
-        self.ask_about_story(request, &name, What::Other)
+        self.story_part()
+            .ask_about_story(request, &name, What::Other)
     }
 
     /// Opens a comment with the questions. Nothing goes to Jira before the user has sent it.
@@ -143,7 +145,11 @@ impl App {
         let is_mine = mark.is_some_and(is_users_word);
         let has_questions =
             |mark: &StoryMark| mark.holds == Holds::Yes && !mark.answer.questions.is_empty();
-        let check = match self.check_under_way(&story.key) {
+        let check = match self
+            .new_stories
+            .ai
+            .check_under_way(&story.key, Some(snapshot))
+        {
             Some(_) => Some(entry(ReadyCmd::Check, STOP)),
             None => (is_open || mark.is_some()).then(|| entry(ReadyCmd::Check, CHECK)),
         };

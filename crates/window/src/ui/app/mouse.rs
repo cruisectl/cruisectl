@@ -295,10 +295,16 @@ impl App {
                 Vec::new()
             }
             (Target::Field { row, limit }, Some(Dialog::Story(_))) => {
-                self.on_form(|form| form.on_click(*row, *limit, column(hit, place)))
+                let next = self
+                    .story_part()
+                    .on_form(|form| form.on_click(*row, *limit, column(hit, place)));
+                self.go_on_with_story(next)
             }
             (Target::Choice(id), Some(Dialog::Story(_))) => {
-                self.on_form(|form| form.on_choice(id, is_double))
+                let next = self
+                    .story_part()
+                    .on_form(|form| form.on_choice(id, is_double));
+                self.go_on_with_story(next)
             }
             (Target::Field { row, limit }, Some(Dialog::Post(_))) => self.on_sheet(|sheet| {
                 sheet.on_click(*row, *limit, column(hit, place));
@@ -406,7 +412,7 @@ impl App {
             }
             Target::Link(link) => self.open_link(&link),
             Target::Deed(link) => self.open_deed(Some(link)),
-            Target::Unsaved(id, step) => self.on_step(id, step),
+            Target::Unsaved(id, step) => self.story_part().on_step(id, step),
             Target::Post(id) => self.posts.open_unsent(id, &mut around!(self)),
             Target::Sprint(step) => self.sprints.on_step(step, &mut around!(self)),
             Target::Way(cmd, name, plan) => self.go_way(cmd, &name, &plan),

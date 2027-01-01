@@ -13,7 +13,7 @@ use super::deeds::OpenForm;
 use super::ideas::Ideas;
 use super::keys::is_plain;
 use super::menu::{Menu, Picked};
-use super::new_story::{NOT_HERE, Writing, Yes};
+use super::new_story::{NOT_HERE, Writing, Yes, tell_replaced};
 use super::pasted::Texts;
 use super::posts::{self, Posting};
 use super::questions::{Answer, Question, ToShow};
@@ -368,7 +368,9 @@ impl App {
                 }
             }
             ActionOutcome::Replaced { .. } if is_foreign => self.front.messages.fail(NOT_HERE),
-            ActionOutcome::Replaced { key, notice } => self.tell_replaced(&notice, &key),
+            ActionOutcome::Replaced { key, notice } => {
+                tell_replaced(&notice, &key, &mut self.front);
+            }
             // Some of the stories may have moved.
             ActionOutcome::Failed(text) => {
                 let offer = self.offer_after(id);
@@ -448,11 +450,15 @@ impl App {
                 let step = why.on_key(event, now);
                 self.on_why_step(step)
             }
-            Some(Dialog::Story(_)) => self.on_story_key(event),
+            Some(Dialog::Story(_)) => {
+                let next = self.story_part().on_key(event);
+                self.go_on_with_story(next)
+            }
             Some(Dialog::Post(_)) => self.on_post_key(event),
             Some(Dialog::Ideas(ideas)) => {
                 let wish = ideas.on_key(event, now);
-                self.on_ideas_wish(wish)
+                let next = self.story_part().on_ideas_wish(wish);
+                self.go_on_with_story(next)
             }
             Some(Dialog::Sprint(_)) => self.sprints.on_key(event, now, &mut around!(self)),
             Some(Dialog::Agent(_)) => self.agent_part().on_key(event, now),
@@ -542,7 +548,7 @@ impl App {
         }
         self.front.dialogs.pop_front();
         if let Some(id) = kept {
-            self.settle_made(id);
+            self.new_stories.ai.settle_made(id);
         }
         if let Some(id) = kept_post {
             posts::say_where_it_is(id, &mut around!(self));
@@ -660,7 +666,10 @@ impl App {
                 vec![Effect::Send(ToEngine::Shutdown)]
             }
             Answer::Replace => self.restart_engine(),
-            Answer::Story(yes) => self.on_yes(yes),
+            Answer::Story(yes) => {
+                let next = self.story_part().on_yes(yes);
+                self.go_on_with_story(next)
+            }
             Answer::Post(yes) => self.on_post_yes(yes),
             Answer::Sprint(yes) => self.sprints.on_yes(yes, &mut around!(self)),
             answer => {
