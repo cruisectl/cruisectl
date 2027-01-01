@@ -16,11 +16,10 @@ On Windows, cruisectl runs in WSL 2, the Linux that comes with Windows. Without 
 
    ```
    sudo apt update
-   sudo apt install git build-essential rustup bubblewrap xdg-utils
-   rustup default stable
+   sudo apt install curl git bubblewrap xdg-utils
    ```
 
-3. [Install cruisectl](../README.md#install) there, with the same command as on Linux. If the shell doesn't find `cruisectl` afterwards, add `~/.cargo/bin` to your `PATH`.
+3. [Install cruisectl](install.md) there, with the same command as on Linux.
 
 ## Where your repos belong
 

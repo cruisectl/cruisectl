@@ -6,7 +6,7 @@ cruisectl calls an issue a story.
 
 ## 1. Install
 
-1. [Install cruisectl](../README.md#install), and the package `bubblewrap`, in which agents run.
+1. [Install cruisectl](install.md), and the package `bubblewrap`, in which agents run.
 2. Install an agent program, for example [Claude Code](https://claude.com/claude-code). [Agents and their models](agent-programs.md) lists all of them.
 
 To look around first, `cruisectl --demo` shows made-up stories, also some that agents have built.

@@ -4,7 +4,7 @@ Boards, stories, pull requests, pipelines, shells and the programs that [write a
 
 ## Install
 
-You need Rust and Apple's command line tools, which `xcode-select --install` gets. Then [install cruisectl](../README.md#install) with the same command.
+[Install cruisectl](install.md) with the same command as on Linux. It needs a Mac with Apple silicon. On a Mac with an Intel processor, you can [build it with Cargo](install.md#with-cargo).
 
 ## Agents
 
