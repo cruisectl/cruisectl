@@ -22,7 +22,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use async_trait::async_trait;
 
 use super::*;
-use crate::agent::Logins;
 use crate::ai::Program;
 use crate::config::Config;
 use jiff::Timestamp;
@@ -48,20 +47,11 @@ const MINUTE: Duration = Duration::from_secs(60);
 /// The logins of agents, made up.
 #[derive(Default)]
 struct FakeLogins {
-    /// What it answers from now on.
-    now: Mutex<Logins>,
     takes: Mutex<Duration>,
     asked: AtomicUsize,
 }
 
 impl FakeLogins {
-    fn say(&self, about: Option<&str>, is_open: bool) {
-        *self.now.lock().expect("no panic") = Logins {
-            about: about.map(Into::into),
-            is_open,
-        };
-    }
-
     fn take(&self, time: Duration) {
         *self.takes.lock().expect("no panic") = time;
     }
@@ -73,11 +63,10 @@ impl FakeLogins {
 
 #[async_trait]
 impl AgentLogins for FakeLogins {
-    async fn settle(&self) -> Logins {
+    async fn settle(&self) {
         self.asked.fetch_add(1, Ordering::Relaxed);
         let takes = *self.takes.lock().expect("no panic");
         sleep(takes).await;
-        self.now.lock().expect("no panic").clone()
     }
 }
 

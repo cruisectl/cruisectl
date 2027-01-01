@@ -7,8 +7,6 @@ use crate::domain::work::Step;
 use crate::paths::{Folders, Paths, Profile};
 use crate::secrets::Hidden;
 
-const LOG_IN: &str = "Log in for agents again.";
-
 /// Works that an engine has left while an agent built the story.
 async fn left_behind() -> Office {
     let mut office = Office::open(Plan::default()).await;
@@ -76,7 +74,7 @@ async fn works_that_are_still_loading_do_not_begin_after_a_stop() {
     assert_eq!(office.world.truth().runs.len(), runs);
 }
 
-/// A step could begin with a login that an earlier one has renewed already.
+/// An earlier one can have put another login into its work, and nobody knows that before.
 #[tokio::test(start_paused = true)]
 async fn no_step_begins_before_the_logins_of_agents_are_settled() {
     let mut office = left_behind().await;
@@ -91,34 +89,15 @@ async fn no_step_begins_before_the_logins_of_agents_are_settled() {
     office.until_phase(Phase::Clean).await;
 }
 
+/// A step can leave its login while the engine runs.
 #[tokio::test(start_paused = true)]
-async fn what_is_known_about_the_login_is_shown_until_it_is_over() {
-    let mut office = Office::closed(Plan::default()).await;
-    office.logins.say(Some(LOG_IN), false);
-    office.run();
-    office.until("told", |now| now.problems == [LOG_IN]).await;
-
-    office.logins.say(None, false);
-    office.until("over", |now| now.problems.is_empty()).await;
-}
-
-/// Without a network at the start it can take long, but the service isn't asked all
-/// the time.
-#[tokio::test(start_paused = true)]
-async fn logins_that_could_not_be_checked_are_tried_again() {
-    let mut office = Office::closed(Plan::default()).await;
-    office.logins.say(Some("It could not be checked."), true);
-    office.run();
-    // Works go on meanwhile.
-    office.until("loaded", |now| now.works.is_some()).await;
-
+async fn the_logins_of_agents_are_looked_at_all_the_time() {
+    let office = Office::open(Plan::default()).await;
+    let before = office.logins.asked();
     sleep(MINUTE * 60).await;
-    let asked = office.logins.asked();
-    assert!((10..=20).contains(&asked), "{asked}");
-
-    office.logins.say(Some(LOG_IN), false);
-    sleep(MINUTE * 6).await;
-    assert_eq!(office.problems(), [LOG_IN]);
+    let asked = office.logins.asked() - before;
+    assert!((50..=70).contains(&asked), "{asked}");
+    office.stop().await;
 }
 
 /// They could say that nothing is pushed without a question.

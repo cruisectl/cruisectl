@@ -16,8 +16,8 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use crate::agent::AgentPlace;
 use crate::agent::live::{LiveAgents, LiveJob, LiveLogin, NotOpened, Opened};
-use crate::agent::{AgentPlace, Logins};
 use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel};
 use crate::config::edit::{allow_agent, save_setup};
@@ -495,12 +495,7 @@ struct NoLogins;
 
 #[async_trait]
 impl AgentLogins for NoLogins {
-    async fn settle(&self) -> Logins {
-        Logins {
-            about: None,
-            is_open: true,
-        }
-    }
+    async fn settle(&self) {}
 }
 
 pub fn of_repo(rest: &str) -> String {

@@ -62,8 +62,6 @@ pub enum Source {
     Finished,
     /// What new stories lack that Jira had when no window waited for them any more.
     NewStories,
-    /// Logins of agents that an engine before left.
-    AgentLogins,
     /// The settings of the works.
     LoopSettings,
     /// The saved data of the works.

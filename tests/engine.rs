@@ -28,14 +28,13 @@ use std::time::{Duration, Instant};
 use cruisectl::domain::half_merge::{MergeAt, MergeEnd};
 use cruisectl::domain::put_aside::{AsideId, AsideKind};
 use cruisectl::domain::work::{HandOver, WorkRequest};
-use cruisectl::domain::{Action, Preparing, Reviewer, Snapshot, StoryKey};
+use cruisectl::domain::{Action, Preparing, Reviewer, StoryKey};
 use cruisectl::engine::lifecycle::{EngineError, run_engine};
 use cruisectl::paths::Profile;
 use cruisectl::ports::not_connected;
 use cruisectl::protocol::{ActionOutcome, PROTOCOL, ToEngine, ToUi, read_frame, write_frame};
 use cruisectl::ui::client::connect_or_start;
 use rustix::process::Signal;
-use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 use tokio::net::UnixStream;
 use world::*;
@@ -406,7 +405,7 @@ fn a_demo_never_opens_real_data() {
 }
 
 /// A made-up login of agents, and a step that an engine before has left in the middle of
-/// it. Its copy says nothing any more.
+/// it. Nobody can read its copy any more.
 fn leave_a_login(world: &World) -> PathBuf {
     let homes = world.paths.data_dir.join("agent-homes/claude");
     let step = homes.join("steps/6f1c2f0e-5c1b-4f5e-9d0a-0d8f3f1f2a11");
@@ -420,9 +419,6 @@ fn leave_a_login(world: &World) -> PathBuf {
     write(&homes.join("account.json"), account);
     write(&step.join("home/.credentials.json"), "{broken");
     write(&step.join("work"), "6f1c2f0e-5c1b-4f5e-9d0a-0d8f3f1f2a12");
-    let digest = Sha256::digest(login);
-    let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-    write(&step.join("began"), &digest);
     homes.join("steps")
 }
 
@@ -433,20 +429,14 @@ async fn a_login_that_a_step_has_left_is_settled_at_the_start() {
     let world = World::new(&Profile::default());
     let left = leave_a_login(&world);
 
-    for _ in ["first", "again"] {
-        let mut client = world.connect().await;
-        let is_told = |now: &Snapshot| {
-            let mut problems = now.problems.iter();
-            let is_told = problems.any(|line| line.contains("An agent was cut off earlier"));
-            is_told && now.works.is_some()
-        };
-        let now = snapshot(&mut client, is_told).await;
-        assert_eq!(now.works, Some(Vec::new()));
-        assert_eq!(fs::read_dir(&left).expect("a folder").count(), 0);
+    let mut client = world.connect().await;
+    let now = snapshot(&mut client, |now| now.works.is_some()).await;
+    assert_eq!(now.works, Some(Vec::new()));
+    assert_eq!(now.problems, Vec::<String>::new());
+    assert_eq!(fs::read_dir(&left).expect("a folder").count(), 0);
 
-        assert_stopped(&world.run(&["stop"]).await);
-        world.until_ended().await;
-    }
+    assert_stopped(&world.run(&["stop"]).await);
+    world.until_ended().await;
     assert!(!world.log().contains("made-up"));
 }
 
