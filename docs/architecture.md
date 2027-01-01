@@ -76,7 +76,9 @@ These are several crates, so that less has to be built at once:
 
 - `crates/domain` has the rules and types with what they use. `crates/domain/src/domain` also uses `crates/weakened`.
 - `crates/base` has what the crates above it share.
-- `crates/services` has the rest of what the engine stands on: Jira, GitHub, Git, the database and the agents.
+- `crates/git` has Git.
+- `crates/agents` has the agents and the questions to an AI. It uses `crates/git`.
+- `crates/services` has Jira, GitHub and the database. It uses neither Git nor the agents.
 - `crates/demo` has the made-up sprint of `--demo`. The tests of the window show it too.
 - `crates/window` has the UI. Most of its tests are in `crates/window/tests/ui`.
 - `src` has the program itself, with the engine.

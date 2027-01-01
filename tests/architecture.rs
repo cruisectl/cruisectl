@@ -104,6 +104,8 @@ fn the_other_tests_of_the_way_in_are_found() {
         ("crates/domain/src", "--lib", "cruisectl-domain"),
         ("crates/base/src", "--lib", "cruisectl-base"),
         ("crates/demo/src", "--lib", "cruisectl-demo"),
+        ("crates/git/src", "--lib", "cruisectl-git"),
+        ("crates/agents/src", "--lib", "cruisectl-agents"),
         ("crates/services/src", "--lib", "cruisectl-services"),
         ("crates/window/src", "--lib", "cruisectl-window"),
         ("crates/window/tests", "--test ui", "cruisectl-window"),
