@@ -259,6 +259,7 @@ fn the_files_become_lines_below_their_kind() {
         "Logging in twice works.\n",
     );
     world.merge("feat: filter runs");
+    world.released("0.1.0");
 
     world.releases(&["0.2.0"]);
 
@@ -524,4 +525,43 @@ fn a_dry_run_shows_the_release_and_sends_nothing() {
         assert!(!world.path("home/gh-was-called").exists());
         world.leaves_nothing_behind();
     }
+}
+
+#[test]
+fn a_release_that_waits_for_its_publishing_comes_first() {
+    let world = World::new();
+    let prepared = CHANGELOG.replace(
+        "## Unreleased\n",
+        "## Unreleased\n\n## 0.1.0 - 2027-01-10\n",
+    );
+    world.write("CHANGELOG.md", &prepared);
+    world.merge("chore: release 0.1.0");
+    world.merge("feat!: a breaking change");
+
+    for version in ["0.0.1", "0.1.0", "0.1.1", "0.2.0"] {
+        let reason = world.refuses(&[version]);
+        assert!(reason.contains("0.1.0 isn't published yet"), "{reason}");
+        assert!(reason.contains("CHANGELOG.md"), "{reason}");
+    }
+    world.released("0.1.0");
+    world.write("changelog/filter.added.md", "Filter.\n");
+    world.merge("feat: filter");
+    world.releases(&["0.2.0"]);
+}
+
+/// There, a breaking change would stay hidden.
+#[test]
+fn a_clone_without_older_commits_is_refused() {
+    let world = World::new();
+    world.released("0.1.0");
+    world.merge("feat!: a breaking change");
+    world.merge("fix: a small thing");
+    let origin = format!("file://{}", world.path("origin").display());
+    fs::remove_dir_all(world.path("clone")).expect("the clone");
+    fs::create_dir(world.path("clone")).expect("a folder");
+    world.run("git", &["clone", "-q", "--depth", "1", &origin, "."]);
+
+    let reason = world.refuses(&["0.1.1"]);
+
+    assert!(reason.contains("git fetch --unshallow"), "{reason}");
 }

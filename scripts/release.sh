@@ -29,10 +29,15 @@ branch=chore/release-${version//./-}
 
 repo=$(git rev-parse --show-toplevel)
 cd "$repo"
+[ "$(git rev-parse --is-shallow-repository)" = false ] ||
+    fail "This clone lacks older commits. Get them with: git fetch --unshallow"
 git fetch --quiet --tags origin +refs/heads/main:refs/remotes/origin/main
 [ -z "$(git ls-remote origin "refs/heads/$branch")" ] ||
     fail "The branch $branch is there already. Use its pull request, or delete the branch."
 
+prepared=$(git show origin/main:CHANGELOG.md | sed -n 's/^## \([0-9][0-9.]*\) - .*/\1/p' | sed -n 1p)
+[ -z "$prepared" ] || [ -n "$(git tag --list "v$prepared")" ] ||
+    fail "Version $prepared isn't published yet, so publish it first. To give it up, take its heading out of CHANGELOG.md."
 last=$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -E '^v[0-9.]+$' | sed -n 1p || true)
 last=${last#v}
 IFS=. read -r last_major last_minor last_patch <<<"${last:-0.0.0}"
