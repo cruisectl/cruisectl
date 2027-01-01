@@ -23,7 +23,7 @@ const STILL_THERE: (&str, &str) = (
 );
 
 /// In bytes. Shorter parts of a text with gaps are phrases that anybody may use.
-const LONG_ENOUGH: usize = 30;
+const LONG_ENOUGH: usize = 24;
 
 /// Calls this with the path and the code of each file below `folder`, without those of tests.
 fn each(folder: PathBuf, look: &mut impl FnMut(&Path, &str)) {

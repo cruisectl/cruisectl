@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 
 use super::list::{Entry, ListState};
 use super::table::{Column, Group, Table};
-use super::words::{Mark, age, notice, story_title, work_mark};
+use super::words::{Mark, NO_AGENT_WAITS, NOTHING_ENDED, age, notice, story_title, work_mark};
 use super::{Screen, View};
 use crate::domain::work::{Phase, WorkId, WorkRequest, WorkView};
 use crate::domain::{Action, ItemRef, Snapshot};
@@ -302,7 +302,7 @@ fn groups(s: &Snapshot) -> Vec<Group<Row<'_>>> {
     ended.sort_by_key(|work| Reverse(work.since));
     let needs_user = works().filter(|work| work.needs_user()).collect();
     vec![
-        group(s, "Needs you", "No agent waits for you.", needs_user),
+        group(s, "Needs you", NO_AGENT_WAITS, needs_user),
         group(
             s,
             "At work",
@@ -316,7 +316,7 @@ fn groups(s: &Snapshot) -> Vec<Group<Row<'_>>> {
             "The team has nothing to look at.",
             works().filter(with_team).collect(),
         ),
-        group(s, "Ended", "Nothing has ended yet.", ended),
+        group(s, "Ended", NOTHING_ENDED, ended),
     ]
 }
 
