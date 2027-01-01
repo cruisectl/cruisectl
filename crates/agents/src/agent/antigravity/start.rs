@@ -52,10 +52,6 @@ impl Agent for AntigravityAgent {
         KEY.login_command(folder)
     }
 
-    fn renews_login(&self) -> bool {
-        false
-    }
-
     fn needs(&self, folders: &Folders, _: Option<&str>) -> Option<String> {
         let needs = "Antigravity CLI needs a Gemini API key of Google. An account of Google \
                      doesn't work.";

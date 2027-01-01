@@ -46,7 +46,6 @@ async fn a_link_to_the_data_is_followed_once() {
     let company = stage.runner.company.clone();
     stage.runner = Runner::new(&link, stage.runner.env.clone());
     (stage.runner.company, stage.runner.profiles) = (company, None);
-    stage.runner.registry = Arc::clone(&stage.people) as _;
     let end = stage.run(job()).await;
     assert!(is_done(&end), "{:?}: {}", end.end, end.words);
 }
@@ -54,7 +53,10 @@ async fn a_link_to_the_data_is_followed_once() {
 #[tokio::test]
 async fn the_rules_of_a_company_can_be_read() {
     let stage = Stage::new();
-    let opened = stage.runner.open_home(&WORK, Program::Claude, CONVERSATION);
+    let stop = CancellationToken::new();
+    let opened = stage
+        .runner
+        .open_home(&WORK, Program::Claude, CONVERSATION, &stop);
     let (home, _) = opened.await.ok().expect("a home");
     assert_eq!(home.reads, [stage.runner.company_folder(Program::Claude)]);
 }
@@ -73,7 +75,7 @@ async fn a_conversation_that_can_not_go_on_says_what_helps() {
 }
 
 const LOGIN: &str = r#"{"claudeAiOauth":{"accessToken":"made-up-first-value-0123456789abcdef",
-    "refreshToken":"made-up-other-value-0123456789abcdef","expiresAt":1798038000000,
+    "refreshToken":"made-up-other-value-0123456789abcdef","expiresAt":4102444800000,
     "scopes":["user:inference","user:sessions:claude_code_and_more"],
     "subscriptionType":"max"},"organizationUuid":"6f1c2f0e-5c1b-4f5e-9d0a-0d8f3f1f2a11"}"#;
 const VALUE: &str = "made-up-other-value-0123456789abcdef";
@@ -113,7 +115,7 @@ async fn an_agent_can_not_hide_the_login_that_it_had() {
         a_login("something else")
     ));
     write(&stage.login(), LOGIN);
-    assert!(is_done(&stage.run(job()).await));
+    failure(&stage.run(job()).await);
     assert!(stage.holds(WORK, &stage.note("result")) && !stage.holds(WORK, "nothing"));
 }
 
@@ -133,15 +135,11 @@ async fn a_planted_login_does_not_stop_all_work() {
         "        1",
     ] {
         let login = a_login("planted").replace(&a_token("planted"), value);
-        // Also if nobody can be asked about it.
-        for is_silent in [true, false] {
-            stage.people.is_silent(is_silent);
-            stage.play(&format!(
-                "printf '%s' '{login}' >\"$CLAUDE_CONFIG_DIR/.credentials.json\""
-            ));
-            assert!(is_done(&stage.run(job()).await), "{value}");
-            assert!(!stage.holds(WORK, code), "{value}");
-        }
+        stage.play(&format!(
+            "printf '%s' '{login}' >\"$CLAUDE_CONFIG_DIR/.credentials.json\""
+        ));
+        failure(&stage.run(job()).await);
+        assert!(!stage.holds(WORK, code), "{value}");
     }
     assert!(stage.holds(WORK, &a_token("the first login")));
 }

@@ -103,10 +103,6 @@ impl Agent for OpenCodeAgent {
         home::login_command(folder)
     }
 
-    fn renews_login(&self) -> bool {
-        false
-    }
-
     fn needs(&self, folders: &Folders, model: Option<&str>) -> Option<String> {
         match service_of(model).ok()? {
             Service::Online(service) if !home::finds_key(folders, service.name) => Some(format!(

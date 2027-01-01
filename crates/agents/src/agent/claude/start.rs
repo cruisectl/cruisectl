@@ -1,4 +1,4 @@
-//! Claude Code as an agent, with a login that it renews by itself.
+//! Claude Code as an agent, with a copy of the login that it can't renew.
 
 use std::io::ErrorKind;
 
@@ -42,10 +42,6 @@ impl Agent for ClaudeAgent {
         format!("cd '{folder}' && CLAUDE_CONFIG_DIR='{folder}' {command}")
     }
 
-    fn renews_login(&self) -> bool {
-        true
-    }
-
     fn needs(&self, folders: &Folders, _: Option<&str>) -> Option<String> {
         let needs = "Claude Code needs a login of its own for agents.";
         (!finds_login(folders)).then(|| needs.into())
@@ -87,7 +83,9 @@ impl Agent for ClaudeAgent {
         let conversation = job.conversation.id;
         // It is the only conversation of this home, so its name says it all.
         let work = WorkId(conversation);
-        let (home, copy) = runner.open_home(&work, PROGRAM, conversation).await?;
+        let (home, copy) = runner
+            .open_home(&work, PROGRAM, conversation, &CancellationToken::new())
+            .await?;
         Ok((home, Box::new(runner.keeper(copy))))
     }
 
@@ -122,9 +120,9 @@ impl Step for Claude {
         work: &WorkId,
         place: &AgentPlace,
         job: &StepJob,
-        _: &CancellationToken,
+        stop: &CancellationToken,
     ) -> Result<(Piped, Box<dyn Running>), Refusal> {
-        let opened = runner.open_home(work, PROGRAM, job.conversation.id);
+        let opened = runner.open_home(work, PROGRAM, job.conversation.id, stop);
         let (home, copy) = opened.await?;
         let keeper = runner.keeper(copy);
         let call = command(job, &home.folder);

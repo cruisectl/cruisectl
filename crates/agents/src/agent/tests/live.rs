@@ -6,7 +6,7 @@ use crate::ai::{Choice, Program};
 use crate::domain::pr_text::KnownLogins;
 use crate::domain::samples::details;
 use crate::domain::work::Conversation;
-use crate::pty::fake::{finish, wait_until};
+use crate::pty::fake::finish;
 use crate::pty::{self, Launch, Limits, Running};
 use serde_json::{Value, json};
 
@@ -30,7 +30,7 @@ pub(super) fn live_job() -> LiveJob {
 }
 
 impl Stage {
-    async fn open(&self) -> Result<Opened, NotOpened> {
+    pub(super) async fn open(&self) -> Result<Opened, NotOpened> {
         self.runner.open(&self.place(), live_job()).await
     }
 
@@ -125,7 +125,7 @@ pub(super) async fn gets_its_task_its_login_and_no_secret() {
             .note("read")
             .starts_with("# Instructions\n\nBuild it.\n")
     );
-    assert_eq!(stage.note("login"), a_login("the first login"));
+    assert_eq!(stage.note("login"), half("the first login"));
     assert!(!stage.note("env").contains("made-up-secret"));
     let options = stage.note("options");
     for part in ["--session-id", "--model=opus", "cruisectl-task.md"] {
@@ -166,49 +166,45 @@ pub(super) async fn has_no_first_run() {
     assert_eq!(names, ["hasCompletedOnboarding", "oauthAccount"]);
 }
 
-/// The service may not take the old one any more, so the next agent needs the new one.
+/// The service takes the old one no more.
 #[tokio::test]
-async fn a_login_that_a_live_agent_renews_is_kept_while_it_still_runs() {
+async fn a_live_agent_gets_the_newer_login() {
     if has_sandbox() {
-        renews_its_login().await;
+        gets_the_newer_login().await;
     }
 }
 
-pub(super) async fn renews_its_login() {
+pub(super) async fn gets_the_newer_login() {
     let stage = Stage::new();
-    stage.people.belongs("the second login", "sam");
     stage.play_only(&format!(
-        "{}\nwhile test ! -e \"$TMPDIR/go\"; do sleep 0.05; done",
-        renew(&a_login("the second login"))
+        "until grep -qF '{}' \"$CLAUDE_CONFIG_DIR/.credentials.json\"; do sleep 0.05; done",
+        a_token("the second login")
     ));
     let Opened { launch, mut login } = stage.open().await.expect("opens");
     let running = start(launch).await;
+    write(&stage.login(), &a_login("the second login"));
     let over = CancellationToken::new();
-    let is_kept = async {
-        wait_until(|| stage.counts().contains(&a_token("the second login"))).await;
-        write(&stage.fake.temp.join("go"), "");
+    let ending = async {
         let _ = finish(&running).await;
         over.cancel();
     };
 
-    let (why, ()) = tokio::join!(login.watch(&over), is_kept);
+    let (why, ()) = tokio::join!(login.watch(&over), ending);
 
     assert_eq!(why, None);
-    let about = login.finish().await.expect("something to say");
-    assert!(about.contains("log in for agents again"), "{about}");
+    assert_eq!(login.finish().await, None);
     assert_eq!(stage.copies(), 0);
 }
 
 #[tokio::test]
-async fn the_login_of_somebody_else_ends_the_watch_with_the_reason() {
+async fn another_login_ends_the_watch_with_the_reason() {
     if has_sandbox() {
-        gets_the_login_of_somebody_else().await;
+        gets_another_login().await;
     }
 }
 
-pub(super) async fn gets_the_login_of_somebody_else() {
+pub(super) async fn gets_another_login() {
     let stage = Stage::new();
-    stage.people.belongs("a foreign login", "kim");
     stage.play_only(&renew(&a_login("a foreign login")));
     let Opened { launch, mut login } = stage.open().await.expect("opens");
     let _ = finish(&start(launch).await).await;
@@ -216,10 +212,10 @@ pub(super) async fn gets_the_login_of_somebody_else() {
     let why = login.watch(&CancellationToken::new()).await;
 
     let why = why.expect("a reason");
-    assert!(why.contains("another account"), "{why}");
+    assert!(why.contains("changed its login"), "{why}");
     let about = login.finish().await.expect("something to say");
-    assert!(about.contains("The old one was kept"), "{about}");
-    assert!(stage.counts().contains(&a_token("the first login")));
+    assert!(about.contains("don't have to log in again"), "{about}");
+    assert_eq!(stage.counts(), a_login("the first login"));
 }
 
 #[tokio::test]
@@ -347,20 +343,6 @@ async fn an_agent_that_never_ran_leaves_no_home_but_one_that_did_keeps_its_own()
     write(&said, "{}");
     opened.login.finish().await;
     assert_eq!(fs::read_to_string(said).expect("it stays"), "{}");
-}
-
-/// What became of the login of a step that a crash cut off is said to whoever is there.
-#[tokio::test]
-async fn the_end_of_a_live_agent_also_tells_about_the_logins_of_others() {
-    let stage = Stage::new();
-    let opened = stage.open().await.expect("opens");
-    let left = crate::agent::about::About::Renewed;
-    let text = left.text();
-    *stage.runner.about_left.lock().expect("no panic") = Some(left);
-
-    let about = opened.login.finish().await;
-
-    assert_eq!(about.as_deref(), Some(text));
 }
 
 /// A look whether an agent could be allowed gives none of them anything to do.

@@ -449,9 +449,9 @@ async fn homes_that_nobody_ended_are_deleted() {
     let left = stage.folder().join("steps/left");
     write(&left.join("key"), KEY);
 
-    let logins = stage.0.runner.settle_logins(Program::OpenCode).await;
+    stage.0.runner.settle_logins(Program::OpenCode).await;
 
-    assert_eq!((logins, stage.steps()), (Logins::default(), 0));
+    assert_eq!(stage.steps(), 0);
 
     // But not the one of a step that still runs.
     write(&left.join("key"), KEY);

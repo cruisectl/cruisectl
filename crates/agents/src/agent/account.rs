@@ -1,8 +1,7 @@
 //! Whose login the agents use.
 //!
-//! What the user logged in with is kept where no agent can write. A login that comes
-//! back from a step has to belong to the same account, and only the service itself
-//! can tell, see [`super::owner`].
+//! What the user logged in with is kept where no agent can write. An agent that runs only gets
+//! a newer login if it is of the same account as the one it began with.
 
 use serde_json::{Value, json};
 

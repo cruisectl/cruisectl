@@ -1,5 +1,5 @@
-//! The homes of steps whose program gets a key. Each has its own one, with the key in it,
-//! and it is gone after the step.
+//! The homes of steps. Each has its own one, with a key or a copy of the login in it, and it is
+//! gone after the step.
 
 use std::fs::{self, TryLockError};
 use std::io;
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
-use super::copy::{delete, lock_file};
+use super::copy::{delete, lock_file, note_left};
 use super::home::Folders;
 use crate::paths::create_private_dir;
 use crate::pty::HomeLock;
@@ -28,7 +28,7 @@ pub(super) fn begin(folders: &Folders) -> io::Result<(PathBuf, HomeLock)> {
     Ok((folder, HomeLock::new(lock)))
 }
 
-/// Deletes the homes of steps that nobody ended, such as after a crash. They have a key.
+/// Deletes the homes of steps that nobody ended, such as after a crash. They have a login.
 pub(super) fn tidy_up(folders: &Folders) -> io::Result<()> {
     let _all = folders.lock()?;
     tidy(folders)
@@ -40,13 +40,21 @@ pub(super) fn tidy(folders: &Folders) -> io::Result<()> {
         let folder = entry?.path();
         match is_running(&folder) {
             Ok(true) => {}
-            Ok(false) => delete(&folder),
+            Ok(false) => delete_left(folders, &folder),
             Err(error) => {
                 tracing::warn!("could not look at the home of a step: {}", error.kind());
             }
         }
     }
     Ok(())
+}
+
+fn delete_left(folders: &Folders, folder: &Path) {
+    match note_left(folders, folder) {
+        Ok(()) => delete(folder),
+        // Nobody else knows what its agent had.
+        Err(error) => tracing::warn!("could not note the login of a step: {}", error.kind()),
+    }
 }
 
 fn is_running(folder: &Path) -> io::Result<bool> {

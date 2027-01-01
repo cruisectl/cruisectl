@@ -2,28 +2,28 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
-use super::about::About;
 use super::agents::{Step, agent_of, check_system};
 use super::app;
 use super::company;
 use super::disks::{Room, room};
 use super::follow::{Cut, Followed, follow};
 use super::home::{HomeError, is_conversation_gone, login_command};
+use super::keeper::Finished;
 use super::leak::Seen;
 use super::lines::Lines;
 use super::memory::out_of_memory;
-use super::owner::{self, Registry};
 use super::passed::without_codes;
 use super::program::Program;
 use super::reasons::BAD_LEVEL;
 use super::refusal::Refusal;
+use super::renew::Renewer;
 use super::watch::{Limit, Watch};
 use super::words::Words;
 use super::{AgentEnd, AgentPlace, News, Rights, Sign, StepJob, StepRunner, Tell, local_model};
@@ -42,15 +42,12 @@ type MostMemory = Arc<dyn Fn(&[(String, String)], Option<u64>, bool) -> Option<u
 /// sandbox. At most one step of a conversation may run at a time.
 ///
 /// What it runs reaches only its service, or one model of Ollama on this computer, and
-/// what the settings of the user name for this repo. Each step has a copy of the login.
-/// If the program renews it, only the part comes back of which the service says that it
-/// belongs to the same account, so the user has to log in again some hours later.
+/// what the settings of the user name for this repo. Each step has a copy of the login, which
+/// can't be renewed in there and never comes back. Claude Code renews the login outside of
+/// the sandbox, and the steps that run get the new one.
 ///
-/// **Call [`Runner::settle_logins`] when the engine starts.** If an engine ends while a
-/// step runs, the copy of its login stays until then. Show what it says.
-///
-/// Nobody has tried with the real program whether it renews its login as we expect, and
-/// what it writes beside it.
+/// **Call [`Runner::settle_all_logins`] when the engine starts.** If an engine ends while a
+/// step runs, the copy of its login stays until then.
 ///
 /// One command of an agent can fill the disk within a moment, before anybody
 /// looks. It is ended then, but what it wrote stays.
@@ -58,13 +55,10 @@ pub struct Runner {
     pub(super) data_dir: PathBuf,
     /// The values of the logins that steps had. Only in memory.
     pub(super) seen: Arc<Mutex<Seen>>,
-    /// What the next step has to tell about the logins of steps that nobody ended.
-    pub(super) about_left: Arc<Mutex<Option<About>>>,
     pub(super) env: Vec<(String, String)>,
     pub(super) start: Start,
-    /// Knows whose login it is.
-    pub(super) registry: Arc<dyn Registry>,
-    /// How often to look whether a login was renewed.
+    pub(super) renewer: Renewer,
+    /// How often to look at the login of an agent that runs.
     pub(super) pause: Duration,
     /// Tells how much is free on a disk.
     pub(super) room: Room,
@@ -87,11 +81,10 @@ impl Runner {
         Self {
             data_dir: data_dir.into(),
             seen: Arc::default(),
+            renewer: Renewer::new(&env),
             env,
             start: Arc::new(start_piped),
-            registry: Arc::new(owner::Claude),
             pause: Duration::from_secs(2),
-            about_left: Arc::default(),
             room,
             most_memory: Arc::new(pty::most_memory),
             company,
@@ -154,9 +147,12 @@ impl Runner {
 
     fn refused(&self, refusal: &Refusal, job: &StepJob) -> AgentEnd {
         let end = match refusal {
-            Refusal::Home(HomeError::NoLogin | HomeError::OtherAccount | HomeError::NoKey(_)) => {
-                StepEnd::Login(self.login_command(job))
-            }
+            Refusal::Home(
+                HomeError::NoLogin
+                | HomeError::OtherAccount
+                | HomeError::Ended
+                | HomeError::NoKey(_),
+            ) => StepEnd::Login(self.login_command(job)),
             Refusal::Stopped => StepEnd::Stopped,
             // Only the sentence itself says what helps.
             Refusal::Home(HomeError::Unusable(why)) => StepEnd::Failed {
@@ -172,7 +168,6 @@ impl Runner {
         AgentEnd {
             words: Words::of(&refusal.to_string()).text(),
             is_conversation_lost: matches!(refusal, Refusal::Home(HomeError::Lost)),
-            about_login: self.about_login(None),
             ..AgentEnd::only(end)
         }
     }
@@ -222,7 +217,7 @@ impl StepRunner for Runner {
             Err(refusal) => return self.refused(&refusal, &job),
         };
         let (program, care) = running.parts();
-        // The start can wait for the service, which is no work of the agent either.
+        // The start can wait for a login that is renewed, which is no work of the agent either.
         let begun = Instant::now();
         let mut watch = self.watch(place, job.limits.time, Some(job.limits.quiet));
         let mut lines = Lines::default();
@@ -280,13 +275,13 @@ impl StepRunner for Runner {
         let how = self.how(end.end, &followed, is_over, &job);
         let how = match (how, login.verdict.failure()) {
             (how, _) if followed.is_left => how,
-            // A stop can also come after the end, while the service is asked.
+            // A stop can also come after the end.
             (StepEnd::Stopped, _) if stop.is_cancelled() => StepEnd::Stopped,
             (_, Some(why)) => {
                 let why = why.into();
                 StepEnd::Failed { why, again: false }
             }
-            (StepEnd::Login(_), None) if login.is_outdated => renewed_elsewhere(),
+            (StepEnd::Login(_), None) => self.without_a_login(&login, &job),
             // The program itself can be what the system ended, and it can't say so.
             (how, None) if followed.cut.is_none() => {
                 with_memory(how, out_of_memory, followed.code.is_none())
@@ -295,7 +290,7 @@ impl StepRunner for Runner {
         };
         let end = AgentEnd {
             end: how,
-            about_login: self.about_login(login.verdict.text(login.was_renewed)),
+            about_login: login.verdict.text().map(Into::into),
             left_out: piped.left_out().to_vec(),
             blocked: piped.blocked(),
             is_memory_open: !piped.has_memory_limit(),
@@ -305,7 +300,7 @@ impl StepRunner for Runner {
         let errors = piped.errors().await;
         let is_failure = end.end.failure().is_some();
         let is_lost = is_failure && program.has_lost(&errors) && self.is_gone(*work, &job).await;
-        let told = self.told_in_errors(program.as_ref(), &errors, login.is_outdated, &job);
+        let told = self.told_in_errors(program.as_ref(), &errors, &login, &job);
         let told = told.filter(|_| is_failure && has_ended(&followed));
         let explained = explain(end, &errors);
         let end = AgentEnd {
@@ -351,15 +346,11 @@ impl Runner {
         &self,
         program: &dyn Program,
         errors: &str,
-        is_outdated: bool,
+        login: &Finished,
         job: &StepJob,
     ) -> Option<StepEnd> {
         if program.has_bad_login(errors) {
-            return Some(if is_outdated {
-                renewed_elsewhere()
-            } else {
-                StepEnd::Login(self.login_command(job))
-            });
+            return Some(self.without_a_login(login, job));
         }
         program
             .has_bad_level(errors)
@@ -375,8 +366,25 @@ impl Runner {
         spawn_blocking(look).await.unwrap_or(false)
     }
 
-    fn about_login(&self, login: Option<String>) -> Option<String> {
-        with_left(&self.about_left, login)
+    /// The program says that it has no login that works. That isn't always the user's fault.
+    fn without_a_login(&self, login: &Finished, job: &StepJob) -> StepEnd {
+        if let Some(why) = login.verdict.no_login() {
+            let (why, again) = (why.into(), false);
+            return StepEnd::Failed { why, again };
+        }
+        if login.is_outdated {
+            // The next try begins with the one that counts now, or renews it.
+            let why = "The login of the agent ended while it worked".into();
+            return StepEnd::Failed { why, again: true };
+        }
+        if login.has_ended {
+            // Somebody can just be renewing it, or the connection for that can come back.
+            let why = "The login of the agent ended, and Claude Code hasn't renewed it yet. If \
+                       that happens again, log in for the agents again";
+            let (why, again) = (why.into(), true);
+            return StepEnd::Failed { why, again };
+        }
+        StepEnd::Login(self.login_command(job))
     }
 
     /// What we did to the program counts more than what it says itself.
@@ -453,11 +461,6 @@ fn has_ended(followed: &Followed) -> bool {
     followed.cut.is_none() && !followed.is_left
 }
 
-fn renewed_elsewhere() -> StepEnd {
-    let why = "The login was renewed elsewhere while the agent worked".into();
-    StepEnd::Failed { why, again: true }
-}
-
 /// Whether nothing after it counts any more.
 fn is_last(sign: &Sign) -> bool {
     matches!(sign, Sign::Strange(_) | Sign::Over)
@@ -475,14 +478,6 @@ fn with_memory(mut how: StepEnd, full: Option<OutOfMemory>, was_ended: bool) -> 
         *again &= !was_ended;
     }
     how
-}
-
-/// What the user should know, also about logins that were left before.
-pub(super) fn with_left(left: &Mutex<Option<About>>, login: Option<String>) -> Option<String> {
-    let left = left.lock().unwrap_or_else(PoisonError::into_inner).take();
-    let left = left.map(|left| left.text().into());
-    let all: Vec<_> = left.into_iter().chain(login).collect();
-    (!all.is_empty()).then(|| all.join(" "))
 }
 
 /// Checks what can be known before a start. The reason has the form of the one in

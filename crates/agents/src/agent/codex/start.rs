@@ -46,10 +46,6 @@ impl Agent for CodexAgent {
         home::login_command(folder)
     }
 
-    fn renews_login(&self) -> bool {
-        false
-    }
-
     fn needs(&self, folders: &Folders, _: Option<&str>) -> Option<String> {
         let needs = "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.";
         (!home::finds_key(folders)).then(|| needs.into())
