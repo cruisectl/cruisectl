@@ -43,6 +43,7 @@ fn claude_begins_a_conversation_with_our_id() {
             ("DISABLE_AUTOUPDATER", "1"),
             ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
             ("CLAUDE_CODE_DISABLE_ARTIFACT", "1"),
+            ("CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL", "1"),
             ("ENABLE_CLAUDEAI_MCP_SERVERS", "false"),
         ]
     );

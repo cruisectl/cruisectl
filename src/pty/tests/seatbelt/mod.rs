@@ -148,19 +148,23 @@ fn only_what_may_be_changed_can_be_written() {
 fn what_is_closed_in_the_work_folder_comes_last() {
     let site = Site::new();
     let rules = site.rules(Access::Write);
-    for name in ["work/.git", "work/deep/covered"] {
+    let seen = "(allow file-read-metadata (literal PATH))";
+    for (name, expected) in [("work/.git", Some(seen)), ("work/deep/covered", None)] {
         let all = about(&rules, &site.path(name));
-        assert!(
-            all.len() == 1 && all[0].ends_with(" (subpath PATH))"),
-            "{all:?}"
-        );
+        let (closes, rest) = all.split_first().expect("a rule");
+        assert!(closes.starts_with("(deny file*"), "{all:?}");
+        assert!(closes.ends_with(" (subpath PATH))"), "{all:?}");
+        let rest: Vec<_> = rest.iter().map(String::as_str).collect();
+        assert_eq!(rest, Vec::from_iter(expected), "{name}");
     }
     let (text, _) = parts(&rules);
-    let last = text.lines().rev().take(2);
+    let last: Vec<_> = text.lines().rev().take(3).collect();
+    assert!(last[0].starts_with("(deny file*"), "{text}");
     assert!(
-        last.clone().all(|line| line.starts_with("(deny file*")),
+        last[1].starts_with("(allow file-read-metadata (literal"),
         "{text}"
     );
+    assert!(last[2].starts_with("(deny file*"), "{text}");
     let stays = "(deny file-write-unlink (literal PATH))".to_string();
     for name in ["work", "work/deep", "git", "temp"] {
         assert!(about(&rules, &site.path(name)).contains(&stays), "{name}");
@@ -238,8 +242,8 @@ fn what_is_closed_is_closed_for_all_that_others_allow() {
         .collect();
     assert!(allowed.contains(&"file-read*"), "{allowed:?}");
     for closed in ["work/.git", "work/deep/covered"] {
-        let last = about(&rules, &site.path(closed)).pop().expect("a rule");
-        let denied: Vec<_> = last.split([' ', '(']).collect();
+        let all = about(&rules, &site.path(closed));
+        let denied: Vec<_> = all[0].split([' ', '(']).collect();
         for one in &allowed {
             assert!(denied.contains(one), "{closed}: {one}");
         }
@@ -501,6 +505,8 @@ int main(void) {
     fn what_is_closed_stays_closed_under_each_name() {
         let site = Site::new();
         for script in [
+            "ls .git",
+            "stat .git/config",
             "cat .git/config",
             "cat .GIT/config",
             "cat deep/covered/file",

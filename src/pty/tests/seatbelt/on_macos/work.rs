@@ -329,6 +329,18 @@ async fn its_commits_get_into_its_own_git_folder() {
     assert_eq!(commits(&fake.data()), "one\n");
 }
 
+/// Claude Code looks for it. Without it, it doesn't see that it works in a repo.
+#[tokio::test]
+async fn it_sees_that_its_folder_is_a_repo() {
+    let fake = Fake::new();
+    let (text, errors, ended) = all_of(&begin(&fake, "test -d .git && echo yes")).await;
+    assert_eq!(
+        (text.as_str(), ended),
+        ("yes\n", Ended::Code(0)),
+        "{errors}"
+    );
+}
+
 /// Git hands its variables on, and what it starts can have a repo of its own.
 #[tokio::test]
 async fn a_test_that_git_starts_leaves_its_git_folder_alone() {
