@@ -274,6 +274,9 @@ fn places_of(
                 std::fs::create_dir_all(&home)?;
                 variables.push(("HOME".into(), home.display().to_string()));
                 variables.push(("TMPDIR".into(), temp.display().to_string()));
+                // Without it, Claude Code only uses `/tmp`, which is closed and may hold files
+                // of the user's own sessions.
+                variables.push(("CLAUDE_CODE_TMPDIR".into(), temp.display().to_string()));
                 // zsh doesn't look there, and needs a file for each text after `<<`.
                 variables.push(("TMPPREFIX".into(), temp.join("zsh").display().to_string()));
             }
