@@ -224,6 +224,11 @@ impl Rules {
             keep_real(&git)?;
         }
         rules.close(&git);
+        if places.git.is_some() {
+            // Only that it is there. Without it, Claude Code thinks that this is no repo, and
+            // takes what the user keeps in their home for a part of it.
+            rules.about(&git, "(allow file-read-metadata (literal {}))");
+        }
         for path in &places.covered {
             keep_real(path)?;
             rules.close(path);
