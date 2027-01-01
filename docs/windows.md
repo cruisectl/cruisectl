@@ -1,6 +1,6 @@
 # Windows
 
-On Windows, cruisectl runs in WSL 2, the Linux that comes with Windows. Agents work in the same sandbox there as on any Linux. They can't see your Windows drives or start Windows programs. If you give them a repo on a Windows drive, they see that one folder.
+On Windows, cruisectl runs in WSL 2, the Linux that comes with Windows. Without WSL, Windows isn't supported. Agents work in the same sandbox there as on any Linux. They can't see your Windows drives or start Windows programs. If you give them a repo on a Windows drive, they see that one folder.
 
 ## Install
 
