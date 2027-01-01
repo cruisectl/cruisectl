@@ -10,16 +10,6 @@ const SHARED: [&str; 3] = [
     "crates/domain/src/domain/told.rs",
 ];
 
-const SEARCHED: [&str; 8] = [
-    "src",
-    "crates/demo/src",
-    "crates/services/src",
-    "crates/agents/src",
-    "crates/git/src",
-    "crates/base/src",
-    "crates/domain/src",
-    "crates/window/src",
-];
 /// The only copy that is still there. Don't add any.
 const STILL_THERE: (&str, &str) = (
     "crates/window/src/ui/app/undoing.rs",
@@ -91,8 +81,10 @@ fn no_other_file_writes_a_shared_sentence() {
 
     let mut looked_at = 0;
     let mut copies = Vec::new();
-    for folder in SEARCHED {
-        each(root.join(folder), &mut |path, code| {
+    let crates = fs::read_dir(root.join("crates")).expect("the crates");
+    let crates = crates.map(|its| its.expect("a crate").path().join("src"));
+    for folder in crates.chain([root.join("src")]) {
+        each(folder, &mut |path, code| {
             looked_at += 1;
             if shared.iter().any(|file| file == path) {
                 return;
