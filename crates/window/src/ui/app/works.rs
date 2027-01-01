@@ -2,7 +2,6 @@
 
 use super::dialogs::Dialog;
 use super::questions::{Answer, Question, SecretsIn};
-use super::shown::Shown;
 use super::start_agent::unclear_work;
 use super::{App, Around, Effect, Engine, Note, around};
 use crate::domain::pr_text::shows_secret;
@@ -130,6 +129,28 @@ impl WorkWishes {
             return Vec::new();
         }
         self.number(request, around).into_iter().collect()
+    }
+
+    /// The form waits until the engine has its text. `is_agreed` says that the user has said yes
+    /// to a secret that it seems to show.
+    pub fn tell_from_form(
+        &mut self,
+        request: WorkRequest,
+        is_agreed: bool,
+        around: &mut Around,
+    ) -> Vec<Effect> {
+        if let Some(place) = secrets_in(&request).filter(|_| !is_agreed) {
+            let yes = Answer::TellAsItIs(Box::new(request));
+            let question = Dialog::Question(Question::with_secrets(place, yes));
+            around.front.dialogs.push_front(question);
+            return Vec::new();
+        }
+        let effects = self.ask(request, around);
+        let id = (!effects.is_empty()).then_some(around.front.last_id);
+        if let Some(form) = around.front.form() {
+            form.waits_for = id;
+        }
+        effects
     }
 
     /// Hands a story over. Returns the number of the wish, if it was sent.
@@ -487,23 +508,6 @@ impl App {
         work.pr.is_none().then_some(why)
     }
 
-    /// The form waits until the engine has its text. `is_agreed` says that the user has said yes
-    /// to a secret that it seems to show.
-    pub(super) fn tell_from_form(&mut self, request: WorkRequest, is_agreed: bool) -> Vec<Effect> {
-        if let Some(place) = secrets_in(&request).filter(|_| !is_agreed) {
-            let yes = Answer::TellAsItIs(Box::new(request));
-            let question = Dialog::Question(Question::with_secrets(place, yes));
-            self.front.dialogs.push_front(question);
-            return Vec::new();
-        }
-        let effects = self.work_wishes.ask(request, &mut around!(self));
-        let id = (!effects.is_empty()).then_some(self.front.last_id);
-        if let Some(form) = self.front.form() {
-            form.waits_for = id;
-        }
-        effects
-    }
-
     pub(super) fn on_work_outcome(&mut self, id: u64, outcome: ActionOutcome) {
         let Some(asked) = self.work_wishes.take(id) else {
             let is_of_repo = self
@@ -534,7 +538,9 @@ impl App {
         }
         match outcome {
             ActionOutcome::Done(text) => {
-                self.finish_told(id);
+                if self.deed_part().on_told(id) {
+                    self.follow_works();
+                }
                 if let Some(work) = leaves_team {
                     self.deed_part().offer_way_back(work);
                 }
@@ -543,7 +549,8 @@ impl App {
                 }
             }
             ActionOutcome::Failed(text) | ActionOutcome::Busy(text) => {
-                self.refuse_form(id);
+                self.deed_part().on_refusal(id);
+                self.follow_works();
                 self.front.messages.fail(&text);
             }
             // The engine asks nothing about a work.
@@ -554,54 +561,20 @@ impl App {
         }
     }
 
-    /// The engine has it. A form that still has something to ask stays.
-    fn finish_told(&mut self, id: u64) {
-        let its = self.front.form().filter(|form| form.waits_for == Some(id));
-        if let Some(form) = its
-            && form.form.on_told()
-        {
-            form.waits_for = None;
-            return self.follow_works();
-        }
-        self.deed_part().drop_form(id);
-    }
-
-    /// Its text was not taken. If that is because the work asks something else by now, the
-    /// form has to show that, or the text could never be sent.
-    fn refuse_form(&mut self, id: u64) {
-        for form in self
-            .deeds
-            .forms(&mut self.front)
-            .filter(|form| form.waits_for == Some(id))
-        {
-            form.form.on_refusal();
-        }
-        self.deed_part().reopen(id);
-        self.follow_works();
-    }
-
-    /// Tells the open forms how the works are now.
+    /// Tells the open forms and questions how the works are now.
     pub(super) fn follow_works(&mut self) {
-        let works = self.snapshot.as_ref().and_then(|s| s.works.clone());
-        let Some(works) = works else {
-            return;
-        };
-        for form in self.deeds.forms(&mut self.front) {
-            if form.form.on_works(&works) {
-                form.shown = Shown::default();
-                // What it has read was about something else.
-                for at in &form.wanted {
-                    form.looks.read_again(at);
-                }
-            }
-        }
-        self.follow_forgetting(&works);
+        self.deed_part().follow_works();
+        self.follow_forgetting();
     }
 
     /// The last step of a work can end behind the question whether to forget it, and leave
     /// something that the question doesn't name. Then it is asked anew.
-    fn follow_forgetting(&mut self, works: &[WorkView]) {
-        let Some(snapshot) = &self.snapshot else {
+    fn follow_forgetting(&mut self) {
+        let Some((snapshot, works)) = self
+            .snapshot
+            .as_ref()
+            .and_then(|s| Some((s, s.works.as_ref()?)))
+        else {
             return;
         };
         let mut changed = Vec::new();
