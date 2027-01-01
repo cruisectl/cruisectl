@@ -63,7 +63,7 @@ fn has_key(text: &[u8]) -> bool {
 
 /// Whether a private key is in these lines, or a part of one: the first line, the last one,
 /// or some from the middle. A key that is whole within one line can be taken out there.
-pub(crate) fn have_key<'a>(lines: impl IntoIterator<Item = &'a str>) -> bool {
+pub fn have_key<'a>(lines: impl IntoIterator<Item = &'a str>) -> bool {
     let mut long = 0;
     lines.into_iter().any(|line| {
         let line = without_colors(&clean_but_tabs(line));

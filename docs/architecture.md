@@ -58,9 +58,9 @@ From the top to the bottom:
 | UI | `crates/window/src/ui` | Drafts, Settings and tokens, Messages, Screens of programs, Rules and types, Helpers |
 | Engine | `src/engine` | Everything below |
 | Demo | `crates/demo/src/demo` | Everything below |
-| Agents | `crates/services/src/agent`, `crates/services/src/ready`, `crates/services/src/replies` | Questions to an AI, `crates/services/src/git`, Drafts, Web, Settings and tokens, Programs and their sandbox, Rules and types, Helpers |
-| Questions to an AI | `crates/services/src/ai` | `crates/services/src/git`, Drafts, Web, Settings and tokens, Programs and their sandbox, Long texts of Jira, Rules and types, Helpers |
-| Services and tools | `crates/services/src/jira`, `crates/services/src/github`, `crates/services/src/git`, `crates/services/src/store` | Web, Ports, Settings and tokens, Long texts of Jira, Rules and types, Helpers |
+| Agents | `crates/agents/src/agent`, `crates/agents/src/ready`, `crates/agents/src/replies` | Questions to an AI, `crates/git/src/git`, Drafts, Web, Settings and tokens, Programs and their sandbox, Rules and types, Helpers |
+| Questions to an AI | `crates/agents/src/ai` | `crates/git/src/git`, Drafts, Web, Settings and tokens, Programs and their sandbox, Long texts of Jira, Rules and types, Helpers |
+| Services and tools | `crates/services/src/jira`, `crates/services/src/github`, `crates/git/src/git`, `crates/services/src/store` | Web, Ports, Settings and tokens, Long texts of Jira, Rules and types, Helpers |
 | Drafts | `crates/base/src/story_draft` | Ports, Settings and tokens, Rules and types, Helpers |
 | Web | `crates/base/src/http` | Ports, Settings and tokens, Helpers |
 | Ports | `crates/base/src/ports` | Programs and their sandbox, Rules and types, Helpers |
@@ -92,12 +92,12 @@ A test compares the table with the rest of the code, so a new folder needs a pla
 
 - `crates/domain/src/domain` does no I/O and reads no clock. Whoever calls it says what time it is.
 - The UI and the engine talk only with the messages in `crates/base/src/protocol.rs`. The UI uses none of the engine's code. `crates/window/src/ui/client.rs` finds and starts the engine with what `crates/base/src/running_engine` knows about it. The UI never uses Jira, GitHub, Git or the database.
-- The engine reaches Jira and GitHub through the traits in `crates/base/src/ports`. When an agent builds a story, it reaches the agent through `StepRunner` in `crates/services/src/agent/runner.rs`, and Git through `FolderHands` in `src/engine/works/outside.rs`. The words for agents and the search for proofs only look, so they get `Folders` from there. The real ones are put in at the start, so most tests of the engine need none of them. Those in `src/engine/hosting/folders` run the real Git, in folders of their own.
+- The engine reaches Jira and GitHub through the traits in `crates/base/src/ports`. When an agent builds a story, it reaches the agent through `StepRunner` in `crates/agents/src/agent/runner.rs`, and Git through `FolderHands` in `src/engine/works/outside.rs`. The words for agents and the search for proofs only look, so they get `Folders` from there. The real ones are put in at the start, so most tests of the engine need none of them. Those in `src/engine/hosting/folders` run the real Git, in folders of their own.
 - Jira and GitHub know nothing of each other.
 - `crates/demo/src/demo` stands in for Jira, GitHub and the agents. The engine puts it in when it starts.
-- An AI program says all about itself in one place: in the constant `ABOUT` beside its code in `crates/services/src/ai`, and as an agent in `KNOWN` in its folder in `crates/services/src/agent`. For a new program, add both, name it in `Program` in `crates/services/src/ai/mod.rs` and in `crates/services/src/agent/agents.rs`, and put it into the lists of the settings in `crates/base/src/config/check`. The compiler and the tests tell what is missing.
+- An AI program says all about itself in one place: in the constant `ABOUT` beside its code in `crates/agents/src/ai`, and as an agent in `KNOWN` in its folder in `crates/agents/src/agent`. For a new program, add both, name it in `Program` in `crates/agents/src/ai/mod.rs` and in `crates/agents/src/agent/agents.rs`, and put it into the lists of the settings in `crates/base/src/config/check`. The compiler and the tests tell what is missing.
 
-There are exceptions. What a company sets for Codex is in `crates/services/src/agent`, and `crates/services/src/ai` uses it from there. The settings and the tokens need each other. `tests/layers.rs` knows these places and finds every new step in the wrong direction. If you need something from above, move it down.
+There are exceptions. What a company sets for Codex is in `crates/agents/src/agent`, and `crates/agents/src/ai` uses it from there. The settings and the tokens need each other. `tests/layers.rs` knows these places and finds every new step in the wrong direction. If you need something from above, move it down.
 
 ## Words
 
@@ -125,8 +125,8 @@ The code uses short, plain words, and many types have the same name in different
 | Work | A story that an agent builds by itself, with how far it is | `crates/domain/src/domain/work/state.rs` |
 | Step | For a work, one thing that is done, such as writing code or opening the pull request. In the way of an action above, one change of the board, which is one call to Jira | `crates/domain/src/domain/work/step.rs`, `src/engine/board.rs` |
 | Ready | Whether a story is clear and small enough for an agent | `crates/domain/src/domain/ready.rs` |
-| Store | The database in `crates/services/src/store`. In `crates/services/src/git`, a copy of what is at the remote | |
-| Work folder | The folder with the files of one story | `crates/services/src/git/work_folder.rs` |
+| Store | The database in `crates/services/src/store`. In `crates/git/src/git`, a copy of what is at the remote | |
+| Work folder | The folder with the files of one story | `crates/git/src/git/work_folder.rs` |
 | Draft | A text that the user hasn't sent yet. For a pull request, the word has the meaning of GitHub | `crates/base/src/story_draft` |
 | Desk | Inside the engine, where drafts and templates are. For sessions, the news that wait to be sent to one UI | `src/engine/create/desk.rs`, `src/engine/sessions/desk.rs` |
 | Profile | A set of settings, logins and data of its own | `crates/base/src/paths.rs` |
@@ -143,10 +143,10 @@ The code uses short, plain words, and many types have the same name in different
 - **What the window says:** `crates/window/src/ui/notices.rs` has the answers to a key that hold on several pages, and `crates/window/src/ui/screens/words.rs` what stands in a page, such as `just now` or that a file is empty.
 - **What a form says when something is missing:** look in `crates/window/src/ui/forms/notices.rs` first, and in `crates/window/src/ui/forms/reason.rs` if the user writes why something can stay as it is.
 - **Something new that an AI gets:** `Engine::wait_for_ai` in `src/engine/create/ai/turn.rs`. It checks the settings, the login and earlier promises, asks the user and waits for the turn. After a wait it checks all of that again before anything is sent. It doesn't look for secrets in the texts: the job has to hide them, with `without_secrets` in `crates/domain/src/domain/pr_text/confidential.rs`. For code, implement `Inquiry` in `src/engine/create/ai/inquiry.rs`, which does the same and keeps the answer.
-- **A sentence or a text from outside:** `listed` and `either` in `crates/domain/src/domain/sentence.rs` make `a, b and c`, and `one_line` in `crates/domain/src/clean.rs` puts a text on one line. What several parts of the engine answer is in `src/engine/text.rs`, what they and the services both say in `crates/base/src/ports/error.rs`, and what the window says too in `crates/domain/src/domain/told.rs`. A test refuses a second copy of their constants and longer texts. What only the parts of one service or folder share is in its `error.rs` or beside what it is about, such as `crates/services/src/ai/about.rs` and `crates/services/src/agent/reasons.rs`.
-- **Another agent program:** what protects the user is shared, such as `Version::check` in `crates/services/src/ai/version.rs` for the versions that somebody has looked at, and `find_bwrap` in `crates/base/src/paths.rs` for the sandbox.
+- **A sentence or a text from outside:** `listed` and `either` in `crates/domain/src/domain/sentence.rs` make `a, b and c`, and `one_line` in `crates/domain/src/clean.rs` puts a text on one line. What several parts of the engine answer is in `src/engine/text.rs`, what they and the services both say in `crates/base/src/ports/error.rs`, and what the window says too in `crates/domain/src/domain/told.rs`. A test refuses a second copy of their constants and longer texts. What only the parts of one service or folder share is in its `error.rs` or beside what it is about, such as `crates/agents/src/ai/about.rs` and `crates/agents/src/agent/reasons.rs`.
+- **Another agent program:** what protects the user is shared, such as `Version::check` in `crates/agents/src/ai/version.rs` for the versions that somebody has looked at, and `find_bwrap` in `crates/base/src/paths.rs` for the sandbox.
 - **A new or changed message between the UI and the engine:** `crates/base/src/protocol.rs`. A test then asks for a new `crates/base/src/protocol/sample.json`, see AGENTS.md.
-- **A new way for an agent to fail:** the words are in `crates/services/src/agent/reasons.rs`, the same for every program. What only one program says stays in its `fault.rs`.
+- **A new way for an agent to fail:** the words are in `crates/agents/src/agent/reasons.rs`, the same for every program. What only one program says stays in its `fault.rs`.
 - **A new column in the database:** a migration in `crates/services/src/store/mod.rs`.
 
 Nearly every file begins with a sentence about what it is for. `cargo run -- --demo` runs the program with made-up data, without an account.

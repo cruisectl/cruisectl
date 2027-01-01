@@ -30,8 +30,8 @@ const PAGE: &str = include_str!("../docs/architecture.md");
 /// Steps in the wrong direction that are still there, each in one file. The page explains
 /// them. Take one out once it is gone, and don't add any.
 const STILL_THERE: [(&str, &str); 4] = [
-    ("crates/services/src/ai/codex.rs", "agent"),
-    ("crates/services/src/ai/codex_company.rs", "agent"),
+    ("crates/agents/src/ai/codex.rs", "agent"),
+    ("crates/agents/src/ai/codex_company.rs", "agent"),
     ("crates/base/src/config/setup/talk.rs", "secrets"),
     ("crates/base/src/secrets/jira.rs", "config"),
 ];

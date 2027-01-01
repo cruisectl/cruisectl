@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-pub(crate) use super::made_up::*;
+pub use super::made_up::*;
 use super::*;
 use crate::domain::fixtures::snapshot;
 use crate::domain::{RunIndex, RunState, Sha, Snapshot};

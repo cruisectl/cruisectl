@@ -43,10 +43,10 @@ Each crate has its files in a folder of its own, and uses only those below it:
 | `crates/services/src/jira`, `crates/services/src/github` | The services behind these traits |
 | `crates/base/src/adf` | The format of long texts in Jira, from and to Markdown |
 | `crates/base/src/http` | What the clients of Jira and GitHub share |
-| `crates/services/src/git` | A branch and a work folder for each story |
-| `crates/services/src/agent` | Lets a coding agent do one step of a story by itself, in the sandbox |
-| `crates/services/src/ai` | Asks an AI program for one answer, such as a draft of a story |
-| `crates/services/src/ready`, `crates/services/src/replies` | What the AI is asked about a story, and about comments of colleagues |
+| `crates/git/src/git` | A branch and a work folder for each story |
+| `crates/agents/src/agent` | Lets a coding agent do one step of a story by itself, in the sandbox |
+| `crates/agents/src/ai` | Asks an AI program for one answer, such as a draft of a story |
+| `crates/agents/src/ready`, `crates/agents/src/replies` | What the AI is asked about a story, and about comments of colleagues |
 | `crates/base/src/pty`, `crates/base/src/terminal` | Programs in terminals, and their screens |
 | `crates/base/src/config` | The settings file and the setup |
 | `crates/base/src/secrets.rs` | Tokens |
@@ -81,7 +81,7 @@ Each crate has its files in a folder of its own, and uses only those below it:
 - Keys are in `crates/window/src/ui/actions.rs`, and a test compares `docs/keys.md` and `docs/terminals.md` with them.
 - The README stays short. Details for users go into `docs/`, without notes that go out of date, such as "this is new" or "only tried on". The rules are in [CONTRIBUTING.md](CONTRIBUTING.md#documentation).
 - The ruleset on `main` knows the CI jobs by name. Don't rename them, and add a new one to the `needs` of Quality gate.
-- After changes to committing, merging or undoing in `crates/services/src/git`, run `just crashes`. The usual tests only crash at some of the steps.
+- After changes to committing, merging or undoing in `crates/git/src/git`, run `just crashes`. The usual tests only crash at some of the steps.
 - Without bubblewrap, the tests for agents are skipped, not failed. `just sandbox` tells you whether it works.
 
 ## Tests

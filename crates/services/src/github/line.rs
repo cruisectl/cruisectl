@@ -67,7 +67,7 @@ pub struct Webs {
 }
 
 /// The time since some fixed moment. It goes on while the computer sleeps.
-pub(crate) type Clock = fn() -> Duration;
+pub type Clock = fn() -> Duration;
 
 /// A login, and all that has to stay hidden because of it.
 pub(super) struct Pass {

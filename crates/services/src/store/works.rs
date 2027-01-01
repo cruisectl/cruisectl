@@ -26,7 +26,7 @@ use crate::domain::{
 mod beside;
 mod notes;
 #[cfg(test)]
-pub(crate) mod tests;
+pub mod tests;
 
 use beside::Lost;
 pub use notes::{Note, NoteKind};

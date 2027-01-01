@@ -4,14 +4,12 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 license = "Apache-2.0"
-description = "Jira, GitHub, Git, the database and agents for cruisectl"
+description = "Jira, GitHub and the database for cruisectl"
 repository = "https://github.com/cruisectl/cruisectl"
 publish = false
 # What is needed to build it, but no tests.
 include = [
     "/src/**/*.rs",
-    "/src/agent/app.sh",
-    "!/src/agent/made_up.rs",
     "!/src/github/**/made_up.rs",
     "!/src/github/living.rs",
     "!/src/github/made_up.rs",
@@ -36,23 +34,17 @@ cruisectl-base = { version = "0.1.0", path = "../base" }
 cruisectl-domain = { version = "0.1.0", path = "../domain" }
 jiff = { version = "1.1", features = ["serde"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
-process-wrap = { version = "11.1", default-features = false, features = ["process-session", "tokio1"] }
 reqwest = { version = "0.13", default-features = false, features = ["gzip", "rustls", "socks"] }
 rusqlite = { version = "0.43", features = ["backup", "bundled"] }
 rusqlite_migration = "2.9"
-rustix = { version = "1", features = ["event", "fs", "net", "process", "pty", "stdio", "termios", "time"] }
 saphyr-parser = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11.3"
-similar = { version = "3.3", default-features = false, features = ["std", "text"] }
-tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
-tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
 toml = "1"
 tracing = { version = "0.1", default-features = false }
-unicode-width = "0.2"
 uuid = { version = "1.29", features = ["v4", "serde"] }
 zeroize = "1"
 
@@ -61,7 +53,8 @@ cruisectl-base = { version = "0.1.0", path = "../base", features = ["testing"] }
 cruisectl-domain = { version = "0.1.0", path = "../domain", features = ["testing"] }
 fastrand = "2"
 flate2 = "1"
-insta = { version = "1.49.0", default-features = false }
+similar = { version = "3.3", default-features = false, features = ["std", "text"] }
+tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 
 [lints]
