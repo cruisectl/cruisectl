@@ -295,6 +295,12 @@ pub enum Wanted {
     Nothing(&'static str),
 }
 
+/// Whether the command can be for saying something, about the code or in a conversation. Only
+/// then is it worth finding out what the user has in front of them, which takes long.
+pub fn can_say(cmd: Cmd) -> bool {
+    matches!(cmd, Cmd::Approve | Cmd::Stop | Cmd::Comment)
+}
+
 /// Which form the command opens there. `None` if it has another use, or none.
 pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
     if let Cmd::OpenPr = cmd {
