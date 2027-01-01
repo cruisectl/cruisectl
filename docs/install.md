@@ -45,6 +45,16 @@ gh attestation verify cruisectl-x86_64-unknown-linux-gnu.tar.gz --repo cruisectl
 
 The version for macOS is also signed, and Apple has checked it for known malware.
 
+## With Homebrew
+
+On a Mac with Apple silicon and on Linux, [Homebrew](https://brew.sh) can install the same files and update them together with your other programs:
+
+```
+brew install cruisectl/tap/cruisectl
+```
+
+A new version can take some hours to get there. To update only cruisectl, run `cruisectl stop` and then `brew upgrade cruisectl/tap/cruisectl`. If you already have cruisectl from the command above, [remove it](#remove-it) first, or your shell may start the older one. On Linux, take `bubblewrap` from your system and not from Homebrew, because some systems only let their own one work.
+
 ## With Cargo
 
 You need Git, Rust 1.89 or newer and a C compiler. On macOS, `xcode-select --install` gets Git and the compiler. This builds the newest state of `main`, which may not be released yet:
@@ -72,7 +82,7 @@ cruisectl stop
 rm ~/.local/bin/cruisectl
 ```
 
-If you chose another folder, remove `cruisectl` from there. If you built it with Cargo, run `cargo uninstall cruisectl` instead of `rm`.
+If you chose another folder, remove `cruisectl` from there. If you have it from Homebrew or Cargo, run `brew uninstall cruisectl/tap/cruisectl` or `cargo uninstall cruisectl` instead of `rm`.
 
 ## Licenses
 
