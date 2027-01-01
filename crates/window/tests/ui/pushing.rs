@@ -410,6 +410,28 @@ fn a_push_on_its_way_is_not_begun_again() {
     assert!(ui.shows("It is on its way already."), "{}", ui.text());
 }
 
+/// The page was closed and opened again while the engine looked.
+#[test]
+fn an_answer_is_for_the_page_that_has_asked() {
+    let why = "Git can't reach GitHub.";
+    for first_fails in [true, false] {
+        let mut ui = agents(ended());
+        let (old, _) = asked(&ui.keys("p"));
+        ui.key(KeyCode::Esc);
+        // It has only looked, so nothing is on its way.
+        let (new, request) = asked(&ui.keys("p"));
+        assert_eq!(request, AgentRequest::LookAtPush(ID));
+        if first_fails {
+            answer(&mut ui, old, AgentAnswer::Failed(why.into()));
+            assert!(!ui.shows(why), "{}", ui.text());
+            assert!(ui.shows("Nothing is pushed yet."), "{}", ui.text());
+        }
+        answer(&mut ui, new, to_push(&facts(Vec::new())));
+        assert!(ui.shows("feat: pay by card"), "{}", ui.text());
+        asked(&ui.keys("y"));
+    }
+}
+
 #[test]
 fn without_the_engine_nothing_is_asked_or_pushed() {
     let mut ui = agents(ended());
@@ -421,6 +443,13 @@ fn without_the_engine_nothing_is_asked_or_pushed() {
     ui.app.on_disconnect();
     assert_eq!(to_agents(&ui.keys("y")), 0);
     assert!(ui.shows("feat: pay by card"), "{}", ui.text());
+
+    // Nobody will say any more what a push would send.
+    let mut ui = agents(ended());
+    asked(&ui.keys("p"));
+    assert!(ui.shows("Nothing is pushed yet."), "{}", ui.text());
+    ui.app.on_disconnect();
+    assert!(!ui.shows("Push the branch"), "{}", ui.text());
 }
 
 #[test]
@@ -456,6 +485,11 @@ fn after_a_push_that_fails_the_reason_is_still_there() {
     ui.key(KeyCode::Esc);
     assert_eq!(to_agents(&ui.ctrl('s')), 0);
     assert!(ui.shows("a Accept"), "{}", ui.text());
+
+    let mut ui = page(&facts(Vec::new()));
+    let (ask, _) = asked(&ui.keys("y"));
+    answer(&mut ui, ask, AgentAnswer::Failed("GitHub says no.".into()));
+    assert!(ui.shows("GitHub says no."), "{}", ui.text());
 }
 
 #[test]

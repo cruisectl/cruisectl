@@ -2101,3 +2101,25 @@ fn a_second_click_never_undoes_a_weakened_check() {
     let page = || weakened_page(vec![check("w1", "it_pays")]);
     no_second_click_is_a_yes(page, &["x Undo"]);
 }
+
+/// The page is left and opened again while the first answer is on its way.
+#[test]
+fn a_refusal_is_for_the_answer_with_its_number() {
+    let points = vec![point("f1", "It forgets yen"), point("f2", "It pays twice")];
+    let asked = dispute(points);
+    let mut ui = dispute_page(asked.clone());
+    ui.keys("x");
+    let (first, _) = asked_once(&ui.keys("y"));
+    ui.key(KeyCode::Esc);
+    ui.keys("a");
+    tell_page(&mut ui, Ok(page(9, Unsettled::Disputed(asked))));
+    ui.keys("x");
+    let (second, _) = asked_once(&ui.keys("y"));
+    assert_ne!(first, second);
+
+    ui.app.on_message(failed(first, "The disk is full."));
+    let done = outcome(second, ActionOutcome::Done(String::new()));
+    ui.app.on_message(done);
+    assert!(ui.shows("It pays twice"), "{}", ui.text());
+    assert!(!ui.shows("It forgets yen"), "{}", ui.text());
+}
