@@ -55,6 +55,8 @@ case "$*" in
         if [ "$way" = many_tests ]; then
             # In quotes, it is in the list of the tests. Without, it is in the changes too.
             case "$task" in *'"is_asked_once"'*) ;; *) exit 11 ;; esac
+            # So many that most of them aren't in the list.
+            printf '%s' "$task" | grep -Eq '"more_names": ?[0-9]{5}' || exit 13
             first='"answer": "met", "words": "A test shows it", "proof": {"kind": "test",
                 "path": "tests/cache.rs", "line": null, "name": "is_asked_once"}'
         fi
@@ -71,6 +73,7 @@ case "$*" in
             earlier=$(gone 1)
         elif ! grep -q lock src/cache.txt; then
             earlier=$(gone 1)
+            second='"answer": "not_met", "words": "They can cross", "proof": null'
             findings='{"about": "code", "criterion": 2, "path": "src/cache.txt", "line": 2,
                 "words": "Two updates at once need a lock", "weight": "high"}'
         else
@@ -467,7 +470,8 @@ async fn one_test_among_many_thousands_is_a_proof() {
     whole.says(&[
         "* The tests passed on the computer of the person who started the agent.",
         "2 of 2 acceptance criteria have a proof at this commit.",
-        "is_asked_once",
+        "the test `is_asked_once` in `tests/cache.rs`, line 2, passed on the computer of the \
+         person who started the agent.",
     ]);
 }
 
