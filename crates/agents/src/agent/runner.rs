@@ -84,7 +84,12 @@ impl AgentPlace {
     }
 
     /// For the sandbox. The temporary folder and the home can always be changed.
-    pub(crate) fn limits(&self, home: Option<AgentHome>, access: Access, network: Network) -> Limits {
+    pub(crate) fn limits(
+        &self,
+        home: Option<AgentHome>,
+        access: Access,
+        network: Network,
+    ) -> Limits {
         Limits::Agent {
             folder: self.folder.clone(),
             git: self.git.clone(),
