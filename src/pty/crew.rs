@@ -342,15 +342,17 @@ mod tests {
     /// This one never does what it is told, as if the agent kept it standing still.
     #[tokio::test]
     async fn without_the_help_of_the_holder_all_that_are_known_end() {
-        let stubborn = "sh -c \"trap '' HUP INT TERM; echo \\$\\$; \
+        // Each of them waits for the other one: a holder that stands still starts nobody.
+        let stubborn = "sh -c \"trap '' HUP INT TERM; echo \\$\\$; read go <&3; \
              while :; do kill -STOP $$; done\"";
-        let script = format!("{stubborn} & {SETSID} {stubborn} & wait; sleep 1000");
+        let script = format!("exec 3<&0; {stubborn} & {SETSID} {stubborn} & wait; sleep 1000");
         let mut holder = in_own_session(&script);
-        let holder = holder.stdout(Stdio::piped()).stderr(Stdio::null());
-        let mut holder = holder.spawn().expect("start");
+        holder.stdin(Stdio::piped()).stdout(Stdio::piped());
+        let mut holder = holder.stderr(Stdio::null()).spawn().expect("start");
         let id = id_of(holder.id()).expect("an id");
         let lines = BufReader::new(holder.stdout.take().expect("piped")).lines();
         let lines: Vec<_> = lines.take(2).map(|line| line.expect("a number")).collect();
+        drop(holder.stdin.take());
         let mut all = Started(lines.iter().map(|line| process(line)).collect());
         all.0.push(process(&holder.id().to_string()));
         let (engine, _silent) = UnixStream::pair().expect("a socket");
