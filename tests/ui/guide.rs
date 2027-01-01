@@ -783,13 +783,13 @@ fn a_click_puts_the_cursor_into_an_answer() {
     let acts = [
         Act::Click("Another folder"),
         Act::Type("~/zq"),
-        Act::Click("q"),
+        Act::Click("zq"),
         Act::Type("x"),
         key(ENTER),
     ];
     let person = Person::new(SMALL, acts);
     let ticked = person.guide().tick_or_name(&ticks(&repos()));
-    assert_eq!(ticked.expect("answered").named.as_deref(), Some("~/zxq"));
+    assert_eq!(ticked.expect("answered").named.as_deref(), Some("~/xzq"));
 }
 
 /// The answer of the last try is older.
