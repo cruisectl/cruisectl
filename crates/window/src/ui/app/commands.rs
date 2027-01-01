@@ -269,7 +269,10 @@ impl App {
         }
         if cmd == Cmd::StartAgent {
             let given = self.give_comment();
-            return given.unwrap_or_else(|| self.begin_agent());
+            return given.unwrap_or_else(|| {
+                let story = self.story_to_comment();
+                self.agent_part().begin(story)
+            });
         }
         if let Some(effects) = self.run_with_ai(cmd) {
             return effects;

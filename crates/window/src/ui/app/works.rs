@@ -4,7 +4,7 @@ use super::dialogs::Dialog;
 use super::questions::{Answer, Question, SecretsIn};
 use super::shown::Shown;
 use super::start_agent::unclear_work;
-use super::{App, Effect, Engine, Note};
+use super::{App, Around, Effect, Engine, Note, around};
 use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{
     CopilotView, HandOver, Hold, Need, Phase, Step, UserWish, WorkId, WorkPage, WorkRequest,
@@ -108,13 +108,89 @@ enum Place<'a> {
 }
 
 /// A wish that the engine hasn't answered yet.
-pub(super) struct Asked {
+struct Asked {
     id: u64,
     request: WorkRequest,
     /// Where the story goes once it is handed over.
     way: Option<WayToWork>,
     /// This work goes back to its agent, and people can read it or the team had it.
     leaves_team: Option<WorkId>,
+}
+
+/// What the engine hasn't answered about works of agents.
+#[derive(Default)]
+pub(super) struct WorkWishes {
+    asked: Vec<Asked>,
+}
+
+impl WorkWishes {
+    /// Without an engine nothing is sent, and the user hears why.
+    pub fn ask(&mut self, request: WorkRequest, around: &mut Around) -> Vec<Effect> {
+        if !around.front.finds_engine() {
+            return Vec::new();
+        }
+        self.number(request, around).into_iter().collect()
+    }
+
+    /// Hands a story over. Returns the number of the wish, if it was sent.
+    pub fn hand_over(
+        &mut self,
+        order: HandOver,
+        way: Option<WayToWork>,
+        around: &mut Around,
+    ) -> (Vec<Effect>, Option<u64>) {
+        let effects = self.ask(WorkRequest::Start(Box::new(order)), around);
+        let asked = self.asked.last_mut().filter(|_| !effects.is_empty());
+        let id = asked.map(|asked| {
+            asked.way = way;
+            asked.id
+        });
+        (effects, id)
+    }
+
+    /// Gives a wish its number. A place counts only for the order that the user saw, so a
+    /// second move waits until the first one is done.
+    pub fn number(&mut self, request: WorkRequest, around: &mut Around) -> Option<Effect> {
+        let is_move = |request: &WorkRequest| matches!(request, WorkRequest::Move { .. });
+        let mut asked = self.asked.iter();
+        if is_move(&request) && asked.any(|asked| is_move(&asked.request)) {
+            return None;
+        }
+        let leaves_team = around.snapshot.and_then(|s| leaves_team(&request, s));
+        let id = around.front.next_id();
+        self.asked.push(Asked {
+            id,
+            request: request.clone(),
+            way: None,
+            leaves_team,
+        });
+        let request = Box::new(request);
+        Some(Effect::Send(ToEngine::Work { id, request }))
+    }
+
+    /// The wish that the engine has answered with this number.
+    fn take(&mut self, id: u64) -> Option<Asked> {
+        let place = self.asked.iter().position(|asked| asked.id == id)?;
+        Some(self.asked.remove(place))
+    }
+}
+
+/// Whether this takes a work back that people can read or the team had.
+fn leaves_team(request: &WorkRequest, s: &Snapshot) -> Option<WorkId> {
+    let WorkRequest::Tell {
+        work,
+        what: UserWish::SendBack(_) | UserWish::SendNotes { .. },
+        ..
+    } = request
+    else {
+        return None;
+    };
+    let its = s.works.iter().flatten().find(|its| its.id == *work)?;
+    // People can read it as soon as somebody has marked it as ready on GitHub.
+    let mut prs = s.prs.iter();
+    let pr = prs.find(|pr| Some(&pr.id) == its.pr.as_ref());
+    let is_ready = pr.is_some_and(|pr| pr.is_open() && !pr.draft);
+    (is_ready || its.phase == Phase::WithTeam).then_some(its.id)
 }
 
 /// Where a secret seems to be in what the user has written for the agent. `None` if it is nowhere.
@@ -266,11 +342,11 @@ impl App {
             }
             Cmd::Approve if work.hold == Some(Hold::Paused) => {
                 let request = tell(UserWish::Go);
-                return Some(self.ask_works(request));
+                return Some(self.work_wishes.ask(request, &mut around!(self)));
             }
             Cmd::Pause => {
                 let request = tell(UserWish::Pause);
-                return Some(self.ask_works(request));
+                return Some(self.work_wishes.ask(request, &mut around!(self)));
             }
             Cmd::TakeOver => {
                 let story = clean(&snapshot.story_of_work(work));
@@ -411,67 +487,6 @@ impl App {
         work.pr.is_none().then_some(why)
     }
 
-    /// Without an engine nothing is sent, and the user hears why.
-    pub(super) fn ask_works(&mut self, request: WorkRequest) -> Vec<Effect> {
-        if !self.front.finds_engine() {
-            return Vec::new();
-        }
-        self.number_work(request).into_iter().collect()
-    }
-
-    /// Hands a story over. Returns the number of the wish, if it was sent.
-    pub(super) fn ask_for_work(
-        &mut self,
-        order: HandOver,
-        way: Option<WayToWork>,
-    ) -> (Vec<Effect>, Option<u64>) {
-        let effects = self.ask_works(WorkRequest::Start(Box::new(order)));
-        let asked = self.works_asked.last_mut().filter(|_| !effects.is_empty());
-        let id = asked.map(|asked| {
-            asked.way = way;
-            asked.id
-        });
-        (effects, id)
-    }
-
-    /// Gives a wish its number. A place counts only for the order that the user saw, so a
-    /// second move waits until the first one is done.
-    pub(super) fn number_work(&mut self, request: WorkRequest) -> Option<Effect> {
-        let is_move = |request: &WorkRequest| matches!(request, WorkRequest::Move { .. });
-        let mut asked = self.works_asked.iter();
-        if is_move(&request) && asked.any(|asked| is_move(&asked.request)) {
-            return None;
-        }
-        let leaves_team = self.leaves_team(&request);
-        let id = self.front.next_id();
-        self.works_asked.push(Asked {
-            id,
-            request: request.clone(),
-            way: None,
-            leaves_team,
-        });
-        let request = Box::new(request);
-        Some(Effect::Send(ToEngine::Work { id, request }))
-    }
-
-    fn leaves_team(&self, request: &WorkRequest) -> Option<WorkId> {
-        let WorkRequest::Tell {
-            work,
-            what: UserWish::SendBack(_) | UserWish::SendNotes { .. },
-            ..
-        } = request
-        else {
-            return None;
-        };
-        let s = self.snapshot.as_ref()?;
-        let its = s.works.iter().flatten().find(|its| its.id == *work)?;
-        // People can read it as soon as somebody has marked it as ready on GitHub.
-        let mut prs = s.prs.iter();
-        let pr = prs.find(|pr| Some(&pr.id) == its.pr.as_ref());
-        let is_ready = pr.is_some_and(|pr| pr.is_open() && !pr.draft);
-        (is_ready || its.phase == Phase::WithTeam).then_some(its.id)
-    }
-
     /// The form waits until the engine has its text. `is_agreed` says that the user has said yes
     /// to a secret that it seems to show.
     pub(super) fn tell_from_form(&mut self, request: WorkRequest, is_agreed: bool) -> Vec<Effect> {
@@ -481,7 +496,7 @@ impl App {
             self.front.dialogs.push_front(question);
             return Vec::new();
         }
-        let effects = self.ask_works(request);
+        let effects = self.work_wishes.ask(request, &mut around!(self));
         let id = (!effects.is_empty()).then_some(self.front.last_id);
         if let Some(form) = self.form() {
             form.waits_for = id;
@@ -490,7 +505,7 @@ impl App {
     }
 
     pub(super) fn on_work_outcome(&mut self, id: u64, outcome: ActionOutcome) {
-        let Some(index) = self.works_asked.iter().position(|asked| asked.id == id) else {
+        let Some(asked) = self.work_wishes.take(id) else {
             let is_of_repo = self
                 .repos
                 .on_outcome(id, &outcome, &mut self.front, &mut self.looks);
@@ -504,7 +519,7 @@ impl App {
             way,
             leaves_team,
             ..
-        } = self.works_asked.remove(index);
+        } = asked;
         if matches!(request, WorkRequest::PutAway(_)) {
             self.read_noticed_again();
         }
@@ -515,7 +530,7 @@ impl App {
             detail.read_proofs_again(*work);
         }
         if let WorkRequest::Start(order) = request {
-            return self.on_handed_over(id, &order, way, outcome);
+            return self.agent_part().on_handed_over(id, &order, way, outcome);
         }
         match outcome {
             ActionOutcome::Done(text) => {
@@ -613,7 +628,7 @@ impl App {
     }
 
     pub(super) fn lose_works(&mut self) {
-        for asked in std::mem::take(&mut self.works_asked) {
+        for asked in std::mem::take(&mut self.work_wishes.asked) {
             match asked.request {
                 WorkRequest::Start(order) => self.front.messages.fail(&unclear_work(&order.story)),
                 WorkRequest::PutAway(_) => {

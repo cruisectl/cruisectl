@@ -22,7 +22,7 @@ impl App {
         for sent in &mut self.sent {
             sent.forget_account();
         }
-        self.close_agent_form();
+        self.agent_part().close_form();
         self.front.dialogs.retain(|dialog| !dialog.is_about_story());
         self.forget_reports();
         self.slides().forget();

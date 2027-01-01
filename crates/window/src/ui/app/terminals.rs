@@ -11,7 +11,7 @@ use super::pane_input::NO_STORY;
 use super::panes::{LIST, Outer, Panes};
 use super::way::not_here_yet;
 use super::{App, Effect, Engine};
-use crate::domain::{ItemRef, Session, newest_sessions};
+use crate::domain::{ItemRef, Session, Snapshot, newest_sessions};
 use crate::protocol::ToEngine;
 use crate::terminal::{Colors, CursorShape};
 use crate::ui::hits::Spot;
@@ -184,8 +184,7 @@ impl App {
     }
 
     pub(super) fn agent(&self, id: Uuid) -> Option<&Session> {
-        let mut sessions = self.snapshot.as_ref()?.sessions.iter();
-        sessions.find(|session| session.id == id)
+        agent(id, self.snapshot.as_ref()?)
     }
 
     /// The one that works for the open story or waits for the user there.
@@ -306,4 +305,8 @@ impl Panes {
         self.lose_starting();
         self.end_together(messages);
     }
+}
+
+pub(super) fn agent(id: Uuid, s: &Snapshot) -> Option<&Session> {
+    s.sessions.iter().find(|session| session.id == id)
 }

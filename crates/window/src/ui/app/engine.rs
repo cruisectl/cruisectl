@@ -200,7 +200,7 @@ impl App {
         let mut hours = ReportHours::of(&mut self.pages, &self.looks);
         self.posts.lose_answers(&mut hours, &mut around!(self));
         self.sprints.lose_answers(&mut self.front);
-        self.lose_agent_answers();
+        self.agent_part().lose_answers();
         self.lose_push_answers();
         self.to_open.lose_answer();
         if self.deeds.iter().any(|asked| asked.is_agreed) {
