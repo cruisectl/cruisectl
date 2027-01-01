@@ -72,7 +72,7 @@ fn a_taken_form_comes_back_only_if_it_was_not_done() {
     assert!(!has_form_after(&mut ui, doubt(50, true)));
     assert!(!has_form_after(&mut ui, ended(50, true)));
     assert!(!ui.text().contains(NOT_DONE));
-    assert!(ui.app.aside.is_empty());
+    assert!(ui.app.deeds.aside.is_empty());
 
     let mut ui = taken();
     assert!(has_form_after(&mut ui, ended(50, false)));
@@ -125,7 +125,7 @@ fn only_the_end_of_this_very_try_counts() {
     let mut ui = taken();
     for older in [ended(40, false), ended(40, true), doubt(40, false)] {
         assert!(!has_form_after(&mut ui, older));
-        assert_eq!(ui.app.aside.len(), 1);
+        assert_eq!(ui.app.deeds.aside.len(), 1);
     }
 
     let mut ui = Ui::sent("Thanks");

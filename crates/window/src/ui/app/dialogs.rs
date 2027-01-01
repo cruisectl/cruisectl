@@ -463,7 +463,7 @@ impl App {
             Some(Dialog::Sprint(_)) => self.sprints.on_key(event, now, &mut around!(self)),
             Some(Dialog::Agent(_)) => self.agent_part().on_key(event, now),
             Some(Dialog::Form(_)) => self.on_form_key(event, now),
-            Some(Dialog::Typed(_)) => self.on_typed_key(event, now),
+            Some(Dialog::Typed(_)) => self.deed_part().on_typed_key(event, now),
             None => Vec::new(),
         }
     }
@@ -514,7 +514,7 @@ impl App {
             return self.ask_to_quit();
         }
         if let Some(doubt) = question.is_not_there(event, now) {
-            return self.settle_doubt(doubt, false);
+            return self.deed_part().settle_doubt(doubt, false);
         }
         let yes = is_plain(event, 'y') && question.takes_yes(now);
         let can_say_no = !matches!(question.yes, Answer::Seen(_) | Answer::Known);
@@ -554,10 +554,10 @@ impl App {
             posts::say_where_it_is(id, &mut around!(self));
         }
         if let Some(id) = refused {
-            self.reopen_form(id);
+            self.deed_part().reopen(id);
         }
         if keeps_text {
-            return self.keep_text();
+            return self.deed_part().keep_text();
         }
         let shown = shown.map(|notice| self.say_shown(notice));
         shown.into_iter().collect()
@@ -590,7 +590,7 @@ impl App {
             }
             Answer::Deed(asked) => {
                 self.front.dialogs.pop_front();
-                self.send_deed(*asked, Consent::Yes)
+                self.deed_part().send(*asked, Consent::Yes)
             }
             Answer::Leave(leaving) => self.leave(leaving),
             Answer::ReplaceFile(file) => {
@@ -605,11 +605,11 @@ impl App {
             Answer::OtherLogin(both) => {
                 self.front.dialogs.pop_front();
                 let (now, errand) = *both;
-                self.go_on_as(&now, errand)
+                self.deed_part().go_on_as(&now, errand)
             }
             Answer::DropText => {
                 self.front.dialogs.pop_front();
-                self.drop_text()
+                self.deed_part().drop_text()
             }
             Answer::SplitAnew(parts) => {
                 self.front.dialogs.pop_front();
@@ -617,7 +617,7 @@ impl App {
             }
             Answer::DropWords => {
                 self.front.dialogs.pop_front();
-                self.close_form();
+                self.front.close_form();
                 Vec::new()
             }
             Answer::Tell(request) => {
@@ -641,7 +641,7 @@ impl App {
                 self.front.dialogs.pop_front();
                 self.merges.end(*wish, &mut self.front)
             }
-            Answer::Seen(doubt) => self.settle_doubt(*doubt, true),
+            Answer::Seen(doubt) => self.deed_part().settle_doubt(*doubt, true),
             Answer::Known => {
                 self.front.dialogs.pop_front();
                 Vec::new()

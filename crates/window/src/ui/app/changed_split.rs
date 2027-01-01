@@ -120,7 +120,7 @@ impl App {
         let request = AiRequest::ChangeSplit(Box::new(change));
         let effects = self.story_part().ask_about_said(at, request, "The split");
         let ask = (!effects.is_empty()).then_some(self.front.last_ask);
-        if let Some(form) = self.form() {
+        if let Some(form) = self.front.form() {
             form.split_ask = ask;
         }
         effects
@@ -128,12 +128,12 @@ impl App {
 
     /// The form stays with all that the user has done in it if the engine didn't take it.
     pub(super) fn settle_split(&mut self, ask: u64, answer: &StoryAnswer) {
-        let Some(form) = self.form().filter(|form| form.split_ask == Some(ask)) else {
+        let Some(form) = self.front.form().filter(|form| form.split_ask == Some(ask)) else {
             return;
         };
         form.split_ask = None;
         if matches!(answer, StoryAnswer::Done(_)) {
-            self.close_form();
+            self.front.close_form();
         }
     }
 }

@@ -1,4 +1,4 @@
-use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use jiff::SignedDuration;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -14,10 +14,13 @@ mod texts;
 
 use super::*;
 use crate::domain::fixtures::{alex, lena, snapshot};
-use crate::domain::{Action, Choice, Errand, Person, Snapshot, Subject, Talk, TextRef};
+use crate::domain::{
+    Action, Choice, Consent, Content, Errand, Person, Snapshot, Subject, Talk, TextRef,
+};
 use crate::protocol::ToUi;
 use crate::ui::app::Leaving;
 use crate::ui::app::choices::Choices;
+use crate::ui::app::questions::Question;
 use crate::ui::forms::probe::{Probe, comment, pr};
 use crate::ui::keymap::KeyMap;
 
@@ -389,7 +392,10 @@ fn the_text_from_the_editor_is_in_the_form() {
 fn a_deed_without_a_form_asks_as_well() {
     let mut ui = Ui::new();
     ui.key(KeyCode::Esc);
-    let effects = ui.app.send_new(Some(alex().id), comment("Hi").into());
+    let effects = ui
+        .app
+        .deed_part()
+        .send_new(Some(alex().id), comment("Hi").into());
     let effects: Vec<Effect> = effects.into_iter().map(plain).collect();
     assert_eq!(effects, sends(1, "Hi", Consent::None));
 

@@ -86,7 +86,9 @@ fn what_was_made_covers_a_terminal_only_after_a_click() {
     ui.gets(with_new_pr());
     ui.app.start_shell("/home/alex/pay".into());
     let item = Some(MadeItem::Pr(new_pr().id));
-    ui.app.tell_made("Opened shop/pay#99.", item, true);
+    ui.app
+        .deed_part()
+        .tell_made("Opened shop/pay#99.", item, true);
 
     ui.gets(with_new_pr());
 

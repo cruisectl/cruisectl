@@ -68,7 +68,7 @@ fn quitting_asks_nothing_about_a_deed_without_a_text() {
         attempt: 1,
         force: false,
     };
-    ui.app.send_new(Some(alex().id), cancel.into());
+    ui.app.deed_part().send_new(Some(alex().id), cancel.into());
     ui.answer(ActionOutcome::NeedsConfirmation("Cancel this run?".into()));
     assert_eq!(ui.click("Cancel the run").len(), 1);
 
@@ -79,7 +79,7 @@ fn quitting_asks_nothing_about_a_deed_without_a_text() {
 fn quitting_asks_nothing_about_an_empty_form_that_was_put_aside() {
     let mut ui = Ui::sent(" ");
     ui.key(KeyCode::Esc);
-    assert_eq!(ui.app.aside.len(), 1);
+    assert_eq!(ui.app.deeds.aside.len(), 1);
 
     assert_eq!(quit(&mut ui), [Effect::Quit]);
 }

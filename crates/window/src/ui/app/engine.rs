@@ -204,7 +204,7 @@ impl App {
         self.agent_part().lose_answers();
         self.lose_push_answers();
         self.to_open.lose_answer();
-        if self.deeds.iter().any(|asked| asked.is_agreed) {
+        if self.deeds.is_under_way() {
             self.front.messages.fail(UNKNOWN_DEED);
         }
         match self.sent.len() {
@@ -218,7 +218,7 @@ impl App {
         self.lose_works();
         self.saved_work.lose_answers(&mut self.front);
         self.merges.lose_answers(&mut self.front);
-        self.lose_deeds();
+        self.deed_part().lose();
         self.undo = None;
         self.panes.lose(&mut self.front.messages);
         self.take_story_out();
