@@ -197,10 +197,6 @@ dependencies: (need "cargo-deny" "cargo install --locked cargo-deny") (need "car
 licenses target:
     @scripts/licenses.sh {{ target }}
 
-# Print the licenses of all libraries in the program for one system, such as `aarch64-apple-darwin`
-licenses target:
-    @scripts/licenses.sh {{ target }}
-
 # Check the spelling; `typos --write-changes` fixes it
 spelling: (need "typos" "cargo install --locked typos-cli")
     typos
