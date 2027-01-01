@@ -8,6 +8,7 @@ use rustix::process::{Pid, test_kill_process};
 use super::*;
 use crate::agent::home::Folders;
 use crate::agent::renew::Renewer;
+use crate::ai::Program;
 use crate::pty::fake::wait_until;
 
 /// A login that ends in so many minutes, or has ended.
