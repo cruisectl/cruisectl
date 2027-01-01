@@ -296,7 +296,12 @@ mod on_macos {
     use std::net::TcpListener;
     use std::os::unix::fs::{MetadataExt, symlink};
     use std::os::unix::net::UnixListener;
+    use std::os::unix::process::CommandExt;
     use std::process::{Command, Output};
+    use std::time::Duration;
+    use std::{env, thread};
+
+    use rustix::process::{Pid, Signal, kill_process_group};
 
     use super::*;
 
@@ -380,6 +385,60 @@ mod on_macos {
         };
         assert!(shows("outside", str::to_owned), "it proves nothing");
         assert!(!shows("inside", seatbelt::without_keychain));
+    }
+
+    /// Adds something to the usual keychain of the user, without the tool for that.
+    const ADD: &str = r#"
+#include <Security/Security.h>
+int main(void) {
+    return SecKeychainAddGenericPassword(NULL, 7, "made-up", 8, "somebody", 4, "none", NULL) != 0;
+}
+"#;
+
+    /// Whether this command could do it. It only waits for long if somebody is asked.
+    fn ends_well(command: &mut Command) -> bool {
+        let mut child = command.process_group(0).spawn().expect("should run");
+        for _ in 0..200 {
+            if let Some(status) = child.try_wait().expect("should be told") {
+                return status.success();
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        let group = Pid::from_child(&child);
+        kill_process_group(group, Signal::KILL).expect("should end");
+        child.wait().expect("should be told");
+        panic!("{command:?} asks the user");
+    }
+
+    /// Else macOS asks the user to reset the keychain, and a yes puts the whole one aside.
+    ///
+    /// It adds to the usual keychain, so it only runs on a machine that is thrown away.
+    #[test]
+    #[ignore = "changes the keychain"]
+    fn whoever_is_kept_away_from_the_keychain_asks_nobody_to_reset_it() {
+        assert!(env::var_os("GITHUB_ACTIONS").is_some(), "not on this Mac");
+        let site = Site::new();
+        let add = site.path("temp/add");
+        fs::write(add.with_extension("c"), ADD).expect("write");
+        let cc = format!("cc -w '{0}.c' -o '{0}' -framework Security", add.display());
+        let shell = |script: &str| {
+            let mut shell = Command::new("/bin/sh");
+            shell.args(["-c", script]);
+            shell
+        };
+        assert!(ends_well(&mut shell(&cc)));
+        let program = format!("'{}'", add.display());
+        let tool = "security add-generic-password -a somebody -s made-up -w none";
+        let remove = "security delete-generic-password -a somebody -s made-up";
+        for command in [tool, &program] {
+            assert!(ends_well(&mut shell(command)), "{command} proves nothing");
+            assert!(ends_well(&mut shell(remove)));
+            let kept_away = seatbelt::without_keychain(command);
+            assert!(!ends_well(&mut shell(&kept_away)), "{command}");
+            let mut agent = site.command(Access::Write, None);
+            agent.args(["/bin/sh", "-c", command]);
+            assert!(!ends_well(&mut agent), "{command}");
+        }
     }
 
     #[test]
