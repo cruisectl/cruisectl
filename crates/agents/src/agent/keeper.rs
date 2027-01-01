@@ -36,11 +36,18 @@ pub(super) struct Keeper {
     had: LoginValues,
     /// Whether a later engine would know them too.
     is_noted: bool,
-    /// Whether the last look found something that isn't the text of a login.
-    is_unreadable: bool,
-    /// The agent can put the old one back before it ends.
-    is_changed: bool,
+    found: Found,
     is_handed_over: bool,
+}
+
+/// What the looks at the copy have found until now.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Found {
+    Nothing,
+    /// The last one found something that isn't the text of a login.
+    Unreadable,
+    /// This stays: the agent can put the old one back before it ends.
+    Changed,
 }
 
 /// What came of the login of a step.
@@ -84,7 +91,7 @@ impl Care for Keeper {
                     renewing = self.renewer.renew_meanwhile(&self.copy);
                 }
             }
-            if self.is_changed {
+            if self.found == Found::Changed {
                 return;
             }
             // The renewal goes on without us.
@@ -103,7 +110,7 @@ impl Care for Keeper {
     async fn finish(mut self: Box<Self>) -> Finished {
         let mut verdict = self.look().await;
         // Nobody writes it any more.
-        if self.is_unreadable {
+        if self.found == Found::Unreadable {
             verdict = Verdict::Changed;
         }
         let Self {
@@ -140,8 +147,7 @@ impl Keeper {
             pause,
             had: LoginValues::default(),
             is_noted: true,
-            is_unreadable: false,
-            is_changed: false,
+            found: Found::Nothing,
             is_handed_over: false,
         }
     }
@@ -166,10 +172,14 @@ impl Keeper {
             // Such as a link, which the program follows.
             Err(_) => Some(Verdict::Changed),
         };
-        let was_unreadable = std::mem::replace(&mut self.is_unreadable, verdict.is_none());
-        self.is_changed |= verdict == Some(Verdict::Changed);
-        self.is_changed |= was_unreadable && self.is_unreadable;
-        if self.is_changed {
+        self.found = match (self.found, verdict) {
+            (Found::Changed, _) | (_, Some(Verdict::Changed)) | (Found::Unreadable, None) => {
+                Found::Changed
+            }
+            (Found::Nothing, None) => Found::Unreadable,
+            (_, Some(Verdict::Ours | Verdict::Broken)) => Found::Nothing,
+        };
+        if self.found == Found::Changed {
             return Verdict::Changed;
         }
         verdict.unwrap_or(Verdict::Broken)
@@ -218,7 +228,7 @@ impl Keeper {
         });
         match handing.await {
             Ok(Ok(Handed::Changed(had))) => {
-                self.is_changed = true;
+                self.found = Found::Changed;
                 self.note(had).await;
             }
             Ok(Ok(Handed::Over(copy, logins))) => {
