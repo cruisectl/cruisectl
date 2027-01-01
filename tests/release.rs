@@ -461,3 +461,67 @@ fn without_a_pull_request_it_says_how_to_open_one() {
     );
     world.leaves_nothing_behind();
 }
+
+#[test]
+fn the_pull_request_names_changes_that_have_no_line() {
+    let world = World::new();
+    world.merge("feat: before the last release");
+    world.released("0.1.0");
+    world.merge("fix(ui): close the form (#8)");
+    world.merge("refactor!: rename the file (#9)");
+    world.merge("docs: say more (#10)");
+    world.write("changelog/filter.added.md", "Filter.\n");
+    world.merge("feat: filter (#11)");
+    world.write("CHANGELOG.md", &CHANGELOG.replace("the board", "a board"));
+    world.merge("feat: show more boards (#12)");
+
+    world.releases(&["0.2.0"]);
+
+    let called = fs::read_to_string(world.path("home/gh-was-called")).expect("the call");
+    let (_, missing) = called
+        .split_once("no line in the changelog:\n\n")
+        .expect("a list");
+    let missing: Vec<_> = missing
+        .lines()
+        .take_while(|line| !line.is_empty())
+        .collect();
+    assert_eq!(
+        missing,
+        [
+            "- fix(ui): close the form (#8)",
+            "- refactor!: rename the file (#9)"
+        ]
+    );
+}
+
+#[test]
+fn without_such_changes_the_pull_request_says_nothing_of_them() {
+    let world = World::new();
+
+    world.releases(&["0.1.0"]);
+
+    let called = fs::read_to_string(world.path("home/gh-was-called")).expect("the call");
+    assert!(!called.contains("no line in the changelog"), "{called}");
+}
+
+#[test]
+fn a_dry_run_shows_the_release_and_sends_nothing() {
+    let world = World::new();
+    world.released("0.1.0");
+    world.merge("fix: close the form");
+
+    for args in [
+        &["0.2.0", "--dry-run"][..],
+        &["1.0.0", "--dry-run", "--stable"],
+    ] {
+        let said = world.releases(args);
+
+        let version = format!("+version = \"{}\"", args[0]);
+        for part in [&version, "+## ", "- fix: close the form"] {
+            assert!(said.contains(part), "{part}: {said}");
+        }
+        assert_eq!(world.branches(), "main\n");
+        assert!(!world.path("home/gh-was-called").exists());
+        world.leaves_nothing_behind();
+    }
+}

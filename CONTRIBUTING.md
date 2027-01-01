@@ -141,7 +141,7 @@ Maintainers prepare a release with the new version. They need the [GitHub CLI](h
 just release 0.2.0
 ```
 
-This takes the newest `main`, sets the version, moves the files of `changelog/` into `CHANGELOG.md` and opens a PR with both. It leaves your own folder as it is, and publishes nothing. Read the changelog in the PR and correct it there.
+This takes the newest `main`, sets the version, moves the files of `changelog/` into `CHANGELOG.md` and opens a PR with both. It leaves your own folder as it is, and publishes nothing. Read the changelog in the PR and correct it there. The PR also names the changes that may lack a line. To see all of it first, add `--dry-run`.
 
 The command refuses a version that is too small for a [breaking change](CHANGELOG.md), which it knows by the `!` in the title of a PR. It refuses 1.0.0 too, unless you add `--stable`.
 
