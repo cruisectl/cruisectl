@@ -6,7 +6,7 @@
 use super::{AgentTime, Detail, Done, Item, Missing, Page, Place, StoryPart, To, Unread, Who};
 use crate::clean::one_line;
 use crate::domain::pr_text::is_harmless;
-use crate::domain::{PrId, Sha, Verdict, work_time};
+use crate::domain::{self, PrId, Sha, Verdict};
 
 /// As many as GitHub shows.
 const SHORT_SHA: usize = 7;
@@ -84,11 +84,7 @@ fn short(sha: &Sha) -> String {
 
 /// Such as `1h 5m, which is no time of work`.
 pub fn running_time(time: &AgentTime) -> String {
-    let minutes = u32::try_from(time.seconds / 60).unwrap_or(u32::MAX);
-    let length = match minutes {
-        0 => "less than a minute".into(),
-        minutes => work_time(minutes),
-    };
+    let length = domain::running_time(time.seconds / 60);
     format!("{length}, which is no time of work")
 }
 

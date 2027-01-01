@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::time::timeout;
 
 use super::super::super::super::memory::kills::MemoryFull;
-use super::super::super::super::network::tests::{MadeUp, echo};
+use super::super::super::super::network::made_up::{MadeUp, echo};
 use super::super::super::super::network::{Internet, LocalModel, Outside, made_up::HOST};
 use super::super::super::super::piped::{start_piped, start_piped_with};
 use super::super::super::super::played_helper;

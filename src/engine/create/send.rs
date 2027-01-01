@@ -8,6 +8,7 @@ use super::claim::{Claimed, Typed};
 use super::desk::{at_stage, remarks};
 use super::{Account, Engine, GONE, IS_SENT, State, says};
 use crate::domain::sprint_name::{id_if_needed, in_text};
+use crate::domain::told::NEEDS_TITLE;
 use crate::domain::{Created, NewStory, StoryAnswer, StoryService, in_line, quoted};
 use crate::ports::{LostStoryFate, PortError, STORY_TOO_LATE};
 use crate::story_draft::{Draft, DraftStage};
@@ -305,7 +306,7 @@ impl State {
             () if self.stop.is_on => super::STOPPING,
             () if self.offline => OFFLINE_IN_FORM,
             () if draft.is_unplaced() => UNPLACED,
-            () if title.is_empty() => "The story needs a title.",
+            () if title.is_empty() => NEEDS_TITLE,
             () if title.contains(char::is_control) => "The title has to be a single line.",
             () if title.chars().count() > service.longest_title() => {
                 return Some(format!(

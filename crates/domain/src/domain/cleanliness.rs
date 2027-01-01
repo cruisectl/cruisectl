@@ -385,7 +385,7 @@ mod judged;
 mod later;
 mod repeats;
 mod runs;
-mod text;
+pub(super) mod text;
 
 #[cfg(test)]
 mod answer_tests;

@@ -1038,6 +1038,16 @@ fn building(change: impl FnOnce(&mut Running)) -> Snapshot {
     })
 }
 
+/// The first one has 0, but nobody counts like that.
+#[test]
+fn a_work_that_waits_says_how_many_are_before_it() {
+    let s = one(|x| (x.phase, x.hold, x.place) = (Phase::Queued, None, Some(1)));
+    let words = words(&open_work(s, red_page()));
+
+    let expected = "Step waits to begin, as number 2";
+    assert!(words.contains(expected), "{words}");
+}
+
 #[test]
 fn a_step_that_runs_says_how_long_and_what_its_agent_does() {
     let ui = open_work(building(|_| {}), red_page());

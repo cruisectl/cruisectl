@@ -12,6 +12,7 @@ use super::words::{
     conflict_question, drops_question, has_change, held_back, label, replaced, saved_text,
 };
 use super::{Account, Engine, Typed, gone};
+use crate::domain::told::NEEDS_TITLE;
 use crate::domain::{
     Changed, Notice, SavedChange, StoryAnswer, StoryChange, StoryService, StoryValues, TITLE,
 };
@@ -98,7 +99,7 @@ impl Engine {
     fn edit_objection(&self, service: StoryService, after: &StoryValues) -> Option<String> {
         if let Some(title) = after.get(TITLE).and_then(|title| title.as_str()) {
             if title.is_empty() {
-                return Some("The story needs a title.".into());
+                return Some(NEEDS_TITLE.into());
             }
             let most = service.longest_title();
             if title.chars().count() > most {

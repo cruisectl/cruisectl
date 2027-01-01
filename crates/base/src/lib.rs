@@ -21,3 +21,8 @@ pub mod secrets;
 pub mod service;
 pub mod story_draft;
 pub mod terminal;
+
+#[cfg(test)]
+mod sandbox_tests {
+    crate::sandbox_players!();
+}

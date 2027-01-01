@@ -20,6 +20,7 @@ pub(in crate::ui) use self::told::Told;
 use super::post::Area;
 use super::words::how_tests_ended;
 use crate::clean::in_one_line;
+use crate::domain::told::OTHER_LOGIN;
 use crate::domain::work::{
     CLOSED_LOCALHOST, CLOSED_SOCKETS, HandOver, OwnWords, SeenTests, TestsEnd,
 };
@@ -31,8 +32,6 @@ use crate::ui::text::fit;
 
 const UNKNOWN_LOGIN: &str = "It isn't known yet who is logged in to GitHub, and it would act there \
     for you. This goes on after the next sync.";
-const OTHER_LOGIN: &str = "You are logged in to GitHub as somebody else now. Look at it again \
-    first.";
 const OTHER_QUESTION: &str = "Nothing was changed, because your settings or your programs are \
     different now. This is how it is.";
 const START_FRESH: &str = "Start with a fresh Git folder (Ctrl+f)? The old one is kept, with all \

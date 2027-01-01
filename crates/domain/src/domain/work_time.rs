@@ -92,6 +92,14 @@ pub fn work_time(minutes: u32) -> String {
     }
 }
 
+/// How long something ran. Less than a minute is a time too, unlike in a log of work.
+pub fn running_time(minutes: u64) -> String {
+    match minutes {
+        0 => "less than a minute".into(),
+        minutes => work_time(u32::try_from(minutes).unwrap_or(u32::MAX)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

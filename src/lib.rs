@@ -15,3 +15,8 @@ pub mod cli;
 pub mod commands;
 pub mod engine;
 mod problem;
+
+#[cfg(test)]
+mod sandbox_tests {
+    cruisectl_base::sandbox_players!();
+}

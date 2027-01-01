@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::proof::{Fit, SeenWay, Target};
 use crate::domain::review::{LONGEST_WORDS, Said};
+use crate::domain::told::CHECK_TOO_LONG;
 
 /// How to see that a criterion is met. The words come from an agent or the user. The path is
 /// only there to be read, so never open it.
@@ -26,7 +27,7 @@ pub enum Way {
 pub enum NoWay {
     #[error("Say how to check it.")]
     NoWords,
-    #[error("A check has at most 2,000 characters. Make it shorter.")]
+    #[error("{}", CHECK_TOO_LONG)]
     TooLong,
 }
 

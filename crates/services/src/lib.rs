@@ -15,3 +15,8 @@ pub mod jira;
 pub mod ready;
 pub mod replies;
 pub mod store;
+
+#[cfg(test)]
+mod sandbox_tests {
+    cruisectl_base::sandbox_players!();
+}
