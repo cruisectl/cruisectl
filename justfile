@@ -191,6 +191,10 @@ dependencies: (need "cargo-deny" "cargo install --locked cargo-deny") (need "car
     cargo deny --locked check
     cargo machete 2>&1 | tee -a /dev/stderr | { ! grep "error when handling" >/dev/null; }
 
+# Print the licenses of all libraries in the program for one system, such as `aarch64-apple-darwin`
+licenses target:
+    @scripts/licenses.sh {{ target }}
+
 # Check the spelling; `typos --write-changes` fixes it
 spelling: (need "typos" "cargo install --locked typos-cli")
     typos
