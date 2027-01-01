@@ -367,7 +367,7 @@ pub fn explain(file: &Path, problems: &[ConfigProblem], flags: &str) -> String {
 
 /// Whether this can be the email of an account. Only Jira knows if it is one.
 /// A `:` is not possible, as it ends the email in a login.
-pub fn is_email(email: &str) -> bool {
+pub(crate) fn is_email(email: &str) -> bool {
     let is_odd = |c: char| c.is_whitespace() || c.is_control() || c == ':';
     let parts = email.split_once('@').filter(|_| !email.contains(is_odd));
     parts.is_some_and(|(name, host)| !(name.is_empty() || host.is_empty() || host.contains('@')))
@@ -375,7 +375,7 @@ pub fn is_email(email: &str) -> bool {
 
 /// The name of a work type as a key. Upper and lower case make no difference,
 /// nor how letters such as `é` are put together.
-pub fn work_type_key(name: &str) -> String {
+pub(crate) fn work_type_key(name: &str) -> String {
     let nfc = ComposingNormalizerBorrowed::new_nfc();
     let name = nfc.normalize(name).to_lowercase();
     nfc.normalize(&name).into_owned()

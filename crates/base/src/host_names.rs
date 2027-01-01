@@ -21,7 +21,7 @@ impl Resolve for Names {
     }
 }
 
-pub async fn look_up(lookup: Lookup, name: String) -> io::Result<Vec<SocketAddr>> {
+pub(crate) async fn look_up(lookup: Lookup, name: String) -> io::Result<Vec<SocketAddr>> {
     let (answer, found) = oneshot::channel();
     // The system can take long and can't be interrupted. The end of a runtime waits
     // for its own blocking threads, but not for this one.
@@ -53,7 +53,7 @@ impl Resolve for PublicNames {
 }
 
 /// Whether this address belongs to the internet, and not to a network of its own.
-pub fn is_public(address: IpAddr) -> bool {
+pub(crate) fn is_public(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(address) => is_public_v4(address),
         IpAddr::V6(address) => is_public_v6(address),
@@ -100,7 +100,7 @@ fn is_public_v6(address: Ipv6Addr) -> bool {
 }
 
 /// Asks the system. The port comes from the address of the request.
-pub fn system(name: &str) -> io::Result<Vec<SocketAddr>> {
+pub(crate) fn system(name: &str) -> io::Result<Vec<SocketAddr>> {
     Ok((name, 0).to_socket_addrs()?.collect())
 }
 

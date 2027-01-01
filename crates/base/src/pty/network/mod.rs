@@ -131,7 +131,7 @@ pub fn is_host(name: &str) -> bool {
 /// What the proxy didn't let through, as short sentences without a full stop. They
 /// are safe to show, but a program can ask for any name.
 #[derive(Clone, Default)]
-pub struct Refusals(Arc<Mutex<Vec<String>>>);
+pub(crate) struct Refusals(Arc<Mutex<Vec<String>>>);
 
 impl Refusals {
     fn add(&self, text: &str) {
