@@ -1,4 +1,5 @@
-import http.server, json, sys
+import http.server, json, socketserver, sys, time
+start = time.time()
 port, log_file, steps = int(sys.argv[1]), sys.argv[2], json.load(open(sys.argv[3]))
 log = open(log_file, 'a')
 class H(http.server.BaseHTTPRequestHandler):
@@ -6,7 +7,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do(self, b=b''):
         try: body = json.loads(b) if b else None
         except Exception: body = None
-        say = [self.command, self.path]
+        say = ['%.1f s' % (time.time() - start), self.command, self.path]
         if body and '/v1/messages' in self.path and 'count' not in self.path:
             n = 0
             for m in body.get('messages', []):
@@ -37,4 +38,8 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_HEAD(self): self.do()
     def do_POST(self): self.do(self.rfile.read(int(self.headers.get('content-length') or 0)))
     def log_message(self, *a): pass
-http.server.ThreadingHTTPServer(('127.0.0.1', port), H).serve_forever()
+class S(socketserver.ThreadingTCPServer):
+    allow_reuse_address = daemon_threads = True
+server = S(('127.0.0.1', port), H)
+log.write(json.dumps('ready after %.1f s' % (time.time() - start)) + '\n'); log.flush()
+server.serve_forever()
