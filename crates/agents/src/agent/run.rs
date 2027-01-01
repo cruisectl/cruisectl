@@ -281,7 +281,7 @@ impl StepRunner for Runner {
                 let why = why.into();
                 StepEnd::Failed { why, again: false }
             }
-            (how, None) if matches!(how, StepEnd::Login(_)) => self.without_a_login(&login, &job),
+            (StepEnd::Login(_), None) => self.without_a_login(&login, &job),
             // The program itself can be what the system ended, and it can't say so.
             (how, None) if followed.cut.is_none() => {
                 with_memory(how, out_of_memory, followed.code.is_none())
