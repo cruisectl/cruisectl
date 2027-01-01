@@ -59,7 +59,8 @@ impl Adapter for Terminal {
                 // on claude.ai. That would go to the host that has to be open.
                 ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".into()),
                 ("CLAUDE_CODE_DISABLE_ARTIFACT", "1".into()),
-                // It comes from a host that is closed, and the one above doesn't cover it.
+                // The list of official plugins comes from a host that is closed.
+                // CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC doesn't cover it.
                 (
                     "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL",
                     "1".into(),
