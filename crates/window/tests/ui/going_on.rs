@@ -138,6 +138,20 @@ fn the_user_hears_how_long_the_setup_can_take() {
     assert!(terminal_is_open(&mut ui, NEW), "{}", ui.text());
 }
 
+#[test]
+fn an_agent_that_waited_for_its_setup_does_not_go_on_without_the_engine() {
+    let mut ui = agents(only(vec![agent(OLD, ended())]));
+    let ask = goes_on(&mut ui);
+    answer(&mut ui, ask, AgentAnswer::SetsUp { minutes: 15 });
+    ui.app.on_message(ToUi::Bye);
+    let effects = ui.app.on_tick(now());
+    let asks = |effect: &Effect| matches!(effect, Effect::Send(ToEngine::Agent { .. }));
+    assert!(!effects.iter().any(asks), "{effects:?}");
+    ui.size = (160, 30);
+    let text = "The engine is gone, so the agent doesn't go on. Try again in a moment.";
+    assert!(ui.shows(text), "{}", ui.text());
+}
+
 /// Also with little room, where the last hints don't fit.
 #[test]
 fn a_terminal_that_has_ended_says_how_to_go_on() {

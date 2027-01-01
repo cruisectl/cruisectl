@@ -103,7 +103,7 @@ impl App {
         }
         let is_agent = self.agent(id).is_some();
         let (unsaved, effects) = if is_agent {
-            let effect = self.send_to_agents(AgentRequest::OpenWork(id));
+            let effect = self.agent_part().send(AgentRequest::OpenWork(id));
             (Unsaved::Looking(self.front.last_ask), vec![effect])
         } else {
             (Unsaved::NotAsked, Vec::new())

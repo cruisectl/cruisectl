@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use jiff::Timestamp;
 use ratatui::Frame;
-use ratatui::layout::{Position, Rect};
+use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::dialogs::Dialog;
@@ -15,7 +15,8 @@ use super::questions::{Answer, Question, SecretsIn};
 use super::shown::Shown;
 use super::unheard::too_soon;
 use super::way::not_here_yet;
-use super::{App, Effect};
+use super::works::WorkWishes;
+use super::{App, Around, Effect, Front, Panes, around};
 use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{HandOver, OwnWords};
 use crate::domain::{
@@ -24,7 +25,7 @@ use crate::domain::{
 };
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::Cmd;
-use crate::ui::hits::{Hits, Target};
+use crate::ui::hits::Hits;
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::repos::gaps;
 use crate::ui::screens::start_agent::{
@@ -179,32 +180,133 @@ impl Starting {
 }
 
 impl App {
-    /// For the key and the command.
-    pub(super) fn begin_agent(&mut self) -> Vec<Effect> {
-        let Some(story) = self.story_to_comment() else {
-            self.front.messages.inform(NO_STORY);
+    pub(super) fn agent_part(&mut self) -> AgentPart<'_> {
+        AgentPart {
+            agents: &mut self.agents,
+            wishes: &mut self.work_wishes,
+            panes: &self.panes,
+            around: around!(self),
+        }
+    }
+
+    pub(super) fn on_agent_answer(&mut self, ask: u64, answer: AgentAnswer) {
+        if self.on_open_work(ask, &answer) || self.on_push_answer(ask, &answer) {
+            return;
+        }
+        match self.agent_part().on_answer(ask, answer) {
+            Some(AgentNews::Started {
+                session,
+                asked,
+                is_awaited,
+            }) => {
+                if is_awaited {
+                    // What the user still types was meant for the form.
+                    self.open_pane(session, false);
+                }
+                self.agent_part().after_start(*asked, is_awaited);
+            }
+            Some(AgentNews::GoesOn { old, new, story }) => self.on_gone_on(old, new, &story),
+            None => {}
+        }
+    }
+
+    /// The story that an agent can begin now that its card was moved, if the key is for it.
+    pub(super) fn offer_agent(&self, moved: &Action) -> Option<StoryKey> {
+        let story = to_offer(moved, self.snapshot.as_ref()?)?;
+        let is_possible = self.can_start_agent(&story) && self.gap(Cmd::StartAgent).is_none();
+        is_possible.then_some(story)
+    }
+
+    /// Whether the key and a click are about this story now.
+    pub(super) fn can_start_agent(&self, story: &StoryKey) -> bool {
+        self.story_to_comment().as_ref() == Some(story)
+            && self.panes.open().is_none()
+            && self.front.dialogs.is_empty()
+    }
+}
+
+/// The form, wherever it lies.
+fn starting(front: &mut Front) -> Option<&mut Starting> {
+    front.dialogs.iter_mut().find_map(|dialog| match dialog {
+        Dialog::Agent(starting) => Some(&mut **starting),
+        _ => None,
+    })
+}
+
+/// The looks of the open form.
+pub(super) fn looks_at_gaps(front: &mut Front) -> Option<&mut Looks> {
+    starting(front).map(|starting| &mut starting.looks)
+}
+
+impl Agents {
+    /// Where the stories go whose agents have just started.
+    pub fn moves(&mut self) -> Vec<Effect> {
+        let moves = std::mem::take(&mut self.to_move);
+        moves.into_iter().map(Effect::act).collect()
+    }
+
+    /// Whether this form only waits to learn something. Then nothing goes on without it.
+    pub fn only_looks(&self, form: u64) -> bool {
+        let mut pushes = self.pushes.iter();
+        pushes.any(|asked| asked.form == form && !asked.sends)
+    }
+}
+
+/// What an answer of the engine leads to, outside of the form.
+pub(super) enum AgentNews {
+    Started {
+        session: Uuid,
+        asked: Box<Asked>,
+        is_awaited: bool,
+    },
+    /// An ended session goes on as a new one.
+    GoesOn {
+        old: Uuid,
+        new: Uuid,
+        story: StoryKey,
+    },
+}
+
+/// What starting an agent and going on with one work with.
+pub(super) struct AgentPart<'a> {
+    pub agents: &'a mut Agents,
+    /// For a story that is handed over to an agent that works by itself.
+    wishes: &'a mut WorkWishes,
+    pub panes: &'a Panes,
+    pub around: Around<'a>,
+}
+
+impl AgentPart<'_> {
+    /// For the key and the command, on this story or on none.
+    pub fn begin(&mut self, story: Option<StoryKey>) -> Vec<Effect> {
+        let Some(story) = story else {
+            self.around.front.messages.inform(NO_STORY);
             return Vec::new();
         };
-        if !self.front.finds_engine() {
+        if !self.around.front.finds_engine() {
             return Vec::new();
         }
         // The engine would only say that it can't find the story.
         let is_here = |s: &&Snapshot| s.stories.iter().any(|known| known.key == story);
-        let s = self.snapshot.as_ref().filter(|s| !is_here(s));
+        let s = self.around.snapshot.filter(|s| !is_here(s));
         if let Some(text) = s.and_then(|s| not_here_yet(&ItemRef::Story(story.clone()), s)) {
-            self.front.messages.inform(&text);
+            self.around.front.messages.inform(&text);
             return Vec::new();
         }
         let request = AgentRequest::Look(story.clone());
-        let effect = self.ask_agent(story.clone(), request, None);
-        self.front
+        let effect = self.ask(story.clone(), request, None);
+        self.around
+            .front
             .dialogs
             .push_front(Dialog::Agent(Box::new(Starting {
-                account: self.account(),
+                account: self.around.account(),
                 story,
                 me: None,
                 sheet: None,
-                waits_for: Some((Awaited::Agent(self.front.last_ask), self.drawn_at.get())),
+                waits_for: Some((
+                    Awaited::Agent(self.around.front.last_ask),
+                    self.around.drawn_at,
+                )),
                 shown: Shown::default(),
                 question: Shown::default(),
                 looks: Looks::default(),
@@ -212,7 +314,7 @@ impl App {
         vec![effect]
     }
 
-    pub(super) fn ask_agent(
+    pub fn ask(
         &mut self,
         story: StoryKey,
         request: AgentRequest,
@@ -233,10 +335,10 @@ impl App {
             AgentRequest::Allow(yes) => Some(Allows::of(yes)),
             _ => None,
         };
-        let effect = self.send_to_agents(request);
+        let effect = self.send(request);
         self.agents.asked.push(Asked {
-            ask: self.front.last_ask,
-            account: self.account(),
+            ask: self.around.front.last_ask,
+            account: self.around.account(),
             story,
             starts: told.is_some() || resumes.is_some(),
             resumes,
@@ -247,47 +349,36 @@ impl App {
         effect
     }
 
-    /// The answer comes with the number of [`Front::last_ask`](super::front::Front::last_ask).
-    pub(super) fn send_to_agents(&mut self, request: AgentRequest) -> Effect {
-        let ask = self.front.next_ask();
+    /// The answer comes with the number of [`Front::last_ask`].
+    pub fn send(&mut self, request: AgentRequest) -> Effect {
+        let ask = self.around.front.next_ask();
         Effect::Send(ToEngine::Agent {
             ask,
-            account: self.account(),
+            account: self.around.account(),
             request: Box::new(request),
             size: self.panes.size(),
         })
     }
 
     fn starting(&mut self) -> Option<&mut Starting> {
-        self.front
-            .dialogs
-            .iter_mut()
-            .find_map(|dialog| match dialog {
-                Dialog::Agent(starting) => Some(&mut **starting),
-                _ => None,
-            })
+        starting(self.around.front)
     }
 
-    /// Asks what the chosen repo lacks.
-    pub(super) fn ask_for_gaps(&mut self, now: Timestamp) -> Option<Effect> {
-        let ask = self.front.last_ask + 1;
+    /// Asks what the chosen repo lacks. The engine answers only the last question, so no other
+    /// one counts after that.
+    pub fn ask_for_gaps(&mut self, now: Timestamp) -> Option<Effect> {
+        let ask = self.around.front.last_ask + 1;
         let starting = self.starting()?;
         let repo = starting.sheet.as_ref()?.repo_name()?;
         let wanted = [Subject::Repo(repo.into())];
         let at = starting.looks.due(&wanted, now)?;
         starting.looks.ask(ask, at.clone(), &wanted, now);
-        self.front.last_ask = ask;
-        self.lose_other_looks(ask);
+        self.around.front.last_ask = ask;
         Some(Effect::Send(ToEngine::Look { ask, at }))
     }
 
-    /// The looks of the open form.
-    pub(super) fn looks_at_gaps(&mut self) -> Option<&mut Looks> {
-        self.starting().map(|starting| &mut starting.looks)
-    }
-
     /// The form, unless the user has to wait.
-    fn agent_sheet(&mut self) -> Option<&mut AgentSheet> {
+    fn sheet(&mut self) -> Option<&mut AgentSheet> {
         let starting = self.starting()?;
         let is_free = starting.waits_for.is_none() && starting.shown.was_drawn();
         starting.sheet.as_mut().filter(|_| is_free)
@@ -295,8 +386,8 @@ impl App {
 
     /// Gives a key or a click to the form. If that leads to another question, the user has to
     /// see it first.
-    fn on_agent_sheet<T>(&mut self, act: impl FnOnce(&mut AgentSheet) -> T) -> Option<T> {
-        let sheet = self.agent_sheet()?;
+    fn on_sheet<T>(&mut self, act: impl FnOnce(&mut AgentSheet) -> T) -> Option<T> {
+        let sheet = self.sheet()?;
         let before = sheet.asks_about();
         let done = act(sheet);
         let is_same = sheet.asks_about() == before;
@@ -307,13 +398,15 @@ impl App {
     }
 
     /// Keeps the words of the user for the next time.
-    pub(super) fn close_agent_form(&mut self) -> bool {
+    pub fn close_form(&mut self) -> bool {
         let place = self
+            .around
             .front
             .dialogs
             .iter()
             .position(|dialog| matches!(dialog, Dialog::Agent(_)));
-        let Some(Dialog::Agent(starting)) = place.and_then(|at| self.front.dialogs.remove(at))
+        let Some(Dialog::Agent(starting)) =
+            place.and_then(|at| self.around.front.dialogs.remove(at))
         else {
             return false;
         };
@@ -346,15 +439,12 @@ impl App {
         }
     }
 
-    pub(super) fn on_agent_wheel(&mut self, place: Position, key: KeyCode) {
-        let hit = self.hits.at(place);
-        if let Some(Target::Field { row, .. }) = hit.map(|hit| hit.target) {
-            self.on_agent_sheet(|sheet| sheet.on_wheel(row, key));
-        }
+    pub fn on_wheel(&mut self, row: usize, key: KeyCode) {
+        self.on_sheet(|sheet| sheet.on_wheel(row, key));
     }
 
-    pub(super) fn on_agent_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
-        let wish = match self.on_agent_sheet(|sheet| sheet.on_key(event)) {
+    pub fn on_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
+        let wish = match self.on_sheet(|sheet| sheet.on_key(event)) {
             Some(wish) => wish,
             None if event.code == KeyCode::Esc => AgentWish::Close,
             None => AgentWish::Nothing,
@@ -367,7 +457,7 @@ impl App {
         if let Some(starting) = early {
             starting.shown.on_early_key(now);
             starting.question.on_early_key(now);
-            self.front.messages.inform(&too_soon(event));
+            self.around.front.messages.inform(&too_soon(event));
             return Vec::new();
         }
         // Whoever holds a key only wants to go on.
@@ -390,32 +480,32 @@ impl App {
                     Some((Awaited::Work(_), _)) => Some(STILL_HANDED),
                     None => None,
                 };
-                let has_words = self.close_agent_form();
+                let has_words = self.close_form();
                 let ended = if has_words { KEPT } else { NOTHING_STARTED };
-                self.front.messages.inform(still.unwrap_or(ended));
+                self.around.front.messages.inform(still.unwrap_or(ended));
                 Vec::new()
             }
             AgentWish::Edit => {
-                let text = self.agent_sheet().map(|sheet| sheet.told().to_string());
+                let text = self.sheet().map(|sheet| sheet.told().to_string());
                 text.map(Effect::EditText).into_iter().collect()
             }
             AgentWish::Copy(command) => {
-                self.front.messages.inform(COPIED);
+                self.around.front.messages.inform(COPIED);
                 vec![Effect::Copy(command)]
             }
-            AgentWish::Start => self.start_agent(None, false, now),
-            AgentWish::StartFresh(why) => self.start_agent(Some(why), false, now),
-            AgentWish::Allow(yes) => self.allow_agent(yes, now),
+            AgentWish::Start => self.start(None, false, now),
+            AgentWish::StartFresh(why) => self.start(Some(why), false, now),
+            AgentWish::Allow(yes) => self.allow(yes, now),
         }
     }
 
-    fn allow_agent(&mut self, yes: Box<AgentYes>, now: Timestamp) -> Vec<Effect> {
-        if !self.front.finds_engine() {
+    fn allow(&mut self, yes: Box<AgentYes>, now: Timestamp) -> Vec<Effect> {
+        if !self.around.front.finds_engine() {
             return Vec::new();
         }
         let story = yes.story.clone();
-        let effect = self.ask_agent(story, AgentRequest::Allow(yes), None);
-        let ask = self.front.last_ask;
+        let effect = self.ask(story, AgentRequest::Allow(yes), None);
+        let ask = self.around.front.last_ask;
         if let Some(starting) = self.starting() {
             starting.waits_for = Some((Awaited::Agent(ask), now));
         }
@@ -437,19 +527,19 @@ impl App {
                         sheet.allowed(*offer, agent);
                     }
                 }
-                self.front.messages.inform(&may_see);
+                self.around.front.messages.inform(&may_see);
             }
             AgentAnswer::Changed(offer) if is_awaited => self.on_other_offer(*offer),
             // Another window or the user has written the same into the settings.
             AgentAnswer::Changed(offer)
                 if offer.repo(repo).is_some_and(|x| x.agent(agent).is_some()) =>
             {
-                self.front.messages.inform(&may_see);
+                self.around.front.messages.inform(&may_see);
             }
-            AgentAnswer::Failed(why) if is_awaited => self.on_agent_failed(&why),
-            AgentAnswer::Failed(why) => self.front.messages.fail(&why),
+            AgentAnswer::Failed(why) if is_awaited => self.on_failure(&why),
+            AgentAnswer::Failed(why) => self.around.front.messages.fail(&why),
             // The engine answers with nothing else.
-            _ => self.front.messages.fail(&format!(
+            _ => self.around.front.messages.fail(&format!(
                 "{name} may not see {shown} yet, because something changed meanwhile. Look at the \
                  story again to see it."
             )),
@@ -470,18 +560,13 @@ impl App {
 
     /// `fresh` is why the user has agreed to a fresh Git folder, if they have. `is_agreed` says
     /// that they have said yes to a secret that their words seem to show.
-    pub(super) fn start_agent(
-        &mut self,
-        fresh: Option<String>,
-        is_agreed: bool,
-        now: Timestamp,
-    ) -> Vec<Effect> {
+    pub fn start(&mut self, fresh: Option<String>, is_agreed: bool, now: Timestamp) -> Vec<Effect> {
         // The question about their words has waited for the user already.
         let takes_it = is_agreed
             || self
                 .starting()
                 .is_some_and(|starting| starting.takes_answers(now));
-        let Some(sheet) = self.agent_sheet().filter(|_| takes_it) else {
+        let Some(sheet) = self.sheet().filter(|_| takes_it) else {
             return Vec::new();
         };
         if sheet.is_by_itself() {
@@ -497,16 +582,16 @@ impl App {
         if !is_agreed && self.asks_about_secret(&start.instructions, fresh) {
             return Vec::new();
         }
-        let Some(sheet) = self.agent_sheet() else {
+        let Some(sheet) = self.sheet() else {
             return Vec::new();
         };
         let way = sheet.way().cloned();
-        if !self.front.finds_engine() {
+        if !self.around.front.finds_engine() {
             return Vec::new();
         }
         let story = start.story.clone();
-        let effect = self.ask_agent(story, AgentRequest::Start(Box::new(start)), way);
-        let ask = self.front.last_ask;
+        let effect = self.ask(story, AgentRequest::Start(Box::new(start)), way);
+        let ask = self.around.front.last_ask;
         if let Some(starting) = self.starting() {
             starting.waits_for = Some((Awaited::Agent(ask), now));
         }
@@ -523,13 +608,13 @@ impl App {
             SecretsIn::Text,
             Answer::StartAsItIs(fresh),
         ));
-        self.front.dialogs.push_front(question);
+        self.around.front.dialogs.push_front(question);
         true
     }
 
     /// To an agent that works by itself.
     fn hand_story_over(&mut self, is_agreed: bool, now: Timestamp) -> Vec<Effect> {
-        let Some(sheet) = self.agent_sheet() else {
+        let Some(sheet) = self.sheet() else {
             return Vec::new();
         };
         let order = match sheet.hand_over() {
@@ -546,11 +631,11 @@ impl App {
         }
         let me = self.starting().and_then(|starting| starting.me.clone());
         let order = HandOver {
-            account: self.account(),
+            account: self.around.account(),
             me: me.map(|me| me.id),
             ..order
         };
-        let (effects, id) = self.ask_for_work(order, way);
+        let (effects, id) = self.wishes.hand_over(order, way, &mut self.around);
         if let Some((starting, id)) = self.starting().zip(id) {
             starting.waits_for = Some((Awaited::Work(id), now));
         }
@@ -558,7 +643,7 @@ impl App {
     }
 
     /// The engine has said whether the story is handed over.
-    pub(super) fn on_handed_over(
+    pub fn on_handed_over(
         &mut self,
         id: u64,
         order: &HandOver,
@@ -569,20 +654,24 @@ impl App {
         match outcome {
             ActionOutcome::Done(text) => {
                 if is_awaited {
-                    self.close_agent_form();
+                    self.close_form();
                 }
                 let words = order.words.as_ref().map_or("", OwnWords::as_str);
                 let of = (order.account.clone(), order.story.clone());
                 self.forget_words(&of, true, words);
-                self.front.messages.inform(&format!("{text} {IN_QUEUE}"));
+                self.around
+                    .front
+                    .messages
+                    .inform(&format!("{text} {IN_QUEUE}"));
                 self.move_after(HANDED_OVER, &order.story, order.account.as_ref(), way);
             }
             ActionOutcome::Failed(why) | ActionOutcome::Busy(why) if is_awaited => {
-                self.on_agent_failed(&why);
+                self.on_failure(&why);
             }
             ActionOutcome::Failed(why) | ActionOutcome::Busy(why) => {
                 let story = &order.story;
-                self.front
+                self.around
+                    .front
                     .messages
                     .fail(&format!("{story} isn't handed over. {why}"));
             }
@@ -591,7 +680,7 @@ impl App {
                 if let Some(starting) = self.starting().filter(|_| is_awaited) {
                     starting.waits_for = None;
                 }
-                self.front.messages.fail(&unclear_work(&order.story));
+                self.around.front.messages.fail(&unclear_work(&order.story));
             }
         }
     }
@@ -601,25 +690,25 @@ impl App {
             .is_some_and(|starting| starting.waits_for.is_some_and(|(its, _)| its == question))
     }
 
-    pub(super) fn on_agent_paste(&mut self, text: &str) {
-        if let Some(sheet) = self.agent_sheet() {
+    pub fn on_paste(&mut self, text: &str) {
+        if let Some(sheet) = self.sheet() {
             sheet.on_paste(text);
         }
     }
 
-    pub(super) fn on_agent_choice(&mut self, id: &str) {
-        self.on_agent_sheet(|sheet| sheet.on_choice(id));
+    pub fn on_choice(&mut self, id: &str) {
+        self.on_sheet(|sheet| sheet.on_choice(id));
     }
 
-    pub(super) fn on_agent_click(&mut self, row: usize, column: usize) {
-        if let Some(sheet) = self.agent_sheet() {
+    pub fn on_click(&mut self, row: usize, column: usize) {
+        if let Some(sheet) = self.sheet() {
             sheet.on_click(row, column);
         }
     }
 
     /// What came back from the user's editor. `false` if the form isn't open.
-    pub(super) fn on_agent_text(&mut self, text: Option<&str>) -> bool {
-        let Some(sheet) = self.agent_sheet() else {
+    pub fn on_text(&mut self, text: Option<&str>) -> bool {
+        let Some(sheet) = self.sheet() else {
             return false;
         };
         if let Some(text) = text {
@@ -628,23 +717,20 @@ impl App {
         true
     }
 
-    pub(super) fn on_agent_answer(&mut self, ask: u64, answer: AgentAnswer) {
-        if self.on_open_work(ask, &answer) || self.on_push_answer(ask, &answer) {
-            return;
-        }
+    /// Returns what only the window can show.
+    pub fn on_answer(&mut self, ask: u64, answer: AgentAnswer) -> Option<AgentNews> {
         let mut asked = self.agents.asked.iter();
-        let Some(place) = asked.position(|asked| asked.ask == ask) else {
-            return;
-        };
+        let place = asked.position(|asked| asked.ask == ask)?;
         let asked = self.agents.asked.remove(place);
         let is_awaited = self.waits_for(Awaited::Agent(ask));
         if let Some(allows) = &asked.allows {
-            return self.on_allowed(allows, answer, is_awaited);
+            self.on_allowed(allows, answer, is_awaited);
+            return None;
         }
         match answer {
             AgentAnswer::Offer(offer) if is_awaited => self.show_offer(*offer),
             AgentAnswer::Changed(offer) if is_awaited => self.on_other_offer(*offer),
-            AgentAnswer::Failed(why) if is_awaited => self.on_agent_failed(&why),
+            AgentAnswer::Failed(why) if is_awaited => self.on_failure(&why),
             AgentAnswer::NeedsLogin {
                 why,
                 command,
@@ -672,12 +758,22 @@ impl App {
                 let session = asked.resumes.unwrap_or_default();
                 self.on_sets_up(asked.story, session, minutes);
             }
-            AgentAnswer::Started(session) => match asked.resumes {
-                Some(old) => self.on_gone_on(old, session, &asked),
-                None => self.on_agent_started(session, asked, is_awaited),
-            },
+            AgentAnswer::Started(new) => {
+                if let Some(old) = asked.resumes {
+                    let story = asked.story;
+                    return Some(AgentNews::GoesOn { old, new, story });
+                }
+                if is_awaited {
+                    self.close_form();
+                }
+                return Some(AgentNews::Started {
+                    session: new,
+                    asked: Box::new(asked),
+                    is_awaited,
+                });
+            }
             // The user has closed the form, so only what became of a start matters.
-            AgentAnswer::Changed(_) if asked.starts => self.front.messages.fail(&format!(
+            AgentAnswer::Changed(_) if asked.starts => self.around.front.messages.fail(&format!(
                 "No agent has started for {}: something changed meanwhile. Start it again to see \
                  it.",
                 asked.story
@@ -688,10 +784,10 @@ impl App {
                     asked.story,
                     notes.join(" ")
                 );
-                self.front.messages.fail(text.trim_end());
+                self.around.front.messages.fail(text.trim_end());
             }
             AgentAnswer::NeedsFresh { why, .. } if asked.starts => {
-                self.front.messages.fail(&format!(
+                self.around.front.messages.fail(&format!(
                     "No agent has started for {}. {why} Start it again to go on without that.",
                     asked.story
                 ));
@@ -704,9 +800,10 @@ impl App {
                     asked.story,
                     notes.join(" ")
                 );
-                self.front.messages.fail(text.trim_end());
+                self.around.front.messages.fail(text.trim_end());
             }
             AgentAnswer::Failed(why) if asked.starts => self
+                .around
                 .front
                 .messages
                 .fail(&format!("No agent has started for {}. {why}", asked.story)),
@@ -721,6 +818,7 @@ impl App {
             | AgentAnswer::ToPush(_)
             | AgentAnswer::Pushed { .. } => {}
         }
+        None
     }
 
     /// The user can go on in the form after that.
@@ -734,11 +832,8 @@ impl App {
     }
 
     fn show_offer(&mut self, offer: AgentOffer) {
-        let way = self
-            .snapshot
-            .as_ref()
-            .and_then(|s| way_to_work(&offer.story, s));
-        let s = self.snapshot.as_ref();
+        let s = self.around.snapshot;
+        let way = s.and_then(|s| way_to_work(&offer.story, s));
         let rests = s.and_then(|s| {
             let mut stories = s.stories.iter();
             why_it_rests(stories.find(|story| story.key == offer.story)?, s)
@@ -747,7 +842,7 @@ impl App {
             .starting()
             .map(|starting| (starting.account.clone(), starting.story.clone()));
         let told = told.and_then(|of| self.agents.told.get(&of).cloned());
-        let me = self.snapshot.as_ref().and_then(|s| s.github_me.clone());
+        let me = s.and_then(|s| s.github_me.clone());
         if let Some(starting) = self.starting() {
             let name = me.as_ref().map(|me| me.name.clone());
             starting.me = me;
@@ -759,7 +854,7 @@ impl App {
     }
 
     /// What is written stays for another try.
-    fn on_agent_failed(&mut self, why: &str) {
+    fn on_failure(&mut self, why: &str) {
         let Some(starting) = self.starting() else {
             return;
         };
@@ -768,18 +863,15 @@ impl App {
             sheet.say_problem(why);
             return;
         }
-        self.close_agent_form();
-        self.front.messages.fail(why);
+        self.close_form();
+        self.around.front.messages.fail(why);
     }
 
-    fn on_agent_started(&mut self, session: Uuid, asked: Asked, is_awaited: bool) {
-        if is_awaited {
-            self.close_agent_form();
-            // What the user still types was meant for the form.
-            self.open_pane(session, false);
-        } else {
+    /// After the user sees the new agent, if they waited for it.
+    pub fn after_start(&mut self, asked: Asked, is_awaited: bool) {
+        if !is_awaited {
             let text = format!("An agent works on {} now. It's in :agents.", asked.story);
-            self.front.messages.inform(&text);
+            self.around.front.messages.inform(&text);
         }
         let of = (asked.account.clone(), asked.story.clone());
         self.forget_words(&of, false, asked.told.as_deref().unwrap_or_default());
@@ -795,11 +887,11 @@ impl App {
         way: Option<WayToWork>,
     ) {
         // Another account would mean another story.
-        let way = way.filter(|_| account == self.account().as_ref());
-        let now = self.snapshot.as_ref().and_then(|s| way_to_work(key, s));
+        let way = way.filter(|_| account == self.around.account().as_ref());
+        let now = self.around.snapshot.and_then(|s| way_to_work(key, s));
         // Somebody can have moved it meanwhile.
         let is_moved = way.as_ref().is_some_and(|way| {
-            let s = self.snapshot.as_ref();
+            let s = self.around.snapshot;
             let story = s.and_then(|s| s.stories.iter().find(|story| story.key == *key));
             let column = s
                 .zip(story)
@@ -808,7 +900,7 @@ impl App {
         });
         if is_moved {
             let story = clean(&key.0);
-            self.front.messages.inform(&format!(
+            self.around.front.messages.inform(&format!(
                 "{what} Somebody has moved {story}, so it stays there."
             ));
         }
@@ -818,8 +910,8 @@ impl App {
 
     /// The form says where its story goes and for whom its agent acts on GitHub. Both can
     /// change meanwhile.
-    pub(super) fn follow_agent_story(&mut self) {
-        let Some(snapshot) = self.snapshot.take() else {
+    pub fn follow_story(&mut self) {
+        let Some(snapshot) = self.around.snapshot else {
             return;
         };
         if let Some(starting) = self.starting() {
@@ -828,9 +920,9 @@ impl App {
             let story = stories.find(|story| story.key == key);
             let column = story.and_then(|story| snapshot.column_of(story));
             let column = column.map(|at| &*snapshot.columns[at].name);
-            let rests = story.and_then(|story| why_it_rests(story, &snapshot));
+            let rests = story.and_then(|story| why_it_rests(story, snapshot));
             if let Some(sheet) = &mut starting.sheet {
-                sheet.follow(way_to_work(&key, &snapshot), column, rests);
+                sheet.follow(way_to_work(&key, snapshot), column, rests);
                 if starting.me != snapshot.github_me {
                     let before = std::mem::replace(&mut starting.me, snapshot.github_me.clone());
                     let both = before.as_ref().zip(starting.me.as_ref());
@@ -843,59 +935,19 @@ impl App {
                 }
             }
         }
-        self.snapshot = Some(snapshot);
-    }
-
-    /// The stories of agents that have just started.
-    pub(super) fn move_for_agent(&mut self) -> Vec<Effect> {
-        let moves = std::mem::take(&mut self.agents.to_move);
-        if moves.is_empty() {
-            return Vec::new();
-        }
-        self.dispatch(moves.into_iter().map(Effect::act).collect())
-    }
-
-    /// After a card was moved to where the board has the work: an agent is offered there, but
-    /// never starts by itself. `None` if that isn't about this move.
-    pub(super) fn offer_agent(&self, moved: &Action) -> Option<StoryKey> {
-        let Action::MoveStory { key, .. } = moved else {
-            return None;
-        };
-        let s = self.snapshot.as_ref()?;
-        let story = s.stories.iter().find(|story| story.key == *key)?;
-        let is_there = s.column_of(story) == Some(s.column_of_work()?);
-        let is_worked_on = s
-            .sessions
-            .iter()
-            .any(|session| session.story == *key && !session.state.is_over());
-        let mut works = s.works.iter().flatten();
-        let is_built = works.any(|work| {
-            let is_open = !work.phase.is_over();
-            work.story == *key && s.is_same_site(work.account.as_ref()) && is_open
-        });
-        let fits = is_there && !is_worked_on && !is_built && !s.repos.is_empty();
-        fits.then(|| key.clone())
-            .filter(|key| self.can_start_agent(key) && self.gap(Cmd::StartAgent).is_none())
-    }
-
-    /// Whether the key and a click are about this story now.
-    pub(super) fn can_start_agent(&self, story: &StoryKey) -> bool {
-        self.story_to_comment().as_ref() == Some(story)
-            && self.panes.open().is_none()
-            && self.front.dialogs.is_empty()
     }
 
     /// Nobody will answer any more.
-    pub(super) fn lose_agent_answers(&mut self) {
+    pub fn lose_answers(&mut self) {
         for asked in std::mem::take(&mut self.agents.asked) {
             if asked.starts {
-                self.front.messages.fail(&format!(
+                self.around.front.messages.fail(&format!(
                     "It's unclear whether an agent has started for {}. Look at :agents first.",
                     clean(&asked.story.0)
                 ));
             }
             if let Some(Allows { name, repo, .. }) = asked.allows {
-                self.front.messages.fail(&format!(
+                self.around.front.messages.fail(&format!(
                     "It's unclear whether {name} may see {repo} now. Look at the story again to \
                      see it."
                 ));
@@ -905,10 +957,31 @@ impl App {
             starting.waits_for = None;
             starting.looks.forget_question();
             if starting.sheet.is_none() {
-                self.close_agent_form();
+                self.close_form();
             }
         }
     }
+}
+
+/// After a card was moved to where the board has the work: an agent is offered there, but never
+/// starts by itself. `None` if that isn't about this move.
+pub(super) fn to_offer(moved: &Action, s: &Snapshot) -> Option<StoryKey> {
+    let Action::MoveStory { key, .. } = moved else {
+        return None;
+    };
+    let story = s.stories.iter().find(|story| story.key == *key)?;
+    let is_there = s.column_of(story) == Some(s.column_of_work()?);
+    let is_worked_on = s
+        .sessions
+        .iter()
+        .any(|session| session.story == *key && !session.state.is_over());
+    let mut works = s.works.iter().flatten();
+    let is_built = works.any(|work| {
+        let is_open = !work.phase.is_over();
+        work.story == *key && s.is_same_site(work.account.as_ref()) && is_open
+    });
+    let fits = is_there && !is_worked_on && !is_built && !s.repos.is_empty();
+    fits.then(|| key.clone())
 }
 
 /// Nobody has said whether it is handed over.
