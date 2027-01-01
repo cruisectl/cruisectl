@@ -6,8 +6,8 @@ use async_trait::async_trait;
 
 use super::failure::{failed, question};
 use super::{
-    GitFolders, commit_of, guide, inspect, is_folder_quiet, look_at_programs, lost, main_of,
-    part_start, paths_of, quiet, sha, template, tree_of, untouched, without_stop,
+    GitFolders, commit_of, guide, inspect, look_at_programs, lost, main_of, part_start, paths_of,
+    quiet, sha, template, tree_of, untouched, without_stop,
 };
 use crate::agent::LoginValues;
 use crate::clean::clean;
@@ -68,7 +68,7 @@ impl Folders for GitFolders {
         let Some(folder) = folders.find(&work.branch).await.map_err(failed)? else {
             return Ok(true);
         };
-        is_folder_quiet(&folder).await
+        self.is_folder_quiet(&folder).await
     }
 
     async fn tree(&self, work: &WorkPlace) -> Result<Tree, Failure> {

@@ -6,7 +6,7 @@ use async_trait::async_trait;
 
 use super::beside::Beside;
 use super::failure::without_work;
-use super::put_aside::{check_folder, first_of, paths, shown};
+use super::put_aside::{first_of, paths, shown};
 use super::{GitFolders, failed, folder_on, lost, question, sha};
 use crate::clean::clean;
 use crate::domain::half_merge::{
@@ -62,7 +62,7 @@ impl HalfMerges for GitFolders {
 
     async fn end(&self, at: &MergeAt, how: &MergeEnd) -> Result<MergeEnded, Failure> {
         let (folders, folder) = self.merge_folder(at).await?;
-        check_folder(&folder).await?;
+        self.check_folder(&folder).await?;
         match how {
             MergeEnd::Undo => undo(&folders, &folder).await,
             MergeEnd::Forget(agreed) => forget(&folders, &folder, agreed.as_ref()).await,

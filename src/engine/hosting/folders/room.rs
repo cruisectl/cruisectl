@@ -1,6 +1,7 @@
 //! Why a work folder from earlier can't go to the trash for a new one.
 
 use super::failure::{failed, question};
+use super::quiet;
 use crate::clean::clean;
 use crate::engine::works::Failure;
 use crate::git::{GitError, Kept, WorkFolder};
@@ -35,7 +36,7 @@ impl NoRoom {
         };
         match self {
             Self::Runs => Failure {
-                why: format!("A program from earlier still runs in the work folder {path}"),
+                why: quiet::still_runs(path),
                 again: true,
             },
             Self::IsOpen => question(format!(

@@ -120,6 +120,12 @@ impl GitFolders {
         }
     }
 
+    /// Whether surely no program of an earlier step runs there any more.
+    async fn is_folder_quiet(&self, folder: &WorkFolder) -> Result<bool, Failure> {
+        let temps = self.temps.root().to_path_buf();
+        look_at_programs(folder.path(), move |path| quiet::is_quiet(path, &temps)).await
+    }
+
     async fn tools_for(&self, repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
         tools_of(repo, self.home.clone()).await
     }
@@ -204,6 +210,9 @@ impl GitFolders {
         // Without it, the copies of its files are a question like all others.
         let settings = self.linked.settings_of(work).await.ok();
         let originals = settings.map(|(_, repo)| repo.path);
+        if !self.is_folder_quiet(folder).await? {
+            return Err(NoRoom::Runs);
+        }
         make_room(folders, folder, originals).await
     }
 
@@ -529,13 +538,9 @@ async fn folder_on(folders: &WorkFolders, branch: &str) -> Result<WorkFolder, Fa
     folder.ok_or_else(|| question("The work folder is gone. It was moved or deleted"))
 }
 
-async fn is_folder_quiet(folder: &WorkFolder) -> Result<bool, Failure> {
-    look_at_programs(folder.path(), quiet::is_quiet).await
-}
-
 async fn look_at_programs(
     folder: &Path,
-    look: fn(&Path) -> io::Result<bool>,
+    look: impl FnOnce(&Path) -> io::Result<bool> + Send + 'static,
 ) -> Result<bool, Failure> {
     let path = folder.to_path_buf();
     let looked = on_disk(move || look(&path)).await;
@@ -558,9 +563,6 @@ async fn make_room(
     folder: &WorkFolder,
     originals: Option<PathBuf>,
 ) -> Result<Trashed, NoRoom> {
-    if !is_folder_quiet(folder).await? {
-        return Err(NoRoom::Runs);
-    }
     if look_at_programs(folder.path(), quiet::has_visitor).await? {
         return Err(NoRoom::IsOpen);
     }
