@@ -15,7 +15,7 @@ const MOST_CONVENTIONAL: usize = 100;
 /// How many of the newest titles count, and how many of them make a habit.
 const NEWEST: usize = 10;
 const HABIT: usize = 8;
-const BY_TYPE: &str = "{type}: {title}";
+pub(super) const BY_TYPE: &str = "{type}: {title}";
 const BY_KEY: &str = "{key} {title}";
 const TYPES: [&str; 11] = [
     "feat", "fix", "chore", "docs", "refactor", "test", "ci", "build", "perf", "style", "revert",

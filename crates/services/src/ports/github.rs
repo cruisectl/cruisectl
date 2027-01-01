@@ -7,7 +7,7 @@ use std::ops::Range;
 use async_trait::async_trait;
 use jiff::Timestamp;
 
-use super::{AboutRepo, LoginProblem, NotConnected, PortError};
+use super::{AboutRepo, LoginProblem, NOT_HERE, NotConnected, PortError};
 use crate::domain::numbers::PrCommits;
 use crate::domain::repo_check::BranchRules;
 use crate::domain::report::{Facts, Unread};
@@ -181,7 +181,7 @@ pub trait GitHub: Send + Sync {
 
     /// The same with all that says whether it is clean, for whoever has to act on it.
     async fn pr_with_evidence(&self, _: &PrId) -> Result<Option<(Pr, Evidence)>, PortError> {
-        Err(PortError::Refused("This is not available here.".into()))
+        Err(PortError::Refused(NOT_HERE.into()))
     }
 
     /// Reads something that is too long for a fetch, because somebody looks at it.
@@ -189,29 +189,29 @@ pub trait GitHub: Send + Sync {
 
     /// What a new pull request in this repo has to know about it.
     async fn about_repo(&self, _repo: &str) -> Result<AboutRepo, PortError> {
-        Err(PortError::Refused("This is not available here.".into()))
+        Err(PortError::Refused(NOT_HERE.into()))
     }
 
     /// What the root of this repo has on its default branch.
     async fn repo_root(&self, _repo: &str) -> Result<RepoRoot, PortError> {
-        Err(PortError::Refused("This is not available here.".into()))
+        Err(PortError::Refused(NOT_HERE.into()))
     }
 
     /// What this branch asks for before something gets into it. It is an error if GitHub has
     /// no such branch, or no rules at all in the plan of this repo: nobody forgot them then.
     async fn branch_rules(&self, _repo: &str, _branch: &str) -> Result<BranchRules, PortError> {
-        Err(PortError::Refused("This is not available here.".into()))
+        Err(PortError::Refused(NOT_HERE.into()))
     }
 
     /// Whether this person may change the files of this repo. An error doesn't mean no:
     /// GitHub tells it only to those who may do so themselves.
     async fn may_write(&self, _repo: &str, _person: &Person) -> Result<bool, PortError> {
-        Err(PortError::Refused("This is not available here.".into()))
+        Err(PortError::Refused(NOT_HERE.into()))
     }
 
     /// All commits of a pull request that its base doesn't have, in the order of GitHub.
     async fn pr_commits(&self, _pr: &PrId) -> Result<PrCommits, PortError> {
-        Err(PortError::Refused("This is not available here.".into()))
+        Err(PortError::Refused(NOT_HERE.into()))
     }
 
     /// Reads the title and the whole description of a pull request as they are now.
@@ -223,18 +223,18 @@ pub trait GitHub: Send + Sync {
     /// an error if the login doesn't work, or if there is no connection, no time or no
     /// request left before GitHub told about any repo.
     async fn activity(&self, _: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
-        Err(PortError::Refused("This is not available here.".into()))
+        Err(PortError::Refused(NOT_HERE.into()))
     }
 
     /// What was merged in this time in the repos of the user, whoever did it. For what can't be
     /// read, the same holds as in [`GitHub::activity`].
     async fn merged_prs(&self, _: Range<Timestamp>) -> Result<MergedPrs, PortError> {
-        Err(PortError::Refused("This is not available here.".into()))
+        Err(PortError::Refused(NOT_HERE.into()))
     }
 
     /// Reads a file as it is in this commit of a pull request.
     async fn file_at(&self, _: &PrId, _commit: &Sha, _path: &str) -> Result<Vec<u8>, PortError> {
-        Err(PortError::Refused("This is not available here.".into()))
+        Err(PortError::Refused(NOT_HERE.into()))
     }
 
     /// Where its pages are, such as `https://github.com`. `None` if nobody knows.

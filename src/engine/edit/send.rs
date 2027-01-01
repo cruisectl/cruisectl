@@ -2,7 +2,9 @@
 
 use uuid::Uuid;
 
-use super::super::text::{Label, OFFLINE_IN_FORM, STOPPING, not_logged, one_line, try_again};
+use super::super::text::{
+    ASKED, Label, OFFLINE_IN_FORM, STOPPING, not_logged, one_line, try_again,
+};
 use super::desk::{Agreed, Sender};
 use super::improved::unseen_change;
 use super::undo::EditUndo;
@@ -20,7 +22,6 @@ use crate::story_draft::{EditState, StoryEdit};
 const NOTHING_NEW: &str = "Nothing was changed, so nothing was sent.";
 const OLD_MAY_ARRIVE: &str = "But Jira's answer to your change before got lost, so look at the \
                               story later: that one can still arrive, or has by now.";
-const ASKED: &str = "Not sent: you have to decide something first.";
 pub(super) const LOST: &str = "Jira's answer got lost, so it's unclear whether the change was saved. \
                                cruisectl looks for it, and your text stays here until then.";
 
@@ -312,11 +313,7 @@ impl Engine {
             let text = format!("{} is saved. But {shown}", story.key);
             return self.saved_but(edit, Notice::new(text)).await;
         }
-        if let Err(why) = self.end_edit(edit).await {
-            // At the next start, a look at the story tells that Jira has it.
-            tracing::warn!("a saved edit stays on disk: {why}");
-            self.change(|state| state.edits.remove(edit.id));
-        }
+        self.forget_saved(edit).await;
         StoryAnswer::Done(text)
     }
 

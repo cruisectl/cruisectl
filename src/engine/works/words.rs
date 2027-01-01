@@ -198,6 +198,12 @@ pub(super) fn not_yet<T>() -> Result<T, Failure> {
     })
 }
 
+pub(super) const NO_ANSWER: &str = "the agent gave no answer";
+/// Then nobody knows what its answer is about.
+pub(super) const NOT_KNOWN: &str = "nobody knows what the agent was asked";
+/// For what the agent is told that it didn't get.
+pub(super) const LOST_PLAN: &str = "the plan, which can't be read any more";
+
 /// Another try can give one.
 pub(super) fn no_answer(why: &str) -> Reading {
     let why = why.into();
@@ -440,9 +446,7 @@ impl Words {
                     let words = if is_old { OLD_PLAN } else { PLAN };
                     briefing.explain("plan", &plan.into(), words);
                 }
-                None => briefing
-                    .left_out
-                    .push("the plan, which can't be read any more".into()),
+                None => briefing.left_out.push(LOST_PLAN.into()),
             }
             let notes = self.book.notes(NoteKind::Proof, work.id).await;
             match test_run::failure(&notes.map_err(|error| unread(&error))?) {
@@ -891,7 +895,7 @@ impl Script for Words {
             return agree::read(record, given, end.answer.as_ref());
         }
         let Some(answer) = &end.answer else {
-            return refused("the agent gave no answer");
+            return refused(NO_ANSWER);
         };
         match record.step {
             Step::Plan => {

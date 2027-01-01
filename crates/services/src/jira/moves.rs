@@ -14,7 +14,7 @@ use super::outline::Outline;
 use super::wire::{list, text};
 use super::writer::{Rounds, Writer};
 use crate::domain::{Choice, Status, StatusId, either};
-use crate::ports::{PortError, StatusMove};
+use crate::ports::{LOOK_AT_STORY, PortError, StatusMove};
 
 /// Of the statuses that a story can go to instead, so many are named.
 const MOST_NAMED: usize = 3;
@@ -202,7 +202,7 @@ fn no_way(outline: &Outline, from: &Status, to: &[StatusId], others: &[Status]) 
     } else if let Some(names) = one_of(others.iter().map(|to| to.name.clone())) {
         format!("In Jira, it can go to {names}.")
     } else {
-        "Look at the story in Jira.".into()
+        LOOK_AT_STORY.into()
     };
     let to = outline.target_name(to);
     PortError::Refused(format!(

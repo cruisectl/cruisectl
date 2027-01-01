@@ -12,7 +12,7 @@ use super::consent::{Chosen, Purpose};
 use super::rules::projects_of;
 use super::secrets::ShownSecrets;
 use super::verdict::capital;
-use super::{Account, AiDesk, Engine, NO_AI, STOPPED, in_background};
+use super::{Account, AiDesk, Engine, NO_AI, NO_FORM, STOPPED, in_background};
 use crate::ai::{Answer, Backlog, Choice, Known, Whole, ideas_job, read_ideas};
 use crate::domain::{
     AiIdea, AiIdeas, AiTarget, ChecksUnderWay, Likeness, Story, StoryAnswer, StoryKey, plain,
@@ -29,7 +29,6 @@ const TOO_FEW_TO_READ: &str = "Your settings let this AI program read too few of
 const EMPTY_EPIC: &str = "This epic has neither a title nor a text that an AI could go by. Say in a \
                           few words what you need, such as :ai pay by card.";
 const NOTHING: &str = "The AI found nothing useful that is missing here.";
-const NO_FORM: &str = "The AI didn't answer as asked. Try again.";
 
 /// An AI that looks for stories now, or that checks some.
 pub(in crate::engine) struct Look {

@@ -10,7 +10,7 @@ use super::fields::{Fields, Kind, kinds};
 use super::wire::{issue_id, list, number, text, unexpected};
 use super::writer::Writer;
 use crate::domain::{Choice, Created, IssueId, NewStory, StoryForm, StoryKey, cannot_fill_in};
-use crate::ports::{CHANGE_LIMIT, PortError};
+use crate::ports::{CHANGE_LIMIT, PortError, STORY_TOO_LATE};
 
 const CREATE: &str = "/rest/api/3/issue";
 const PEOPLE: &str = "/rest/api/3/user/assignable/search";
@@ -75,8 +75,7 @@ impl Writer<'_> {
         // The computer may have slept. By now, someone may have looked for the
         // story in vain and created it again.
         if self.now().since(start) > CHANGE_LIMIT {
-            let text = "This took too long, so the story was not sent. Try again.";
-            return Err(PortError::NotSent(text.into()));
+            return Err(PortError::NotSent(STORY_TOO_LATE.into()));
         }
         let sent = self
             .client

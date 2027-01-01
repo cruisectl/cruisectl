@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::time::{Instant, timeout_at};
 
-use super::{Project, to_change};
+use super::{NO_ESTIMATES, Project, to_change};
 use crate::domain::IssueId;
 use crate::github::cloud::of_change;
 use crate::github::error::{Failed, unreadable};
@@ -21,7 +21,6 @@ use crate::ports::{CHANGE_LIMIT, PortError};
 /// forget the issue that it already has.
 const DONE: Duration = Duration::from_secs(18);
 const _: () = assert!(SEND.as_secs() < DONE.as_secs() && DONE.as_secs() < CHANGE_LIMIT.as_secs());
-const NO_ESTIMATES: &str = "The Project has no field for estimates any more.";
 const NOT_THERE: &str = "The Project doesn't show this issue yet.";
 
 const PLACES: &str = "query PlacesOf($issue: ID!) {

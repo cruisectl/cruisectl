@@ -6,7 +6,7 @@ use tokio::time::sleep;
 use uuid::Uuid;
 
 use super::super::sync::Round;
-use super::super::text::one_line;
+use super::super::text::{may_have_worked, one_line};
 use super::desk::{LAG, on_disk};
 use super::known::unsaved;
 use super::{Account, Engine};
@@ -243,9 +243,7 @@ enum Failed {
 impl Failed {
     fn of(error: &PortError) -> Self {
         Self::Surely(match error {
-            PortError::NoAnswer(_) | PortError::Other(_) => {
-                format!("{error} It's unclear whether this worked.")
-            }
+            PortError::NoAnswer(_) | PortError::Other(_) => may_have_worked(error),
             _ => error.to_string(),
         })
     }

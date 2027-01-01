@@ -4,11 +4,11 @@ use tokio::task::spawn_blocking;
 use tokio::time::timeout;
 
 use super::Engine;
+use super::text::SILENT_DISK;
 use crate::domain::noticed::{NoticedPage, NoticedPutAway};
 use crate::ports::LOOK_LIMIT;
 use crate::store::Store;
 
-pub(super) const NO_ANSWER: &str = "The disk of this computer didn't answer in time.";
 const NOT_SORTED: &str = "What agents noticed could not be put together.";
 
 impl Engine {
@@ -25,7 +25,7 @@ impl Engine {
             page.map_err(|_| NOT_SORTED.to_owned())
         };
         let read = timeout(LOOK_LIMIT, read).await;
-        read.unwrap_or_else(|_| Err(NO_ANSWER.into()))
+        read.unwrap_or_else(|_| Err(SILENT_DISK.into()))
     }
 
     /// Counts once this returns. The error is for the user.

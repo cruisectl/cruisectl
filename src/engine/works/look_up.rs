@@ -7,7 +7,7 @@ use super::sent::sought;
 use super::shelf::Hub;
 use crate::clean::clean;
 use crate::domain::work::{
-    Found, Hold, LeftOut, Merged, Phase, Step, StepRecord, WorkPlace, Yield,
+    Found, Hold, LeftOut, Merged, Phase, Step, StepRecord, Why, WorkPlace, Yield,
 };
 use crate::domain::{Pr, PrId, PrState, Sha};
 use crate::ports::{self, Sent};
@@ -17,7 +17,6 @@ const THEIRS: &str = "cruisectl can't tell whether its last text has reached the
     the pull request, since somebody seems to have changed it meanwhile. It leaves the \
     description as it is now. Look at it on GitHub.";
 
-const OTHER_HEAD: &str = "GitHub shows another commit than the one we pushed";
 const NOT_READ: &str = "GitHub doesn't tell whether Copilot has reviewed this commit already";
 const THEIR_TITLE: &str = "cruisectl can't tell whether its new title has reached the pull request, \
     since somebody seems to have changed it meanwhile. It leaves the title as it is now. Look at \
@@ -298,7 +297,7 @@ impl Look<'_> {
         if pr.head != *head {
             // GitHub needs a moment to show a push. If it is of somebody else, nothing that is
             // there says anything about our commit.
-            return not_yet(OTHER_HEAD);
+            return not_yet(&Why::OtherHead.to_string());
         }
         let sent = self.saved.beside.sent.as_ref();
         let is_for_head = |sent: &&SentDeed| sent.head.as_ref() == Some(head);

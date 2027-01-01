@@ -26,7 +26,7 @@ use tokio::time::{sleep, timeout};
 use super::Limits;
 use super::folder::RunFolder;
 use crate::family::Family;
-use crate::pty::watch_exit;
+use crate::pty::{id_of, watch_exit};
 
 /// Children inherit this variable from the program.
 const VARIABLE: &str = "CRUISECTL_AI_RUN";
@@ -116,9 +116,7 @@ impl Group {
         let mut command = CommandWrap::from(command);
         // What it wraps waits for the group in a way we don't need.
         let child = command.wrap(ProcessSession).spawn()?.into_inner();
-        let id = child.id().and_then(|id| i32::try_from(id).ok());
-        let id = id.and_then(Pid::from_raw);
-        let id = id.ok_or_else(|| io::Error::other("the program has no id"))?;
+        let id = id_of(child.id().unwrap_or_default())?;
         let (sender, exit) = oneshot::channel();
         watch_exit(id, move || {
             let _ = sender.send(());

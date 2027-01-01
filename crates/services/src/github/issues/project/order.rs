@@ -33,7 +33,7 @@ use crate::github::issues::talk::{FRESH, READ};
 use crate::github::prs::PageInfo;
 use crate::github::reader::{Hands, Reader};
 use crate::ports::{
-    LOOK_FIRST, Moving, Place, PortError, RankMove, Refusal, SprintMove, Unplanned,
+    Moving, Place, PortError, RankMove, Refusal, SprintMove, Unplanned, moved_meanwhile,
 };
 
 const PER_PAGE: usize = 100;
@@ -681,9 +681,7 @@ impl Order {
             };
         }
         let (was, now) = (self.list_name(story.expected), self.list_name(now));
-        Err(format!(
-            "Someone else moved it from {was} to {now}. {LOOK_FIRST}"
-        ))
+        Err(moved_meanwhile(&was, &now))
     }
 
     /// What the board shows of this sprint, or of the backlog, and also the issue at `with`.

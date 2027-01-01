@@ -1,5 +1,7 @@
 //! Turns what went wrong into plain words.
 
+use std::fmt;
+
 use reqwest::Method;
 use reqwest::header::HeaderMap;
 use serde_json::Value;
@@ -8,7 +10,7 @@ use super::login::MYSELF;
 use crate::http::text::presentable;
 use crate::http::web::{Failure, Reply};
 use crate::jira::refused;
-use crate::ports::{LoginProblem, PortError};
+use crate::ports::{ANSWER_LOST, LoginProblem, PortError};
 use crate::secrets::Secret;
 
 /// Why Jira did not accept a login. It can come with any status.
@@ -29,11 +31,18 @@ pub(super) fn read_failed(failure: Failure) -> PortError {
 }
 
 /// Whoever asked for the change says that it may have been made.
+pub(super) const TOO_SLOW: &str = "Jira didn't answer in time.";
+
+/// Jira said no and nothing else.
+pub(super) fn without_reason(status: impl fmt::Display) -> String {
+    format!("Jira refused this (error {status}).")
+}
+
 pub(super) fn write_failed(failure: Failure) -> PortError {
     let text = match failure {
         Failure::Offline => return PortError::Offline,
         Failure::TooLate | Failure::Lost | Failure::TooLarge => {
-            return PortError::NoAnswer("Jira's answer got lost.".into());
+            return PortError::NoAnswer(ANSWER_LOST.into());
         }
         Failure::UnknownSite | Failure::NotPublic => {
             "Your Jira site wasn't found. Check its name in your settings, \
@@ -84,7 +93,7 @@ pub(super) fn explain(method: &Method, path: &str, reply: &Reply, secrets: &[Sec
         403 => "You don't have permission for this in Jira. Ask an administrator.".into(),
         404 => "Jira can't find this. It may be deleted, or you may not see it.".into(),
         413 => "This is too large for Jira.".into(),
-        _ => format!("Jira refused this (error {status})."),
+        _ => without_reason(status),
     };
     PortError::Refused(words_of_jira(&reply.body, secrets).unwrap_or(ours))
 }

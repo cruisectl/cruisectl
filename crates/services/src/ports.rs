@@ -31,7 +31,10 @@ mod post;
 mod sprints;
 
 pub use about_repo::{AboutRepo, NamedTemplate};
-pub use error::{LOOK_AT_STORY, LOOK_FIRST, LoginProblem, NOT_ALLOWED, PortError};
+pub use error::{
+    ANSWER_LOST, COMMENT_DELETED, DEFAULT_BRANCH_STAYS, LOOK_AT_STORY, LOOK_FIRST, LoginProblem,
+    NO_COMMENTS, NOT_ALLOWED, NOT_HERE, PortError, STORY_TOO_LATE, moved_meanwhile, sprint_changed,
+};
 pub use github::{
     ActivePr, Found, GitHub, GitHubActivity, GitHubAsk, GitHubData, GitHubFetched, GitHubHands,
     GitHubItem, GitHubPart, MergedPr, MergedPrs, PrTexts, RunId, Sent, other_login,
@@ -553,7 +556,7 @@ fn cannot_edit() -> PortError {
 }
 
 fn cannot_post() -> PortError {
-    PortError::NotSent("Comments can't be written here.".into())
+    PortError::NotSent(NO_COMMENTS.into())
 }
 
 /// The services cruisectl talks to.

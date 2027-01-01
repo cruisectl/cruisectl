@@ -16,6 +16,7 @@ use tokio::task::spawn_blocking;
 use super::agreed::Planned;
 use super::answers::{Texts, older_fixes};
 use super::bots::NotKnown;
+use super::carry_out::unknown;
 use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note, with_checks, with_story};
 use super::noticed;
@@ -241,10 +242,6 @@ impl Words {
         conversation: Conversation,
     ) -> Result<Assignment, NoJob> {
         let (work, place) = (&saved.work, saved.work.place());
-        let unknown = |what: &str| Failure {
-            why: format!("nobody knows which {what} it is about"),
-            again: false,
-        };
         let commit = record.before.head.clone();
         let commit = commit.ok_or_else(|| unknown("commit"))?;
         let pr = work.pr.as_ref().ok_or_else(|| unknown("pull request"))?;

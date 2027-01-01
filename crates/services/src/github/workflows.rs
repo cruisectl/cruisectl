@@ -213,9 +213,8 @@ pub(super) async fn inputs(
 /// The file on the branch, or why the workflow can't be started from there.
 fn text_of(at: WithFile, repo: &str, branch: &str, file: &str) -> Result<String, String> {
     let (repo, branch) = (tidy(repo), tidy(branch));
-    // Without a default branch, the repo is empty.
     let default = at.default_branch_ref;
-    let default = default.ok_or_else(|| format!("{repo} has no branch yet."))?;
+    let default = default.ok_or_else(|| no_branch(&repo))?;
     if default.target.and_then(|commit| commit.file).is_none() {
         let default = tidy(&default.name);
         return Err(format!(
@@ -273,6 +272,11 @@ pub(super) fn whole_but_files<T>(found: GitHubAnswer<T>, files: &[&str]) -> Resu
         other => other,
     };
     whole(GitHubAnswer::new(value, missing))
+}
+
+/// A repo without a default branch is empty.
+pub(super) fn no_branch(repo: &str) -> String {
+    format!("{repo} has no branch yet.")
 }
 
 pub(super) fn owner_and_name(repo: &str) -> Result<(&str, &str), Failed> {

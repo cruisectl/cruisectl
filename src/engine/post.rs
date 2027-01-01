@@ -24,10 +24,9 @@ use super::trouble::Source;
 use crate::domain::{
     KnownText, PostAnswer, PostForm, PostKind, PostPage, PostRequest, StoryKey, StoryService,
 };
-use crate::ports::{OpenPost, PortError};
+use crate::ports::{COMMENT_DELETED, NO_COMMENTS, OpenPost, PortError};
 use crate::story_draft::{EditedPost, PostDraft, PostState};
 
-const NO_DRAFTS: &str = "Comments can't be written here.";
 const GONE: &str = "This isn't here any more. Jira has it, or it was thrown away. Look at \
     the story.";
 const IS_SENT: &str = "This is on its way to Jira. Try again in a moment.";
@@ -39,7 +38,6 @@ const ANSWERED_GONE: &str = "The comment that you answer was deleted in Jira. Yo
                              out, for the same people.";
 const NO_READERS: &str = "The comment that you answer was deleted in Jira, and cruisectl doesn't \
                           know who saw it. Your text stays here. Write a new comment with it.";
-const DELETED: &str = "This comment was deleted in Jira. Write a new one instead.";
 const CHANGED_ELSEWHERE: &str = "This was changed in another window meanwhile, so it was \
     not thrown away. Look at it again first.";
 
@@ -85,7 +83,7 @@ impl Engine {
     /// whose data they saw.
     pub async fn post(&self, account: Account, request: PostRequest) -> PostAnswer {
         if self.desk().is_none() {
-            return PostAnswer::Failed(NO_DRAFTS.into());
+            return PostAnswer::Failed(NO_COMMENTS.into());
         }
         // What the user types is saved again by itself.
         let is_step = !matches!(request, PostRequest::Keep(_) | PostRequest::Shown { .. });
@@ -131,7 +129,7 @@ impl Engine {
         let service = StoryService::of(account.as_ref());
         let open = open.map_err(|why| not_opened(service, &why))?;
         if open.is_gone {
-            return Err(service.says(DELETED));
+            return Err(service.says(COMMENT_DELETED));
         }
         let draft = new_draft(account, key, kind, &open);
         let page = page(&draft, open.form.clone());
@@ -301,7 +299,7 @@ impl Engine {
     }
 
     pub(super) async fn save_post(&self, draft: &PostDraft) -> Result<(), String> {
-        let desk = self.desk().ok_or(NO_DRAFTS)?;
+        let desk = self.desk().ok_or(NO_COMMENTS)?;
         let (store, draft) = (desk.posts.clone(), self.lock().posts.for_disk(draft));
         let saved = on_disk(move || store.save(&draft)).await;
         saved.unwrap_or_else(|_| Err(SLOW_DISK.into()))
@@ -309,7 +307,7 @@ impl Engine {
 
     /// The caller has its turn.
     pub(super) async fn remove_post(&self, id: Uuid) -> Result<(), String> {
-        let desk = self.desk().ok_or(NO_DRAFTS)?;
+        let desk = self.desk().ok_or(NO_COMMENTS)?;
         let (store, rest) = (desk.posts.clone(), self.lock().posts.rest_of(id));
         let removed = on_disk(move || match rest {
             Some(rest) => store.save(&rest),

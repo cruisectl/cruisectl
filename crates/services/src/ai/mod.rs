@@ -51,6 +51,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+pub(crate) use about::UPDATE;
 pub use environment::{Environment, Installed};
 pub use error::AiError;
 pub(crate) use events::objects_in;

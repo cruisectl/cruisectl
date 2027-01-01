@@ -9,12 +9,11 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
-use super::blobs::one_line;
 use super::call::Call;
 use super::differ::{Change, SUBMODULE, differ};
 use super::error::GitError;
 use super::nested::with_ends;
-use super::program::failure;
+use super::program::{failure, has_looked_everywhere};
 use super::seen::{Seen, look_at};
 use super::stand_in::StandIn;
 use super::status::paths_in;
@@ -243,16 +242,14 @@ impl<'a> Fresh<'a> {
 
     pub async fn tree(&self) -> Result<Tree, GitError> {
         let id = self.own.ask(&self.call(&["write-tree"]).long()).await?;
-        let tree = Tree::parse(&one_line(&id));
-        tree.ok_or_else(|| GitError::Failed("it gave no tree".to_string()))
+        Tree::written(&id)
     }
 
     /// The files that Git doesn't know and that nobody ignores.
     pub async fn others(&self) -> Result<Vec<PathBuf>, GitError> {
         let words = ["ls-files", "-z", "--others", "--exclude-standard"];
         let answer = self.own.answer(&self.call(&words).long()).await?;
-        // Git leaves out folders that it can't open, and is content.
-        if answer.code != Some(0) || answer.errors.contains("could not open directory") {
+        if !has_looked_everywhere(&answer) {
             return Err(failure(&answer));
         }
         Ok(paths_in(&answer.text).collect())

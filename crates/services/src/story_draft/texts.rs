@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::record::{LARGEST, Unread, Version, bytes_of};
+use super::record::{LARGEST, Unread, of_profile, parsed};
 use super::store::{DraftError, DraftStore, PARTIAL, UnreadableDraft};
 use crate::domain::KeptText;
 use crate::files::remove_if_there;
@@ -91,17 +91,8 @@ impl DraftStore {
     }
 
     fn read_text(&self, path: &Path) -> Result<KeptText, Unread> {
-        let bytes = bytes_of(path)?;
-        let damaged = |error: serde_json::Error| Unread::Bad(format!("It is damaged: {error}."));
-        let version = serde_json::from_slice::<Version>(&bytes).map_err(damaged)?;
-        if version.version > VERSION {
-            let reason = "It was made by a newer cruisectl. Please update.";
-            return Err(Unread::Bad(reason.into()));
-        }
-        let record: Record = serde_json::from_slice(&bytes).map_err(damaged)?;
-        if record.profile != self.profile {
-            return Err(Unread::Bad("It belongs to another profile.".into()));
-        }
+        let record: Record = parsed(path, VERSION)?;
+        of_profile(&record.profile, &self.profile)?;
         if path != self.text_path(record.text.id) {
             return Err(Unread::Bad("Its name doesn't fit the text in it.".into()));
         }

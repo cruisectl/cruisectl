@@ -460,10 +460,18 @@ impl Task {
     }
 }
 
+/// Another try would know no more.
 pub(super) fn unknown(what: &str) -> Failure {
     Failure {
         why: format!("nobody knows which {what} it is about"),
         again: false,
+    }
+}
+
+pub(super) fn slow_disk() -> Failure {
+    Failure {
+        why: "the disk takes too long".into(),
+        again: true,
     }
 }
 

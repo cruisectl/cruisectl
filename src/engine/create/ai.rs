@@ -65,6 +65,7 @@ pub(in crate::engine) use self::rules::{
 };
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
+const NO_FORM: &str = "The AI didn't answer as asked. Try again.";
 const NO_AI: &str = "No AI can write stories here.";
 const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Ask again.";
 const TOO_LATE: &str = "The AI is done with this story already, so it can't be stopped.";

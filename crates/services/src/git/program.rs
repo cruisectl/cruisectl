@@ -404,6 +404,11 @@ impl Settings {
     }
 }
 
+/// Git leaves out folders that it can't open, and is content.
+pub(super) fn has_looked_everywhere(answer: &Output) -> bool {
+    answer.code == Some(0) && !answer.errors.contains("could not open directory")
+}
+
 /// Git also ends without a word if a file gets shorter while it reads it.
 pub(super) const NO_REASON: &str = "it gave no reason";
 

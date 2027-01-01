@@ -4,6 +4,7 @@
 use jiff::Timestamp;
 
 use crate::domain::{Deed, Pr, PrId, RepoRight, Run, Snapshot};
+use crate::ports::DEFAULT_BRANCH_STAYS;
 
 /// The reason for the user, or `None` if nothing is known to be wrong.
 pub fn objection(deed: &Deed, s: &Snapshot, now: Timestamp) -> Option<String> {
@@ -53,9 +54,7 @@ fn about_branch(deed: &Deed, s: &Snapshot, is_alone: bool) -> Option<String> {
     }
     let known = s.repos.iter().find(|repo| repo.id == id.repo);
     match known.and_then(|repo| repo.default_branch.as_ref()) {
-        Some(default) if default == branch => {
-            Some("This is the default branch, so it stays.".into())
-        }
+        Some(default) if default == branch => Some(DEFAULT_BRANCH_STAYS.into()),
         Some(_) => None,
         None => Some("Nobody knows which branch is the default one. Sync, then try again.".into()),
     }

@@ -4,6 +4,7 @@
 //! nobody can tell that from one of the user. So a merge that began here is
 //! always looked at before its note goes, no matter who has ended it.
 
+use super::merge::merge_message;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -154,7 +155,7 @@ impl WorkFolders {
         let (message, parents) = if half.is_over {
             (format!("Finish the merge of {main}\n"), vec![&tip])
         } else {
-            let message = format!("Merge {main} into {}\n", folder.branch);
+            let message = merge_message(main, &folder.branch);
             (message, vec![&tip, &half.main])
         };
         let new = NewCommit {

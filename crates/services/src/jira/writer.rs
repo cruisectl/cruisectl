@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::board::{Board, sprints};
 use super::client::{Answer, Client, NotDone};
+use super::error::without_reason;
 use super::limit::Limit;
 use super::memory::Memory;
 use super::outline::Outline;
@@ -147,7 +148,7 @@ impl Writer<'_> {
         let errors: Vec<&str> = errors.filter_map(Value::as_str).collect();
         let text = self.client.presentable(&errors.join(" "));
         if text.is_empty() {
-            return advised(&format!("Jira refused this (error {status})."));
+            return advised(&without_reason(status));
         }
         advised(&text)
     }

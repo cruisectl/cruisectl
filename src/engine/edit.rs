@@ -241,6 +241,14 @@ impl Engine {
         Ok(StoryAnswer::Replaced(notice))
     }
 
+    /// Jira has all of it. If the disk fails, a look at the story tells that after the next start.
+    async fn forget_saved(&self, edit: &StoryEdit) {
+        if let Err(why) = self.end_edit(edit).await {
+            tracing::warn!("a saved edit stays on disk: {why}");
+            self.change(|state| state.edits.remove(edit.id));
+        }
+    }
+
     /// Jira has the change, or there is none. A text that is still in an editor stays
     /// for the next time: only the user throws one away.
     async fn end_edit(&self, edit: &StoryEdit) -> Result<(), String> {

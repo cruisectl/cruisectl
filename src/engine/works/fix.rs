@@ -4,13 +4,14 @@
 use serde_json::{Value, json};
 
 use super::build::{self, RULES, Undo};
+use super::carry_out::unknown;
 use super::noticed;
 use super::open_points::OnGitHub;
 use super::outside::{Built, Failure, NoJob, Reading};
 use super::people::Withheld;
 use super::reword::{ForWords, is_worth_a_review};
 use super::saying;
-use super::words::{CANNOT, Words, cannot, no_answer, refused, unread};
+use super::words::{CANNOT, NO_ANSWER, NOT_KNOWN, Words, cannot, no_answer, refused, unread};
 use crate::clean::clean;
 use crate::domain::must_say::must_say;
 use crate::domain::review::AiFinding;
@@ -100,10 +101,7 @@ impl Words {
         let work = &saved.work;
         let told = &record.before.told;
         let findings = self.findings(work).await?;
-        let head = work.pushed.as_ref().ok_or_else(|| Failure {
-            why: "nobody knows which commit it is about".into(),
-            again: false,
-        })?;
+        let head = work.pushed.as_ref().ok_or_else(|| unknown("commit"))?;
         let lost = if told.iter().any(|point| matches!(point, Open::Lost(_))) {
             let agreed = &work.agreed_losses;
             self.folders.lost(&work.place(), agreed).await?
@@ -207,7 +205,7 @@ impl Words {
     ) -> Reading {
         let work = &saved.work;
         let Some(given) = given else {
-            return no_answer("nobody knows what the agent was asked");
+            return no_answer(NOT_KNOWN);
         };
         if let Some(why) = cannot(answer) {
             return if given.is_about_words() {
@@ -217,7 +215,7 @@ impl Words {
             };
         }
         if answer.get("cannot").is_none() {
-            return refused("the agent gave no answer");
+            return refused(NO_ANSWER);
         }
         let mut built = Built {
             not_told: given.not_told.clone(),

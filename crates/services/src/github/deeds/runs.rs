@@ -21,7 +21,7 @@ const MOST_RERUNS: u32 = 50;
 /// Of the starts since then. More of them can't be told apart anyway.
 const MOST_FOUND: usize = 100;
 
-const OTHER_ATTEMPT: &str = "The run was started again meanwhile. Look at it again.";
+pub(super) const OTHER_ATTEMPT: &str = "The run was started again meanwhile. Look at it again.";
 
 #[derive(Clone, Deserialize)]
 struct Raw {
