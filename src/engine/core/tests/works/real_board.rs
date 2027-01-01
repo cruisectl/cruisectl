@@ -10,7 +10,7 @@ use crate::engine::works::tests::stage::{Stage, new_work, settings};
 use crate::engine::works::tests::team::{Team, Turn};
 use crate::engine::works::{Around, Sources};
 use crate::jira::fake::data::Data;
-use crate::jira::fake::{self, Reply};
+use crate::jira::fake::{self, JiraReply, Reply};
 use crate::ports::Ports;
 
 const HOUR: Duration = Duration::from_secs(60 * 60);

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::domain::RerunWhat;
 use crate::github::client::Client;
-use crate::github::fake::{API, Data, Fake, Reply, Seen};
+use crate::github::fake::{API, Data, Fake, GitHubReply, Reply, Seen};
 use crate::github::tests::start;
 
 const ALEX: &str = "101";

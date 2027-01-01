@@ -12,7 +12,7 @@ use crate::blocking::hanging::{HANGS, hang, slow_down};
 use crate::domain::PrId;
 use crate::domain::samples::deeds;
 use crate::engine::settings_file::SOON;
-use crate::github::fake::{API, Data, Fake, Reply};
+use crate::github::fake::{API, Data, Fake, GitHubReply, Reply};
 use crate::github::made_up::{no_gh, node, web};
 use crate::github::{Gh, connect_as};
 use crate::secrets::SecretStore;

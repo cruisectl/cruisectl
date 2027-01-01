@@ -10,9 +10,9 @@ use serde_json::{Value, json};
 use super::real::{Office, document, office};
 use super::*;
 use crate::domain::{StoryPage, StoryRequest, TEXT};
-use crate::jira::fake::Reply as Answer;
 use crate::jira::fake::data::Data;
 use crate::jira::fake::writes::Loss;
+use crate::jira::fake::{JiraReply, Reply as Answer};
 
 const POINTS: &str = "customfield_10016";
 const STEPS: usize = 14;

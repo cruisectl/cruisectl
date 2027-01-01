@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::fixture::{about, changes, github, head, now, pr, send, with};
 use crate::domain::{Deed, Effort, MergeMethod, PartHash};
 use crate::github::error::Failed;
-use crate::github::fake::{API, Data, Reply};
+use crate::github::fake::{API, Data, GitHubReply, Reply};
 
 const ALEX: &str = "101";
 const OTHER: &str = "/repos/shop/pay/actions/runs/8/cancel";

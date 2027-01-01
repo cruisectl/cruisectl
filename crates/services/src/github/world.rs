@@ -7,7 +7,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
-use super::fake::{API, Data, Fake, Reply, Seen};
+use super::fake::{API, Data, Fake, GitHubReply, Reply, Seen};
 use super::made_up::{node, start};
 use super::repos::Watched;
 use crate::domain::{Cleanliness, Gap, ItemRef, Pr, PrId};

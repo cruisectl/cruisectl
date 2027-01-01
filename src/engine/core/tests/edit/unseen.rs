@@ -6,8 +6,8 @@ use serde_json::json;
 use super::real::{Office, office};
 use super::*;
 use crate::domain::{StoryPage, StoryRequest};
-use crate::jira::fake::Reply as Answer;
 use crate::jira::fake::writes::Loss;
+use crate::jira::fake::{JiraReply, Reply as Answer};
 
 const POINTS: &str = "customfield_10016";
 const THEIRS: &str = "│ What Lena wrote";

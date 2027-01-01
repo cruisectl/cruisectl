@@ -30,7 +30,7 @@ use serde_json::json;
 use super::answer::{Denied, GitHubAnswer, Missing};
 use super::client::Client;
 use super::error::Failed;
-use super::fake::{API, Data, Fake, Reply, Seen};
+use super::fake::{API, Data, Fake, GitHubReply, Reply, Seen};
 use super::gh::Gh;
 use super::line::Webs;
 use super::login::{Token, connect_over};

@@ -22,7 +22,7 @@ use crate::engine::Desk;
 use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, list, of};
 use crate::engine::github_account::tests::TOKEN;
 use crate::engine::report::tests::{days, later, line};
-use crate::github::fake::Reply;
+use crate::github::fake::{GitHubReply, Reply};
 use crate::jira::refused;
 use crate::ports::{
     AccountNow, Ask, Fetched, IssueClosed, Jira, LoginProblem, Ports, RankMove, Refusal,

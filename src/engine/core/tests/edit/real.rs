@@ -10,7 +10,7 @@ use crate::engine::Desk;
 use crate::engine::core::tests::create::support::drafts;
 use crate::jira::JiraCloud;
 use crate::jira::fake::data::Data;
-use crate::jira::fake::{Fake as Server, Reply as Answer, cloud};
+use crate::jira::fake::{Fake as Server, JiraReply, Reply as Answer, cloud};
 use crate::ports::Ports;
 
 const POINTS: &str = "customfield_10016";

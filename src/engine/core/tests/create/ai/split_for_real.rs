@@ -13,7 +13,7 @@ use crate::domain::{
 use crate::engine::account::tests::World as JiraLogin;
 use crate::engine::core::tests::create::support::drafts;
 use crate::engine::github_account::tests::World as GitHubLogin;
-use crate::github::fake::Reply;
+use crate::github::fake::{GitHubReply, Reply};
 use crate::github::living::in_shop;
 use crate::github::world::World as GitHubWorld;
 use crate::ports::{Jira as _, Ports, not_connected};

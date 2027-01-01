@@ -10,7 +10,7 @@ use crate::domain::StatusId;
 use crate::engine::account::{Access, Account};
 use crate::engine::github_account::tests::{TOKEN, World};
 use crate::engine::settings_file::SettingsFile;
-use crate::github::fake::{Reply, Seen};
+use crate::github::fake::{GitHubReply, Reply, Seen};
 use crate::jira::Web;
 use crate::jira::fake::Reply as JiraReply;
 use crate::jira::fake::{Fake as FakeJira, SITE, data::Data as JiraData};

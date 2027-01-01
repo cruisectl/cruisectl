@@ -6,8 +6,8 @@ use serde_json::json;
 use super::real::{Office, document, office};
 use super::*;
 use crate::domain::{Notice, StoryPage, StoryRequest, TEXT};
-use crate::jira::fake::Reply as Answer;
 use crate::jira::fake::writes::Loss;
+use crate::jira::fake::{JiraReply, Reply as Answer};
 
 const UNKNOWN: &str = "It's unknown whether somebody else saved the same at that moment.";
 const POINTS: &str = "customfield_10016";

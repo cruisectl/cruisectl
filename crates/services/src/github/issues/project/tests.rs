@@ -9,7 +9,7 @@ use tokio::time::advance;
 
 use super::*;
 use crate::domain::IssueId;
-use crate::github::fake::{Data, Fake, Reply, Seen};
+use crate::github::fake::{Data, Fake, GitHubReply, Reply, Seen};
 use crate::github::issues::Issues;
 use crate::github::issues::tests::{
     Repo, all_statuses, closed, issue, planning, questions, user, with,

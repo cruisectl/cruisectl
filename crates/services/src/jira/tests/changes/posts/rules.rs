@@ -3,7 +3,7 @@
 use super::*;
 use crate::domain::{Audience, StoryDetails};
 use crate::jira::Memory;
-use crate::jira::fake::Reply;
+use crate::jira::fake::{JiraReply, Reply};
 
 const CONFIGURATION: &str = "/rest/api/3/configuration";
 
@@ -29,15 +29,13 @@ fn others(now: Option<Audience>) -> Posted {
     Posted::OtherReaders { now, comment: None }
 }
 
-impl Posted {
-    /// The same about the comment with this ID.
-    fn of(self, id: Option<&str>) -> Self {
-        let comment = id.map(String::from);
-        match self {
-            Self::AsSaid => self,
-            Self::OtherReaders { now, .. } => Self::OtherReaders { now, comment },
-            Self::UnknownReaders { .. } => Self::UnknownReaders { comment },
-        }
+/// The same about the comment with this ID.
+fn about(posted: Posted, id: Option<&str>) -> Posted {
+    let comment = id.map(String::from);
+    match posted {
+        Posted::AsSaid => posted,
+        Posted::OtherReaders { now, .. } => Posted::OtherReaders { now, comment },
+        Posted::UnknownReaders { .. } => Posted::UnknownReaders { comment },
     }
 }
 
@@ -69,7 +67,7 @@ async fn an_edit_says_if_others_see_the_comment_now() {
         (Some(Value::Null), others(None)),
         (Some(odd), UNKNOWN),
     ] {
-        let expected = expected.of(Some("502"));
+        let expected = about(expected, Some("502"));
         let (reader, _) = Reader::once(limited()).await;
         reader.fake.edit(|data| data.posts.limits_instead = after);
 
@@ -95,7 +93,7 @@ async fn a_new_comment_says_if_others_see_it() {
                 ..of
             };
 
-            let expected = expected.clone().of(Some("901"));
+            let expected = about(expected.clone(), Some("901"));
             assert_eq!(reader.add(limited).await, Ok(expected));
         }
     }
@@ -170,7 +168,7 @@ async fn a_look_says_who_sees_what_it_finds() {
 
             let found = reader.jira.find_post(&lost).await;
 
-            assert_eq!(found, Ok(Some(expected.clone().of(Some(id)))));
+            assert_eq!(found, Ok(Some(about(expected.clone(), Some(id)))));
         }
     }
 }
@@ -189,7 +187,7 @@ async fn a_found_change_that_cannot_be_read_has_unknown_readers() {
     let lost = lost(PostKind::Edit("502".into()), since);
     let found = reader.jira.find_post(&lost).await;
 
-    assert_eq!(found, Ok(Some(UNKNOWN.of(Some("502")))));
+    assert_eq!(found, Ok(Some(about(UNKNOWN, Some("502")))));
 }
 
 /// Its answer got lost, and the user changed it before a look had found it.

@@ -45,7 +45,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::github::fake::{API, Data, Fake, Reply};
+    use crate::github::fake::{API, Data, Fake, GitHubReply, Reply};
     use crate::github::tests::start;
     use crate::github::{GitHubCloud, Watched};
     use crate::ports::{GitHub, PortError};

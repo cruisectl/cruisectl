@@ -8,7 +8,7 @@ use crate::github::deeds::fixture::{
     about, changes, found, found_without_time, github, head, now, pr, send,
 };
 use crate::github::error::Failed;
-use crate::github::fake::{API, Data, Reply};
+use crate::github::fake::{API, Data, GitHubReply, Reply};
 use crate::github::reader::Reader;
 use crate::ports::{Found, Sent};
 

@@ -6,7 +6,7 @@ use super::*;
 use crate::domain::{NewCommit, Shipped};
 use crate::github::client::Client;
 use crate::github::fake::deployments::{commit, compared, deployed, run, user, waiting};
-use crate::github::fake::{API, Data, Fake, Reply, Seen};
+use crate::github::fake::{API, Data, Fake, GitHubReply, Reply, Seen};
 use crate::github::tests::start;
 
 const HEAD: &str = "a1b2c3d4e5";

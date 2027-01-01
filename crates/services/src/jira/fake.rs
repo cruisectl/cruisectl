@@ -2,8 +2,6 @@
 
 use std::sync::Arc;
 
-use base64::Engine;
-use base64::prelude::BASE64_STANDARD;
 use serde_json::json;
 
 use super::JiraCloud;
@@ -70,20 +68,14 @@ impl Service for Data {
     }
 }
 
-impl Reply {
+/// What only Jira answers.
+pub trait JiraReply {
     /// Jira's usual way to say what is wrong.
-    pub fn error(status: u16, message: &str) -> Self {
-        Self::json(status, &json!({"errorMessages": [message], "errors": {}}))
-    }
+    fn error(status: u16, message: &str) -> Self;
 }
 
-impl Seen {
-    /// Where the login went, and what it was, such as `host alex@example.com:token`.
-    pub fn login(&self) -> String {
-        let header = self.headers.get("authorization").map_or("", |x| x);
-        let login = header.strip_prefix("Basic ").unwrap_or_default();
-        let login = BASE64_STANDARD.decode(login).expect("Base64");
-        let host = self.url.host_str().unwrap_or_default();
-        format!("{host} {}", String::from_utf8_lossy(&login))
+impl JiraReply for Reply {
+    fn error(status: u16, message: &str) -> Self {
+        Self::json(status, &json!({"errorMessages": [message], "errors": {}}))
     }
 }

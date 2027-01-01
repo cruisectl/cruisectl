@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use super::read;
 use crate::domain::Person;
 use crate::github::error::Failed;
-use crate::github::fake::{Data, Reply};
+use crate::github::fake::{Data, GitHubReply, Reply};
 use crate::github::reader::Reader;
 use crate::github::tests::start;
 use crate::ports::{AboutRepo, NamedTemplate};

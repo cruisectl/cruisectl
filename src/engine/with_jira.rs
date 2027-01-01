@@ -17,4 +17,4 @@ use crate::jira::JiraCloud;
 use crate::jira::fake::data::{Data, Issue};
 use crate::jira::fake::reader::{Reader, key, trouble};
 use crate::jira::fake::writes::{Loss, Way, way};
-use crate::jira::fake::{Fake, Reply, Seen};
+use crate::jira::fake::{Fake, JiraReply, Reply, Seen};

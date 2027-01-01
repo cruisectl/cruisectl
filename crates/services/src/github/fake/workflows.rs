@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::Reply;
+use super::{GitHubReply, Reply};
 
 /// A workflow in the list of its repo.
 pub fn workflow(id: u64, name: &str, path: &str, state: &str) -> Value {

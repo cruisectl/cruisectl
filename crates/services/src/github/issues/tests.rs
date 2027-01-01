@@ -8,7 +8,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::github::fake::{API, Data, Fake, Reply, Seen};
+use crate::github::fake::{API, Data, Fake, GitHubReply, Reply, Seen};
 use crate::github::tests::start;
 
 /// A status of GitHub's own.

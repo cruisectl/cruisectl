@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::{Value, json};
 
 use super::GitHubCloud;
-use super::fake::{Fake, Reply, Seen};
+use super::fake::{Fake, GitHubReply, Reply, Seen};
 use super::made_up::node;
 use super::world::{ROLLUP, Shop, World, rollup, run};
 

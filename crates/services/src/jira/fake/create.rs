@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::data::{Data, Issue, found_as, param};
 use super::writes::body;
-use super::{Reply, Seen};
+use super::{JiraReply, Reply, Seen};
 
 const LINKS_ARE_OFF: &str = "Issue linking is currently disabled.";
 const PROJECT: &str = "/rest/api/3/issue/createmeta/PAY/issuetypes";

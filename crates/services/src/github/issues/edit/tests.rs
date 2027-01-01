@@ -11,7 +11,7 @@ use crate::domain::{
     Changed, Conflict, ESTIMATE, FormKind, IssueId, Landed, OpenStory, SavedChange, StoryChange,
     StoryKey, StoryValues, TEXT, TITLE,
 };
-use crate::github::fake::{Data, Fake, Reply, Seen};
+use crate::github::fake::{Data, Fake, GitHubReply, Reply, Seen};
 use crate::github::issues::Issues;
 use crate::github::issues::tests::questions;
 use crate::github::tests::start;

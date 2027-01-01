@@ -12,7 +12,7 @@ use super::activity::Activity;
 use super::create::Forms;
 use super::posts::Posts;
 use super::writes::{RANK_FIELD, Writes, way};
-use super::{Reply, Seen};
+use super::{JiraReply, Reply, Seen};
 use crate::domain::ON_BOARD;
 use crate::http::fake::real::{Real, question};
 

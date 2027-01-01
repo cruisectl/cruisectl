@@ -6,7 +6,7 @@ use crate::domain::{
     AiReview, Check, CheckState, Cleanliness, Flaw, Gap, Link, MergeBlock, MergeState, Need,
     Person, Pr, PrState, Review, Sha, StoryKey, Verdict,
 };
-use crate::github::fake::Reply;
+use crate::github::fake::{GitHubReply, Reply};
 use crate::github::made_up::node;
 pub(super) use crate::github::world::{ROLLUP, World, rollup, run, whole};
 

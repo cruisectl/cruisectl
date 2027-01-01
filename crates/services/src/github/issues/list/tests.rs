@@ -5,7 +5,7 @@ use tokio::time::advance;
 
 use super::*;
 use crate::domain::{BoardKind, Column, Status, StatusId};
-use crate::github::fake::{Reply, Seen};
+use crate::github::fake::{GitHubReply, Reply, Seen};
 use crate::github::issues::Issues;
 use crate::github::issues::tests::{
     Repo, World, all_statuses, closed, issue, planning, questions, time, user, with,

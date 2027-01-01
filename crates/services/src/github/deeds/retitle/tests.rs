@@ -7,7 +7,7 @@ use crate::domain::{Deed, Made};
 use crate::github::client::Client;
 use crate::github::deeds::fixture::{about, changes, found, found_without_time, github, pr, send};
 use crate::github::error::Failed;
-use crate::github::fake::{Data, Fake, Reply};
+use crate::github::fake::{Data, Fake, GitHubReply, Reply};
 use crate::github::reader::Reader;
 use crate::ports::{Found, Sent};
 

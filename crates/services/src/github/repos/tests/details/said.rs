@@ -7,7 +7,7 @@ use crate::domain::{
     Answered, Content, CopilotReview, PrId, RemarkKind, Repeat, RowKind, Subject, Talk, Thread,
     ThreadHead, ThreadId, ThreadKind, ThreadRights,
 };
-use crate::github::fake::Reply;
+use crate::github::fake::{GitHubReply, Reply};
 use jiff::Timestamp;
 
 const EARLY: &str = "2026-12-23T08:00:00Z";

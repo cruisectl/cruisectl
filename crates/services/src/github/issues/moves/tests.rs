@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::domain::{IssueId, Status, StatusId, StoryKey};
-use crate::github::fake::{Data, Fake, Reply, Seen};
+use crate::github::fake::{Data, Fake, GitHubReply, Reply, Seen};
 use crate::github::issues::Issues;
 use crate::github::issues::tests::{all_statuses, planning, questions, with};
 use crate::github::tests::start;

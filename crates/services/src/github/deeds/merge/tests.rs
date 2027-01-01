@@ -6,7 +6,7 @@ use crate::github::deeds::fixture::{
     about, changes, found, found_since, github, head, objection, paths, pr, send, with,
 };
 use crate::github::error::Failed;
-use crate::github::fake::{API, Data, Fake, Reply};
+use crate::github::fake::{API, Data, Fake, GitHubReply, Reply};
 use crate::ports::Found;
 
 const MERGE: &str = "/repos/shop/pay/pulls/7/merge-async";
