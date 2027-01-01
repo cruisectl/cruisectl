@@ -796,6 +796,7 @@ async fn whoever_starts_a_run_hears_what_is_done_with_the_settings() {
 #[test]
 fn on_macos_it_says_that_localhost_is_open() {
     let home = tempfile::tempdir().expect("folder");
+    std::fs::create_dir(home.path().join("billing")).expect("folder");
     let said = |more: &str, is_macos: bool| {
         let config = Config::parse(&of_repo(&format!("{TESTS}{more}")), Some(home.path()));
         what_runs(REPO, &config.expect("settings").repos[0], is_macos)

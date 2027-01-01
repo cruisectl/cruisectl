@@ -3006,6 +3006,7 @@
               "me": "a1",
               "model": "opus",
               "only_here": true,
+              "opened": "Others in your network may reach servers that the agent starts.",
               "plans_checks": true,
               "prepare": {
                 "files": [
@@ -3051,6 +3052,7 @@
               "me": null,
               "model": null,
               "only_here": false,
+              "opened": null,
               "plans_checks": false,
               "prepare": {
                 "files": [],
@@ -4275,6 +4277,7 @@
               "fresh": "The agent before has a commit.",
               "instructions": "Build it.",
               "model": "opus",
+              "opened": "Others in your network may reach servers that the agent starts.",
               "prepare": {
                 "files": [
                   {
@@ -24063,7 +24066,7 @@
                     }
                   },
                   "name": "shop/pay",
-                  "opened": "Your network may reach the servers that it starts.",
+                  "opened": "Others in your network may reach servers that the agent starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
@@ -24105,7 +24108,7 @@
                     "Unread": "You're offline."
                   },
                   "name": "shop/pay",
-                  "opened": "Your network may reach the servers that it starts.",
+                  "opened": "Others in your network may reach servers that the agent starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
@@ -24140,7 +24143,7 @@
                     }
                   },
                   "name": "shop/pay",
-                  "opened": "Your network may reach the servers that it starts.",
+                  "opened": "Others in your network may reach servers that the agent starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
@@ -24278,7 +24281,7 @@
                     }
                   },
                   "name": "shop/pay",
-                  "opened": "Your network may reach the servers that it starts.",
+                  "opened": "Others in your network may reach servers that the agent starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
@@ -24320,7 +24323,7 @@
                     "Unread": "You're offline."
                   },
                   "name": "shop/pay",
-                  "opened": "Your network may reach the servers that it starts.",
+                  "opened": "Others in your network may reach servers that the agent starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [
@@ -24355,7 +24358,7 @@
                     }
                   },
                   "name": "shop/pay",
-                  "opened": "Your network may reach the servers that it starts.",
+                  "opened": "Others in your network may reach servers that the agent starts.",
                   "passed_over": "Codex can't start there.",
                   "prepare": {
                     "files": [

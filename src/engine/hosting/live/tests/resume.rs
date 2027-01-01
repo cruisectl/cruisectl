@@ -115,7 +115,8 @@ async fn an_agent_that_goes_on_says_that_localhost_is_open_by_now() {
 
         let id = started(stage.resume(id).await);
 
-        let notes = stage.session(id).notes;
+        stage.engine.terminals().stop(id).expect("runs");
+        let notes = stage.until_put_away(id).await.notes;
         let told = notes
             .iter()
             .filter(|x| x.starts_with("Others in your network"));
