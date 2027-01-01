@@ -30,7 +30,7 @@ fn doubt(second: i64, is_taken: bool) -> Snapshot {
     }
 }
 
-fn ended(second: i64, is_made: bool) -> Snapshot {
+pub(super) fn ended(second: i64, is_made: bool) -> Snapshot {
     let ended = Ended {
         id: id(),
         since: at(second),

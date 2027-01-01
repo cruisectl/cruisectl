@@ -246,6 +246,49 @@ impl DeedPart<'_> {
         }
     }
 
+    /// The engine has what this form told a work. Returns whether the form stays, because it
+    /// still has something to ask.
+    pub fn on_told(&mut self, id: u64) -> bool {
+        let form = self.around.front.form();
+        if let Some(form) = form.filter(|form| form.waits_for == Some(id))
+            && form.form.on_told()
+        {
+            form.waits_for = None;
+            return true;
+        }
+        self.drop_form(id);
+        false
+    }
+
+    /// Its text was not taken. If that is because the work asks something else by now, the
+    /// form has to show that, or the text could never be sent: see [`Self::follow_works`].
+    pub fn on_refusal(&mut self, id: u64) {
+        self.waiting(id).for_each(|form| form.form.on_refusal());
+        self.reopen(id);
+    }
+
+    /// Tells the forms how the works are now.
+    pub fn follow_works(&mut self) {
+        let Some(works) = self.around.snapshot.and_then(|s| s.works.as_ref()) else {
+            return;
+        };
+        for form in self.mine.forms(self.around.front) {
+            if form.form.on_works(works) {
+                form.shown = Shown::default();
+                // What it has read was about something else.
+                for at in &form.wanted {
+                    form.looks.read_again(at);
+                }
+            }
+        }
+    }
+
+    /// The form that waits for this number, wherever it is.
+    pub fn waiting(&mut self, id: u64) -> impl Iterator<Item = &mut OpenForm> {
+        let forms = self.mine.forms(self.around.front);
+        forms.filter(move |form| form.waits_for == Some(id))
+    }
+
     /// Nothing was done, or nobody knows, so the user can go on with the form.
     pub fn reopen(&mut self, id: u64) {
         let is_its = |form: &OpenForm| form.waits_for == Some(id);

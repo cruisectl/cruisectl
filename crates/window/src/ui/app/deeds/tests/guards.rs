@@ -268,3 +268,56 @@ fn an_open_form_waits_for_nothing_from_an_engine_that_is_gone() {
     ui.gets(ToUi::Snapshot(Box::new(data(alex()))));
     assert!(ui.asks_to_read(0).is_some());
 }
+
+/// Nobody had asked for it a second time.
+#[test]
+fn what_was_made_opens_only_once() {
+    let mut ui = Ui::sent("Thanks");
+    ui.answer(made::opened());
+    ui.gets(made::with_new_pr());
+    assert!(made::is_open(&mut ui));
+    ui.gets(ToUi::Snapshot(Box::new(data(alex()))));
+    assert!(!made::is_open(&mut ui));
+    ui.gets(made::with_new_pr());
+    assert!(!made::is_open(&mut ui));
+}
+
+/// The key was meant for what the user saw at that time.
+#[test]
+fn a_key_from_before_a_form_came_back_does_not_close_it() {
+    let mut ui = Ui::sent("Thanks");
+    ui.key(KeyCode::Esc);
+    let outcome = ActionOutcome::Failed("No connection.".into());
+    ui.gets(ToUi::Outcome { id: 1, outcome });
+    assert_eq!(ui.app.on_key(KeyCode::Esc.into(), ui.now), []);
+    ui.shows("text=<Thanks>");
+}
+
+/// Or the same text could be sent twice.
+#[test]
+fn the_end_of_an_earlier_try_says_nothing_about_the_next_one() {
+    let mut ui = ended::taken();
+    ui.gets(ToUi::Snapshot(Box::new(ended::ended(50, false))));
+    ui.shows("text=<Thanks>");
+    ui.key(KeyCode::Enter);
+    ui.key(KeyCode::Esc);
+    assert!(!ui.text().contains(FORM));
+    ui.gets(ToUi::Snapshot(Box::new(ended::ended(50, false))));
+    assert!(!ui.text().contains(FORM), "it is on its way");
+}
+
+/// A yes must never send what another question was about.
+#[test]
+fn an_answer_belongs_to_the_deed_with_its_number() {
+    let mut ui = Ui::sent("Thanks");
+    ui.key(KeyCode::Esc);
+    open(&mut ui);
+    ui.types("Hi");
+    assert_eq!(ui.key(KeyCode::Enter), sends(2, "Hi", Consent::None));
+    ui.gets(ToUi::Outcome {
+        id: 2,
+        outcome: question(),
+    });
+    ui.text();
+    assert_eq!(ui.key(KeyCode::Char('y')), sends(2, "Hi", Consent::Yes));
+}

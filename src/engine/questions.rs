@@ -8,6 +8,7 @@ use super::change::{Asked, Change, Plan, Refusal};
 use super::state::State;
 use super::text::{self, Label};
 use super::undo::Undo;
+use crate::domain::told::NOTHING_TO_UNDO;
 use crate::domain::{Action, StatusId, Story, StoryKey};
 
 /// Questions of one client that can still be answered.
@@ -36,7 +37,7 @@ impl State {
     pub fn plan_any(&mut self, asked: Asked, action: &Action) -> (Asked, Result<Plan, Refusal>) {
         let Some(question) = self.take_question(asked, action) else {
             let planned = match action {
-                Action::SkipUndo => Err(nothing_to_undo(text::NOTHING_TO_UNDO)),
+                Action::SkipUndo => Err(nothing_to_undo(NOTHING_TO_UNDO)),
                 Action::Undo { .. } => self.plan_undo(asked, action),
                 _ => self.plan(asked, action),
             };

@@ -190,8 +190,11 @@ impl App {
     }
 
     pub(super) fn on_agent_answer(&mut self, ask: u64, answer: AgentAnswer) {
-        if self.on_open_work(ask, &answer) || self.on_push_answer(ask, &answer) {
+        if self.on_open_work(ask, &answer) {
             return;
+        }
+        if let Some(asked) = self.agents.take_push(ask) {
+            return self.deed_part().on_push(&asked, &answer);
         }
         match self.agent_part().on_answer(ask, answer) {
             Some(AgentNews::Started {
@@ -364,8 +367,8 @@ impl AgentPart<'_> {
         starting(self.around.front)
     }
 
-    /// Asks what the chosen repo lacks. The engine answers only the last question, so no other
-    /// one counts after that.
+    /// Asks what the chosen repo lacks. The engine answers only the last question, so
+    /// whoever calls this gives up the others with `App::lose_other_looks`.
     pub fn ask_for_gaps(&mut self, now: Timestamp) -> Option<Effect> {
         let ask = self.around.front.last_ask + 1;
         let starting = self.starting()?;

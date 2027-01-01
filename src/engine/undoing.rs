@@ -15,6 +15,7 @@ use super::state::State;
 use super::text::{self, Label};
 use super::undo::{Back, Undo};
 use super::wish::{is_dropped, overlap, unique};
+use crate::domain::told::NOTHING_TO_UNDO;
 use crate::domain::{Action, StoryKey};
 use crate::ports::PortError;
 use crate::protocol::UndoOffer;
@@ -154,7 +155,7 @@ impl State {
     pub fn plan_undo(&mut self, asked: Asked, action: &Action) -> Result<Plan, Refusal> {
         if action.is_answered_undo() {
             // They must not go to another change than the one they are for.
-            return Err(nothing_to_undo(text::NOTHING_TO_UNDO));
+            return Err(nothing_to_undo(NOTHING_TO_UNDO));
         }
         let latest = asked.client.and_then(|client| self.latest_of(client));
         if let Some(Latest::Unfinished(undo)) = &latest
@@ -168,7 +169,7 @@ impl State {
                 Some(latest) if latest.id() == *seen => None,
                 Some(latest) if latest.id() > *seen => Some(text::newer_change(&latest.what())),
                 // No change has this number, so nobody saw an offer.
-                None if *seen == 0 => Some(text::NOTHING_TO_UNDO.into()),
+                None if *seen == 0 => Some(NOTHING_TO_UNDO.into()),
                 _ => Some(text::UNDO_GONE.into()),
             };
             if let Some(why) = refused {
@@ -184,7 +185,7 @@ impl State {
                 let keys = change.keys.clone();
                 Ok(self.undo_unfinished(asked, &keys))
             }
-            None => Err(nothing_to_undo(text::NOTHING_TO_UNDO)),
+            None => Err(nothing_to_undo(NOTHING_TO_UNDO)),
         }
     }
 

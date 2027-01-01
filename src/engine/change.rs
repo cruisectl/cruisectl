@@ -11,6 +11,7 @@ use super::state::State;
 use super::text::{self, Label};
 use super::undo::{Back, rank_place};
 use super::wish::Wish;
+use crate::domain::told::NOTHING_TO_UNDO;
 use crate::domain::{Action, Spot, Status, Story, StoryKey, confirmation, sprint_question};
 use crate::ports::{self, IssueClosed};
 use crate::protocol::ActionOutcome;
@@ -232,7 +233,7 @@ impl State {
             ..wish.asked
         };
         if wish.change.undoes.is_some() {
-            let nothing = || Refusal::No(wish.change.label.clone(), text::NOTHING_TO_UNDO.into());
+            let nothing = || Refusal::No(wish.change.label.clone(), NOTHING_TO_UNDO.into());
             let undo = wish.undo.as_ref().ok_or_else(nothing)?;
             return self.undo_change(asked, undo, &wish.action).map(Some);
         }
