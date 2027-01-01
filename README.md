@@ -47,7 +47,7 @@ You choose issues from your backlog, and agents work on them by themselves. The 
 
 ![The steps of an agent on an issue of the demo, with their time and cost](assets/agent.png)
 
-Agents run in a sandbox. They can't read your SSH keys or anything else in your home folder, apart from folders you allow. They reach only their own AI service and the servers you allow. Every issue has a limit for time, and one for cost, or for tokens if the agent doesn't tell its price. You can pause an agent, or take over its work by hand.
+Agents run in a sandbox. They can't read your SSH keys. In your home folder, they see only their work folder and the folders you allow. They reach only their own AI service and the servers you allow. Every issue has a limit for time, and one for cost, or for tokens if the agent doesn't tell its price. You can pause an agent, or take over its work by hand.
 
 You can also [work with an agent in a terminal](docs/agent-in-a-terminal.md). Then you check, push and open the pull request yourself.
 
