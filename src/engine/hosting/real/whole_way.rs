@@ -16,7 +16,7 @@ use crate::domain::work::{HandOver, OwnWords, Phase, Step, WorkId, WorkRequest, 
 use crate::domain::{AgentAnswer, AgentOffer, AgentRequest, RepoChecks, Snapshot};
 use crate::engine::hosting::folders::tests::Site;
 use crate::git::world::{environment as made_up, git_in, has_sandbox};
-use crate::github::living::Living;
+use crate::github::living::{Living, Shown};
 use crate::ports::Ports;
 use crate::protocol::ActionOutcome;
 use crate::store::{StepPart, Store};
@@ -25,6 +25,12 @@ use crate::terminal::{Colors, Size};
 const STORY: &str = "PAY-155";
 /// Only passes with what the agent builds.
 const SETTINGS: &str = "agents = [\"claude\"]\ntest = \"grep -rq sixty .\"";
+/// Writes about 700 kB of names. A repo has to be this large for lists to be cut.
+const MANY_TESTS: &str = r#"agents = ["claude"]
+test = """
+seq 20000 | sed 's/.*/test orders::totals::adds_up_order_number_& ... ok/'
+grep -rq is_asked_once . && echo 'test is_asked_once ... ok'
+""""#;
 /// All steps run for real, on a machine that can be busy.
 const PATIENCE: Duration = Duration::from_secs(120);
 /// Without any news for so long, nothing runs.
@@ -32,6 +38,7 @@ const QUIET: Duration = Duration::from_secs(1);
 
 /// Answers each step in the words of Claude Code. The shape of the answer tells the step.
 /// Like the real one, it lists the plugins that are part of it, unless they are switched off.
+/// What `way` says is at the top, see [`Way`].
 const AGENT: &str = r#"
 task=$(cat)
 tools='"Read", "Glob", "Grep", "StructuredOutput"'
@@ -43,21 +50,43 @@ case "$*" in
             echo "\"answer\": \"met\", \"words\": \"The file says so\", \"proof\":
                 {\"kind\": \"change\", \"path\": \"src/cache.txt\", \"line\": $1, \"name\": null}"
         }
-        findings='' earlier='' second=$(met 2)
+        gone() { echo "{\"number\": $1, \"now\": \"gone\", \"line\": null, \"words\": \"It is done\"}"; }
+        findings='' earlier='' first=$(met 1) second=$(met 2)
+        if [ "$way" = many_tests ]; then
+            # In quotes, it is in the list of the tests. Without, it is in the changes too.
+            case "$task" in *'"is_asked_once"'*) ;; *) exit 11 ;; esac
+            first='"answer": "met", "words": "A test shows it", "proof": {"kind": "test",
+                "path": "tests/cache.rs", "line": null, "name": "is_asked_once"}'
+        fi
+        # Each review hears what the ones before have found.
+        ! grep -q forget src/cache.txt || case "$task" in
+            *'An update has to clear the entry'*) ;; *) exit 12 ;; esac
+        ! grep -q lock src/cache.txt || case "$task" in
+            *'Two updates at once need a lock'*) ;; *) exit 12 ;; esac
         if ! grep -q forget src/cache.txt; then
             second='"answer": "not_met", "words": "Nothing clears it", "proof": null'
             findings='{"about": "code", "criterion": 2, "path": "src/cache.txt", "line": 1,
                 "words": "An update has to clear the entry", "weight": "high"}'
+        elif [ "$way" != two_rounds ]; then
+            earlier=$(gone 1)
+        elif ! grep -q lock src/cache.txt; then
+            earlier=$(gone 1)
+            findings='{"about": "code", "criterion": 2, "path": "src/cache.txt", "line": 2,
+                "words": "Two updates at once need a lock", "weight": "high"}'
         else
-            earlier='{"number": 1, "now": "gone", "line": null, "words": "It is cleared"}'
+            earlier="$(gone 1), $(gone 2)"
         fi
-        answer="{\"criteria\": [{\"number\": 1, $(met 1)}, {\"number\": 2, $second}],
+        answer="{\"criteria\": [{\"number\": 1, $first}, {\"number\": 2, $second}],
             \"description\": \"fits\", \"findings\": [$findings], \"earlier\": [$earlier],
             \"checked\": [\"The cache\"]}" ;;
     *'"answers"'*)
-        case "$task" in *'An update has to clear the entry'*) ;; *) exit 7 ;; esac
+        case "$task" in
+            *'Two updates at once need a lock'*) line=lock ;;
+            *'An update has to clear the entry'*) line=forget ;;
+            *) exit 7 ;;
+        esac
         tools='"Bash", "Read", "Edit", "Write", "Glob", "Grep", "StructuredOutput"'
-        echo forget >>src/cache.txt || exit 8
+        echo $line >>src/cache.txt || exit 8
         answer='{"answers": [{"number": 1, "how": "fixed", "reason": null}],
             "pull_request": {"title": "Cache the customer lookup",
             "summary": "Updates clear the entry.", "sections": []}, "cannot": null}' ;;
@@ -66,7 +95,15 @@ case "$*" in
         case "$task" in *'Cache customer lookup'*) ;; *) exit 4 ;; esac
         case "$task" in *'Add the cache'*) ;; *) exit 9 ;; esac
         tools='"Bash", "Read", "Edit", "Write", "Glob", "Grep", "StructuredOutput"'
-        mkdir -p src && echo 'sixty' >src/cache.txt || exit 5
+        mkdir -p src tests && echo 'sixty' >src/cache.txt || exit 5
+        if [ "$way" = many_tests ]; then
+            cat >tests/cache.rs <<'END' || exit 5
+#[test]
+fn is_asked_once() {
+    assert_eq!(asked(2), 1);
+}
+END
+        fi
         answer='{"pull_request": {"title": "Cache the customer lookup",
             "summary": "Lookups are kept for a while.", "sections": []}, "cannot": null}' ;;
     *'"steps"'*)
@@ -99,8 +136,19 @@ cat <<END
 END
 "#;
 
-/// All that has to happen, with one finding that is fixed.
-const STEPS: &[Step] = &[
+/// What is special on the way.
+struct Way {
+    settings: &'static str,
+    name: &'static str,
+}
+
+const USUAL: Way = Way {
+    settings: SETTINGS,
+    name: "usual",
+};
+
+/// All that has to happen up to the first review.
+const BEGIN: &[Step] = &[
     Step::Folder,
     Step::Prepare,
     Step::Readiness,
@@ -114,6 +162,10 @@ const STEPS: &[Step] = &[
     Step::Open,
     Step::Review,
     Step::Describe,
+];
+
+/// For each round of findings.
+const FIX: &[Step] = &[
     Step::Fix,
     Step::Test,
     Step::Commit,
@@ -149,12 +201,13 @@ impl Drop for Whole {
 
 impl Whole {
     /// `None` without a sandbox.
-    async fn new() -> Option<Self> {
-        let site = Site::with(SETTINGS).await;
+    async fn new(way: Way) -> Option<Self> {
+        let site = Site::with(way.settings).await;
         if !has_sandbox(&site.world.git) {
             return None;
         }
-        site.world.script("bin/claude", AGENT);
+        let agent = format!("way={}\n{AGENT}", way.name);
+        site.world.script("bin/claude", &agent);
         let remote = site.world.path("remote");
         let root = site.world.root.clone();
         let github = Living::new(Arc::new(move |branch: &str| {
@@ -269,53 +322,71 @@ impl Whole {
             }
         }
     }
+
+    /// Hands the story to the agent, as the form does. The branch is that of its work.
+    async fn hand_over(&self) -> String {
+        let offer = self.look().await;
+        assert!(offer.by_itself.is_some(), "the form offers it");
+        let repo = &offer.repos[0];
+        let agent = &repo.agents[0];
+        let alone = agent.by_itself.clone().expect("it can");
+        let branch = repo.branch.clone().expect("a branch");
+        let now = self.now();
+        let order = HandOver {
+            story: offer.story.clone(),
+            account: now.account.clone(),
+            me: now.github_me.clone().map(|me| me.id),
+            repo: repo.name.clone(),
+            agent: Some(agent.id.clone()),
+            model: alone.model,
+            branch: branch.clone(),
+            reviewer: alone.reviewer,
+            words: OwnWords::of("Use sixty seconds.").expect("not too long"),
+            asks_copilot: repo.asks_copilot,
+            plans_checks: repo.checks == RepoChecks::Planned,
+            only_here: false,
+            prepare: repo.prepare.clone(),
+            setup: None,
+        };
+
+        let outcome = self.engine.work(WorkRequest::Start(Box::new(order))).await;
+
+        let done = format!("{STORY} is handed to claude.");
+        assert_eq!(outcome, ActionOutcome::Done(done));
+        branch
+    }
+
+    /// The only pull request.
+    fn draft(&self) -> Shown {
+        let mut shown = self.github.shown();
+        assert_eq!(shown.len(), 1, "{shown:?}");
+        let draft = shown.remove(0);
+        assert!(draft.is_draft);
+        draft
+    }
+
+    fn says(&self, parts: &[&str]) {
+        let body = self.draft().body;
+        for part in parts {
+            assert!(body.contains(part), "{part}: {body}");
+        }
+    }
 }
 
 #[tokio::test]
 async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
-    let Some(whole) = Whole::new().await else {
+    let Some(whole) = Whole::new(USUAL).await else {
         return;
     };
     let main = whole.site.world.commit_of("remote", "main");
-    let offer = whole.look().await;
-    assert!(offer.by_itself.is_some(), "the form offers it");
-    let repo = &offer.repos[0];
-    let agent = &repo.agents[0];
-    let alone = agent.by_itself.clone().expect("it can");
-    let branch = repo.branch.clone().expect("a branch");
-    let now = whole.now();
-    let order = HandOver {
-        story: offer.story.clone(),
-        account: now.account.clone(),
-        me: now.github_me.clone().map(|me| me.id),
-        repo: repo.name.clone(),
-        agent: Some(agent.id.clone()),
-        model: alone.model,
-        branch: branch.clone(),
-        reviewer: alone.reviewer,
-        words: OwnWords::of("Use sixty seconds.").expect("not too long"),
-        asks_copilot: repo.asks_copilot,
-        plans_checks: repo.checks == RepoChecks::Planned,
-        only_here: false,
-        prepare: repo.prepare.clone(),
-        setup: None,
-    };
-
-    let outcome = whole.engine.work(WorkRequest::Start(Box::new(order))).await;
-
-    let done = format!("{STORY} is handed to claude.");
-    assert_eq!(outcome, ActionOutcome::Done(done));
+    let branch = whole.hand_over().await;
     let work = whole.until(Phase::Clean).await;
 
-    assert_eq!(whole.steps(work.id), STEPS);
+    assert_eq!(whole.steps(work.id), [BEGIN, FIX].concat());
     let world = &whole.site.world;
-    let shown = whole.github.shown();
-    let [draft] = &shown[..] else {
-        panic!("{shown:?}");
-    };
-    assert!(draft.is_draft);
+    let draft = whole.draft();
     assert_eq!(draft.title, "PAY-155 Cache customer lookup");
-    for part in [
+    whole.says(&[
         "Story: `PAY-155`",
         "Written by `claude`",
         "* The tests passed on the computer of the person who started the agent.",
@@ -324,9 +395,7 @@ async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
         "2 of 2 acceptance criteria have a proof at this commit.",
         "* `Updating a customer clears its entry`: the change adds line 2 of `src/cache.txt`.",
         "Updates clear the entry.",
-    ] {
-        assert!(draft.body.contains(part), "{part}: {}", draft.body);
-    }
+    ]);
     assert_eq!(work.pr.map(|pr| pr.to_string()), Some("shop/pay#8".into()));
     let git = |words: &[&str]| world.git_in("remote", words);
     assert_eq!(git(&["rev-parse", &branch]), draft.head);
@@ -351,4 +420,73 @@ async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
     };
     assert!(is_empty("agent-homes/claude/steps"));
     assert!(is_empty("agent-temp"));
+}
+
+/// The second review sees what the first one left out, and what was fixed stays so.
+#[tokio::test]
+async fn what_a_second_review_finds_is_fixed_too() {
+    let way = Way {
+        name: "two_rounds",
+        ..USUAL
+    };
+    let Some(whole) = Whole::new(way).await else {
+        return;
+    };
+
+    let branch = whole.hand_over().await;
+    let work = whole.until(Phase::Clean).await;
+
+    assert_eq!(whole.steps(work.id), [BEGIN, FIX, FIX].concat());
+    whole.says(&[
+        "* Another agent has reviewed it and found 2 points: 2 fixed.",
+        "* cruisectl found nothing that is left to do.",
+        "2 of 2 acceptance criteria have a proof at this commit.",
+    ]);
+    let git = |words: &[&str]| whole.site.world.git_in("remote", words);
+    assert_eq!(git(&["rev-parse", &branch]), whole.draft().head);
+    assert_eq!(
+        git(&["show", &format!("{branch}:src/cache.txt")]),
+        "sixty\nforget\nlock"
+    );
+}
+
+/// That of the story comes last, far behind what a reviewer can be told.
+#[tokio::test]
+async fn one_test_among_many_thousands_is_a_proof() {
+    let way = Way {
+        settings: MANY_TESTS,
+        name: "many_tests",
+    };
+    let Some(whole) = Whole::new(way).await else {
+        return;
+    };
+
+    whole.hand_over().await;
+    whole.until(Phase::Clean).await;
+
+    whole.says(&[
+        "* The tests passed on the computer of the person who started the agent.",
+        "2 of 2 acceptance criteria have a proof at this commit.",
+        "is_asked_once",
+    ]);
+}
+
+#[tokio::test]
+async fn a_repo_without_tests_gets_a_draft_that_says_so() {
+    let way = Way {
+        settings: "agents = [\"claude\"]",
+        ..USUAL
+    };
+    let Some(whole) = Whole::new(way).await else {
+        return;
+    };
+
+    whole.hand_over().await;
+    whole.until(Phase::Clean).await;
+
+    whole.says(&[
+        "* cruisectl ran no tests, because it knows no command for them.",
+        "* Another agent has reviewed it and found 1 point: 1 fixed.",
+        "2 of 2 acceptance criteria have a proof at this commit.",
+    ]);
 }
