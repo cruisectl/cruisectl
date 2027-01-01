@@ -171,7 +171,35 @@ async fn without_a_connection_the_agent_starts_with_the_login_as_it_is() {
         assert!(is_done(&end), "{:?}: {}", end.end, end.words);
         assert!(stage.agent_had("the first login"));
         assert_eq!(stage.asks(), 3);
+        // One that has ended helps nobody, so the next step doesn't wait with its try.
+        assert!(is_done(&stage.run(job()).await));
+        assert_eq!(stage.asks(), if minutes > 0 { 3 } else { 6 });
     }
+}
+
+#[tokio::test]
+async fn a_step_that_runs_renews_the_login_only_once_at_a_time() {
+    if !has_sandbox() {
+        return;
+    }
+    let mut stage = Stage::new();
+    let go = stage.outside("go");
+    let slow = format!(
+        "[ $(wc -l <'{}') -lt 4 ] && exit 1\nuntil [ -e '{}' ]; do sleep 0.02; done",
+        stage.outside("asked").display(),
+        go.display()
+    );
+    stage.plays(&slow, "sleep 0.5");
+    stage.runner.pause = Duration::from_millis(20);
+    stage.runner.renewer.next_try = Duration::ZERO;
+    write(&stage.login(), &ending("the first login", -1));
+    assert!(is_done(&stage.run(job()).await));
+    assert_eq!(stage.asks(), 4);
+    write(&go, "");
+    // Its other two tries, and nobody waits behind it.
+    wait_until(|| stage.asks() == 6).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(stage.asks(), 6);
 }
 
 /// The service takes the second token only once.

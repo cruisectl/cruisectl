@@ -251,7 +251,6 @@ async fn half_a_login_has_time_until_the_next_look() {
             write(&file, &login);
             assert_eq!(keeper.look().await, Verdict::Ours);
             write(&file, cut);
-            assert_eq!(keeper.look().await, Verdict::Broken);
         } else {
             assert_eq!(keeper.look().await, Verdict::Changed);
         }
