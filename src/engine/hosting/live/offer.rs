@@ -25,6 +25,7 @@ use crate::engine::hosting::requests::{
 };
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
+use crate::pty::Network;
 
 const OTHER_ACCOUNT: &str =
     "The account changed, so no agent has started. Look at the story again first.";
@@ -103,6 +104,7 @@ impl Engine {
             };
             let offered = offer_of_repo(&config, repo, name, key, branch);
             let offered = AgentRepo {
+                opened: opened(live, &repo.network),
                 since_main: since_main(live, name, &offered.branch).await,
                 ..offered
             };
@@ -340,6 +342,7 @@ fn without_folder(name: &str, why: String) -> AgentRepo {
         checks: RepoChecks::Planned,
         prepare: Preparing::default(),
         has_servers: true,
+        opened: None,
         idea: None,
     }
 }
@@ -376,8 +379,18 @@ fn offer_of_repo(
         checks: repo_checks(config, name),
         prepare: Preparing::default(),
         has_servers: !repo.network.hosts.is_empty(),
+        opened: None,
         idea: None,
     }
+}
+
+/// What the user has to know before an agent gets this network. On Linux, `localhost` in the
+/// sandbox is always its own.
+pub(in crate::engine::hosting) fn opened(live: &Live, network: &Network) -> Option<String> {
+    let warning = "Others in your network may reach servers that the agent starts. The agent \
+                   reaches all servers on your Mac, because \"localhost_on_macos\" is on for \
+                   this repo.";
+    (network.open_localhost && live.agents.shares_localhost()).then(|| warning.into())
 }
 
 /// Why the first of these agents isn't the one that the settings name. If it can't start either,

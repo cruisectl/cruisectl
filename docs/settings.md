@@ -98,6 +98,7 @@ One such table for each folder of a repo. Only `path` is needed.
 | `tools` | Folders with programs in your home folder that [agents and tests need](agents.md#programs-in-your-home-folder) | none |
 | `package_servers` | Servers that [agents and tests can reach](repos.md#what-agents-and-tests-can-reach). **They can also receive data** | none |
 | `local_port` | A port of this computer that tests can reach | none |
+| `localhost_on_macos` | `true` [opens all servers on your Mac](macos.md#agents) to agents and tests, and theirs to your network | `false` |
 | `start` | Starts the app, so that an agent [tries it](try-the-app.md) | nobody tries it |
 | `ready` | The address that answers once the app is ready | a few seconds after the start |
 | `try_minutes` | How long setting up, starting and trying the app may take together, from 5 to 120 | `20` |
@@ -124,7 +125,7 @@ For `{type}`, bugs get `fix`, and most others `feat`. Write `{key:lower}` in `br
 
 These settings come from one folder: the one with the project of the story in `jira_projects`, or else the first one.
 
-- `setup`, `setup_minutes`, `copy_files`, `test`, `tools`, `package_servers`, `local_port` and `memory_gb`
+- `setup`, `setup_minutes`, `copy_files`, `test`, `tools`, `package_servers`, `local_port`, `localhost_on_macos` and `memory_gb`
 - `start`, `ready` and `try_minutes`
 - `branch`, `pr_title` and `pr_template`
 

@@ -68,13 +68,15 @@ async fn no_other_program_works_by_itself() {
 /// Otherwise an agent would look for the reason in the code.
 #[tokio::test]
 async fn a_test_hears_why_its_server_at_localhost_was_refused() {
-    let stage = Stage::new();
+    let mut stage = Stage::new();
     let server = "perl -MIO::Socket::INET -e '
         IO::Socket::INET->new(Listen => 1, LocalAddr => q(127.0.0.1)) or die $!'";
-    for (script, named) in [
-        (server, &[CLOSED_LOCALHOST][..]),
-        ("echo another reason; exit 1", &[]),
+    for (is_open, script, named) in [
+        (false, server, &[CLOSED_LOCALHOST][..]),
+        (false, "echo another reason; exit 1", &[]),
+        (true, server, &[]),
     ] {
+        stage.network.open_localhost = is_open;
         let stop = CancellationToken::new();
         let place = stage.place();
         let run = stage
@@ -82,7 +84,7 @@ async fn a_test_hears_why_its_server_at_localhost_was_refused() {
             .run_test(&place, script, Duration::from_secs(60), stop);
         let end = run.await.expect("should run");
         assert_eq!(end.blocked, named, "{}", end.output);
-        assert_ne!(end.code, Some(0), "{}", end.output);
+        assert_eq!(end.code == Some(0), is_open, "{}", end.output);
     }
 }
 

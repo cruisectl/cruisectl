@@ -14,7 +14,7 @@ const OF_GOOGLE: [&str; 2] = ["gemini", "antigravity"];
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
 const GITHUB_REVIEWER: &str = "copilot";
 const LIST_MESSAGE: &str = "\"repos\" must be a list of tables, like [[repos]].";
-const FIELDS: [&str; 33] = [
+const FIELDS: [&str; 34] = [
     "path",
     "github",
     "quick_environments",
@@ -37,6 +37,7 @@ const FIELDS: [&str; 33] = [
     "ai_stories",
     "package_servers",
     "local_port",
+    "localhost_on_macos",
     "tools",
     "setup",
     "setup_minutes",

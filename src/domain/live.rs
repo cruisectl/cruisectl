@@ -125,8 +125,15 @@ pub struct AgentRepo {
     pub prepare: Preparing,
     /// Whether the settings name servers that a setup may load packages from.
     pub has_servers: bool,
+    /// What the settings open to others besides this agent, if they do.
+    pub opened: Option<String>,
     /// The setup that the repo suggests, if the user should say something to it.
     pub idea: Option<SetupIdea>,
+}
+
+/// Whether whoever has `seen` this knows what is open `now`. If nothing is, nobody has to.
+pub fn tells_opened(seen: Option<&str>, now: Option<&str>) -> bool {
+    now.is_none() || seen == now
 }
 
 /// What happens in the work folder before an agent starts there, as the settings have it.
@@ -238,6 +245,8 @@ pub struct AgentStart {
     pub prepare: Preparing,
     /// What they say to a setup that the repo suggests.
     pub setup: Option<SetupAnswer>,
+    /// As in the [`AgentRepo`] that they saw.
+    pub opened: Option<String>,
     /// The agent gets a fresh Git folder if this is still why it needs one, as in
     /// [`AgentAnswer::NeedsFresh`].
     pub fresh: Option<String>,
@@ -471,6 +480,8 @@ impl AgentOffer {
             && self.task == start.task
             && repo.is_some_and(|repo| repo.branch.as_ref() == Ok(&start.branch))
             && prepare.as_ref() == Some(&start.prepare)
+            && repo
+                .is_some_and(|repo| tells_opened(start.opened.as_deref(), repo.opened.as_deref()))
             && agent.is_some_and(|agent| agent.model == start.model)
     }
 }

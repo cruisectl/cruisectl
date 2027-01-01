@@ -262,6 +262,7 @@ impl AgentSheet {
         let is_same_branch = other.map(|repo| &repo.branch) == self.repo().map(|repo| &repo.branch);
         // The settings can have what the user said yes to, though nothing has started.
         let is_same_setup = other.is_some_and(|repo| repo.prepare == self.preparing());
+        let is_same_opened = other.map(|repo| &repo.opened) == self.repo().map(|repo| &repo.opened);
         let agent = self.agent();
         let is_same_agent = other.zip(agent).and_then(|(repo, x)| repo.agent(&x.id)) == agent;
         let what = [
@@ -270,6 +271,7 @@ impl AgentSheet {
             (has_repo && !is_same_branch, "the branch"),
             (has_repo && !is_same_agent, "the agent in your settings"),
             (has_repo && !is_same_setup, "the setup or a copied file"),
+            (has_repo && !is_same_opened, "what your settings open"),
         ];
         let what: Vec<_> = what.iter().filter(|(is_new, _)| *is_new).collect();
         match &what[..] {
@@ -465,6 +467,7 @@ impl AgentSheet {
             task: self.offer.task.clone(),
             prepare: self.preparing(),
             setup: self.setup_answer(),
+            opened: repo.opened.clone(),
             fresh,
         })
     }
@@ -493,6 +496,7 @@ impl AgentSheet {
             only_here: self.is_only_here(),
             prepare: self.preparing(),
             setup: self.setup_answer(),
+            opened: repo.opened.clone(),
         })
     }
 

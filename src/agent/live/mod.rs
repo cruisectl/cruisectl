@@ -145,6 +145,7 @@ fn describe(
             hosts: hosts.collect(),
             local_port: None,
             model: command.model,
+            open_localhost: false,
         },
         task,
     })

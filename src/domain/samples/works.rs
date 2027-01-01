@@ -581,6 +581,8 @@ pub fn work_requests() -> Vec<WorkRequest> {
                 setup: suggested(),
                 instead_of: Some("npm install".into()),
             }),
+            opened: is_known
+                .then(|| "Others in your network may reach servers that the agent starts.".into()),
         }))
     };
     let wishes = [

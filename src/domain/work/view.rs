@@ -316,6 +316,8 @@ pub struct HandOver {
     pub prepare: Preparing,
     /// What they say to a setup that the repo suggests.
     pub setup: Option<SetupAnswer>,
+    /// What the settings open to others, as they saw it.
+    pub opened: Option<String>,
 }
 
 /// What the user wants from a work. The engine adds what only it can know.

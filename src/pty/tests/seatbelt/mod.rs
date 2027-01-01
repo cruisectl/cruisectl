@@ -224,6 +224,16 @@ fn the_home_of_an_agent_can_be_changed_but_for_what_is_ours() {
     assert!(!paths.iter().any(shown), "{paths:?}");
 }
 
+#[test]
+fn localhost_is_closed_until_it_is_opened() {
+    let site = Site::new();
+    let mut rules = site.rules(Access::Write);
+    let localhost = |rules: &Rules| parts(rules).0.matches("ip \"localhost:*\"").count();
+    assert_eq!(localhost(&rules), 0);
+    rules.open_localhost();
+    assert_eq!(localhost(&rules), 2);
+}
+
 /// macOS prefers a rule for the exact thing that a program does, wherever it stands.
 #[test]
 fn what_is_closed_is_closed_for_all_that_others_allow() {

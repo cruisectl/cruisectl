@@ -52,6 +52,10 @@ pub struct Network {
     /// it has the same number.
     pub local_port: Option<u16>,
     pub model: Option<LocalModel>,
+    /// On macOS, whether it can start servers on localhost. It then also reaches all those of
+    /// the user, since there is only one localhost, and others in the network may reach its own
+    /// servers. On Linux, the sandbox always has a localhost for itself.
+    pub open_localhost: bool,
 }
 
 /// A model of a server on this computer that runs models, such as Ollama. Only this one

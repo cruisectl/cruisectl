@@ -350,6 +350,7 @@ impl Whole {
             only_here: false,
             prepare: repo.prepare.clone(),
             setup: None,
+            opened: repo.opened.clone(),
         };
 
         let outcome = self.engine.work(WorkRequest::Start(Box::new(order))).await;

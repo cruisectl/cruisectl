@@ -98,6 +98,7 @@ fn offer() -> AgentOffer {
         checks: RepoChecks::Planned,
         prepare: preparing(),
         has_servers: true,
+        opened: Some("Others in your network may reach servers that the agent starts.".into()),
         idea: Some(idea),
     };
     AgentOffer {
@@ -164,6 +165,7 @@ pub fn to_engine() -> Vec<ToEngine> {
         task: "# Rules".into(),
         prepare: preparing(),
         setup: Some(SetupAnswer::Never),
+        opened: Some("Others in your network may reach servers that the agent starts.".into()),
         fresh: Some("The agent before has a commit.".into()),
     };
     let requests = [

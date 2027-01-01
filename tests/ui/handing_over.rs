@@ -146,6 +146,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         tries_app: false,
     };
     offer.repos[1].prepare = prepare.clone();
+    offer.repos[1].opened = Some("Others in your network may reach it.".into());
     let mut ui = with_form(offer.clone());
     // To the other repo, and then to the choice of how it works.
     ui.key(KeyCode::Right);
@@ -171,7 +172,9 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         only_here: false,
         prepare: prepare.clone(),
         setup: None,
+        opened: offer.repos[1].opened.clone(),
     };
+    assert!(wanted.opened.is_some());
     assert!(wanted.me.is_some());
     assert_eq!(order, wanted);
     assert!(ui.shows("Handing it over."), "{}", ui.text());
