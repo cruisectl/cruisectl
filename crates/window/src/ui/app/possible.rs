@@ -304,7 +304,10 @@ impl App {
             }
             Cmd::Rerun if self.current_session().is_some() => {
                 let session = self.current_session();
-                let problem = session.and_then(|id| self.why_not_go_on(id));
+                let problem = session.and_then(|id| {
+                    let s = self.snapshot.as_ref();
+                    self.agents.why_not_go_on(id, &self.panes, s)
+                });
                 return problem.map(|(_, why)| why);
             }
             Cmd::NextTab | Cmd::PreviousTab if self.detail.is_none() => return None,

@@ -297,7 +297,7 @@ pub struct App {
     works_news: WorksNews,
     offer: RestartOffer,
     /// What the engine hasn't answered about works of agents.
-    works_asked: Vec<works::Asked>,
+    work_wishes: works::WorkWishes,
     /// What it hasn't answered about work that was put aside.
     saved_work: put_aside::AsideWishes,
     merges: half_merge::MergeWishes,
@@ -389,7 +389,7 @@ impl App {
             elsewhere: 0,
             works_news: WorksNews::Known,
             offer: RestartOffer::Nothing,
-            works_asked: Vec::new(),
+            work_wishes: works::WorkWishes::default(),
             saved_work: put_aside::AsideWishes::default(),
             merges: half_merge::MergeWishes::default(),
             asked: Vec::new(),
@@ -576,7 +576,7 @@ impl App {
         self.follow_muting(was_muted);
         self.leave_missing_item();
         self.follow_unsaved();
-        self.follow_agent_story();
+        self.agent_part().follow_story();
         self.follow_works();
         self.close_saved_ideas();
         self.tell_elsewhere();
@@ -652,7 +652,9 @@ impl App {
             .into_iter()
             .filter(|effect| connected || !matches!(effect, Effect::Send(_)))
             .filter_map(|effect| match effect {
-                Effect::Send(ToEngine::Work { request, .. }) => self.number_work(*request),
+                Effect::Send(ToEngine::Work { request, .. }) => {
+                    self.work_wishes.number(*request, &mut around!(self))
+                }
                 Effect::Send(ToEngine::Act {
                     action, confirmed, ..
                 }) => {

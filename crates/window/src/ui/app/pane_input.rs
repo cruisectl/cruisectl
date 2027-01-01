@@ -105,7 +105,7 @@ impl App {
                 vec![Effect::Browse(address)]
             }
             Answer::Stop(session, _) => self.stop_session(session),
-            Answer::Command(command) => self.copy_command(command),
+            Answer::Command(command) => self.agent_part().copy_command(command),
             Answer::Act(..)
             | Answer::Move(_)
             | Answer::Deed(_)
@@ -139,12 +139,12 @@ impl App {
         let is_open = self.panes.open().is_some();
         match (cmd, session) {
             (Cmd::Stop, Some(_)) => return Some(self.ask_to_stop()),
-            (Cmd::Rerun, Some(_)) => return Some(self.go_on_with(session)),
+            (Cmd::Rerun, Some(_)) => return Some(self.agent_part().go_on(session)),
             (Cmd::SendToTeam, Some(_)) => return Some(self.begin_push(session)),
             (Cmd::Story, Some(session)) => self.show_story(session),
             (Cmd::Stop, None) if self.has_list_of_sessions() => return Some(self.ask_to_stop()),
             (Cmd::Rerun, None) if self.has_list_of_sessions() => {
-                return Some(self.go_on_with(None));
+                return Some(self.agent_part().go_on(None));
             }
             (Cmd::SendToTeam, None) if self.has_list_of_sessions() => {
                 return Some(self.begin_push(None));

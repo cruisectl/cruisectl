@@ -2,7 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::{AgentAnswer, AgentKind, BoardId, JiraAccount, Snapshot};
-use cruisectl::protocol::ToUi;
+use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
 
@@ -306,6 +306,45 @@ fn what_the_user_wrote_is_there_again_after_the_form_was_closed() {
     ui.key(ESC);
     assert!(ui.shows("No agent has started."), "{}", ui.text());
     assert!(!ui.shows("What you wrote"), "{}", ui.text());
+}
+
+#[test]
+fn what_the_user_has_deleted_does_not_come_back() {
+    let mut ui = form();
+    ui.click("Work on the story.");
+    ui.key(KeyCode::End);
+    ui.keys(OWN);
+    ui.key(ESC);
+    let (ask, _) = asked(&ui.keys("s"));
+    answer(&mut ui, ask, AgentAnswer::Offer(Box::new(offer(STORY))));
+    ui.click(OWN);
+    ui.key(KeyCode::End);
+    for _ in OWN.chars() {
+        ui.key(KeyCode::Backspace);
+    }
+    assert!(!ui.shows(OWN), "{}", ui.text());
+    ui.key(ESC);
+    let (ask, _) = asked(&ui.keys("s"));
+    answer(&mut ui, ask, AgentAnswer::Offer(Box::new(offer(STORY))));
+    assert!(ui.shows("Work on the story."), "{}", ui.text());
+    assert!(!ui.shows(OWN), "{}", ui.text());
+}
+
+/// Else its program draws for another size at first.
+#[test]
+fn an_agent_starts_as_large_as_the_panes_are() {
+    let mut ui = Ui::showing(snapshot());
+    ui.size = (120, 40);
+    ui.command(":agents");
+    ui.command(":board");
+    ui.click(STORY);
+    let (ask, _) = asked(&ui.keys("s"));
+    answer(&mut ui, ask, AgentAnswer::Offer(Box::new(offer(STORY))));
+    let effects = ui.ctrl('s');
+    let [Effect::Send(ToEngine::Agent { size, .. })] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert_eq!((size.columns, size.rows), (120, 36));
 }
 
 #[test]
