@@ -8,6 +8,8 @@ mod github;
 mod issues;
 mod token;
 
+use std::fmt::Display;
+
 use tokio::runtime::Runtime;
 
 use super::background::{Told, runtime, tell_of_login};
@@ -422,7 +424,7 @@ fn add_jira(
     let token = save_account(context, &accepted, known.is_some())?;
     let who = format!("connected as {}", accepted.me.name);
     let reached = match token {
-        TokenIs::Lost => StepEnd::Partly(format!("{who}, but the token isn't saved")),
+        TokenIs::Lost => StepEnd::Partly(without_token(&who)),
         _ => StepEnd::Done(who),
     };
     end(context, SetupStep::Jira, reached);
@@ -516,11 +518,25 @@ fn then_go_on(error: &str, flags: &str) -> String {
     format!("{error}\n\nThen run: cruisectl setup{flags}")
 }
 
+/// `saved` is what the setup has saved so far.
+fn to_go_on(error: impl Display, saved: &str, flags: &str) -> String {
+    format!("{error} {saved} To go on, run: cruisectl setup{flags}")
+}
+
+fn logged_in(name: &str) -> String {
+    format!("Logged in as {name}.")
+}
+
+/// `who` is such as "connected as Priya".
+fn without_token(who: &str) -> String {
+    format!("{who}, but the token isn't saved")
+}
+
 /// A text of Jira comes last, as it can end with a command.
 fn without_board(context: &Context, error: NoBoard, jira: &JiraConfig, token: TokenIs) -> String {
     let (saved, flags) = (saved_so_far(context, Some(jira), token), &context.flags);
     match error {
-        NoBoard::Setup(error) => format!("{error} {saved} To go on, run: cruisectl setup{flags}"),
+        NoBoard::Setup(error) => to_go_on(error, &saved, flags),
         NoBoard::Jira(error) => {
             let error = error.in_profile(flags);
             format!("{saved} To go on, run cruisectl setup{flags} again. {error}")
@@ -625,7 +641,7 @@ fn ask_repos(
     let (saved, flags) = (saved_so_far(context, jira, token), &context.flags);
     Err(match error {
         SetupError::Edit(error) => format!("{saved} {}", then_go_on(&error.to_string(), flags)),
-        error => format!("{error} {saved} To go on, run: cruisectl setup{flags}"),
+        error => to_go_on(error, &saved, flags),
     })
 }
 
@@ -716,7 +732,7 @@ fn connect(
         };
         let error = match log_in(context, runtime, &jira, &secret)? {
             Ok((client, me)) => {
-                say(context, &format!("Logged in as {}.", me.name))?;
+                say(context, &logged_in(&me.name))?;
                 return Ok(Accepted {
                     jira,
                     client,
@@ -789,7 +805,7 @@ fn login_to_jira(context: &mut Context, from_pipe: bool) -> Result<(), String> {
     let accepted = log_in(context, &runtime, &jira, &token)
         .map_err(|error| format!("{error} Nothing was saved."))?;
     let (_, me) = accepted.map_err(|error| nothing_saved(error, &context.flags))?;
-    say(context, &format!("Logged in as {}.", me.name))?;
+    say(context, &logged_in(&me.name))?;
     token::save(context, Service::Jira, &entry(&jira, &token))?;
     tell_of_login(context, Service::Jira)?;
     if jira.board.is_none() {

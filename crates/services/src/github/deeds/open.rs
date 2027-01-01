@@ -14,7 +14,7 @@ use crate::github::cloud::not_yet;
 use crate::github::error::{Failed, unclear};
 use crate::github::log_text::tidy;
 use crate::github::reader::{Hands, Reader};
-use crate::github::workflows::{check_ref, owner_and_name};
+use crate::github::workflows::{check_ref, no_branch, owner_and_name};
 use crate::ports::{Found, Sent};
 
 /// Of one branch. Nobody has more of them.
@@ -254,7 +254,7 @@ pub(in crate::github) async fn plan(
     let read = whole(read, |_| false)?.repository;
     let default = read
         .default_branch_ref
-        .ok_or_else(|| Failed::Refused(format!("{repo} has no branch yet.")))?;
+        .ok_or_else(|| Failed::Refused(no_branch(repo)))?;
     let existing = read.pull_requests.nodes.into_iter().flatten();
     let existing = existing.filter(|pr| !pr.is_cross_repository);
     let target = read.r#ref.and_then(|at| at.target);

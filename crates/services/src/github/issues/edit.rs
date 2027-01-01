@@ -17,7 +17,7 @@ use self::now::{All, Item, Label, Now, Someone, names, own_values, read, who};
 use super::create::{NO_TYPE, choices};
 use super::list::names as parts_of;
 use super::one::LIMIT;
-use super::project::{EstimateField, Project, to_change};
+use super::project::{EstimateField, NO_ESTIMATES, Project, to_change};
 use super::refused;
 use super::talk::{FRESH, READ, text};
 use crate::clean::{clean, clean_draft};
@@ -43,7 +43,6 @@ const NO_PEOPLE: &str = "GitHub didn't give the people who can get this issue. O
                          again later, or change it on GitHub.";
 const NO_ISSUE: &str = "isn't on GitHub any more, or your login may not see it";
 const NO_PROJECT: &str = "The settings name no Project any more, so this issue has no estimate.";
-const NO_FIELD: &str = "The Project has no field for estimates any more.";
 const CLOSED: &str = "cruisectl can't read the Project now, so the estimate can't be saved.";
 const NOT_THERE: &str = "This issue isn't on the Project any more, so it has no estimate.";
 
@@ -246,7 +245,7 @@ async fn estimate_to_change(
     let refused = |why: &str| Failed::Refused(why.into());
     let project = project.ok_or_else(|| refused(NO_PROJECT))?;
     match project.estimate_field(on).await {
-        Ok(field) => field.ok_or_else(|| refused(NO_FIELD)),
+        Ok(field) => field.ok_or_else(|| refused(NO_ESTIMATES)),
         Err(error) if error.is_closed_to_us() => Err(refused(&format!("{CLOSED} {error}"))),
         Err(error) => Err(error),
     }

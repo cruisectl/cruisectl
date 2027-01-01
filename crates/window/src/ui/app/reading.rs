@@ -6,6 +6,7 @@ use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
 use super::posts::ReportHours;
+use super::start_agent::looks_at_gaps;
 use super::{App, Effect, Engine, around};
 use crate::domain::work::WorkId;
 use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
@@ -33,8 +34,9 @@ impl App {
         let kept = self.keep_story(now);
         let form = self.go_on_with_form();
         let offered = self.make_offer();
-        let moved = self.move_for_agent();
-        let set_up = self.go_on_after_setup();
+        let moved = self.agents.moves();
+        let moved = self.dispatch(moved);
+        let set_up = self.agent_part().go_on_after_setup();
         let asked = self.ask_engine(now);
         let seen = self.tell_seen();
         let on_screen = self.tell_on_screen();
@@ -97,8 +99,12 @@ impl App {
         }
         let story = self.ask_for_story(now);
         // The form for an agent lies in front of every other one.
-        let look = self.ask_for_gaps(now).or_else(|| {
-            let looks = self.looks_at_gaps();
+        let gaps = self.agent_part().ask_for_gaps(now);
+        if gaps.is_some() {
+            self.lose_other_looks(self.front.last_ask);
+        }
+        let look = gaps.or_else(|| {
+            let looks = looks_at_gaps(&mut self.front);
             if looks.is_some_and(|looks| looks.awaited().is_some()) {
                 // Another question would take the place of this one.
                 return None;

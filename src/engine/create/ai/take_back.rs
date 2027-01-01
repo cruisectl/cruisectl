@@ -3,10 +3,10 @@
 use uuid::Uuid;
 
 use super::{Account, Engine};
-use crate::domain::{StoryAnswer, StoryKey, quoted};
+use crate::domain::{StoryAnswer, StoryKey, StoryService, quoted};
 use crate::engine::create::desk::on_disk;
 use crate::engine::create::known::unsaved;
-use crate::engine::text::{Label, one_line};
+use crate::engine::text::{Label, lost_answer, one_line};
 use crate::ports::PortError;
 use crate::story_draft::Finished;
 
@@ -98,7 +98,7 @@ impl Engine {
     fn log_back(&self, key: &StoryKey, error: Option<&PortError>) {
         let result = match error {
             None => "ok",
-            Some(PortError::NoAnswer(_) | PortError::Other(_)) => "Jira's answer got lost",
+            Some(PortError::NoAnswer(_) | PortError::Other(_)) => lost_answer(StoryService::Jira),
             Some(_) => "not deleted",
         };
         let label = Label {

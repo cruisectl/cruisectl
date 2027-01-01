@@ -17,6 +17,7 @@ use super::error::GitError;
 use super::half_merge::{HalfMerge, drop_note};
 use super::lacking::lacking;
 use super::markers::marked;
+use super::merge::merge_message;
 use super::missing::MissingChange;
 use super::refused::{Doubtful, Refused};
 use super::repo::Commit;
@@ -154,7 +155,7 @@ impl WorkFolders {
         let (message, parents) = if half.is_over {
             (format!("Finish the merge of {main}\n"), vec![&tip])
         } else {
-            let message = format!("Merge {main} into {}\n", folder.branch);
+            let message = merge_message(main, &folder.branch);
             (message, vec![&tip, &half.main])
         };
         let new = NewCommit {

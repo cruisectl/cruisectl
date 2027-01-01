@@ -11,7 +11,9 @@ use super::post_text::{opened, post_text};
 use super::wire::text;
 use super::writer::Writer;
 use crate::domain::{Audience, AudienceKind, StoryKey};
-use crate::ports::{CHANGE_LIMIT, CommentEdit, NewComment, NewPost, NotPosted, PortError, Posted};
+use crate::ports::{
+    CHANGE_LIMIT, COMMENT_DELETED, CommentEdit, NewComment, NewPost, NotPosted, PortError, Posted,
+};
 
 /// The mark of a change. A comment keeps its own one, so that it is still found
 /// if its answer got lost too.
@@ -25,7 +27,6 @@ const UNKNOWN_PROJECT: &str = "Jira doesn't say what kind of project this is, so
 const UNKNOWN_READERS: &str = "cruisectl can't read who sees this comment, so it can't be answered \
                                or changed here. Do it in your browser.";
 const NOT_YOURS: &str = "You can only edit your own comments. Answer this one instead.";
-pub(super) const GONE: &str = "This comment was deleted in Jira. Write a new one instead.";
 
 /// What has to be so for a change that is ready to go.
 type Ready = Result<Value, NotPosted>;
@@ -73,7 +74,7 @@ impl Writer<'_> {
         let prepared = async {
             must_be_open(self.client, &edit.key).await?;
             let now = one(self.client, &edit.key, &edit.comment).await?;
-            let now = now.ok_or_else(|| PortError::Refused(GONE.into()))?;
+            let now = now.ok_or_else(|| PortError::Refused(COMMENT_DELETED.into()))?;
             must_be_own(&now, self.me)?;
             if now["body"] != edit.opened {
                 let now = opened(&now["body"]).map_err(PortError::Refused)?;

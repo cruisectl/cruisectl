@@ -49,6 +49,8 @@ const PAUSE: Duration = Duration::from_secs(5);
 const WORK: &str = "work";
 
 const NO_AGENTS: &str = "Agents can't start here. Please report this.";
+const OTHER_SETTINGS: &str =
+    "Your settings changed, so no agent has started. Look at the story again first.";
 
 /// What agents in terminals need.
 pub(super) struct Live {

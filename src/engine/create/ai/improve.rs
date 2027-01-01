@@ -13,7 +13,7 @@ use super::{Account, AiDesk, Engine, NO_AI, STOPPED, in_background};
 use crate::ai::{Answer, Choice, ImproveAsk, Improved, improve_job, read_improved};
 use crate::domain::{AiTarget, OpenStory, StoryAnswer, StoryKey};
 use crate::engine::edit::ByAi;
-use crate::engine::text::Label;
+use crate::engine::text::{Label, NOTHING_CHANGED};
 use crate::story_draft::Template;
 
 const BAD_ANSWER: &str = "The AI didn't answer as asked, so nothing has changed. Try again.";
@@ -117,7 +117,7 @@ impl Engine {
             log("ok, not in Jira yet");
             return Ok(answer);
         }
-        log("ok, nothing to change");
+        log(NOTHING_CHANGED);
         let text = format!("{program} would change nothing in {key}.");
         Ok(StoryAnswer::Done(text))
     }

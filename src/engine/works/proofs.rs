@@ -14,6 +14,7 @@ use tokio::time::{Instant, sleep_until, timeout, timeout_at};
 use tokio_util::task::AbortOnDropHandle;
 
 use super::agreed::Planned;
+use super::carry_out::slow_disk;
 use super::findings::Findings;
 use super::outside::{Failure, Folders};
 use super::test_run::{Named, named};
@@ -29,6 +30,7 @@ use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnsw
 use crate::domain::weakened::Text;
 use crate::domain::work::{Tree, Work, WorkId, WorkPlace};
 use crate::domain::{Changes, Check, CheckState, Content, Pr, Row, Sha, Subject, newest};
+use crate::engine::text::REPORT;
 use crate::ports::{GitHub, LOOK_LIMIT};
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
 
@@ -55,7 +57,6 @@ const RUN_LOST: &str = "What the tests here said can't be read any more.";
 const LOGS_COME: &str = "cruisectl is still reading the logs of CI.";
 const MORE_LOGS: &str = "CI has more logs than cruisectl reads.";
 const STILL_READS: &str = "cruisectl is still reading the commit.";
-const MISTAKE: &str = "Something went wrong in cruisectl. Please report this.";
 const CI_RUNS: &str = "CI still runs.";
 /// So many jobs are named for one proof. The others are counted.
 const MOST_NAMED: usize = 3;
@@ -320,7 +321,7 @@ impl Works {
         let place = saved.work.place();
         let read = folders.text_at(&place, &proposal.commit, path);
         let read = timeout(LONGEST_READ, read).await;
-        let text = read.unwrap_or_else(|_| Err(slow()));
+        let text = read.unwrap_or_else(|_| Err(slow_disk()));
         let text = text.map_err(|failure| unread(&failure))?;
         let (shown, commit) = (clean(path), proposal.commit.short());
         let text = match text {
@@ -478,7 +479,7 @@ impl Known {
             let place = work.place();
             let asked = eyes.folders.is_before(&place, theirs, ours);
             let asked = timeout(LONGEST_READ, asked).await;
-            asked.unwrap_or_else(|_| Err(slow()))
+            asked.unwrap_or_else(|_| Err(slow_disk()))
         };
         match is_older {
             Ok(is_older) => {
@@ -534,7 +535,7 @@ impl Known {
             Err(_) => Err(STILL_READS.into()),
             Ok(read) => {
                 self.reading = None;
-                read.unwrap_or_else(|_| Err(MISTAKE.into()))
+                read.unwrap_or_else(|_| Err(REPORT.into()))
             }
         };
         match read {
@@ -775,7 +776,7 @@ async fn read_commit(
     let changes = spawn_blocking(compare).await;
     Ok(Commit {
         tree: changed.tree,
-        changes: changes.map_err(|_| MISTAKE)?,
+        changes: changes.map_err(|_| REPORT)?,
         tests,
     })
 }
@@ -1061,13 +1062,6 @@ fn shown(line: &str) -> String {
     match line.char_indices().nth(Row::MOST) {
         Some((end, _)) => format!("{}…", clean_code(&line[..end])),
         None => clean_code(line),
-    }
-}
-
-fn slow() -> Failure {
-    Failure {
-        why: "the disk takes too long".into(),
-        again: true,
     }
 }
 

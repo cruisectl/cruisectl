@@ -5,6 +5,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::now::latest;
+use super::runs::OTHER_ATTEMPT;
 use crate::domain::{Deed, Deployment, Made};
 use crate::github::answer::GitHubAnswer;
 use crate::github::deployments::{Now, what_waits};
@@ -13,7 +14,6 @@ use crate::github::reader::{Hands, Reader};
 use crate::github::workflows::owner_and_name;
 use crate::ports::{Found, Sent};
 
-const OTHER_ATTEMPT: &str = "The run was started again meanwhile. Look at it again.";
 const OTHER_COMMIT: &str = "The run is about another commit now. Look at it again.";
 
 /// What somebody has said about some environments. GitHub doesn't tell when, nor in

@@ -19,6 +19,7 @@ use crate::domain::{FileWish, FoundFile, Sha};
 use crate::files;
 use crate::git::Git;
 use crate::github::tidy_code;
+use crate::ports::NOT_HERE;
 
 /// In the folder for our data.
 const COPIES: &str = "read-only";
@@ -168,7 +169,7 @@ impl CodeFiles {
 impl Engine {
     /// The error is for the user.
     pub async fn open_file(&self, wish: FileWish) -> Result<FoundFile, String> {
-        let files = self.code_files().ok_or("This is not available here.")?;
+        let files = self.code_files().ok_or(NOT_HERE)?;
         if !is_inside(&wish.path) {
             return Err(ODD_PATH.into());
         }

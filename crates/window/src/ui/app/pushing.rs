@@ -30,9 +30,9 @@ pub(super) struct AskedPush {
     ask: u64,
     session: Uuid,
     /// The number by which its form waits.
-    form: u64,
+    pub form: u64,
     /// Whether it pushes. Otherwise it only looks.
-    sends: bool,
+    pub sends: bool,
 }
 
 impl App {
@@ -81,7 +81,7 @@ impl App {
         if !self.front.finds_engine() {
             return Vec::new();
         }
-        let effect = self.send_to_agents(request);
+        let effect = self.agent_part().send(request);
         let id = self.front.next_id();
         if let Some(form) = self.form() {
             form.waits_for = Some(id);
@@ -93,12 +93,6 @@ impl App {
             sends,
         });
         vec![effect]
-    }
-
-    /// Whether this form only waits to learn something. Then nothing goes on without it.
-    pub(super) fn only_looks(&self, form: u64) -> bool {
-        let mut pushes = self.agents.pushes.iter();
-        pushes.any(|asked| asked.form == form && !asked.sends)
     }
 
     /// `false` if it answers something else.

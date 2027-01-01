@@ -11,6 +11,8 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
+use crate::files::unusable;
+
 /// Someone who asks for the holder has the lock for a moment, so one try is
 /// not enough.
 const TRIES: u32 = 10;
@@ -26,7 +28,7 @@ pub enum LockError {
         .0.display()
     )]
     Unsupported(PathBuf),
-    #[error("Could not use {}: {source}. Check the folder and its permissions.", path.display())]
+    #[error("{}", unusable(path, source))]
     File { path: PathBuf, source: io::Error },
 }
 

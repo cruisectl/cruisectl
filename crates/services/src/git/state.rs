@@ -9,7 +9,7 @@ use tokio::time::timeout;
 use super::error::{Busy, GitError, Operation};
 use super::files::{on_disk, stream};
 use super::nested::{NestedRepo, guard};
-use super::program::failure;
+use super::program::{failure, has_looked_everywhere};
 use super::repo::Commit;
 use super::stand_in::StandIn;
 pub use super::status::Head;
@@ -214,8 +214,7 @@ pub(super) async fn look(folder: &Path, stand_in: &StandIn<'_>) -> Result<Status
     ];
     let call = stand_in.call(words).long();
     let (list, answer) = stand_in.answer_about_files(call).await?;
-    // Git leaves out folders that it can't open, and is content.
-    if answer.code != Some(0) || answer.errors.contains("could not open directory") {
+    if !has_looked_everywhere(&answer) {
         return Err(failure(&answer));
     }
     let mut status = on_disk(move || Status::parse(stream(&list)?)).await?;

@@ -6,6 +6,9 @@ use super::{MergeBlock, MergeState};
 use crate::domain::Gap;
 use crate::domain::checks::quoted;
 
+pub(in crate::domain) const RESOLVE_CONFLICTS: &str =
+    "The branch has conflicts with its target. Resolve them.";
+
 impl MergeState {
     /// What GitHub would do, with every reason in one line.
     pub fn short(&self) -> String {
@@ -65,7 +68,7 @@ impl fmt::Display for MergeBlock {
                 );
             }
             Self::Draft => "This is still a draft. Mark it as ready first.",
-            Self::Conflict => "The branch has conflicts with its target. Resolve them.",
+            Self::Conflict => RESOLVE_CONFLICTS,
             Self::Behind => "The branch is behind its target. Update it.",
             Self::ChangesRequested => "A reviewer wants changes. Make them and ask again.",
             Self::CheckFailed(name) => {

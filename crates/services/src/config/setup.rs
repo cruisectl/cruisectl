@@ -317,6 +317,11 @@ pub fn ask_account(
     })
 }
 
+/// For a question that needs no answer.
+pub fn can_skip(question: &str) -> String {
+    format!("{question} (Enter to skip)")
+}
+
 fn ask_repos(
     talk: &mut dyn Talk,
     home: Option<&Path>,
@@ -334,7 +339,7 @@ fn ask_repos(
             can_be_empty: true,
             ..AboutQuestion::default()
         });
-        let answer = match talk.ask(&format!("{question} (Enter to skip)"), None) {
+        let answer = match talk.ask(&can_skip(&question), None) {
             Err(SetupError::Skipped) => String::new(),
             answer => answer?,
         };

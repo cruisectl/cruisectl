@@ -3,6 +3,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use super::background::WAITING;
 use super::connect::{Offered, offer};
 use super::typing::leave_signals_to_ui;
 use super::{Context, Next};
@@ -181,7 +182,7 @@ fn open_link(context: &mut Context, demo: bool, inputs: Sender) -> Result<Link, 
     let mut said = false;
     let link = Link::open(context.paths, demo, inputs, || {
         said = true;
-        say(output, "Waiting for the engine...");
+        say(output, WAITING);
     });
     if said {
         say(output, &format!("\r{ERASE_LINE}"));

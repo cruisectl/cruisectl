@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use tokio::time::timeout;
 
-use super::compare::{FilePair, FileSide, Text, pairs, parted};
+use super::compare::{FilePair, FileSide, Text, nothing_in_common, pairs, parted};
 use super::error::GitError;
 use super::files::on_disk;
 use super::fresh::Fresh;
@@ -91,8 +91,7 @@ impl WorkFolders {
             Some(half) => Some(half.main.clone()),
             None => parted(&own, main, &tip).await?,
         };
-        let nothing = || GitError::Failed("the branch has nothing in common with main".to_string());
-        let from = from.ok_or_else(nothing)?;
+        let from = from.ok_or_else(nothing_in_common)?;
         check_rules(folder).await?;
         let files = self.files_now(&own, folder, half.as_ref(), &Purpose::Look);
         let files = files.await.map_err(|error| match error {

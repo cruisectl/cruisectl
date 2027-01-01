@@ -15,6 +15,7 @@ use crate::agent::answer;
 use crate::agent::doing::Doing;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
+use crate::agent::reasons::not_allowed;
 use crate::agent::seen::{SeenStep, StepOutput};
 use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, PriceOf, Sign, StepJob};
@@ -180,7 +181,7 @@ impl Copilot {
         let tool = identifier(tool, MOST_NAME);
         let tool = if tool.is_empty() { "?" } else { &tool };
         let why = format!("{NAME} used the tool \"{tool}\"");
-        let sign = Sign::Strange(advice(&why));
+        let sign = Sign::Strange(not_allowed(NAME, &why));
         self.strange.get_or_insert(why);
         sign
     }
@@ -274,7 +275,7 @@ impl Program for Copilot {
         };
         let (end, answer) = seen.end();
         let words = match (&self.strange, &self.fault) {
-            (Some(why), _) => advice(why),
+            (Some(why), _) => not_allowed(NAME, why),
             (None, Some(fault)) if !self.is_over => fault.words.clone(),
             _ if self.last_words.is_empty() => self.words.text(),
             _ => self.last_words.text(),
@@ -303,12 +304,4 @@ impl Program for Copilot {
     fn has_bad_level(&self, errors: &str) -> bool {
         self.model == ModelState::NotAsked && is_refused_level(errors)
     }
-}
-
-/// The same with what the user can do. A question of the work has no room for that.
-fn advice(why: &str) -> String {
-    format!(
-        "{why}, and cruisectl doesn't allow that in this step. Update cruisectl. If that doesn't \
-         help, ask whoever manages {NAME} on this computer."
-    )
 }

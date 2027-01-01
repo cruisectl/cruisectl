@@ -4,7 +4,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::answer::{Denied, GitHubAnswer, Missing};
-use super::error::{Failed, unreadable};
+use super::error::{ANSWER_LOST, Failed, NO_REASON, unreadable};
 use super::line::is_about_limit;
 use crate::http::text::presentable;
 use crate::secrets::Secret;
@@ -123,7 +123,7 @@ pub(super) fn result(body: &[u8], sso: Option<&Failed>, secrets: &[Secret]) -> C
             .into_iter()
             .next()
             .map(|denied| denied.why.to_string());
-        let words = words.unwrap_or_else(|| "GitHub's answer got lost.".into());
+        let words = words.unwrap_or_else(|| ANSWER_LOST.into());
         Err(Failed::NoAnswer(words))
     };
     Changed {
@@ -196,7 +196,7 @@ fn path(error: &Value, secrets: &[Secret]) -> String {
 fn why(error: &Value, sso: Option<&Failed>, secrets: &[Secret]) -> Failed {
     let words = presentable(error["message"].as_str().unwrap_or_default(), secrets);
     let words = if words.is_empty() {
-        "GitHub gives no reason".into()
+        NO_REASON.into()
     } else {
         words
     };

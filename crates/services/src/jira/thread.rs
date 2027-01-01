@@ -11,6 +11,7 @@ use tokio::time::{Instant, timeout_at};
 use super::client::Client;
 use super::comment::shown_audience;
 use super::details::blocks;
+use super::error::TOO_SLOW;
 use super::wire::{list, number, text};
 use crate::domain::{Person, RichComment};
 use crate::ports::PortError;
@@ -23,7 +24,6 @@ const ROOM: usize = 8 * 1024 * 1024;
 /// For all pages. The engine waits for the whole story for 20 seconds, and after
 /// that nothing of it would be left.
 const LIMIT: Duration = Duration::from_secs(12);
-const TOO_SLOW: &str = "Jira didn't answer in time.";
 
 #[derive(Default)]
 pub(super) struct Thread {

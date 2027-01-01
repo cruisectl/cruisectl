@@ -11,6 +11,14 @@ use crate::domain::{How, MergeBlock, Need, RunState, Wants};
 /// So many characters of a name of a person, a program or a project.
 const LONGEST_NAME: usize = 40;
 
+// A call says the same about an agent, since both follow its name.
+pub(in crate::domain) const ASKS_YOU: &str = "asks you";
+pub(in crate::domain) const TURN_DONE: &str = "is done with its turn";
+pub(in crate::domain) const USED_UP: &str = "stopped at its usage limit";
+pub(in crate::domain) const LIMIT_OVER: &str = "waits for you after its usage limit";
+pub(in crate::domain) const FAILED: &str = "failed";
+pub(in crate::domain) const STALLED: &str = "has stalled";
+pub(in crate::domain) const FINISHED: &str = "has finished";
 const OWN_REVIEW: &str = "Your review is missing";
 
 impl StuckBy {
@@ -157,16 +165,16 @@ impl fmt::Display for StuckReason {
 impl StuckAgent {
     fn short(&self, agent: &str) -> String {
         let does = match self {
-            Self::Asks(Wants::Unknown | Wants::Answer) => "asks you",
+            Self::Asks(Wants::Unknown | Wants::Answer) => ASKS_YOU,
             Self::Asks(Wants::Permission) => "asks for a permission",
             Self::Asks(Wants::Login) => "needs a login",
-            Self::Asks(Wants::Turn) => "is done with its turn",
-            Self::Asks(Wants::GoOn) => "waits for you after its usage limit",
+            Self::Asks(Wants::Turn) => TURN_DONE,
+            Self::Asks(Wants::GoOn) => LIMIT_OVER,
             Self::UsageLimit { goes_on: true } => "waits for the end of its usage limit",
-            Self::UsageLimit { goes_on: false } => "stopped at its usage limit",
-            Self::Failed => "failed",
-            Self::Stalled => "has stalled",
-            Self::Finished => "has finished",
+            Self::UsageLimit { goes_on: false } => USED_UP,
+            Self::Failed => FAILED,
+            Self::Stalled => STALLED,
+            Self::Finished => FINISHED,
             Self::Ended(How::Stopped) => "was stopped by you",
             Self::Ended(How::EngineStopped | How::EngineLost) => "ended with cruisectl",
             Self::Stopped(kind) => stopped(*kind),
@@ -228,7 +236,7 @@ fn stopped(kind: StopKind) -> &'static str {
         StopKind::Disputed => "has a point that only you can settle",
         StopKind::NotesRefused => "asks what to do about your notes",
         StopKind::Limit => "has reached its limit",
-        StopKind::UsageLimit => "stopped at its usage limit",
+        StopKind::UsageLimit => USED_UP,
         StopKind::PriceUnknown => "stopped, because nobody knows what it cost",
         StopKind::LoginMissing => "needs a login",
         StopKind::StepFailed => "couldn't do a step",

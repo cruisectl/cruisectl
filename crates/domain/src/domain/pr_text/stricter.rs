@@ -5,9 +5,8 @@
 
 use super::keyless::title_without_key;
 use super::naming::words_without_keys;
-use super::title::{TitleStory, title as written};
+use super::title::{BY_TYPE, TitleStory, title as written};
 
-const WITHOUT_KEY: &str = "{type}: {title}";
 const WITH_KEY: &str = "{type}: {title} ({key})";
 
 /// `None` if there is nothing else to try. `key` is the one of the story, where people may
@@ -27,7 +26,7 @@ pub fn stricter(title: &str, key: Option<&str>, kind: &str) -> Option<String> {
         written(story, Some(pattern), &[])
     };
     let has_key = bare != title_without_key(title, "");
-    let first = (!has_key).then_some(WITHOUT_KEY);
+    let first = (!has_key).then_some(BY_TYPE);
     let second = (!key.is_empty()).then_some(WITH_KEY);
     let mut others = first.into_iter().chain(second).map(with);
     others.find(|other| other != title)

@@ -46,10 +46,12 @@ use super::action_log::NOTE_LIMIT;
 use super::failure::Failure;
 use super::state::State;
 use super::sync::Feed;
-use super::text::{REPORT, STOPPING};
+use super::text::{REPORT, STOPPING, without_log};
 use super::trouble::Source;
 use crate::domain::work::{Told, Wish};
-use crate::domain::{Ask, Consent, Deed, DeedId, Errand, Made, Snapshot, question_about};
+use crate::domain::{
+    Ask, Consent, Deed, DeedId, Errand, Made, Snapshot, StoryService, question_about,
+};
 use crate::ports::PortError;
 use crate::protocol::ActionOutcome;
 use crate::store::SavedDeed;
@@ -59,7 +61,6 @@ const OTHER_LOGIN: &str = "You are logged in to GitHub as somebody else now. Loo
 const UNKNOWN_LOGIN: &str = "cruisectl doesn't know yet who is logged in to GitHub. Try again \
     after the next sync.";
 const REVIEW_ON_ITS_WAY: &str = "Another review of this is on its way. Wait for its end.";
-const NOT_LOGGED: &str = "The action log couldn't be saved, so this wasn't sent to GitHub.";
 const NOT_KNOWN: &str = "This couldn't be saved on your computer, so it wasn't sent to GitHub. \
     Check the disk space, then try again.";
 
@@ -389,8 +390,8 @@ impl Engine {
 
     async fn until_written(&self, number: u64) -> Result<(), String> {
         self.note(number).await.map_err(|why| match why {
-            Failure::NotLogged(why) => format!("{NOT_LOGGED} {why}"),
-            _ => NOT_LOGGED.into(),
+            Failure::NotLogged(why) => format!("{} {why}", without_log(StoryService::GitHub)),
+            _ => without_log(StoryService::GitHub),
         })?;
         let disk = self.lock().store.clone();
         // What the disk still lacks then says enough.

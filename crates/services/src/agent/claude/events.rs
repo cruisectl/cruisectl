@@ -9,6 +9,7 @@ use super::fault::{Fault, Limit, is_known};
 use super::result::{Outcome, tokens};
 use super::{Claude, NAME, Rest};
 use crate::agent::lines::MOST_LINE;
+use crate::agent::reasons::not_allowed;
 use crate::agent::used::sum;
 use crate::agent::words::{identifier, name};
 use crate::agent::{Rights, Sign};
@@ -139,7 +140,7 @@ fn begin(claude: &mut Claude, event: &Value) -> Sign {
             Sign::Alive
         }
         Some(why) => {
-            let sign = Sign::Strange(advice(&why));
+            let sign = Sign::Strange(not_allowed(NAME, &why));
             claude.strange.get_or_insert(why);
             sign
         }
@@ -199,15 +200,6 @@ pub(super) fn unknown_plugins(event: &Value) -> Vec<String> {
     });
     let names = unknown.map(|name| named(name, MOST_NAME));
     names.take(MOST_NOTED).collect()
-}
-
-/// The same with what the user can do. A question of the work has no room for
-/// that.
-pub(super) fn advice(why: &str) -> String {
-    format!(
-        "{why}, and cruisectl doesn't allow that in this step. Update cruisectl. If that doesn't \
-         help, ask whoever manages {NAME} on this computer."
-    )
 }
 
 /// What is wrong with this list if it has something that we don't know.

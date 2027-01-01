@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::super::{Context, say};
-use super::{Reached, begin, count_of, current, end, saved_so_far};
+use super::{Reached, begin, count_of, current, end, saved_so_far, to_go_on};
 use crate::agent::{check_model, check_program};
 use crate::ai::{Installed, Program};
 use crate::blocking::within;
@@ -92,9 +92,7 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
             Err(error) => {
                 let saved = saved_so_far(context, reached.account.as_ref(), reached.token);
                 let flags = &context.flags;
-                return Err(format!(
-                    "{error} {saved} To go on, run: cruisectl setup{flags}"
-                ));
+                return Err(to_go_on(error, &saved, flags));
             }
         };
         for at in ticked {

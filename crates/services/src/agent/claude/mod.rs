@@ -24,6 +24,7 @@ use super::reasons::{failed, failed_after_result, no_result};
 use super::used::{UsedTokens, sum};
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
+use crate::agent::reasons::not_allowed;
 use crate::domain::work::{AgentNow, Conversation, Spent, StepEnd};
 use command::command;
 use company::COMPANY;
@@ -209,10 +210,10 @@ impl Program for Claude {
             end,
             conversation_micro_dollars: total.filter(|_| self.counts_on),
             is_total_saved: self.last().is_some_and(|one| one.is_normal_end(code)),
-            words: self
-                .strange
-                .as_deref()
-                .map_or_else(|| words.unwrap_or(&self.words).text(), events::advice),
+            words: self.strange.as_deref().map_or_else(
+                || words.unwrap_or(&self.words).text(),
+                |why| not_allowed(NAME, why),
+            ),
             refused: self.refused.list(),
             spent: self.spent(took),
             price_of: if self.has_not_begun() {

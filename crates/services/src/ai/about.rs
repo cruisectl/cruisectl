@@ -1,6 +1,7 @@
 //! What has to be known about an AI program before it can be asked. Each one says it in a
 //! constant beside the code that talks to it, and [`Program::about`] names that.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use super::{AiError, Choice, Host, Launch, Writer};
@@ -47,4 +48,15 @@ pub(super) struct About {
     pub writer: Option<fn(&Host, &Choice) -> NewWriter>,
 }
 
-pub(super) const UPDATE: &str = "Update it and try again.";
+pub(crate) const UPDATE: &str = "Update it and try again.";
+
+/// Nobody can tell then whether it would give a text to one of them.
+pub(super) const UNKNOWN_SERVERS: &str = "It doesn't say which MCP servers it would start, so it \
+                                          got nothing. Update it and try again.";
+/// What the user can't switch off, so they have to know it.
+pub(super) const HOOKS_RUN: &str =
+    "Hooks that your organization demands still run, and can see your text.";
+
+pub(super) fn without_settings(file: &Path) -> String {
+    format!("cruisectl doesn't use your settings in {}.", file.display())
+}

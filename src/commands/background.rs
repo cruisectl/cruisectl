@@ -30,6 +30,7 @@ use crate::service::Service;
 use crate::store::{self, Copies, Store, StoreError};
 use crate::ui::client::{self, Client, ClientError};
 
+pub(super) const WAITING: &str = "Waiting for the engine...";
 pub(super) const TELL_LIMIT: Duration = Duration::from_secs(5);
 /// How long it may take to stop.
 pub(super) const LEAVE_LIMIT: Duration = client::STOP_PATIENCE;
@@ -247,7 +248,7 @@ async fn tell(paths: &Paths, news: ToEngine) -> Result<Told, ClientError> {
 pub(super) fn stop(context: &mut Context, force: bool, demo: bool) -> Result<(), String> {
     let runtime = runtime()?;
     let connecting = client::connect(context.paths);
-    let waiting = || say(context, "Waiting for the engine...");
+    let waiting = || say(context, WAITING);
     let connected = runtime.block_on(with_notice(connecting, waiting))?;
     let Some(mut client) = connected.map_err(|error| error.to_string())? else {
         return say(context, "The engine isn't running.");

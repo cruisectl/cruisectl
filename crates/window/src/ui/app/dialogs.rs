@@ -455,7 +455,7 @@ impl App {
                 self.on_ideas_wish(wish)
             }
             Some(Dialog::Sprint(_)) => self.sprints.on_key(event, now, &mut around!(self)),
-            Some(Dialog::Agent(_)) => self.on_agent_key(event, now),
+            Some(Dialog::Agent(_)) => self.agent_part().on_key(event, now),
             Some(Dialog::Form(_)) => self.on_form_key(event, now),
             Some(Dialog::Typed(_)) => self.on_typed_key(event, now),
             None => Vec::new(),
@@ -616,7 +616,7 @@ impl App {
             }
             Answer::Tell(request) => {
                 self.front.dialogs.pop_front();
-                self.ask_works(*request)
+                self.work_wishes.ask(*request, &mut around!(self))
             }
             Answer::Aside(wish) => {
                 self.front.dialogs.pop_front();
@@ -628,7 +628,8 @@ impl App {
             }
             Answer::StartAsItIs(fresh) => {
                 self.front.dialogs.pop_front();
-                self.start_agent(fresh, true, self.drawn_at.get())
+                let now = self.drawn_at.get();
+                self.agent_part().start(fresh, true, now)
             }
             Answer::EndMerge(wish) => {
                 self.front.dialogs.pop_front();

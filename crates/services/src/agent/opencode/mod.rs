@@ -34,6 +34,7 @@ use super::reasons::{CUT_OFF, IDLE, failed, failed_after_result, model_refused, 
 use super::used::UsedTokens;
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
+use crate::agent::reasons::not_allowed;
 use crate::domain::work::{Act, AgentNow, LimitKind, Spent, StepEnd, Yield};
 use command::{environment, session_of};
 #[cfg(test)]
@@ -258,7 +259,7 @@ impl Program for OpenCode {
             None => self.last_words.clone(),
         };
         let words = match (&self.strange, &self.fault) {
-            (Some(why), _) => events::advice(why),
+            (Some(why), _) => not_allowed(NAME, why),
             (None, Some(fault)) if self.over.is_none() => fault.words.clone(),
             _ => said.text(),
         };
