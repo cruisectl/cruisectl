@@ -199,8 +199,8 @@ fn known_settings(code: &str) -> Vec<String> {
 
 #[test]
 fn the_page_of_settings_has_every_setting() {
-    let mut files = vec![PathBuf::from("crates/services/src/config/check.rs")];
-    let checks = fs::read_dir("crates/services/src/config/check").expect("the checks");
+    let mut files = vec![PathBuf::from("crates/base/src/config/check.rs")];
+    let checks = fs::read_dir("crates/base/src/config/check").expect("the checks");
     files.extend(checks.map(|file| file.expect("a file").path()));
     let mut names = Vec::new();
     for file in files {

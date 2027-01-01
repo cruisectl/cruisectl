@@ -1,16 +1,21 @@
+#[cfg(any(test, target_os = "macos"))]
+use cruisectl_base::family;
+pub use cruisectl_base::{
+    adf, config, http, paths, ports, protocol, pty, secrets, story_draft, terminal,
+};
+use cruisectl_base::{blocking, clock, crash, files, pandoc, running_engine, service};
 #[cfg(test)]
 use cruisectl_domain::columns;
 pub use cruisectl_domain::{clean, domain};
-#[cfg(any(test, target_os = "macos"))]
-use cruisectl_services::family;
-pub use cruisectl_services::{
-    adf, agent, ai, config, demo, git, github, http, jira, paths, ports, protocol, pty, ready,
-    replies, secrets, store, story_draft, terminal,
-};
-use cruisectl_services::{blocking, clock, crash, files, pandoc, running_engine, service};
+pub use cruisectl_services::{agent, ai, demo, git, github, jira, ready, replies, store};
 pub use cruisectl_window::ui;
 
 pub mod cli;
 pub mod commands;
 pub mod engine;
 mod problem;
+
+#[cfg(test)]
+mod sandbox_tests {
+    cruisectl_base::sandbox_players!();
+}

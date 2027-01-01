@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 /// The files with these sentences. Nobody else writes one of them.
 const SHARED: [&str; 3] = [
     "src/engine/text.rs",
-    "crates/services/src/ports/error.rs",
+    "crates/base/src/ports/error.rs",
     "crates/domain/src/domain/told.rs",
 ];
 
-const SEARCHED: [&str; 4] = [
+const SEARCHED: [&str; 5] = [
     "src",
     "crates/services/src",
+    "crates/base/src",
     "crates/domain/src",
     "crates/window/src",
 ];

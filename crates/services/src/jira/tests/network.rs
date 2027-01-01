@@ -13,7 +13,7 @@ use tokio::time::timeout;
 use super::*;
 use crate::host_names::Lookup;
 use crate::http::web::{Failure, causes, from_words};
-use crate::pty::network_tests::KeptPort;
+use crate::pty::network_made_up::KeptPort;
 
 fn nowhere(_: &str) -> io::Result<Vec<SocketAddr>> {
     Err(io::Error::other("Temporary failure in name resolution"))
@@ -141,7 +141,7 @@ async fn a_proxy_that_refuses_is_named() {
 
 #[tokio::test]
 async fn a_proxy_that_is_not_there_means_offline() {
-    let kept = KeptPort::new();
+    let kept = KeptPort::find();
 
     for scheme in ["http", "socks5h"] {
         let errors = errors(&through(scheme, kept.address(), unknown)).await;

@@ -24,4 +24,4 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - run: cargo test --locked --package cruisectl-services --lib -- --include-ignored tests::seatbelt
+      - run: cargo test --locked --workspace --exclude cruisectl --exclude cruisectl-window --lib -- --include-ignored tests::seatbelt
