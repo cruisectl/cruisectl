@@ -33,27 +33,27 @@ Each crate has its files in a folder of its own, and uses only those below it:
 | `src/engine` | Syncs, applies actions and undoes them |
 | `src/problem` | The report about a problem, without anything of the user |
 | `crates/window/src/ui` | Screens, keys and mouse |
-| `crates/services/src/protocol` | Messages between the UI and the engine |
-| `crates/services/src/running_engine` | What others know about a running engine: its lock, its socket and the end of its log |
+| `crates/base/src/protocol` | Messages between the UI and the engine |
+| `crates/base/src/running_engine` | What others know about a running engine: its lock, its socket and the end of its log |
 | `crates/services/src/store` | The database: a cache and the action log |
-| `crates/services/src/story_draft` | Templates, and drafts of new stories, changes of stories, comments and logged time, on disk until Jira has them |
-| `crates/services/src/ports` | What we need from Jira, GitHub and agents, as traits |
+| `crates/base/src/story_draft` | Templates, and drafts of new stories, changes of stories, comments and logged time, on disk until Jira has them |
+| `crates/base/src/ports` | What we need from Jira, GitHub and agents, as traits |
 | `crates/services/src/jira`, `crates/services/src/github` | The services behind these traits |
-| `crates/services/src/adf` | The format of long texts in Jira, from and to Markdown |
-| `crates/services/src/http` | What the clients of Jira and GitHub share |
+| `crates/base/src/adf` | The format of long texts in Jira, from and to Markdown |
+| `crates/base/src/http` | What the clients of Jira and GitHub share |
 | `crates/services/src/git` | A branch and a work folder for each story |
 | `crates/services/src/agent` | Lets a coding agent do one step of a story by itself, in the sandbox |
 | `crates/services/src/ai` | Asks an AI program for one answer, such as a draft of a story |
 | `crates/services/src/ready`, `crates/services/src/replies` | What the AI is asked about a story, and about comments of colleagues |
-| `crates/services/src/pty`, `crates/services/src/terminal` | Programs in terminals, and their screens |
-| `crates/services/src/config` | The settings file and the setup |
-| `crates/services/src/secrets.rs` | Tokens |
+| `crates/base/src/pty`, `crates/base/src/terminal` | Programs in terminals, and their screens |
+| `crates/base/src/config` | The settings file and the setup |
+| `crates/base/src/secrets.rs` | Tokens |
 | `crates/services/src/demo` | The made-up sprint of `--demo` |
-| `crates/services/src/crash.rs` | The last crash of the window, kept for the report |
-| `crates/services/src/paths.rs`, `crates/services/src/files.rs` | Profiles and their folders. Files that only the user can read |
-| `crates/services/src/family.rs`, `crates/services/src/blocking.rs` | Processes that a program started. Calls that may hang |
-| `crates/services/src/pandoc.rs` | Makes a PowerPoint file of the slides for a demo |
-| `crates/services/src/clock.rs`, `crates/services/src/host_names.rs`, `crates/services/src/service.rs` | Time that passed. Host names, and which addresses belong to the internet. What cruisectl logs in to |
+| `crates/base/src/crash.rs` | The last crash of the window, kept for the report |
+| `crates/base/src/paths.rs`, `crates/base/src/files.rs` | Profiles and their folders. Files that only the user can read |
+| `crates/base/src/family.rs`, `crates/base/src/blocking.rs` | Processes that a program started. Calls that may hang |
+| `crates/base/src/pandoc.rs` | Makes a PowerPoint file of the slides for a demo |
+| `crates/base/src/clock.rs`, `crates/base/src/host_names.rs`, `crates/base/src/service.rs` | Time that passed. Host names, and which addresses belong to the internet. What cruisectl logs in to |
 | `crates/domain/src/domain` | Types and rules. No I/O, no clock |
 | `crates/weakened` | Notices when a change weakens the tests or checks |
 | `crates/domain/src/clean.rs`, `crates/domain/src/columns.rs` | Text from outside, made safe for the terminal. The width of a text |
@@ -61,7 +61,7 @@ Each crate has its files in a folder of its own, and uses only those below it:
 ## Rules
 
 - Text from Jira, GitHub, Git or an agent is untrusted. Pass it through `crates/domain/src/clean.rs` before it reaches the terminal, and never run it.
-- A token never gets into a file, a log, an error or `Debug`. See `crates/services/src/secrets.rs`.
+- A token never gets into a file, a log, an error or `Debug`. See `crates/base/src/secrets.rs`.
 - Before a change in Jira, check that nobody else changed the same thing. If that isn't clear, change nothing and say so.
 - Never show something we couldn't read as empty or as fine.
 - Every action works with a key and with the mouse.
@@ -73,7 +73,7 @@ Each crate has its files in a folder of its own, and uses only those below it:
 ## Easy to get wrong
 
 - The engine keeps running after the UI closes. Stop it before you try a new build.
-- If a message between the UI and the engine changes, a test shows the new `crates/services/src/protocol/sample.json`. `PROTOCOL` comes from that file, so there is no number to raise. If a message keeps its shape but means something else, no test notices: add a line to `new_meanings` in the test and in the sample.
+- If a message between the UI and the engine changes, a test shows the new `crates/base/src/protocol/sample.json`. `PROTOCOL` comes from that file, so there is no number to raise. If a message keeps its shape but means something else, no test notices: add a line to `new_meanings` in the test and in the sample.
 - What other crates use has to be `pub`, and sample data for the tests of other crates needs `#[cfg(any(test, feature = "testing"))]`.
 - Never change an existing migration, add a new one. Old entries of the action log must stay readable.
 - Keys are in `crates/window/src/ui/actions.rs`, and a test compares `docs/keys.md` and `docs/terminals.md` with them.

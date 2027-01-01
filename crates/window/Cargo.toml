@@ -19,12 +19,13 @@ include = [
 ]
 
 [features]
-testing = ["cruisectl-domain/testing", "cruisectl-services/testing"]
+testing = ["cruisectl-base/testing", "cruisectl-domain/testing", "cruisectl-services/testing"]
 
 [dependencies]
 base64 = "0.23"
 # The other way to read misses what comes at once until the next key.
 crossterm = { version = "0.29", features = ["use-dev-tty"] }
+cruisectl-base = { version = "0.1.0", path = "../base" }
 cruisectl-domain = { version = "0.1.0", path = "../domain" }
 cruisectl-services = { version = "0.1.0", path = "../services" }
 jiff = { version = "1.1", features = ["serde"] }
@@ -43,6 +44,7 @@ uuid = { version = "1.29", features = ["v4", "serde"] }
 zeroize = "1"
 
 [dev-dependencies]
+cruisectl-base = { version = "0.1.0", path = "../base", features = ["testing"] }
 cruisectl-domain = { version = "0.1.0", path = "../domain", features = ["testing"] }
 cruisectl-services = { version = "0.1.0", path = "../services", features = ["testing"] }
 fastrand = "2"

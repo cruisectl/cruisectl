@@ -24,8 +24,8 @@ const PAGE: &str = include_str!("../docs/architecture.md");
 const STILL_THERE: [(&str, &str); 4] = [
     ("crates/services/src/ai/codex.rs", "agent"),
     ("crates/services/src/ai/codex_company.rs", "agent"),
-    ("crates/services/src/config/setup/talk.rs", "secrets"),
-    ("crates/services/src/secrets/jira.rs", "config"),
+    ("crates/base/src/config/setup/talk.rs", "secrets"),
+    ("crates/base/src/secrets/jira.rs", "config"),
 ];
 
 struct Layer<'a> {

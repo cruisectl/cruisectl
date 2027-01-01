@@ -70,7 +70,7 @@ To send your change, [fork](https://github.com/cruisectl/cruisectl/fork) the rep
 |---|---|---|
 | A text or the layout of a screen | Search for the words with `git grep`. Screens are in `crates/window/src/ui/screens`, forms in `crates/window/src/ui/forms`, messages, questions and hints in `crates/window/src/ui/app`, and what the engine says in `src/engine` | The tests compare the screens with pictures made of text, most of them in `crates/window/tests/ui/snapshots`. Look at each new one with `cargo insta review`, after `cargo install --locked cargo-insta` |
 | A color or a sign | `crates/window/src/ui/theme.rs`, `crates/window/src/ui/signs.rs` | A word near it has to say the same |
-| A setting | `crates/services/src/config` | Describe it in `docs/`, on the page of what it changes. `src/problem/settings.rs` decides what a report about a problem says of it |
+| A setting | `crates/base/src/config` | Describe it in `docs/`, on the page of what it changes. `src/problem/settings.rs` decides what a report about a problem says of it |
 | The reason that is shown for a failed job | `crates/services/src/github/first_error.rs`, `crates/services/src/github/failed_names.rs` | If the reason isn't clear, show none |
 | The stories of the demo | `crates/services/src/demo/data` | Only made-up names |
 | A key, or something new from Jira or GitHub | [Where to look first](docs/architecture.md#where-to-look-first) | |

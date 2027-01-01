@@ -13,7 +13,7 @@ use tokio::time::timeout;
 use super::*;
 use crate::host_names::Lookup;
 use crate::http::web::{Failure, causes, from_words};
-use crate::pty::network_tests::KeptPort;
+use crate::pty::network_made_up::KeptPort;
 
 fn nowhere(_: &str) -> io::Result<Vec<SocketAddr>> {
     Err(io::Error::other("Temporary failure in name resolution"))
