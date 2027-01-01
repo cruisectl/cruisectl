@@ -58,7 +58,7 @@ fn layers(page: &str) -> Vec<Layer<'_>> {
 fn folder<'a>(path: &'a str, row: &str) -> &'a str {
     let path = path.strip_prefix('`').and_then(|x| x.strip_suffix('`'));
     let inside = |source: &&str| path?.strip_prefix(*source)?.strip_prefix('/');
-    let path = SOURCES.iter().find_map(|source| inside(&source));
+    let path = SOURCES.iter().find_map(inside);
     let path = path.unwrap_or_else(|| panic!("neither a folder nor a layer below: {row}"));
     path.strip_suffix(".rs").unwrap_or(path)
 }
