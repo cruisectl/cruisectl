@@ -92,7 +92,7 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
             Err(error) => {
                 let saved = saved_so_far(context, reached.account.as_ref(), reached.token);
                 let flags = &context.flags;
-                return Err(to_go_on(&format!("{error} {saved}"), flags));
+                return Err(to_go_on(error, &saved, flags));
             }
         };
         for at in ticked {

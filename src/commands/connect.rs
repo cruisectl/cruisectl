@@ -8,6 +8,8 @@ mod github;
 mod issues;
 mod token;
 
+use std::fmt::Display;
+
 use tokio::runtime::Runtime;
 
 use super::background::{Told, runtime, tell_of_login};
@@ -516,9 +518,9 @@ fn then_go_on(error: &str, flags: &str) -> String {
     format!("{error}\n\nThen run: cruisectl setup{flags}")
 }
 
-/// For an error that ends with what was saved.
-fn to_go_on(error: &str, flags: &str) -> String {
-    format!("{error} To go on, run: cruisectl setup{flags}")
+/// `saved` is what the setup has saved so far.
+fn to_go_on(error: impl Display, saved: &str, flags: &str) -> String {
+    format!("{error} {saved} To go on, run: cruisectl setup{flags}")
 }
 
 fn logged_in(name: &str) -> String {
@@ -534,7 +536,7 @@ fn without_token(who: &str) -> String {
 fn without_board(context: &Context, error: NoBoard, jira: &JiraConfig, token: TokenIs) -> String {
     let (saved, flags) = (saved_so_far(context, Some(jira), token), &context.flags);
     match error {
-        NoBoard::Setup(error) => to_go_on(&format!("{error} {saved}"), flags),
+        NoBoard::Setup(error) => to_go_on(error, &saved, flags),
         NoBoard::Jira(error) => {
             let error = error.in_profile(flags);
             format!("{saved} To go on, run cruisectl setup{flags} again. {error}")
@@ -639,7 +641,7 @@ fn ask_repos(
     let (saved, flags) = (saved_so_far(context, jira, token), &context.flags);
     Err(match error {
         SetupError::Edit(error) => format!("{saved} {}", then_go_on(&error.to_string(), flags)),
-        error => to_go_on(&format!("{error} {saved}"), flags),
+        error => to_go_on(error, &saved, flags),
     })
 }
 
