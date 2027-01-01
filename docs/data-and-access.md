@@ -81,6 +81,8 @@ The comments and findings are deleted after about a year. What is kept of a pull
 
 **The logins of agents are plain files, not entries in the keyring.** Beside each conversation, a file named `had-logins` has checksums of the logins it had, so that cruisectl can recognize them.
 
+Each agent gets a copy of its login, which is deleted when the agent ends. The copy for Claude Code lacks the part that can renew the login. cruisectl takes nothing back from a copy, and stops an agent of Claude Code that puts another login there.
+
 The conversations can contain your code and the output of commands. cruisectl keeps them so that you can go on with an ended agent of Claude Code, and doesn't delete them. Only of a program that it no longer supports, it deletes the logins and the conversations.
 
 ### Pictures of your app
@@ -169,13 +171,17 @@ A password in an ordinary sentence isn't found. Nothing is hidden in the files o
 | The service of an agent | Whatever the agent reads, and your notes on lines that you give it. With a [model on your computer](#only-models-on-your-computer), this stays there | While it works |
 | The service of another AI, through its own program | [What each command needs](#what-an-ai-gets). With a [model on your computer](#only-models-on-your-computer), this stays there | When you use the command. For rules also by itself, if you have set [`rules_after`](pull-requests-with-ai.md#look-for-rules-by-itself) |
 | `models.dev` or `models.opencode.ai` | OpenCode's own request for a list of AI models, without any of your texts | When OpenCode answers one of [these commands](#what-an-ai-gets), unless it uses a model of Ollama on your computer |
-| `api.anthropic.com` | The access token of the agents' login for Claude Code | When this login has changed while an agent ran |
+| `platform.claude.com` and `api.anthropic.com` | The agents' login for Claude Code, which [Claude Code itself](#how-the-login-for-claude-code-is-renewed) renews there | When this login ends within a few minutes and an agent starts or works |
 | `github.com`, through your browser | [A report about a problem](problems.md#report-a-problem) | When you choose in `cruisectl bug-report` to open the form for a new issue. GitHub gets the report with the address, even if you don't submit the form. It only becomes public when you submit it |
 | Your desktop, on the same computer | A notification such as "PAY-1: claude asks you", or with the name of the repo if there is no story, such as "pay#88". It has no names of people and no text of a story. Your desktop can show it on the lock screen or keep it | When an agent or a colleague needs you or a pipeline fails, unless you turn that off |
 
-The request to `api.anthropic.com` is a check by cruisectl itself. Claude Code can renew its login while it works. Before cruisectl keeps the new one, it asks Anthropic which account it belongs to, so that an agent can't swap your login for another one. The address it asks, `/api/oauth/profile`, isn't in Anthropic's public documentation.
-
 cruisectl adds a hidden mark with a random number to the stories, comments and logged time that it creates in Jira, and to comments that it edits. With it, cruisectl can find them again if the answer of Jira gets lost. On GitHub there is no mark: cruisectl looks for a new comment or issue of yours with the same text instead.
+
+### How the login for Claude Code is renewed
+
+The login of the agents for Claude Code ends after some hours. Shortly before that, cruisectl starts `claude auth status` in the folder with this login. Claude Code then renews the login at Anthropic and saves it. cruisectl itself sends the login nowhere.
+
+This runs outside of the sandbox, like a Claude Code that you start yourself, but no agent can write to this folder. Agents that are working get the new login, because Anthropic doesn't accept the old one any more. If Claude Code can't renew the login in time, cruisectl asks you to log in again.
 
 ### When cruisectl uses Git
 
