@@ -94,6 +94,7 @@ mod ui {
     mod muting;
     mod new_story;
     mod new_story_care;
+    mod new_story_guards;
     mod new_story_support;
     mod news;
     mod news_care;
