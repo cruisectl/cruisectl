@@ -401,11 +401,7 @@ impl App {
         if self.is_elsewhere() {
             return Vec::new();
         }
-        let Some(effects) = self.deed_part().make_offer() else {
-            return Vec::new();
-        };
-        self.last_click = None;
-        effects
+        self.deed_part().make_offer()
     }
 
     /// Whether the user types a command or a filter, a terminal is open, or something covers the

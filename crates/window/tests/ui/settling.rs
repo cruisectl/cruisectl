@@ -2123,3 +2123,34 @@ fn a_refusal_is_for_the_answer_with_its_number() {
     assert!(ui.shows("It pays twice"), "{}", ui.text());
     assert!(!ui.shows("It forgets yen"), "{}", ui.text());
 }
+
+/// The first one is taken while the same question, asked again, still waits for its own.
+#[test]
+fn an_answer_that_was_taken_says_nothing_about_a_later_one() {
+    let points = vec![point("f1", "It forgets yen"), point("f2", "It pays twice")];
+    let asked = dispute(points);
+    let mut ui = dispute_page(asked.clone());
+    ui.keys("x");
+    let (first, _) = asked_once(&ui.keys("y"));
+    ui.key(KeyCode::Esc);
+    ui.keys("a");
+    tell_page(&mut ui, Ok(page(9, Unsettled::Disputed(asked))));
+    ui.keys("x");
+    asked_once(&ui.keys("y"));
+
+    ui.app
+        .on_message(outcome(first, ActionOutcome::Done(String::new())));
+    assert!(ui.shows("It forgets yen"), "{}", ui.text());
+}
+
+/// A key without the engine sends nothing, so nobody has to answer it.
+#[test]
+fn what_was_not_sent_without_the_engine_can_be_sent_later() {
+    let mut ui = weakened_page(vec![check("w1", "it_pays")]);
+    ui.keys("aIt was old");
+    ui.app.on_disconnect();
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    ui.app.on_message(same_version());
+    assert!(ui.shows("It was old"), "{}", ui.text());
+    asked_once(&ui.ctrl('s'));
+}

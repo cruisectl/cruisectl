@@ -112,20 +112,24 @@ impl DeedPart<'_> {
     }
 
     /// The next question, if one makes sense now.
-    pub fn make_offer(&mut self) -> Option<Vec<Effect>> {
+    pub fn make_offer(&mut self) -> Vec<Effect> {
         let front = &*self.around.front;
         let is_busy = !front.dialogs.is_empty() || !self.mine.asked.is_empty();
-        let snapshot = self.around.snapshot?;
+        let Some(snapshot) = self.around.snapshot else {
+            return Vec::new();
+        };
         if is_busy || front.engine != Engine::Connected {
-            return None;
+            return Vec::new();
         }
         self.mine
             .offers
             .retain(|offer| offer.when(snapshot) != When::Never);
         let is_due = |offer: &Offer| offer.when(snapshot) == When::Now;
-        let place = self.mine.offers.iter().position(is_due)?;
+        let Some(place) = self.mine.offers.iter().position(is_due) else {
+            return Vec::new();
+        };
         let Offer { what, me, merged } = self.mine.offers.remove(place);
-        Some(match what {
+        match what {
             // The engine has its own question about it.
             After::Deed(deed) => self.send_new(me, deed.into()),
             After::Finish(key) => {
@@ -145,7 +149,7 @@ impl DeedPart<'_> {
                 self.around.front.dialogs.extend(question.map(Into::into));
                 Vec::new()
             }
-        })
+        }
     }
 }
 

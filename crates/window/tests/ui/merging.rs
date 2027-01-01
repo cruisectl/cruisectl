@@ -636,6 +636,64 @@ fn an_offer_waits_behind_a_question_and_behind_the_help() {
     assert_eq!(sent(&tick(&mut ui)).1, delete_branch());
 }
 
+/// The merge is done, and the user looks at the backlog by now.
+fn in_backlog_after_merge() -> Ui {
+    let mut ui = open(":backlog", snapshot());
+    ui.double_click("PAY-133");
+    ui.command(":merge");
+    gives(&mut ui, |_| {});
+    let (id, _) = sent(&ui.ctrl('s'));
+    let done = ActionOutcome::Done("Merged.".into());
+    ui.app.on_message(outcome(id, done));
+    ui.key(ESC);
+    ui.app.on_message(ToUi::Snapshot(Box::new(with(merged))));
+    ui
+}
+
+/// Nothing is asked yet, so it has nothing to do with the clicks.
+#[test]
+fn an_offer_between_two_clicks_does_not_part_them() {
+    let mut before = in_backlog_after_merge();
+    assert_eq!(sent(&tick(&mut before)).1, delete_branch());
+    before.double_click("PAY-133");
+    shows(&before, &["Backlog / PAY-133"]);
+
+    let mut ui = in_backlog_after_merge();
+    let place = ui.place_of("PAY-133");
+    ui.mouse(LEFT, place);
+    assert_eq!(sent(&tick(&mut ui)).1, delete_branch());
+    ui.buffer();
+    // It was the second click at all, so it was at 2,000 ms.
+    ui.blind_mouse(LEFT, place, 2_100);
+    assert_eq!(ui.text(), before.text());
+}
+
+/// The second click was meant for the story that was there before.
+#[test]
+fn a_question_that_comes_between_two_clicks_is_not_answered() {
+    let question = "to \"Done\"?";
+    let before_it = || {
+        let mut ui = in_backlog_after_merge();
+        let (id, _) = sent(&tick(&mut ui));
+        let no = ActionOutcome::Failed("No.".into());
+        ui.app.on_message(outcome(id, no));
+        ui
+    };
+    let mut asked = before_it();
+    assert_eq!(tick(&mut asked), []);
+    for answer in ["Not now", "Move the story  "] {
+        let place = asked.place_of(answer);
+        let mut ui = before_it();
+        ui.mouse(LEFT, place);
+        // As the program does it: the question is there only after the first click.
+        let soon = now() + Duration::from_millis(2_050);
+        ui.app.on_tick(soon);
+        ui.buffer_at(soon);
+        assert_eq!(ui.blind_mouse(LEFT, place, 2_100), [], "{answer}");
+        shows(&ui, &[question]);
+    }
+}
+
 #[test]
 fn an_offer_waits_behind_an_open_terminal() {
     let mut ui = open(":backlog", with_shell());

@@ -616,3 +616,24 @@ fn the_branch_weakens_the_checks_and_not_this_push() {
         assert!(!ui.shows("This push"), "{}", ui.text());
     }
 }
+
+#[test]
+fn a_push_on_its_way_says_nothing_about_another_branch() {
+    let other = Uuid::from_u128(2);
+    let second = Session {
+        id: other,
+        ..ended()
+    };
+    let mut ui = Ui::showing(with(vec![ended(), second]));
+    ui.size = (80, 24);
+    ui.command(":agents");
+    let (ask, request) = asked(&ui.keys("p"));
+    answer(&mut ui, ask, to_push(&facts(Vec::new())));
+    asked(&ui.keys("y"));
+    ui.key(KeyCode::Esc);
+    ui.keys("j");
+    let (_, next) = asked(&ui.keys("p"));
+    let both = [request, next];
+    assert!(both.contains(&AgentRequest::LookAtPush(ID)), "{both:?}");
+    assert!(both.contains(&AgentRequest::LookAtPush(other)), "{both:?}");
+}
