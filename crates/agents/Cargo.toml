@@ -53,6 +53,7 @@ cruisectl-domain = { version = "0.1.0", path = "../domain", features = ["testing
 cruisectl-git = { version = "0.1.0", path = "../git", features = ["testing"] }
 fastrand = "2"
 insta = { version = "1.49.0", default-features = false }
+vt100 = "0.18"
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 
 [lints]

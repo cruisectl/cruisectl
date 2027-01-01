@@ -70,7 +70,7 @@ pub(super) fn check_terminal_on(is_macos: bool, program: ai::Program) -> Result<
 
 /// The homes of the others need files on top of other files, which only Linux can show.
 pub(super) fn check_system(is_macos: bool, program: ai::Program) -> Result<(), LiveError> {
-    if is_macos && program != ai::Program::Claude {
+    if is_macos && !matches!(program, ai::Program::Claude | ai::Program::Codex) {
         return Err(LiveError::NotOnMacos(program));
     }
     Ok(())

@@ -13,7 +13,10 @@ use crate::agent::company::{Company, Stop};
 
 pub(crate) const COMPANY: Company = Company {
     folder: "codex",
-    on_macos: None,
+    on_macos: Some(crate::agent::company::OnMacos {
+        folder: "codex",
+        profile: "com.openai.codex.plist",
+    }),
     files: &["requirements.toml", "managed_config.toml", "config.toml"],
     more_files: None,
     harmless_files: &[],
