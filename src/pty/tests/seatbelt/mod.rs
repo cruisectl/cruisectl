@@ -168,11 +168,15 @@ fn what_is_closed_in_the_work_folder_comes_last() {
 }
 
 #[test]
-fn only_the_port_of_the_proxy_can_be_reached() {
+fn only_the_ports_that_are_named_can_be_reached() {
     let site = Site::new();
     let new = |port| Rules::new(&site.places(), Access::Read, &[Path::new("/bin/sh")], port);
     let ways = |port| {
-        let (text, _) = parts(&new(port).expect("rules"));
+        let mut rules = new(port).expect("rules");
+        if let Some(port) = port {
+            rules.open_port(port + 1);
+        }
+        let (text, _) = parts(&rules);
         let lines = text
             .lines()
             .filter(|line| line.contains("(remote ") && !line.contains("unix-socket"));
@@ -180,8 +184,8 @@ fn only_the_port_of_the_proxy_can_be_reached() {
     };
 
     assert_eq!(ways(None), [""; 0]);
-    let way = "(allow network-outbound (remote tcp \"localhost:4000\"))";
-    assert_eq!(ways(Some(4000)), [way]);
+    let way = |port| format!("(allow network-outbound (remote tcp \"localhost:{port}\"))");
+    assert_eq!(ways(Some(4000)), [way(4000), way(4001)]);
 }
 
 #[test]
