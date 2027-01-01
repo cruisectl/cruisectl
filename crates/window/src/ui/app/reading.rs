@@ -31,7 +31,7 @@ impl App {
         self.drop_seen_news();
         self.scroll_at_edge(now);
         self.tell_new_commits();
-        let kept = self.keep_story(now);
+        let kept = self.story_part().keep(now);
         let form = self.go_on_with_form();
         let offered = self.make_offer();
         let moved = self.agents.moves();
@@ -58,7 +58,7 @@ impl App {
         self.end_drag();
         let panes = self.keep_panes();
         let post = self.posts.keep_now(&mut around!(self));
-        let kept = self.keep_now().into_iter().chain(post);
+        let kept = self.story_part().keep_now().into_iter().chain(post);
         kept.chain(panes).chain(self.tell_seen()).collect()
     }
 
@@ -110,7 +110,7 @@ impl App {
                 return None;
             }
             match self.ask_for_form(now) {
-                None if self.has_form() => None,
+                None if self.front.has_form() => None,
                 // Nobody sees what is behind the page.
                 None if self.on_top.is_some() => self.ask_for_page_on_top(now),
                 None => self.ask_for_look(now),
@@ -201,14 +201,18 @@ impl App {
         if let Some(top) = self.on_top.as_mut() {
             top.lose_question_before(ask);
         }
-        for form in self.all_forms().filter(|form| !form.looks.waits_for(ask)) {
+        for form in self
+            .deeds
+            .forms(&mut self.front)
+            .filter(|form| !form.looks.waits_for(ask))
+        {
             form.looks.forget_question();
         }
     }
 
     /// The question may be from a story or from the screen behind it.
     pub(super) fn on_look(&mut self, ask: u64, answer: Result<Box<Content>, String>) {
-        let answer = self.take_form_look(ask, answer);
+        let answer = self.deed_part().take_look(ask, answer);
         let Some(answer) = answer.and_then(|answer| self.take_look_on_top(ask, answer)) else {
             return;
         };

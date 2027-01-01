@@ -1,10 +1,11 @@
 //! Editing a story that Jira has, in the same form as a new one.
 
-use super::{App, Effect, Form, LOADING, Writing, Yes};
+use super::{App, Effect, Form, LOADING, StoryPart, Writing, Yes};
 use crate::domain::{EditStage, ItemRef, Notice, StoryKey, StoryRequest, StoryService};
+use crate::ui::app::front::Front;
 use crate::ui::app::questions::{Question, ToShow};
 use crate::ui::text::clean;
-use crate::ui::unsaved::{is_unsaved, off_the_board};
+use crate::ui::unsaved::{behind, is_unsaved, off_the_board};
 
 pub(super) const NOT_KEPT: &str = "The engine isn't running, so the last words aren't saved. \
                                    Restart it with Ctrl+r, or throw the change away with Ctrl+x.";
@@ -38,28 +39,26 @@ impl App {
         let subject = self.subject();
         let item = match &self.detail {
             Some(detail) => Some(detail.place().0),
-            None => subject.into_current(),
+            None => subject.clone().into_current(),
         };
-        match item {
-            Some(ItemRef::Story(key)) if off_the_board(&key).is_some() => {
-                off_the_board(&key).map_or(Vec::new(), |key| self.edit_story(&key))
-            }
-            Some(ItemRef::Story(key)) if is_unsaved(&key) => {
-                let story = self.snapshot.as_ref();
-                let story = story
-                    .and_then(|s| crate::ui::unsaved::behind(&key, s))
-                    .cloned();
-                story.map_or(Vec::new(), |story| self.open_unsaved(&story))
-            }
-            Some(ItemRef::Story(key)) => self.edit_story(&key),
-            _ => {
-                self.front.messages.inform(NO_STORY);
-                Vec::new()
-            }
+        let Some(ItemRef::Story(key)) = item else {
+            self.front.messages.inform(NO_STORY);
+            return Vec::new();
+        };
+        let mut part = self.story_part();
+        if let Some(key) = off_the_board(&key) {
+            return part.edit_story(&key);
         }
+        if !is_unsaved(&key) {
+            return part.edit_story(&key);
+        }
+        let story = part.around.snapshot.and_then(|s| behind(&key, s));
+        story.map_or(Vec::new(), |story| part.open_unsaved(story, subject))
     }
+}
 
-    pub(in crate::ui::app) fn edit_story(&mut self, key: &StoryKey) -> Vec<Effect> {
+impl StoryPart<'_> {
+    pub fn edit_story(&mut self, key: &StoryKey) -> Vec<Effect> {
         let request = StoryRequest::Edit { key: key.clone() };
         self.open_form(request, false, &key.0)
     }
@@ -71,7 +70,7 @@ impl App {
 
     /// Where the stories are, to go on with a sentence.
     fn there(&self) -> String {
-        self.says("in Jira")
+        self.around.says("in Jira")
     }
 
     /// What to say when the form closes and the text stays.
@@ -112,7 +111,7 @@ impl App {
 
     fn edit_stage(&mut self) -> Option<EditStage> {
         let key = self.writing()?.edits.clone()?;
-        let mut edits = self.snapshot.iter().flat_map(|s| &s.edits);
+        let mut edits = self.around.snapshot.iter().flat_map(|s| &s.edits);
         edits.find(|edit| edit.key == key).map(|edit| edit.stage)
     }
 
@@ -147,23 +146,17 @@ impl App {
             None => "Throw this story away?".into(),
         }
     }
+}
 
-    /// The engine's address is only opened if it is on the user's site.
-    pub(super) fn open_edited_page(&mut self, url: &str) -> Vec<Effect> {
-        let name = self.edited_key().unwrap_or_default();
-        self.browse(&name, |site| crate::ui::browser::address(url, site))
-    }
-
-    /// Somebody else's text was replaced. The user may want to put it back.
-    pub(in crate::ui::app) fn tell_replaced(&mut self, notice: &Notice, key: &StoryKey) {
-        let text = format!(
-            "{}\nEdit the story again to put something back?",
-            notice.text
-        );
-        let question = Question::story(&text, Yes::EditAgain(key.clone()))
-            .with_notice(ToShow::Replaced(notice.id));
-        self.front.ask_later(question);
-    }
+/// Somebody else's text was replaced. The user may want to put it back.
+pub(in crate::ui::app) fn tell_replaced(notice: &Notice, key: &StoryKey, front: &mut Front) {
+    let text = format!(
+        "{}\nEdit the story again to put something back?",
+        notice.text
+    );
+    let question = Question::story(&text, Yes::EditAgain(key.clone()))
+        .with_notice(ToShow::Replaced(notice.id));
+    front.ask_later(question);
 }
 
 /// The snapshot doesn't say whose change of the story it is. The words of the form

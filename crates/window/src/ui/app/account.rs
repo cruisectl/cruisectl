@@ -27,7 +27,7 @@ impl App {
         self.forget_reports();
         self.slides().forget();
         ReportHours::of(&mut self.pages, &self.looks).forget(&mut self.front);
-        self.offers.retain(|offer| !offer.is_about_story());
+        self.deeds.forget_stories();
         self.way.forget_stories();
         if let Some(detail) = &mut self.detail {
             detail.need_round = None;

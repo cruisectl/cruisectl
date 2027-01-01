@@ -122,7 +122,7 @@ use crate::domain::work::{Running, WorkId};
 use crate::domain::{Action, FoundFile, ItemRef, PrId, Sha, Snapshot};
 use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
-use deeds::{Asked, Offer, OpenForm};
+use deeds::Deeds;
 use dialogs::Sent;
 use engine::{Engine, RestartOffer, WorksNews};
 use front::{Around, Front, around};
@@ -277,23 +277,12 @@ pub struct App {
     on_top: Option<OnTop>,
     /// Actions without a final outcome, by the ID they were sent with.
     sent: Vec<Sent>,
-    /// The same for what the user does on GitHub.
-    deeds: Vec<Asked>,
-    /// Forms that the user closed while an answer was on its way.
-    aside: Vec<OpenForm>,
-    /// What can follow the deeds that were done.
-    offers: Vec<Offer>,
-    /// What a deed has just made. It opens once the snapshot has it, if the user
-    /// does nothing else before that.
-    made: Option<ItemRef>,
-    /// Whether the user has heard of the texts from before.
-    told_texts: bool,
+    /// What the user does on GitHub.
+    deeds: Deeds,
     /// The latest change that can be undone, as the engine says.
     undo: Option<UndoOffer>,
     /// What this engine knows to be in front of the user.
     on_screen: Option<ItemRef>,
-    /// How many drafts of other accounts the user has heard of.
-    elsewhere: usize,
     works_news: WorksNews,
     offer: RestartOffer,
     /// What the engine hasn't answered about works of agents.
@@ -301,8 +290,7 @@ pub struct App {
     /// What it hasn't answered about work that was put aside.
     saved_work: put_aside::AsideWishes,
     merges: half_merge::MergeWishes,
-    /// What the engine hasn't answered about new stories.
-    asked: Vec<new_story::Asked>,
+    new_stories: new_story::NewStories,
     sprints: sprints::Sprints,
     agents: start_agent::Agents,
     /// What the screens show from GitHub. The detail view has its own.
@@ -310,7 +298,6 @@ pub struct App {
     to_open: code::FileToOpen,
     /// What the engine doesn't know yet.
     seen_commits: Vec<(PrId, Sha)>,
-    ai: new_story::AiStories,
     posts: posts::Posts,
     /// The host name of Jira.
     site: Option<String>,
@@ -379,26 +366,20 @@ impl App {
             help: None,
             on_top: None,
             sent: Vec::new(),
-            deeds: Vec::new(),
-            aside: Vec::new(),
-            offers: Vec::new(),
-            made: None,
-            told_texts: false,
+            deeds: Deeds::default(),
             undo: None,
             on_screen: None,
-            elsewhere: 0,
             works_news: WorksNews::Known,
             offer: RestartOffer::Nothing,
             work_wishes: works::WorkWishes::default(),
             saved_work: put_aside::AsideWishes::default(),
             merges: half_merge::MergeWishes::default(),
-            asked: Vec::new(),
+            new_stories: new_story::NewStories::default(),
             sprints: sprints::Sprints::default(),
             agents: start_agent::Agents::default(),
             looks: Looks::default(),
             to_open: code::FileToOpen::default(),
             seen_commits: Vec::new(),
-            ai: new_story::AiStories::default(),
             posts: posts::Posts::default(),
             site: None,
             reports: reports::Reports::default(),
@@ -527,7 +508,7 @@ impl App {
                 self.on_agent_answer(ask, *answer);
             }
             ToUi::Details { ask, key, answer } => self.on_details(ask, &key, answer),
-            ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
+            ToUi::Draft { ask, answer } => self.deed_part().on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => {
                 self.to_open.on_file(ask, answer, &mut self.front.messages);
@@ -556,7 +537,7 @@ impl App {
     }
 
     fn on_snapshot(&mut self, mut snapshot: Snapshot) {
-        let were_there = self.are_open_texts_there();
+        let were_there = kept::are_open_texts_there(&self.front, self.snapshot.as_ref());
         snapshot.problems.extend(self.warnings.iter().cloned());
         let before = self.snapshot.as_ref();
         let is_first = before.is_none();
@@ -564,7 +545,7 @@ impl App {
         if before.is_some_and(|before| snapshot.has_other_owner(before)) {
             self.put_story_back();
             self.forget_account();
-            self.elsewhere = 0;
+            self.new_stories.forget_elsewhere();
         }
         self.follow_report_owner(snapshot.github_me.as_ref());
         let snapshot = among_others(snapshot);
@@ -575,17 +556,18 @@ impl App {
         self.busy = None;
         self.follow_muting(was_muted);
         self.leave_missing_item();
-        self.follow_unsaved();
+        self.story_part().follow_unsaved();
         self.agent_part().follow_story();
         self.follow_works();
-        self.close_saved_ideas();
-        self.tell_elsewhere();
+        let mut stories = self.story_part();
+        stories.close_saved_ideas();
+        stories.tell_elsewhere();
         self.follow_stories();
         let around = &mut around!(self);
         self.posts
             .tell_unsent(self.snapshots == 1, self.started, around);
         ReportHours::of(&mut self.pages, &self.looks).follow_drafts(around);
-        self.tell_gone(were_there);
+        kept::tell_gone(were_there, &mut around!(self));
         self.tell_works();
         self.offer_when_idle();
         if is_first {
@@ -643,7 +625,7 @@ impl App {
         let account = self.account();
         let acts = |effect: &Effect| matches!(effect, Effect::Send(ToEngine::Act { .. }));
         if connected && effects.iter().any(acts) {
-            self.forget_made();
+            self.new_stories.ai.forget_made();
         }
         if !connected && effects.iter().any(|e| matches!(e, Effect::Send(_))) {
             self.front.note = Some(Note::NoEngine);

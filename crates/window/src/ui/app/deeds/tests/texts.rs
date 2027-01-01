@@ -15,7 +15,7 @@ pub(super) fn kept(id: u128, text: &str) -> KeptText {
     }
 }
 
-fn with(texts: Vec<KeptText>) -> Ui {
+pub(super) fn with(texts: Vec<KeptText>) -> Ui {
     let mut ui = Ui::empty();
     let snapshot = Snapshot {
         texts,

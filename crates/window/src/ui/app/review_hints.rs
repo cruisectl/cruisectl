@@ -103,7 +103,7 @@ impl App {
     ) -> Vec<Effect> {
         // Also once the pull request is closed: it goes on, and costs usage.
         if let Some(id) = self.advice_under_way(advice) {
-            return self.stop_ai(id);
+            return self.story_part().stop_ai(id);
         }
         let (pr, head) = match self.pr_for_advice() {
             Ok(both) => both,
@@ -121,7 +121,7 @@ impl App {
         let wish = self.hint_to_turn(cmd)?;
         let at = Subject::Hints(wish.pr.clone());
         let request = AiRequest::PutAway(Box::new(wish));
-        Some(self.ask_about_said(at, request, "The hint"))
+        Some(self.story_part().ask_about_said(at, request, "The hint"))
     }
 
     /// Whether the command is about the hint under the cursor.
@@ -174,7 +174,8 @@ impl App {
     /// For the pull request in front.
     pub(super) fn advice_under_way(&self, advice: Advice) -> Option<Uuid> {
         let (_, of) = self.pr_in_changes().ok()?;
-        self.request_under_way(|wanted| match (advice, wanted) {
+        let ai = &self.new_stories.ai;
+        ai.under_way(self.snapshot.as_ref(), |wanted| match (advice, wanted) {
             (Advice::Hints, AiRequest::Hints { id, pr, .. })
             | (Advice::Split, AiRequest::Split { id, pr, .. })
                 if *pr == of.id =>

@@ -9,7 +9,9 @@ use cruisectl::ui::app::Effect;
 
 use super::detail_support::*;
 use super::issues::on_github;
+use super::lists::open;
 use super::support::*;
+use super::terminal_support::with_shell;
 
 const BRANCH: &str = "PAY-133-audit-log-endpoint";
 const TITLE: &str = "Add audit log endpoint (#83)";
@@ -491,6 +493,7 @@ fn the_branch_and_the_story_are_offered_after_the_merge() {
     assert_eq!(deed, delete_branch());
     // One after the other.
     assert_eq!(tick(&mut ui), []);
+    assert!(!ui.shows("is merged."), "{}", ui.text());
     let question = ActionOutcome::NeedsConfirmation("Delete it?".into());
     ui.app.on_message(outcome(id, question));
     shows(&ui, &["Delete it?"]);
@@ -608,6 +611,87 @@ fn an_offer_waits_until_nothing_else_is_open() {
     ui.keys(":wo");
     assert_eq!(tick(&mut ui), []);
     ui.key(ESC);
+    assert_eq!(sent(&tick(&mut ui)).1, delete_branch());
+}
+
+#[test]
+fn an_offer_waits_behind_a_question_and_behind_the_help() {
+    let mut ui = after_merge();
+    ui.app.on_message(ToUi::Snapshot(Box::new(with(merged))));
+    let (id, _) = sent(&tick(&mut ui));
+    ui.keys("?");
+    ui.app
+        .on_message(outcome(id, ActionOutcome::Failed("No.".into())));
+    assert_eq!(tick(&mut ui), []);
+    assert!(!ui.shows("to \"Done\"?"), "{}", ui.text());
+    ui.key(ESC);
+    assert_eq!(tick(&mut ui), []);
+    shows(&ui, &["to \"Done\"?"]);
+
+    let mut ui = after_merge();
+    assert_eq!(ui.command(":merge"), []);
+    ui.app.on_message(ToUi::Snapshot(Box::new(with(merged))));
+    assert_eq!(tick(&mut ui), []);
+    ui.key(ESC);
+    assert_eq!(sent(&tick(&mut ui)).1, delete_branch());
+}
+
+#[test]
+fn an_offer_waits_behind_an_open_terminal() {
+    let mut ui = open(":backlog", with_shell());
+    ui.double_click("PAY-133");
+    ui.command(":merge");
+    gives(&mut ui, |_| {});
+    let (id, _) = sent(&ui.ctrl('s'));
+    let done = ActionOutcome::Done("Merged.".into());
+    ui.app.on_message(outcome(id, done));
+    ui.key(ESC);
+    ui.command(":agents");
+    ui.keys("/shell");
+    ui.key(ENTER);
+    ui.key(ENTER);
+    let mut news = with_shell();
+    merged(&mut news);
+    ui.app.on_message(ToUi::Snapshot(Box::new(news)));
+    assert_eq!(tick(&mut ui), [], "{}", ui.text());
+    ui.command(":work");
+    assert_eq!(sent(&tick(&mut ui)).1, delete_branch());
+}
+
+#[test]
+fn an_offer_waits_for_the_engine() {
+    let mut ui = after_merge();
+    ui.app.on_message(ToUi::Snapshot(Box::new(with(merged))));
+    ui.app.on_disconnect();
+    assert_eq!(tick(&mut ui), []);
+    ui.app.on_message(same_version());
+    ui.app.on_message(ToUi::Snapshot(Box::new(with(merged))));
+    assert_eq!(sent(&tick(&mut ui)).1, delete_branch());
+}
+
+/// What it lacks can still be there.
+#[test]
+fn an_offer_outlives_a_cut_snapshot() {
+    let mut ui = after_merge();
+    let cut = with(|s| {
+        s.prs.retain(|pr| pr.id != pr_id(83));
+        s.is_cut = true;
+    });
+    ui.app.on_message(ToUi::Snapshot(Box::new(cut)));
+    assert_eq!(tick(&mut ui), []);
+    ui.app.on_message(ToUi::Snapshot(Box::new(with(merged))));
+    assert_eq!(sent(&tick(&mut ui)).1, delete_branch());
+}
+
+#[test]
+fn a_form_that_was_closed_too_early_has_its_offers_too() {
+    let mut ui = form(|_| {});
+    let (id, _) = sent(&ui.ctrl('s'));
+    ui.key(ESC);
+    assert!(!ui.shows("Waiting for GitHub."), "{}", ui.text());
+    let done = ActionOutcome::Done("Merged.".into());
+    ui.app.on_message(outcome(id, done));
+    ui.app.on_message(ToUi::Snapshot(Box::new(with(merged))));
     assert_eq!(sent(&tick(&mut ui)).1, delete_branch());
 }
 
