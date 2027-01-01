@@ -21,6 +21,15 @@ fn servers_and_a_port_can_be_named() {
 }
 
 #[test]
+fn localhost_is_only_open_on_macos_if_somebody_says_so() {
+    assert!(!network("localhost_on_macos = false").open_localhost);
+    assert!(network("localhost_on_macos = true").open_localhost);
+    let found = problems(&repo("localhost_on_macos = \"yes\""));
+    let message = "\"localhost_on_macos\" must be true or false.";
+    assert_eq!(found, one(3, message));
+}
+
+#[test]
 fn what_is_no_server_is_explained() {
     for wrong in [
         "https://crates.io",

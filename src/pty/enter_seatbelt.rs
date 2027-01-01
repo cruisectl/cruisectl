@@ -38,6 +38,7 @@ impl Plan {
             hosts,
             local_port,
             model,
+            open_localhost,
         } = wanted.network;
         if model.is_some() {
             let why = "a model on this computer can't be reached from it on macOS yet.";
@@ -60,6 +61,9 @@ impl Plan {
         }
         if let Some(port) = local_port {
             rules.open_port(port);
+        }
+        if open_localhost {
+            rules.open_localhost();
         }
         if let Some(git) = &git {
             rules.show(git.folder());

@@ -206,7 +206,7 @@ pub const CLOSED_SOCKETS: &str = "If it was about a Unix socket: the sandbox has
 
 /// The same for a server at `localhost`, which the sandbox of macOS can't tell from others.
 pub const CLOSED_LOCALHOST: &str = "If it was about a server on localhost: the sandbox of macOS \
-    closes it, see \"Servers on your Mac\" in the docs of cruisectl";
+    closes it, see \"localhost_on_macos\" in the docs of cruisectl";
 
 /// The last run of our own tests, or of a setup.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

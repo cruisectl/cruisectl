@@ -144,7 +144,10 @@ You can allow more for each repo:
 path = "~/work/web"
 package_servers = ["registry.npmjs.org"] # for agents that change files, and for tests
 local_port = 5432 # a port of this computer, for tests
+localhost_on_macos = true # only for macOS: opens all servers on your Mac to agents and tests, and theirs to your network
 ```
+
+On Linux, `localhost` in the sandbox is always its own, and the last line changes nothing. [On macOS](macos.md#agents), there is only one, so read there first what that opens.
 
 **Every service that can be reached can still receive data**, a server on this list and also the service of the AI. Whatever an agent or a test can read, such as your code, it could send there, even to the account of somebody else. So name only servers that you trust.
 

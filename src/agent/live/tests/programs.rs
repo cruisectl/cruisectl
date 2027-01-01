@@ -400,6 +400,7 @@ fn open_code_with_a_model_of_this_computer_reaches_nothing_else_and_asks_the_sam
             port: 11434,
             name: "qwen3:8b:local".into(),
         }),
+        open_localhost: false,
     };
     assert_eq!(start.network, expected);
     let with_service = super::start(&super::job(Program::OpenCode), "");

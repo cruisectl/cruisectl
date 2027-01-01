@@ -122,6 +122,7 @@ pub(super) mod tests {
             checks: RepoChecks::Planned,
             prepare: crate::domain::Preparing::default(),
             has_servers: true,
+            opened: None,
             idea: None,
         };
         AgentOffer {

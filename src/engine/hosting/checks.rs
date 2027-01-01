@@ -370,7 +370,7 @@ impl Engine {
             });
             checks.tasks.token()
         };
-        let text = what_runs(&name, of);
+        let text = what_runs(&name, of, cfg!(target_os = "macos"));
         let (engine, login) = (self.clone(), *self.github_logins().borrow());
         let (of_task, at_work) = (host.clone(), self.begin_work());
         tokio::spawn(async move {
@@ -538,7 +538,7 @@ fn repo_of<'a>(config: &'a Config, repo: &str) -> Result<Result<&'a RepoConfig, 
 
 /// Nobody is asked before a run, since all of it is in the user's own settings. So the answer
 /// says what is done with them.
-fn what_runs(name: &str, of: &RepoConfig) -> String {
+fn what_runs(name: &str, of: &RepoConfig, is_macos: bool) -> String {
     let what = match &of.prepare.setup {
         Some(_) => "setup and the tests",
         None => "tests",
@@ -549,13 +549,21 @@ fn what_runs(name: &str, of: &RepoConfig) -> String {
         files => format!(", with your {}", files.join(", ")),
     };
     let name = clean(name);
-    format!("The {what} of {name} run now in the sandbox, on a copy of its main branch{with}.")
+    let opened = if of.network.open_localhost && is_macos {
+        " Others in your network may reach servers that they start, and they reach all servers on \
+         your Mac, because \"localhost_on_macos\" is on for this repo."
+    } else {
+        ""
+    };
+    format!(
+        "The {what} of {name} run now in the sandbox, on a copy of its main branch{with}.{opened}"
+    )
 }
 
 /// All that can change how a run ends. It stays on this computer.
 fn settings_of_run(config: &Config, repo: &RepoConfig) -> String {
     let tools: Vec<&PathBuf> = repo.tools.iter().collect();
-    json!({
+    let mut settings = json!({
         "setup": repo.prepare.setup,
         "setup_minutes": repo.prepare.minutes,
         "copy_files": repo.prepare.files,
@@ -564,8 +572,12 @@ fn settings_of_run(config: &Config, repo: &RepoConfig) -> String {
         "tools": tools,
         "package_servers": repo.network.hosts,
         "local_port": repo.network.local_port,
-    })
-    .to_string()
+    });
+    // Runs that were saved without this line stay as new as they were.
+    if repo.network.open_localhost {
+        settings["localhost_on_macos"] = true.into();
+    }
+    settings.to_string()
 }
 
 /// A run that nobody can compare with now isn't one that says how the repo is.

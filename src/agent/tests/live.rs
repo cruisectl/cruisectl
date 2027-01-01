@@ -91,6 +91,7 @@ async fn an_agent_in_a_terminal_gets_its_task_its_login_and_no_secret() {
 pub(super) async fn gets_its_task_its_login_and_no_secret() {
     let mut stage = Stage::new();
     stage.network.hosts = vec!["packages.example".into()];
+    stage.network.open_localhost = true;
     stage.play_only(
         "env >\"$TMPDIR/env\"; echo \"$*\" >\"$TMPDIR/options\"; pwd >\"$TMPDIR/pwd\"
          cat \"$TMPDIR/cruisectl-task.md\" >\"$TMPDIR/read\"
@@ -112,6 +113,7 @@ pub(super) async fn gets_its_task_its_login_and_no_secret() {
             "packages.example"
         ]
     );
+    assert!(network.open_localhost);
     let (said, ended) = finish(&start(launch).await).await;
 
     assert!(matches!(ended, pty::Ended::Code(0)), "{said}");

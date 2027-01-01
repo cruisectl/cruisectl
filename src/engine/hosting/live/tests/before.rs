@@ -618,10 +618,57 @@ async fn an_agent_does_not_start_with_what_is_taken_out_meanwhile() {
         // Without it, one can start.
         match index {
             0 => {}
-            1 => stage.fake.now().servers.clear(),
+            1 => stage.fake.now().network.hosts.clear(),
             _ => stage.fake.now().tools.clear(),
         }
         stage.start().await;
+    }
+}
+
+/// On a Mac, it would reach all servers there until its end.
+#[tokio::test]
+async fn an_agent_does_not_start_with_a_localhost_that_is_closed_meanwhile() {
+    let stage = Stage::new().await;
+    let line = "localhost_on_macos = true\n";
+    *stage.settings.lock().expect("no panic") = of_repo(line);
+    stage.fake.now().network.open_localhost = true;
+    let start = stage.seen().await;
+    stage.take_out_meanwhile(line);
+
+    let why = failed(stage.begin_with(start).await);
+
+    assert!(why.starts_with("Your settings changed, so"), "{why}");
+}
+
+/// The form can have been open for an hour.
+#[tokio::test]
+async fn whoever_has_not_seen_that_localhost_is_open_sees_the_form_again() {
+    for shares_localhost in [true, false] {
+        let stage = Stage::new().await;
+        stage.fake.share_localhost(shares_localhost);
+        let start = stage.seen().await;
+        *stage.settings.lock().expect("no panic") = of_repo("localhost_on_macos = true\n");
+        stage.fake.now().network.open_localhost = true;
+
+        let answer = stage.begin_with(start).await;
+
+        if !shares_localhost {
+            assert!(matches!(answer, AgentAnswer::Started(_)), "{answer:?}");
+            continue;
+        }
+        let AgentAnswer::Changed(offer) = answer else {
+            panic!("{answer:?}");
+        };
+        let told = offer.repos[0].opened.clone().expect("a warning");
+        assert!(told.starts_with("Others in your network"), "{told}");
+        assert!(told.contains("all servers on your Mac"), "{told}");
+        let answer = stage.begin_with(yes_to(&offer)).await;
+        let AgentAnswer::Started(session) = answer else {
+            panic!("{answer:?}");
+        };
+        let now = stage.snapshot();
+        let notes = now.sessions.iter().find(|one| one.id == session);
+        assert!(!notes.expect("it runs").notes.contains(&told), "said twice");
     }
 }
 
@@ -634,7 +681,7 @@ async fn the_same_servers_written_in_another_way_stop_no_agent() {
     ] {
         let stage = Stage::new().await;
         *stage.settings.lock().expect("no panic") = of("\"registry.npmjs.org\", \"pypi.org\"");
-        stage.fake.now().servers = vec!["registry.npmjs.org".into(), "pypi.org".into()];
+        stage.fake.now().network.hosts = vec!["registry.npmjs.org".into(), "pypi.org".into()];
         let (settings, later) = (stage.settings.clone(), of(later));
         stage.fake.now().meanwhile = Some(Box::new(move || {
             *settings.lock().expect("no panic") = later;
@@ -850,7 +897,7 @@ async fn what_an_agent_gets_comes_from_the_folder_for_its_story() {
     std::fs::create_dir_all(stage.dir.path().join("second")).expect("folder");
     *stage.settings.lock().expect("no panic") =
         format!("{}package_servers = [\"pypi.org\"]\n", two_folders());
-    stage.fake.now().servers = vec!["pypi.org".into()];
+    stage.fake.now().network.hosts = vec!["pypi.org".into()];
     stage.start().await;
 }
 

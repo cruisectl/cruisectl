@@ -243,6 +243,17 @@ impl Rules {
         ));
     }
 
+    /// Lets the program start servers on localhost, and reach all that are there.
+    ///
+    /// macOS only looks at the address of a server when it starts to listen. For it, `localhost`
+    /// also means all addresses at once and the one in the local network, and it takes no
+    /// number instead. So other computers can reach a server that listens there. A rule about
+    /// who asks (`remote`) either closes all servers or changes nothing.
+    pub fn open_localhost(&mut self) {
+        self.line("(allow network-bind network-inbound (local ip \"localhost:*\"))");
+        self.line("(allow network-outbound (remote ip \"localhost:*\"))");
+    }
+
     /// Lets the program use the terminal that it runs in, which [`own_terminal`] names later.
     pub fn open_own_terminal(&mut self) {
         let rule =

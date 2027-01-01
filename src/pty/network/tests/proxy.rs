@@ -35,6 +35,7 @@ impl Proxy {
                 hosts: vec![HOST.into()],
                 local_port: None,
                 model: None,
+                open_localhost: false,
             },
             outside,
             refusals: refusals.clone(),

@@ -237,6 +237,7 @@ impl Office {
             only_here: false,
             prepare: Preparing::default(),
             setup: None,
+            opened: None,
         }
     }
 

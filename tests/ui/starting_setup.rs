@@ -360,3 +360,20 @@ fn the_user_hears_that_the_setup_changed() {
     );
     assert!(text.contains("npm install"), "{text}");
 }
+
+#[test]
+fn the_user_hears_that_the_settings_open_something_by_now() {
+    let (mut ui, ask) = sent();
+    let mut now = with_setup(preparing());
+    now.repos[0].opened = Some("Others in your network may reach it.".into());
+    answer(&mut ui, ask, AgentAnswer::Changed(Box::new(now)));
+    let text = words(&ui);
+    assert!(
+        text.contains("because what your settings open changed"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Others in your network may reach it."),
+        "{text}"
+    );
+}

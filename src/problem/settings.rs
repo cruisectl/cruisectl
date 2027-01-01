@@ -343,11 +343,13 @@ fn about_repo(repo: &RepoConfig) -> Words {
         review_column,
         most_lines,
         templates,
-        network: Network {
-            hosts,
-            local_port,
-            model,
-        },
+        network:
+            Network {
+                hosts,
+                local_port,
+                model,
+                open_localhost,
+            },
         tools,
         prepare: Prepare {
             setup,
@@ -379,6 +381,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (rules_after.is_some(), "looks for rules by itself"),
         (local_port.is_some(), "a port"),
         (model.is_some(), "a local model"),
+        (*open_localhost, "localhost is open on macOS"),
         (memory_gb.is_some(), "a limit for the memory"),
     ];
     all.extend(
