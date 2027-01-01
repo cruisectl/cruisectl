@@ -367,8 +367,8 @@ impl AgentPart<'_> {
         starting(self.around.front)
     }
 
-    /// Asks what the chosen repo lacks. The engine answers only the last question, so no other
-    /// one counts after that.
+    /// Asks what the chosen repo lacks. The engine answers only the last question, so
+    /// whoever calls this gives up the others with `App::lose_other_looks`.
     pub fn ask_for_gaps(&mut self, now: Timestamp) -> Option<Effect> {
         let ask = self.around.front.last_ask + 1;
         let starting = self.starting()?;
