@@ -43,7 +43,7 @@ impl App {
     /// The same key again stops it.
     fn look_for_rules(&mut self, repo: String) -> Vec<Effect> {
         if let Some(id) = self.rules_under_way(&repo) {
-            return self.stop_ai(id);
+            return self.story_part().stop_ai(id);
         }
         let (id, agreed) = (Uuid::new_v4(), None);
         let account = self.account();
@@ -51,7 +51,8 @@ impl App {
     }
 
     fn rules_under_way(&self, of: &str) -> Option<Uuid> {
-        self.request_under_way(|wanted| match wanted {
+        let ai = &self.new_stories.ai;
+        ai.under_way(self.snapshot.as_ref(), |wanted| match wanted {
             AiRequest::Rules { id, repo, .. } if repo == of => Some(*id),
             _ => None,
         })
@@ -70,7 +71,7 @@ impl App {
                 (AiRequest::TakeBackRule { repo, rule }, where_to)
             }
         };
-        let effects = self.ask_about_said(at, request, "The rule");
+        let effects = self.story_part().ask_about_said(at, request, "The rule");
         if let Some(text) = where_to.filter(|_| !effects.is_empty()) {
             let text = self.with_keys(text.into());
             self.front.messages.inform(&text);

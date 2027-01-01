@@ -111,7 +111,8 @@ impl App {
 
     pub(super) fn report(&mut self) -> ReportPart<'_> {
         let is_open = self.open_report().is_some();
-        let under_way = self.request_under_way(|wanted| match wanted {
+        let ai = &self.new_stories.ai;
+        let under_way = ai.under_way(self.snapshot.as_ref(), |wanted| match wanted {
             AiRequest::Report { id, .. } => Some(*id),
             _ => None,
         });

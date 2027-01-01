@@ -324,11 +324,12 @@ impl App {
                 if let Some(ItemRef::Story(key)) = &item
                     && let Some(key) = off_the_board(key)
                 {
-                    return self.edit_story(&key);
+                    return self.story_part().edit_story(&key);
                 }
                 if let Some(story) = item.as_ref().and_then(|item| unsaved_in(item, snapshot)) {
                     let story = story.clone();
-                    return self.open_unsaved(&story);
+                    let subject = self.subject();
+                    return self.story_part().open_unsaved(&story, subject);
                 }
                 if let Some(item) = item {
                     match Detail::open(&item, snapshot) {

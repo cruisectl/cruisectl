@@ -4,39 +4,41 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::ai::writes;
-use super::{App, Dialog, Effect, ON_ITS_WAY, WAITING, What};
+use super::{Dialog, Effect, ON_ITS_WAY, StoryPart, WAITING, What};
 use crate::domain::{AiRequest, StoryRequest, StoryService, Unsaved, UnsavedStage};
 use crate::ui::app::menu::Menu;
+use crate::ui::app::subject::Subject;
 use crate::ui::hits::{StoryStep, Target};
 use crate::ui::text::clean;
 
-impl App {
-    /// Goes on with a story that isn't in Jira, or says how it is.
-    pub(in crate::ui::app) fn open_unsaved(&mut self, story: &Unsaved) -> Vec<Effect> {
+impl StoryPart<'_> {
+    /// Goes on with a story that isn't in Jira, or says how it is. `subject` is what a menu
+    /// about it is for.
+    pub fn open_unsaved(&mut self, story: &Unsaved, subject: Subject) -> Vec<Effect> {
         let id = story.id;
         let text = match &story.stage {
             UnsavedStage::Writing | UnsavedStage::Refused(_) | UnsavedStage::AiStopped(_) => {
                 return self.open_form(StoryRequest::Open { id }, true, story.name());
             }
-            UnsavedStage::Saving => self.says(ON_ITS_WAY),
+            UnsavedStage::Saving => self.around.says(ON_ITS_WAY),
             UnsavedStage::Created(key) => {
                 format!("{key} was created. The board has it soon.")
             }
             UnsavedStage::NotFound | UnsavedStage::AiWrites(_) => {
-                self.offer_steps(story);
+                self.offer_steps(story, subject);
                 return Vec::new();
             }
             UnsavedStage::Unclear => {
-                self.offer_steps(story);
-                search(story, self.drawn_at.get(), self.service())
+                self.offer_steps(story, subject);
+                search(story, self.around.drawn_at, self.around.service())
             }
         };
-        self.front.messages.inform(&text);
+        self.around.front.messages.inform(&text);
         Vec::new()
     }
 
     /// Only the user may decide to send a story twice.
-    fn offer_steps(&mut self, story: &Unsaved) {
+    fn offer_steps(&mut self, story: &Unsaved, subject: Subject) {
         let again = ("Look for it again", StoryStep::LookAgain);
         let steps = match story.stage {
             UnsavedStage::NotFound => vec![
@@ -50,14 +52,14 @@ impl App {
         let entry = |(text, step): (&str, _)| (text.to_string(), Target::Unsaved(story.id, step));
         let entries = steps.into_iter().map(entry).collect();
         let title = match story.stage {
-            UnsavedStage::NotFound => self.says("Jira doesn't show this story"),
-            _ => writes(story).unwrap_or_else(|| self.says("Jira's answer got lost")),
+            UnsavedStage::NotFound => self.around.says("Jira doesn't show this story"),
+            _ => writes(story).unwrap_or_else(|| self.around.says("Jira's answer got lost")),
         };
-        let menu = Menu::new(&title, entries, self.subject());
-        self.front.dialogs.extend(menu.map(Dialog::Menu));
+        let menu = Menu::new(&title, entries, subject);
+        self.around.front.dialogs.extend(menu.map(Dialog::Menu));
     }
 
-    pub(in crate::ui::app) fn on_step(&mut self, id: Uuid, step: StoryStep) -> Vec<Effect> {
+    pub fn on_step(&mut self, id: Uuid, step: StoryStep) -> Vec<Effect> {
         let request = match step {
             StoryStep::LookAgain => StoryRequest::LookAgain { id },
             StoryStep::StopAi => StoryRequest::Ai(AiRequest::Stop { id }),
@@ -96,47 +98,48 @@ impl App {
         request: StoryRequest,
         what: What,
     ) -> Vec<Effect> {
-        let story = self.snapshot.iter().flat_map(|s| &s.unsaved);
+        let story = self.around.snapshot.iter().flat_map(|s| &s.unsaved);
         let mut name = story.filter(|story| story.id == id).map(Unsaved::name);
         let name = name.next().unwrap_or("The story").to_string();
         self.ask_about_story(request, &name, what)
     }
 
     /// `name` is how the user knows the story.
-    pub(in crate::ui::app) fn ask_about_story(
+    pub fn ask_about_story(
         &mut self,
         request: StoryRequest,
         name: &str,
         what: What,
     ) -> Vec<Effect> {
-        if !self.front.finds_engine() {
+        if !self.around.front.finds_engine() {
             return Vec::new();
         }
-        self.front.messages.inform(WAITING);
-        let account = self.account();
+        self.around.front.messages.inform(WAITING);
+        let account = self.around.account();
         vec![self.ask(account, request, what, name)]
     }
 
     /// Says once that there are more drafts than the user sees.
-    pub(in crate::ui::app) fn tell_elsewhere(&mut self) {
-        let known = self.snapshot.as_ref().filter(|s| s.account.is_some());
+    pub fn tell_elsewhere(&mut self) {
+        let known = self.around.snapshot.filter(|s| s.account.is_some());
         let count = known.map_or(0, |s| s.elsewhere);
-        if count > self.elsewhere {
+        if count > self.mine.elsewhere {
             let text = match count {
                 1 => "1 draft of a new story waits for another account or board.".to_string(),
                 _ => format!("{count} drafts of new stories wait for another account or board."),
             };
-            self.front.messages.inform(&text);
+            self.around.front.messages.inform(&text);
         }
-        self.elsewhere = self.elsewhere.max(count);
+        self.mine.elsewhere = self.mine.elsewhere.max(count);
     }
 
     /// The form goes once its card is on its way to Jira.
-    pub(in crate::ui::app) fn follow_unsaved(&mut self) {
+    pub fn follow_unsaved(&mut self) {
         let saving = |story: &&Unsaved| story.stage == UnsavedStage::Saving;
-        let unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
+        let unsaved = self.around.snapshot.iter().flat_map(|s| &s.unsaved);
         let saving: Vec<Uuid> = unsaved.filter(saving).map(|story| story.id).collect();
         let sends: Vec<u64> = self
+            .mine
             .asked
             .iter()
             .filter(|asked| asked.what == What::Send)

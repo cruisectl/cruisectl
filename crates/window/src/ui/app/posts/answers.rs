@@ -11,7 +11,6 @@ use super::{
 use crate::domain::{PostAnswer, PostKind, PostNotice, PostPage};
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::kept::{end_saving, rest_of_post, say_kept, say_unknown_save};
-use crate::ui::app::new_story;
 use crate::ui::app::questions::ToShow;
 
 const UNKNOWN: &str = "It's unclear whether Jira has your comment. cruisectl looks for it once \
@@ -28,7 +27,7 @@ impl App {
             // Also after a failure: Jira can have it.
             self.read_changed(Some(&key));
         }
-        let is_saving_story = self.asked.iter().any(new_story::Asked::is_saving);
+        let is_saving_story = self.new_stories.is_saving();
         let mut hours = ReportHours::of(&mut self.pages, &self.looks);
         let mut around = around!(self);
         self.posts

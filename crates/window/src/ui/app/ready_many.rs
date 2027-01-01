@@ -1,6 +1,8 @@
 //! `:ready` for the selected stories and `:ready sprint`. Only stories that nobody has
 //! started are checked, and never a whole backlog.
 
+use uuid::Uuid;
+
 use super::new_story::What;
 use super::{App, Effect};
 use crate::domain::{
@@ -38,13 +40,14 @@ impl App {
     /// Ends the checks of every window.
     pub(super) fn stop_checks(&mut self) -> Vec<Effect> {
         let stop = StoryRequest::Ai(AiRequest::StopChecks);
-        self.ask_about_story(stop, "The checks", What::Other)
+        self.story_part()
+            .ask_about_story(stop, "The checks", What::Other)
     }
 
     /// For the menu of a right click.
     pub(super) fn entries_for_several(&self) -> Vec<(String, Target)> {
         let entry = |cmd, text: &str| (text.to_string(), Target::Cmd(Cmd::Ready(cmd)));
-        if self.checks_many() {
+        if self.new_stories.ai.checks_many(self.snapshot.as_ref()) {
             return vec![entry(ReadyCmd::Stop, STOP_ALL)];
         }
         let subject = self.subject();
@@ -87,11 +90,14 @@ impl App {
     }
 
     fn check_unless_busy(&mut self, of: ManyStories) -> Vec<Effect> {
-        if self.checks_many() {
+        if self.new_stories.ai.checks_many(self.snapshot.as_ref()) {
             self.front.messages.inform(AT_WORK);
             return Vec::new();
         }
-        self.check_many(of)
+        // The engine asks before it starts, and names the number of checks.
+        let id = Uuid::new_v4();
+        let account = self.account();
+        self.send_to_ai(account, AiRequest::CountChecks { id, of })
     }
 }
 

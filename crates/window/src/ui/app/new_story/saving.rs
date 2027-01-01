@@ -4,7 +4,7 @@
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::{App, Effect, Engine, What, Writing, Yes};
+use super::{App, Effect, Engine, StoryPart, What, Writing, Yes};
 use crate::domain::{FoundText, KnownText, StoryRequest, Typing, start_of};
 use crate::story_draft::{EditedText, EditorFile};
 use crate::ui::app::kept;
@@ -86,9 +86,17 @@ impl Writing {
 }
 
 impl App {
+    /// What became of the text of a new story or of a comment in the user's editor.
+    pub fn on_edited(&mut self, edited: Edited) {
+        self.redraws += 1;
+        self.story_part().on_edited(edited);
+    }
+}
+
+impl StoryPart<'_> {
     /// Saves what is new, if nothing is on its way and the last time is long
     /// enough ago.
-    pub(in crate::ui::app) fn keep_story(&mut self, now: Timestamp) -> Option<Effect> {
+    pub fn keep(&mut self, now: Timestamp) -> Option<Effect> {
         let writing = self.writing()?;
         let is_soon = writing.kept_at.is_some_and(|at| kept::is_soon(at, now));
         if writing.keeping.is_some() || writing.waits_for.is_some() || is_soon {
@@ -102,9 +110,9 @@ impl App {
     }
 
     /// Saves what is new at once. The engine does one after the other.
-    pub(in crate::ui::app) fn keep_now(&mut self) -> Option<Effect> {
+    pub fn keep_now(&mut self) -> Option<Effect> {
         let is_dirty = self.writing().is_some_and(|writing| writing.is_dirty);
-        if !is_dirty || self.front.engine != Engine::Connected {
+        if !is_dirty || self.around.front.engine != Engine::Connected {
             return None;
         }
         let (account, id, input) = self.typed()?;
@@ -114,7 +122,7 @@ impl App {
         let name = self.edited_key().unwrap_or(title);
         let request = StoryRequest::Keep { id, typing, input };
         let effect = self.ask(account, request, What::Keep, &name);
-        let ask = self.front.last_ask;
+        let ask = self.around.front.last_ask;
         let writing = self.writing()?;
         writing.is_dirty = false;
         writing.keeping = Some(Keeping { ask, version });
@@ -123,7 +131,7 @@ impl App {
     }
 
     pub(super) fn send_story(&mut self, confirmed: bool) -> Vec<Effect> {
-        let is_connected = self.front.engine == Engine::Connected;
+        let is_connected = self.around.front.engine == Engine::Connected;
         let Some(form) = self.writing().and_then(|writing| writing.form.as_mut()) else {
             return Vec::new();
         };
@@ -153,7 +161,7 @@ impl App {
             confirmed,
         };
         let effect = self.ask(account, request, What::Send, &name);
-        let ask = self.front.last_ask;
+        let ask = self.around.front.last_ask;
         if let Some(writing) = self.writing() {
             writing.waits_for = Some(ask);
             writing.note_sent(ask);
@@ -184,9 +192,8 @@ impl App {
     }
 
     /// What became of the text in the user's editor.
-    pub fn on_edited(&mut self, edited: Edited) {
-        self.redraws += 1;
-        let Some(edited) = on_edited_post(edited, &mut self.front) else {
+    fn on_edited(&mut self, edited: Edited) {
+        let Some(edited) = on_edited_post(edited, self.around.front) else {
             return;
         };
         let Some(writing) = self.writing() else {

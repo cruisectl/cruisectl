@@ -410,7 +410,11 @@ impl App {
         let area = self.draw_typing_to(frame, area, &self.typing_hints());
         let room = usize::from(area.width);
         let hints = self.hints();
-        let work = self.ai_at_work().filter(|_| view.is_some());
+        let work = self
+            .new_stories
+            .ai
+            .at_work(self.snapshot.as_ref())
+            .filter(|_| view.is_some());
         let age = view.map(header::age);
         let (work, age, has_to_stay) = match (work, age) {
             // Nobody may take old data for new, so that counts more if there is no room for

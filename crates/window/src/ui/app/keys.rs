@@ -251,7 +251,8 @@ impl App {
             Some(Dialog::Typed(typed)) => typed.on_paste(text),
             Some(Dialog::All(all)) => all.on_paste(text),
             Some(Dialog::Story(_)) => {
-                self.on_form(|form| form.on_paste(text));
+                let next = self.story_part().on_form(|form| form.on_paste(text));
+                self.go_on_with_story(next);
             }
             Some(Dialog::Post(_)) => {
                 self.on_sheet(|sheet| sheet.on_paste(text));
