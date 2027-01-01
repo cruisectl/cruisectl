@@ -171,7 +171,8 @@ fn only_tests_turn_on_what_is_for_tests() {
     assert!(uses > 0, "the feature has another name now");
 }
 
-/// Jira, GitHub and programs in a terminal hear the version of the crate that talks to them.
+/// Jira, GitHub and programs in a terminal hear the version of the crate that talks to them,
+/// and the window compares its own with that of the engine.
 #[test]
 fn all_crates_have_the_version_of_the_program() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
