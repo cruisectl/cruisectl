@@ -161,6 +161,7 @@ fn all_texts_of_a_library_are_found() {
         "license-mit",
         "src/spin/LICENSE",
         "LICENSES/MIT.txt",
+        ".licenses/first/NAME",
     ] {
         world.text("one", name, &format!("Text of {name}.\n"));
     }
@@ -174,6 +175,7 @@ fn all_texts_of_a_library_are_found() {
         "license-mit",
         "src/spin/LICENSE",
         "LICENSES/MIT.txt",
+        ".licenses/first/NAME",
     ] {
         assert!(
             found.contains(&format!("Text of {name}.")),

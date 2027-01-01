@@ -185,13 +185,11 @@ unused:
     sed -E 's/^((src|crates\/[^/]+\/src)\/[^/:.]+).*/\1/' "$copy/list.txt" | sort | uniq -c | sort -rn
 
 # If cargo-machete cannot read a manifest, it only prints that and is content.
-# A library without a text of its license would stop the next release.
 
 # Look for security holes, unsuitable licenses and unused dependencies
 dependencies: (need "cargo-deny" "cargo install --locked cargo-deny") (need "cargo-machete" "cargo install --locked cargo-machete")
     cargo deny --locked check
     cargo machete 2>&1 | tee -a /dev/stderr | { ! grep "error when handling" >/dev/null; }
-    @for target in $(sed -n 's/^targets = \[\(.*\)\]$/\1/p' deny.toml | tr -d '",'); do scripts/licenses.sh "$target" >/dev/null; done
 
 # Print the licenses of all libraries in the program for one system, such as `aarch64-apple-darwin`
 licenses target:

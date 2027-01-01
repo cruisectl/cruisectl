@@ -32,7 +32,7 @@ while IFS='|' read -r library license; do
     folder=$(grep "/${library/ /-}\$" "$work/folders") || fail "Where is the code of $library?"
     (cd "$folder" && find . -type f \
         \( -iname 'licen[cs]e*' -o -iname 'copying*' -o -iname 'copyright*' \
-        -o -iname 'notice*' -o -iname 'unlicense*' -o -ipath '*/licenses/*' \) \
+        -o -iname 'notice*' -o -iname 'unlicense*' -o -ipath '*licen[cs]es/*' \) \
         ! -name '*.rs' ! -name '*.py' ! -name '*.pl' ! -name '*.go' | sed 's/^\.\///' | sort) >"$work/files"
     if [ -s "$work/files" ]; then
         while read -r file; do
