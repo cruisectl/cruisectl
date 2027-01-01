@@ -54,21 +54,29 @@ impl Office {
         }
     }
 
-    async fn ask(&self, request: StoryRequest) -> StoryAnswer {
+    async fn ask_in(&self, window: Uuid, request: StoryRequest) -> StoryAnswer {
         let account = self.account.clone();
-        self.engine.story(self.window, account, request).await
+        self.engine.story(window, account, request).await
     }
 
-    async fn open(&self) -> StoryPage {
+    async fn open_in(&self, window: Uuid) -> StoryPage {
         let key = StoryKey("PAY-1".into());
-        match self.ask(StoryRequest::Edit { key }).await {
+        match self.ask_in(window, StoryRequest::Edit { key }).await {
             StoryAnswer::Page(page) => *page,
             other => panic!("a page, not {other:?}"),
         }
     }
 
+    async fn open(&self) -> StoryPage {
+        self.open_in(self.window).await
+    }
+
     async fn send(&self, page: &StoryPage) -> StoryAnswer {
-        self.ask(StoryRequest::Send {
+        self.send_in(self.window, page).await
+    }
+
+    async fn send_in(&self, window: Uuid, page: &StoryPage) -> StoryAnswer {
+        let request = StoryRequest::Send {
             id: page.id,
             typing: Typing {
                 seen: vec![page.version],
@@ -80,8 +88,8 @@ impl Office {
             input: page.input.clone(),
             agreed: false,
             confirmed: false,
-        })
-        .await
+        };
+        self.ask_in(window, request).await
     }
 
     fn field(&self, id: &str) -> Value {
@@ -128,6 +136,61 @@ async fn an_edited_story_reaches_jira_beside_the_text_of_a_colleague() {
     assert_eq!(office.field(TITLE), "A new title");
     assert_eq!(office.texts(), ["One of mine", "Two", "Three of Lena"]);
     assert_eq!(office.world.logins(), 1);
+}
+
+/// Both forms were open before anything was saved.
+#[tokio::test]
+async fn two_windows_that_save_the_same_story_lose_nothing() {
+    for is_at_once in [true, false] {
+        let office = Office::new().await;
+        let (one, two) = (office.window, Uuid::new_v4());
+        let (mut title, mut text) = (office.open_in(one).await, office.open_in(two).await);
+        title.input.title = "A new title".into();
+        text.input.text = "One of mine\n\nTwo".into();
+
+        let (title, text) = (office.send_in(one, &title), office.send_in(two, &text));
+        let answers = if is_at_once {
+            tokio::join!(title, text)
+        } else {
+            (title.await, text.await)
+        };
+
+        assert!(
+            matches!(answers, (StoryAnswer::Done(_), StoryAnswer::Done(_))),
+            "{answers:?}"
+        );
+        assert_eq!(office.field(TITLE), "A new title");
+        assert_eq!(office.texts(), ["One of mine", "Two"]);
+        assert_eq!((office.changes(), office.world.logins()), (2, 1));
+    }
+}
+
+/// It depends on the moment whether the later one is asked or hears what it replaced.
+#[tokio::test]
+async fn of_two_titles_that_are_saved_at_once_none_is_lost_without_a_word() {
+    let office = Office::new().await;
+    let (one, two) = (office.window, Uuid::new_v4());
+    let (mut first, mut second) = (office.open_in(one).await, office.open_in(two).await);
+    first.input.title = "First".into();
+    second.input.title = "Second".into();
+
+    let answers = tokio::join!(office.send_in(one, &first), office.send_in(two, &second));
+
+    let (earlier, later, told) = match answers {
+        (StoryAnswer::Done(_), told) => ("First", "Second", told),
+        (told, StoryAnswer::Done(_)) => ("Second", "First", told),
+        other => panic!("one is saved, not {other:?}"),
+    };
+    let (text, title, changes) = match told {
+        StoryAnswer::NeedsConfirmation(question) => (question, earlier, 1),
+        StoryAnswer::Replaced(notice) => (notice.text, later, 2),
+        other => panic!("the other title is named, not {other:?}"),
+    };
+    assert!(text.contains(earlier), "{text}");
+    assert_eq!(
+        (office.field(TITLE), office.changes()),
+        (json!(title), changes)
+    );
 }
 
 #[tokio::test]

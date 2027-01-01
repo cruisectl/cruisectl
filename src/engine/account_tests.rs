@@ -29,9 +29,9 @@ const MYSELF: &str = "/rest/api/3/myself";
 const TOKEN: &str = "made-up-token";
 const JIRA: &str = "[jira]\nsite = \"example.atlassian.net\"\nemail = \"alex@example.com\"\n";
 
-struct World {
+pub(in crate::engine) struct World {
     folder: TempDir,
-    fake: Arc<Fake>,
+    pub(in crate::engine) fake: Arc<Fake>,
     store: Arc<MemoryStore>,
     env: Arc<Mutex<Option<&'static str>>>,
     hidden: Hidden,
@@ -43,7 +43,7 @@ struct World {
 
 impl World {
     /// Everything that a connection needs is there.
-    fn new() -> Self {
+    pub(in crate::engine) fn new() -> Self {
         Self::after([])
     }
 
@@ -94,7 +94,7 @@ impl World {
         saved.expect("should save");
     }
 
-    fn account(&self) -> Account {
+    pub(in crate::engine) fn account(&self) -> Account {
         self.account_with(self.store.clone())
     }
 
@@ -120,7 +120,7 @@ impl World {
     }
 
     /// How often someone tried to log in.
-    fn logins(&self) -> usize {
+    pub(in crate::engine) fn logins(&self) -> usize {
         let seen = self.fake.seen();
         seen.iter().filter(|x| x.url.path() == MYSELF).count()
     }
