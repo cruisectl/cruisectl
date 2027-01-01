@@ -12,6 +12,7 @@ mod privacy;
 mod processes;
 mod programs;
 mod services;
+mod settings;
 mod status;
 
 use serde_json::{Value, json};

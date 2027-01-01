@@ -28,9 +28,10 @@ use crate::domain::work::{
 };
 use crate::domain::{
     Fingerprint, LeftOut, Readiness, ReadyAnswer, ReadyBy, ReadyRecord, StoryDetails,
+    readiness_without_ai,
 };
 use crate::engine::create::projects_beside;
-use crate::ready::{left_out, read_answer, ready_job, rules};
+use crate::ready::{left_out, read_answer, ready_job};
 use crate::store::{SavedReady, SavedWork};
 
 /// What the job of a story alone doesn't tell. Nothing of a story may ever get in here.
@@ -265,7 +266,7 @@ impl Words {
         if let Some(mine) = kept.filter(|kept| kept.by == ReadyBy::Me) {
             return Some(mine.answer.clone());
         }
-        match rules(story) {
+        match readiness_without_ai(story) {
             Some(Readiness::Unknown) => Some(ReadyAnswer::default()),
             Some(readiness) => {
                 let found = ReadyRecord::by_rules(print.clone(), readiness, self.clock.now())

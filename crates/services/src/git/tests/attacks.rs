@@ -7,7 +7,7 @@ use std::path::Path;
 
 use jiff::Timestamp;
 
-use super::traps::{HOOKS, SETTINGS, Trapped};
+use super::trapped::{HOOKS, SETTINGS, Trapped};
 use super::world::{BRANCH, World, has_sandbox};
 use crate::git::inside::{Bubblewrap, Inside, View};
 use crate::git::stand_in::StandIn;

@@ -10,7 +10,7 @@
 //! 2. If the saved [`ReadyRecord`](crate::domain::ReadyRecord) is the user's own
 //!    word, about this fingerprint, and doesn't say `Unknown`, that is the
 //!    answer.
-//! 3. Ask [`rules`], also if there is an older answer of theirs: they cost
+//! 3. Ask [`readiness_without_ai`](crate::domain::readiness_without_ai), also if there is an older answer of theirs: they cost
 //!    nothing, and a new version may know more. `Unknown` means that the
 //!    comments could not be read, so read the story again later.
 //! 4. If the saved record is an AI's, about this fingerprint, and doesn't say
@@ -23,18 +23,9 @@
 
 mod answer;
 mod job;
-mod rules;
 
 #[cfg(test)]
 mod tests;
 
-use crate::clean::clean;
-
 pub use answer::{BadAnswer, read_answer};
 pub use job::{left_out, ready_job};
-pub use rules::rules;
-
-/// Whether there is no word in it, but perhaps signs that nobody can see.
-fn is_blank(text: &str) -> bool {
-    !clean(text).contains(char::is_alphanumeric)
-}

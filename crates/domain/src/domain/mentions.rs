@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use crate::domain::{StoryKey, leading_number};
+use super::{StoryKey, leading_number};
 
 #[cfg(test)]
 mod tests;
@@ -10,11 +10,11 @@ mod tests;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mention {
     pub key: StoryKey,
-    pub place: Place,
+    pub place: MentionPlace,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Place {
+pub enum MentionPlace {
     Branch,
     Title,
     Body,
@@ -24,9 +24,9 @@ pub enum Place {
 /// looks like one too: only the caller knows which projects exist.
 pub fn mentions(branch: &str, title: &str, body: &str) -> Vec<Mention> {
     [
-        (Place::Branch, branch),
-        (Place::Title, title),
-        (Place::Body, body),
+        (MentionPlace::Branch, branch),
+        (MentionPlace::Title, title),
+        (MentionPlace::Body, body),
     ]
     .into_iter()
     .flat_map(|(place, text)| {

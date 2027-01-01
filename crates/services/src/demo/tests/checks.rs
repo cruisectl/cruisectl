@@ -5,9 +5,9 @@ use tokio_util::sync::CancellationToken;
 use super::*;
 use crate::ai::{Answer, Choice, Program};
 use crate::demo::programs;
-use crate::domain::Readiness;
 use crate::domain::pr_text::KnownLogins;
-use crate::ready::{read_answer, ready_job, rules};
+use crate::domain::{Readiness, readiness_without_ai};
+use crate::ready::{read_answer, ready_job};
 
 #[tokio::test(start_paused = true)]
 async fn some_stories_are_ready_and_others_have_questions() {
@@ -24,7 +24,7 @@ async fn some_stories_are_ready_and_others_have_questions() {
     for story in jira(&ports).await.stories {
         let details = ports.jira.details(&story.key, None).await;
         let details = details.expect("a story of the demo");
-        if rules(&details).is_some() {
+        if readiness_without_ai(&details).is_some() {
             continue;
         }
         let job = ready_job(&details, None, &KnownLogins::none());

@@ -8,7 +8,6 @@ use serde::Deserialize;
 
 use super::answer::{Denied, Missing};
 use super::error::Failed;
-use super::mentions::mentions;
 use super::named_issues::{CLOSES, ClosedIssue, PrTexts, issues};
 use super::one::Full;
 use super::rules::Rules;
@@ -17,7 +16,7 @@ use crate::domain::{
     AiReview, Check, Cleanliness, Evidence, Gap, Link, MORE_CHECKS, MergeBlock, MergeFacts,
     MergeQueue, MergeState, MergeStatus, Need, Person, Pr, PrId, PrIssues, PrState, RepoRight,
     Review, ReviewDecision, Sha, StoryKey, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, Verdict,
-    cleanliness, is_copilot, merge_state, plain_login,
+    cleanliness, is_copilot, mentions, merge_state, plain_login,
 };
 use checks::{Checks, Commits};
 

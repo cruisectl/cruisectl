@@ -1,3 +1,5 @@
+mod without_ai;
+
 use super::*;
 use crate::domain::fixtures::{at, story};
 use crate::domain::{

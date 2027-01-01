@@ -25,6 +25,7 @@ mod results;
 mod run;
 #[cfg(target_os = "macos")]
 mod seatbelt;
+mod submodules;
 #[cfg(not(target_os = "macos"))]
 mod test_run;
 

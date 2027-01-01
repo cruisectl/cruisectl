@@ -8,8 +8,7 @@ use super::criteria_remark_cases::remarks;
 use super::criteria_scope_cases::{SCENARIO, code, table};
 use super::{doc, node, para};
 use crate::adf::{criteria, read};
-use crate::domain::{Readiness, StoryDetails, samples};
-use crate::ready::rules;
+use crate::domain::{Readiness, StoryDetails, readiness_without_ai, samples};
 
 /// What the rules say about a story with this description, or nothing if an AI
 /// has to judge it.
@@ -21,7 +20,7 @@ pub(super) fn said(content: &[Value]) -> String {
         comments_problem: None,
         ..samples::details()
     };
-    match rules(&details) {
+    match readiness_without_ai(&details) {
         Some(Readiness::Unclear(why)) => why,
         None => String::new(),
         other => panic!("{other:?}"),

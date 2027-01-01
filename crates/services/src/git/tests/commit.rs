@@ -7,7 +7,7 @@ use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 
 use super::story::{Story, WHO, has_marks};
-use super::traps::{SETTINGS, Trapped};
+use super::trapped::{SETTINGS, Trapped};
 use super::world::has_sandbox;
 use crate::git::{AgreedFiles, Commit, GitError, Refused};
 
@@ -296,7 +296,7 @@ async fn no_program_runs_for_a_commit_or_a_merge() {
         let config = story.path(".git/config");
         let old = fs::read_to_string(&config).expect("read");
         fs::write(&config, format!("{old}\n{filled}\n")).expect("write");
-        for hook in super::traps::HOOKS {
+        for hook in super::trapped::HOOKS {
             fs::create_dir_all(story.path(".git/hooks")).expect("folder");
             fs::copy(&trap, story.path(".git/hooks").join(hook)).expect("copy");
         }

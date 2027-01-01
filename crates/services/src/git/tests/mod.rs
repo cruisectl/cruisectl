@@ -1,6 +1,6 @@
 //! Real Git in temporary folders, with a bare repo as the remote.
 
-use super::world;
+use super::{trapped, world};
 
 mod address;
 mod agent;
@@ -17,7 +17,6 @@ mod create;
 mod doubts;
 mod dropped;
 mod ends;
-mod engine_sandbox;
 mod entries;
 mod exact;
 mod exact_files;

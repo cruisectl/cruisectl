@@ -1,14 +1,15 @@
-//! An agent in the sandbox that the program really starts it in.
+//! An agent in a work folder with submodules, in the sandbox that the program really starts it in.
 
 use std::fs;
 use std::time::Duration;
 
 use tokio::time::timeout;
 
-use super::plain::{move_submodules, trapped_repo, use_plain_git, with_submodule, with_submodules};
-use super::traps::Trapped;
-use super::world::{World, environment, has_sandbox};
 use crate::agent::AgentPlace;
+use crate::git::trapped::{
+    Trapped, move_submodules, trapped_repo, use_plain_git, with_submodule, with_submodules,
+};
+use crate::git::world::{World, environment, has_sandbox};
 use crate::git::{AgentGit, Imported, WorkFolder};
 use crate::pty::{Access, Ended, Launch, Network, Size, start};
 

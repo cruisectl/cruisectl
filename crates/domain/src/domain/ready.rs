@@ -13,8 +13,10 @@ use crate::clean::clean;
 mod mark;
 #[cfg(test)]
 mod tests;
+mod without_ai;
 
 pub use mark::{Holds, StoryMark};
+pub use without_ai::readiness_without_ai;
 
 /// Changes with what is hashed. All saved answers become old then.
 const FORM: &str = "story 1";

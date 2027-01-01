@@ -2,7 +2,7 @@
 
 use std::slice;
 
-use super::is_blank;
+use crate::clean::clean;
 use crate::domain::{
     Block, Readiness, StoryDetails, has_definition_of_done, plain, plain_line, read_criteria,
 };
@@ -22,7 +22,7 @@ const MOST_NAMES: usize = 3;
 
 /// `Unknown` if the comments could not be read, since an answer may be among
 /// them; `comments_problem` says why. `None` means that an AI has to judge.
-pub fn rules(details: &StoryDetails) -> Option<Readiness> {
+pub fn readiness_without_ai(details: &StoryDetails) -> Option<Readiness> {
     let unclear = |why: &str| Some(Readiness::Unclear(why.into()));
     if is_blank(&details.title) {
         return unclear(NO_TITLE);
@@ -92,4 +92,9 @@ fn has_text(blocks: &[Block]) -> bool {
         }
         other => !is_blank(&plain(slice::from_ref(other))),
     })
+}
+
+/// Whether there is no word in it, but perhaps signs that nobody can see.
+fn is_blank(text: &str) -> bool {
+    !clean(text).contains(char::is_alphanumeric)
 }

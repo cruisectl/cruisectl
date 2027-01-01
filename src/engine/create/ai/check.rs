@@ -16,12 +16,12 @@ use crate::ai::{AiError, Answer, Choice};
 use crate::clean::clean;
 use crate::domain::{
     Actor, AiTarget, Fingerprint, Readiness, ReadyBy, ReadyRecord, StoryAnswer, StoryDetails,
-    StoryKey, StoryRequest, StoryService, quoted,
+    StoryKey, StoryRequest, StoryService, quoted, readiness_without_ai,
 };
 use crate::engine::text::Label;
 use crate::engine::works::number_of_save;
 use crate::ports::PortError;
-use crate::ready::{left_out, read_answer, ready_job, rules};
+use crate::ready::{left_out, read_answer, ready_job};
 use crate::store::SavedReady;
 
 const NO_AI: &str = "No AI can check stories here. You can say :ready yes yourself.";
@@ -327,7 +327,7 @@ impl Engine {
                 self.tell_again(service, &story, mine.clone()).await,
             ));
         }
-        match rules(&story.details) {
+        match readiness_without_ai(&story.details) {
             Some(Readiness::Unknown) => {
                 let why = story.details.comments_problem.unwrap_or_default();
                 Err(Trouble {

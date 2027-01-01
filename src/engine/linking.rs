@@ -9,8 +9,10 @@ use super::state::State;
 use super::trouble::Source;
 use crate::domain::report::PrNames;
 use crate::domain::work::WorkView;
-use crate::domain::{Deed, Link, Pr, PrId, PrIssues, StoryKey, StoryService, issues_in_branch};
-use crate::github::{Mention, Place, mentions};
+use crate::domain::{
+    Deed, Link, Mention, MentionPlace, Pr, PrId, PrIssues, StoryKey, StoryService,
+    issues_in_branch, mentions,
+};
 use crate::ports::ActivePr;
 use crate::store::{PrLink, Store};
 
@@ -118,11 +120,11 @@ pub fn story_of_branch(branch: &str, repo: &str, stories: &LinkStories) -> Optio
         .find_map(|key| stories.find(&key).cloned())
 }
 
-fn reason(place: Place) -> Link {
+fn reason(place: MentionPlace) -> Link {
     match place {
-        Place::Branch => Link::Branch,
-        Place::Title => Link::Title,
-        Place::Body => Link::Guess,
+        MentionPlace::Branch => Link::Branch,
+        MentionPlace::Title => Link::Title,
+        MentionPlace::Body => Link::Guess,
     }
 }
 
@@ -261,7 +263,7 @@ fn named(branch: &str, title: &str, all: &[StoryKey]) -> Vec<Mention> {
     let mut named = mentions(branch, title, "");
     for key in all {
         if !named.iter().any(|known| known.key == *key) {
-            let (key, place) = (key.clone(), Place::Body);
+            let (key, place) = (key.clone(), MentionPlace::Body);
             named.push(Mention { key, place });
         }
     }

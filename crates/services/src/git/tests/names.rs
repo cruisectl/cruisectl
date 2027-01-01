@@ -3,9 +3,8 @@ use std::process::Command;
 
 use super::world::World;
 use crate::config::DEFAULT_BRANCH;
-use crate::domain::{OwnTaskKind, StoryKey, issues_in_branch};
+use crate::domain::{OwnTaskKind, StoryKey, issues_in_branch, mentions};
 use crate::git::{GitError, NameError, Taken, branch_name, check_branch};
-use crate::github::mentions;
 
 const REPO: &str = "shop/pay";
 

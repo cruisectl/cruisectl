@@ -161,6 +161,10 @@ mod worktrees;
 mod tests;
 #[cfg(any(test, feature = "testing"))]
 #[doc(hidden)]
+#[path = "tests/trapped.rs"]
+pub mod trapped;
+#[cfg(any(test, feature = "testing"))]
+#[doc(hidden)]
 #[path = "tests/world.rs"]
 pub mod world;
 

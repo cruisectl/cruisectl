@@ -29,7 +29,6 @@ mod log_text;
 mod login;
 mod logs;
 mod memory;
-mod mentions;
 mod merge_plan;
 mod named_issues;
 mod now;
@@ -85,7 +84,6 @@ pub use login::{
     Abilities, Connected, Connecting, Source, THEN_LOG_IN, Token, TokenKind, Wanted, connect,
 };
 pub use logs::LogPart;
-pub use mentions::{Mention, Place, mentions};
 pub use patch::{BadPatch, patch};
 pub use reader::{Hands, Reader};
 pub use repos::Watched;
