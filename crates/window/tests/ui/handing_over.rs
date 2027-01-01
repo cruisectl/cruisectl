@@ -394,6 +394,35 @@ fn a_form_that_was_closed_too_early_says_how_the_handing_over_ended() {
     }
 }
 
+/// The engine looks whether it is still the one of the form.
+#[test]
+fn a_story_is_handed_over_with_the_account_it_is_of() {
+    let account = JiraAccount {
+        site: "shop.example.com".into(),
+        email: "robin@example.com".into(),
+        board: BoardId::Jira(1),
+    };
+    let mut ui = on_story_of(Snapshot {
+        account: Some(account.clone()),
+        ..snapshot()
+    });
+    opens_again(&mut ui);
+    ui.click(LIVE);
+    let (_, order) = hands_over(&mut ui);
+    assert_eq!(order.account, Some(account));
+}
+
+#[test]
+fn the_next_form_stays_when_the_story_before_it_is_handed_over() {
+    let mut ui = by_itself(both());
+    let (id, _) = hands_over(&mut ui);
+    ui.key(ESC);
+    opens_again(&mut ui);
+    ui.app
+        .on_message(outcome(id, ActionOutcome::Done("Done.".into())));
+    assert!(ui.shows(LIVE), "{}", ui.text());
+}
+
 #[test]
 fn without_an_answer_nobody_says_that_the_story_isnt_handed_over() {
     let mut ui = by_itself(both());
@@ -482,6 +511,17 @@ fn own_words_come_along_when_the_agent_works_another_way() {
         start.instructions,
         "Work on the story.\nDon't push.\n\nOnly Visa."
     );
+}
+
+/// The user has looked, and no agent has it.
+#[test]
+fn a_story_can_be_handed_over_again_when_the_engine_is_back() {
+    let mut ui = by_itself(both());
+    hands_over(&mut ui);
+    ui.app.on_message(ToUi::Bye);
+    ui.app.on_message(same_version());
+    ui.app.on_message(ToUi::Snapshot(Box::new(snapshot())));
+    hands_over(&mut ui);
 }
 
 #[test]
