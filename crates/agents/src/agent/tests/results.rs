@@ -227,6 +227,8 @@ async fn a_newer_login_is_noted_before_the_step_has_it() {
     assert!(read(&file).contains(&a_token("renewed")));
     write(&stage.login(), &a_login("another"));
     assert!(knows(&new_runner(&stage), &a_token("renewed")));
+    // It is ours, so no other work may show it either.
+    assert!(stage.holds(OTHER, &a_token("renewed")));
 }
 
 /// A step in its home, and the file with its login.
