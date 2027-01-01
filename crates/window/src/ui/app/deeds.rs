@@ -408,7 +408,8 @@ impl App {
         effects
     }
 
-    /// Whether the user types a command or a filter, or something covers the page.
+    /// Whether the user types a command or a filter, a terminal is open, or something covers the
+    /// page.
     fn is_elsewhere(&self) -> bool {
         self.prompt.is_some() || self.is_covered() || self.panes.open().is_some()
     }
