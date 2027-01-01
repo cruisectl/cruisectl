@@ -10,6 +10,7 @@ use ratatui::text::Text;
 use super::start::list::{draw_text, is_arrow, row_line, scrolled};
 use super::start::page::{LEAST_INSIDE, Page, draw_long_trouble};
 use super::{Form, FormStep, Opened};
+use crate::domain::told::NEEDS_ENVIRONMENT;
 use crate::domain::{
     Content, Deed, Deployment, Deployments, Run, RunState, Sha, Snapshot, Subject, in_quotes,
 };
@@ -24,7 +25,6 @@ const NOTHING_WAITS: &str = "Nothing waits for an answer any more.";
 const OTHER_RUN: &str = "The run isn't as you saw it any more. Close this and look at it again.";
 /// Without a say, nothing else here ends a run that waits.
 const WAY_OUT: &str = "To end the run, cancel it on GitHub.";
-const NOT_CHOSEN: &str = "Choose an environment first.";
 const NOT_YOURS: &str = "Nothing was sent. The reason is above.";
 const GAP: &str = "  ";
 
@@ -197,7 +197,7 @@ impl DeployForm {
             }
             Some(_) => NOT_YOURS,
             None if self.waiting().is_empty() => return FormStep::Stay,
-            None => NOT_CHOSEN,
+            None => NEEDS_ENVIRONMENT,
         };
         self.problem = Some(problem.into());
         FormStep::Stay

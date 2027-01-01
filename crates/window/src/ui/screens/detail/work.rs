@@ -22,7 +22,7 @@ use crate::domain::work::{
     AgentNow, CopilotPart, Hold, Need, Open, Phase, RunNotes, SeenPlan, SeenTests, SeenTrial,
     Spent, Step, TestsEnd, WorkId, WorkPage, WorkView,
 };
-use crate::domain::{Subject, grouped};
+use crate::domain::{Subject, grouped, running_time};
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::{clean, width};
 
@@ -315,18 +315,10 @@ fn draw_now(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: &C
         );
         doc.long_field("", &text, theme.warning());
     }
-    let phase = match work.phase {
-        Phase::Queued => match work.place {
-            Some(place) => format!("waits to begin, as number {}", place + 1),
-            None => "waits to begin".into(),
-        },
-        Phase::Doing(step) => step.to_string(),
-        Phase::Checking => "waiting for GitHub".into(),
-        Phase::Clean => "ready for the team".into(),
-        Phase::WithTeam => "with the team".into(),
-        Phase::Merged => "merged".into(),
-        Phase::Dropped => "dropped".into(),
-    };
+    let mut phase = work.phase.to_string();
+    if let (Phase::Queued, Some(place)) = (work.phase, work.place) {
+        phase = format!("{phase}, as number {}", place + 1);
+    }
     doc.field("Step", vec![Span::raw(phase)]);
     let running = running(work, context);
     if let Some(running) = &running {
@@ -413,7 +405,7 @@ const ALL_LATER: &str = "known when the step ends";
 fn running(work: &WorkView, context: &Context) -> Option<RunningRows> {
     let running = work.running.as_ref()?;
     let took = context.now.duration_since(running.began).as_mins();
-    let time = minutes(u64::try_from(took).unwrap_or(0));
+    let time = running_time(u64::try_from(took).unwrap_or(0));
     let Some(limit) = running.limit else {
         return Some(RunningRows {
             time,
@@ -427,7 +419,7 @@ fn running(work: &WorkView, context: &Context) -> Option<RunningRows> {
         (Some(heard), Some(act)) => format!("{act}, last sign {}", ago(context.now, heard)),
     };
     Some(RunningRows {
-        time: format!("{time}, at most {}", minutes(limit.div_ceil(60))),
+        time: format!("{time}, at most {}", running_time(limit.div_ceil(60))),
         agent: Some(agent),
         so_far: so_far(&running.agent),
     })
@@ -453,15 +445,6 @@ fn so_far(agent: &AgentNow) -> Vec<String> {
         (false, Some(_)) => None,
     };
     counted.into_iter().chain(later.map(Into::into)).collect()
-}
-
-fn minutes(minutes: u64) -> String {
-    match (minutes / 60, minutes % 60) {
-        (0, 0) => "less than a minute".into(),
-        (0, minutes) => format!("{minutes}m"),
-        (hours, 0) => format!("{hours}h"),
-        (hours, minutes) => format!("{hours}h {minutes}m"),
-    }
 }
 
 /// The time, the turns and the price, as far as they are known. If the price isn't, the tokens

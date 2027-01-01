@@ -11,6 +11,7 @@ use crate::clean::one_line;
 use crate::columns::width;
 use crate::domain::pr_text::is_harmless;
 use crate::domain::report::{Detail, Missing, StoryLine, Unread};
+use crate::domain::told::{HAS_GAPS, THE_GAPS};
 
 /// How many stories of a list fit on the last slide. Its notes have all of them.
 const MOST_IN_LIST: usize = 6;
@@ -92,7 +93,7 @@ impl Deck {
             };
             say(nothing);
         } else if self.also.is_empty() && self.next.is_empty() {
-            say("Not everything could be read.");
+            say(HAS_GAPS);
         }
         let lists = [("Also done:", &self.also), ("Next:", &self.next)];
         let list = |name: &str, stories: &[StoryLine], mut room: SlideRoom| {
@@ -115,7 +116,7 @@ impl Deck {
             notes.extend(titled(name, stories.iter().map(with_link)));
         }
         let gaps = gaps.iter().map(|gap| escaped(gap));
-        notes.extend(titled("Not everything could be read:", gaps));
+        notes.extend(titled(THE_GAPS, gaps));
         blocks.extend(for_speaker(notes));
         blocks
     }

@@ -33,8 +33,6 @@ pub const NOT_READ: &str = "Not read yet.";
 pub const NOT_ALL_READ: &str = "Not all repos were read.";
 pub const NOTHING_MATCHES: &str = "Nothing matches.";
 pub const WITHOUT_TEXT: &str = "Without a text.";
-/// Above a page that an engine or an AI put together.
-pub const HAS_GAPS: &str = "Not everything could be read.";
 /// Where a page has a list of all repos.
 pub const NO_REPOS: &str = "Your settings name no repo. Add one there, and it shows up here.";
 pub const LARGER_WINDOW: &str = "A larger window shows more.";

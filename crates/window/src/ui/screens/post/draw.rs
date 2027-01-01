@@ -1,5 +1,6 @@
 //! How the form for a comment looks.
 
+use crate::domain::told::ESTIMATE_GOES_DOWN;
 use crate::ui::signs::CURSOR;
 use crossterm::event::KeyCode;
 use ratatui::Frame;
@@ -136,8 +137,7 @@ impl PostSheet {
         };
         lines.push(Line::styled(fit(&who, columns), style));
         if self.is_time() {
-            let text = "The remaining estimate goes down by the same time.";
-            lines.push(Line::styled(fit(text, columns), theme.dim()));
+            lines.push(Line::styled(fit(ESTIMATE_GOES_DOWN, columns), theme.dim()));
         }
         if self.has_report {
             let text = "Or leave it only in this report. Jira doesn't get it then.";

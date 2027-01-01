@@ -332,19 +332,10 @@ fn name_of(method: MergeMethod) -> &'static str {
 
 /// Whether it is clean, with what speaks against that.
 pub(super) fn doubts(clean: &Cleanliness, head: &Sha, most: usize) -> Vec<String> {
-    let (first, all) = match clean {
-        Cleanliness::Clean(its) if its == head => return vec!["It is clean.".into()],
-        Cleanliness::Clean(_) => return vec!["Nobody knows whether it is clean.".into()],
-        Cleanliness::NotClean { flaws, gaps } => {
-            let flaws = flaws.iter().map(ToString::to_string);
-            let all = flaws.chain(gaps.iter().map(ToString::to_string));
-            ("It isn't clean:", all.collect::<Vec<_>>())
-        }
-        Cleanliness::Unknown(gaps) => {
-            let all = gaps.iter().map(ToString::to_string).collect();
-            ("Nobody knows whether it is clean:", all)
-        }
-    };
+    let (first, all) = clean.verdict(head);
+    if all.is_empty() {
+        return vec![first.into()];
+    }
     [first.to_string()]
         .into_iter()
         .chain(listed(&all, most.min(MOST_REASONS)))

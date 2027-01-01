@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::now::latest;
 use super::runs::OTHER_ATTEMPT;
+use crate::domain::told::NEEDS_ENVIRONMENT;
 use crate::domain::{Deed, Deployment, Made};
 use crate::github::answer::GitHubAnswer;
 use crate::github::deployments::{Now, what_waits};
@@ -108,7 +109,7 @@ fn objection(deed: &Deed, now: &Now, waiting: &[Deployment], is_mine: bool) -> O
         return Some("The run is over already.".into());
     }
     if environments.is_empty() {
-        return Some("Choose an environment first.".into());
+        return Some(NEEDS_ENVIRONMENT.into());
     }
     environments.iter().find_map(|(id, name)| {
         let Some(its) = waiting.iter().find(|its| its.environment == *id) else {
