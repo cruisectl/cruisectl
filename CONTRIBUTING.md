@@ -152,6 +152,8 @@ Merging the PR starts [the workflow of a release](.github/workflows/release.yml)
 3. It signs the Mac version, lets Apple check it and installs that on a fresh Mac.
 4. It publishes everything, with a proof of where the files come from.
 
+If another change with a file in `changelog/` gets in before the release, the first step refuses it. Then open a PR that moves the line of that file below the version in `CHANGELOG.md` and deletes the file. Merging it starts the workflow again.
+
 If a step fails, nothing is published. If the reason was outside, run the failed jobs again. If it was in the code, take the heading of the version out of `CHANGELOG.md`, repair the fault and prepare the version again.
 
 To try the workflow without publishing, start it by hand in the Actions tab. To try only the program on your computer:
