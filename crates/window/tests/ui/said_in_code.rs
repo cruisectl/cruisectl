@@ -14,7 +14,7 @@ const ASKS: &str = "Why not the backoff of the client?";
 /// A conversation about the line with [`INSIDE`].
 pub fn asked() -> Thread {
     let answer = wait(
-        cruisectl::demo::ports(now())
+        cruisectl_demo::demo::ports(now())
             .github
             .look(&Subject::Changes(pr_id(88))),
     );

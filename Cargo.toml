@@ -36,6 +36,7 @@ include = [
 async-trait = "0.1"
 clap = { version = "4.6", features = ["derive"] }
 cruisectl-base = { version = "0.1.0", path = "crates/base" }
+cruisectl-demo = { version = "0.1.0", path = "crates/demo" }
 cruisectl-domain = { version = "0.1.0", path = "crates/domain" }
 cruisectl-services = { version = "0.1.0", path = "crates/services" }
 cruisectl-window = { version = "0.1.0", path = "crates/window" }

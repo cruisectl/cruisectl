@@ -588,6 +588,7 @@ dependencies = [
  "clap",
  "crossterm",
  "cruisectl-base",
+ "cruisectl-demo",
  "cruisectl-domain",
  "cruisectl-services",
  "cruisectl-window",
@@ -666,6 +667,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "cruisectl-demo"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "cruisectl-base",
+ "cruisectl-domain",
+ "cruisectl-services",
+ "jiff",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "uuid",
+]
+
+[[package]]
 name = "cruisectl-domain"
 version = "0.1.0"
 dependencies = [
@@ -740,8 +757,8 @@ dependencies = [
  "base64 0.23.1",
  "crossterm",
  "cruisectl-base",
+ "cruisectl-demo",
  "cruisectl-domain",
- "cruisectl-services",
  "fastrand",
  "insta",
  "jiff",

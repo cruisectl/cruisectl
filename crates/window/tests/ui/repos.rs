@@ -69,7 +69,7 @@ fn asked_of(effects: &[Effect]) -> (u64, RepoRequest) {
 fn all_questions(ui: &mut Ui, at: Timestamp) -> Vec<Subject> {
     let mut asked = Vec::new();
     while let Some((ask, subject)) = ui.looks_for(at) {
-        let answer = wait(cruisectl::demo::ports(now()).github.look(&subject));
+        let answer = wait(cruisectl_demo::demo::ports(now()).github.look(&subject));
         let answer = answer.map(Box::new).map_err(|error| error.to_string());
         asked.push(subject.clone());
         ui.app.on_message(ToUi::Look {

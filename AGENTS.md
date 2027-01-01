@@ -23,7 +23,8 @@ Each crate has its files in a folder of its own, and uses only those below it:
 |---|---|---|
 | `cruisectl` | `src` | The program: its commands and the engine |
 | `cruisectl-window` | `crates/window` | The UI |
-| `cruisectl-services` | `crates/services` | Jira, GitHub, Git, the database, the agents and the demo |
+| `cruisectl-demo` | `crates/demo` | The made-up sprint of `--demo` |
+| `cruisectl-services` | `crates/services` | Jira, GitHub, Git, the database and the agents |
 | `cruisectl-base` | `crates/base` | What all of these stand on, such as settings, tokens, files and programs in terminals |
 | `cruisectl-domain` | `crates/domain` | Types and rules |
 | `cruisectl-weakened` | `crates/weakened` | The check for weakened tests, used as `domain::weakened` |
@@ -49,7 +50,7 @@ Each crate has its files in a folder of its own, and uses only those below it:
 | `crates/base/src/pty`, `crates/base/src/terminal` | Programs in terminals, and their screens |
 | `crates/base/src/config` | The settings file and the setup |
 | `crates/base/src/secrets.rs` | Tokens |
-| `crates/services/src/demo` | The made-up sprint of `--demo` |
+| `crates/demo/src/demo` | The made-up sprint of `--demo` |
 | `crates/base/src/crash.rs` | The last crash of the window, kept for the report |
 | `crates/base/src/paths.rs`, `crates/base/src/files.rs` | Profiles and their folders. Files that only the user can read |
 | `crates/base/src/family.rs`, `crates/base/src/blocking.rs` | Processes that a program started. Calls that may hang |
