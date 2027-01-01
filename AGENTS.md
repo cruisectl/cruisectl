@@ -22,6 +22,7 @@ One program, two processes. The engine in the background owns all state and talk
 | `src/domain` | Types and rules. No I/O, no clock |
 | `src/rules.rs` | Makes `src/domain`, `src/clean.rs` and `src/columns.rs` a crate of its own, `crates/domain` |
 | `src/below_engine.rs` | Makes everything that the engine stands on a crate of its own, `crates/services`: the folders below it in [the table of layers](docs/architecture.md#which-part-may-use-which), without the rules |
+| `src/window.rs` | Makes `src/ui` a crate of its own, `crates/window`. Its tests in `tests/ui` belong to that |
 | `crates/weakened` | Notices when a change weakens the tests or checks. A crate of its own, used as `domain::weakened` |
 | `src/engine` | Syncs, applies actions and undoes them |
 | `src/protocol` | Messages between the UI and the engine |
@@ -39,6 +40,7 @@ One program, two processes. The engine in the background owns all state and talk
 | `src/problem` | The report about a problem, without anything of the user |
 | `src/crash.rs` | The last crash of the window, kept for this report |
 | `src/ui` | Screens, keys and mouse |
+| `src/running_engine` | What others know about a running engine: its lock, its socket and the end of its log |
 | `src/commands` | What each command does, such as `login` |
 | `src/config` | The settings file and the setup |
 | `src/demo` | The made-up sprint of `--demo` |

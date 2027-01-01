@@ -7,12 +7,10 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::UnixListener;
 
 use super::*;
-use crate::demo;
-use crate::engine::Engine;
-use crate::engine::lock::{Lock, wait_until_free};
+use crate::domain::fixtures;
 use crate::paths::{Folders, Profile};
 use crate::protocol::ActionOutcome;
-use crate::store::Store;
+use crate::running_engine::lock::{Lock, wait_until_free};
 
 pub(in crate::ui) fn paths(temp: &TempDir) -> Paths {
     let folders = Folders {
@@ -589,9 +587,7 @@ async fn connecting_takes_no_longer_than_the_first_message() {
     let temp = TempDir::new().expect("temp dir");
     let paths = paths(&temp);
     let (listener, _lock) = listen(&paths);
-    let store = Store::open(&paths.database).expect("store");
-    let engine = Engine::new(demo::ports(jiff::Timestamp::UNIX_EPOCH), store, true);
-    let first = ToUi::Snapshot(Box::new((**engine.subscribe().borrow()).clone()));
+    let first = ToUi::Snapshot(Box::new(fixtures::snapshot()));
     let bytes = [framed(&welcome()).await, framed(&first).await].concat();
     let start = Instant::now();
 

@@ -4,7 +4,7 @@ mod actions;
 pub mod app;
 pub mod below;
 mod blocks;
-pub(crate) mod browser;
+pub mod browser;
 pub mod client;
 pub mod command;
 pub mod editor;

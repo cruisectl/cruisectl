@@ -25,9 +25,8 @@ use signal_hook::low_level::emulate_default_handler;
 use super::Input;
 use super::editing::LOAN;
 use super::outer::{self, Answers};
-use crate::cli::report_command;
 use crate::crash::Crash;
-use crate::paths::Paths;
+use crate::paths::{Paths, report_command};
 use crate::ui::inbox::Sender;
 
 /// Asks for clicks, drags and the wheel, also far to the right in a wide window.
@@ -275,10 +274,10 @@ pub(super) fn leave(out: &mut impl Write) -> io::Result<()> {
 
 /// From now on, a panic in any thread gives the terminal back, says where it
 /// happened, keeps that for the report and ends the program. Call this before
-/// threads start and before [`run`](super::run).
-pub fn end_on_panic(paths: &Paths) {
+/// threads start and before [`run`](super::run). `version` is that of the program.
+pub fn end_on_panic(paths: &Paths, version: &'static str) {
     let folder = paths.data_dir.clone();
-    on_panic(paths.profile.flags(), move |text, crash| {
+    on_panic(paths.profile.flags(), version, move |text, crash| {
         let folder = folder.clone();
         end_after_crash(text, move || crash.keep(&folder));
     });
@@ -287,9 +286,13 @@ pub fn end_on_panic(paths: &Paths) {
 /// Hands a text about every panic, in any thread, to `end`. The message of the
 /// panic itself is left out, since it can hold any data. `flags` is the option of
 /// the profile.
-pub(super) fn on_panic(flags: String, end: impl Fn(String, Crash) + Send + Sync + 'static) {
+pub(super) fn on_panic(
+    flags: String,
+    version: &'static str,
+    end: impl Fn(String, Crash) + Send + Sync + 'static,
+) {
     panic::set_hook(Box::new(move |info| {
-        let crash = Crash::now(info.location());
+        let crash = Crash::now(info.location(), version);
         let place = crash.place.as_ref().map(|place| format!(" at {place}"));
         let place = place.unwrap_or_default();
         let command = report_command(&flags);

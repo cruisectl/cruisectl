@@ -102,8 +102,9 @@ fn the_other_tests_of_the_way_in_are_found() {
     for (folder, kind, package) in [
         ("src/domain", "--lib", "cruisectl-domain"),
         ("src/engine", "--lib", package),
+        ("src/ui", "--lib", "cruisectl-window"),
         ("src", "--lib", "cruisectl-services"),
-        ("tests/ui", "--test ui", package),
+        ("tests/ui", "--test ui", "cruisectl-window"),
     ] {
         let row = WAY_IN
             .lines()
@@ -114,7 +115,7 @@ fn the_other_tests_of_the_way_in_are_found() {
     }
     assert!(
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/ui.rs")
+            .join("crates/window/tests/ui.rs")
             .is_file()
     );
 }

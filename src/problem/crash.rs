@@ -62,10 +62,12 @@ mod tests {
         assert_eq!(said(&paths), ["none was saved"]);
         fs::create_dir_all(&paths.data_dir).expect("create");
 
-        Crash::now(None).keep(&paths.data_dir).expect("keep");
+        Crash::now(None, VERSION)
+            .keep(&paths.data_dir)
+            .expect("keep");
         assert!(said(&paths).contains(&"Where: not known".into()));
         let here = Location::caller();
-        let crash = Crash::now(Some(here));
+        let crash = Crash::now(Some(here), VERSION);
         crash.keep(&paths.data_dir).expect("keep");
 
         let at = Words::time(crash.at);
@@ -94,7 +96,7 @@ mod tests {
             let place = Place::read(place).map(|place| place.to_string());
             let crash = Crash {
                 place,
-                ..Crash::now(None)
+                ..Crash::now(None, VERSION)
             };
             crash.keep(&paths.data_dir).expect("keep");
 

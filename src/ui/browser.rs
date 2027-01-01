@@ -96,7 +96,8 @@ impl Browser {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
+    #[doc(hidden)]
     pub fn with(program: PathBuf) -> Self {
         Self {
             program: Some(program),

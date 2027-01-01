@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use super::connect::{Offered, offer};
 use super::typing::leave_signals_to_ui;
 use super::{Context, Next};
+use crate::cli::VERSION;
 use crate::config::{Config, ConfigProblem, explain};
 use crate::files::is_missing;
 use crate::ui::app::{App, Effect, FirstSetup, Leaving, SettingsCheck};
@@ -39,7 +40,7 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
         };
     }
     let is_first = !demo && is_first_window(context.follows_first_setup, &context.paths.database);
-    terminal::end_on_panic(context.paths);
+    terminal::end_on_panic(context.paths, VERSION);
     let (sender, inputs) = channel();
     let link = open_link(context, demo, sender.clone())?;
     let folders = settings.config.repos.iter().map(|repo| repo.path.clone());

@@ -13,7 +13,6 @@ use std::time::Duration;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::cli::VERSION;
 use crate::files;
 pub use place::Place;
 
@@ -31,12 +30,12 @@ pub struct Crash {
 }
 
 impl Crash {
-    /// One that happens right now.
-    pub fn now(place: Option<&Location>) -> Self {
+    /// One that happens right now, in this version of the program.
+    pub fn now(place: Option<&Location>, version: &str) -> Self {
         let place = place.and_then(|place| Place::read(&place.to_string()));
         Self {
             at: Timestamp::now(),
-            version: VERSION.into(),
+            version: version.into(),
             place: place.map(|place| place.to_string()),
         }
     }
@@ -78,7 +77,7 @@ mod tests {
         let old = SystemTime::now() - 2 * ABANDONED;
         half.set_modified(old).expect("set the time");
 
-        Crash::now(None).keep(folder).expect("keep");
+        Crash::now(None, "0.1.0").keep(folder).expect("keep");
 
         let files = fs::read_dir(folder).expect("read");
         let files: Vec<_> = files.map(|file| file.expect("entry").file_name()).collect();
@@ -89,7 +88,7 @@ mod tests {
         // One that can't take its place doesn't stay either.
         fs::remove_file(file_in(folder)).expect("remove");
         fs::create_dir(file_in(folder)).expect("create");
-        let failed = Crash::now(None).keep(folder);
+        let failed = Crash::now(None, "0.1.0").keep(folder);
         assert!(failed.is_err());
         assert_eq!(fs::read_dir(folder).expect("read").count(), 1);
     }

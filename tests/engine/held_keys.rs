@@ -5,7 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use crossterm::event::{KeyCode, KeyEvent};
 use cruisectl::demo;
+use cruisectl::domain::samples::status;
 use cruisectl::domain::*;
 use cruisectl::engine::Engine;
 use cruisectl::ports::{
@@ -14,13 +16,15 @@ use cruisectl::ports::{
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::store::Store;
-use cruisectl::ui::app::Effect;
+use cruisectl::ui::app::{App, Effect};
+use cruisectl::ui::keymap::KeyMap;
+use cruisectl::ui::signs;
+use jiff::Timestamp;
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
 use tokio::task::JoinHandle;
 use tokio::time::sleep;
 use uuid::Uuid;
-
-use super::lists::*;
-use super::support::*;
 
 /// Takes 700 ms for every change.
 struct SlowJira(Arc<dyn Jira>);
@@ -62,8 +66,75 @@ fn with_paused_clock(test: impl Future<Output = ()>) {
     runtime.expect("runtime").block_on(test);
 }
 
-struct World {
-    ui: Ui,
+fn now() -> Timestamp {
+    "2026-03-10T12:00:00Z".parse().expect("a time")
+}
+
+/// The window, as somebody at the keys has it in front of them.
+struct Window(App);
+
+impl Window {
+    fn open(command: &str, data: Snapshot) -> Self {
+        let mut app = App::new(KeyMap::default());
+        app.on_message(ToUi::Snapshot(Box::new(data)));
+        let mut window = Self(app);
+        window.keys(command);
+        window.key(KeyCode::Enter);
+        window
+    }
+
+    /// Looks at the screen for a second before the key.
+    fn key(&mut self, code: KeyCode) -> Vec<Effect> {
+        self.lines();
+        let then = now() + Duration::from_secs(1);
+        self.0.on_key(KeyEvent::from(code), then)
+    }
+
+    fn keys(&mut self, text: &str) -> Vec<Effect> {
+        let keys = text.chars();
+        keys.flat_map(|key| self.key(KeyCode::Char(key))).collect()
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let mut terminal = Terminal::new(TestBackend::new(100, 40)).expect("terminal");
+        let frame = terminal.draw(|frame| self.0.draw(frame, now()));
+        let buffer = frame.expect("should draw").buffer;
+        let text = |row: &[ratatui::buffer::Cell]| {
+            let row: String = row.iter().map(ratatui::buffer::Cell::symbol).collect();
+            row.trim_end().to_string()
+        };
+        buffer.content.chunks(100).map(text).collect()
+    }
+
+    /// The line for messages, above the one with the keys.
+    fn bottom(&self) -> String {
+        let mut lines = self.lines();
+        lines.swap_remove(lines.len() - 2)
+    }
+
+    fn shows(&self, text: &str) -> bool {
+        self.lines().iter().any(|line| line.contains(text))
+    }
+
+    /// Moves the cursor from the top to the row with the text.
+    fn go_to(&mut self, text: &str) {
+        let is_there = |line: &String| {
+            let is_on = line.chars().nth(1).map(String::from);
+            is_on.as_deref() == Some(signs::CURSOR) && line.contains(text)
+        };
+        self.keys("gg");
+        for _ in 0..40 {
+            if self.lines().iter().any(is_there) {
+                return;
+            }
+            self.keys("j");
+        }
+        panic!("no row with {text:?} in\n{}", self.lines().join("\n"));
+    }
+}
+
+struct Desk {
+    ui: Window,
     engine: Engine,
     me: Uuid,
     jira: Arc<dyn Jira>,
@@ -71,8 +142,8 @@ struct World {
     _folder: tempfile::TempDir,
 }
 
-impl World {
-    async fn new(command: &str, data: &Snapshot) -> Self {
+impl Desk {
+    async fn new(command: &str) -> Self {
         let real = demo::ports(now());
         let jira = real.jira.clone();
         let ports = Ports {
@@ -83,16 +154,17 @@ impl World {
         let store = Store::open(&folder.path().join("data.db")).expect("open");
         let engine = Engine::new(ports, store, true);
         engine.sync().await;
-        let mut world = Self {
-            ui: open(command, data.clone()),
+        let shown = engine.subscribe().borrow().as_ref().clone();
+        let mut desk = Self {
+            ui: Window::open(command, shown),
             engine,
             me: Uuid::new_v4(),
             jira,
             sent: VecDeque::new(),
             _folder: folder,
         };
-        world.catch_up().await;
-        world
+        desk.catch_up().await;
+        desk
     }
 
     /// Presses the key, and hands over what the engine has to say after a while.
@@ -120,16 +192,20 @@ impl World {
 
     async fn catch_up(&mut self) {
         let shown = self.engine.subscribe().borrow().as_ref().clone();
-        self.ui.app.on_message(ToUi::Snapshot(Box::new(shown)));
+        self.ui.0.on_message(ToUi::Snapshot(Box::new(shown)));
         for (id, task) in std::mem::take(&mut self.sent) {
             if task.is_finished() {
                 let answer = task.await.expect("act");
-                self.ui.app.on_message(outcome(id, answer));
+                let answer = ToUi::Outcome {
+                    id,
+                    outcome: answer,
+                };
+                self.ui.0.on_message(answer);
             } else {
                 self.sent.push_back((id, task));
             }
         }
-        self.ui.buffer();
+        self.ui.lines();
     }
 
     async fn in_jira(&self, name: &str) -> (usize, usize) {
@@ -149,28 +225,27 @@ impl World {
 /// other, however slow Jira is. Only the next press says that it is the end.
 #[test]
 fn a_story_that_is_ranked_quickly_stops_exactly_at_the_end() {
-    let data = snapshot();
     with_paused_clock(async {
         for (name, key, end, says) in [
             ("PAY-155", "J", 9, " Already last."),
             ("PAY-130", "K", 0, " Already first."),
         ] {
             for pause in [30, 300, 900] {
-                let mut world = World::new(":backlog", &data).await;
-                go_to(&mut world.ui, name);
+                let mut desk = Desk::new(":backlog").await;
+                desk.ui.go_to(name);
                 for number in 1..=9 {
-                    world.press(key, pause).await;
-                    assert_ne!(world.ui.bottom(), says, "press {number}");
-                    world.catch_up().await;
+                    desk.press(key, pause).await;
+                    assert_ne!(desk.ui.bottom(), says, "press {number}");
+                    desk.catch_up().await;
                 }
                 for _ in 0..3 {
-                    world.press(key, 0).await;
-                    assert_eq!(world.ui.bottom(), says, "every {pause} ms");
+                    desk.press(key, 0).await;
+                    assert_eq!(desk.ui.bottom(), says, "every {pause} ms");
                 }
                 sleep(Duration::from_secs(5)).await;
-                world.catch_up().await;
-                assert_eq!(world.in_jira(name).await, (end, 10));
-                assert!(world.sent.is_empty());
+                desk.catch_up().await;
+                assert_eq!(desk.in_jira(name).await, (end, 10));
+                assert!(desk.sent.is_empty());
             }
         }
     });
@@ -178,20 +253,19 @@ fn a_story_that_is_ranked_quickly_stops_exactly_at_the_end() {
 
 #[test]
 fn a_card_that_is_moved_quickly_stops_exactly_at_the_outer_column() {
-    let data = snapshot();
     with_paused_clock(async {
         for pause in [30, 300, 900] {
-            let mut world = World::new(":board", &data).await;
+            let mut desk = Desk::new(":board").await;
             for _ in 0..3 {
-                world.press("L", pause).await;
-                assert!(!world.ui.shows("There is no column"));
-                world.catch_up().await;
+                desk.press("L", pause).await;
+                assert!(!desk.ui.shows("There is no column"));
+                desk.catch_up().await;
             }
-            world.press("L", 0).await;
-            assert_eq!(world.ui.bottom(), " There is no column to the right.");
+            desk.press("L", 0).await;
+            assert_eq!(desk.ui.bottom(), " There is no column to the right.");
             sleep(Duration::from_secs(5)).await;
-            world.catch_up().await;
-            let stories = world.jira.fetch(&Ask::everything()).await.expect("fetch");
+            desk.catch_up().await;
+            let stories = desk.jira.fetch(&Ask::everything()).await.expect("fetch");
             let stories = stories.data.expect("data").stories;
             let moved = stories.iter().find(|story| story.key.0 == "PAY-155");
             assert_eq!(moved.expect("known").status, status("Done"));
@@ -203,22 +277,21 @@ fn a_card_that_is_moved_quickly_stops_exactly_at_the_outer_column() {
 /// they never claim an end that is not there.
 #[test]
 fn presses_before_the_answer_of_the_engine_claim_nothing() {
-    let data = snapshot();
     with_paused_clock(async {
-        let mut world = World::new(":backlog", &data).await;
-        go_to(&mut world.ui, "PAY-129");
+        let mut desk = Desk::new(":backlog").await;
+        desk.ui.go_to("PAY-129");
         for _ in 0..4 {
-            world.press("J", 0).await;
-            assert_ne!(world.ui.bottom(), " Already last.");
+            desk.press("J", 0).await;
+            assert_ne!(desk.ui.bottom(), " Already last.");
         }
         sleep(Duration::from_millis(1)).await;
-        world.catch_up().await;
+        desk.catch_up().await;
 
-        world.press("J", 0).await;
+        desk.press("J", 0).await;
 
-        assert_eq!(world.ui.bottom(), " Already last.");
+        assert_eq!(desk.ui.bottom(), " Already last.");
         sleep(Duration::from_secs(5)).await;
-        world.catch_up().await;
-        assert_eq!(world.in_jira("PAY-129").await.0, 9);
+        desk.catch_up().await;
+        assert_eq!(desk.in_jira("PAY-129").await.0, 9);
     });
 }

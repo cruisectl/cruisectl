@@ -76,6 +76,11 @@ impl Default for Profile {
     }
 }
 
+/// What the user can run to report a problem. `flags` comes from [`Profile::flags`].
+pub fn report_command(flags: &str) -> String {
+    format!("cruisectl bug-report{flags}")
+}
+
 /// The folders that all profiles live in.
 #[derive(Debug, Clone)]
 pub struct Folders {

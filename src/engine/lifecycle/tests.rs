@@ -5,7 +5,7 @@ use std::thread;
 use tempfile::TempDir;
 
 use super::*;
-use crate::engine::lock::{holder, wait_until_free};
+use crate::running_engine::lock::{holder, wait_until_free};
 use crate::secrets::fake::Locked;
 use crate::secrets::{Secret, SecretStore};
 

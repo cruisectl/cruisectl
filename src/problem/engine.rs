@@ -9,9 +9,9 @@ use tokio::time::{Instant, timeout_at};
 use super::{Part, Words};
 use crate::ai::Version;
 use crate::domain::{Snapshot, StoryService};
-use crate::engine::lock::{LockError, holder};
 use crate::paths::Paths;
 use crate::protocol::{PROTOCOL, ToUi};
+use crate::running_engine::lock::{LockError, holder};
 use crate::ui::client::{ClientError, connect};
 
 pub(super) const TITLE: &str = "Engine";

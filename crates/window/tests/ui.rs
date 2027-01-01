@@ -1,5 +1,9 @@
 //! Drives the shell with keys and messages, and reads what it draws.
 
+// The tests name the whole program, which shows the window under the same paths.
+extern crate cruisectl_window as cruisectl;
+
+#[path = "../../../tests/ui"]
 mod ui {
     mod accounts;
     mod agent_page;
@@ -70,7 +74,6 @@ mod ui {
     mod guide_support;
     mod half_merge;
     mod handing_over;
-    mod held_keys;
     mod help;
     mod hint_notes;
     mod hints;

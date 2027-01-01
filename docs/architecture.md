@@ -69,19 +69,20 @@ From the top to the bottom:
 | Messages | `src/protocol.rs` | Screens of programs, Rules and types, Helpers |
 | Rules and types | `src/domain` | `src/clean.rs`, `src/columns.rs` |
 | Screens of programs | `src/terminal` | `src/clean.rs` |
-| Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/pandoc.rs`, `src/paths.rs`, `src/service.rs` | Each other |
+| Helpers | `src/blocking.rs`, `src/clean.rs`, `src/cli.rs`, `src/clock.rs`, `src/columns.rs`, `src/crash.rs`, `src/family.rs`, `src/files.rs`, `src/host_names.rs`, `src/pandoc.rs`, `src/paths.rs`, `src/running_engine`, `src/service.rs` | Each other |
 
-Two parts of this are crates of their own, so that less has to be built at once:
+Three parts of this are crates of their own, so that less has to be built at once:
 
 - `crates/domain` has the rules and types with what they use. `src/rules.rs` lists its files. `src/domain` also uses `crates/weakened`.
 - `crates/services` has the rest of what the engine stands on. `src/below_engine.rs` lists its files.
+- `crates/window` has the UI. `src/window.rs` lists its files. Most of its tests are in `tests/ui`.
 
 Their files are in `src`, and the other parts use what is `pub` in them by the same names, such as `crate::domain` and `crate::git`. What tests of both sides need is behind the feature `testing`, which only tests turn on.
 
 A test compares the table with the rest of the code, so a new folder needs a place in it. Tests may use more than the table says.
 
 - `src/domain` does no I/O and reads no clock. Whoever calls it says what time it is.
-- The UI and the engine talk only with the messages in `src/protocol.rs`. The UI uses the engine's code in one place, `src/ui/client.rs`, to find and start it. It never uses Jira, GitHub, Git or the database.
+- The UI and the engine talk only with the messages in `src/protocol.rs`. The UI uses none of the engine's code. `src/ui/client.rs` finds and starts the engine with what `src/running_engine` knows about it. The UI never uses Jira, GitHub, Git or the database.
 - The engine reaches Jira and GitHub through the traits in `src/ports`. When an agent builds a story, it reaches the agent through `StepRunner` in `src/agent/runner.rs`, and Git through `FolderHands` in `src/engine/works/outside.rs`. The words for agents and the search for proofs only look, so they get `Folders` from there. The real ones are put in at the start, so most tests of the engine need none of them. Those in `src/engine/hosting/folders` run the real Git, in folders of their own.
 - Jira and GitHub know nothing of each other.
 - `src/demo` stands in for Jira, GitHub and the agents. The engine puts it in when it starts.

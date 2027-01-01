@@ -32,7 +32,7 @@ use super::inbox::{Receiver, Sender};
 use super::saving::{NewFile, SavedFile};
 use crate::protocol::ToUi;
 pub use asking::{can_ask, for_questions};
-pub(crate) use clipboard::Clipboard;
+pub use clipboard::Clipboard;
 use editing::Gate;
 use late::Late;
 use lifecycle::{ALONE, Modes, Session, listen_for_signals};
@@ -160,7 +160,7 @@ fn screen() -> io::Result<Screen> {
 }
 
 /// The value of a variable, also if it isn't valid text.
-pub(crate) fn variable(name: &str) -> Option<String> {
+pub fn variable(name: &str) -> Option<String> {
     Some(env::var_os(name)?.to_string_lossy().into_owned())
 }
 

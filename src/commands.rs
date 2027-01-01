@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use crate::ai::Environment;
 use crate::clean::clean_lines;
-use crate::cli::{Cli, Command};
+use crate::cli::{Cli, Command, VERSION};
 use crate::config::Config;
 use crate::config::setup::{Lines, SetupError, Talk};
 use crate::files::is_missing;
@@ -134,7 +134,7 @@ fn has_guide(cli: &Cli) -> bool {
 /// Takes the terminal for the questions of the setup.
 fn open_guide<'a>(paths: &Paths, home: Option<&Path>) -> io::Result<Box<dyn GuideWindow + 'a>> {
     // Both before the terminal is taken, as they give it back if the program ends.
-    end_on_panic(paths);
+    end_on_panic(paths, VERSION);
     typing::listen()?;
     // What is wrong with the settings is said elsewhere.
     let settings = Config::load_at(&paths.config_file, home).unwrap_or_default();
