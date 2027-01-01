@@ -482,6 +482,32 @@ fn a_default_that_can_not_be_shown_is_sent_as_it_is() {
 }
 
 #[test]
+fn a_value_can_be_pasted() {
+    let mut version = input("version", InputKind::Text);
+    version.default = Some(plain("v1"));
+    let mut ui = asked(&[version]);
+    ui.app.on_paste(".2\n");
+    assert_eq!(
+        ui.key(ENTER),
+        start(STAGING, "main", &[("version", "v1.2")])
+    );
+
+    // It takes the place of a default that can't be shown.
+    let mut notes = input("notes", InputKind::Text);
+    notes.default = Some(given("first\nsecond", "first\nsecond"));
+    let mut ui = asked(&[notes]);
+    ui.app.on_paste("mine");
+    assert_eq!(ui.key(ENTER), start(STAGING, "main", &[("notes", "mine")]));
+
+    // What has only a few values takes none from outside.
+    let mut size = input("size", InputKind::Choice(vec![plain("s"), plain("l")]));
+    size.default = Some(plain("l"));
+    let mut ui = asked(&[size]);
+    ui.app.on_paste("s");
+    assert_eq!(ui.key(ENTER), start(STAGING, "main", &[("size", "l")]));
+}
+
+#[test]
 fn a_choice_and_a_yes_have_only_their_values() {
     let mut size = input("size", InputKind::Choice(vec![plain("s"), plain("l")]));
     size.default = Some(plain("l"));

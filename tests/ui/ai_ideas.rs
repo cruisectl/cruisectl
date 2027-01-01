@@ -323,6 +323,24 @@ fn an_answer_goes_into_the_note_and_a_skipped_question_stays_open() {
 }
 
 #[test]
+fn an_answer_can_be_pasted() {
+    let mut ui = suggested();
+    // Nothing is asked yet, so there is nothing to paste into.
+    ui.app.on_paste("Everybody");
+    ui.keys("a");
+    ui.app.on_paste("Only companies\n");
+    assert!(ui.shows("Only companies"), "{}", ui.text());
+    ui.key(ENTER);
+    ui.key(ESC);
+
+    let notes = notes(&ui.key(ENTER));
+
+    let text = &notes[0].text;
+    assert!(text.contains("Which customers? Only companies\n"), "{text}");
+    assert!(!text.contains("Everybody"), "{text}");
+}
+
+#[test]
 fn a_rejected_one_goes_and_esc_creates_nothing() {
     let mut ui = suggested();
     let (_, request) = asked(&ui.keys("x"));

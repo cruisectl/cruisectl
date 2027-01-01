@@ -220,6 +220,34 @@ fn the_wheel_scrolls_the_pane_under_the_pointer() {
     assert_eq!(split.typed(), text_of(&[("bravo", "x")]));
 }
 
+/// Also the list and a story, which are no terminals.
+#[test]
+fn the_wheel_scrolls_a_list_and_a_story_without_the_focus() {
+    for is_story in [false, true] {
+        let mut split = Split::columns(SMALL, &["alpha"]);
+        split.list_beside('s');
+        if is_story {
+            split.keys("/PAY-142");
+            split.key(ENTER);
+            split.keys("gs");
+        } else {
+            split.key(ESC);
+        }
+        split.window("k");
+        let before = split.ui.text();
+        assert!(split.ui.shows("Needs you"), "{before}");
+
+        split.mouse(MouseEventKind::ScrollDown, (40, 18));
+        assert!(!split.ui.shows("Needs you"), "{}", split.ui.text());
+        split.mouse(MouseEventKind::ScrollUp, (40, 18));
+        assert_eq!(split.ui.text(), before);
+
+        // The focus stays.
+        split.keys("ix");
+        assert_eq!(split.typed(), text_of(&[("alpha", "x")]));
+    }
+}
+
 /// The clicks go to the terminal around us then.
 #[test]
 fn without_the_mouse_nothing_can_be_dragged() {
