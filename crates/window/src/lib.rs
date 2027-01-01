@@ -4,7 +4,8 @@ pub use cruisectl_base::{
     blocking, config, crash, files, pandoc, paths, ports, protocol, running_engine, secrets,
     story_draft, terminal,
 };
+#[cfg(test)]
+use cruisectl_demo::demo;
 pub use cruisectl_domain::{clean, columns, domain};
-pub use cruisectl_services::demo;
 
 pub mod ui;

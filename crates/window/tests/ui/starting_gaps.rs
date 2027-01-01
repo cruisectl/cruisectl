@@ -18,7 +18,7 @@ const SAYS_WHAT_TO_DO: &str = ":repos says what to do.";
 
 fn page_of(repo: &str) -> RepoPage {
     let at = Subject::Repo(repo.into());
-    match wait(cruisectl::demo::ports(now()).github.look(&at)) {
+    match wait(cruisectl_demo::demo::ports(now()).github.look(&at)) {
         Ok(Content::Repo(page)) => *page,
         other => panic!("{other:?}"),
     }

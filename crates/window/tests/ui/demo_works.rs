@@ -1,9 +1,9 @@
 //! What agents have done by themselves in the demo, so that everybody can see its pages without
 //! an agent of their own.
 
-use cruisectl::demo;
 use cruisectl::domain::Snapshot;
 use cruisectl::domain::work::{Phase, WorkView};
+use cruisectl_demo::demo;
 
 use super::detail_support::*;
 use super::support::*;

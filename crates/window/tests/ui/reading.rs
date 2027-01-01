@@ -1,9 +1,9 @@
 //! Reading whole stories: when they are asked for, and what counts.
 
-use cruisectl::demo;
 use cruisectl::domain::*;
 use cruisectl::protocol::{PROTOCOL, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
+use cruisectl_demo::demo;
 use jiff::{SignedDuration, Timestamp};
 
 use super::detail_support::*;

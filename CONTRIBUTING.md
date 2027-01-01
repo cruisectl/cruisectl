@@ -57,11 +57,12 @@ New behavior needs a test. Write it first, see it fail, and then change the code
 | `crates/domain/src` | `cargo test --lib -p cruisectl-domain <name>` |
 | `src` | `cargo test --lib -p cruisectl <name>` |
 | `crates/window/src` | `cargo test --lib -p cruisectl-window <name>` |
+| `crates/demo/src` | `cargo test --lib -p cruisectl-demo <name>` |
 | `crates/services/src` | `cargo test --lib -p cruisectl-services <name>` |
 | `crates/base/src` | `cargo test --lib -p cruisectl-base <name>` |
 | `crates/window/tests`, as most tests of the screens | `cargo test --test ui -p cruisectl-window <name>` |
 
-If it says `0 passed`, no test in that place has this name. All but the first are large builds. The first time, the second command can take 8 GB of memory, the third 4 GB, the fourth 7 GB, the fifth 3 GB and the last 5 GB. On four cores, none takes much longer than six minutes. With `CARGO_INCREMENTAL=0` in front of `cargo test`, and `-j 1 --config profile.dev.package.cruisectl.debug=0` behind it, the second one needs about 6 GB: then it leaves out debug information, and compiles one thing at a time. If your computer has less memory, let GitHub run the tests in your fork: open **Actions** there, allow it, choose **CI**, and then **Run workflow** with your branch.
+If it says `0 passed`, no test in that place has this name. All but the first are large builds. The first time, the second command can take 8 GB of memory, the third 4 GB, the fourth 3 GB, the fifth 7 GB, the sixth 3 GB and the last 5 GB. On four cores, none takes much longer than six minutes. With `CARGO_INCREMENTAL=0` in front of `cargo test`, and `-j 1 --config profile.dev.package.cruisectl.debug=0` behind it, the second one needs about 6 GB: then it leaves out debug information, and compiles one thing at a time. If your computer has less memory, let GitHub run the tests in your fork: open **Actions** there, allow it, choose **CI**, and then **Run workflow** with your branch.
 
 To send your change, [fork](https://github.com/cruisectl/cruisectl/fork) the repository, push a branch to your fork and open a draft PR from there. GitHub then checks it, but [without the tests](#quality-gates). For your first PR, one of us may have to allow that first.
 
@@ -73,7 +74,7 @@ To send your change, [fork](https://github.com/cruisectl/cruisectl/fork) the rep
 | A color or a sign | `crates/window/src/ui/theme.rs`, `crates/window/src/ui/signs.rs` | A word near it has to say the same |
 | A setting | `crates/base/src/config` | Describe it in `docs/`, on the page of what it changes. `src/problem/settings.rs` decides what a report about a problem says of it |
 | The reason that is shown for a failed job | `crates/services/src/github/first_error.rs`, `crates/services/src/github/failed_names.rs` | If the reason isn't clear, show none |
-| The stories of the demo | `crates/services/src/demo/data` | Only made-up names |
+| The stories of the demo | `crates/demo/src/demo/data` | Only made-up names |
 | A key, or something new from Jira or GitHub | [Where to look first](docs/architecture.md#where-to-look-first) | |
 
 [How the code fits together](docs/architecture.md) follows one action through the program and explains its words. [AGENTS.md](AGENTS.md) lists the folders and the rules, which hold for people too.

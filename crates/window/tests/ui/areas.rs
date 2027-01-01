@@ -43,7 +43,7 @@ fn looks() -> Looks {
     let names = repos.map(String::from).into_iter().chain(others).collect();
     let repos = repos.map(|name| {
         let at = Subject::Repo(name.into());
-        let page = wait(cruisectl::demo::ports(now()).github.look(&at));
+        let page = wait(cruisectl_demo::demo::ports(now()).github.look(&at));
         (at, page.expect("a repo of the demo"))
     });
     let mut looks = Looks::default();

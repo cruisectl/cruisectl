@@ -19,7 +19,7 @@ include = [
 ]
 
 [features]
-testing = ["cruisectl-base/testing", "cruisectl-domain/testing", "cruisectl-services/testing"]
+testing = ["cruisectl-base/testing", "cruisectl-domain/testing"]
 
 [dependencies]
 base64 = "0.23"
@@ -27,7 +27,6 @@ base64 = "0.23"
 crossterm = { version = "0.29", features = ["use-dev-tty"] }
 cruisectl-base = { version = "0.1.0", path = "../base" }
 cruisectl-domain = { version = "0.1.0", path = "../domain" }
-cruisectl-services = { version = "0.1.0", path = "../services" }
 jiff = { version = "1.1", features = ["serde"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29"] }
@@ -45,8 +44,8 @@ zeroize = "1"
 
 [dev-dependencies]
 cruisectl-base = { version = "0.1.0", path = "../base", features = ["testing"] }
+cruisectl-demo = { version = "0.1.0", path = "../demo" }
 cruisectl-domain = { version = "0.1.0", path = "../domain", features = ["testing"] }
-cruisectl-services = { version = "0.1.0", path = "../services", features = ["testing"] }
 fastrand = "2"
 insta = { version = "1.49.0", default-features = false }
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }

@@ -10,8 +10,9 @@ const SHARED: [&str; 3] = [
     "crates/domain/src/domain/told.rs",
 ];
 
-const SEARCHED: [&str; 5] = [
+const SEARCHED: [&str; 6] = [
     "src",
+    "crates/demo/src",
     "crates/services/src",
     "crates/base/src",
     "crates/domain/src",

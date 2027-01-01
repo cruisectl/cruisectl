@@ -9,7 +9,6 @@ use cruisectl_domain::{clean, domain};
 
 pub mod agent;
 pub mod ai;
-pub mod demo;
 pub mod git;
 pub mod github;
 pub mod jira;

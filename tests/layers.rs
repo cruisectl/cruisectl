@@ -7,17 +7,19 @@ use std::path::Path;
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 /// Where the files of each crate are. `crates/weakened` uses no other part.
-const SOURCES: [&str; 5] = [
+const SOURCES: [&str; 6] = [
     "src",
     "crates/window/src",
+    "crates/demo/src",
     "crates/services/src",
     "crates/base/src",
     "crates/domain/src",
 ];
 
 /// The crates of all but the first. Their parts also have a path that begins with these.
-const LOWER_CRATES: [&str; 4] = [
+const LOWER_CRATES: [&str; 5] = [
     "cruisectl_window",
+    "cruisectl_demo",
     "cruisectl_services",
     "cruisectl_base",
     "cruisectl_domain",
