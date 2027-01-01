@@ -17,6 +17,10 @@ class H(http.server.BaseHTTPRequestHandler):
             main = bool(body.get('tools')) and len(body['tools']) > 3
             say += ['tools %d' % len(body.get('tools') or []), 'results %d' % n, 'model %s' % body.get('model')]
             if n and main: say += ['error=%s' % last.get('is_error'), json.dumps(last.get('content'))[:900]]
+            if main and n == 0:
+                import re
+                text = json.dumps(body)
+                say += [text[max(0, m.start() - 60):m.end() + 60] for m in re.finditer('(?i)git repository|gitStatus|current branch', text)][:6]
             if main and n == 0: say += [sorted(t['name'] for t in body['tools'])]
             part, delta, stop = {'type': 'text', 'text': ''}, {'type': 'text_delta', 'text': 'ALL DONE HERE' if main else 'Hello'}, 'end_turn'
             if main and n < len(steps):

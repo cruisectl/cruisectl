@@ -162,6 +162,9 @@ pub fn without_keychain(command: &str) -> String {
     )
 }
 
+#[cfg(test)]
+pub static LOOK_GIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The rules for one program. Paths are never part of the text, where a sign in a name
 /// could end a word and add a rule.
 pub(super) struct Rules {
@@ -224,6 +227,10 @@ impl Rules {
             keep_real(&git)?;
         }
         rules.close(&git);
+        #[cfg(test)]
+        if LOOK_GIT.load(std::sync::atomic::Ordering::SeqCst) {
+            rules.about(&git, "(allow file-read-metadata (literal {}))");
+        }
         for path in &places.covered {
             keep_real(path)?;
             rules.close(path);

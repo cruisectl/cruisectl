@@ -107,6 +107,8 @@ pub use quiet::{Question, QuestionError, Reply, ask};
 pub(crate) use sandbox::OF_WINDOWS;
 pub use sandbox::{Access, is_of_system, sandbox_works};
 pub use seatbelt::without_keychain;
+#[cfg(test)]
+pub use seatbelt::LOOK_GIT;
 pub(crate) use tail::Tail;
 
 use self::start::Walls;

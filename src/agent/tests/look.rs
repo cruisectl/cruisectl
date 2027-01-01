@@ -31,30 +31,21 @@ async fn look_at_the_real_claude_code() {
         format!("{d}/package/claude")
     });
     let uid = sh("id -u").trim().to_owned();
-    let shared = format!("/tmp/claude-{uid}");
-    for (name, beforehand, own_temp) in [
-        ("as before", true, false),
-        ("as before, no folder", false, false),
-        ("folder is there", true, true),
-        ("no folder", false, true),
+    let _ = uid;
+    for (name, above, git, market) in [
+        ("nothing above", false, false, false),
+        ("skills above", true, false, false),
+        ("skills above, .git is there", true, true, false),
+        ("skills above, .git is there, no market", true, true, true),
     ] {
-        if cfg!(target_os = "linux") && !own_temp {
-            continue;
-        }
-        if cfg!(target_os = "macos") {
-            sh(&format!("rm -rf {shared}"));
-            if beforehand {
-                sh(&format!("mkdir -m 700 {shared}; echo mine >{shared}/note"));
-            }
-        }
         writeln!(told, "\n######## {name}").expect("say");
-        look(&mut told, &real, own_temp).await;
-        writeln!(told, "-- shared: {}", sh(&format!("ls -la {shared}"))).expect("say");
+        crate::pty::LOOK_GIT.store(git, std::sync::atomic::Ordering::SeqCst);
+        look(&mut told, &real, above, market).await;
     }
     panic!("{told}");
 }
 
-async fn look(told: &mut String, real: &str, own_temp: bool) {
+async fn look(told: &mut String, real: &str, above: bool, market: bool) {
     let stage = Stage::new();
     let bin = stage.fake.root.join("bin");
     fs::create_dir_all(&bin).expect("dir");
@@ -63,21 +54,21 @@ async fn look(told: &mut String, real: &str, own_temp: bool) {
         &stage.login(),
         r#"{"claudeAiOauth":{"accessToken":"made-up-token-called-look","refreshToken":"made-up-fresh-called-look","expiresAt":4102444800000,"scopes":["user:inference","user:profile"],"subscriptionType":"max"}}"#,
     );
+    if above {
+        let claude = stage.fake.root.join(".claude");
+        for name in ["skills/a", "agents", "plugins"] {
+            fs::create_dir_all(claude.join(name)).expect("dir");
+        }
+        write(&claude.join("skills/a/SKILL.md"), "---\nname: a\ndescription: b\n---\nHi");
+        write(&claude.join("agents/a.md"), "---\nname: a\ndescription: b\n---\nHi");
+    }
     let socket = std::net::TcpListener::bind("127.0.0.1:0").expect("port");
     let port = socket.local_addr().expect("port").port();
     drop(socket);
     let bash =
         |command: &str| serde_json::json!(["Bash", {"command": command, "description": "look"}]);
     let steps = serde_json::json!([
-        bash("env | grep -iE 'tmp|^HOME'; pwd; head -2 \"$TMPDIR/cruisectl-task.md\""),
-        ["Read", {"file_path": stage.fake.temp.join("cruisectl-task.md")}],
-        ["Write", {"file_path": stage.fake.folder.join("made.txt"), "content": "one\ntwo\n"}],
-        ["Edit", {"file_path": stage.fake.folder.join("made.txt"), "old_string": "two", "new_string": "three"}],
-        bash("cat <<END >here.txt\nx\nEND\ngit add made.txt here.txt && git -c user.name=a -c user.email=a@example.com commit -qm made; git log --oneline | head -3; git status --short"),
-        ["Grep", {"pattern": "three", "path": stage.fake.folder}],
-        bash("rg three . ; find . -name made.txt; grep -rn three . | head"),
-        bash("cd /tmp && ls; echo x >/tmp/look-should-fail; python3 -c 'import tempfile; print(tempfile.mkdtemp())'; echo end"),
-        bash("sleep 1 & wait; (sleep 0.2; echo late) | cat; exit 3"),
+        bash("git status --short; git log --oneline | head -3; ls -la .git; /usr/bin/git status 2>&1 | head -2"),
     ]);
     let (files, log) = (
         stage.fake.root.join("steps.json"),
@@ -106,9 +97,9 @@ async fn look(told: &mut String, real: &str, own_temp: bool) {
         "ANTHROPIC_BASE_URL".into(),
         format!("http://127.0.0.1:{port}"),
     ));
-    if !own_temp {
-        home.variables
-            .push(("CLAUDE_CODE_TMPDIR".into(), "/tmp".into()));
+    if market {
+        let name = "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL";
+        home.variables.push((name.into(), "1".into()));
     }
     launch.size = pty::Size {
         rows: 50,
@@ -173,6 +164,7 @@ async fn look(told: &mut String, real: &str, own_temp: bool) {
         text.trim()
     )
     .expect("say");
+    writeln!(told, "-- blocked: {:?}", running.blocked()).expect("say");
     let _ = running.stop().await;
     writeln!(told, "-- ended: {:?}", running.wait().await).expect("say");
     let _ = (api.kill(), api.wait());
