@@ -353,6 +353,7 @@ fn only_a_newer_version_is_released() {
     let world = World::new();
     world.released("0.9.1");
     world.released("0.10.1");
+    world.released("0.11.0-trial");
 
     for version in ["0.10.1", "0.10.0", "0.9.2"] {
         let reason = world.refuses(&[version]);

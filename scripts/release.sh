@@ -24,7 +24,7 @@ git fetch --quiet --tags origin +refs/heads/main:refs/remotes/origin/main
 [ -z "$(git ls-remote origin "refs/heads/$branch")" ] ||
     fail "The branch $branch is there already. Use its pull request, or delete the branch."
 
-last=$(git tag --list 'v[0-9]*' --sort=-version:refname | sed -n 1p)
+last=$(git tag --list 'v[0-9]*' --sort=-version:refname | grep -E '^v[0-9.]+$' | sed -n 1p || true)
 last=${last#v}
 IFS=. read -r last_major last_minor last_patch <<<"${last:-0.0.0}"
 if [ "$major" -gt 0 ] && [ "$last_major" -eq 0 ] && [ $# -lt 2 ]; then
