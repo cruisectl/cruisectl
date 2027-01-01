@@ -31,6 +31,7 @@ impl World {
 
     /// With a repo that this command creates.
     pub async fn with_repo(init: &[&str]) -> Self {
+        crate::pty::played_helper::is_needed_from_now_on();
         let folder = TempDir::new().expect("temp dir");
         let root = folder.path().canonicalize().expect("path");
         for name in ["home", "repo", "remote", "data", "bin"] {

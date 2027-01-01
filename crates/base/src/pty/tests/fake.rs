@@ -198,6 +198,8 @@ impl Fake {
 
     /// With this name for the work folder.
     pub fn named(name: impl AsRef<Path>) -> Self {
+        // Here, no test that starts something can forget it.
+        played_helper::is_needed_from_now_on();
         let temp = temp_dir();
         let root = temp.path().canonicalize().expect("a path");
         let fake = Self {

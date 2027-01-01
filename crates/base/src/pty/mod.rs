@@ -109,7 +109,7 @@ pub use piped::start_piped_with;
 pub use piped::{Piped, start_piped};
 pub use places::{SHORT_TEMP, shown_temp};
 pub use quiet::{Question, QuestionError, Reply, ask};
-pub use sandbox::OF_WINDOWS;
+pub(crate) use sandbox::OF_WINDOWS;
 pub use sandbox::{Access, is_of_system, sandbox_works};
 pub use seatbelt::without_keychain;
 pub use tail::Tail;
