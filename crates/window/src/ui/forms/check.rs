@@ -13,6 +13,7 @@ use super::{Form, FormStep, Opened};
 use crate::domain::Snapshot;
 use crate::domain::agreed::{Left, NoWay, Point, Way};
 use crate::domain::proof::{CriterionId, SeenCheck, SeenWay};
+use crate::domain::told::CHECK_TOO_LONG;
 use crate::domain::work::{Hold, Need, Step, UserWish, WorkId, WorkRequest, WorkView};
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::notices::WAITS_FOR_ENGINE;
@@ -32,7 +33,6 @@ const NOT_HEARD: &str = "The agent that works on the story now doesn't hear of i
 /// Then nobody would read it.
 const OVER: &str = "The work on this story has ended, so its checks stay as they are.";
 const NO_TEXT: &str = "Say first how to check it.";
-const TOO_LONG: &str = "A check has at most 2,000 characters. Make it shorter.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -184,7 +184,7 @@ impl CheckForm {
             Err(why) => {
                 self.problem = Some(match why {
                     NoWay::NoWords => NO_TEXT,
-                    NoWay::TooLong => TOO_LONG,
+                    NoWay::TooLong => CHECK_TOO_LONG,
                 });
                 FormStep::Stay
             }

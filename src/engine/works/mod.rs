@@ -97,6 +97,7 @@ pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::review::{Decision, Said as UserWords};
+use crate::domain::told::NEEDS_REASON;
 use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, PartOf,
     Picked, Running, WeakId, Wish, Work, WorkId,
@@ -129,7 +130,6 @@ const NOT_HEARD: &str = "The work that was split hasn't heard yet how this part 
 const IS_SPLIT: &str = "This work was split, so its parts go to the team first. Nothing was sent.";
 const NO_TEXT: &str = "This comment has no text.";
 const HAS_COMMENT: &str = "The agent has this comment already.";
-const NO_REASON: &str = "Write why this is fine. Nothing was changed.";
 const NO_QUEUE: &str = "Could not read in which order new works begin, so the oldest comes first. \
      Move them if you want another order.";
 
@@ -371,7 +371,7 @@ impl Works {
         reason: &str,
     ) -> Result<(), String> {
         if clean(reason).trim().is_empty() {
-            return Err(NO_REASON.into());
+            return Err(format!("{NEEDS_REASON} Nothing was changed."));
         }
         let said = Said::Reason(reason.to_string());
         self.send(id, Wish::Accept(checks), said).await

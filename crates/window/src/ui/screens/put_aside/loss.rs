@@ -1,6 +1,8 @@
 //! What a question names before one of them is deleted.
 
-use super::rows::{GOING_BY, nobody_looked, nothing_lost};
+use super::rows::{
+    CHANGED, COMMITS, GOING_BY, IGNORED, NEW, OF_THE_AGENT, STAGED, nobody_looked, nothing_lost,
+};
 use crate::domain::put_aside::{AsideCommit, FirstOf, OnlyAside};
 use crate::ui::screens::words::count;
 use crate::ui::text::clean;
@@ -35,27 +37,15 @@ pub fn what_is_only_there(only: &OnlyAside) -> Vec<String> {
         ),
     ];
     let known = [
-        some(&only.own, ("commit", "commits"), title),
-        some(
-            &only.agent,
-            ("commit of the agent", "commits of the agent"),
-            title,
-        ),
-        some(&only.staged, ("staged file", "staged files"), name),
+        some(&only.own, COMMITS, title),
+        some(&only.agent, OF_THE_AGENT, title),
+        some(&only.staged, STAGED, name),
     ];
     let files = only.files.iter().flat_map(|files| {
         [
-            some(&files.changed, ("changed file", "changed files"), name),
-            some(
-                &files.new,
-                ("new file or folder", "new files or folders"),
-                name,
-            ),
-            some(
-                &files.ignored,
-                ("ignored file or folder", "ignored files or folders"),
-                name,
-            ),
+            some(&files.changed, CHANGED, name),
+            some(&files.new, NEW, name),
+            some(&files.ignored, IGNORED, name),
         ]
     });
     let known: Vec<String> = known.into_iter().chain(files).flatten().collect();

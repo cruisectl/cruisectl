@@ -20,12 +20,13 @@ use super::list::{Entry, ListState};
 use super::looks::Looks;
 use super::report::when;
 use super::table::{Column, Group, Table};
-use super::words::{HAS_GAPS, notice};
+use super::words::notice;
 use super::{Screen, View};
 use crate::domain::report::ReportOf;
 use crate::domain::slides::{
     Deck, DemoMaterial, SentSlides, Slide, SlideChoice, SlideText, StoryState, deck, suggest,
 };
+use crate::domain::told::HAS_GAPS;
 use crate::domain::{Action, ItemRef, Snapshot, StoryKey, Subject, is_done};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;

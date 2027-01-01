@@ -11,7 +11,10 @@ use uuid::Uuid;
 
 use super::list::{Entry, ListState};
 use super::table::{Column, Group, Table};
-use super::words::{Mark, about_limit, age, needs_user, notice, session_mark, story_title};
+use super::words::{
+    Mark, NO_AGENT_WAITS, NOTHING_ENDED, about_limit, age, needs_user, notice, session_mark,
+    story_title,
+};
 use super::{Screen, View};
 use crate::domain::{Action, ItemRef, Session, SessionState, Shell, Snapshot, Story};
 use crate::ui::Cmd;
@@ -283,13 +286,13 @@ fn groups(s: &Snapshot) -> Vec<Group<Row<'_>>> {
         }
     };
     vec![
-        group("Needs you", "No agent waits for you.", &needs_user),
+        group("Needs you", NO_AGENT_WAITS, &needs_user),
         group(
             "Running",
             "Nothing is running.",
             &SessionState::is_under_way,
         ),
-        group("Ended", "Nothing has ended yet.", &SessionState::is_over),
+        group("Ended", NOTHING_ENDED, &SessionState::is_over),
     ]
 }
 

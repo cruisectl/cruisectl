@@ -13,6 +13,7 @@ use super::subject::Subject;
 use crate::domain::review::{
     About, AiFinding, Decision, FindingPlace, FindingState, LeftOut, PlaceFound, Reply, Weight,
 };
+use crate::domain::told::LOST_FINDINGS;
 use crate::domain::work::{SeenFinding, SeenReview, WorkId, WorkView};
 use crate::domain::{self, Pr};
 use crate::ui::forms::settle::words::{Agents, Text, doubt_of_description, left_out, of_seen};
@@ -25,7 +26,6 @@ use crate::ui::theme::Tone;
 const INDENT: usize = 2;
 const NO_REVIEW: &str = "No other agent has reviewed it yet.";
 const NOTHING: &str = "It has found nothing.";
-const LOST: &str = "Some of what the review has found can't be read any more.";
 
 /// Which findings the user folded or unfolded, by the name of their rows.
 pub type Folds = BTreeMap<String, bool>;
@@ -170,7 +170,7 @@ fn draw_start(doc: &mut Doc, review: &SeenReview, head: &str, agents: &Agents) {
     });
     let description = review.description.and_then(doubt_of_description);
     let description = description.map(|text| format!("{reviewer} {text}"));
-    let lost = review.has_lost_parts.then(|| LOST.to_owned());
+    let lost = review.has_lost_parts.then(|| LOST_FINDINGS.to_owned());
     for text in [lost, left_out, description].into_iter().flatten() {
         doc.wrapped(Span::raw(""), &format!("{} {text}", signs::LOOK), warning);
     }

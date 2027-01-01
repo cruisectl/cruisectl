@@ -13,6 +13,7 @@ use std::cell::Cell;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
+use crate::domain::told::NEEDS_TITLE;
 use crate::domain::{Snapshot, Sprint, StoryInput, StoryPage};
 use crate::ui::app::List;
 use rows::{Entry, Row, Slot, rows, rows_to_edit};
@@ -157,7 +158,7 @@ impl Form {
                 (row.is_changed || !self.is_edit()) && row.is_required() && is_empty(row)
             });
         let empty = empty.map(|at| match &self.rows[at].slot {
-            Slot::Title => (at, "The story needs a title.".to_string()),
+            Slot::Title => (at, NEEDS_TITLE.to_string()),
             _ => {
                 let (name, kind) = (self.rows[at].label(), &self.page.form.kind);
                 let text = format!("Jira wants {name} for a {kind}. Fill it in first.");

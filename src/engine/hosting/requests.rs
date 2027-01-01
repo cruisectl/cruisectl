@@ -18,6 +18,7 @@ use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
+use crate::domain::told::NEEDS_REASON;
 use crate::domain::work::{
     HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest,
 };
@@ -45,7 +46,6 @@ const OLDER_NOTES: &str = "The code has changed since you looked, so it checks f
     everything still fits.";
 const STILL_LISTED: &str = "That isn't saved in your list of notes yet, so they can be there \
     again after a restart.";
-const NO_REASON: &str = "Write why this is fine.";
 /// How long the user waits for GitHub when they hand a story over.
 const ABOUT_LIMIT: Duration = Duration::from_secs(10);
 
@@ -325,7 +325,7 @@ impl Host {
                 let reason = clean(&reason);
                 let reason = reason.trim();
                 if reason.is_empty() {
-                    return Err(NO_REASON.into());
+                    return Err(NEEDS_REASON.into());
                 }
                 return self.works.accept(work, checks, reason).await;
             }
@@ -339,12 +339,12 @@ impl Host {
             UserWish::Decide { point, leave } => {
                 let decision = match leave {
                     None => Decision::Wants,
-                    Some(reason) => Decision::Rejects(Said::of(&reason).ok_or(NO_REASON)?),
+                    Some(reason) => Decision::Rejects(Said::of(&reason).ok_or(NEEDS_REASON)?),
                 };
                 return self.works.decide(work, *point, decision).await;
             }
             UserWish::LeaveRest(reason) => {
-                let reason = Said::of(&reason).ok_or(NO_REASON)?;
+                let reason = Said::of(&reason).ok_or(NEEDS_REASON)?;
                 return self.works.leave_rest(work, reason).await;
             }
             UserWish::DecideLoss { file, .. } if !self.asks_about(work, &file) => {

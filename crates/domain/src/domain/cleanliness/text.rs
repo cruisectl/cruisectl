@@ -3,11 +3,28 @@
 use std::fmt;
 
 use super::{Cleanliness, Flaw, Gap, is_blank};
+use crate::domain::Sha;
 use crate::domain::checks::quoted;
 use crate::domain::copilot_review::is_refusal;
 use crate::domain::merging::text::RESOLVE_CONFLICTS;
 
+pub(in crate::domain) const NOBODY_KNOWS: &str = "Nobody knows whether it is clean.";
+
 impl Cleanliness {
+    /// Whether this commit is clean, and what speaks against that.
+    pub fn verdict(&self, head: &Sha) -> (&'static str, Vec<String>) {
+        let texts = |gaps: &[Gap]| gaps.iter().map(ToString::to_string).collect::<Vec<_>>();
+        match self {
+            Self::Clean(its) if its == head => ("It is clean.", Vec::new()),
+            Self::Clean(_) => (NOBODY_KNOWS, Vec::new()),
+            Self::NotClean { flaws, gaps } => {
+                let flaws = flaws.iter().map(ToString::to_string);
+                ("It isn't clean:", flaws.chain(texts(gaps)).collect())
+            }
+            Self::Unknown(gaps) => ("Nobody knows whether it is clean:", texts(gaps)),
+        }
+    }
+
     /// The answer with its most important reason, for a card. Names from outside
     /// are left out, since they can be long.
     pub fn short(&self) -> String {

@@ -79,6 +79,7 @@ mod subject;
 pub mod tidy_up;
 mod to_review;
 mod to_team;
+pub mod told;
 pub mod trial;
 mod unsaved;
 mod waiting;
@@ -207,7 +208,7 @@ pub use unsaved::{
     StoryRequest, Typing, Unsaved, UnsavedStage, start_of,
 };
 pub use waiting::{LONGEST_WAIT, too_long_ago};
-pub use work_time::{DAY_AND_TIME, work_minutes, work_start, work_time};
+pub use work_time::{DAY_AND_TIME, running_time, work_minutes, work_start, work_time};
 
 // What the readers of GitHub's texts give.
 mod finding;

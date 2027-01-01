@@ -33,12 +33,13 @@ pub const NOT_READ: &str = "Not read yet.";
 pub const NOT_ALL_READ: &str = "Not all repos were read.";
 pub const NOTHING_MATCHES: &str = "Nothing matches.";
 pub const WITHOUT_TEXT: &str = "Without a text.";
-/// Above a page that an engine or an AI put together.
-pub const HAS_GAPS: &str = "Not everything could be read.";
 /// Where a page has a list of all repos.
 pub const NO_REPOS: &str = "Your settings name no repo. Add one there, and it shows up here.";
 pub const LARGER_WINDOW: &str = "A larger window shows more.";
 pub const EMPTY_FILE: &str = "The file is empty.";
+/// In a list of agents or of what they build.
+pub const NO_AGENT_WAITS: &str = "No agent waits for you.";
+pub const NOTHING_ENDED: &str = "Nothing has ended yet.";
 /// Below the name of a run.
 pub const JOBS_NOT_READ: &str = "  Jobs not read yet.";
 /// Behind a file of a split pull request.

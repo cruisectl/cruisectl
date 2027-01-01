@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::desk::Asked;
 use crate::clean::{clean, clean_lines};
+use crate::domain::told::ESTIMATE_GOES_DOWN;
 use crate::domain::{
     DAY_AND_TIME, PostForm, PostInput, PostKind, StoryKey, StoryService, named, quoted, readers,
     work_minutes, work_start, work_time,
@@ -191,7 +192,7 @@ pub(super) fn question(draft: &PostDraft, form: &PostForm, ready: &Ready, why: &
         }
     }
     lines.push(if draft.kind == PostKind::Time {
-        "The remaining estimate goes down by the same time.".into()
+        ESTIMATE_GOES_DOWN.into()
     } else {
         "It can't be undone here.".into()
     });

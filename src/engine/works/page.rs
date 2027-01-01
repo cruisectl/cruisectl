@@ -14,6 +14,7 @@ use super::settle::{safe_review, to_settle};
 use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines, cut_after};
 use crate::domain::Readiness;
+use crate::domain::told::LOST_FINDINGS;
 use crate::domain::work::{
     ChecksLeft, Hold, HowEnded, LimitKind, LostInMerge, Merged, Need, Open, PastEnd, PastStep,
     SeenPlan, Settled, Spent, Step, StepEnd, Tried, Unsettled, WorkId, WorkPage, Yield,
@@ -33,7 +34,6 @@ const LONGEST_LOOK: Duration = Duration::from_secs(5);
 /// The user can't answer before they see it, and a big merge takes a while.
 const LONGEST_COMPARISON: Duration = Duration::from_secs(30);
 
-const NO_FINDINGS: &str = "Some of what the review has found can't be read any more.";
 const NO_WORDS_ABOUT_TRIAL: &str =
     "Some of what was said about the last trial of the app can't be read any more.";
 const LOST_WORDS: &str = "What you told the agent when you handed the story over can't be read \
@@ -89,7 +89,7 @@ impl Works {
             Some(Unsettled::Disputed(_) | Unsettled::WrongWords(_) | Unsettled::Left(_))
         );
         if has_findings && !known.is_review_whole {
-            page.unread.push(NO_FINDINGS.into());
+            page.unread.push(LOST_FINDINGS.into());
         }
         match folder {
             Ok(path) => page.folder = path.map(|path| clean(&path.to_string_lossy())),

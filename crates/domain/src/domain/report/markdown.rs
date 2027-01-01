@@ -7,6 +7,7 @@ use super::pages::{day_of, sum};
 use super::words::{address, deed, gaps, running_time};
 use super::{Detail, HoursSource, Item, Page, Span, StoryPart, Who};
 use crate::clean::one_line;
+use crate::domain::told::THE_GAPS;
 use crate::domain::{closes_nothing, work_time};
 
 /// All that is missing in the report is named, whoever gets it.
@@ -31,7 +32,7 @@ pub(super) fn top(page: &Page, detail: Detail) -> Vec<String> {
     }];
     let gaps = gaps(page, detail);
     if !gaps.is_empty() {
-        blocks.push("Not everything could be read:".into());
+        blocks.push(THE_GAPS.into());
         blocks.push(list(gaps.iter().map(|gap| escaped(gap))));
     }
     blocks

@@ -2,13 +2,13 @@
 
 use std::fmt;
 
-use super::agree;
 use super::copilot::unclear_review;
 use super::whole::by_file;
 use super::{
     Change, Hold, LOST_FILES, LeftOver, LeftWithout, LimitKind, MERGES, Need, Open, RED_TESTS,
     RERUNS, REVIEWS, ROUNDS, Standstill, Step, TRIALS, Why,
 };
+use super::{Phase, agree};
 use crate::domain::Gap;
 use crate::domain::checks::quoted;
 use crate::domain::{Readiness, ReadyAnswer, listed};
@@ -39,6 +39,20 @@ impl fmt::Display for Step {
             Self::ReadFolder => "looking at the files in the work folder",
         };
         f.write_str(text)
+    }
+}
+
+impl fmt::Display for Phase {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Queued => "waits to begin",
+            Self::Doing(step) => return step.fmt(f),
+            Self::Checking => "waiting for GitHub",
+            Self::Clean => "ready for the team",
+            Self::WithTeam => "with the team",
+            Self::Merged => "merged",
+            Self::Dropped => "dropped",
+        })
     }
 }
 
