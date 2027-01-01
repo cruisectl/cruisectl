@@ -165,32 +165,55 @@ async fn two_windows_that_save_the_same_story_lose_nothing() {
     }
 }
 
-/// It depends on the moment whether the later one is asked or hears what it replaced.
 #[tokio::test]
-async fn of_two_titles_that_are_saved_at_once_none_is_lost_without_a_word() {
+async fn a_title_that_another_window_has_saved_is_asked_about() {
     let office = Office::new().await;
     let (one, two) = (office.window, Uuid::new_v4());
     let (mut first, mut second) = (office.open_in(one).await, office.open_in(two).await);
     first.input.title = "First".into();
     second.input.title = "Second".into();
 
-    let answers = tokio::join!(office.send_in(one, &first), office.send_in(two, &second));
+    let saved = office.send_in(one, &first).await;
+    let asked = office.send_in(two, &second).await;
 
-    let (earlier, later, told) = match answers {
-        (StoryAnswer::Done(_), told) => ("First", "Second", told),
-        (told, StoryAnswer::Done(_)) => ("Second", "First", told),
-        other => panic!("one is saved, not {other:?}"),
+    assert!(matches!(saved, StoryAnswer::Done(_)), "{saved:?}");
+    let StoryAnswer::NeedsConfirmation(question) = asked else {
+        panic!("a question, not {asked:?}");
     };
-    let (text, title, changes) = match told {
-        StoryAnswer::NeedsConfirmation(question) => (question, earlier, 1),
-        StoryAnswer::Replaced(notice) => (notice.text, later, 2),
-        other => panic!("the other title is named, not {other:?}"),
-    };
-    assert!(text.contains(earlier), "{text}");
-    assert_eq!(
-        (office.field(TITLE), office.changes()),
-        (json!(title), changes)
-    );
+    assert!(question.contains("First"), "{question}");
+    assert_eq!((office.field(TITLE), office.changes()), (json!("First"), 1));
+}
+
+/// Nobody can stop the later one, so that window has to hear what it replaced.
+#[tokio::test]
+async fn of_two_titles_that_are_saved_at_once_none_is_lost_without_a_word() {
+    // On a busy computer, one window can be too late for it.
+    for _ in 0..20 {
+        let office = Office::new().await;
+        let (one, two) = (office.window, Uuid::new_v4());
+        let (mut first, mut second) = (office.open_in(one).await, office.open_in(two).await);
+        first.input.title = "First".into();
+        second.input.title = "Second".into();
+        // Long enough for both to look before one of them writes.
+        office.world.fake.edit(|data| {
+            let story = "/rest/api/3/issue/PAY-1".to_string();
+            data.slow.insert(story, Duration::from_millis(200));
+        });
+
+        let answers = tokio::join!(office.send_in(one, &first), office.send_in(two, &second));
+
+        let (earlier, later, notice) = match answers {
+            (StoryAnswer::Done(_), StoryAnswer::Replaced(notice)) => ("First", "Second", notice),
+            (StoryAnswer::Replaced(notice), StoryAnswer::Done(_)) => ("Second", "First", notice),
+            (StoryAnswer::Done(_), StoryAnswer::NeedsConfirmation(_))
+            | (StoryAnswer::NeedsConfirmation(_), StoryAnswer::Done(_)) => continue,
+            other => panic!("the other title is named, not {other:?}"),
+        };
+        assert!(notice.text.contains(earlier), "{}", notice.text);
+        assert_eq!((office.field(TITLE), office.changes()), (json!(later), 2));
+        return;
+    }
+    panic!("they never saved at once");
 }
 
 #[tokio::test]
