@@ -97,10 +97,12 @@ fn is_token(key: &str) -> bool {
     key.ends_with("token") || key.ends_with("password")
 }
 
-fn suggestion<'k>(word: &str, known: &[&'k str]) -> Option<&'k str> {
+/// A question, if the word is close to one of these.
+fn suggestion(word: &str, known: &[&str]) -> Option<String> {
     let scored = known.iter().map(|k| (strsim::jaro_winkler(word, k), *k));
     let best = scored.max_by(|a, b| a.0.total_cmp(&b.0));
-    best.filter(|(score, _)| *score >= 0.8).map(|(_, k)| k)
+    best.filter(|(score, _)| *score >= 0.8)
+        .map(|(_, meant)| format!("Did you mean \"{meant}\"?"))
 }
 
 impl Checker<'_> {
@@ -154,10 +156,7 @@ impl Checker<'_> {
                 self.report(key.span().start, message);
                 continue;
             }
-            let advice = match suggestion(name, known) {
-                Some(meant) => format!("Did you mean \"{meant}\"?"),
-                None => "Remove it.".to_string(),
-            };
+            let advice = suggestion(name, known).unwrap_or_else(|| "Remove it.".to_string());
             let message = format!("\"{name}\" is not a setting. {advice}");
             self.report(key.span().start, message);
         }

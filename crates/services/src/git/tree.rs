@@ -34,6 +34,12 @@ impl Tree {
         Commit::parse(id).map(|id| Self(id.to_string()))
     }
 
+    /// The one that Git has just written.
+    pub(super) fn written(answer: &[u8]) -> Result<Self, GitError> {
+        let tree = Self::parse(&one_line(answer));
+        tree.ok_or_else(|| GitError::Failed("it gave no tree".to_string()))
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }

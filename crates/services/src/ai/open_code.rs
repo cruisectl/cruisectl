@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::about::{About, IsSet, UPDATE};
+use super::about::{About, IsSet, UNKNOWN_SERVERS, UPDATE};
 use super::error::explain;
 use super::events::{candidate, events};
 use super::open_code_settings::{AGENT, of_version_1, of_version_2};
@@ -472,8 +472,7 @@ fn resolved(output: Option<&Output>) -> Result<Value, AiError> {
     let unknown = AiError::WrongVersion {
         program: PROGRAM,
         version: None,
-        advice: "It doesn't say which MCP servers it would start, so it got nothing. Update it \
-                 and try again.",
+        advice: UNKNOWN_SERVERS,
     };
     let Some(output) = output else {
         return Err(unknown);

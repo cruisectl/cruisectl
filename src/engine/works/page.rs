@@ -6,8 +6,8 @@ use std::time::Duration;
 use tokio::time::timeout;
 use uuid::Uuid;
 
+use super::carry_out::slow_disk;
 use super::findings::Findings;
-use super::outside::Failure;
 use super::seen_notes::seen_notes;
 use super::seen_trial::seen_trial;
 use super::settle::{safe_review, to_settle};
@@ -50,7 +50,7 @@ impl Works {
         let folders = &self.hub.outside.folders;
         let place = saved.work.place();
         let look = timeout(LONGEST_LOOK, folders.path(&place));
-        let folder = look.await.unwrap_or_else(|_| Err(slow()));
+        let folder = look.await.unwrap_or_else(|_| Err(slow_disk()));
         let book = &self.hub.outside.book;
         let steps = book.steps(work).await.map_err(|error| error.to_string())?;
         let notes = book.notes(NoteKind::Proof, work).await;
@@ -77,7 +77,7 @@ impl Works {
                     LONGEST_COMPARISON,
                     folders.lost(&place, &saved.work.agreed_losses),
                 );
-                look.await.unwrap_or_else(|_| Err(slow()))
+                look.await.unwrap_or_else(|_| Err(slow_disk()))
             }
             _ => Ok(LostInMerge::default()),
         };
@@ -101,13 +101,6 @@ impl Works {
             }
         }
         Ok(page)
-    }
-}
-
-fn slow() -> Failure {
-    Failure {
-        why: "the disk takes too long".into(),
-        again: true,
     }
 }
 

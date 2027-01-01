@@ -16,12 +16,12 @@ use crate::domain::{
 };
 use crate::engine::state::State;
 use crate::engine::text::{Label, one_line};
+use crate::ports::ANSWER_LOST;
 use crate::story_draft::{EditState, StoryEdit};
 
 /// A request can still be on its way when its answer is given up. If the first
 /// look finds nothing, there is another one after this.
 const PAUSE: Duration = Duration::from_secs(3);
-const NO_ANSWER: &str = "Jira's answer got lost.";
 const COPY: &str = "Your text is still here. Copy what you need before you throw it away.";
 
 impl Engine {
@@ -153,7 +153,10 @@ impl Engine {
         gone: &str,
     ) -> StoryAnswer {
         let id = edit.id;
-        let why = format!("{} {gone} {COPY}", edit.story.key.service().says(NO_ANSWER));
+        let why = format!(
+            "{} {gone} {COPY}",
+            edit.story.key.service().says(ANSWER_LOST)
+        );
         self.change(|state| {
             state.log_action(label, &one_line(&why));
             // It may have been saved.
@@ -177,10 +180,7 @@ impl Engine {
         if let Some(shown) = shown {
             return self.saved_but(edit, shown).await;
         }
-        if let Err(why) = self.end_edit(edit).await {
-            tracing::warn!("a saved edit stays on disk: {why}");
-            self.change(|state| state.edits.remove(edit.id));
-        }
+        self.forget_saved(edit).await;
         StoryAnswer::Done(text)
     }
 
@@ -210,7 +210,7 @@ fn landed_text(story: &OpenStory, landed: &Landed, done: &str) -> String {
 }
 
 fn why_not(story: &OpenStory, landed: &Landed) -> String {
-    let mut text = story.key.service().says(NO_ANSWER);
+    let mut text = story.key.service().says(ANSWER_LOST);
     for (ids, what) in [
         (&landed.there, "The story has your change of"),
         (&landed.missing, "It doesn't have your change of"),

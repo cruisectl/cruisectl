@@ -12,6 +12,9 @@ use super::agents::agent_calls;
 use super::index::Index;
 use super::news::{commented, news, pipelines};
 use crate::clean::clean;
+use crate::domain::stuck::text::{
+    ASKS_YOU, FAILED, FINISHED, LIMIT_OVER, STALLED, TURN_DONE, USED_UP,
+};
 use crate::domain::work::WorkId;
 use crate::domain::{PrId, Sha, Snapshot};
 
@@ -116,13 +119,13 @@ impl Call {
 impl fmt::Display for Call {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (why, is_of_agent) = match self.why {
-            Reason::Asks => ("asks you", true),
-            Reason::Turn => ("is done with its turn", true),
-            Reason::Limit => ("stopped at its usage limit", true),
-            Reason::LimitOver => ("waits for you after its usage limit", true),
-            Reason::Failed => ("failed", true),
-            Reason::Stalled => ("has stalled", true),
-            Reason::Finished => ("has finished", true),
+            Reason::Asks => (ASKS_YOU, true),
+            Reason::Turn => (TURN_DONE, true),
+            Reason::Limit => (USED_UP, true),
+            Reason::LimitOver => (LIMIT_OVER, true),
+            Reason::Failed => (FAILED, true),
+            Reason::Stalled => (STALLED, true),
+            Reason::Finished => (FINISHED, true),
             Reason::YourReview => ("your review is wanted", false),
             Reason::Changes => ("a colleague wants changes", false),
             Reason::Approved => ("your pull request was approved", false),

@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::offer::{agent_now, opened, program};
 use super::prepare::{Refused, agreed, in_one};
 use super::suggest::SAVED;
-use super::{Claim, Live};
+use super::{Claim, Live, OTHER_SETTINGS};
 use crate::agent::AgentPlace;
 use crate::agent::live::{LiveJob, LiveLogin, NotOpened};
 use crate::agent::quiet_here;
@@ -26,8 +26,6 @@ use crate::pty::{Launch, Network};
 use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
 
-const OTHER_SETTINGS: &str =
-    "Your settings changed, so no agent has started. Look at the story again first.";
 const OTHER_MEANWHILE: &str =
     "Your settings changed meanwhile, so no agent has started. Try again.";
 

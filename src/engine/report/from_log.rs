@@ -15,10 +15,9 @@ use super::board::Board;
 use crate::domain::report::{Done, Item, Missing, Place, Source, To, Unread, Who};
 use crate::domain::{Actor, LogEntry, PrId, Stage, StoryKey, Verdict};
 use crate::engine::deeds::{is_open_end, on_github};
-use crate::engine::text::NOTHING_CHANGED;
+use crate::engine::text::{NOTHING_CHANGED, UNSURE};
 
 const NO_SITE: &str = "An older version has written this down without its site in Jira.";
-const UNSURE: &str = "It's unclear whether this worked.";
 
 #[derive(Debug, Default)]
 pub struct Logged {

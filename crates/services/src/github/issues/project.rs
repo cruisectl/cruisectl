@@ -38,6 +38,7 @@ const PER_PAGE: usize = 50;
 /// them.
 const MOST: usize = 1000;
 const NO_ADDRESS: &str = "The settings need the Project as owner and number, such as shop/7.";
+pub(super) const NO_ESTIMATES: &str = "The Project has no field for estimates any more.";
 const FIELDS_CHANGED: &str = "The fields of the Project changed while they were read. They are \
                               read again soon.";
 const LACKS_FIELDS: &str = "GitHub didn't give all fields of the Project.";

@@ -316,8 +316,7 @@ async fn with_entries(
     own.ask(&add).await?;
     let write = own.call(["write-tree"]).long();
     let id = own.ask(&write.with("GIT_INDEX_FILE", &index)).await?;
-    let tree = Tree::parse(&one_line(&id));
-    tree.ok_or_else(|| GitError::Failed("it gave no tree".to_string()))
+    Tree::written(&id)
 }
 
 async fn texts(own: &StandIn<'_>, ids: BTreeSet<String>) -> Result<Texts, GitError> {

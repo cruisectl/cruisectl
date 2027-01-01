@@ -2,7 +2,7 @@
 //! [`Agent::check_terminal`](crate::agent::agents::Agent::check_terminal).
 
 use crate::agent::live::{Adapter, Ask, Command, LiveError};
-use crate::ai::{AiError, Program, Version, model_options};
+use crate::ai::{AiError, Program, UPDATE, Version, model_options};
 
 /// The oldest one whose options were looked at.
 const FIRST: Version = Version(1, 0, 116);
@@ -41,7 +41,7 @@ impl Adapter for Terminal {
             return Err(LiveError::Choice(AiError::WrongVersion {
                 program: Program::Copilot,
                 version: version.map(|version| version.to_string()),
-                advice: "Update it and try again.",
+                advice: UPDATE,
             }));
         }
         let home = &ask.places.home;

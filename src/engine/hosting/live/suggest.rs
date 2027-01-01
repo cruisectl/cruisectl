@@ -10,6 +10,7 @@ use std::time::Duration;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 
+use super::OTHER_SETTINGS;
 use crate::config::edit::SetupSaved;
 use crate::config::{Config, RepoConfig};
 use crate::domain::{SetupAnswer, SetupIdea, StoryKey};
@@ -30,8 +31,6 @@ pub(in crate::engine::hosting) const SAVED: &str = "Your settings have the setup
 const NOT_REMEMBERED: &str = "The database can't be written, so your settings stay as they were \
      and nothing has started. Try again in a moment.";
 const CANNOT_SAVE: &str = "The setup can't be saved in your settings here. Add it there yourself.";
-const OTHER_SETTINGS: &str =
-    "Your settings changed, so no agent has started. Look at the story again first.";
 
 /// A yes, for the settings.
 #[derive(Clone, Debug, PartialEq, Eq)]

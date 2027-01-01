@@ -7,6 +7,7 @@ use serde::Deserialize;
 use tokio::time::Instant;
 
 use super::error::{Failed, stopping};
+use super::file::NO_COMMIT;
 use super::line::WHOLE_READ_OF_USER;
 use super::log_text::tidy;
 use super::patch::patch;
@@ -155,7 +156,7 @@ pub(super) async fn read_until(on: &Reader, pr: &PrId, end: Instant) -> Result<C
 pub(super) async fn since(on: &Reader, pr: &PrId, from: &Sha, to: &Sha) -> Result<Since, Failed> {
     let (owner, name) = owner_and_name_or_never(&pr.repo)?;
     if !from.is_id() || !to.is_id() {
-        return Err(Failed::Refused("This is no commit.".into()));
+        return Err(Failed::Refused(NO_COMMIT.into()));
     }
     let on = on.until(Instant::now() + WHOLE_READ_OF_USER);
     let range = format!("{}...{}", from.0, to.0);

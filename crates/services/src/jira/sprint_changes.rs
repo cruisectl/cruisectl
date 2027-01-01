@@ -13,7 +13,7 @@ use super::cursor::values;
 use super::wire::{number, text, unexpected};
 use super::writer::{Rounds, Writer};
 use crate::domain::{IssueId, SprintFacts, SprintState};
-use crate::ports::{NewSprint, PortError, SprintStart};
+use crate::ports::{NewSprint, PortError, SprintStart, sprint_changed};
 
 const SPRINT: &str = "/rest/agile/1.0/sprint";
 /// Without a board, so that it takes the stories of all of them.
@@ -77,9 +77,7 @@ impl Writer<'_> {
                 let outline = self.outline().await.ok();
                 let name = outline.map(|x| x.sprint_name(sprint.id, &sprint.name));
                 let name = name.unwrap_or_else(|| sprint.name.clone());
-                return Err(PortError::Refused(format!(
-                    "Somebody changed {name} in the meantime. Look at it again."
-                )));
+                return Err(PortError::Refused(sprint_changed(&name)));
             }
             let sent = self.send(&[], seen, (Method::POST, &path), body).await;
             match sent.map_err(|failure| failure.error)? {

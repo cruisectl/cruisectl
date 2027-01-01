@@ -173,7 +173,7 @@ impl Engine {
         };
         log(match &said {
             Ok(_) => "ok",
-            Err(_) => "the AI said nothing of use",
+            Err(_) => super::OF_NO_USE,
         });
         said
     }

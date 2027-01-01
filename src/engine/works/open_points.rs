@@ -2,6 +2,7 @@
 //! of them.
 
 use super::bots::NotKnown;
+use super::carry_out::unknown;
 use super::deeds::no_job;
 use super::outside::{Failure, NoJob};
 use super::people::{Below, People, Withheld, without_strangers};
@@ -93,10 +94,8 @@ impl Words {
         let has_checks = told.iter().any(|point| matches!(point, Open::Check { .. }));
         let has_remarks = told.iter().any(|point| matches!(point, Open::Remark(_)));
         let Some(pr) = work.pr.as_ref() else {
-            let why = "nobody knows which pull request it is about".into();
-            let again = false;
             return if has_checks || has_remarks {
-                Err(Failure { why, again }.into())
+                Err(unknown("pull request").into())
             } else {
                 Ok(found)
             };

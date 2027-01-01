@@ -18,6 +18,7 @@ pub(super) use offers::Offer;
 use super::dialogs::{Dialog, NOT_FOR_THIS_ACCOUNT, UNCHANGED};
 use super::questions::Question;
 use super::shown::Shown;
+use super::start_agent::looks_at_gaps;
 use super::typed::{TypedWord, Word};
 use super::{App, Effect};
 use crate::domain::{
@@ -254,7 +255,7 @@ impl App {
             return Vec::new();
         };
         if let Some(id) = form.waits_for {
-            if event.code == KeyCode::Esc && self.only_looks(id) {
+            if event.code == KeyCode::Esc && self.agents.only_looks(id) {
                 self.close_form();
             } else if event.code == KeyCode::Esc {
                 self.put_aside();
@@ -345,7 +346,7 @@ impl App {
         if self.slides().on_edited(text) || self.report().on_edited(text) {
             return;
         }
-        if self.on_agent_text(edited.text.as_deref()) {
+        if self.agent_part().on_text(text) {
             return;
         }
         if let Some((form, text)) = self.form().zip(edited.text) {
@@ -371,7 +372,7 @@ impl App {
         ask: u64,
         answer: Result<Box<Content>, String>,
     ) -> Option<Result<Box<Content>, String>> {
-        if let Some(looks) = self.looks_at_gaps().filter(|looks| looks.waits_for(ask)) {
+        if let Some(looks) = looks_at_gaps(&mut self.front).filter(|looks| looks.waits_for(ask)) {
             looks.answer(ask, answer);
             return None;
         }

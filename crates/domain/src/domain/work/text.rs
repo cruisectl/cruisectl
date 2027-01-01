@@ -468,7 +468,7 @@ fn rest(left: &LeftOver, points: &[Open]) -> String {
     }
 }
 
-fn name(point: &Open) -> String {
+pub(super) fn name(point: &Open) -> String {
     match point {
         Open::Wish { text, .. } => quoted(text),
         Open::Check { name, .. } => format!("the check {}", quoted(name)),

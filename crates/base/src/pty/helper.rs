@@ -68,7 +68,8 @@ fn read(pipe: Option<impl Read + Send + 'static>) -> io::Result<Receiver<String>
     Ok(receiver)
 }
 
-pub(super) fn id_of(id: u32) -> io::Result<Pid> {
+/// `id` is 0 if the program has ended already.
+pub fn id_of(id: u32) -> io::Result<Pid> {
     let id = i32::try_from(id).ok().and_then(Pid::from_raw);
     id.ok_or_else(|| io::Error::other("the program has no id"))
 }

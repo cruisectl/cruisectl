@@ -21,6 +21,12 @@ pub fn was_never_there(path: &Path) -> bool {
     there.is_some_and(Path::is_dir)
 }
 
+/// For the user, about a file that the engine needs.
+pub fn unusable(path: &Path, why: &io::Error) -> String {
+    let path = path.display();
+    format!("Could not use {path}: {why}. Check the folder and its permissions.")
+}
+
 /// Deletes a file. If there is none, that is fine too.
 pub fn remove_if_there(file: &Path) -> io::Result<()> {
     unless_missing(fs::remove_file(file))

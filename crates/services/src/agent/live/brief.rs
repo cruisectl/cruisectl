@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 
 use super::LiveError;
 use crate::agent::words::readable;
-use crate::ai::with_texts;
+use crate::ai::{cut_end, with_texts};
 use crate::domain::pr_text::{Hiding, KnownLogins, has_parts, is_two_short_words};
 use crate::domain::{Linked, StoryDetails, is_cut, plain};
 
@@ -266,7 +266,7 @@ fn linked(story: &Linked, hiding: &Hiding) -> Value {
 fn left_out(story: &StoryDetails, hiding: &Hiding) -> Vec<Value> {
     let mut all = Vec::new();
     if is_cut(&story.description) {
-        all.push("the end of the description, which is too long".into());
+        all.push(cut_end("the description").into());
     }
     match story.comment_total {
         0 if story.comments_problem.is_some() => {

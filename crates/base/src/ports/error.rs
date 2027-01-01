@@ -12,9 +12,27 @@ use crate::paths::with_profile;
 pub const LOOK_AT_STORY: &str = "Look at the story in Jira.";
 /// What to do if somebody else moved a story: the user wanted to move it from elsewhere.
 pub const LOOK_FIRST: &str = "Look at it before you move it again.";
+/// Nobody knows whether Jira has made the change.
+pub const ANSWER_LOST: &str = "Jira's answer got lost.";
+pub const COMMENT_DELETED: &str = "This comment was deleted in Jira. Write a new one instead.";
+pub const NO_COMMENTS: &str = "Comments can't be written here.";
+/// A story that is sent after this could be there twice, since somebody may have looked for it.
+pub const STORY_TOO_LATE: &str = "This took too long, so the story was not sent. Try again.";
+pub const DEFAULT_BRANCH_STAYS: &str = "This is the default branch, so it stays.";
+/// For what only some services or places can do.
+pub const NOT_HERE: &str = "This is not available here.";
 
 /// In each text about a right that the login lacks at GitHub. Another try ends the same way.
 pub const NOT_ALLOWED: &str = "doesn't let your login do this";
+
+pub fn moved_meanwhile(was: &str, now: &str) -> String {
+    format!("Someone else moved it from {was} to {now}. {LOOK_FIRST}")
+}
+
+/// `name` is the one of the sprint.
+pub fn sprint_changed(name: &str) -> String {
+    format!("Somebody changed {name} in the meantime. Look at it again.")
+}
 
 /// For a change, only [`PortError::NoAnswer`] and [`PortError::Other`] leave open
 /// whether it was made. All others are certain: nothing was changed.

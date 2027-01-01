@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use super::about::{About, UPDATE};
+use super::about::{About, HOOKS_RUN, UNKNOWN_SERVERS, UPDATE};
 use super::error::explain;
 use super::events::{candidate, events};
 use super::prompt::prompt;
@@ -203,7 +203,7 @@ impl Writer for Copilot {
             return Err(AiError::WrongVersion {
                 program: PROGRAM,
                 version: version.map(|version| version.to_string()),
-                advice: "Update it and try again.",
+                advice: UPDATE,
             });
         }
         Ok(Some(self.launch(["mcp", "list", "--json"])))
@@ -279,7 +279,7 @@ impl Writer for Copilot {
                  What was said is removed after each answer.",
                 self.home.display()
             ),
-            "Hooks that your organization demands still run, and can see your text.".into(),
+            HOOKS_RUN.into(),
         ];
         let users = host.environment.folder("COPILOT_HOME", ".copilot");
         if users.join(OWN_PROVIDERS).exists() {
@@ -298,8 +298,7 @@ fn servers(list: Option<&Output>) -> Result<Vec<String>, AiError> {
     let unknown = AiError::WrongVersion {
         program: PROGRAM,
         version: None,
-        advice: "It doesn't say which MCP servers it would start, so it got nothing. Update it \
-                 and try again.",
+        advice: UNKNOWN_SERVERS,
     };
     let Some(list) = list else {
         return Err(unknown);

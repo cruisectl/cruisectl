@@ -17,7 +17,9 @@ use super::drive::Outcome;
 use super::found_places;
 use super::outside::{Book, Failure, Guide, NoJob};
 use super::shelf::Hub;
-use super::words::{Briefing, LOOK, Means, READ_LITTLE, Words, in_dollars, limits_of, unread};
+use super::words::{
+    Briefing, LOOK, Means, NO_ANSWER, READ_LITTLE, Words, in_dollars, limits_of, unread,
+};
 use crate::agent::live::telling_sentences;
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits};
 use crate::clean::clean;
@@ -222,7 +224,7 @@ impl Judge for Words {
         stop: &CancellationToken,
     ) -> Result<ReadyAnswer, StepEnd> {
         let answer = end.answer.as_ref();
-        let answer = answer.ok_or_else(|| wrong_form(again("the agent gave no answer")))?;
+        let answer = answer.ok_or_else(|| wrong_form(again(NO_ANSWER)))?;
         let answer = read_answer(&found_places::without_part(answer))
             .map_err(|_| wrong_form(again("the agent's answer can't be used")))?;
         if answer.readiness == Readiness::Unknown {

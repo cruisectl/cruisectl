@@ -308,11 +308,11 @@ impl App {
                 self.on_sheet(|sheet| sheet.on_choice(id))
             }
             (Target::Field { row, .. }, Some(Dialog::Agent(_))) => {
-                self.on_agent_click(*row, column(hit, place));
+                self.agent_part().on_click(*row, column(hit, place));
                 Vec::new()
             }
             (Target::Choice(id), Some(Dialog::Agent(_))) => {
-                self.on_agent_choice(id);
+                self.agent_part().on_choice(id);
                 Vec::new()
             }
             (Target::Choice(id), Some(Dialog::Choices(choices))) => {
@@ -534,7 +534,12 @@ impl App {
             Some(Dialog::Typed(typed)) => typed.on_wheel(key),
             Some(Dialog::Choices(choices)) => choices.on_wheel(key, now),
             Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key, now),
-            Some(Dialog::Agent(_)) => self.on_agent_wheel(place, key),
+            Some(Dialog::Agent(_)) => {
+                let hit = self.hits.at(place);
+                if let Some(Target::Field { row, .. }) = hit.map(|hit| hit.target) {
+                    self.agent_part().on_wheel(row, key);
+                }
+            }
             Some(Dialog::Form(form)) => {
                 if !form.on_wheel(key) {
                     return self.on_form_key(key.into(), now);

@@ -18,7 +18,7 @@ mod agents;
 mod checks;
 mod order;
 mod prs;
-mod text;
+pub(super) mod text;
 
 #[cfg(test)]
 mod tests;

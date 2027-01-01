@@ -24,7 +24,7 @@ use super::texts::{PrMeans, ReasonTurn};
 use super::{agree, agreed, fix, plan, review, test_run, tidy_up, try_app};
 use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS, story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
-use crate::ai::{Choice, with_texts};
+use crate::ai::{Choice, cut_end, with_texts};
 use crate::clean::{clean_but_tabs, clean_lines, cut_after};
 use crate::domain::Effort;
 use crate::domain::found_places::FoundPlace;
@@ -197,6 +197,12 @@ pub(super) fn not_yet<T>() -> Result<T, Failure> {
         again: false,
     })
 }
+
+pub(super) const NO_ANSWER: &str = "the agent gave no answer";
+/// Then nobody knows what its answer is about.
+pub(super) const NOT_KNOWN: &str = "nobody knows what the agent was asked";
+/// For what the agent is told that it didn't get.
+pub(super) const LOST_PLAN: &str = "the plan, which can't be read any more";
 
 /// Another try can give one.
 pub(super) fn no_answer(why: &str) -> Reading {
@@ -386,8 +392,7 @@ impl Briefing {
         for (file, text) in guide.files {
             let kept = start_of(&text, MOST_GUIDE);
             if kept.len() < text.len() {
-                let what = format!("the end of {file}, which is too long");
-                self.left_out.push(what);
+                self.left_out.push(cut_end(&file));
             }
             files.push(json!({ "file": file, "text": kept }));
         }
@@ -440,9 +445,7 @@ impl Words {
                     let words = if is_old { OLD_PLAN } else { PLAN };
                     briefing.explain("plan", &plan.into(), words);
                 }
-                None => briefing
-                    .left_out
-                    .push("the plan, which can't be read any more".into()),
+                None => briefing.left_out.push(LOST_PLAN.into()),
             }
             let notes = self.book.notes(NoteKind::Proof, work.id).await;
             match test_run::failure(&notes.map_err(|error| unread(&error))?) {
@@ -891,7 +894,7 @@ impl Script for Words {
             return agree::read(record, given, end.answer.as_ref());
         }
         let Some(answer) = &end.answer else {
-            return refused("the agent gave no answer");
+            return refused(NO_ANSWER);
         };
         match record.step {
             Step::Plan => {
