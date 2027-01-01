@@ -5,12 +5,12 @@ use ratatui::text::Span;
 
 use super::{App, Effect};
 use crate::domain::Action;
+use crate::domain::told::NOTHING_TO_UNDO;
 use crate::protocol::UndoOffer;
 use crate::ui::Cmd;
 use crate::ui::hits::Target;
 use crate::ui::text::{clean, fit, width};
 
-const NOTHING_TO_UNDO: &str = "Nothing to undo.";
 /// The engine will soon tell whether it can be undone.
 const NOT_YET: &str = "A change is still on its way. Try again in a moment.";
 

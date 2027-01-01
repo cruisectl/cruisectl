@@ -630,7 +630,8 @@ impl App {
             }
             Answer::TellAsItIs(request) => {
                 self.front.dialogs.pop_front();
-                self.tell_from_form(*request, true)
+                self.work_wishes
+                    .tell_from_form(*request, true, &mut around!(self))
             }
             Answer::StartAsItIs(fresh) => {
                 self.front.dialogs.pop_front();

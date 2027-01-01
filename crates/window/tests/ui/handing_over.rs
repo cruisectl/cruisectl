@@ -353,6 +353,26 @@ fn a_story_moves_once_it_is_handed_over() {
     assert_eq!(moves(&mut ui), 0);
 }
 
+/// The engine can be done with the second wish first.
+#[test]
+fn an_answer_is_for_the_wish_with_its_number() {
+    let mut ui = by_itself(both());
+    let (story, _) = hands_over(&mut ui);
+    ui.key(ESC);
+    show(&mut ui, one(|work| work.story = StoryKey("PAY-151".into())));
+    ui.command(":queue");
+    let (pause, request) = asked_once(&ui.keys("P"));
+    assert!(matches!(request, WorkRequest::Tell { .. }), "{request:?}");
+
+    ui.app
+        .on_message(outcome(pause, ActionOutcome::Done("Paused.".into())));
+    assert!(ui.shows("Paused."), "{}", ui.text());
+    assert_eq!(moves(&mut ui), 0);
+    ui.app
+        .on_message(outcome(story, ActionOutcome::Done("Done.".into())));
+    assert_eq!(moves(&mut ui), 1);
+}
+
 #[test]
 fn after_a_refusal_the_form_is_there_with_the_reason() {
     let mut ui = by_itself(both());

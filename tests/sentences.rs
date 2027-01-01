@@ -18,11 +18,6 @@ const SEARCHED: [&str; 6] = [
     "crates/domain/src",
     "crates/window/src",
 ];
-/// The only copy that is still there. Don't add any.
-const STILL_THERE: (&str, &str) = (
-    "crates/window/src/ui/app/undoing.rs",
-    "\"Nothing to undo.\"",
-);
 
 /// In bytes. Shorter parts of a text with gaps are phrases that anybody may use.
 const LONG_ENOUGH: usize = 24;
@@ -98,9 +93,6 @@ fn no_other_file_writes_a_shared_sentence() {
             let found = sentences
                 .iter()
                 .filter(|sentence| code.contains(sentence.as_str()));
-            let found = found.filter(|sentence| {
-                !(path.ends_with(STILL_THERE.0) && sentence.as_str() == STILL_THERE.1)
-            });
             copies.extend(found.map(|sentence| format!("{}: {sentence}", path.display())));
         });
     }

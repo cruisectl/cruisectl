@@ -202,7 +202,8 @@ impl App {
         self.posts.lose_answers(&mut hours, &mut around!(self));
         self.sprints.lose_answers(&mut self.front);
         self.agent_part().lose_answers();
-        self.lose_push_answers();
+        let pushes = std::mem::take(&mut self.agents.pushes);
+        self.deed_part().lose_pushes(pushes);
         self.to_open.lose_answer();
         if self.deeds.is_under_way() {
             self.front.messages.fail(UNKNOWN_DEED);

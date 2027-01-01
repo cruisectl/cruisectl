@@ -2,6 +2,8 @@
 
 use uuid::Uuid;
 
+use super::deeds::DeedPart;
+use super::start_agent::{AgentPart, Agents};
 use super::{App, Effect};
 use crate::domain::{AgentAnswer, AgentRequest};
 use crate::ui::forms::push;
@@ -51,7 +53,7 @@ impl App {
         }
         let form = push::open(id, clean(&self.panes.name_of(id)));
         let mut effects = self.show_form(form, None);
-        effects.extend(self.ask_agent_for_form(AgentRequest::LookAtPush(id)));
+        effects.extend(self.agent_part().ask_for_form(AgentRequest::LookAtPush(id)));
         effects
     }
 
@@ -70,85 +72,82 @@ impl App {
             Some(_) => None,
         }
     }
+}
 
-    /// The form waits for the answer.
-    pub(super) fn ask_agent_for_form(&mut self, request: AgentRequest) -> Vec<Effect> {
+impl Agents {
+    /// The push or the look before it that this answers.
+    pub fn take_push(&mut self, ask: u64) -> Option<AskedPush> {
+        let place = self.pushes.iter().position(|asked| asked.ask == ask)?;
+        Some(self.pushes.remove(place))
+    }
+}
+
+impl AgentPart<'_> {
+    /// The open form waits for the answer.
+    pub fn ask_for_form(&mut self, request: AgentRequest) -> Vec<Effect> {
         let (session, sends) = match &request {
             AgentRequest::LookAtPush(session) => (*session, false),
             AgentRequest::Push(order) => (order.session, true),
             _ => return Vec::new(),
         };
-        if !self.front.finds_engine() {
+        if !self.around.front.finds_engine() {
             return Vec::new();
         }
-        let effect = self.agent_part().send(request);
-        let id = self.front.next_id();
-        if let Some(form) = self.front.form() {
+        let effect = self.send(request);
+        let front = &mut *self.around.front;
+        let id = front.next_id();
+        if let Some(form) = front.form() {
             form.waits_for = Some(id);
         }
         self.agents.pushes.push(AskedPush {
-            ask: self.front.last_ask,
+            ask: front.last_ask,
             session,
             form: id,
             sends,
         });
         vec![effect]
     }
+}
 
-    /// `false` if it answers something else.
-    pub(super) fn on_push_answer(&mut self, ask: u64, answer: &AgentAnswer) -> bool {
-        let mut pushes = self.agents.pushes.iter();
-        let Some(place) = pushes.position(|asked| asked.ask == ask) else {
-            return false;
-        };
-        let AskedPush { form, sends, .. } = self.agents.pushes.remove(place);
+impl DeedPart<'_> {
+    pub fn on_push(&mut self, asked: &AskedPush, answer: &AgentAnswer) {
+        let AskedPush { form, sends, .. } = *asked;
         match answer {
             AgentAnswer::ToPush(facts) => {
-                for open in self
-                    .deeds
-                    .forms(&mut self.front)
-                    .filter(|open| open.waits_for == Some(form))
-                {
+                for open in self.waiting(form) {
                     open.form.on_to_push(facts);
                     open.follow_question();
                 }
-                self.deed_part().reopen(form);
+                self.reopen(form);
             }
             AgentAnswer::Pushed { branch, commits } => {
-                self.deed_part().drop_form(form);
+                self.drop_form(form);
                 let commits = count(*commits, "commit", "commits");
-                self.front.messages.inform(&format!(
+                self.around.front.messages.inform(&format!(
                     "Pushed {commits} to {}. To open a pull request, use :pr on the story.",
                     clean(branch)
                 ));
             }
             AgentAnswer::Failed(why) if sends => {
-                self.deed_part().reopen(form);
-                self.front.messages.fail(why);
+                self.reopen(form);
+                self.around.front.messages.fail(why);
             }
             // Whoever has closed the page doesn't want to know any more.
-            AgentAnswer::Failed(why) if self.awaits(form) => {
-                self.deed_part().drop_form(form);
-                self.front.messages.fail(why);
+            AgentAnswer::Failed(why) if self.waiting(form).next().is_some() => {
+                self.drop_form(form);
+                self.around.front.messages.fail(why);
             }
-            _ => self.deed_part().drop_form(form),
+            _ => self.drop_form(form),
         }
-        true
-    }
-
-    fn awaits(&mut self, form: u64) -> bool {
-        self.deeds
-            .forms(&mut self.front)
-            .any(|open| open.waits_for == Some(form))
     }
 
     /// Nobody will answer any more.
-    pub(super) fn lose_push_answers(&mut self) {
-        for asked in std::mem::take(&mut self.agents.pushes) {
+    pub fn lose_pushes(&mut self, pushes: Vec<AskedPush>) {
+        for asked in pushes {
             if asked.sends {
-                self.front.messages.fail(UNCLEAR);
+                self.around.front.messages.fail(UNCLEAR);
             } else {
-                self.deed_part().drop_form(asked.form);
+                self.drop_form(asked.form);
             }
         }
     }

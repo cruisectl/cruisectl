@@ -16,7 +16,6 @@ pub const OFFLINE_IN_FORM: &str = "You're offline, so nothing was sent. Check yo
 /// seem to do nothing.
 const OFFLINE_NO_FORM: &str = "The form needs Jira, but you're offline. Check your connection \
     and try again.";
-pub const NOTHING_TO_UNDO: &str = "Nothing to undo.";
 pub const UNDO_GONE: &str = "This change can't be undone any more. Nothing was undone. If you \
     still want that, change it back yourself.";
 pub const NOTHING_OLDER: &str = "There is no older change to undo.";

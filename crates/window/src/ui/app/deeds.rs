@@ -91,7 +91,7 @@ impl Deeds {
 /// [`Deeds`] for one command, with what they need from the window.
 pub(super) struct DeedPart<'a> {
     mine: &'a mut Deeds,
-    around: Around<'a>,
+    pub around: Around<'a>,
 }
 
 impl App {
@@ -305,8 +305,12 @@ impl App {
                 }
                 return self.deed_part().drop_text();
             }
-            FormStep::Tell(request) => return self.tell_from_form(*request, false),
-            FormStep::AskAgent(request) => return self.ask_agent_for_form(*request),
+            FormStep::Tell(request) => {
+                return self
+                    .work_wishes
+                    .tell_from_form(*request, false, &mut around!(self));
+            }
+            FormStep::AskAgent(request) => return self.agent_part().ask_for_form(*request),
             FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.deed_part().send_from_form(*errand),
             FormStep::KeepSplit(change) => return self.keep_split(*change),
@@ -404,7 +408,8 @@ impl App {
         effects
     }
 
-    /// Whether the user types a command or a filter, or something covers the page.
+    /// Whether the user types a command or a filter, a terminal is open, or something covers the
+    /// page.
     fn is_elsewhere(&self) -> bool {
         self.prompt.is_some() || self.is_covered() || self.panes.open().is_some()
     }

@@ -650,6 +650,8 @@ fn the_agent_is_shown_and_gets_only_what_the_user_types_there() {
     answer(&mut ui, ask, AgentAnswer::Started(SESSION));
 
     assert!(ui.shows("i Type"), "{}", ui.text());
+    // Its terminal is in front of the user already.
+    assert!(!ui.shows("It's in :agents."), "{}", ui.text());
     let to_agent = |x: &Effect| matches!(x, Effect::Send(ToEngine::Input { .. }));
     assert!(!ui.keys("x").iter().any(to_agent));
 }
