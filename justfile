@@ -139,7 +139,11 @@ unused:
     # All of the code is one crate there, so that needs the libraries of all crates.
     rm "$copy/Cargo.toml" "$copy/Cargo.lock"
     cp Cargo.lock "$copy"
-    libraries() { sed -n '/^\[dependencies\]$/,/^\[/p' | grep '^[a-z]' | grep -v ' path = '; }
+    # Some libraries are only for one system.
+    system=linux
+    [ "$(uname)" != Darwin ] || system=macos
+    here="^\[target\.'cfg(target_os = \"$system\")'\.dependencies\]$"
+    libraries() { sed -n -e '/^\[dependencies\]$/,/^\[/p' -e "/$here/,/^\[/p" | grep '^[a-z]' | grep -v ' path = '; }
     {
         sed '/^\[dependencies\]$/,$d' Cargo.toml
         echo '[dependencies]'
