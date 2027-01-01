@@ -3,8 +3,7 @@
 
 use uuid::Uuid;
 
-use super::answers::NAME;
-use super::answers::StoryNews;
+use super::answers::{NAME, StoryNews};
 use super::{App, Effect, StoryNext, StoryPart, What, Yes};
 use crate::domain::{
     AiIdeas, AiNote, AiRequest, AiStory, AiTarget, ItemRef, JiraAccount, ManyStories, Snapshot,

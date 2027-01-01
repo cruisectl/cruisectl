@@ -4,7 +4,7 @@ use super::*;
 use crate::domain::fixtures::pr as pr_of;
 use crate::domain::{MadeItem, Pr, PrId};
 
-fn opened() -> ActionOutcome {
+pub(super) fn opened() -> ActionOutcome {
     ActionOutcome::Made {
         text: "Opened shop/pay#99.".into(),
         item: Some(MadeItem::Pr(new_pr().id)),
@@ -20,7 +20,7 @@ fn new_pr() -> Pr {
     }
 }
 
-fn with_new_pr() -> ToUi {
+pub(super) fn with_new_pr() -> ToUi {
     let snapshot = Snapshot {
         prs: vec![new_pr()],
         ..data(alex())
@@ -28,7 +28,7 @@ fn with_new_pr() -> ToUi {
     ToUi::Snapshot(Box::new(snapshot))
 }
 
-fn is_open(ui: &mut Ui) -> bool {
+pub(super) fn is_open(ui: &mut Ui) -> bool {
     ui.text();
     ui.app.detail.is_some()
 }
@@ -86,7 +86,9 @@ fn what_was_made_covers_a_terminal_only_after_a_click() {
     ui.gets(with_new_pr());
     ui.app.start_shell("/home/alex/pay".into());
     let item = Some(MadeItem::Pr(new_pr().id));
-    ui.app.tell_made("Opened shop/pay#99.", item, true);
+    ui.app
+        .deed_part()
+        .tell_made("Opened shop/pay#99.", item, true);
 
     ui.gets(with_new_pr());
 

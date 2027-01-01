@@ -83,7 +83,7 @@ impl App {
         }
         let effect = self.agent_part().send(request);
         let id = self.front.next_id();
-        if let Some(form) = self.form() {
+        if let Some(form) = self.front.form() {
             form.waits_for = Some(id);
         }
         self.agents.pushes.push(AskedPush {
@@ -104,14 +104,18 @@ impl App {
         let AskedPush { form, sends, .. } = self.agents.pushes.remove(place);
         match answer {
             AgentAnswer::ToPush(facts) => {
-                for open in self.all_forms().filter(|open| open.waits_for == Some(form)) {
+                for open in self
+                    .deeds
+                    .forms(&mut self.front)
+                    .filter(|open| open.waits_for == Some(form))
+                {
                     open.form.on_to_push(facts);
                     open.follow_question();
                 }
-                self.reopen_form(form);
+                self.deed_part().reopen(form);
             }
             AgentAnswer::Pushed { branch, commits } => {
-                self.drop_form(form);
+                self.deed_part().drop_form(form);
                 let commits = count(*commits, "commit", "commits");
                 self.front.messages.inform(&format!(
                     "Pushed {commits} to {}. To open a pull request, use :pr on the story.",
@@ -119,21 +123,23 @@ impl App {
                 ));
             }
             AgentAnswer::Failed(why) if sends => {
-                self.reopen_form(form);
+                self.deed_part().reopen(form);
                 self.front.messages.fail(why);
             }
             // Whoever has closed the page doesn't want to know any more.
             AgentAnswer::Failed(why) if self.awaits(form) => {
-                self.drop_form(form);
+                self.deed_part().drop_form(form);
                 self.front.messages.fail(why);
             }
-            _ => self.drop_form(form),
+            _ => self.deed_part().drop_form(form),
         }
         true
     }
 
     fn awaits(&mut self, form: u64) -> bool {
-        self.all_forms().any(|open| open.waits_for == Some(form))
+        self.deeds
+            .forms(&mut self.front)
+            .any(|open| open.waits_for == Some(form))
     }
 
     /// Nobody will answer any more.
@@ -142,7 +148,7 @@ impl App {
             if asked.sends {
                 self.front.messages.fail(UNCLEAR);
             } else {
-                self.drop_form(asked.form);
+                self.deed_part().drop_form(asked.form);
             }
         }
     }

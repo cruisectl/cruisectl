@@ -1,7 +1,8 @@
 //! What the form of a story leaves alone while it waits, and what it says when it closes.
 
 use cruisectl::domain::{
-    AiRequest, BoardKind, FoundText, StoryAnswer, StoryKey, StoryRequest, Typing, UnsavedStage,
+    AiRequest, AiTarget, BoardId, BoardKind, FoundText, JiraAccount, StoryAnswer, StoryKey,
+    StoryRequest, Typing, UnsavedStage,
 };
 use cruisectl::protocol::{PROTOCOL, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -324,4 +325,87 @@ fn picks_that_got_lost_with_the_engine_can_be_sent_again() {
     ui.app.on_message(same_version());
     let (_, second) = asked(&ui.key(ENTER));
     assert_eq!(first, second);
+}
+
+fn consent() -> StoryAnswer {
+    let target = AiTarget {
+        program: "claude".into(),
+        provider: None,
+        services: Vec::new(),
+        secrets: Vec::new(),
+    };
+    StoryAnswer::NeedsAiConsent {
+        question: "May Claude Code write stories for PAY?".into(),
+        target: Box::new(target),
+        unsaved: Vec::new(),
+    }
+}
+
+/// The user has said no to the first one.
+#[test]
+fn a_yes_sends_the_note_that_it_was_about() {
+    let mut ui = Ui::demo();
+    let (ask, _) = asked(&ui.command(":ai pay by invoice"));
+    answer(&mut ui, ask, consent());
+    ui.keys("n");
+    let (ask, _) = asked(&ui.command(":ai pay by card"));
+    answer(&mut ui, ask, consent());
+    match asked(&ui.keys("y")).1 {
+        StoryRequest::Ai(AiRequest::Write { notes, .. }) => {
+            assert_eq!(notes[0].text, "pay by card");
+        }
+        other => panic!("a note, not {other:?}"),
+    }
+}
+
+#[test]
+fn what_is_not_saved_without_the_engine_is_no_problem_once_it_is_back() {
+    let mut ui = form();
+    ui.keys("Pay");
+    ui.app.on_disconnect();
+    ui.key(ESC);
+    let text = "so the last words aren't saved";
+    assert!(ui.shows(text), "{}", ui.text());
+    ui.app.on_message(same_version());
+    assert!(!ui.shows(text), "{}", ui.text());
+}
+
+#[test]
+fn another_account_hears_of_its_own_drafts() {
+    let mut ui = Ui::demo();
+    let data = |site: &str, elsewhere| {
+        let mut data = snapshot();
+        data.account = Some(JiraAccount {
+            site: site.into(),
+            email: "me@shop.example".into(),
+            board: BoardId::Jira(7),
+        });
+        data.elsewhere = elsewhere;
+        ToUi::Snapshot(Box::new(data))
+    };
+    ui.app.on_message(data("shop.example", 2));
+    assert!(ui.bottom().contains("2 drafts"), "{}", ui.bottom());
+    ui.keys("j");
+    ui.app.on_message(data("other.example", 1));
+    assert!(
+        ui.text().contains("1 draft of a new story waits"),
+        "{}",
+        ui.text()
+    );
+}
+
+#[test]
+fn a_lost_answer_is_told_only_once() {
+    let mut ui = filled();
+    asked(&ui.ctrl('s'));
+    let text = "unclear whether the story was created";
+    ui.app.on_disconnect();
+    assert!(ui.shows(text), "{}", ui.text());
+    ui.app.on_message(same_version());
+    for _ in 0..3 {
+        ui.keys("x");
+    }
+    assert!(!ui.shows(text), "{}", ui.text());
+    ui.app.on_disconnect();
+    assert!(!ui.shows(text), "{}", ui.text());
 }

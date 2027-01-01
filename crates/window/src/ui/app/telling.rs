@@ -119,7 +119,7 @@ impl App {
         let id = giving.session;
         let name = self.panes.session_name(id).map(|(name, _)| name);
         let name = clean(&name.unwrap_or_default());
-        self.close_form();
+        self.front.close_form();
         // Typing begins after the yes, since a question waits while the user types.
         self.open_pane(id, false);
         let (lines, has_hidden) = with_hidden_shown(&text);
@@ -187,7 +187,7 @@ impl App {
         };
         self.front.messages.inform(PASTED);
         let mut effects = sent(told.unwrap_or_default());
-        effects.extend(self.ask_draft(request).map(|(_, effect)| effect));
+        effects.extend(self.front.ask_draft(request).map(|(_, effect)| effect));
         effects
     }
 }

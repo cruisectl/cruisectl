@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
 /// Only ever lower these, best with the change that made it possible.
-const MOST_FUNCTIONS: usize = 711;
-const MOST_FIELDS: usize = 62;
+const MOST_FUNCTIONS: usize = 682;
+const MOST_FIELDS: usize = 58;
 
 const INSTEAD: &str = "Give what is new in the window a type of its own, see \"Something new in the \
     window\" in docs/architecture.md. If it has to be in `App`, move something else out of it, and \

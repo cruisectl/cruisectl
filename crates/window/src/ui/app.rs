@@ -122,7 +122,7 @@ use crate::domain::work::{Running, WorkId};
 use crate::domain::{Action, FoundFile, ItemRef, PrId, Sha, Snapshot};
 use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
-use deeds::{Asked, Offer, OpenForm};
+use deeds::Deeds;
 use dialogs::Sent;
 use engine::{Engine, RestartOffer, WorksNews};
 use front::{Around, Front, around};
@@ -277,17 +277,8 @@ pub struct App {
     on_top: Option<OnTop>,
     /// Actions without a final outcome, by the ID they were sent with.
     sent: Vec<Sent>,
-    /// The same for what the user does on GitHub.
-    deeds: Vec<Asked>,
-    /// Forms that the user closed while an answer was on its way.
-    aside: Vec<OpenForm>,
-    /// What can follow the deeds that were done.
-    offers: Vec<Offer>,
-    /// What a deed has just made. It opens once the snapshot has it, if the user
-    /// does nothing else before that.
-    made: Option<ItemRef>,
-    /// Whether the user has heard of the texts from before.
-    told_texts: bool,
+    /// What the user does on GitHub.
+    deeds: Deeds,
     /// The latest change that can be undone, as the engine says.
     undo: Option<UndoOffer>,
     /// What this engine knows to be in front of the user.
@@ -375,11 +366,7 @@ impl App {
             help: None,
             on_top: None,
             sent: Vec::new(),
-            deeds: Vec::new(),
-            aside: Vec::new(),
-            offers: Vec::new(),
-            made: None,
-            told_texts: false,
+            deeds: Deeds::default(),
             undo: None,
             on_screen: None,
             works_news: WorksNews::Known,
@@ -521,7 +508,7 @@ impl App {
                 self.on_agent_answer(ask, *answer);
             }
             ToUi::Details { ask, key, answer } => self.on_details(ask, &key, answer),
-            ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
+            ToUi::Draft { ask, answer } => self.deed_part().on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => {
                 self.to_open.on_file(ask, answer, &mut self.front.messages);
