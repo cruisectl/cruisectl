@@ -413,7 +413,12 @@ impl Detail {
     /// What this key does to the remark under the cursor, for a hint. `None` if that is
     /// nothing.
     pub(in crate::ui) fn name_in_talk(&self, cmd: Cmd, s: &Snapshot) -> Option<&'static str> {
-        if let (Cmd::Stop, Some(wish)) = (cmd, self.answer_to_turn(s)) {
+        if !forms::can_say(cmd) {
+            return None;
+        }
+        if cmd == Cmd::Stop
+            && let Some(wish) = self.answer_to_turn(s)
+        {
             return Some(name_of_turn(wish.is_away));
         }
         let wanted = forms::wanted(cmd, &self.form_place(s), s)?;
@@ -639,7 +644,12 @@ impl Detail {
 
     /// What this key does to the code in front of the user, for a hint.
     pub fn name_in_code(&self, cmd: Cmd, s: &Snapshot) -> Option<&'static str> {
-        if let (Cmd::Stop, Some(wish)) = (cmd, self.hint_to_turn(s)) {
+        if !forms::can_say(cmd) {
+            return None;
+        }
+        if cmd == Cmd::Stop
+            && let Some(wish) = self.hint_to_turn(s)
+        {
             return Some(name_of_turn(wish.is_away));
         }
         let wanted = forms::wanted(cmd, &self.form_place(s), s)?;
