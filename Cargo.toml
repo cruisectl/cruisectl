@@ -88,6 +88,11 @@ landlock = "0.4.8"
 [profile.dev.package."*"]
 opt-level = 1
 
+# Names of functions make the program a third larger, and a report about a problem doesn't need
+# them: it names the place in the code.
+[profile.release]
+strip = true
+
 [lints]
 workspace = true
 
