@@ -2,6 +2,7 @@
 //!
 //! The window often says it first, and the engine says the same if that got out of date.
 
+pub const NOTHING_TO_UNDO: &str = "Nothing to undo.";
 pub const NEEDS_TITLE: &str = "The story needs a title.";
 pub const NEEDS_REASON: &str = "Write why this is fine.";
 pub const CHECK_TOO_LONG: &str = "A check has at most 2,000 characters. Make it shorter.";
