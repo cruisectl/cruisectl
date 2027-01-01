@@ -341,7 +341,18 @@ mod tests {
 
     /// This one never does what it is told, as if the agent kept it standing still.
     #[tokio::test]
+    async fn seatbelt_look_fifty_times() {
+        for _ in 0..50 {
+            ends_without_help().await;
+        }
+    }
+
+    #[tokio::test]
     async fn without_the_help_of_the_holder_all_that_are_known_end() {
+        ends_without_help().await;
+    }
+
+    async fn ends_without_help() {
         // Each of them waits for the other one: a holder that stands still starts nobody.
         let stubborn = "sh -c \"trap '' HUP INT TERM; echo \\$\\$; read go <&3; \
              while :; do kill -STOP $$; done\"";
