@@ -381,6 +381,32 @@ fn a_folder_only_uses_what_the_page_allows() {
     );
 }
 
+/// The table knows a part by its name, whatever crate it is in.
+#[test]
+fn no_two_crates_have_a_part_with_the_same_name() {
+    let files = files();
+    let parts = files.iter().filter(|(_, module, _)| module.len() == 1);
+    let mut places = BTreeMap::new();
+    for (file, module, _) in parts {
+        let other = places.insert(&module[0], file);
+        assert!(other.is_none(), "give one another name: {file}, {other:?}");
+    }
+}
+
+#[test]
+fn no_crate_is_left_out() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("crates");
+    for its in fs::read_dir(crates).expect("the crates") {
+        let name = its.expect("a crate").file_name().display().to_string();
+        let source = format!("crates/{name}/src");
+        let is_known = SOURCES.contains(&source.as_str()) || name == "weakened";
+        assert!(
+            is_known,
+            "add {source} to SOURCES, and its name to LOWER_CRATES"
+        );
+    }
+}
+
 #[test]
 fn a_step_in_the_wrong_direction_that_is_gone_stays_gone() {
     let files = files();
