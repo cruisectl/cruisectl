@@ -12,6 +12,8 @@ This loads the newest version for your system, compares it with the checksums of
 | [Windows with WSL 2](windows.md) | the same as Linux |
 | [macOS](macos.md) | Apple silicon |
 
+All of them need Git 2.34 or newer for your repos. On macOS, `xcode-select --install` gets it.
+
 On other systems, such as Alpine or a Mac with an Intel processor, [use Cargo](#with-cargo).
 
 Then run `cruisectl --demo` to try it with made-up data, or [connect Jira and GitHub](setup.md).
@@ -26,14 +28,16 @@ Set one of these before `sh`:
 
 ```
 curl -fsSL https://github.com/cruisectl/cruisectl/releases/latest/download/install.sh | CRUISECTL_VERSION=0.1.0 sh
-curl -fsSL https://github.com/cruisectl/cruisectl/releases/latest/download/install.sh | CRUISECTL_FOLDER=/opt/tools sh
+curl -fsSL https://github.com/cruisectl/cruisectl/releases/latest/download/install.sh | CRUISECTL_FOLDER=~/tools sh
 ```
+
+If you chose another folder, name it again when you update. Otherwise, a second cruisectl lands in `~/.local/bin`.
 
 ## Check a download
 
 To look at the script first, [load it](https://github.com/cruisectl/cruisectl/releases/latest/download/install.sh) and read it. It is the file `scripts/install.sh` of this repository.
 
-Each file of a release has a proof that it was built from this repository by GitHub, and not on somebody's computer. To check one from the [page of the release](https://github.com/cruisectl/cruisectl/releases) with the [GitHub CLI](https://cli.github.com):
+Each `.tar.gz` of a release and `install.sh` have a proof that they were built from this repository by GitHub, and not on somebody's computer. To check a file from the [page of the release](https://github.com/cruisectl/cruisectl/releases) with the [GitHub CLI](https://cli.github.com):
 
 ```
 gh attestation verify cruisectl-x86_64-unknown-linux-gnu.tar.gz --repo cruisectl/cruisectl
@@ -43,7 +47,7 @@ The version for macOS is also signed, and Apple has checked it for known malware
 
 ## With Cargo
 
-You need Git, Rust 1.89 or newer and a C compiler. On macOS, `xcode-select --install` gets the last one. This builds the newest state of `main`, which may not be released yet:
+You need Git, Rust 1.89 or newer and a C compiler. On macOS, `xcode-select --install` gets Git and the compiler. This builds the newest state of `main`, which may not be released yet:
 
 ```
 cargo install --locked --git https://github.com/cruisectl/cruisectl
@@ -61,12 +65,14 @@ nix run github:cruisectl/cruisectl -- --demo
 
 ## Remove it
 
+If your data and tokens should go too, [delete them first](data-and-access.md#how-to-delete-everything), because that needs the program. Then run:
+
 ```
 cruisectl stop
 rm ~/.local/bin/cruisectl
 ```
 
-If you built it with Cargo, run `cargo uninstall cruisectl` instead of `rm`. [Data and access](data-and-access.md) says where your data and tokens are, and how to delete them.
+If you chose another folder, remove `cruisectl` from there. If you built it with Cargo, run `cargo uninstall cruisectl` instead of `rm`.
 
 ## Licenses
 
