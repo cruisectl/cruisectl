@@ -117,6 +117,22 @@ Use them if you like. Read, understand and test every line before you open the P
 - A paragraph has at most five sentences. A test refuses one with more than 100 words.
 - Leave out what the program says on the screen anyway, but keep every limit that matters for safety.
 
+## Changelog
+
+The [changelog](CHANGELOG.md) tells users what a new version changes for them. If they notice your change, add a file to the folder `changelog/`, such as `changelog/filter-runs.added.md`:
+
+```
+Filter the runs of pipelines by person, such as `/@lena`.
+```
+
+- **The name** says what the change is about, as in the name of a branch, and then its kind: `added`, `changed`, `removed`, `fixed` or `security`. Two changes need two files.
+- **The text** is one line with one or two sentences. Say what users can do or see now, or what went wrong before. If they have to do something after the update, say what.
+- **Leave out** how the code does it, people, and the keys of issues that others can't read.
+
+You need no file if users don't notice the change, as with most refactorings, tests, docs and updates of libraries, or if you repair something that no release has yet.
+
+Don't add lines to `CHANGELOG.md` yourself, because two PRs that do so get in each other's way. The files move there with the next release. But if your change makes a line wrong that isn't released yet, correct it where it is.
+
 ## Branches
 
 `<type>/<short-description>`, with lowercase letters, digits and hyphens only:

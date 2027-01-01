@@ -70,6 +70,7 @@ Each crate has its files in a folder of its own, and uses only those below it:
 - Never show something we couldn't read as empty or as fine.
 - Every action works with a key and with the mouse.
 - Messages for users are short, plain and say what to do next.
+- If users notice your change, add a file to `changelog/`. [CONTRIBUTING.md](CONTRIBUTING.md#changelog) says how, and when none is needed.
 - The name of a new type says whose it is: `BranchPlace`, not one more `Place`.
 - `App` and `State` get no new loose fields. Put what belongs together into a type of its own.
 - What is new in the window is no new `impl App`, but a type like `Sprints` in `crates/window/src/ui/app/sprints.rs`. `tests/app_size.rs` stops `App` from growing.
