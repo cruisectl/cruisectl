@@ -81,7 +81,7 @@ The comments and findings are deleted after about a year. What is kept of a pull
 
 **The logins of agents are plain files, not entries in the keyring.** Beside each conversation, a file named `had-logins` has checksums of the logins it had, so that cruisectl can recognize them.
 
-Each agent gets a copy of its login, which is deleted when the agent ends. The copy for Claude Code lacks the part that can renew the login. cruisectl takes nothing back from a copy, and stops an agent of Claude Code that puts another login there.
+Each agent gets a copy of its login, which is deleted when the agent ends. The copy for Claude Code lacks the part that can renew the login. cruisectl takes nothing back from a copy, and stops an agent of Claude Code that puts another login there, or one that cruisectl can't read.
 
 The conversations can contain your code and the output of commands. cruisectl keeps them so that you can go on with an ended agent of Claude Code, and doesn't delete them. Only of a program that it no longer supports, it deletes the logins and the conversations.
 
@@ -181,7 +181,7 @@ cruisectl adds a hidden mark with a random number to the stories, comments and l
 
 The login of the agents for Claude Code ends after some hours. Shortly before that, cruisectl starts `claude auth status` in the folder with this login. Claude Code then renews the login at Anthropic and saves it. cruisectl itself sends the login nowhere.
 
-This runs outside of the sandbox, like a Claude Code that you start yourself, but no agent can write to this folder. Agents that are working get the new login, because Anthropic doesn't accept the old one any more. If Claude Code can't renew the login in time, cruisectl asks you to log in again.
+This runs outside of the sandbox, like a Claude Code that you start yourself, but no agent can write to this folder. Agents that are working get the new login, because Anthropic doesn't accept the old one any more. Without a connection, cruisectl tries it again later. If Anthropic doesn't renew the login any more, cruisectl asks you to log in again.
 
 ### When cruisectl uses Git
 
