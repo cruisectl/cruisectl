@@ -202,7 +202,7 @@ impl Process {
 
 /// All that are in the session of this program, itself included. It has to be
 /// one that nobody has waited for yet: later, others can have its number.
-pub fn members(leader: Pid) -> Vec<Process> {
+pub(crate) fn members(leader: Pid) -> Vec<Process> {
     let id = leader.as_raw_nonzero().get();
     let mut all = processes();
     all.retain(|one| one.session == id);
@@ -217,7 +217,7 @@ fn is_other_group(id: Pid) -> bool {
 
 /// Only for a leader that nobody has waited for yet, so that the number is
 /// still its own.
-pub fn signal_group(leader: Pid, signal: Signal) {
+pub(crate) fn signal_group(leader: Pid, signal: Signal) {
     if is_other_group(leader) {
         let _ = kill_process_group(leader, signal);
     }
@@ -231,7 +231,7 @@ fn plain_name(name: &[u8]) -> String {
 }
 
 /// All that run now, also those of others.
-pub fn processes() -> Vec<Process> {
+pub(crate) fn processes() -> Vec<Process> {
     system::ids().into_iter().filter_map(system::read).collect()
 }
 
