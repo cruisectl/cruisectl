@@ -12,7 +12,7 @@ use rustix::net::{AddressFamily, SocketType, bind, getsockname, socket};
 pub struct KeptPort(OwnedFd);
 
 impl KeptPort {
-    pub fn new() -> Self {
+    pub fn find() -> Self {
         let kept = socket(AddressFamily::INET, SocketType::STREAM, None).expect("a socket");
         // Two can only share a port if both want that. All listeners of Rust do.
         set_socket_reuseaddr(&kept, true).expect("should set");

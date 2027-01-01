@@ -112,7 +112,7 @@ async fn only_the_named_port_of_this_computer_is_reached() {
     assert!(!text.to_lowercase().contains("proxy"), "{text}");
     assert!(running.blocked().is_empty());
 
-    let closed = KeptPort::new();
+    let closed = KeptPort::find();
     let port = closed.address().port();
     let script = format!("head -n 1 </dev/tcp/127.0.0.1/{port}; echo over");
     let launch = in_bash(&fake, &script, fake.agent_with(&[], Some(port)));

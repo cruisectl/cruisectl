@@ -141,7 +141,7 @@ async fn a_proxy_that_refuses_is_named() {
 
 #[tokio::test]
 async fn a_proxy_that_is_not_there_means_offline() {
-    let kept = KeptPort::new();
+    let kept = KeptPort::find();
 
     for scheme in ["http", "socks5h"] {
         let errors = errors(&through(scheme, kept.address(), unknown)).await;

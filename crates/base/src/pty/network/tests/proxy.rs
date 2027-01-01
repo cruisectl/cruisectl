@@ -158,7 +158,7 @@ async fn an_address_that_changes_after_the_check_is_refused() {
 
 #[tokio::test]
 async fn a_host_that_can_not_be_reached_is_named() {
-    let kept = KeptPort::new();
+    let kept = KeptPort::find();
     let closed = kept.address();
     let proxy = Proxy::new(MadeUp::new(&[&[PUBLIC]], closed));
     assert!(proxy.answer(HOST).await.contains("could not be reached"));
