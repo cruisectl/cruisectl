@@ -84,7 +84,7 @@ jobs:
           path: target/release-files/*.tar.gz
           if-no-files-found: error
 
-  # The pull request ran the tests on Linux already.
+  # The merge queue ran the tests on Linux already.
   mac-tests:
     name: Tests on macOS
     needs: version
@@ -99,7 +99,11 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - run: cargo test --locked --workspace --exclude cruisectl --exclude cruisectl-window --lib -- --include-ignored tests::seatbelt
+      # Without any test, for example after a folder got another name, cargo is content too.
+      - run: |
+          cargo test --locked --workspace --exclude cruisectl --exclude cruisectl-window --lib -- --include-ignored tests::seatbelt | tee tests.txt
+          grep -E '^test result: ok\. [1-9][0-9]* passed' tests.txt
+        shell: bash
 
   files:
     name: Files
@@ -182,10 +186,14 @@ jobs:
           if-no-files-found: error
 
   try-mac:
-    name: Try on macOS
+    name: Try on ${{ matrix.runner }}
     needs: sign
-    runs-on: macos-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -221,8 +229,10 @@ jobs:
       - run: scripts/release-notes.sh "$VERSION" >notes.md
       - run: sha256sum --check --strict SHA256SUMS
         working-directory: files
-      - uses: actions/attest@v4
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-checksums: files/SHA256SUMS
+      # The way to check a download that docs/install.md names.
+      - run: gh attestation verify files/install.sh --repo "$GITHUB_REPOSITORY"
       # Everybody sees the release only when all files are there.
       - run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "cruisectl $VERSION" --notes-file notes.md files/*
