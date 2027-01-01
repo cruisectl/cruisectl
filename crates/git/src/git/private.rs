@@ -30,7 +30,7 @@ const DASHES: usize = 10;
 
 /// `start` is the beginning of the content. The name of a rescued file counts as
 /// it was before.
-pub(crate) fn is_private(path: &Path, start: &[u8]) -> bool {
+pub fn is_private(path: &Path, start: &[u8]) -> bool {
     let name = original(path.file_name().unwrap_or_default());
     let name = name.to_string_lossy().to_lowercase();
     let end = Path::new(&name).extension().and_then(OsStr::to_str);
