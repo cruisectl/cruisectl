@@ -52,17 +52,19 @@ To report an error, run `cruisectl bug-report`, or `cargo run -- bug-report` if 
 
 New behavior needs a test. Write it first, see it fail, and then change the code. To run a test, take the command for its place, with its name or a part of it at the end:
 
-| The test is in | Command |
-|---|---|
-| `crates/domain/src` | `cargo test --lib -p cruisectl-domain <name>` |
-| `src` | `cargo test --lib -p cruisectl <name>` |
-| `crates/window/src` | `cargo test --lib -p cruisectl-window <name>` |
-| `crates/demo/src` | `cargo test --lib -p cruisectl-demo <name>` |
-| `crates/services/src` | `cargo test --lib -p cruisectl-services <name>` |
-| `crates/base/src` | `cargo test --lib -p cruisectl-base <name>` |
-| `crates/window/tests`, as most tests of the screens | `cargo test --test ui -p cruisectl-window <name>` |
+| The test is in | Command | Memory for the first build |
+|---|---|---|
+| `crates/domain/src` | `cargo test --lib -p cruisectl-domain <name>` | 3 GB |
+| `src` | `cargo test --lib -p cruisectl <name>` | 8 GB |
+| `crates/window/src` | `cargo test --lib -p cruisectl-window <name>` | 4 GB |
+| `crates/demo/src` | `cargo test --lib -p cruisectl-demo <name>` | 3 GB |
+| `crates/services/src` | `cargo test --lib -p cruisectl-services <name>` | 4 GB |
+| `crates/agents/src` | `cargo test --lib -p cruisectl-agents <name>` | 3 GB |
+| `crates/git/src` | `cargo test --lib -p cruisectl-git <name>` | 3 GB |
+| `crates/base/src` | `cargo test --lib -p cruisectl-base <name>` | 3 GB |
+| `crates/window/tests`, as most tests of the screens | `cargo test --test ui -p cruisectl-window <name>` | 5 GB |
 
-If it says `0 passed`, no test in that place has this name. All but the first are large builds. The first time, the second command can take 8 GB of memory, the third 4 GB, the fourth 3 GB, the fifth 7 GB, the sixth 3 GB and the last 5 GB. On four cores, none takes much longer than six minutes. With `CARGO_INCREMENTAL=0` in front of `cargo test`, and `-j 1 --config profile.dev.package.cruisectl.debug=0` behind it, the second one needs about 6 GB: then it leaves out debug information, and compiles one thing at a time. If your computer has less memory, let GitHub run the tests in your fork: open **Actions** there, allow it, choose **CI**, and then **Run workflow** with your branch.
+If it says `0 passed`, no test in that place has this name. On four cores, none of the first builds takes much longer than six minutes. With `CARGO_INCREMENTAL=0` in front of `cargo test`, and `-j 1 --config profile.dev.package.cruisectl.debug=0` behind it, the one for `src` needs about 6 GB: then it leaves out debug information, and compiles one thing at a time. If your computer has less memory, let GitHub run the tests in your fork: open **Actions** there, allow it, choose **CI**, and then **Run workflow** with your branch.
 
 To send your change, [fork](https://github.com/cruisectl/cruisectl/fork) the repository, push a branch to your fork and open a draft PR from there. GitHub then checks it, but [without the tests](#quality-gates). For your first PR, one of us may have to allow that first.
 

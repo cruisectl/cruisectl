@@ -30,7 +30,7 @@ const DASHES: usize = 10;
 
 /// `start` is the beginning of the content. The name of a rescued file counts as
 /// it was before.
-pub(crate) fn is_private(path: &Path, start: &[u8]) -> bool {
+pub fn is_private(path: &Path, start: &[u8]) -> bool {
     let name = original(path.file_name().unwrap_or_default());
     let name = name.to_string_lossy().to_lowercase();
     let end = Path::new(&name).extension().and_then(OsStr::to_str);
@@ -63,7 +63,7 @@ fn has_key(text: &[u8]) -> bool {
 
 /// Whether a private key is in these lines, or a part of one: the first line, the last one,
 /// or some from the middle. A key that is whole within one line can be taken out there.
-pub(crate) fn have_key<'a>(lines: impl IntoIterator<Item = &'a str>) -> bool {
+pub fn have_key<'a>(lines: impl IntoIterator<Item = &'a str>) -> bool {
     let mut long = 0;
     lines.into_iter().any(|line| {
         let line = without_colors(&clean_but_tabs(line));

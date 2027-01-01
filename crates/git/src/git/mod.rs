@@ -201,7 +201,7 @@ pub use only_there::{OnlyThere, OpenFiles};
 pub use open_work::OpenWork;
 pub use own_port::{ForShell, variables_for_shell};
 pub use part::{PartFolder, PartOfChange};
-pub(crate) use private::{have_key, is_private};
+pub use private::{have_key, is_private};
 pub use program::Git;
 pub use push::DroppedBranch;
 pub use refused::{Doubt, Doubtful, Refused};

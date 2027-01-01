@@ -7,20 +7,24 @@ use std::path::Path;
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 /// Where the files of each crate are. `crates/weakened` uses no other part.
-const SOURCES: [&str; 6] = [
+const SOURCES: [&str; 8] = [
     "src",
     "crates/window/src",
     "crates/demo/src",
     "crates/services/src",
+    "crates/agents/src",
+    "crates/git/src",
     "crates/base/src",
     "crates/domain/src",
 ];
 
 /// The crates of all but the first. Their parts also have a path that begins with these.
-const LOWER_CRATES: [&str; 5] = [
+const LOWER_CRATES: [&str; 7] = [
     "cruisectl_window",
     "cruisectl_demo",
     "cruisectl_services",
+    "cruisectl_agents",
+    "cruisectl_git",
     "cruisectl_base",
     "cruisectl_domain",
 ];
@@ -30,8 +34,8 @@ const PAGE: &str = include_str!("../docs/architecture.md");
 /// Steps in the wrong direction that are still there, each in one file. The page explains
 /// them. Take one out once it is gone, and don't add any.
 const STILL_THERE: [(&str, &str); 4] = [
-    ("crates/services/src/ai/codex.rs", "agent"),
-    ("crates/services/src/ai/codex_company.rs", "agent"),
+    ("crates/agents/src/ai/codex.rs", "agent"),
+    ("crates/agents/src/ai/codex_company.rs", "agent"),
     ("crates/base/src/config/setup/talk.rs", "secrets"),
     ("crates/base/src/secrets/jira.rs", "config"),
 ];
@@ -462,7 +466,7 @@ fn a_part_is_found_wherever_it_is_named() {
     let cases: [(&str, &[&str]); 22] = [
         ("use crate::ports::Jira;", &["ports"]),
         ("use cruisectl_domain::domain::Pr;", &["domain"]),
-        ("use cruisectl_services::git::Git;", &["git"]),
+        ("use cruisectl_git::git::Git;", &["git"]),
         ("use cruisectl_window::ui::signs;", &["ui"]),
         (
             "fn a() { ::cruisectl_domain::{clean::b(), columns::c()} }",

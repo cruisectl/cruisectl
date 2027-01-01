@@ -1,3 +1,4 @@
+pub use cruisectl_agents::{agent, ai, ready, replies};
 #[cfg(any(test, target_os = "macos"))]
 use cruisectl_base::family;
 pub use cruisectl_base::{
@@ -8,7 +9,8 @@ pub use cruisectl_demo::demo;
 #[cfg(test)]
 use cruisectl_domain::columns;
 pub use cruisectl_domain::{clean, domain};
-pub use cruisectl_services::{agent, ai, git, github, jira, ready, replies, store};
+pub use cruisectl_git::git;
+pub use cruisectl_services::{github, jira, store};
 pub use cruisectl_window::ui;
 
 pub mod cli;

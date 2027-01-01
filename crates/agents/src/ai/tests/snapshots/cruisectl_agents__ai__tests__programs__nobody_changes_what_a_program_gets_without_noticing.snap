@@ -1,5 +1,5 @@
 ---
-source: crates/services/src/ai/tests/programs.rs
+source: crates/agents/src/ai/tests/programs.rs
 expression: all
 ---
 Claude: Claude Code, claude
