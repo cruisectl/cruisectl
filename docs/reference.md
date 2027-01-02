@@ -51,7 +51,7 @@ If a new version changes the database, it first makes a copy of it in the same f
 An older cruisectl doesn't open a newer database. It says so and, if there is a copy that it can open, shows the command that puts the copy in place. By hand, it goes like this:
 
 1. Stop the engine: `cruisectl stop`.
-2. Install the older version.
+2. Install the older version, with [the command for another version](install.md#another-version-or-folder) or [with Cargo](install.md#with-cargo) and its tag. Homebrew only has the newest one. If you have cruisectl from there, run `brew uninstall cruisectl/tap/cruisectl` first.
 3. Put the newer database aside and the copy in its place. Take the copy with the latest date (`ls -lt` shows it first). If there is a `cruisectl.db.newer` already, use another name that isn't there yet in all three lines, such as `cruisectl.db.newer-2`. If `mv` asks whether it may overwrite a file, say no:
 
    ```
