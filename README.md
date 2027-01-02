@@ -68,7 +68,13 @@ On Linux, macOS with Apple silicon, and [Windows with WSL 2](docs/windows.md):
 curl -fsSL https://github.com/cruisectl/cruisectl/releases/latest/download/install.sh | sh
 ```
 
-The same command updates it. [Install and update](docs/install.md) has other ways, such as Homebrew, Cargo and Nix, and says how to check where a download comes from. On Linux and WSL 2, agents need the package `bubblewrap` in version 0.8 or newer. On macOS, [some of what agents do](docs/macos.md#agents) is missing.
+Or with [Homebrew](https://brew.sh), on macOS with Apple silicon and on Linux:
+
+```
+brew install cruisectl/tap/cruisectl
+```
+
+[Install and update](docs/install.md) has other ways, such as Cargo and Nix, and says how to update and how to check where a download comes from. On Linux and WSL 2, agents need the package `bubblewrap` in version 0.8 or newer. On macOS, [some of what agents do](docs/macos.md#agents) is missing.
 
 To try it with made-up data, without a login, run:
 

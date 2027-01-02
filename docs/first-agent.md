@@ -6,7 +6,7 @@ cruisectl calls an issue a story.
 
 ## 1. Install
 
-1. [Install cruisectl](install.md), and the package `bubblewrap`, in which agents run.
+1. [Install cruisectl](install.md). On Linux and WSL 2, also install the package `bubblewrap` in version 0.8 or newer, in which agents run. macOS has a sandbox of its own.
 2. Install an agent program, for example [Claude Code](https://claude.com/claude-code). [Agents and their models](agent-programs.md) lists all of them.
 
 To look around first, `cruisectl --demo` shows made-up stories, also some that agents have built.
